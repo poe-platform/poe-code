@@ -1,0 +1,1808 @@
+{
+  "arabic-digit-control-direct-after": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "م",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 158.226,
+      "advance": 8.783999999999992
+    },
+    {
+      "text": "لا",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 167.01,
+      "advance": 9.108000000000004
+    },
+    {
+      "text": "س",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 176.118,
+      "advance": 11.795999999999992
+    },
+    {
+      "text": "1",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 128.8,
+      "advance": 8.340000000000003
+    },
+    {
+      "text": "2",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 137.14000000000001,
+      "advance": 8.340000000000003
+    },
+    {
+      "text": "3",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 145.48000000000002,
+      "advance": 8.340000000000003
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 191.074,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 199.066,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 202.39000000000001,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 205.71400000000003,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 212.38600000000002,
+      "advance": 3.9960000000000093
+    }
+  ],
+  "arabic-digit-control-direct-after-latin": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "م",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 158.226,
+      "advance": 8.783999999999992
+    },
+    {
+      "text": "لا",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 167.01,
+      "advance": 9.108000000000004
+    },
+    {
+      "text": "س",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 176.118,
+      "advance": 11.795999999999992
+    },
+    {
+      "text": "1",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 128.8,
+      "advance": 8.340000000000003
+    },
+    {
+      "text": "2",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 137.14000000000001,
+      "advance": 8.340000000000003
+    },
+    {
+      "text": "3",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 145.48000000000002,
+      "advance": 8.340000000000003
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 191.074,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 199.066,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "C",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 207.058,
+      "advance": 8.663999999999987
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 219.074,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 227.066,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 230.39000000000001,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 233.71400000000003,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 240.38600000000002,
+      "advance": 3.9960000000000093
+    }
+  ],
+  "arabic-digit-control-direct-after-size24": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "م",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 24,
+      "x": 187.37800000000001,
+      "advance": 17.568000000000012
+    },
+    {
+      "text": "لا",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 24,
+      "x": 204.97000000000003,
+      "advance": 18.216000000000008
+    },
+    {
+      "text": "س",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 24,
+      "x": 223.18600000000004,
+      "advance": 23.591999999999985
+    },
+    {
+      "text": "1",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 24,
+      "x": 128.8,
+      "advance": 16.680000000000007
+    },
+    {
+      "text": "2",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 24,
+      "x": 145.48000000000002,
+      "advance": 16.680000000000007
+    },
+    {
+      "text": "3",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 24,
+      "x": 162.16000000000003,
+      "advance": 16.680000000000007
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 249.97400000000002,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 257.966,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 261.29,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 264.61400000000003,
+      "advance": 6.6720000000000255
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 271.28600000000006,
+      "advance": 3.995999999999981
+    }
+  ],
+  "arabic-digit-control-direct-before": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "1",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 128.8,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "2",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 135.472,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "3",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 142.144,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "م",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 152.25,
+      "advance": 8.783999999999992
+    },
+    {
+      "text": "لا",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 161.034,
+      "advance": 9.108000000000004
+    },
+    {
+      "text": "س",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 170.142,
+      "advance": 11.795999999999992
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 184.7,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 192.69199999999998,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 196.016,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 199.34,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 206.012,
+      "advance": 3.9960000000000093
+    }
+  ],
+  "arabic-digit-control-direct-latin-before": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 128.8,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 136.792,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "C",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 144.784,
+      "advance": 8.663999999999987
+    },
+    {
+      "text": "1",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 156.772,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "2",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 163.444,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "3",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 170.11599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "م",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 180.25,
+      "advance": 8.783999999999992
+    },
+    {
+      "text": "لا",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 189.034,
+      "advance": 9.108000000000004
+    },
+    {
+      "text": "س",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 198.142,
+      "advance": 11.795999999999992
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 212.7,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 220.69199999999998,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 224.016,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 227.34,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 234.012,
+      "advance": 3.9960000000000093
+    }
+  ],
+  "arabic-digit-control-direct-latin-only": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 128.8,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 136.792,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "C",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 144.784,
+      "advance": 8.663999999999987
+    },
+    {
+      "text": "1",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 156.772,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "2",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 163.444,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "3",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 170.11599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 180.174,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 188.166,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 191.49,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 194.81400000000002,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 201.48600000000002,
+      "advance": 3.9960000000000093
+    }
+  ],
+  "arabic-digit-control-direct-parenthesized": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "(",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 159.5,
+      "advance": 5.484000000000009
+    },
+    {
+      "text": "م",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 169.16,
+      "advance": 8.783999999999992
+    },
+    {
+      "text": "لا",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 177.944,
+      "advance": 9.108000000000004
+    },
+    {
+      "text": "س",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 187.052,
+      "advance": 11.795999999999992
+    },
+    {
+      "text": "1",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 134.3,
+      "advance": 8.340000000000003
+    },
+    {
+      "text": "2",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 142.64000000000001,
+      "advance": 8.340000000000003
+    },
+    {
+      "text": "3",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 150.98000000000002,
+      "advance": 8.340000000000003
+    },
+    {
+      "text": ")",
+      "font": "CAAAAA+DejaVuSans-Bold",
+      "size": 12,
+      "x": 129,
+      "advance": 5.484000000000009
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 202.024,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 210.016,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 213.34,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 216.66400000000002,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 223.336,
+      "advance": 3.9960000000000093
+    }
+  ],
+  "arabic-digit-control-reset-after": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "م",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 155.666,
+      "advance": 7.427999999999997
+    },
+    {
+      "text": "لا",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 163.082,
+      "advance": 7.151999999999987
+    },
+    {
+      "text": "س",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 170.23399999999998,
+      "advance": 10.044000000000011
+    },
+    {
+      "text": "1",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 128.8,
+      "advance": 7.632000000000005
+    },
+    {
+      "text": "2",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 136.43200000000002,
+      "advance": 7.632000000000005
+    },
+    {
+      "text": "3",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 144.06400000000002,
+      "advance": 7.632000000000005
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 183.47400000000002,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 191.466,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 194.79000000000002,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 198.11400000000003,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 204.78600000000003,
+      "advance": 3.9960000000000093
+    }
+  ],
+  "arabic-digit-control-reset-after-latin": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "م",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 155.666,
+      "advance": 7.427999999999997
+    },
+    {
+      "text": "لا",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 163.082,
+      "advance": 7.151999999999987
+    },
+    {
+      "text": "س",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 170.23399999999998,
+      "advance": 10.044000000000011
+    },
+    {
+      "text": "1",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 128.8,
+      "advance": 7.632000000000005
+    },
+    {
+      "text": "2",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 136.43200000000002,
+      "advance": 7.632000000000005
+    },
+    {
+      "text": "3",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 144.06400000000002,
+      "advance": 7.632000000000005
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 183.47400000000002,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 191.466,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "C",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 199.458,
+      "advance": 8.663999999999987
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 211.47400000000002,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 219.466,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 222.79000000000002,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 226.11400000000003,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 232.78600000000003,
+      "advance": 3.9960000000000093
+    }
+  ],
+  "arabic-digit-control-reset-after-size24": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "م",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 24,
+      "x": 182.308,
+      "advance": 14.855999999999995
+    },
+    {
+      "text": "لا",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 24,
+      "x": 197.164,
+      "advance": 14.304000000000002
+    },
+    {
+      "text": "س",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 24,
+      "x": 211.468,
+      "advance": 20.087999999999994
+    },
+    {
+      "text": "1",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 24,
+      "x": 128.8,
+      "advance": 15.26400000000001
+    },
+    {
+      "text": "2",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 24,
+      "x": 144.06400000000002,
+      "advance": 15.26400000000001
+    },
+    {
+      "text": "3",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 24,
+      "x": 159.32800000000003,
+      "advance": 15.26400000000001
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 234.824,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 242.816,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 246.14000000000001,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 249.46400000000003,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 256.136,
+      "advance": 3.995999999999981
+    }
+  ],
+  "arabic-digit-control-reset-before": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "1",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 128.8,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "2",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 135.472,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "3",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 142.144,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "م",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 152.3,
+      "advance": 7.427999999999997
+    },
+    {
+      "text": "لا",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 159.716,
+      "advance": 7.151999999999987
+    },
+    {
+      "text": "س",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 166.868,
+      "advance": 10.044000000000011
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 179.65,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 187.642,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 190.966,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 194.29000000000002,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 200.96200000000002,
+      "advance": 3.9960000000000093
+    }
+  ],
+  "arabic-digit-control-reset-latin-before": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 128.8,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 136.792,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "C",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 144.784,
+      "advance": 8.663999999999987
+    },
+    {
+      "text": "1",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 156.772,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "2",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 163.444,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "3",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 170.11599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "م",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 180.3,
+      "advance": 7.427999999999997
+    },
+    {
+      "text": "لا",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 187.716,
+      "advance": 7.151999999999987
+    },
+    {
+      "text": "س",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 194.868,
+      "advance": 10.044000000000011
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 207.65,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 215.642,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 218.966,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 222.29000000000002,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 228.96200000000002,
+      "advance": 3.9960000000000093
+    }
+  ],
+  "arabic-digit-control-reset-latin-only": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 128.8,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 136.792,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "C",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 144.784,
+      "advance": 8.663999999999987
+    },
+    {
+      "text": "1",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 156.772,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "2",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 163.444,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "3",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 170.11599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 180.174,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 188.166,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 191.49,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 194.81400000000002,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 201.48600000000002,
+      "advance": 3.9960000000000093
+    }
+  ],
+  "arabic-digit-control-reset-parenthesized": [
+    {
+      "text": "B",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 90.1,
+      "advance": 7.992000000000004
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 98.092,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 104.764,
+      "advance": 3.323999999999998
+    },
+    {
+      "text": "o",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 108.088,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 114.75999999999999,
+      "advance": 3.995999999999995
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 118.75599999999999,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "(",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 156.55,
+      "advance": 4.680000000000007
+    },
+    {
+      "text": "م",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 165.04600000000002,
+      "advance": 7.427999999999997
+    },
+    {
+      "text": "لا",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 172.46200000000002,
+      "advance": 7.151999999999987
+    },
+    {
+      "text": "س",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 179.614,
+      "advance": 10.044000000000011
+    },
+    {
+      "text": "1",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 133.5,
+      "advance": 7.632000000000005
+    },
+    {
+      "text": "2",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 141.132,
+      "advance": 7.632000000000005
+    },
+    {
+      "text": "3",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 148.764,
+      "advance": 7.632000000000005
+    },
+    {
+      "text": ")",
+      "font": "CAAAAA+DejaVuSans",
+      "size": 12,
+      "x": 129,
+      "advance": 4.680000000000007
+    },
+    {
+      "text": "A",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 192.87400000000002,
+      "advance": 7.99199999999999
+    },
+    {
+      "text": "f",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 200.866,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "t",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 204.19000000000003,
+      "advance": 3.3240000000000123
+    },
+    {
+      "text": "e",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 207.51400000000004,
+      "advance": 6.671999999999997
+    },
+    {
+      "text": "r",
+      "font": "BAAAAA+LiberationSans",
+      "size": 12,
+      "x": 214.18600000000004,
+      "advance": 3.9960000000000093
+    }
+  ]
+}

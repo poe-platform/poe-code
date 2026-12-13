@@ -115,6 +115,37 @@ export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" 
   // text and byte offsets for shaping, wrapping and PDF extraction.
   const bidiText = text.split("").map((char, index) => selected[index]?.style?.footnoteReference ? "\ufffc" : char).join("");
   const embedding = bidi.getEmbeddingLevels(bidiText, direction);
+  // Writer assigns embedded numeric runs (and their RTL punctuation) the
+  // surrounding Arabic script. Resolve this before measuring or wrapping.
+  // A strong Latin character keeps its whole embedding run Western.
+  let arabic = false;
+  for (let start = 0; start < text.length;) {
+    signal.throwIfAborted();
+    const level = embedding.levels[start]!;
+    let end = start, latin = false;
+    while (end < text.length && embedding.levels[end] === level) {
+      const type = bidi.getBidiCharTypeName(bidiText[end]!);
+      if (type === "L") latin = true;
+      end++;
+    }
+    for (let i = start; i < end; i++) {
+      const item = selected[i]!, char = text[i]!;
+      const type = bidi.getBidiCharTypeName(bidiText[i]!);
+      if (type === "L" || type === "R" || type === "AL")
+        arabic = type === "AL" && isComplexScript(text.codePointAt(i)!);
+      const style = item.style;
+      const trailing = char === " " && selected[i - 1]?.complexScript && style === selected[i - 1]?.style
+        && (style?.fontFamilyCs === "DejaVu Sans" || style?.sizeCs !== undefined && style.sizeCs !== (style.size ?? (heading ? 18 : 11)));
+      if (!item.font || item.complexScript || control(char.codePointAt(0)!)
+        || !(trailing || char !== " " && level > 0 && arabic && !latin)) continue;
+      item.font = docxEmbeddedFont(style?.boldCs ? "UnicodeBold" : "Unicode", style?.fontFamily);
+      item.size = docxScript(style?.sizeCs ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign,
+        style?.bold ?? heading, !!style?.italic, style?.fontFamily).size;
+      item.skew = style?.italicCs ? 0.3462535606 : 0;
+      item.complexScript = true;
+    }
+    start = end;
+  }
   byteOffsets[text.length] = byte; indices.set(byte, text.length);
   const shape = (first: number, end: number) => {
     const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>}[] = [];

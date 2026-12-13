@@ -930,7 +930,7 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
     const changed: Cell[] = [];
     for (const [cell, reference] of dependencyRanges) {
       tick();
-      if (cell.formulaGroup === group.id && sheet.cells.includes(cell) || !reference.sheets.includes(sheet)) continue;
+      if (arrayKeys.get(cell) === `${sheet.id}:${group.id}` || !reference.sheets.includes(sheet)) continue;
       if ([oldRange, range].some(area => area.startRow <= reference.lastRow && area.endRow >= reference.firstRow &&
         area.startColumn <= reference.lastColumn && area.endColumn >= reference.firstColumn)) changed.push(cell);
     }

@@ -34,6 +34,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     };
     resolveBorders(properties);
     let fill: string | undefined, resolvedFill = false;
+    let bold: XmlElement | undefined, firstRowBold: XmlElement | undefined;
     let firstRowShading: XmlElement | undefined, lastRowShading: XmlElement | undefined, firstColumnShading: XmlElement | undefined, lastColumnShading: XmlElement | undefined, look = child(properties, "tblLook");
     const bands: (XmlElement | undefined)[] = [], columnBands: (XmlElement | undefined)[] = [];
     let direction: XmlElement | undefined;
@@ -46,6 +47,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         const columnBand = ["band1Vert", "band2Vert"].indexOf(attribute(conditional, "type") ?? "");
         if (columnBand >= 0) columnBands[columnBand] ??= child(child(conditional, "tcPr"), "shd");
       }
+      bold ??= child(child(style, "rPr"), "b");
+      firstRowBold ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "b");
       direction ??= child(child(style, "tcPr"), "textDirection");
       const shading = child(child(style, "tcPr"), "shd");
       if (!resolvedFill && shading) { fill = docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"),
@@ -77,10 +80,13 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const lastColumn = lastColumnFlag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x100) !== 0 : ["1", "true", "on"].includes(lastColumnFlag);
     const mask = docxTableLook(attribute(look, "val"), attribute(look, "firstRow"), attribute(look, "lastRow"), attribute(look, "noHBand"), attribute(look, "firstColumn"), attribute(look, "lastColumn"), attribute(look, "noVBand"));
     const rows = table.children.filter(child => child.localName === "tr");
+    const bolds: (boolean | undefined)[] = [];
     const fills = rows.map((row, index) => {
       const header = child(child(row, "trPr"), "tblHeader");
       const isHeader = !!header && [undefined, "1", "true", "on"].includes(attribute(header, "val"));
       const selected = index === 0 ? firstRow : index < rows.length - 1 && isHeader;
+      const selectedBold = selected ? firstRowBold ?? bold : bold;
+      bolds.push(selectedBold ? [undefined, "1", "true", "on"].includes(attribute(selectedBold, "val")) : undefined);
       const band = docxHorizontalBand(mask, index, index === rows.length - 1, isHeader);
       const rowShading = index > 0 && index === rows.length - 1 && lastRow && lastRowShading ? lastRowShading : selected ? firstRowShading : undefined;
       const cells = row.children.filter(child => child.localName === "tc");
@@ -96,7 +102,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    return {bolds, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), direction: attribute(direction, "val"), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

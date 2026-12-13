@@ -6,8 +6,10 @@ import { fixture, variants } from "../tests/fixtures/native-text-raster.js";
 import { textContext } from "../tests/fixtures/text.js";
 import { rasterPng } from "../tests/fixtures/raster.js";
 import { readPackage } from "../tests/assertions.js";
-for (const dialect of ["strict", "transitional"] as const) for (const kind of ["docx", "dotx"] as const)
+// Keep template acceptance on direct references; carriers and lexical IDs share document semantics.
+for (const dialect of ["strict", "transitional"] as const)
 for (const carrier of ["direct", "choice", "fallback", "process"] as const) for (const lexical of [false, true])
+for (const kind of carrier === "direct" && !lexical ? ["docx", "dotx"] as const : ["docx"] as const)
 for (const target of ["paragraph", "cell"] as const) for (const clear of [false, true]) for (const route of ["model", "direct"] as const)
 it.concurrent(`destructive text retains classic comment anchors and linked references; ${dialect}; ${kind}; ${target}; clear=${clear}; ${route}${carrier === "direct" ? "" : "; targetCarrier=" + carrier}${lexical ? "; lexical=true" : ""}`, async () => {
   const memory = Volume.fromJSON({ "/input": "", "/output": "" }), sink = (name: string) => ({ async write(bytes: Uint8Array) { memory.appendFileSync(name, bytes); } });

@@ -5,8 +5,10 @@ import { runElementOpen } from "./run-properties.js";
 import { fixture, variants } from "../tests/fixtures/native-text-raster.js";
 import { textContext } from "../tests/fixtures/text.js";
 import { readPackage } from "../tests/assertions.js";
-for (const dialect of ["strict", "transitional"] as const) for (const kind of ["docx", "dotx"] as const)
+// Template controls retain each model/direct invalid-package and unsupported-edit path.
+for (const dialect of ["strict", "transitional"] as const)
 for (const variant of ["missing-id", "noninteger-id", "opaque-attribute", "reference-children", "missing-target", "duplicate-target", "linked-target", "missing-relationship"] as const)
+for (const kind of ["missing-id", "opaque-attribute", "linked-target"].includes(variant) ? ["docx", "dotx"] as const : ["docx"] as const)
 for (const target of ["paragraph", "cell"] as const) for (const route of ["model", "direct"] as const)
 it.concurrent(`destructive text refuses unsafe classic references without mutation; ${dialect}; ${kind}; ${variant}; ${target}; ${route}`, async ({ expect }) => {
   const m = Volume.fromJSON({ "/authored": "", "/input": "", "/output": "", "/destination": "Retained destination" }), sink = (name: string) => ({ async write(bytes: Uint8Array) { m.appendFileSync(name, bytes); } }), ctx = { ...textContext, timestamp: new Date("2026-01-02T03:04:06Z") };

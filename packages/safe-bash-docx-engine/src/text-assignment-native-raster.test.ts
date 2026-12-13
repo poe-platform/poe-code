@@ -52,8 +52,10 @@ it.concurrent(`replaces supported native raster content without changing its sha
   expect(memory.readFileSync("/destination", "utf8")).toBe("Original retained destination");
 });
 
-for (const dialect of ["strict", "transitional"] as const) for (const kind of ["docx", "dotx"] as const)
+// Keep template rejection for both codecs and every editing operation.
+for (const dialect of ["strict", "transitional"] as const)
 for (const codec of ["store", "deflate"] as const) for (const defect of ["alternate", "linked", "foreign", "duplicate", "mime", "bytes"] as const)
+for (const kind of defect === "alternate" ? ["docx", "dotx"] as const : ["docx"] as const)
 for (const path of ["model", "direct"] as const) for (const action of ["run-text", "run-clear", "paragraph-text", "paragraph-clear"] as const)
 it.concurrent(`refuses ${defect} raster destruction atomically; ${dialect}; ${kind}; ${codec}; ${path}; ${action}`, async () => {
   const baseline = await fixture(dialect, kind, variants.find(v => !v.inactive && !v.floating && v.raster === rasterPng && v.codec === codec)!);

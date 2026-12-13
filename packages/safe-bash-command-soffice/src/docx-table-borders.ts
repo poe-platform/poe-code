@@ -5,15 +5,16 @@ export type DocxTableBorders = Partial<Record<typeof docxTableEdges[number], Ret
 
 export function docxTableBorder(style: string | undefined, size: string | undefined, color: string | undefined): {style: "single" | "dotted" | "dashed" | "dotDotDash" | "dotDash" | "double"; width: number; color: string} | undefined {
   if (style === "nil" || style === "none") return undefined;
-  if (style !== "single" && style !== "dotted" && style !== "dashed" && style !== "dotDotDash" && style !== "dotDash" && style !== "double") throw new Error("Unsupported DOCX table border style");
+  if (style !== "thick" && style !== "single" && style !== "dotted" && style !== "dashed" && style !== "dotDotDash" && style !== "dotDash" && style !== "double") throw new Error("Unsupported DOCX table border style");
   const width = size === undefined ? 4 : Number(size);
   if (size !== undefined && (!size || size.length > 64 || [...size].some(char => char < "0" || char > "9")) || !Number.isInteger(width) || width < 2 || width > 96)
     throw new Error("Invalid DOCX table border size");
   if (color === undefined || color === "auto") color = "000000";
   if (color.length !== 6 || [...color].some(char => !"0123456789abcdefABCDEF".includes(char)))
     throw new Error("Invalid DOCX table border color");
-  // Layout reserves both components and their gap; sz measures one component.
-  return {style, width: width / 8 * (style === "double" ? 3 : 1), color};
+  // Thick is solid at twice sz; resolve its width for both paint and cell clearance.
+  // Double reserves both components and their gap; sz measures one component.
+  return {style: style === "thick" ? "single" : style, width: width / 8 * (style === "double" ? 3 : style === "thick" ? 2 : 1), color};
 }
 
 /** Draw shared horizontal borders after the lower row fill, once per boundary. */

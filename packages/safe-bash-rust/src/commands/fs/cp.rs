@@ -449,6 +449,15 @@ fn copy_leaf(
     let mut observations = Vec::new();
     let original_link = (!std::ptr::eq(source, link)).then_some(link);
     for held in std::iter::once(source).chain(original_link).chain(previous) {
+        // A retained character device is a stream, not a versioned file snapshot.
+        if std::ptr::eq(held, source)
+            && st.metadata.kind == VfsEntryKind::Character
+            && !settings.hard_link
+            && previous.is_none()
+            && symbolic.is_none()
+        {
+            continue;
+        }
         let binding = held.entry_binding()?;
         let mut boundaries = Vec::new();
         match source_observations(fs, &binding, &held.ancestors, &mut boundaries) {
@@ -608,6 +617,10 @@ fn copy_leaf(
     };
     let bytes: Box<dyn FuseByteSource + '_> = if settings.attributes_only {
         Box::new(crate::commands::FuseBytesSource::new(&[]))
+    } else if st.metadata.kind == VfsEntryKind::Character {
+        Box::new(crate::commands::FuseBytesSource::new(
+            crate::commands::read_retained_file(fs, budget, entry, controls, None)?,
+        ))
     } else {
         open_copy_source(fs, entry, budget)?
     };

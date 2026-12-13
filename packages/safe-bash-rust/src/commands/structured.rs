@@ -15895,7 +15895,9 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             }
             if let Some(of) = out_file {
                 let full = resolve_posix_path(cwd, &of);
-                let _ = write_operand(fs, budget, &full, out.as_bytes(), FuseCreateFlag::Write);
+                if let Err(error) = write_operand(fs, budget, &full, out.as_bytes(), FuseCreateFlag::Write) {
+                    return err_out(&format!("xan: cannot write output file '{of}': {error}\n"), 1);
+                }
                 return ok_out("");
             }
             ok_out(&out)
@@ -17610,7 +17612,9 @@ fn cmd_xan(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, bud
             }
             if let Some(of) = out_file {
                 let full = resolve_posix_path(cwd, &of);
-                let _ = write_operand(fs, budget, &full, out.as_bytes(), FuseCreateFlag::Write);
+                if let Err(error) = write_operand(fs, budget, &full, out.as_bytes(), FuseCreateFlag::Write) {
+                    return err_out(&format!("xan: cannot write output file '{of}': {error}\n"), 1);
+                }
                 return ok_out("");
             }
             ok_out(&out)

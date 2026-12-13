@@ -18,6 +18,8 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "EXCEL.DAVERAGE": "DAVERAGE",
   "DAVERAGE": "_xlfngnumeric.DAVERAGE",
   "EXCEL.IF": "IF",
+  "EXCEL.IFERROR": "IFERROR",
+  "EXCEL.LINEST": "LINEST",
   "EXCEL.DATEDIF": "DATEDIF",
   "DATEDIF": "_xlfngnumeric.DATEDIF",
   ...excelStatisticsNames,

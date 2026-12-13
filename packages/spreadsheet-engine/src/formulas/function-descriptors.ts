@@ -97,6 +97,7 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   "EXCEL.AVERAGE": statisticsFunctionDescriptors.AVERAGE!,
   "EXCEL.COUNT": statisticsFunctionDescriptors.COUNT!,
   "EXCEL.STEYX": statisticsFunctionDescriptors.STEYX!,
+  "EXCEL.LINEST": statisticsFunctionDescriptors.LINEST!,
   "EXCEL.CONVERT": numericFunctionDescriptors.CONVERT,
   "EXCEL.SMALL": statisticsFunctionDescriptors.SMALL!,
   "EXCEL.LARGE": statisticsFunctionDescriptors.LARGE!,
@@ -314,11 +315,11 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_UNITLESS",
     "group": "fn-logical"
   },
-  "IFERROR": {
+  ...Object.fromEntries(["IFERROR", "EXCEL.IFERROR"].map(name => [name, {
     "signature": "EE",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_SECOND",
     "group": "fn-logical"
-  },
+  }])),
   "IFNA": {
     "signature": "EE",
     "flags": "GNM_FUNC_SIMPLE + GNM_FUNC_AUTO_SECOND",

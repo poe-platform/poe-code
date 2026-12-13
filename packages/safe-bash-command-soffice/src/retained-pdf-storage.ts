@@ -65,6 +65,7 @@ export class RetainedPdf {
   private readonly forms: IntegerTable;
   private formCount = 0;
   private pageFormFirst = 0;
+  private decoratingPage: number | undefined;
   private readonly images: IntegerTable;
   private readonly pageImages: IntegerTable;
   private readonly signal: AbortSignal;
@@ -230,7 +231,7 @@ export class RetainedPdf {
       await this.append(" >> BDC\n3 Tr\n/Body 11 Tf\n( ) Tj\n0 Tr\nEMC\n");
     }
     await this.append("ET\n");
-    for (const [offset, value] of [this.page.first, this.page.size, this.pageCount, 0].entries())
+    for (const [offset, value] of [this.page.first, this.page.size, this.decoratingPage ?? this.pageCount, 0].entries())
       await this.forms.set(BigInt(this.formCount * 4 + offset), BigInt(value));
     this.page = page;
     await this.append(`ET\n/Form${this.formCount++} Do\nBT\n`);
@@ -370,7 +371,7 @@ export class RetainedPdf {
     await this.pageImages.set(BigInt(this.pageCount * 4), BigInt(this.pageImageFirst));
     await this.pageImages.set(BigInt(this.pageCount * 4 + 1), BigInt(this.imageCount - this.pageImageFirst)); this.pageImageFirst = this.imageCount;
     for (const [offset, value] of [this.page.first, this.page.size, this.pageFormFirst, this.formCount - this.pageFormFirst].entries())
-      await this.pages.set(BigInt(this.pageCount * 4 + offset), BigInt(value));
+      await this.pages.set(BigInt(this.pageCount * 6 + offset), BigInt(value));
     this.pageFormFirst = this.formCount;
     this.pageCount++;
     this.page = new ByteChain(this.storage, this.signal);
@@ -384,16 +385,20 @@ export class RetainedPdf {
   async decoratePages(draw: (page: number, total: number) => Promise<void>): Promise<void> {
     for (let index = 0; index < this.pageCount; index++) {
       this.signal.throwIfAborted();
-      const firstImage = this.imageCount;
-      await draw(index + 1, this.pageCount);
+      const firstImage = this.imageCount, firstForm = this.formCount;
+      this.decoratingPage = index;
+      try { await draw(index + 1, this.pageCount); }
+      finally { this.decoratingPage = undefined; }
+      await this.pages.set(BigInt(index * 6 + 4), BigInt(firstForm));
+      await this.pages.set(BigInt(index * 6 + 5), BigInt(this.formCount - firstForm));
       await this.pageImages.set(BigInt(index * 4 + 2), BigInt(firstImage));
       await this.pageImages.set(BigInt(index * 4 + 3), BigInt(this.imageCount - firstImage));
       if (this.page.size) {
         const link = new Uint8Array(8);
-        new DataView(link.buffer).setFloat64(0, Number(await this.pages.get(BigInt(index * 4))));
+        new DataView(link.buffer).setFloat64(0, Number(await this.pages.get(BigInt(index * 6))));
         await this.storage.write(this.page.last, link);
-        await this.pages.set(BigInt(index * 4), BigInt(this.page.first));
-        await this.pages.set(BigInt(index * 4 + 1), (await this.pages.get(BigInt(index * 4 + 1)) ?? 0n) + BigInt(this.page.size));
+        await this.pages.set(BigInt(index * 6), BigInt(this.page.first));
+        await this.pages.set(BigInt(index * 6 + 1), (await this.pages.get(BigInt(index * 6 + 1)) ?? 0n) + BigInt(this.page.size));
         this.page = new ByteChain(this.storage, this.signal);
       }
     }
@@ -643,8 +648,10 @@ export class RetainedPdf {
           const first = Number(await pageImages.get(BigInt(page * 4 + offset))), count = Number(await pageImages.get(BigInt(page * 4 + offset + 1)));
           for (let image = first; image < first + count; image++) yield encoder.encode(`/Image${image} ${6 + outputPages * 2 + image * 2} 0 R `);
         }
-        const first = Number(await pages.get(BigInt(page * 4 + 2))), count = Number(await pages.get(BigInt(page * 4 + 3)));
-        for (let line = first; line < first + count; line++) yield encoder.encode(`/Form${line} ${firstForm + line} 0 R `);
+        for (const offset of [2, 4]) {
+          const first = Number(await pages.get(BigInt(page * 6 + offset))), count = Number(await pages.get(BigInt(page * 6 + offset + 1)));
+          for (let line = first; line < first + count; line++) yield encoder.encode(`/Form${line} ${firstForm + line} 0 R `);
+        }
         yield encoder.encode('>>');
         const graphicsStates = Number(await pageGraphicsStates.get(BigInt(page)));
         if (graphicsStates || watermark) {
@@ -674,13 +681,13 @@ export class RetainedPdf {
       const size = await pageSize(page) ?? {width, height};
       async function* content() {
         if (watermark) yield encoder.encode("q\n");
-        yield* readChain(storage, Number(await pages.get(BigInt(page * 4))), signal);
+        yield* readChain(storage, Number(await pages.get(BigInt(page * 6))), signal);
         if (watermark) {
           yield encoder.encode("\nQ\n");
           for (const chunk of watermark.content(size.width, size.height)) {signal.throwIfAborted(); yield encoder.encode(chunk);}
         }
       }
-      let contentLength = Number(await pages.get(BigInt(page * 4 + 1)));
+      let contentLength = Number(await pages.get(BigInt(page * 6 + 1)));
       if (watermark) {
         contentLength += 5;
         for (const chunk of watermark.content(size.width, size.height)) contentLength += encoder.encode(chunk).length;

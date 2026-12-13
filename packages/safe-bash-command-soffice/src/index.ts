@@ -2415,6 +2415,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
       for (const line of finalLayout[kind]) {
         const baseline = top - (line.ascent ?? line.height - 4);
+        if (line.shaped) {
+          drawDocxBidiLine(doc, page, line.shaped, finalLayout.left, baseline, 11);
+          top -= line.height;
+          continue;
+        }
         for (const border of docxStoryBorderLines(line, finalLayout.left, baseline)) {
           if (border.style !== "dashed" && border.style !== "dotted") { page.drawLine(border); continue; }
           const content = page.getContentAst();

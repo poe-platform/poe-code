@@ -833,6 +833,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (name === "r") {
                   fontFamily = docxFontFamilies[Number(await storyFonts?.runs.get(BigInt(index * 3))) - 1];
                   style = {fontFamily};
+                  const csPosition = Number(await storyFonts?.runsCs.get(BigInt(index * 2)) ?? 0n);
+                  const csLength = Number(await storyFonts?.runsCs.get(BigInt(index * 2 + 1)) ?? 0n);
+                  if (csLength) style.fontFamilyCs = new TextDecoder().decode(await storage.read(csPosition, csLength));
                   const position = await storyFonts?.runs.get(BigInt(index * 3 + 1));
                   const size = await storyFonts?.runs.get(BigInt(index * 3 + 2));
                   if (position !== undefined && size !== undefined)
@@ -854,6 +857,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       ...(fontLength ? {sourceFontFamily: new TextDecoder().decode(await storage.read(fontPosition, fontLength))} : {}),
                       bold: Boolean(paragraphRun & 2n), italic: Boolean(paragraphRun & 4n)
                     }} : {}),
+                    direction: await properties.directions.get(key) === 1n ? "rtl" : "ltr",
                     alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
                     ...(tabStops.length ? {tabStops} : {}),
                     ...(before === undefined ? {} : {before: Number(before - 1n) / 20}),
@@ -944,6 +948,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                           const rgb = (inherited >> 17n) & 33554431n;
                           style.color = rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
                         }
+                        style.boldCs = Boolean(await storyRuns?.boldsCs.get(BigInt(element.name.start)));
+                        style.italicCs = Boolean(await storyRuns?.italicsCs.get(BigInt(element.name.start)));
+                        style.sizeCs = Number(await storyRuns?.sizesCs.get(BigInt(element.name.start)) ?? 0n) / 2 || undefined;
                         style.turkishCase = Boolean(await storyRuns?.turkishCase.get(BigInt(element.name.start)));
                         style.imprint = Boolean(await storyRuns?.imprints.get(BigInt(element.name.start)));
                         style.shadow = Boolean(await storyRuns?.shadows.get(BigInt(element.name.start)));

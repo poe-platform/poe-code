@@ -89,15 +89,18 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
         return start;
       };
       const chunk = new Uint8Array(chunkBytes - chunkBytes % 4);
+      // An unrotated full-width window is already in output order. Stream it
+      // directly instead of reserving a second band and halving the window.
+      const direct = rotation === 0 && !resample && output.width <= tileSize * tileSize;
       // The removed spool left four I/O chunks available in the admitted scratch.
       // Share those with the band/window pair without increasing either the
       // window area or total driver budget (two bands plus two I/O chunks).
       const bandBytes = Math.min(output.width * output.height * 4, tileSize * tileSize * 4,
-        Math.floor(tileSize * tileSize / 2) * 4 + chunk.length * 2);
-      const buffer = bandBytes <= chunk.length ? chunk : new Uint8Array(bandBytes);
-      const windowPixels = Math.min(tileSize * tileSize, buffer.length / 4);
-      const bandWidth = Math.min(output.width, buffer.length / 4);
-      const bandHeight = Math.max(1, Math.floor(buffer.length / (output.width * 4)));
+        direct ? Infinity : Math.floor(tileSize * tileSize / 2) * 4 + chunk.length * 2);
+      let buffer: Uint8Array = direct ? chunk : bandBytes <= chunk.length ? chunk : new Uint8Array(bandBytes);
+      const windowPixels = Math.min(tileSize * tileSize, bandBytes / 4);
+      const bandWidth = Math.min(output.width, bandBytes / 4);
+      const bandHeight = Math.max(1, Math.floor(bandBytes / (output.width * 4)));
       // Full-width bands coalesce adjacent windows. Rows wider than the buffer
       // are split horizontally; neither path allocates page-sized scratch.
       for (let by = output.y; by < output.y + output.height; by += bandHeight) {
@@ -125,7 +128,8 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
             const tile = await renderOperationStreamWindow(geometry, stored ?? async function* () {
               for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) if (!event.captured) yield event.operation;
             }, { x: tx, y: ty, width: tw, height: th }, { ...options, scale: scaleX, dpiX }, samplerCache);
-            if (rotation === 0 && !resample) {
+            if (direct) buffer = tile.data;
+            else if (rotation === 0 && !resample) {
               for (let dy = y0; dy < y1; dy++) {
                 signal?.throwIfAborted();
                 const at = ((crop.y + dy - ty) * tw + crop.x + x0 - tx) * 4;
@@ -141,9 +145,9 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
           }
           for (let at = 0; at < bw * bh * 4; at += chunk.length) {
             const bytes = buffer.subarray(at, Math.min(at + chunk.length, bw * bh * 4));
-            chunk.set(bytes);
-            yield chunk.subarray(0, bytes.length);
+            yield bytes;
           }
+          if (direct) buffer = chunk;
         }
       }
     }

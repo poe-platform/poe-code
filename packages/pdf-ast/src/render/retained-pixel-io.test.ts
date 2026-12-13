@@ -160,3 +160,16 @@ it("uses the admitted window area for full-width bands without doubling paint re
   expect(window.mock.calls.length).toBeLessThanOrEqual(21);
   expect(window.mock.calls.every(([, , area]) => area.width * area.height <= 256 * 256)).toBe(true);
 });
+
+it("streams full-width raster windows directly within the existing pixel budget", async () => {
+  const { display, retained } = pagePixels(1020, 1320, 0);
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const window = vi.spyOn(raster, "renderOperationStreamWindow");
+  const options = { scale: 1, tileSize: 1024, maxPixelWorkingBytes: 1024 * 1024 * 4 + 65536 * 6 };
+  const image = await renderRetainedPagePixels(retained, { fs, directory: "/scratch" }, options);
+  const chunks: Uint8Array[] = [];
+  for await (const bytes of image.pixels) chunks.push(bytes);
+  expect(window).toHaveBeenCalledTimes(2);
+  expect(window.mock.calls.every(([, , area]) => area.width * area.height <= 1024 * 1024)).toBe(true);
+  expect(Buffer.compare(Buffer.concat(chunks), renderDisplayListToBitmap(display, options).data)).toBe(0);
+});

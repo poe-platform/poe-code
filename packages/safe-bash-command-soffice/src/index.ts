@@ -547,7 +547,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               if (run?.localName === "r") {
                 ({fontFamilyCs, boldCs, italicCs, sizeCs, bold, italic, smallCaps, caps, turkishCase, size, verticalAlign, characterSpacing, horizontalScale, outline = false, color, emphasis, shadow = false, emboss = false, imprint = false, strike, border, shading: highlight = false} = styleFonts(paragraph, run, resolvedTable?.bolds[rowIndex], resolvedTable?.colors[rowIndex], resolvedTable?.sizes[rowIndex], resolvedTable?.italics[rowIndex], resolvedTable?.strikes[rowIndex]));
                 if (border?.style === "thick" || border?.style === "dotDotDash" || border?.style === "dotDash") border = undefined;
-                fontFamily = fonts?.resolve(paragraph, run);
+                fontFamily = fonts?.resolve(paragraph, run, resolvedTable?.fonts[rowIndex]);
                 for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
                   const enabled = [undefined, "1", "true", "on"].includes(attribute(property, "val"));
                   if (pdf && property.localName === "highlight") highlight = docxRunHighlight(attribute(property, "val")) || highlight;
@@ -574,7 +574,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               const value = text.slice(first), trim = value.length - value.trimStart().length;
               const {alignment, spacing, direction} = paragraphProperties(paragraph, undefined, resolvedTable?.paragraphAlignments[rowIndex]?.[column]);
               const font = styleFonts(paragraph, paragraph, resolvedTable?.bolds[rowIndex], resolvedTable?.colors[rowIndex], resolvedTable?.sizes[rowIndex], resolvedTable?.italics[rowIndex], resolvedTable?.strikes[rowIndex]);
-              layout.push({left, top, direction, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph)), ...(nested ? {} : {margins, alignment: alignment === "both" ? undefined : alignment,
+              layout.push({left, top, direction, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex])), ...(nested ? {} : {margins, alignment: alignment === "both" ? undefined : alignment,
                 lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.trim(),
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first - trim, end: span.end - first - trim}))});
             }

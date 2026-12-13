@@ -6,7 +6,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext } from "./retained-input.js";
 
 /** Retain the rendering family and source-name span per run in caller storage. */
-export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering): Promise<{runs: IntegerTable; runsCs: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
+export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering, tableFonts?: IntegerTable): Promise<{runs: IntegerTable; runsCs: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) if (source) {
     for await (const ignored of source.elements(0, source.count, ["rFonts", "lang"], true, true)) { found = true; break; }
@@ -32,15 +32,19 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
   };
   type Font = {family: DocxFontFamily; source: {position: number; size: number}};
   type Properties = {western?: Font; complex?: {position: number; size: number}; language?: string};
+  const westernFont = async (owner: OfficeXml, font: OfficeElement): Promise<Font | undefined> => {
+    const ascii = docxThemeFont(await value(owner, font, "asciiTheme"), await value(owner, font, "ascii"), themeFonts);
+    const hAnsi = docxThemeFont(await value(owner, font, "hAnsiTheme"), await value(owner, font, "hAnsi"), themeFonts);
+    const family = docxRunFont(ascii, hAnsi);
+    return family ? {family, source: await key((ascii ?? hAnsi)!.trim())} : undefined;
+  };
   const properties = async (owner: OfficeXml, element: OfficeElement): Promise<Properties> => {
     const result: Properties = {};
     for await (const property of owner.elements(element.open + 1, element.end, ["rPr", "ruby"])) {
       if (await owner.name(property.name) === "ruby") break;
       for await (const font of owner.elements(property.open + 1, property.end, ["rFonts"], true)) {
-        const ascii = docxThemeFont(await value(owner, font, "asciiTheme"), await value(owner, font, "ascii"), themeFonts);
-        const hAnsi = docxThemeFont(await value(owner, font, "hAnsiTheme"), await value(owner, font, "hAnsi"), themeFonts);
-        const family = docxRunFont(ascii, hAnsi);
-        if (family) result.western = {family, source: await key((ascii ?? hAnsi)!.trim())};
+        const western = await westernFont(owner, font);
+        if (western) result.western = western;
         const complex = await value(owner, font, "cs");
         if (complex !== undefined) result.complex = await key(complex);
       }
@@ -86,7 +90,16 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
   let fallbackCs: {position: number; size: number} | undefined;
   if (defaultFont) await fonts.set(0n, BigInt(docxFontFamilies.indexOf(defaultFont.family) + 1));
   for await (const paragraph of xml.elements(0, xml.count, ["p"], true)) {
-    const paragraphProperties = {...defaults, ...await inherit(await lookup(xml, paragraph, "pStyle") ?? paragraphStyle)};
+    const inherited = await inherit(await lookup(xml, paragraph, "pStyle") ?? paragraphStyle);
+    const paragraphProperties = {...defaults, ...inherited};
+    const tableFont = await tableFonts?.get(BigInt(paragraph.first));
+    if (!inherited.western && tableFont !== undefined && styles) {
+      for await (const font of styles.elements(Number(tableFont), styles.count, ["rFonts"], true)) {
+        const western = await westernFont(styles, font);
+        if (western) paragraphProperties.western = western;
+        break;
+      }
+    }
     const paragraphFont = paragraphProperties.western;
     if (paragraphFont) {
       await paragraphStyles.set(BigInt(paragraph.first * 3 + 1), BigInt(paragraphFont.source.position));

@@ -65,7 +65,7 @@ export class DocxRunFonts {
     }
   }
   private properties(node?: XmlElement): DocxFontFamily | undefined {
-    const fonts = node?.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "rFonts");
+    const fonts = node?.localName === "rFonts" ? node : node?.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "rFonts");
     if (!fonts) return undefined;
     const attribute = (name: string) => fonts.attributes.find(attr => attr.localName === name)?.value;
     return docxRunFont(attribute("ascii"), attribute("hAnsi"), attribute("asciiTheme"), attribute("hAnsiTheme"), this.theme);
@@ -87,10 +87,10 @@ export class DocxRunFonts {
     return this.properties(level) ?? this.inherit(levelId ? this.styles.get(levelId) : undefined)
       ?? this.properties(properties) ?? this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph) ?? this.defaults;
   }
-  resolve(paragraph: XmlElement, run: XmlElement): DocxFontFamily | undefined {
+  resolve(paragraph: XmlElement, run: XmlElement, tableFonts?: XmlElement): DocxFontFamily | undefined {
     const selector = (node: XmlElement, properties: string, name: string) => node.children.find(child => child.localName === properties)?.children.find(child => child.localName === name)?.attributes.find(attr => attr.localName === "val")?.value;
     const paragraphId = selector(paragraph, "pPr", "pStyle"), runId = selector(run, "rPr", "rStyle");
-    const paragraphFont = this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph) ?? this.defaults;
+    const paragraphFont = this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph) ?? this.properties(tableFonts) ?? this.defaults;
     const runFont = this.inherit(runId ? this.styles.get(runId) ?? this.character : this.character) ?? paragraphFont;
     return this.properties(run) ?? runFont;
   }

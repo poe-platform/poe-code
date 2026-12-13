@@ -76,9 +76,13 @@ for (const route of routes) for (const [font, alignment, count, dotCount, unders
 
 // Recorded Matbee LibreOffice WASM 2.7.2 Arial controls. All three one-twip
 // neighbors share these counts; the right-aligned controls must not lose a dot.
-for (const route of routes) for (const [size, leftCount, rightCount, baseline, rightBeta] of [
-  [10, 44, 37, 710.6, 220.75], [11, 40, 32, 709.7, 218.65],
-  [12, 35, 28, 708.75, 216.6], [14, 29, 22, 706.85, 212.5]
+// Dot advances are recorded for the three stop positions in order. The omitted
+// left controls had different counts in the original spacing comparison.
+for (const route of routes) for (const [size, leftCount, rightCount, baseline, rightBeta, firstDot, leftAdvances, rightAdvances] of [
+  [10, 44, 37, 710.6, 220.75, 115.6, undefined, [2.83, 2.83, 2.83]],
+  [11, 40, 32, 709.7, 218.65, 118.15, [3.069, 3.069, 3.069], [3.124, 3.124, 3.135]],
+  [12, 35, 28, 708.75, 216.6, 120.7, undefined, [3.408, 3.408, 3.42]],
+  [14, 29, 22, 706.85, 212.5, 125.8, [3.962, 3.962, 3.976], [3.92, 3.92, 3.92]]
 ] as const) for (const alignment of ["left", "right"] as const) {
   // Sync and retained file rendering are distinct; async/command share those paths.
   const positions = route === "sync" || route === "file" ? [3023, 3024, 3025] : [3024];
@@ -92,7 +96,10 @@ for (const route of routes) for (const [size, leftCount, rightCount, baseline, r
     assert.equal(words.map(g => g.unicode).join(""), "AlphaBeta");
     near(words[0]!.matrix[4], 90); near(words[0]!.baselineY, baseline);
     near(words[5]!.matrix[4], (alignment === "left" ? 241.3 : rightBeta) + (position - 3024) / 20, 0.16);
-    for (const dot of dots) {
+    const advance = (alignment === "left" ? leftAdvances : rightAdvances)?.[position - 3023];
+    for (const [index, dot] of dots.entries()) {
+      if (advance !== undefined) near(dot.matrix[4], firstDot + index * advance, 0.05);
+      assert.deepEqual(dot.matrix.slice(0, 4), plain[0]!.matrix.slice(0, 4));
       assert.equal(dot.fontName, "LiberationSans"); assert.equal(dot.fontSize, size);
       assert.equal(dot.baselineY, words[0]!.baselineY);
       assert.deepEqual(dot.color, words[0]!.color);
@@ -117,8 +124,12 @@ for (const route of routes) for (const [size, alignment, stop, expected] of [
     assert.deepEqual(appearance(words), appearance(plain));
     near(words[0]!.matrix[4], margin);
     near(words[5]!.matrix[4], margin + stop - (alignment === "right" ? size * 2.4 : 0));
+    const advance = dots.length > 1 ? dots[1]!.matrix[4] - dots[0]!.matrix[4] : size * 0.6;
+    // Integral fills retain the natural pitch. Partial fills distribute the same
+    // count across the gap, including the one-twip-short and wider controls.
+    if (stop === 144 || stop === 144.05 || size === 12 && stop === 151.2) near(advance, size * 0.6);
     for (const [index, dot] of dots.entries()) {
-      near(dot.matrix[4], margin + size * 3 + index * size * 0.6);
+      near(dot.matrix[4], margin + size * 3 + index * advance);
       assert.equal(dot.fontSize, size);
       assert.equal(dot.fontName, "LiberationMono");
       assert.equal(dot.baselineY, words[0]!.baselineY);

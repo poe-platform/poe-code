@@ -505,7 +505,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             ?? group?.children.find(child => child.localName === side);
           if (edge) {
             const style = attribute(edge, "val");
-            if (style !== "single" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
+            if (style !== "single" && style !== "dotted" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
             borders[side] = docxTableBorder(style, attribute(edge, "sz"), attribute(edge, "color")) ?? null;
           }
         }
@@ -594,7 +594,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         });
       });
       const rowTopBorders = cellBorders?.map((row, index) => row.reduce((width, cell, column) => Math.max(width,
-        resolveDocxTableBorder(resolvedTable?.borders[index === 0 ? "top" : "insideH"], cell.top, cellBorders[index - 1]?.[column]?.bottom)?.width ?? 0), 0));
+        resolveDocxTableBorder(resolvedTable?.borders[index === 0 ? "top" : "insideH"], cell.top, cellBorders[index - 1]?.[column]?.bottom, index > 0)?.width ?? 0), 0));
       const cellVerticals = tableRows.map((row, rowIndex) => row.children.filter(child => child.localName === "tc").map((cell, cellIndex) => {
         const vertical: DocxCellVertical = {top: docxCellMargin(resolvedTable?.cellTopMargins[rowIndex]?.[cellIndex], resolvedTable?.top ?? 0), bottom: docxCellMargin(resolvedTable?.cellBottomMargins[rowIndex]?.[cellIndex], resolvedTable?.bottom ?? 0), left: resolvedTable?.cellLeftMargins[rowIndex]?.[cellIndex] ?? resolvedTable?.left ?? 5.4, right: resolvedTable?.cellRightMargins[rowIndex]?.[cellIndex] ?? resolvedTable?.right ?? 5.4};
         const alignment = cell.children.find(child => child.localName === "tcPr")?.children.find(child => child.localName === "vAlign");

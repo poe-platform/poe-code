@@ -94,7 +94,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
             const edge = child(group, side === "left" ? "start" : side === "right" ? "end" : side) ?? child(group, side);
             if (edge) {
               const style = attribute(edge, "val");
-              if (style !== "single" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
+              if (style !== "single" && style !== "dotted" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
               firstRowBorders[side] = docxTableBorder(style, attribute(edge, "sz"), attribute(edge, "color")) ?? null;
             }
           }

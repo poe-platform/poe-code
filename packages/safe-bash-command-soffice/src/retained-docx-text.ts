@@ -1721,7 +1721,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const above = rowBorders(previousRow, "bottom");
             for await (const top of rowBorders(row, "top")) {
               const bottom = await above.next();
-              rowTopBorder = Math.max(rowTopBorder, resolveDocxTableBorder(borders[previousRow ? "insideH" : "top"], top, bottom.done ? undefined : bottom.value)?.width ?? 0);
+              rowTopBorder = Math.max(rowTopBorder, resolveDocxTableBorder(borders[previousRow ? "insideH" : "top"], top, bottom.done ? undefined : bottom.value, previousRow !== undefined)?.width ?? 0);
             }
             await above.return();
           }
@@ -1749,7 +1749,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     const logical = side === "left" ? "start" : side === "right" ? "end" : side;
                     for await (const edge of xml.elements(group.open + 1, group.end, [side, logical], true)) {
                       const style = await tableAttribute(edge, "val");
-                      if (style !== "single" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
+                      if (style !== "single" && style !== "dotted" && style !== "nil" && style !== "none") throw new Error("Unsupported DOCX cell border style");
                       cellBorders[side] = docxTableBorder(style, await tableAttribute(edge, "sz"), await tableAttribute(edge, "color")) ?? null;
                       if (await xml.name(edge.name) === logical) break;
                     }

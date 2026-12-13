@@ -8,14 +8,17 @@ import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseF
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
+import {docxTableBorderLines} from "./docx-table-borders.js";
+import dottedReference from "./fixtures/docx-cell-dotted/reference.json" with {type: "json"};
+
 const sides = ["top", "right", "bottom", "left"];
 
-function sharedBorderDocument(orientation: "horizontal" | "vertical", first: readonly [string, number], second: readonly [string, number], alignment = "top", selectedColumn = -1) {
+function sharedBorderDocument(orientation: "horizontal" | "vertical", first: readonly [string, number, string?], second: readonly [string, number, string?], alignment = "top", selectedColumn = -1) {
   const rows = [0, 1].map(row => `<w:tr><w:trPr><w:trHeight w:val="1800" w:hRule="exact"/></w:trPr>${["Ab12", "Control"].map((text, column) => {
     const before = orientation === "horizontal" ? row === 0 : column === 0;
-    const [color, size] = before ? first : second;
+    const [color, size, style = "single"] = before ? first : second;
     const edge = orientation === "horizontal" ? before ? "bottom" : "top" : before ? "right" : "left";
-    const border = selectedColumn < 0 || selectedColumn === column ? `<w:${edge} w:val="${size ? "single" : "nil"}" w:sz="${size}" w:color="${color}"/>` : "";
+    const border = selectedColumn < 0 || selectedColumn === column ? `<w:${edge} w:val="${size ? style : "nil"}" w:sz="${size}" w:color="${color}"/>` : "";
     return `<w:tc><w:tcPr><w:tcBorders>${border}</w:tcBorders><w:vAlign w:val="${alignment}"/><w:tcMar>${sides.map(side => `<w:${side} w:w="100"/>`).join("")}</w:tcMar></w:tcPr><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>${row ? "Next " : ""}${text}</w:t></w:r></w:p></w:tc>`;
   }).join("")}</w:tr>`).join("");
   return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>${rows}</w:tbl><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/></w:sectPr></w:body></w:document>`)});
@@ -77,6 +80,30 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
       }
     }
   });
+  // Recorded Matbee LibreOffice WASM 2.7.2 vectors, including the blue shared-edge winners.
+  it(`matches all ten recorded dotted cell borders (${mode})`, async () => {
+    for (const [name, expected] of Object.entries(dottedReference)) {
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-cell-dotted/${name}.docx`, import.meta.url)));
+      const result = await convert(input);
+      assert.equal(result.exitCode, 0, `${name}: ${result.stderr}`);
+      const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+      assert.equal(display.glyphs.map(g => g.unicode).join(""), "Ab12Control");
+      assert.ok(display.glyphs.every(g => g.fontSize === 12 && Math.abs(792 - g.baselineY - expected.baseline) < 0.002));
+      for (const [index, glyph] of [display.glyphs[0]!, display.glyphs[4]!].entries())
+        assert.ok(Math.abs(glyph.matrix[4] - expected.textX[index]!) < 0.15, `${name}: cell text clearance`);
+      const paths = display.paths.filter(path => path.strokeColor);
+      assert.equal(paths.length, expected.paths.length, name);
+      paths.forEach((path, index) => {
+        const want = expected.paths[index]!;
+        const points = path.segments.flatMap(segment => "x" in segment && "y" in segment ? [[segment.x, 792 - segment.y]] : []);
+        const bounds = [Math.min(...points.map(p => p[0]!)), Math.min(...points.map(p => p[1]!)), Math.max(...points.map(p => p[0]!)), Math.max(...points.map(p => p[1]!))];
+        bounds.forEach((value, coordinate) => assert.ok(Math.abs(value - want.bounds[coordinate]!) <= 0.051, `${name} path ${index}: ${bounds}`));
+        assert.equal(path.strokeWidth, want.width);
+        assert.deepEqual([path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b].map(c => Math.round(c * 255)), want.color);
+        assert.deepEqual(path.dashArray ?? [], want.dotted ? [0.5, 1] : []);
+      });
+    }
+  });
   // Recorded LibreOffice WASM 2.7.2 shared-edge controls: 90pt rows,
   // Arial 12pt, 5pt cell margins. Equal widths favor the lower/right cell.
   for (const orientation of ["horizontal", "vertical"] as const)
@@ -128,8 +155,76 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
     }
   });
 
+  it(`keeps double table components around a dotted cell override (${mode})`, async () => {
+    const edges = ["top", "bottom", "left", "right", "insideH", "insideV"].map(edge => `<w:${edge} w:val="double" w:sz="16" w:color="006699"/>`).join("");
+    const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblBorders>${edges}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="1800" w:hRule="exact"/></w:trPr>${["A", "B"].map((text, column) => `<w:tc><w:tcPr>${column ? "" : '<w:tcBorders><w:top w:val="dotted" w:sz="24" w:color="CC3300"/></w:tcBorders>'}</w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`).join("")}</w:tr></w:tbl></w:body></w:document>`)});
+    const result = await convert(input);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+    assert.equal(page.glyphs.map(g => g.unicode).join(""), "AB");
+    const paths = page.paths.filter(path => path.strokeColor);
+    assert.equal(paths.length, 12);
+    const red = paths.filter(path => path.strokeColor?.r === 0.8);
+    assert.equal(red.length, 1);
+    assert.equal(red[0]!.strokeWidth, 3);
+    assert.deepEqual(red[0]!.dashArray, [0.5, 1]);
+    const blue = paths.filter(path => path.strokeColor?.b === 0.6);
+    assert.equal(blue.length, 11);
+    assert.ok(blue.every(path => path.strokeWidth === 2 && !(path.dashArray?.length)));
+    const verticals = blue.filter(path => {
+      const [a, b] = path.segments;
+      return a?.kind === "move" && b?.kind === "line" && a.x === b.x;
+    });
+    assert.equal(verticals.length, 6);
+    for (const index of [0, 2, 4]) {
+      const a = verticals[index]!.segments[0]!, b = verticals[index + 1]!.segments[0]!;
+      assert.ok(a.kind === "move" && b.kind === "move");
+      assert.equal(b.x - a.x, 4, "two 2pt bands retain their 2pt gap");
+    }
+  });
+
+  it(`uses dotted conflict weights for shared-row clearance (${mode})`, async () => {
+    for (const [first, second, width, color] of [
+      [["CC3300", 24, "dotted"], ["006699", 4, "single"], 0.5, {r: 0, g: 0.4, b: 0.6}],
+      [["CC3300", 24, "dotted"], ["006699", 4, "dotted"], 3, {r: 0.8, g: 0.2, b: 0}]
+    ] as const) {
+      const result = await convert(sharedBorderDocument("horizontal", first, second));
+      assert.equal(result.exitCode, 0, result.stderr);
+      const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+      const paths = display.paths.filter(path => path.strokeColor);
+      assert.equal(paths.length, 1);
+      assert.equal(paths[0]!.strokeWidth, width);
+      assert.deepEqual(paths[0]!.strokeColor, color);
+      assert.deepEqual(paths[0]!.dashArray ?? [], width === 3 ? [0.5, 1] : []);
+      assert.ok(display.glyphs.slice(11).every(g => Math.abs(792 - g.baselineY - 178.25 - width) < 0.002));
+    }
+  });
+
+  it(`keeps dotted multirow phases, fills, clipping and explicit resets (${mode})`, async () => {
+    const cell = (row: number, column: number) => `<w:tc><w:tcPr><w:tcBorders><w:left w:val="${column ? "nil" : "dotted"}" w:sz="24" w:color="CC3300"/><w:right w:val="${column ? "none" : "dotted"}" w:sz="24" w:color="CC3300"/>${row === 1 ? '<w:top w:val="dotted" w:sz="4" w:color="008000"/>' : ""}</w:tcBorders><w:shd w:fill="FFFF00"/></w:tcPr><w:p><w:r><w:t>Row${row}</w:t><w:br/><w:t>Clipped</w:t><w:br/><w:t>Outside</w:t></w:r></w:p></w:tc>`;
+    const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblBorders><w:right w:val="single" w:sz="4" w:color="006699"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>${[0, 1, 2].map(row => `<w:tr><w:trPr><w:trHeight w:val="500" w:hRule="exact"/></w:trPr>${cell(row, 0)}${cell(row, 1)}</w:tr>`).join("")}</w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>`)});
+    const result = await convert(input);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+    const strokes = page.paths.filter(path => path.strokeColor);
+    assert.equal(strokes.length, 7, "six vertical segments and one shared horizontal");
+    const red = strokes.filter(path => path.strokeColor?.r === 0.8);
+    assert.equal(red.length, 6);
+    for (const path of red) {
+      assert.equal(path.strokeWidth, 3);
+      assert.deepEqual(path.dashArray, [0.5, 1]);
+    }
+    assert.deepEqual(red.map(path => path.dashPhase ?? 0), [0, 0, 1, 0, 0.5, 0.5]);
+    const horizontal = strokes.find(path => path.strokeWidth === 0.5)!;
+    assert.equal(page.paths.slice(0, page.paths.indexOf(horizontal)).filter(path => path.fillColor?.r === 1).length, 4, "lower-row fills precede the shared border");
+    assert.equal(page.paths.filter(path => path.fillColor?.r === 1).length, 6);
+    assert.ok(page.glyphs.filter(g => g.unicode === "R").every(g => g.clipPaths?.length));
+    assert.ok(page.glyphs.slice(-5).every(g => !g.clipPaths?.length));
+    assert.equal(page.glyphs.slice(-5).map(g => g.unicode).join(""), "After");
+  });
+
   it(`rejects malformed and unsupported cell borders atomically (${mode})`, async () => {
-    for (const attributes of ['w:val="single" w:sz="0"', 'w:val="single" w:color="GG0000"', 'w:val="double"', 'w:val="dotted"']) {
+    for (const attributes of ['w:val="single" w:sz="0"', 'w:val="single" w:color="GG0000"', 'w:val="double"', 'w:val="dashed"']) {
       const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tr><w:tc><w:tcPr><w:tcBorders><w:top ${attributes}/></w:tcBorders></w:tcPr><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`)});
       const result = await convert(input);
       assert.equal(result.exitCode, 1);
@@ -172,8 +267,10 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
 
 for (const route of ["file", "command"] as const)
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
-it(`keeps direct cell borders bounded and atomic on ${failure} (${route})`, async t => {
-  const input = sharedBorderDocument("horizontal", ["CC3300", 16], ["006699", 0]);
+for (const style of ["single", "dotted"] as const)
+it(`keeps ${style} cell borders bounded and atomic on ${failure} (${route})`, async t => {
+  const input = style === "single" ? sharedBorderDocument("horizontal", ["CC3300", 16], ["006699", 0])
+    : new Uint8Array(await readFile(new URL("./fixtures/docx-cell-dotted/nil-all.docx", import.meta.url)));
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = new TextEncoder().encode("existing PDF");
   let painted = false, largestRead = 0, largestWrite = 0, opened = 0;
   const scratch = new Set<unknown>(), read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
@@ -220,4 +317,14 @@ it(`keeps direct cell borders bounded and atomic on ${failure} (${route})`, asyn
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally { await backing.destroy(); }
+});
+
+it("preserves double components when a cell repeats its table border", () => {
+  const border = {style: "double", width: 6, color: "006699"} as const;
+  const borders = {top: border, bottom: border, left: border, right: border, insideH: border, insideV: border};
+  for (const [top, first, last] of [[720, true, false], [695, false, true]] as const) {
+    const expected = [...docxTableBorderLines(borders, 90, top, 240, 25, 2, first, last)];
+    const actual = [...docxTableBorderLines(borders, 90, top, 240, 25, 2, first, last, undefined, 720, [{left: border}, {}])];
+    assert.deepEqual(actual, expected);
+  }
 });

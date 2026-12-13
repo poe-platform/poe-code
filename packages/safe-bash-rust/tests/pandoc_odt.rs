@@ -60,6 +60,37 @@ fn odt_keeps_table_headers_separate_from_body_rows() {
 }
 
 #[test]
+fn odt_preserves_inline_code_style_and_text() {
+    // Source Text is the character style recognized as Code by upstream Pandoc.
+    for (source, expected) in [
+        (
+            "Before `token` after.",
+            "<text:p>Before <text:span text:style-name=\"Source_20_Text\">token</text:span> after.</text:p>",
+        ),
+        (
+            "# **`<résumé> &  value`**",
+            "<text:h text:outline-level=\"1\"><text:span text:style-name=\"Strong\"><text:span text:style-name=\"Source_20_Text\">&lt;résumé&gt;<text:s/>&amp;<text:s/><text:s/>value</text:span></text:span></text:h>",
+        ),
+        (
+            "[`a < b`](https://example.com)",
+            "<text:a xlink:type=\"simple\" xlink:href=\"https://example.com\"><text:span text:style-name=\"Source_20_Text\">a<text:s/>&lt;<text:s/>b</text:span></text:a>",
+        ),
+    ] {
+        let entries = parse_zip_archive(&document(source)).unwrap();
+        let part = |name| {
+            std::str::from_utf8(&entries.iter().find(|e| e.name == name).unwrap().content)
+                .unwrap()
+        };
+        let content = part("content.xml");
+        assert!(content.contains(expected), "{source:?}: {content}");
+        let styles = part("styles.xml");
+        assert!(styles.contains(
+            "<style:style style:name=\"Source_20_Text\" style:display-name=\"Source Text\" style:family=\"text\"><style:text-properties fo:font-family=\"monospace\"/></style:style>"
+        ), "{styles}");
+    }
+}
+
+#[test]
 fn odt_contains_an_opendocument_text_package() {
     let bytes = document(LEDGER);
     let entries = parse_zip_archive(&bytes).unwrap();

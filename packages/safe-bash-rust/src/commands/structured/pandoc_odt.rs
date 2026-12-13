@@ -43,8 +43,10 @@ impl Writer<'_> {
             PandocInline::Space | PandocInline::SoftBreak => out.push(' '),
             PandocInline::LineBreak => out.push_str("<text:line-break/>"),
             PandocInline::Text(value)
-            | PandocInline::Code(_, value)
             | PandocInline::Math(_, value) => out.push_str(&text(value)),
+            PandocInline::Code(_, value) => out.push_str(&format!(
+                "<text:span text:style-name=\"Source_20_Text\">{}</text:span>", text(value)
+            )),
             PandocInline::Strong(children)
             | PandocInline::Emph(children)
             | PandocInline::Strikeout(children)
@@ -194,6 +196,7 @@ pub(super) fn write(
         image_bytes: 0,
     };
     let mut styles = String::new();
+    styles.push_str("<style:style style:name=\"Source_20_Text\" style:display-name=\"Source Text\" style:family=\"text\"><style:text-properties fo:font-family=\"monospace\"/></style:style>");
     for (name, properties) in [
         ("Strong", "fo:font-weight=\"bold\""),
         ("Emph", "fo:font-style=\"italic\""),

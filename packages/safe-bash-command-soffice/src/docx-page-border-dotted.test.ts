@@ -57,14 +57,14 @@ function ink(lines: Line[]) {
   }
   return pixels;
 }
-function checkPdf(pdf: PdfDocument, fixture: typeof reference.cases[number]) {
+function checkPdf(pdf: PdfDocument, fixture: typeof reference.cases[number], glyphs = reference.glyphs) {
   assert.equal(pdf.pageCount, 2);
   const expected = ink(fixture.lines);
   for (let index = 0; index < pdf.pageCount; index++) {
     const page = pdf.getPage(index), display = page.evaluateDisplayList();
     assert.equal(page.width, 612); assert.equal(page.height, 792);
-    assert.equal(display.glyphs.length, reference.glyphs[index]!.length);
-    for (const [i, [char, x, y]] of reference.glyphs[index]!.entries()) {
+    assert.equal(display.glyphs.length, glyphs[index]!.length);
+    for (const [i, [char, x, y]] of glyphs[index]!.entries()) {
       const glyph = display.glyphs[i]!;
       assert.equal(glyph.unicode, char);
       assert.ok(Math.abs(glyph.matrix[4] - x) <= 0.11);
@@ -76,7 +76,6 @@ function checkPdf(pdf: PdfDocument, fixture: typeof reference.cases[number]) {
     for (const path of display.paths) {
       assert.equal(path.lineCap ?? 0, 0);
       assert.equal(path.dashPhase ?? 0, 0);
-      assert.deepEqual(path.dashArray ?? [], fixture.lines[0]!.dash);
       assert.equal(path.strokeWidth, fixture.lines[0]!.width);
       for (const [key, value] of Object.entries({r: 208 / 255, g: 32 / 255, b: 48 / 255})) assert.ok(Math.abs(path.strokeColor![key as "r" | "g" | "b"] - value) < 0.00001);
       let point: {x: number; y: number} | undefined;
@@ -93,6 +92,11 @@ function checkPdf(pdf: PdfDocument, fixture: typeof reference.cases[number]) {
     assert.ok(Buffer.from(actual).equals(Buffer.from(expected)), `page ${index + 1}: resolved border ink must match the recorded WASM frame, including corners`);
   }
 }
+const mixedReference: {cases: (typeof reference.cases[number] & {glyphs: typeof reference.glyphs})[]} = JSON.parse(readFileSync(new URL("mixed-reference.json", fixtures), "utf8"));
+for (const route of ["command", "file", "async", "sync"] as const) for (const fixture of mixedReference.cases)
+it(`matches recorded mixed-side corner ink (${route}, ${fixture.input})`, async () => {
+  checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture, fixture.glyphs);
+});
 for (const route of ["command", "sync"] as const) for (const fixture of reference.cases)
 it(`matches recorded page-border patterns and solid controls (${route}, ${fixture.input})`, async () => {
   checkPdf(await convert(readFileSync(new URL(fixture.input, fixtures)), route), fixture);

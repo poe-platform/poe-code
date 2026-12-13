@@ -967,7 +967,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       else if (propertyName === "strike") style.strike = !["0", "false", "off"].includes(await value(story, property, "val") ?? "");
                       else if (propertyName === "u") {
                         const underline = await value(story, property, "val");
-                        style.underline = underline === "double" ? 2 : underline === undefined || underline === "single";
+                        style.underline = underline === "words" ? 3 : underline === "double" ? 2 : underline === undefined || underline === "single";
                       }
                       else {
                         let themed = false;

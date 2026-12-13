@@ -6,6 +6,7 @@ import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import wordReference from "./fixtures/docx-story-word-underline/metrics.json" with {type: "json"};
 import reference from "./fixtures/docx-story-double-underline/metrics.json" with {type: "json"};
 
 async function convert(input: Uint8Array, route: "sync" | "async" | "file" | "command") {
@@ -68,6 +69,40 @@ it(`preserves header and footer double underlines through ${route}`, async () =>
   }
 });
 
+// Recorded Matbee LibreOffice WASM 2.7.2: HHHH, HH HH and HH  HH,
+// default red and explicit blue paint, with single and none controls.
+for (const route of ["sync", "file"] as const) for (const [name, lines] of Object.entries(wordReference))
+it(`retains recorded word underline geometry in ${name} (${route})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-story-word-underline/${name}.docx`, import.meta.url)));
+  const pdf = await convert(input, route);
+  assert.equal(pdf.pageCount, 1);
+  const page = pdf.getPage(0), display = page.evaluateDisplayList();
+  const expected = lines.flatMap(line => line.intervals.map(interval => ({...line, interval})));
+  assert.equal(display.paths.length, expected.length);
+  for (const [index, path] of display.paths.entries()) {
+    const line = expected[index]!, [start, end] = path.segments;
+    assert.equal(start?.kind, "move"); assert.equal(end?.kind, "line");
+    if (start?.kind !== "move" || end?.kind !== "line") continue;
+    close(page.height - start.y, line.y, 0.001); close(start.y, end.y, 0.001);
+    close(path.strokeWidth, line.width, 0.001);
+    assert.deepEqual(path.strokeColor, {r: line.color[0], g: line.color[1], b: line.color[2]});
+    close(start.x, line.interval[0]!); close(end.x, line.interval[1]!);
+  }
+  const controlName = name.split("-").slice(0, 2).join("-") + "-none-default";
+  const control = new Uint8Array(readFileSync(new URL(`./fixtures/docx-story-word-underline/${controlName}.docx`, import.meta.url)));
+  const plain = (await convert(control, route)).getPage(0).evaluateDisplayList();
+  assert.deepEqual(display.glyphs.map(geometry), plain.glyphs.map(geometry), "decoration preserves every glyph, color, font and position");
+});
+for (const route of ["command", "async"] as const)
+it(`preserves header and footer word underlines through ${route}`, async () => {
+  for (const kind of ["header", "footer"]) {
+    const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-story-word-underline/${kind}-two-words-blue.docx`, import.meta.url)));
+    const actual = (await convert(input, route)).getPage(0).evaluateDisplayList();
+    assert.equal(actual.paths.length, 2);
+    assert.deepEqual(actual, (await convert(input, "file")).getPage(0).evaluateDisplayList());
+  }
+});
+
 const geometry = (g: PdfPlacedGlyph) => [g.unicode, g.fontName, g.fontSize, g.color, g.matrix.map(value => Math.round(value * 1e6) / 1e6), Math.round(g.advanceWidth * 1e6) / 1e6];
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 function styled(kind: "header" | "footer", underline: string | undefined, wrapped = false) {
@@ -83,33 +118,35 @@ function styled(kind: "header" | "footer", underline: string | undefined, wrappe
     [`word/${kind}.xml`]: `<w:${tag} xmlns:w="${w}">${paragraphs}</w:${tag}>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }
+for (const decoration of ["double", "words"] as const)
 for (const route of ["sync", "file"] as const) for (const kind of ["header", "footer"] as const) for (const wrapped of [false, true])
-it(`preserves faces, sizes, glyphs, resets and adjacent plain runs in ${kind}, wrapped=${wrapped} (${route})`, async () => {
-  const actual = (await convert(styled(kind, "double", wrapped), route)).getPage(0).evaluateDisplayList();
+it(`preserves ${decoration} faces, sizes, glyphs, resets and adjacent plain runs in ${kind}, wrapped=${wrapped} (${route})`, async () => {
+  const actual = (await convert(styled(kind, decoration, wrapped), route)).getPage(0).evaluateDisplayList();
   const plain = (await convert(styled(kind, undefined, wrapped), route)).getPage(0).evaluateDisplayList();
   const single = (await convert(styled(kind, "single", wrapped), route)).getPage(0).evaluateDisplayList();
   // Underlined wrapping retains the painted break space; visible glyphs stay fixed.
   assert.deepEqual(actual.glyphs.filter(g => g.unicode.trim()).map(geometry), plain.glyphs.filter(g => g.unicode.trim()).map(geometry));
   assert.deepEqual(actual.glyphs.map(geometry), single.glyphs.map(geometry));
   assert.equal(plain.paths.length, 0);
-  assert.equal(actual.paths.length, single.paths.length * 2);
-  assert.ok(actual.paths.length >= (wrapped ? 10 : 6));
-  for (const glyph of actual.glyphs.filter(g => g.unicode.trim())) {
+  if (decoration === "double") assert.equal(actual.paths.length, single.paths.length * 2);
+  assert.ok(actual.paths.length >= (wrapped ? 10 : 3));
+  for (const glyph of actual.glyphs.filter(g => decoration === "words" || g.unicode.trim())) {
     const x = glyph.matrix[4] + glyph.advanceWidth / 2;
     const lines = actual.paths.filter(path => {
       const [start, end] = path.segments;
       return start?.kind === "move" && end?.kind === "line" && start.x < x && end.x > x
         && start.y < glyph.baselineY && start.y > glyph.baselineY - glyph.fontSize / 2;
     });
-    assert.equal(lines.length, glyph.unicode === "H" ? 2 : 0, `decoration for ${glyph.unicode}`);
+    assert.equal(lines.length, glyph.unicode === "H" ? decoration === "double" ? 2 : 1 : 0, `decoration for ${glyph.unicode}`);
     for (const line of lines) assert.deepEqual(line.strokeColor, glyph.color);
   }
 });
 
+for (const decoration of ["double", "words"] as const)
 for (const route of ["command", "file"] as const)
 for (const failure of ["input limit", "output limit", "storage failure", "cancel conversion", "cancel publication"] as const)
-it(`keeps double story underlines bounded and output atomic on ${failure} (${route})`, async t => {
-  const input = styled("header", "double", true), saved = new TextEncoder().encode("existing PDF"), fs = createMemoryFuseFileSystem();
+it(`keeps ${decoration} story underlines bounded and output atomic on ${failure} (${route})`, async t => {
+  const input = styled("header", decoration, true), saved = new TextEncoder().encode("existing PDF"), fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), stopped = new Error(failure), scratch = new Set<unknown>();
   let created = 0, closed = 0;
   const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), publish = fs.publish!.bind(fs);

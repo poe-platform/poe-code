@@ -24,6 +24,34 @@ async function collect(input: AsyncIterable<Uint8Array>) {
 }
 
 describe("bounded PDF Flate inflation", () => {
+  it("expands repeated bytes without resuming a generator for each output byte", async () => {
+    const plain = new Uint8Array(32768).fill(65);
+    const encoded = deflate(plain);
+    const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})()));
+    const next = vi.spyOn(prototype, "next");
+    let actual: Uint8Array, resumes: number;
+    try {
+      actual = await collect(inflatePdfChunks(chunks(encoded, encoded.length), { chunkBytes: 4096 }));
+      resumes = next.mock.calls.length;
+    } finally { next.mockRestore(); }
+    expect(actual).toEqual(plain);
+    expect(resumes).toBeLessThan(plain.length / 4);
+  });
+
+  it.each([31, 257, 4096, 65536])("copies overlapping matches across history and output boundaries (%i bytes)", async chunkBytes => {
+    const plain = new Uint8Array(70000);
+    for (let i = 0; i < plain.length; i++) plain[i] = i % 251;
+    const encoded = deflate(plain);
+    const output: Uint8Array[] = [];
+    for await (const chunk of inflatePdfChunks(chunks(encoded, 113), { chunkBytes, maxDecodedBytes: plain.length })) {
+      expect(chunk.length).toBeLessThanOrEqual(chunkBytes);
+      output.push(chunk);
+    }
+    expect(await collect((async function* () { yield* output; })())).toEqual(plain);
+    await expect(collect(inflatePdfChunks(chunks(encoded, 113), { chunkBytes, maxDecodedBytes: plain.length - 1 })))
+      .rejects.toMatchObject({ code: "E_LIMIT" });
+  });
+
   it("rejects invalid backward distances only when requested", async () => {
     const bytes = Uint8Array.of(120, 156, 3, 2, 0, 0, 0, 0, 1);
     expect(await collect(inflatePdfChunks(chunks(bytes, 1)))).toEqual(new Uint8Array(3));

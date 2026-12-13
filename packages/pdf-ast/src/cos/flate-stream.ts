@@ -99,7 +99,7 @@ class Output {
   admit(count: number): void {
     if (count > Math.min(this.maximum, Number.MAX_SAFE_INTEGER) - this.total) throw new PdfError("E_LIMIT", "FlateDecode output exceeds maximum decoded byte budget");
   }
-  *byte(value: number): Step<void> {
+  byte(value: number): Uint8Array | undefined {
     this.admit(1);
     this.buffer ??= new Uint8Array(Math.min(this.chunkBytes, this.maximum - this.total));
     this.buffer[this.used++] = value;
@@ -109,7 +109,7 @@ class Output {
       const ready = this.buffer;
       this.buffer = undefined;
       this.used = 0;
-      yield ready;
+      return ready;
     }
   }
   *finish(): Step<void> {
@@ -147,7 +147,8 @@ function* zlibBody(input: Input, output?: Output, rejectInvalidDistances = false
         output?.admit(length);
         for (let i = 0; i < length; i++) {
           const byte = yield* input.byte();
-          if (output) yield* output.byte(byte < 0 ? 0 : byte);
+          const ready = output?.byte(byte < 0 ? 0 : byte);
+          if (ready) yield ready;
         }
         if (input.eof) break;
         continue;
@@ -178,7 +179,11 @@ function* zlibBody(input: Input, output?: Output, rejectInvalidDistances = false
       } else if (type !== 1) throw invalid();
       while (true) {
         const code = yield* input.code(literals);
-        if (code < 256) { if (output) yield* output.byte(code); continue; }
+        if (code < 256) {
+          const ready = output?.byte(code);
+          if (ready) yield ready;
+          continue;
+        }
         if (code === 256) break;
         const lengthCode = code - 257;
         const length = (lengthBase[lengthCode] ?? 0) + (yield* input.bits(lengthExtra[lengthCode] ?? 0));
@@ -191,7 +196,8 @@ function* zlibBody(input: Input, output?: Output, rejectInvalidDistances = false
         output.admit(length);
         for (let i = 0; i < length; i++) {
           const value = distance > output.total ? 0 : output.history[(output.total - distance) % output.history.length]!;
-          yield* output.byte(value);
+          const ready = output.byte(value);
+          if (ready) yield ready;
         }
       }
     }

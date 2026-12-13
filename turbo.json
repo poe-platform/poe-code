@@ -1418,7 +1418,9 @@
         "SCCACHE_DIR",
         "SCCACHE_SERVER_UDS",
         "SCCACHE_IDLE_TIMEOUT",
-        "CARGO_INCREMENTAL"
+        "CARGO_INCREMENTAL",
+        "CMAKE_C_COMPILER_LAUNCHER",
+        "CMAKE_CXX_COMPILER_LAUNCHER"
       ]
     },
     "@poe-platform/tesseract#build": {
@@ -1477,7 +1479,9 @@
         "RUSTC_WRAPPER",
         "SCCACHE_DIR",
         "SCCACHE_SERVER_UDS",
-        "SCCACHE_IDLE_TIMEOUT"
+        "SCCACHE_IDLE_TIMEOUT",
+        "CMAKE_C_COMPILER_LAUNCHER",
+        "CMAKE_CXX_COMPILER_LAUNCHER"
       ]
     },
     "safe-bash-checksum-engine#test:unit": {

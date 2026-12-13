@@ -108,6 +108,8 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/out/tesseract-sccache"
           {
             echo "RUSTC_WRAPPER=$SCCACHE_PATH"
+            echo "CMAKE_C_COMPILER_LAUNCHER=$SCCACHE_PATH"
+            echo "CMAKE_CXX_COMPILER_LAUNCHER=$SCCACHE_PATH"
             echo "SCCACHE_DIR=$GITHUB_WORKSPACE/out/tesseract-sccache/cache"
             echo "SCCACHE_SERVER_UDS=$GITHUB_WORKSPACE/out/tesseract-sccache/server.sock"
             echo "SCCACHE_IDLE_TIMEOUT=0"

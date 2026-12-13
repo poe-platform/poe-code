@@ -11999,9 +11999,6 @@ fn parse_xargs_whitespace_items(
         line_has_blank = false;
     }
 
-    if escaped {
-        return Err("trailing backslash".to_string());
-    }
     if quote.is_some() {
         return Err("unmatched quote".to_string());
     }

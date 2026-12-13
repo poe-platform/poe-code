@@ -1,5 +1,5 @@
 import path from 'node:path';
-import {readFuseFile,realpathFusePath,resolveFusePath,rootFuseFileSystem} from '@poe-code/safe-fs/runtime-core';
+import {readFuseFile,realpathFusePath,resolveFusePath,rootFuseFileSystem} from '@poe-platform/safe-fs/runtime-core';
 import {openDefaultFileSystem} from '#config-extends-filesystem';
 import {native} from './native.js';
 import {parseDocument,mergeLayers} from './index.js';

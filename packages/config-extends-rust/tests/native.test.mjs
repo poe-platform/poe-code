@@ -1,5 +1,5 @@
-import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
-import {mkdirFusePath,writeFuseFile,symlinkFusePath} from '@poe-code/safe-fs/runtime-core';
+import {createMemoryFuseFileSystem} from '@poe-platform/safe-fs/fs/memory';
+import {mkdirFusePath,writeFuseFile,symlinkFusePath} from '@poe-platform/safe-fs/runtime-core';
 import {posix as path} from 'node:path';
 async function memory(t,files={}){
  const fs=createMemoryFuseFileSystem();t.after(()=>fs.destroy());

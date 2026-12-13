@@ -1,7 +1,7 @@
-import {mkdirFusePath,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
+import {mkdirFusePath,writeFuseFile} from "@poe-platform/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
 import * as own from "../dist/index.js";
 import * as sdk from "@poe-code/config-extends";
 

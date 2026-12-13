@@ -7,7 +7,8 @@ nulls delete, and empty prompts inherit from lower-priority layers.
 The Node adapter exposes `parseDocument`, `mergeLayers`, `findBase`, `resolve`, `resolveDocuments`
 and `resolvePromptDocument` with
 TypeScript declarations and a napi-rs addon. Native filesystem reads use the shared
-SafeFS core. Existing package tests check these functions against the
+`@poe-platform/safe-fs` peer, sharing its runtime and types with callers.
+Existing package tests check these functions against the
 current TypeScript SDK, including observable getter ordering, sparse/custom
 array maps, opaque value identity and safe prototype-named keys.
 Discovery and resolution accept native `FuseFileSystem` cores. Documents are

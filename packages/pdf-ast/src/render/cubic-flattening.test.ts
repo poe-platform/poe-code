@@ -44,3 +44,14 @@ it("streams subdivided points without resuming a generator at every recursion le
   expect(points.length).toBeGreaterThan(32);
   expect(resumes).toBeLessThanOrEqual(points.length + 1);
 });
+
+it.each([
+  { curve: [0, 0, 1, 0, 2, .1, 3, 0], points: [[0, 0], [1.5, .05], [3, 0]] },
+  { curve: [0, 0, 1, .1, 2, 0, 3, 0], points: [[0, 0], [1.5, .05], [3, 0]] },
+  { curve: [.1, .2, .3, .4, .5, .6, .7, .8], points: [[.1, .2], [.4, .5], [.7, .8]] },
+  { curve: [0, 0, 0, 2, 2, 2, 2, 0], points: [[0, 0], [.0625, .6875], [.625, 1.4375], [1.375, 1.4375], [1.9375, .6875], [2, 0]] },
+  { curve: [1e15, 1e15, 1e15 + .25, 1e15 + .5, 1e15 + .75, 1e15 + .5, 1e15 + 1, 1e15],
+    points: [[1e15, 1e15], [1e15 + .25, 1e15 + .25], [1e15 + .75, 1e15 + .25], [1e15 + 1, 1e15]] }
+])("preserves exact leaf rounding and left-to-right order for $curve", ({ curve, points }) => {
+  expect(flattenCubic(...curve as [number, number, number, number, number, number, number, number])).toEqual(points);
+});

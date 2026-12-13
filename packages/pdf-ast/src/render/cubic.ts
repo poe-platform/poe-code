@@ -22,12 +22,6 @@ export function* flattenCubicPoints(
   const pending: number[] = [];
   let ax = x1, ay = y1, bx = x2, by = y2, cx = x3, cy = y3, dx = x4, dy = y4, level = 0;
   for (;;) {
-    const abx = (ax + bx) / 2, aby = (ay + by) / 2;
-    const bcx = (bx + cx) / 2, bcy = (by + cy) / 2;
-    const cdx = (cx + dx) / 2, cdy = (cy + dy) / 2;
-    const abcx = (abx + bcx) / 2, abcy = (aby + bcy) / 2;
-    const bcdx = (bcx + cdx) / 2, bcdy = (bcy + cdy) / 2;
-    const midx = (abcx + bcdx) / 2, midy = (abcy + bcdy) / 2;
     const chordX = dx - ax, chordY = dy - ay;
     const d2 = Math.abs((bx - dx) * chordY - (by - dy) * chordX);
     const d3 = Math.abs((cx - dx) * chordY - (cy - dy) * chordX);
@@ -36,7 +30,6 @@ export function* flattenCubicPoints(
     if (!significant2 && !significant3) {
       if (Math.abs(ax + cx - 2 * bx) + Math.abs(ay + cy - 2 * by) +
           Math.abs(bx + dx - 2 * cx) + Math.abs(by + dy - 2 * cy) <= 4) {
-        yield [midx, midy];
         flat = true;
       }
     } else {
@@ -44,21 +37,33 @@ export function* flattenCubicPoints(
       // this distance test; insignificant distances contribute zero.
       const distance = (significant2 ? d2 : 0) + (significant3 ? d3 : 0);
       if (distance * distance <= 0.25 * (chordX * chordX + chordY * chordY)) {
-        yield [bcx, bcy];
         flat = true;
       }
     }
-    if (!flat && level < 16) {
-      pending.push(midx, midy, bcdx, bcdy, cdx, cdy, dx, dy, level + 1);
-      bx = abx; by = aby; cx = abcx; cy = abcy; dx = midx; dy = midy; level++;
-    } else {
-      if (!pending.length) break;
-      level = pending.pop()!;
-      dy = pending.pop()!; dx = pending.pop()!;
-      cy = pending.pop()!; cx = pending.pop()!;
-      by = pending.pop()!; bx = pending.pop()!;
-      ay = pending.pop()!; ax = pending.pop()!;
+    if (flat && (significant2 || significant3)) {
+      yield [(bx + cx) / 2, (by + cy) / 2];
+    } else if (flat || level < 16) {
+      // Accepted non-collinear leaves only need the control midpoint. Compute
+      // subdivision coordinates only when splitting or emitting a collinear leaf.
+      const abx = (ax + bx) / 2, aby = (ay + by) / 2;
+      const bcx = (bx + cx) / 2, bcy = (by + cy) / 2;
+      const cdx = (cx + dx) / 2, cdy = (cy + dy) / 2;
+      const abcx = (abx + bcx) / 2, abcy = (aby + bcy) / 2;
+      const bcdx = (bcx + cdx) / 2, bcdy = (bcy + cdy) / 2;
+      const midx = (abcx + bcdx) / 2, midy = (abcy + bcdy) / 2;
+      if (flat) yield [midx, midy];
+      else {
+        pending.push(midx, midy, bcdx, bcdy, cdx, cdy, dx, dy, level + 1);
+        bx = abx; by = aby; cx = abcx; cy = abcy; dx = midx; dy = midy; level++;
+        continue;
+      }
     }
+    if (!pending.length) break;
+    level = pending.pop()!;
+    dy = pending.pop()!; dx = pending.pop()!;
+    cy = pending.pop()!; cx = pending.pop()!;
+    by = pending.pop()!; bx = pending.pop()!;
+    ay = pending.pop()!; ax = pending.pop()!;
   }
   yield [x4, y4];
 }

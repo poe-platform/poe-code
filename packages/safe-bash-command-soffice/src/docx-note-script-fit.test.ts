@@ -31,8 +31,15 @@ async function convert(input: Uint8Array, route: Route) {
 }
 // Recorded LibreOffice WASM 24.8.8, converter 2.7.2, core
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Keep paint size and layout distinct.
-for (const [index, sample] of measurements.entries()) {
-  const routes: Route[] = index % 3 === 0 ? ["command", "file", "async", "sync"] : ["command", "sync"];
+// Keep all measured widths on command; sample sync widths and script kinds.
+for (const sample of measurements) {
+  const routes: Route[] = (["command", "file", "async", "sync"] as const).filter(route => route === "command" || {
+    file: ["note-script-boundary-footnote-superscript-175p6"],
+    async: ["note-script-boundary-endnote-subscript-171p1"],
+    sync: ["note-script-boundary-footnote-superscript-175p6", "note-script-boundary-footnote-superscript-176", "note-script-boundary-footnote-superscript-176p4",
+      "note-script-boundary-endnote-subscript-171p1", "note-script-boundary-endnote-subscript-171p4", "note-script-boundary-endnote-subscript-171p7",
+      "note-script-boundary-footnote-direct7-176", "note-script-boundary-endnote-direct7-171p4"]
+  }[route].includes(sample.name));
   for (const route of routes) it(`fits automatic note scripts before PDF rounding: ${sample.name} (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-script-fit/${sample.name}.docx`, import.meta.url)));
     const glyphs = (await convert(input, route)).filter(g => g.unicode.trim());

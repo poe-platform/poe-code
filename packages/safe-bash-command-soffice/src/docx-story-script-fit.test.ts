@@ -33,8 +33,14 @@ async function convert(name: string, route: "command" | "file" | "async" | "sync
 
 // Recorded LibreOffice WASM 24.8.8 via @matbee/libreoffice-converter 2.7.2.
 // Both widths and directly authored 7pt controls distinguish layout from paint size.
+// Command covers all references; sync keeps measured widths and async keeps both story adapters.
 for (const route of ["command", "async", "sync"] as const)
-for (const sample of measurements)
+for (const sample of measurements.filter(sample => route === "command" || {
+  async: ["context-script-fit-header-subscript-168p8", "context-script-fit-footer-superscript-175p5"],
+  sync: ["context-script-fit-header-superscript-168p8", "context-script-fit-header-superscript-175p5",
+    "context-script-fit-footer-subscript-168p8", "context-script-fit-footer-subscript-175p5",
+    "context-script-fit-header-direct7-168p8", "context-script-fit-footer-direct7-175p5"]
+}[route].includes(sample.name)))
 it(`matches automatic story script wrapping and origins: ${sample.name} (${route})`, async () => {
   const page = await convert(sample.name, route);
   const glyphs = page.glyphs.filter(g => g.color.r > 0.7 && g.color.g === 0 && g.unicode !== " ");

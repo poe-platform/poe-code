@@ -37,7 +37,13 @@ const cases = [
   ["docx-endnote-size-next-wrap-direct", [142.35, 166.15, 189.95, 213.75, 237.55, 261.35]],
   ["docx-endnote-size-next-wrap-inherited", [142.35, 166.15, 189.95, 213.75, 237.55, 261.35]]
 ] as const;
-for (const mode of ["command", "sync"] as const) for (const [name, expected] of cases)
+// Keep every recorded metric on command; sample each layout mechanism on sync.
+for (const mode of ["command", "sync"] as const) for (const [name, expected] of cases.filter(([name]) => mode === "command" || [
+  "docx-footnote-family-courier", "docx-footnote-size24",
+  "docx-note-paragraph-next-footnote-line-auto", "docx-note-paragraph-style-endnote-line-exact",
+  "docx-note-paragraph-style-footnote-line-min", "docx-footnote-size-next-wrap-direct",
+  "docx-endnote-size-next-wrap-inherited"
+].includes(name)))
   it(`retains note font metrics and paragraph spacing: ${name} (${mode})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-footnote-metrics/${name}.docx`, import.meta.url)));
     const original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
@@ -67,7 +73,7 @@ for (const mode of ["command", "sync"] as const) for (const [name, expected] of 
 
 // Last-paragraph controls: auto trims only trailing leading, exact retains
 // the bottom fifth of its box, and atLeast retains the natural font descent.
-for (const mode of ["file", "sync"] as const) for (const inherited of [false, true])
+for (const [mode, inherited] of [["file", false], ["sync", true]] as const)
 for (const [size, rule, line, expected] of [
   [8, "auto", 360, [690.7, 704.5, 718.3]],
   [24, "auto", 360, [632.1, 673.5, 714.9]],

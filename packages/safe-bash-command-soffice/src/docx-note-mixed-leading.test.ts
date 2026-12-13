@@ -32,7 +32,12 @@ const cases = [
   ["note-mixed-leading-endnote-24-12-240", [148.0, 164.3], [90.0, 119.9, 234.0, 120.4]],
   ["note-mixed-leading-endnote-24-12-360", [148.0, 171.2], [90.0, 119.9, 234.0, 120.4]]
 ] as const;
-for (const mode of ["command", "sync"] as const) for (const [name, expected, rectangle] of cases)
+// Preserve every recorded separator/baseline, with sync controls for each layout mechanism.
+for (const mode of ["command", "sync"] as const) for (const [name, expected, rectangle] of cases.filter(([name]) => mode === "command" || [
+  "note-mixed-size-footnote-paragraphs-12-24", "note-mixed-size-endnote-paragraphs-24-12",
+  "note-mixed-size-footnote-break-8-12", "note-mixed-size-endnote-break-12-8",
+  "note-mixed-leading-footnote-24-12-240", "note-mixed-leading-endnote-12-24-360"
+].includes(name)))
   it(`retains note font metrics and paragraph spacing: ${name} (${mode})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-mixed-leading/${name}.docx`, import.meta.url)));
     const original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);

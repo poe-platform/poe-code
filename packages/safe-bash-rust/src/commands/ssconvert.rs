@@ -1494,308 +1494,230 @@ mod tests {
 
     #[test]
     fn exporter_selection_and_destinations_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-routing-production.json"
-        ));
+        check_fixture("ssconvert-routing-production.json");
     }
 
     #[test]
     fn cell_updates_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-set-production.json"
-        ));
+        check_fixture("ssconvert-set-production.json");
     }
 
     #[test]
     fn imported_workbook_updates_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-import-updates-production.json"
-        ));
+        check_fixture("ssconvert-import-updates-production.json");
     }
 
     #[test]
     fn imported_calculation_and_csv_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-calculation-production.json"
-        ));
+        check_fixture("ssconvert-calculation-production.json");
     }
 
     #[test]
     fn active_sheet_updates_and_exports_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-active-production.json"
-        ));
+        check_fixture("ssconvert-active-production.json");
     }
 
     #[test]
     fn export_sheet_selection_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-selection-production.json"
-        ));
+        check_fixture("ssconvert-selection-production.json");
     }
 
     #[test]
     fn text_export_options_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-options-production.json"
-        ));
+        check_fixture("ssconvert-options-production.json");
     }
 
     #[test]
     fn text_export_encoding_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-encoding-production.json"
-        ));
+        check_fixture("ssconvert-encoding-production.json");
     }
 
     #[test]
     fn text_import_inference_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-text-production.json"
-        ));
+        check_fixture("ssconvert-text-production.json");
     }
 
     #[test]
     fn text_import_decoding_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-decoding-production.json"
-        ));
+        check_fixture("ssconvert-decoding-production.json");
     }
 
     #[test]
     fn importer_selection_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-importers-production.json"
-        ));
+        check_fixture("ssconvert-importers-production.json");
     }
 
     #[test]
     fn dif_import_and_export_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-dif-production.json"
-        ));
+        check_fixture("ssconvert-dif-production.json");
     }
 
     #[test]
     fn sylk_import_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-sylk-production.json"
-        ));
+        check_fixture("ssconvert-sylk-production.json");
     }
 
     #[test]
     fn ods_style_regions_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-ods-regions-production.json"
-        ));
+        check_fixture("ssconvert-ods-regions-production.json");
     }
 
     #[test]
     fn xlsx_style_regions_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-xlsx-regions-production.json"
-        ));
+        check_fixture("ssconvert-xlsx-regions-production.json");
     }
 
     #[test]
     fn sylk_export_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-sylk-export-production.json"
-        ));
+        check_fixture("ssconvert-sylk-export-production.json");
     }
 
     #[test]
     fn gnumeric_export_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-gnumeric-export-production.json"
-        ));
+        check_fixture("ssconvert-gnumeric-export-production.json");
     }
 
     #[test]
     fn gnumeric_import_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-gnumeric-import-production.json"
-        ));
+        check_fixture("ssconvert-gnumeric-import-production.json");
     }
 
     #[test]
     fn gnumeric_styles_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-gnumeric-styles-production.json"
-        ));
+        check_fixture("ssconvert-gnumeric-styles-production.json");
     }
 
     #[test]
     fn xlsx_validation_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-xlsx-validation-production.json"
-        ));
+        check_fixture("ssconvert-xlsx-validation-production.json");
     }
 
     #[test]
     fn xlsx_conditional_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-xlsx-conditional-production.json"
-        ));
+        check_fixture("ssconvert-xlsx-conditional-production.json");
     }
 
     #[test]
     fn xlsx_breaks_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-xlsx-breaks-production.json"
-        ));
+        check_fixture("ssconvert-xlsx-breaks-production.json");
     }
 
     #[test]
     fn xlsx_print_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-xlsx-print-production.json"
-        ));
+        check_fixture("ssconvert-xlsx-print-production.json");
     }
 
     #[test]
     fn xlsx_view_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-xlsx-view-production.json"
-        ));
+        check_fixture("ssconvert-xlsx-view-production.json");
     }
 
     #[test]
     fn xlsx_format_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-xlsx-format-production.json"
-        ));
+        check_fixture("ssconvert-xlsx-format-production.json");
     }
 
     #[test]
     fn xlsx_names_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-xlsx-names-production.json"
-        ));
+        check_fixture("ssconvert-xlsx-names-production.json");
     }
 
     #[test]
     fn xlsx_calculation_settings_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-xlsx-calculation-production.json"
-        ));
+        check_fixture("ssconvert-xlsx-calculation-production.json");
     }
 
     #[test]
     fn xlsx_document_properties_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-xlsx-properties-production.json"
-        ));
+        check_fixture("ssconvert-xlsx-properties-production.json");
     }
 
     #[test]
     fn gnumeric_document_properties_match_production() {
-        let fixture = crate::commands::codecs::gzip_decompress(include_bytes!(
-            "../../tests/fixtures/ssconvert-gnumeric-properties-production.json.gz"
-        ))
-        .unwrap();
-        check_fixture(std::str::from_utf8(&fixture).unwrap());
+        check_fixture("ssconvert-gnumeric-properties-production.json.gz");
     }
 
     #[test]
     fn numeric_spellings_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-numbers-production.json"
-        ));
+        check_fixture("ssconvert-numbers-production.json");
     }
 
     #[test]
     fn ods_gnumeric_print_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-ods-gnumeric-print-production.json"
-        ));
+        check_fixture("ssconvert-ods-gnumeric-print-production.json");
     }
 
     #[test]
     fn ods_print_numbers_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-ods-print-numbers-production.json"
-        ));
+        check_fixture("ssconvert-ods-print-numbers-production.json");
     }
 
     #[test]
     fn ods_label_ranges_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-ods-label-ranges-production.json"
-        ));
+        check_fixture("ssconvert-ods-label-ranges-production.json");
     }
 
     #[test]
     fn ods_label_formulas_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-ods-label-formulas-production.json"
-        ));
+        check_fixture("ssconvert-ods-label-formulas-production.json");
     }
 
     #[test]
     fn ods_legacy_labels_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-ods-legacy-labels-production.json"
-        ));
+        check_fixture("ssconvert-ods-legacy-labels-production.json");
     }
 
     #[test]
     fn label_references_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-label-references-production.json"
-        ));
+        check_fixture("ssconvert-label-references-production.json");
     }
 
     #[test]
     fn radical_labels_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-radical-labels-production.json"
-        ));
+        check_fixture("ssconvert-radical-labels-production.json");
     }
 
     #[test]
     fn live_names_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-live-names-production.json"
-        ));
+        check_fixture("ssconvert-live-names-production.json");
     }
 
     #[test]
     fn global_names_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-global-names-production.json"
-        ));
+        check_fixture("ssconvert-global-names-production.json");
     }
 
     #[test]
     fn name_import_order_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-name-import-order-production.json"
-        ));
+        check_fixture("ssconvert-name-import-order-production.json");
     }
 
     #[test]
     fn name_scope_order_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-name-scope-order-production.json"
-        ));
+        check_fixture("ssconvert-name-scope-order-production.json");
     }
 
     #[test]
     fn sheet_construction_matches_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-sheet-construction-production.json"
-        ));
+        check_fixture("ssconvert-sheet-construction-production.json");
     }
 
     #[test]
     fn name_rejection_groups_match_production() {
-        check_fixture(include_str!(
-            "../../tests/fixtures/ssconvert-name-rejection-groups-production.json"
-        ));
+        check_fixture("ssconvert-name-rejection-groups-production.json");
     }
 
-    fn check_fixture(fixture: &str) {
+    fn check_fixture(name: &str) {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures")
+            .join(name);
+        let recording = std::fs::read(path).expect(name);
+        let recording = if name.ends_with(".gz") {
+            crate::commands::codecs::gzip_decompress(&recording).expect(name)
+        } else {
+            recording
+        };
+        let fixture = std::str::from_utf8(&recording).expect(name);
         fn object(value: &JVal) -> &[(String, JVal)] {
             let JVal::Object(value) = value else {
                 panic!("object")

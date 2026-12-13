@@ -18,16 +18,15 @@ function deferred() {
 }
 
 function observeCallbacks(context: TestContext) {
-  const active = new Map<object, { root: boolean; site: string }>();
+  const active = new Map<object, { root: boolean }>();
   const register = InvocationScope.prototype.register;
   context.mock.method(InvocationScope.prototype, "register", function (this: InvocationScope, cleanup: InvocationCleanup) {
     const token = {};
-    const site = new Error().stack?.split("\n").find(line => line.includes("state.ts:") || line.includes("runtime.ts:") || line.includes("shell.ts:"))?.trim() ?? "other";
     const retire = register.call(this, async () => {
       try { await cleanup(); }
       finally { active.delete(token); }
     });
-    active.set(token, { root: this.parent === undefined, site });
+    active.set(token, { root: this.parent === undefined });
     if (typeof retire !== "function") return retire;
     return (() => {
       (retire as () => void)();
@@ -36,11 +35,6 @@ function observeCallbacks(context: TestContext) {
   });
   return {
     sample() { return { root: [...active.values()].filter(entry => entry.root).length, all: active.size }; },
-    sites() {
-      const sites: Record<string, number> = {};
-      for (const { root, site } of active.values()) if (root) sites[site] = (sites[site] ?? 0) + 1;
-      return sites;
-    },
   };
 }
 
@@ -49,10 +43,8 @@ for (const [kind, command] of [["redirect", ": >out"], ["pipeline", ": | :"], ["
     const observed = observeCallbacks(context);
     const { shell, commands, fs } = setup();
     const samples: ReturnType<typeof observed.sample>[] = [];
-    let sites: Record<string, number> = {};
     commands.register({ name: "probe", execute() {
       samples.push(observed.sample());
-      sites = observed.sites();
       return { exitCode: 0 };
     } });
     try {
@@ -63,7 +55,6 @@ for (const [kind, command] of [["redirect", ": >out"], ["pipeline", ": | :"], ["
       assert.equal(result.stderr, "");
       if (kind === "redirect") assert.equal((await statFusePath(fs, "/out")).size, 0n);
       assert.deepEqual(observed.sample(), { root: 0, all: 0 });
-      context.diagnostic(JSON.stringify({ samples, sites }));
       assert.deepEqual(samples.slice(1), [samples[0], samples[0], samples[0]]);
     } finally { await shell.dispose(); }
   });
@@ -88,7 +79,6 @@ test("completed local-signal invocation owners retire before their parent return
     assert.equal(result.exitCode, 0, result.stderr);
     assert.equal(result.stderr, "");
     assert.deepEqual(observed.sample(), { root: 0, all: 0 });
-    context.diagnostic(JSON.stringify({ samples }));
     assert.deepEqual(samples.slice(1), [samples[0], samples[0]]);
   } finally { await shell.dispose(); }
 });

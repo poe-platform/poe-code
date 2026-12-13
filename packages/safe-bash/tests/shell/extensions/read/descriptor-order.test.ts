@@ -107,11 +107,6 @@ for (const profile of ["null", "pipe"] as const) for (const entry of cases) {
     context.after(() => subject.shell.dispose());
     assert.equal((await statFusePath(subject.native, "/dev/null")).type, "character");
     const actual = await subject.shell.exec(source, { stdin: Buffer.from(input), env: { LC_ALL: "C" } });
-    context.diagnostic(JSON.stringify({ source, nativeSource: oracle.source,
-      observation: "TMOUT=0 only for the subsequent input probe; target read timing and frozen primary capture remain unchanged",
-      native: { status: oracle.status, stdoutHex: oracle.stdout.toString("hex"), stderrHex: oracle.stderr.toString("hex") },
-      actual: { status: actual.exitCode, stdoutHex: Buffer.from(actual.stdoutBytes).toString("hex"), stderrHex: Buffer.from(actual.stderrBytes).toString("hex") },
-    }));
     assert.equal(actual.exitCode, oracle.status);
     assert.deepEqual(Buffer.from(actual.stdoutBytes), oracle.stdout);
     assert.deepEqual(Buffer.from(actual.stderrBytes), oracle.stderr);
@@ -135,10 +130,6 @@ for (const entry of regularCases) test(`descriptor order VFS regular/recorded ad
   const source = `{ ${body(entry)}; } 3>>/regular`;
   const actual = await subject.shell.exec(source, { stdin: Buffer.from(input), env: { LC_ALL: "C" } });
   const capture = expected(entry.expected);
-  context.diagnostic(JSON.stringify({ source, qualification: "Recorded ad-hoc Bash 5.2.37 regular-file observations; no native regular file is opened by this test",
-    nativeEvidenceSha256: "a5786da306c7b3d29e27ea0c3bb656a10f152bf803595624bef85bc5b3e4bf15",
-    stdoutHex: Buffer.from(actual.stdoutBytes).toString("hex"), stderrHex: Buffer.from(actual.stderrBytes).toString("hex"),
-  }));
   assert.equal(actual.exitCode, 0);
   assert.deepEqual(Buffer.from(await readFuseFile(subject.fs, "/regular")), Buffer.from("seed\n"));
   assert.deepEqual(Buffer.from(actual.stdoutBytes), capture.stdout);

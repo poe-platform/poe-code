@@ -90,7 +90,6 @@ async function runWait(context: TestContext, form: Form, scenario: Scenario = {}
   });
   const descriptors: { closed: number }[] = [];
   const subscriptions: { deliver(signal: string | number): boolean; closed: number }[] = [];
-  const events: string[] = [];
   const references = { assigned: 0, closed: 0 };
   let returned = 0;
   let continuation: { status: number; traps: number; trapStatus: number; chosen: string; live: number; child: string } | undefined;
@@ -115,7 +114,6 @@ async function runWait(context: TestContext, form: Form, scenario: Scenario = {}
     if (scenario.cleanupFailure) throw scenario.cleanupFailure.reason;
   };
   filesystem.read = async (...operation) => {
-    events.push("child-read");
     blocked.resolve();
     const signal = operation[4]?.signal;
     let abort!: () => void;
@@ -133,7 +131,6 @@ async function runWait(context: TestContext, form: Form, scenario: Scenario = {}
   const deliver = () => {
     assert.equal(delivered, false);
     delivered = true;
-    events.push("delivered");
     assert.equal(subscriptions[0]!.deliver("USR1"), scenario.disposition !== "unhandled");
   };
   owner.probe = createJobState({ maxJobs: 1, maxWaiters: 1 });
@@ -148,7 +145,7 @@ async function runWait(context: TestContext, form: Form, scenario: Scenario = {}
       const originalAdd = signal.addEventListener;
       Object.defineProperty(signal, "addEventListener", { configurable: true, value(...[type, listener, settings]: Parameters<AbortSignal["addEventListener"]>) {
         originalAdd.call(signal, type, listener, settings);
-        if (type === "abort" && observed) { events.push(method + "-admitted"); admitted.resolve(); }
+        if (type === "abort" && observed) { admitted.resolve(); }
       } });
       try {
         const waiting = original.call(this, targets, options);
@@ -192,13 +189,11 @@ async function runWait(context: TestContext, form: Form, scenario: Scenario = {}
   owner.shell.register({ name: "child_read", async execute({ stdin, signal }) {
     for await (const chunk of stdin) { assert(chunk.length > 0); signal.throwIfAborted(); }
     returned++;
-    events.push("child-return7");
     return { exitCode: 7 };
   } });
-  owner.shell.register({ name: "child_done", execute() { returned++; events.push("first-child-return7"); return { exitCode: 7 }; } });
+  owner.shell.register({ name: "child_done", execute() { returned++; return { exitCode: 7 }; } });
   owner.shell.register({ name: "parent_observe", execute({ args }) {
     continuation = { status: Number(args[0]), traps: Number(args[1]), trapStatus: Number(args[2]), chosen: args[3]!, live: expectedChildren - returned, child: args[4]! };
-    events.push("continuation");
     clearTimeout(owner.negativeTimer);
     gate.resolve();
     return { exitCode: 0 };
@@ -217,14 +212,13 @@ async function runWait(context: TestContext, form: Form, scenario: Scenario = {}
     if (scenario.cancellation) { controller.abort(scenario.cancellation.reason); gate.resolve(); }
     else if (scenario.dispose) void owner.shell.dispose().catch(() => undefined);
     else if (scenario.disposition || form.race === "interruption-first") gate.resolve();
-    else owner.negativeTimer = setTimeout(() => { deadlineRelease = true; events.push("negative-release"); gate.resolve(); }, 150);
+    else owner.negativeTimer = setTimeout(() => { deadlineRelease = true; gate.resolve(); }, 150);
   }
   const outcome = await owner.running.then(value => ({ kind: "return" as const, value }), reason => ({ kind: "throw" as const, reason: reason as unknown }));
   finished = true;
   clearTimeout(owner.negativeTimer);
   clearTimeout(owner.safety);
   await owner.shell.dispose().catch(() => undefined);
-  context.diagnostic(JSON.stringify({ id: form.id, events, continuation, deadlineRelease, outcome, references, descriptors, subscriptionCloses: subscriptions.map(entry => entry.closed) }));
   assert.equal(descriptors.length, expectedChildren - Number(Boolean(form.laterOperand)));
   assert.ok(descriptors.every(entry => entry.closed === 1));
   assert.ok(subscriptions.every(entry => entry.closed === 1));

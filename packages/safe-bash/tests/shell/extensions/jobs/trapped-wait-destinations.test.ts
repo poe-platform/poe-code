@@ -222,7 +222,6 @@ async function control(context: TestContext, scenario: Scenario) {
   clearTimeout(owner.timer);
   clearTimeout(owner.safety);
   await owner.shell.dispose().catch(() => undefined);
-  context.diagnostic(JSON.stringify({ scenario, events, observations, references, negativeRelease, deliveries, outcome, descriptors, subscriptionCloses: subscriptions.map(entry => entry.closes) }));
   assert.ok(descriptors.length > 0);
   assert.ok(descriptors.every(entry => entry.closes === 1));
   assert.ok(subscriptions.every(entry => entry.closes === 1));

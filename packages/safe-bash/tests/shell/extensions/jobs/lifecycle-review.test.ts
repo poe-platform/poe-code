@@ -25,7 +25,6 @@ function subject(context: TestContext, fs: FuseFileSystem = createMemoryFuseFile
   let active = 0;
   let acquired = 0;
   let released = 0;
-  const trace: string[] = [];
   const owned: { shell?: Shell } = {};
   const event = (name: string) => {
     let entry = events.get(name);
@@ -44,7 +43,6 @@ function subject(context: TestContext, fs: FuseFileSystem = createMemoryFuseFile
     for (const entry of gates.values()) entry.resolve();
     await Promise.allSettled(executions);
     await owned.shell?.dispose();
-    context.diagnostic(JSON.stringify({ trace, active, acquired, released }));
     assert.equal(active, 0, "all admitted gate owners released");
     assert.equal(released, acquired);
   });
@@ -68,7 +66,6 @@ function subject(context: TestContext, fs: FuseFileSystem = createMemoryFuseFile
     admitted = true;
     acquired++;
     active++;
-    trace.push(`holding:${name}`);
     invocation.signal.addEventListener("abort", cleanup, { once: true });
     event(`holding:${name}`).resolve();
     try { await gate(name).promise; invocation.signal.throwIfAborted(); }
@@ -79,18 +76,16 @@ function subject(context: TestContext, fs: FuseFileSystem = createMemoryFuseFile
     return { exitCode: 0 };
   } });
   shell.register({ name: "review_mark", execute(invocation) {
-    trace.push(invocation.args[0]!);
     event(invocation.args[0]!).resolve();
     return { exitCode: 0 };
   } });
   return {
-    shell, hold, mark: (name: string) => { trace.push(name); event(name).resolve(); },
+    shell, hold, mark: (name: string) => { event(name).resolve(); },
     release: (name: string) => gate(name).resolve(),
     run(source: string) {
       const execution = shell!.exec(source, { signal: controller.signal,
         stderr: { async write(bytes) {
           stderr.push(bytes.slice());
-          trace.push(`stderr:${Buffer.from(bytes).toString("hex")}`);
           diagnostic.resolve();
         } },
       });
@@ -265,8 +260,6 @@ for (const failure of [undefined, false, 0, ""] as const) {
     control.release("first");
     await control.reached("holding:second", execution);
     control.release("second");
-    const outcome = await execution.then(result => ({ result }), reason => ({ reason }));
-    context.diagnostic(JSON.stringify({ outcome, cleaned, handles: observed.handles }));
     if (failure === undefined) {
       const result = await execution;
       assert.equal(result.exitCode, 0);

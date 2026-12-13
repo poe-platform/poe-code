@@ -58,11 +58,6 @@ for (const entry of cases) {
     context.after(() => shell.dispose());
     for (const command of basicCommands()) shell.register(command);
     const actual = await shell.exec(source, { stdin: Buffer.from("first word\nsecond tail\n"), env: { LC_ALL: "C" } });
-    context.diagnostic(JSON.stringify({
-      source,
-      native: { status: expected.status, stdoutHex: expected.stdout.toString("hex"), stderrHex: expected.stderr.toString("hex") },
-      actual: { status: actual.exitCode, stdoutHex: Buffer.from(actual.stdoutBytes).toString("hex"), stderrHex: Buffer.from(actual.stderrBytes).toString("hex") },
-    }));
     assert.equal(expected.status, 0);
     assert.deepEqual(expected.stdout, Buffer.from(`read:${entry.status ?? 1} value:<${entry.value ?? "OLD"}> array:<${entry.array ?? "KEEP,STAY,"}>;next:0:<${entry.next ?? "first word"}>`));
     assert.equal(expected.stderr.includes(255), entry.raw ?? true);

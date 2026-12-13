@@ -50,7 +50,6 @@ async function runWait(context: TestContext, scenario: Scenario): Promise<void> 
   const controller = new AbortController();
   const subscriptions: { deliver(signal: string | number): boolean; closed: number }[] = [];
   const descriptors: { closes: number }[] = [];
-  const events: string[] = [];
   let childReturned = false;
   let finished = false;
   let deadlineRelease = false;
@@ -82,7 +81,6 @@ async function runWait(context: TestContext, scenario: Scenario): Promise<void> 
     if (scenario.cleanupFailure) throw scenario.cleanupFailure.reason;
   };
   filesystem.read = async (...operation) => {
-    events.push("child-read-blocked");
     blocked.resolve();
     const signal = operation[4]?.signal;
     let abort!: () => void;
@@ -107,7 +105,7 @@ async function runWait(context: TestContext, scenario: Scenario): Promise<void> 
     const originalAdd = signal.addEventListener;
     Object.defineProperty(signal, "addEventListener", { configurable: true, value(...[type, listener, settings]: Parameters<AbortSignal["addEventListener"]>) {
       originalAdd.call(signal, type, listener, settings);
-      if (type === "abort") { events.push("wait-listener-registered"); registered.resolve(); }
+      if (type === "abort") { registered.resolve(); }
     } });
     try {
       const waiting = originalWait.call(this, targets, options);
@@ -129,12 +127,10 @@ async function runWait(context: TestContext, scenario: Scenario): Promise<void> 
   owner.shell.register({ name: "child_read", async execute({ stdin, signal }) {
     for await (const bytes of stdin) { assert(bytes.length > 0); signal.throwIfAborted(); }
     childReturned = true;
-    events.push("child-returned-seven");
     return { exitCode: 7 };
   } });
   owner.shell.register({ name: "parent_observe", execute({ args }) {
     continuation = { status: Number(args[0]), traps: Number(args[1]), childLive: !childReturned };
-    events.push("parent-continuation");
     clearTimeout(owner.interruptionDeadline);
     released.resolve();
     return { exitCode: 0 };
@@ -153,7 +149,6 @@ async function runWait(context: TestContext, scenario: Scenario): Promise<void> 
   await Promise.race([Promise.all([blocked.promise, registered.promise]), owner.running.then(() => assert.fail("execution ended before actual wait registration"))]);
   assert.equal(childReturned, false);
   assert.equal(subscriptions[0]!.closed, 0);
-  events.push("named-signal-delivered");
   assert.equal(subscriptions[0]!.deliver(scenario.signal), scenario.disposition !== "unhandled");
   if (scenario.repeated) assert.equal(subscriptions[0]!.deliver(scenario.signal), true);
   if (scenario.dispose) {
@@ -164,7 +159,6 @@ async function runWait(context: TestContext, scenario: Scenario): Promise<void> 
   } else if (scenario.disposition === "handled") {
     owner.interruptionDeadline = setTimeout(() => {
       deadlineRelease = true;
-      events.push("bounded-negative-release");
       released.resolve();
     }, 150);
   } else released.resolve();
@@ -173,7 +167,6 @@ async function runWait(context: TestContext, scenario: Scenario): Promise<void> 
   clearTimeout(owner.safety);
   clearTimeout(owner.interruptionDeadline);
   await owner.shell.dispose().catch(() => undefined);
-  context.diagnostic(JSON.stringify({ scenario: { signal: scenario.signal, disposition: scenario.disposition }, events, deadlineRelease, continuation, outcome, descriptors, subscriptionCloses: subscriptions.map(entry => entry.closed) }));
   assert.ok(descriptors.length > 0);
   assert.ok(descriptors.every(entry => entry.closes === 1));
   assert.ok(subscriptions.every(entry => entry.closed === 1));

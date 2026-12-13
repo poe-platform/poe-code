@@ -47,7 +47,6 @@ async function control(context: TestContext, scenario: Scenario) {
   });
   const subscriptions: { deliver(signal: string): boolean; closed: number }[] = [];
   const descriptors: { closes: number }[] = [];
-  const events: string[] = [];
   const completed = new Set<number>();
   let negativeRelease = false;
   let observed: { outer: number; first: number; second: number; nested: string; chosen: string; firstLive: boolean; secondLive: boolean } | undefined;
@@ -107,7 +106,6 @@ async function control(context: TestContext, scenario: Scenario) {
       Object.defineProperty(signal, "addEventListener", { configurable: true, value(...[type, listener, settings]: Parameters<AbortSignal["addEventListener"]>) {
         originalAdd.call(signal, type, listener, settings);
         if (type === "abort") {
-          events.push(`admitted:${method}:${jobId}`);
           if (jobId === 1) firstAdmitted.resolve();
           if (jobId === 2) secondAdmitted.resolve();
         }
@@ -141,7 +139,7 @@ async function control(context: TestContext, scenario: Scenario) {
   owner.running = owner.shell.exec(source, { signal: controller.signal });
   void owner.running.catch(() => undefined);
   await Promise.race([Promise.all([firstBlocked.promise, firstAdmitted.promise]), owner.running.then(() => assert.fail("ended before outer wait admission"))]);
-  const deliver = (signal: string) => { events.push(`deliver:${signal}`); assert.equal(subscriptions[0]!.deliver(signal), true); };
+  const deliver = (signal: string) => { assert.equal(subscriptions[0]!.deliver(signal), true); };
   if (scenario.kind === "mixed") {
     deliver(scenario.reverse ? "USR2" : "USR1");
     deliver(scenario.reverse ? "USR1" : "USR2");
@@ -157,7 +155,6 @@ async function control(context: TestContext, scenario: Scenario) {
   finished = true;
   clearTimeout(owner.safety); clearTimeout(owner.negative);
   await owner.shell.dispose().catch(() => undefined);
-  context.diagnostic(JSON.stringify({ scenario, source, events, observed, negativeRelease, outcome, descriptors, subscriptionCloses: subscriptions.map(entry => entry.closed) }));
   assert.equal(descriptors.length, scenario.kind === "mixed" ? 1 : 2);
   assert.ok(descriptors.every(entry => entry.closes === 1));
   assert.ok(subscriptions.every(entry => entry.closed === 1));

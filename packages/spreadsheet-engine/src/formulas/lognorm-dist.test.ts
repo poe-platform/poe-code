@@ -72,7 +72,7 @@ it("recalculates XLSX 2008 lognormal errors while preserving formulas and input 
     ["LOGNORM.DIST(A1,0,1,A5)", "#NUM!"],
     ["LOGNORM.DIST(A3,0,1,A4)", 0.5],
     ["LOGNORM.DIST(A3,0,1,A5)", 0.3989422804014327],
-    ["IFERROR(B1,99)", 99],
+    ["EXCEL.IFERROR(B1,99)", 99],
     ["LOGNORM.DIST(A6,0,1,A4)", "#NUM!"],
     ["LOGNORM.DIST(A3,A2,1,A5)", 0.24197072451914337],
     ["ERROR.TYPE(B1)", 6]

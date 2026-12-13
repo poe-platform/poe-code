@@ -23,7 +23,7 @@ it("recalculates uncached SHEET formulas and preserves XLSX errors, inputs and l
     { row: 1, column: 1, value: { kind: "string", value: "Checks" } },
     { row: 2, column: 1, value: { kind: "boolean", value: true } },
     { row: 3, column: 1, value: { kind: "error", value: "#DIV/0!" } },
-    ...['=IFERROR(A1,"not a reference")', "=A2+1", "=ISNA(A3)", "=A6+1", "=SHEET(B1)",
+    ...['=EXCEL.IFERROR(A1,"not a reference")', "=A2+1", "=ISNA(A3)", "=A6+1", "=SHEET(B1)",
       "=SHEET(B2)", "=SHEET(B3)", "=SHEET(B4)"].map((formula, row) =>
       ({ row, column: 2, formula, value: { kind: "blank" as const } }))
   ] }] };
@@ -34,7 +34,7 @@ it("recalculates uncached SHEET formulas and preserves XLSX errors, inputs and l
   expect(saved.A3).toMatchObject({ t: "e", v: 42 });
   for (const address of ["A4", "A5", "A6", "A7", "C5", "C6", "C7", "C8"])
     expect(saved[address]).toMatchObject({ t: "n", v: 1 });
-  expect(saved.C1).toMatchObject({ t: "s", v: "not a reference" });
+  expect(saved.C1).toMatchObject({ t: "s", v: "not a reference", f: 'IFERROR(A1,"not a reference")' });
   expect(saved.C2).toMatchObject({ t: "e", v: 7 });
   expect(saved.C3).toMatchObject({ t: "b", v: true });
   expect(saved.C4).toMatchObject({ t: "n", v: 2 });

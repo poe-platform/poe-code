@@ -74,7 +74,8 @@ it("recalculates XLSX payments and dependent errors while preserving inputs and 
     expect(output).toMatchObject({ formula: cell.formula, value, cachedResult: value, formulaDirty: false });
     const address = `${"FGH"[cell.column - 5]}${cell.row + 1}`;
     const xml = xmlCells.find(candidate => candidate.attributes.some(attribute => attribute.localName === "r" && attribute.value === address))!;
-    expect(xml.children.find(node => node.localName === "f")!.text.toUpperCase()).toBe(cell.formula.slice(1).toUpperCase());
+    const sourceFormula = source.sheets[0]!.cells.find(candidate => candidate.row === cell.row && candidate.column === cell.column)!.formula!;
+    expect(xml.children.find(node => node.localName === "f")!.text.toUpperCase()).toBe(sourceFormula.slice(1).toUpperCase());
     const cache = xml.children.find(node => node.localName === "v")!.text;
     if (typeof expected === "number") expect(Number(cache)).toBeCloseTo(expected, 9);
     else {

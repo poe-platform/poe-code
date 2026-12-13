@@ -14,7 +14,7 @@ for (const [command, create, flags, output] of [
   ["pdftocairo", createPdftocairoCommand, ["-eps", "-r", "72"], "/output.eps"],
 ] as const) for (const cancel of [false, true]) {
   test(`raster releases decoded content before settling (${command} ${flags[0]}, cancel=${cancel})`, async () => {
-    const content = new TextEncoder().encode("1 0 0 rg 0 0 16 16 re f");
+    const content = new TextEncoder().encode("%" + " ".repeat(65536) + "\n1 0 0 rg 0 0 16 16 re f");
     const document = PdfDocument.create(), page = document.addPage([16, 16]);
     dictSet(page.pageDict, "Contents", document.cos.allocateObject(cosStream(content)));
     const input = document.save(), sentinel = new TextEncoder().encode("QA destination sentinel");

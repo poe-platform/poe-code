@@ -9,7 +9,14 @@ import { createPdftoppmCommand } from "./index.js";
 async function fixture(quiet = false, maxBytes = 8 * 1024 * 1024) {
   const fs = createMemoryFuseFileSystem();
   const doc = PdfDocument.create();
-  doc.addPage([64, 64]).drawRect({ x: 8, y: 8, width: 32, height: 32, fill: { r: 1, g: 0, b: 0 } });
+  // Incompressible pixels force real output staging even when decoded metadata
+  // and compressed PNG scratch fit their bounded resident windows.
+  let seed = 1;
+  const pixels = Uint8Array.from({ length: 64 * 64 * 3 }, () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed >>> 24;
+  });
+  doc.addPage([64, 64]).drawImage(doc.embedRgbImage(64, 64, pixels), { x: 0, y: 0, width: 64, height: 64 });
   await writeFuseFile(fs, "/source.pdf", doc.save());
   const quota = createQuotaFuseFileSystem(fs, { maxBytes });
   const anonymous = new Set<FuseFileHandle>();

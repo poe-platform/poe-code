@@ -43,14 +43,16 @@ for (const route of ["command", "file", "async", "sync"] as const) {
     assert.equal(glyphs[1]!.baselineY, glyphs[0]!.baselineY);
     assert.equal(glyphs[1]!.fontSize, 12);
   });
-  for (const text of [`${tab}${tab}A`, `B${tab}${tab}A`, `B</w:t><w:br/><w:t>${tab}${tab}A`, `B</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:tab/><w:tab/><w:t>A`])
-  it(`preserves leading, repeated, hard-break and split-run tabs (${route}, ${text})`, async () => {
-    const glyphs = await convert(document(text), route);
-    const a = glyphs.find(g => g.unicode === "A")!;
+  it(`preserves leading, repeated, hard-break and split-run tabs (${route})`, async t => {
     const control = await convert(document("A"), route);
-    assert.equal(a.matrix[4] - control[0]!.matrix[4], 72);
-    assert.ok(!glyphs.some(g => g.unicode === "?" || g.unicode === "\t"));
-    assert.deepEqual(glyphs.slice(-8).map(g => [g.unicode, g.matrix, g.fontSize, g.fontName]), control.slice(-8).map(g => [g.unicode, g.matrix, g.fontSize, g.fontName]));
+    for (const text of [`${tab}${tab}A`, `B${tab}${tab}A`, `B</w:t><w:br/><w:t>${tab}${tab}A`, `B</w:t></w:r><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:tab/><w:tab/><w:t>A`])
+    await t.test(`preserves leading, repeated, hard-break and split-run tabs (${route}, ${text})`, async () => {
+      const glyphs = await convert(document(text), route);
+      const a = glyphs.find(g => g.unicode === "A")!;
+      assert.equal(a.matrix[4] - control[0]!.matrix[4], 72);
+      assert.ok(!glyphs.some(g => g.unicode === "?" || g.unicode === "\t"));
+      assert.deepEqual(glyphs.slice(-8).map(g => [g.unicode, g.matrix, g.fontSize, g.fontName]), control.slice(-8).map(g => [g.unicode, g.matrix, g.fontSize, g.fontName]));
+    });
   });
   it(`wraps after a leading tab that fills the cell (${route})`, async () => {
     const glyphs = await convert(document(`${tab}After`, 720, 800), route);

@@ -15,7 +15,7 @@ export function docxColumnGap(num: string | undefined, equal: string | undefined
 }
 
 export function validateDocxColumnElement(name: string, value?: string): void {
-  if (["tblpPr", "drawing", "pict", "object", "endnoteReference", "framePr"].includes(name) ||
+  if (["tblpPr", "drawing", "pict", "object", "framePr"].includes(name) ||
       ["bidi", "rtlGutter"].includes(name) && !["0", "false", "off"].includes(value ?? "") ||
       name === "textDirection" && value !== "lrTb" || name === "vAlign" && value !== "top" ||
       name === "type" && value !== "nextPage")

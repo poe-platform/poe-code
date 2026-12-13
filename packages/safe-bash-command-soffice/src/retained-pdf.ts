@@ -240,8 +240,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   };
   // Retain the lowest cursor across columns before each column resets it.
   let columnBottom = layout.top;
-  const finishPage = async () => {
-    if (pdf.tags) await pdf.append(pdf.tags.end());
+  const finishColumnSeparators = async () => {
     if (stories?.columnSeparator) {
       const bottom = Math.max(layout.bottom, Math.min(columnBottom, y) + layout.baselineInset);
       const top = layout.top + layout.baselineInset;
@@ -251,6 +250,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.append(`q\n0 g 0 G 0.1 w\n${x} ${bottom} 0.1 ${top - bottom} re B\nQ\n`);
       }
     }
+  };
+  const finishPage = async () => {
+    if (pdf.tags) await pdf.append(pdf.tags.end());
+    await finishColumnSeparators();
     await finishColumnNotes();
     for (const line of docxPageBorderLines(text.pageBorders, width, height)) {
       signal.throwIfAborted();
@@ -414,6 +417,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       continue;
     }
     const endnoteSeparator = await text.endnoteSeparator?.(snapshot, block);
+    if (!measuring && endnoteSeparator !== undefined && stories?.columnGap !== undefined) {
+      // Document-end notes span the page text area below the column body.
+      await finishColumnSeparators(); await finishColumnNotes();
+      y = Math.min(y, columnBottom); column = 0;
+      stories = {...stories, columnCount: 1};
+      delete stories.columnGap; delete stories.columnSeparator;
+      layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
+      ({contentWidth, left} = layout);
+    }
     if (!measuring && endnoteSeparator) {
       // Endnotes start a new story: discard the final body's paragraph space and
       // auto leading, then reserve the default-font separator line.

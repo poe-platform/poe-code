@@ -80,6 +80,16 @@ for (const mode of modes) {
     assert.ok(baselines[0]! > 600 && baselines[0]! > baselines[1]!);
     for (let index = 0; index < pdf.pageCount - 1; index++) assert.ok(!pdf.getPage(index).extractText().includes("evidence"));
   });
+  if (mode === "sync" || mode === "async") it(`groups endnotes after a column body (${mode})`, async () => {
+    const {result, diagnostic, output} = await convert(mode, fixture("columns"));
+    assert.equal(result.exitCode, 0, diagnostic);
+    const pdf = PdfDocument.load(output);
+    assert.equal(pdf.pageCount, 1);
+    const text = pdf.getPage(0).extractText();
+    assert.ok(text.indexOf("Second finding.") < text.indexOf("iEvidence"), text);
+    assert.ok(text.indexOf("iEvidence") < text.indexOf("iiSecond evidence."), text);
+    assert.ok(!text.includes("Unused note."));
+  });
   if (mode !== "libreoffice") it(`reuses matching markers for repeated endnote references (${mode})`, async () => {
     const {result, diagnostic, output} = await convert(mode, fixture("repeated"));
     assert.equal(result.exitCode, 0, diagnostic);
@@ -104,7 +114,7 @@ for (const mode of modes) {
     assert.equal(text.split("Long evidence.").length - 1, 24);
     assert.ok(text.includes("Final evidence.") && text.includes("iiSecond evidence."), text);
   });
-  for (const problem of ["dangling", "missing-part", "missing-rels", "table", "field", "format", "nested", "duplicate", "external", "custom", "columns", "body-table", "custom-marker"])
+  for (const problem of ["dangling", "missing-part", "missing-rels", "table", "field", "format", "nested", "duplicate", "external", "custom", "body-table", "custom-marker"])
   if (mode !== "libreoffice" || problem === "dangling") it(`rejects ${problem} endnotes atomically (${mode})`, async () => {
     const {result, diagnostic, output, previous} = await convert(mode, fixture(problem));
     assert.equal(result.exitCode, 1, diagnostic);

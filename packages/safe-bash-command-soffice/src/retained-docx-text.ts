@@ -1085,8 +1085,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (!referenceCount) continue;
         remainingNotes += referenceCount;
         if (kind === "footnote" && sectionCount > 1) throw new Error(`Unsupported DOCX ${kind}s in multiple sections`);
-        if (kind === "endnote") for await (const columns of xml.elements(0, xml.count, ["cols"], true))
-          if (![undefined, "1"].includes(await value(xml, columns, "num"))) throw new Error(`Unsupported DOCX ${kind}s in multiple columns`);
         const validateSettings = async (owner: OfficeXml) => {
           for await (const properties of owner.elements(0, owner.count, [`${kind}Pr`], true)) {
             for (let index = properties.open + 1; index < properties.end; index++) {

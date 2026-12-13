@@ -307,8 +307,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
     noteSeparatorHeight = docxLineAdvance(docxFontHeight(defaultNoteFont.size ?? 11, defaultNoteFont.bold, defaultNoteFont.italic, fonts?.resolve(root, root)), undefined);
     remainingNotes += references.length;
     const notes = new Map<string, XmlElement>(), usedNotes = new Map<string, string>();
-    if (kind === "footnote" && sections.length > 1 || kind === "endnote" && [...pptxElements(root, "cols")].some(cols => ![undefined, "1"].includes(attribute(cols, "num"))))
-      throw new Error(`Unsupported DOCX ${kind}s in multiple sections or columns`);
+    if (kind === "footnote" && sections.length > 1)
+      throw new Error(`Unsupported DOCX ${kind}s in multiple sections`);
     for (const table of pptxElements(root, "tbl"))
       if ([...pptxElements(table, `${kind}Reference`)].length) throw new Error(`Unsupported DOCX ${kind} in table`);
     for (const properties of [...pptxElements(root, `${kind}Pr`), ...(settingsRoot ? pptxElements(settingsRoot, `${kind}Pr`) : [])]) {
@@ -1534,6 +1534,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (atTop) y = layout.top;
     }
     if (block.kind === "pageBreak" || block.kind === "pageBreakBefore") continue;
+    if (!measuring && block.endnoteSeparator !== undefined && stories?.columnGap !== undefined) {
+      // Document-end notes span the page text area below the column body.
+      const bottom = Math.min(y, columnBottom);
+      finishColumnSeparators(); finishNotes();
+      y = bottom; column = 0;
+      stories = {...stories, columnCount: 1};
+      delete stories.columnGap; delete stories.columnSeparator;
+      layout = docxStoryLayout(width, height, stories, doc.pageCount, storyPageCount, doc.pageCount + pageNumberOffset, currentSize.margins, doc.pageCount + 1 - sectionStart, pageNumberFormat);
+    }
     if (!measuring && block.endnoteSeparator) {
       y += previousAfter + previousLeading - block.endnoteSeparator;
       previousAfter = 0;

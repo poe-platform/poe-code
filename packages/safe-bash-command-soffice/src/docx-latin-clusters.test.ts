@@ -13,7 +13,7 @@ const docx = (body: string) => createStoredZipArchive({"word/document.xml": enco
 const run = (text: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 for (const route of ["command", "file", "async", "sync"] as const) test(`Latin accent clusters convert and wrap through ${route}`, async () => {
   for (const properties of ["", "<w:caps/>", "<w:smallCaps/>", "<w:b/>", "<w:i/>", "<w:b/><w:i/>"]) {
-    const text = "Café q̇ á ó ú ".repeat(20).trim();
+    const text = "Café q̇ á ó ú à ê ñ ü å ç š ā ă ő ą ạ q̈ ".repeat(3).trim();
     const input = docx(`<w:p><w:pPr><w:ind w:left="5000"/></w:pPr>${run(text, properties)}</w:p>`);
     const original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
     await writeFuseFile(fs, "/input.docx", input);
@@ -31,7 +31,7 @@ for (const route of ["command", "file", "async", "sync"] as const) test(`Latin a
       const expected = properties.includes("Caps") || properties.includes("caps") ? text.toUpperCase() : text;
       assert.equal(lines.join(" ").normalize("NFC"), expected.normalize("NFC"));
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-      for (let i = 0; i < glyphs.length; i++) if (glyphs[i]!.unicode === "̇") {
+      for (let i = 0; i < glyphs.length; i++) if (["̇", "̈"].includes(glyphs[i]!.unicode)) {
         const mark = glyphs[i]!, base = glyphs[i - 1]!;
         assert.equal(mark.advanceWidth, 0);
         assert.ok(Math.abs(mark.fontSize - 12) < 0.001);
@@ -52,7 +52,7 @@ test("Latin cluster shaping is bounded and cancellable", () => {
 });
 for (const storage of ["small input", "forced spill"] as const)
 for (const failure of ["output limit", "cancel publication"] as const) test(`Latin clusters preserve atomic output on ${failure} (${storage})`, async () => {
-  const source = docx(`<w:p>${run("Café q̇ á ó ú", "<w:smallCaps/>")}</w:p>`);
+  const source = docx(`<w:p>${run("Café q̇ á ó ú à ü ç q̈", "<w:smallCaps/>")}</w:p>`);
   // A stored, unreferenced member exceeds the published 4 MiB and current 8 MiB caches.
   const input = storage === "forced spill" ? createStoredZipArchive({
     ...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(9 * 1024 * 1024)

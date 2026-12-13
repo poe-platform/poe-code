@@ -15,7 +15,9 @@ const bidi = (createBidi as unknown as () => Bidi)();
 type Style = ReturnType<NonNullable<RetainedTextBlocks["styles"]>> extends AsyncIterable<infer T> ? T : never;
 const metrics = new Map<ParsedTrueTypeFont, Font>();
 const isComplexScript = (cp: number) => cp >= 0x590 && cp <= 0x5ff || cp >= 0x600 && cp <= 0x6ff || cp >= 0x750 && cp <= 0x77f || cp >= 0x8a0 && cp <= 0x8ff;
-const isLatinMark = (cp: number) => cp === 0x301 || cp === 0x307;
+// Common Latin accents still require a glyph in the selected bundled face.
+const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 && cp <= 0x308
+  || cp >= 0x30a && cp <= 0x30c || cp === 0x323 || cp === 0x327 || cp === 0x328;
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;

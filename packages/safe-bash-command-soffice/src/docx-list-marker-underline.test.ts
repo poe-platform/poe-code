@@ -104,7 +104,7 @@ for (const decoration of ["single", "double", "words"]) for (const route of rout
       return start.kind === "move" && (decoration === "double" ? [1.6, 3.4] : [2.2]).some(offset => Math.abs(start.y - (label[0]!.baselineY - offset)) < 0.001);
     });
     assert.equal(strokes.length > 0, index < 5);
-    const expectedEnd = suffix === "tab" && decoration === "double" ? line.find(g => g.unicode === "B")!.matrix[4] : label[0]!.matrix[4] + (label.length + Number(suffix === "space" && decoration !== "words")) * 8.4;
+    const expectedEnd = suffix === "tab" && decoration !== "words" ? line.find(g => g.unicode === "B")!.matrix[4] : label[0]!.matrix[4] + (label.length + Number(suffix === "space" && decoration !== "words")) * 8.4;
     for (const stroke of strokes) {
       const [start, end] = stroke.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");

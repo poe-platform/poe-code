@@ -56,7 +56,18 @@ it(`preserves recorded numbering decorations: ${sample.name} (${route})`, async 
   const waves = paths.filter(path => path.segments[1]?.kind === "cubic");
   assert.equal(waves.length, sample.waves.length);
   if (sample.name.includes("-none-")) assert.equal(paths.length, 0);
-  if (sample.name.includes("-single-")) assert.ok(paths.length > 0);
+  if (sample.name.includes("-single-")) {
+    // The recorded single underline reaches the body start, including the tab
+    // suffix (161.95pt in WASM, 162pt here), without painting under the body.
+    for (const body of ink.filter(g => g.unicode === "I")) {
+      const strokes = paths.filter(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].y - body.baselineY + 1.2) < 0.001);
+      assert.ok(strokes.length > 0);
+      const ends = strokes.map(path => path.segments.at(-1)!);
+      assert.ok(ends.every(end => end.kind === "line"));
+      assert.ok(Math.abs(Math.max(...ends.map(end => "x" in end ? end.x : NaN)) - body.matrix[4]) < 0.15, "single underline reaches suffix end");
+      assert.ok(strokes.every(path => Math.abs(path.strokeWidth - 0.6) < 0.001));
+    }
+  }
   for (const [index, path] of waves.entries()) {
     const expected = sample.waves[index]!, start = path.segments[0]!;
     assert.ok(start.kind === "move");
@@ -76,10 +87,10 @@ it(`preserves recorded numbering decorations: ${sample.name} (${route})`, async 
   }
 });
 
-function document(suffix = "space", underline = "wave") {
+function document(suffix = "space", underline = "wave", tab = 1440, bodyUnderline = '<w:u w:val="none"/>') {
   const namespace = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const level = (index: number, underline: string) => `<w:lvl w:ilvl="${index}"><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "A %1.%2)" : "A %1)"}"/><w:suff w:val="${suffix}"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="28"/>${underline}</w:rPr></w:lvl>`;
-  const paragraph = (id: number, index = 0) => `<w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:numId w:val="${id}"/><w:ilvl w:val="${index}"/></w:numPr></w:pPr><w:r><w:rPr><w:u w:val="none"/></w:rPr><w:t>Body words wrap onto another line and END</w:t></w:r></w:p>`;
+  const level = (index: number, underline: string) => `<w:lvl w:ilvl="${index}"><w:numFmt w:val="decimal"/><w:lvlText w:val="${index ? "A %1.%2)" : "A %1)"}"/>${suffix ? `<w:suff w:val="${suffix}"/>` : ""}<w:pPr><w:tabs><w:tab w:val="num" w:pos="${tab}"/></w:tabs><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="28"/>${underline}</w:rPr></w:lvl>`;
+  const paragraph = (id: number, index = 0) => `<w:p><w:pPr><w:pStyle w:val="Child"/><w:numPr><w:numId w:val="${id}"/><w:ilvl w:val="${index}"/></w:numPr></w:pPr><w:r><w:rPr>${bodyUnderline}</w:rPr><w:t>Body words wrap onto another line and END</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${paragraph(1)}${paragraph(1, 1)}${paragraph(1, 1)}${paragraph(1)}${paragraph(1, 1)}${paragraph(2)}${paragraph(3)}<w:sectPr><w:pgSz w:w="5760" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles ${namespace}><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:u w:val="single"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
@@ -121,10 +132,58 @@ it(`keeps wave levels, resets, counters and wrapped body separate (${suffix}, ${
     assert.ok(!paths.some(path => path.segments.some(segment => "y" in segment && Math.abs(segment.y - line[0]!.baselineY) < 3)), "wrapped body stays undecorated");
 });
 
+for (const suffix of ["tab", "", "space", "nothing"])
+for (const tab of [1440, 1800])
+it(`paints single numbering suffixes without changing counters or wrapped text (${suffix || "default"}, ${tab})`, async () => {
+  const pdf = await convert(document(suffix, "single", tab), "command");
+  const control = await convert(document(suffix, "none", tab), "command");
+  const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
+  const layout = (pdf: PdfDocument) => pdf.getPage(0).evaluateDisplayList().glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.matrix.map(n => Math.round(n * 1e6) / 1e6)]);
+  assert.deepEqual(layout(pdf), layout(control));
+  const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
+  const markers = lines.filter(line => line.some(g => g.unicode === ")"));
+  assert.equal(markers.length, 7);
+  const expected = ["A 9)", "A 9.1)", "A 9.2)", "A 10)", "A 10.1)", "A 1)", "A 1)"];
+  for (const [index, line] of markers.entries()) {
+    const label = line.slice(0, line.findIndex(g => g.unicode === ")") + 1);
+    assert.equal(label.map(g => g.unicode).join(""), expected[index]);
+    const strokes = paths.filter(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].y - label[0]!.baselineY + 2.2) < 0.001);
+    if (index >= 5) { assert.equal(strokes.length, 0, "level reset or missing underline overrides inherited body underline"); continue; }
+    assert.ok(strokes.length > 0);
+    const body = line.find(g => g.unicode === "B")!;
+    const segments = strokes.map(path => {
+      const start = path.segments[0]!, end = path.segments.at(-1)!;
+      assert.ok(start.kind === "move" && end.kind === "line");
+      return [start.x, end.x] as const;
+    }).sort((a, b) => a[0] - b[0]);
+    assert.equal(segments[0]![0], label[0]!.matrix[4]);
+    assert.ok(Math.abs(segments.at(-1)![1] - body.matrix[4]) < 0.001, "underline fills suffix and stops at body");
+    for (let i = 1; i < segments.length; i++) assert.ok(Math.abs(segments[i]![0] - segments[i - 1]![1]) < 0.001, "no undecorated gap within marker or suffix");
+  }
+  assert.ok(lines.length > markers.length, "body wraps");
+  for (const line of lines.filter(line => !markers.includes(line)))
+    assert.ok(!paths.some(path => path.segments.some(segment => "y" in segment && Math.abs(segment.y - line[0]!.baselineY) < 3)), "wrapped body stays undecorated");
+});
+
+for (const underline of ["single", "words", "none"])
+it(`keeps inherited body decoration separate from ${underline} numbering tabs`, async () => {
+  const pdf = await convert(document("tab", underline, 1800, ""), "sync");
+  const {glyphs, paths} = pdf.getPage(0).evaluateDisplayList();
+  const first = glyphs[0]!, body = glyphs.find(g => g.unicode === "B")!;
+  const strokes = paths.filter(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].y - first.baselineY + 2.2) < 0.001);
+  const suffix = strokes.filter(path => {
+    const start = path.segments[0]!, end = path.segments.at(-1)!;
+    return start.kind === "move" && end.kind === "line" && start.x < body.matrix[4] && Math.abs(end.x - body.matrix[4]) < 0.001;
+  });
+  assert.equal(suffix.length, underline === "single" ? 1 : 0, "words mode leaves tab blank");
+  assert.ok(paths.some(path => path.segments[0]?.kind === "move" && path.segments[0].x >= body.matrix[4]), "body keeps inherited underline");
+});
+
 for (const route of ["command", "file"] as const)
+for (const underline of ["wave", "single"])
 for (const failure of ["input limit", "output limit", "storage failure", "cancel paint", "cancel publication"] as const)
-it(`keeps numbered waves bounded and atomic on ${failure} (${route})`, async t => {
-  const input = document("tab"), saved = encode("existing PDF"), fs = createMemoryFuseFileSystem();
+it(`keeps numbered ${underline} bounded and atomic on ${failure} (${route})`, async t => {
+  const input = document("tab", underline), saved = encode("existing PDF"), fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), stopped = new Error(failure);
   const scratch = new Set<unknown>(); let created = 0, closed = 0, curves = 0, failedStorage = false;
   const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
@@ -149,7 +208,7 @@ it(`keeps numbered waves bounded and atomic on ${failure} (${route})`, async t =
     if (failure === "cancel paint") {
       const append = RetainedPdf.prototype.append;
       t.mock.method(RetainedPdf.prototype, "append", async function(this: RetainedPdf, value: string | Uint8Array) {
-        if (typeof value === "string" && value.endsWith(" c\n") && ++curves === 1) controller.abort(stopped);
+        if (typeof value === "string" && (underline === "wave" ? value.endsWith(" c\n") : value.includes(" l\nS\n")) && ++curves === 1) controller.abort(stopped);
         await append.call(this, value);
       });
     }

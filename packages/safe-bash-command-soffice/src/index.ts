@@ -661,7 +661,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       if (pdf && marker) {
         const value = labelUnderline && attribute(labelUnderline, "val");
         styles[0]!.underline = value === "words" ? 3 : value === "double" ? 2 : value === "wave" ? 4 : labelUnderline && [undefined, "single"].includes(value) ? 1 : 0;
-        styles[0]!.underlineTab = value === "double" || value === "wave";
+        styles[0]!.underlineTab = styles[0]!.underline === 1 || value === "double" || value === "wave";
       }
       const labelBold = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "b");
       if (marker && labelBold) styles[0]!.bold = !["0", "false", "off"].includes(attribute(labelBold, "val") ?? "");

@@ -41,6 +41,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-npm-downloads/safe-fs/
             ${{ runner.os }}-${{ runner.arch }}-npm-downloads-safe-fs-${{ hashFiles('package-lock.json', 'packages/safe-fs/package.json') }}
+        if: inputs.package != 'safe-bash'
+      - name: Restore Bash npm download cache
+        if: inputs.package == 'safe-bash'
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.npm/_cacache
+          key: ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/safe-bash/${{ hashFiles('package-lock.json', 'packages/safe-bash/package.json') }}
+          restore-keys: ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/safe-bash/
       - uses: oven-sh/setup-bun@v2
         if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-ruby'
         with:

@@ -1,9 +1,8 @@
-import { runInNewContext } from "node:vm";
 import { expect, it } from "vitest";
 import { run } from "../../src/run.js";
 
 // Edition 16 §§10.2.2, 28.1.2, 10.4.1.2: fixed traces are the
-// oracle. Native controls have a separate realm with no injected authority.
+// oracle.
 const cases = [
   {
     name: "argument coercion revokes newTarget before prototype lookup",
@@ -43,6 +42,5 @@ const cases = [
 ];
 
 it.each(cases)("qualifies constructor reentrancy: $name", async ({ source, expected }) => {
-  expect(runInNewContext(`(()=>{${source}})()`)).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });

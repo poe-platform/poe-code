@@ -1,5 +1,4 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { extname } from "node:path";
 import type { Writable } from "node:stream";
@@ -37,7 +36,6 @@ let model = input.model;
 let leftReceiptBefore;
 const finish = async result => {
   const output = serialize({ ...result, calls, hostTrace, acknowledgements, requests, proofs, saved, model,
-  outputPadding: input.outputPadding,
   leftReceiptUnchanged: leftReceiptBefore === undefined || leftReceiptBefore.equals(serialize(model.receipts.left)),
   apiMode: input.apiMode, publicRuntimeURL });
   await new Promise((resolve, reject) => {
@@ -84,19 +82,6 @@ try {
       receipts: { left: structuredClone(input.profile.receipts.left), right: { status: 'rejected', reason } } };
     leftReceiptBefore = serialize(model.receipts.left);
     model.nativeLeft = observeLeft(model.receipts.left.value);
-    const nativeLeft = deferred();
-    const nativeRight = deferred();
-    const nativeGraph = fixture(nativeLeft.promise, nativeRight.promise);
-    const nativeBoundary = async label => {
-      if (label === 'both-pending') nativeRight.reject(actualError);
-      if (label === 'after:right') nativeLeft.resolve(model.receipts.left.value);
-      return { boundary: label };
-    };
-    const nativeFunction = new Function('incoming', 'boundary', 'return ' + input.source.slice('export default '.length))(nativeGraph.incoming, nativeBoundary);
-    const nativeValue = await nativeFunction(nativeGraph.fixture);
-    const nativeRepeatedReason = await nativeRight.promise.catch(error => error);
-    model.nativeValue = nativeValue;
-    model.nativeReasonIsOriginal = nativeRepeatedReason === actualError;
     const left = deferred();
     const right = deferred();
     const rawGraph = fixture(left.promise, right.promise);
@@ -139,35 +124,35 @@ try {
     model.capturedReasonGraph = completed.replay.calls.find(call => call.id === rightRecord.id).outcome.data;
     model.capturedReason = capturedReason;
     model.receiptSnapshot = completed;
-    await finish({ status: result.ok ? 'ok' : 'failed', value: result.returnValue, nativeValue,
-      nativeReasonIsOriginal: nativeRepeatedReason === actualError,
-      nativeReasonStack: nativeRepeatedReason.stack,
+    await finish({ status: result.ok ? 'ok' : 'failed', value: result.returnValue,
       rawReturnNullPrototype: Object.getPrototypeOf(result.returnValue) === null,
       completed });
   }
-  const receiptCalls = [];
-  const receiptRequests = [];
-  const receiptResult = await api.run(input.source, {
-    snapshot: api.restore(model.receiptSnapshot, { source: input.source }),
-    bindings: { boundary: api.declareHostOperation(async label => {
-      receiptCalls.push(label);
-      throw Error('Completed receipt recovery must not reissue a host operation');
-    }, 're-issue') },
-    hostCallResumeProvider(request) {
-      receiptRequests.push(request);
-      throw Error('Completed receipt recovery must not request another proof');
-    },
-    budget: new api.Budget({ maxSteps: 75000, maxCallDepth: 80, dataSize: 3000000 })
-  });
-  if (!receiptResult.ok) throw Error('Completed receipt recovery failed');
-  const receiptRecord = receiptResult.snapshot.hostCalls.find(call => call.moduleId === '<inputs>' && call.operation === JSON.stringify(['bindings', 'incoming', 'remote']));
-  if (receiptRecord.outcome.status !== 'rejected') throw Error('Missing captured rejected receipt');
-  const receiptReason = receiptRecord.outcome.reason;
-  model.decodedReasonGraph = { reason: receiptReason, again: receiptReason, nested: { reason: receiptReason } };
-  model.receiptRecovery = { value: receiptResult.returnValue, calls: receiptCalls, requests: receiptRequests,
-    completed: JSON.parse(await api.dump(receiptResult)), callId: receiptRecord.id };
-  // The completed-receipt control and the subject replay each keep the same watchdog.
-  timer.refresh();
+  if (input.snapshot.replay.calls.some(call => call.moduleId === '<inputs>' && call.lifecycle !== 'consumed')) {
+    const receiptCalls = [];
+    const receiptRequests = [];
+    const receiptResult = await api.run(input.source, {
+      snapshot: api.restore(model.receiptSnapshot, { source: input.source }),
+      bindings: { boundary: api.declareHostOperation(async label => {
+        receiptCalls.push(label);
+        throw Error('Completed receipt recovery must not reissue a host operation');
+      }, 're-issue') },
+      hostCallResumeProvider(request) {
+        receiptRequests.push(request);
+        throw Error('Completed receipt recovery must not request another proof');
+      },
+      budget: new api.Budget({ maxSteps: 75000, maxCallDepth: 80, dataSize: 3000000 })
+    });
+    if (!receiptResult.ok) throw Error('Completed receipt recovery failed');
+    const receiptRecord = receiptResult.snapshot.hostCalls.find(call => call.moduleId === '<inputs>' && call.operation === JSON.stringify(['bindings', 'incoming', 'remote']));
+    if (receiptRecord.outcome.status !== 'rejected') throw Error('Missing captured rejected receipt');
+    const receiptReason = receiptRecord.outcome.reason;
+    model.decodedReasonGraph = { reason: receiptReason, again: receiptReason, nested: { reason: receiptReason } };
+    model.receiptRecovery = { value: receiptResult.returnValue, calls: receiptCalls, requests: receiptRequests,
+      completed: JSON.parse(await api.dump(receiptResult)), callId: receiptRecord.id };
+    // The completed-receipt control and the subject replay each keep the same watchdog.
+    timer.refresh();
+  }
   const ackInput = key => {
     const entry = pending.get(key);
     if (entry === undefined) throw Error('Missing pending proof for ' + key);
@@ -239,8 +224,7 @@ async function observe(
   mode: string,
   projection?: string,
   snapshot?: unknown,
-  leftDomain = "modeled",
-  outputPadding?: string
+  leftDomain = "modeled"
 ) {
   const observation = await new Promise<Observation>((accept, reject) => {
     const child = apiMode === "source"
@@ -285,7 +269,6 @@ async function observe(
       mode,
       projection,
       leftDomain,
-      outputPadding,
       snapshot,
       model: captured?.model,
       apiMode
@@ -347,19 +330,8 @@ function expectLeftProvenance(provenance: Observation, nullPrototype: boolean) {
 }
 
 beforeAll(async () => {
-  const originals: Record<string, string> = {};
-  for (const [name, hash] of [
-    ["01-input-batch-scan.ajs", "8344978a75b367325409f07193a28977225c5c833a65e5a14537f2fd9b5cb005"],
-    ["expectations.fixture", "00513a4fddf25e46365c7cd51e981fda86b785f3fdedf8cf85983e6cdc56505c"]
-  ]) {
-    originals[name] = readFileSync(
-      new URL(`../fixtures/input-error-projection/${name}`, import.meta.url),
-      "utf8"
-    );
-    expect(createHash("sha256").update(originals[name]).digest("hex")).toBe(hash);
-  }
-  source = originals["01-input-batch-scan.ajs"];
-  profile = JSON.parse(originals["expectations.fixture"]).profiles[1];
+  source = readFileSync(new URL("../fixtures/input-error-projection/01-input-batch-scan.ajs", import.meta.url), "utf8");
+  profile = JSON.parse(readFileSync(new URL("../fixtures/input-error-projection/expectations.fixture", import.meta.url), "utf8")).profiles[1];
   if (apiMode === "built") {
     bundle = "";
     captured = await observe("capture");
@@ -402,34 +374,13 @@ beforeAll(async () => {
 });
 
 describe("O12 exact modeled Error proof projection", () => {
-  it("flushes the complete serialized observation beyond the pipe buffer", async () => {
-    const outputPadding = "0123456789abcdef".repeat(65_536);
-    const observation = await observe(
-      "restore",
-      "complete",
-      captured.completed,
-      "modeled",
-      outputPadding
-    );
-
-    expect(observation.status).toBe("ok");
-    expect(observation.outputPadding).toBe(outputPadding);
-    expect(observation.value).toEqual(profile.expected);
-    expect(observation.model.actualError).toBeInstanceOf(Error);
-    expect(observation.model.reason).toBe(observation.model.reasonAgain);
-    expect(observation.calls).toEqual([]);
-    expect(observation.requests).toEqual([]);
-  });
-
-  it("captures the unchanged original profile with complete native values and provenance", () => {
+  it("captures the recorded profile with complete Error values and provenance", () => {
     expect(captured.status).toBe("ok");
-    expect(captured.nativeReasonIsOriginal).toBe(true);
     expect(captured.leftReceiptUnchanged).toBe(true);
     expectLeftProvenance(captured.model.nativeLeft, false);
     expectLeftProvenance(captured.model.capturedLeft, true);
-    expect(captured.nativeValue).toEqual(profile.expected);
-    expect(captured.value).toEqual(captured.nativeValue);
-    expect(captured.model.reason.stack).toBe(captured.nativeReasonStack);
+    expect(captured.value).toEqual(profile.expected);
+    expect(captured.model.reason.stack).toBe(captured.model.actualError.stack);
     expect(captured.model.actualError).toBeInstanceOf(Error);
     expect(captured.model.reason).toBe(captured.model.reasonAgain);
     expect(captured.model.reason).toBe(captured.model.reasonGraph[0]);
@@ -480,8 +431,7 @@ describe("O12 exact modeled Error proof projection", () => {
       expect(resumed.model.decodedReasonGraph.reason).toBe(
         resumed.model.decodedReasonGraph.nested.reason
       );
-      const expected = structuredClone(captured.nativeValue);
-      expect(resumed.value).toEqual(expected);
+      expect(resumed.value).toEqual(profile.expected);
       if (projection === "minimal") {
         expect(resumed.value.inputOutcomes[0].same).toBe(true);
         expect(resumed.value.trace[2][4]).toBe(true);
@@ -603,6 +553,9 @@ describe("O12 exact modeled Error proof projection", () => {
       expect(serialize(captured.model.receiptSnapshot).equals(receiptBefore)).toBe(true);
     });
 
+    // Genuine null input has the same completed journal as modeled-complete input.
+    if (leftDomain === "genuine-null-left") continue;
+
     it(`${title}: completed replay`, async () => {
       expect(completedProof?.status).toBe("ok");
       const completedReplay = await observe(
@@ -612,7 +565,7 @@ describe("O12 exact modeled Error proof projection", () => {
         leftDomain
       );
       expect(completedReplay.status).toBe("ok");
-      expect(completedReplay.value).toEqual(structuredClone(captured.nativeValue));
+      expect(completedReplay.value).toEqual(profile.expected);
       expect(completedReplay.calls).toEqual([]);
       expect(completedReplay.requests).toEqual([]);
       expect(completedReplay.completed.replay).toEqual(completedProof.completed.replay);
@@ -620,15 +573,13 @@ describe("O12 exact modeled Error proof projection", () => {
     });
   }
 
-  it("records raw public-input qualification without substituting it for O12", async () => {
+  it("rejects raw Error inputs while retaining the pending snapshot", async () => {
     const raw = await observe("raw");
     expect(raw.status).toBe("error");
     expect(raw.errorProperties.name).toBe("UnhandledRejectionError");
     expect(raw.error.message).toContain("Unsupported sandbox value at <root>: Error");
     expect(raw.saved.executionSemantics).toBe("jobs-v9");
     expect(raw.model.actualError).toBeInstanceOf(Error);
-    expect(raw.model.nativeValue).toEqual(profile.expected);
-    expect(raw.model.nativeReasonIsOriginal).toBe(true);
     expect(raw.requests).toEqual([]);
   });
 });

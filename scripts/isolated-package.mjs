@@ -164,7 +164,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   } else if (command === "shared-runtime") {
     if (directory === "safe-bash" || directory === "safe-js" || directory === "safe-bash-command-python") {
       const { normalizeSharedRuntimes } = await import("../packages/safe-bash/scripts/pack-dependencies.mjs");
-      normalizeSharedRuntimes(directory, packages);
+      await normalizeSharedRuntimes(directory, packages);
     }
   } else {
     const { rewriteModuleSpecifiers } = await import("./module-specifiers.mjs");

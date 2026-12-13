@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { developmentArtifactPaths, sourceMapSuffixes } from "../../../scripts/finalize-public-package.mjs";
 
-export function normalizeSharedRuntimes(directory, packages) {
+export async function normalizeSharedRuntimes(directory, packages) {
   if (!["safe-bash", "safe-js", "safe-bash-command-python"].includes(directory)) return;
   const semver = createRequire(import.meta.url)("semver");
   const read = filename => JSON.parse(fs.readFileSync(filename, "utf8"));
@@ -114,7 +114,14 @@ export function normalizeSharedRuntimes(directory, packages) {
     }
   }
   // Main's bundle uses its explicitly pinned published dependency versions.
-  for (const directory of removalRoots) fs.rmSync(directory, { recursive: true, force: true });
+  const directories = [...removalRoots];
+  for (let offset = 0; offset < directories.length; offset += 4) {
+    // A failed batch may partially remove roots; finish it before rejecting.
+    const results = await Promise.allSettled(directories.slice(offset, offset + 4)
+      .map(directory => fs.promises.rm(directory, { recursive: true, force: true })));
+    const failure = results.find(result => result.status === "rejected");
+    if (failure) throw failure.reason;
+  }
   for (const { source, target } of promotions) {
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.renameSync(source, target);

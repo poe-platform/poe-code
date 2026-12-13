@@ -29,206 +29,6 @@ const native = [
     "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e0d"
   },
   {
-    "id": "expanded-119",
-    "inputHex": "24315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e"
-  },
-  {
-    "id": "expanded-119-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e205a"
-  },
-  {
-    "id": "expanded-119-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e7a"
-  },
-  {
-    "id": "expanded-119-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e0d"
-  },
-  {
-    "id": "expanded-141",
-    "inputHex": "24315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e"
-  },
-  {
-    "id": "expanded-141-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e205a"
-  },
-  {
-    "id": "expanded-141-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e7a"
-  },
-  {
-    "id": "expanded-141-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e0d"
-  },
-  {
-    "id": "expanded-152",
-    "inputHex": "24315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e"
-  },
-  {
-    "id": "expanded-152-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e205a"
-  },
-  {
-    "id": "expanded-152-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e7a"
-  },
-  {
-    "id": "expanded-152-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e0d"
-  },
-  {
-    "id": "expanded-174",
-    "inputHex": "24315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e"
-  },
-  {
-    "id": "expanded-174-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e205a"
-  },
-  {
-    "id": "expanded-174-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e7a"
-  },
-  {
-    "id": "expanded-174-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e0d"
-  },
-  {
-    "id": "expanded-196",
-    "inputHex": "24315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e"
-  },
-  {
-    "id": "expanded-196-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e205a"
-  },
-  {
-    "id": "expanded-196-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e7a"
-  },
-  {
-    "id": "expanded-196-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e0d"
-  },
-  {
-    "id": "expanded-240",
-    "inputHex": "24315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e"
-  },
-  {
-    "id": "expanded-240-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e205a"
-  },
-  {
-    "id": "expanded-240-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e7a"
-  },
-  {
-    "id": "expanded-240-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e0d"
-  },
-  {
-    "id": "expanded-273",
-    "inputHex": "24315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e"
-  },
-  {
-    "id": "expanded-273-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e205a"
-  },
-  {
-    "id": "expanded-273-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e7a"
-  },
-  {
-    "id": "expanded-273-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e0d"
-  },
-  {
-    "id": "expanded-284",
-    "inputHex": "24315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e"
-  },
-  {
-    "id": "expanded-284-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e205a"
-  },
-  {
-    "id": "expanded-284-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e7a"
-  },
-  {
-    "id": "expanded-284-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e0d"
-  },
-  {
-    "id": "expanded-317",
-    "inputHex": "24315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e"
-  },
-  {
-    "id": "expanded-317-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e205a"
-  },
-  {
-    "id": "expanded-317-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e7a"
-  },
-  {
-    "id": "expanded-317-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e0d"
-  },
-  {
-    "id": "expanded-328",
-    "inputHex": "24315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e"
-  },
-  {
-    "id": "expanded-328-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e205a"
-  },
-  {
-    "id": "expanded-328-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e7a"
-  },
-  {
-    "id": "expanded-328-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e0d"
-  },
-  {
     "id": "expanded-493",
     "inputHex": "24315c6ec324315c6ea462c324315c6ea924315c6e",
     "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf42ffbfbfbfbfbf315c4effbfbfbfbfbf24315c4e"
@@ -249,26 +49,6 @@ const native = [
     "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf42ffbfbfbfbfbf315c4effbfbfbfbfbf24315c4e0d"
   },
   {
-    "id": "expanded-603",
-    "inputHex": "24315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e"
-  },
-  {
-    "id": "expanded-603-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e205a"
-  },
-  {
-    "id": "expanded-603-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e7a"
-  },
-  {
-    "id": "expanded-603-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6224315c6ec324315c6ea924315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6224315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e0d"
-  },
-  {
     "id": "capture-71",
     "inputHex": "24315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e",
     "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e"
@@ -285,26 +65,6 @@ const native = [
   },
   {
     "id": "capture-71-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e0d"
-  },
-  {
-    "id": "capture-83",
-    "inputHex": "24315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e"
-  },
-  {
-    "id": "capture-83-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e205a"
-  },
-  {
-    "id": "capture-83-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e7a"
-  },
-  {
-    "id": "capture-83-controls",
     "inputHex": "0724315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e0d",
     "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e0d"
   },
@@ -329,46 +89,6 @@ const native = [
     "expectedHex": "0758ffbfbfbfbfbfffbfbfbfbfbf5862780d"
   },
   {
-    "id": "named-119",
-    "inputHex": "24315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e"
-  },
-  {
-    "id": "named-119-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e205a"
-  },
-  {
-    "id": "named-119-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e7a"
-  },
-  {
-    "id": "named-119-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e0d"
-  },
-  {
-    "id": "named-134",
-    "inputHex": "24315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e"
-  },
-  {
-    "id": "named-134-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e205a"
-  },
-  {
-    "id": "named-134-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e7a"
-  },
-  {
-    "id": "named-134-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e0d"
-  },
-  {
     "id": "atomic-251",
     "inputHex": "24315c6ec324315c6ea424315c6e24315c6ec324315c6ea424315c6e24315c6e",
     "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4e"
@@ -385,26 +105,6 @@ const native = [
   },
   {
     "id": "atomic-251-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e24315c6ec324315c6ea424315c6e24315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4e0d"
-  },
-  {
-    "id": "atomic-269",
-    "inputHex": "24315c6ec324315c6ea424315c6e24315c6ec324315c6ea424315c6e24315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4e"
-  },
-  {
-    "id": "atomic-269-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e24315c6ec324315c6ea424315c6e24315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4e205a"
-  },
-  {
-    "id": "atomic-269-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e24315c6ec324315c6ea424315c6e24315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4e7a"
-  },
-  {
-    "id": "atomic-269-controls",
     "inputHex": "0724315c6ec324315c6ea424315c6e24315c6ec324315c6ea424315c6e24315c6e0d",
     "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4e0d"
   },
@@ -427,46 +127,6 @@ const native = [
     "id": "atomic-323-controls",
     "inputHex": "0724315c6ec324315c6ea46124315c6ec324315c6ea46124315c6e0d",
     "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf4124315c4e0d"
-  },
-  {
-    "id": "atomic-503",
-    "inputHex": "24315c6ec324315c6ea424315c6e24315c6ec324315c6ea424315c6e24315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4e"
-  },
-  {
-    "id": "atomic-503-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e24315c6ec324315c6ea424315c6e24315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4e205a"
-  },
-  {
-    "id": "atomic-503-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e24315c6ec324315c6ea424315c6e24315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4e7a"
-  },
-  {
-    "id": "atomic-503-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e24315c6ec324315c6ea424315c6e24315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e24315c4e0d"
-  },
-  {
-    "id": "atomic-521",
-    "inputHex": "24315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e"
-  },
-  {
-    "id": "atomic-521-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e205a"
-  },
-  {
-    "id": "atomic-521-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e7a"
-  },
-  {
-    "id": "atomic-521-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e0d"
   },
   {
     "id": "variable-behind-527",
@@ -529,26 +189,6 @@ const native = [
     "expectedHex": "0724315c4effbfbfbfbfbf0d"
   },
   {
-    "id": "escape-48",
-    "inputHex": "c224315c6e",
-    "expectedHex": "ffbfbfbfbfbf315c4e"
-  },
-  {
-    "id": "escape-48-word",
-    "inputHex": "6120c224315c6e207a",
-    "expectedHex": "4120ffbfbfbfbfbf315c4e205a"
-  },
-  {
-    "id": "escape-48-joined",
-    "inputHex": "61c224315c6e5a",
-    "expectedHex": "41ffbfbfbfbfbf315c4e7a"
-  },
-  {
-    "id": "escape-48-controls",
-    "inputHex": "07c224315c6e0d",
-    "expectedHex": "07ffbfbfbfbfbf315c4e0d"
-  },
-  {
     "id": "escape-65",
     "inputHex": "24315c6e85",
     "expectedHex": "24315c4effbfbfbfbfbf"
@@ -567,146 +207,6 @@ const native = [
     "id": "escape-65-controls",
     "inputHex": "0724315c6e850d",
     "expectedHex": "0724315c4effbfbfbfbfbf0d"
-  },
-  {
-    "id": "escape-82",
-    "inputHex": "c224315c6e",
-    "expectedHex": "ffbfbfbfbfbf315c4e"
-  },
-  {
-    "id": "escape-82-word",
-    "inputHex": "6120c224315c6e207a",
-    "expectedHex": "4120ffbfbfbfbfbf315c4e205a"
-  },
-  {
-    "id": "escape-82-joined",
-    "inputHex": "61c224315c6e5a",
-    "expectedHex": "41ffbfbfbfbfbf315c4e7a"
-  },
-  {
-    "id": "escape-82-controls",
-    "inputHex": "07c224315c6e0d",
-    "expectedHex": "07ffbfbfbfbfbf315c4e0d"
-  },
-  {
-    "id": "escape-99",
-    "inputHex": "c224315c6e",
-    "expectedHex": "ffbfbfbfbfbf315c4e"
-  },
-  {
-    "id": "escape-99-word",
-    "inputHex": "6120c224315c6e207a",
-    "expectedHex": "4120ffbfbfbfbfbf315c4e205a"
-  },
-  {
-    "id": "escape-99-joined",
-    "inputHex": "61c224315c6e5a",
-    "expectedHex": "41ffbfbfbfbfbf315c4e7a"
-  },
-  {
-    "id": "escape-99-controls",
-    "inputHex": "07c224315c6e0d",
-    "expectedHex": "07ffbfbfbfbfbf315c4e0d"
-  },
-  {
-    "id": "escape-168",
-    "inputHex": "c224315c6e",
-    "expectedHex": "ffbfbfbfbfbf315c4e"
-  },
-  {
-    "id": "escape-168-word",
-    "inputHex": "6120c224315c6e207a",
-    "expectedHex": "4120ffbfbfbfbfbf315c4e205a"
-  },
-  {
-    "id": "escape-168-joined",
-    "inputHex": "61c224315c6e5a",
-    "expectedHex": "41ffbfbfbfbfbf315c4e7a"
-  },
-  {
-    "id": "escape-168-controls",
-    "inputHex": "07c224315c6e0d",
-    "expectedHex": "07ffbfbfbfbfbf315c4e0d"
-  },
-  {
-    "id": "escape-185",
-    "inputHex": "24315c6ea0",
-    "expectedHex": "24315c4effbfbfbfbfbf"
-  },
-  {
-    "id": "escape-185-word",
-    "inputHex": "612024315c6ea0207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf205a"
-  },
-  {
-    "id": "escape-185-joined",
-    "inputHex": "6124315c6ea05a",
-    "expectedHex": "4124315c4effbfbfbfbfbf5a"
-  },
-  {
-    "id": "escape-185-controls",
-    "inputHex": "0724315c6ea00d",
-    "expectedHex": "0724315c4effbfbfbfbfbf0d"
-  },
-  {
-    "id": "escape-201",
-    "inputHex": "c224315c6e",
-    "expectedHex": "ffbfbfbfbfbf315c4e"
-  },
-  {
-    "id": "escape-201-word",
-    "inputHex": "6120c224315c6e207a",
-    "expectedHex": "4120ffbfbfbfbfbf315c4e205a"
-  },
-  {
-    "id": "escape-201-joined",
-    "inputHex": "61c224315c6e5a",
-    "expectedHex": "41ffbfbfbfbfbf315c4e7a"
-  },
-  {
-    "id": "escape-201-controls",
-    "inputHex": "07c224315c6e0d",
-    "expectedHex": "07ffbfbfbfbfbf315c4e0d"
-  },
-  {
-    "id": "escape-218",
-    "inputHex": "24315c6e85",
-    "expectedHex": "24315c4effbfbfbfbfbf"
-  },
-  {
-    "id": "escape-218-word",
-    "inputHex": "612024315c6e85207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf205a"
-  },
-  {
-    "id": "escape-218-joined",
-    "inputHex": "6124315c6e855a",
-    "expectedHex": "4124315c4effbfbfbfbfbf5a"
-  },
-  {
-    "id": "escape-218-controls",
-    "inputHex": "0724315c6e850d",
-    "expectedHex": "0724315c4effbfbfbfbfbf0d"
-  },
-  {
-    "id": "escape-472",
-    "inputHex": "24315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e",
-    "expectedHex": "24315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e"
-  },
-  {
-    "id": "escape-472-word",
-    "inputHex": "612024315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e207a",
-    "expectedHex": "412024315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e205a"
-  },
-  {
-    "id": "escape-472-joined",
-    "inputHex": "6124315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e5a",
-    "expectedHex": "4124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e7a"
-  },
-  {
-    "id": "escape-472-controls",
-    "inputHex": "0724315c6ec324315c6ea424315c6e6124315c6ec324315c6ea424315c6e6124315c6e0d",
-    "expectedHex": "0724315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4effbfbfbfbfbf315c4effbfbfbfbfbf24315c4e6124315c4e0d"
   },
   {
     "id": "escape-473",

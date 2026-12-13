@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import childProcess from "node:child_process";
 import fs from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
@@ -29,7 +30,7 @@ interface Binding {
     publicAliases?: string[];
   };
 }
-const { createBuiltPackageBinding, assertBuiltConsumerResolution, publicDeclarationEntries, stageConsumerDependencies, copyConsumerDependencies } = await import(
+const { createBuiltPackageBinding, assertBuiltConsumerResolution, publicDeclarationEntries, stageConsumerDependencies, copyConsumerDependencies, stageStandaloneConsumerPackage } = await import(
   new URL("../packages/safe-bash/scripts/typecheck-consumers.mjs", import.meta.url).href
 ) as {
   createBuiltPackageBinding(root: string): Binding;
@@ -37,10 +38,66 @@ const { createBuiltPackageBinding, assertBuiltConsumerResolution, publicDeclarat
   publicDeclarationEntries(binding: { exports: Record<string, { types: string }>; declarations: Map<string, string> }): Map<string, string>;
   stageConsumerDependencies(root: string, temporary: string, packageRoots: string[], artifactRoots?: string[]): DependencyBinding[];
   copyConsumerDependencies(dependencies: DependencyBinding[], source: string, destination: string): DependencyBinding[];
+  stageStandaloneConsumerPackage(root: string, temporary: string): Promise<unknown>;
 };
 const hash = (bytes: string | Buffer): string => createHash("sha256").update(bytes).digest("hex");
 const resolution = (specifier: string, target: string, importer: string): string =>
   `======== Resolving module '${specifier}' from '${importer}'. ========\n======== Module name '${specifier}' was successfully resolved to '${target}'. ========\n`;
+
+test.each([false, true])("standalone staging preserves hoisted dependencies and package overrides (local=%s)", async local => {
+  const root = "/checkout/packages/safe-bash";
+  const candidate = "/staging/publication/packages/safe-bash";
+  const memory = createFsFromVolume(Volume.fromJSON({
+    [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),
+    [root + "/dist/index.d.ts"]: "export {};",
+    [root + "/scripts/build.mjs"]: "export {};",
+    "/checkout/scripts/isolated-package.mjs": "export {};",
+    "/checkout/node_modules/hoisted/index.d.ts": 'export { Root } from "overridden";',
+    "/checkout/node_modules/overridden/index.d.ts": "export interface Root {}",
+    "/checkout/node_modules/@poe-platform/safe-fs/index.d.ts": "export declare class FileSystem { private identity; }",
+    ...(local ? { [root + "/node_modules/overridden/index.d.ts"]: "export interface Local {}" } : {}),
+  }));
+  memory.mkdirSync("/checkout/node_modules/@poe-code");
+  memory.symlinkSync("../@poe-platform/safe-fs", "/checkout/node_modules/@poe-code/safe-fs", "dir");
+  for (const name of ["existsSync", "lstatSync", "readFileSync", "readdirSync", "realpathSync", "mkdirSync", "writeFileSync", "symlinkSync"] as const) {
+    vi.spyOn(fs, name).mockImplementation(memory[name] as never);
+  }
+  // memfs has no synchronous recursive copy implementation.
+  vi.spyOn(fs, "cpSync").mockImplementation(function copy(source, destination, options) {
+    const from = String(source), to = String(destination);
+    if (options?.filter && !options.filter(from, to)) return;
+    if (memory.lstatSync(from).isSymbolicLink()) {
+      memory.symlinkSync(options?.verbatimSymlinks ? memory.readlinkSync(from) : memory.realpathSync(from), to);
+    } else if (memory.lstatSync(from).isDirectory()) {
+      memory.mkdirSync(to, { recursive: true });
+      for (const name of memory.readdirSync(from)) copy(join(from, String(name)), join(to, String(name)), options);
+    } else memory.copyFileSync(from, to);
+  });
+  const packaged = new Error("reached packaging with complete dependency layout");
+  const execute = vi.spyOn(childProcess, "execFileSync").mockImplementation(() => {
+    const host: ts.ModuleResolutionHost = {
+      fileExists: path => memory.existsSync(path),
+      readFile: path => memory.existsSync(path) ? String(memory.readFileSync(path)) : undefined,
+    };
+    const resolve = (name: string, importer: string) => ts.resolveModuleName(name, importer,
+      { moduleResolution: ts.ModuleResolutionKind.Node10 }, host).resolvedModule?.resolvedFileName;
+    const hoisted = "/staging/publication/node_modules/hoisted/index.d.ts";
+    assert.equal(resolve("hoisted", candidate + "/dist/index.d.ts"), hoisted);
+    const filesystem = "/staging/publication/node_modules/@poe-platform/safe-fs/index.d.ts";
+    const alias = resolve("@poe-code/safe-fs", candidate + "/dist/index.d.ts");
+    assert.ok(alias);
+    assert.equal(memory.realpathSync(alias), filesystem);
+    assert.equal(resolve("@poe-platform/safe-fs", candidate + "/dist/index.d.ts"), filesystem);
+    assert.equal(resolve("overridden", candidate + "/dist/index.d.ts"), local
+      ? candidate + "/node_modules/overridden/index.d.ts"
+      : "/staging/publication/node_modules/overridden/index.d.ts");
+    assert.equal(resolve("overridden", hoisted), "/staging/publication/node_modules/overridden/index.d.ts");
+    throw packaged;
+  });
+  syncBuiltinESMExports();
+  await assert.rejects(stageStandaloneConsumerPackage(root, "/staging"), error => error === packaged);
+  assert.equal(execute.mock.calls.length, 1);
+});
 
 test("public wildcard selectors expand only authenticated artifact declarations and honor explicit exports", () => {
   const exports = { "./contracts/*": { types: "./dist/contracts/*.d.ts" }, "./contracts/private": { types: "./dist/other.d.ts" } };

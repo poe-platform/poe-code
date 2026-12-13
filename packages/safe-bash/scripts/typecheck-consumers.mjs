@@ -199,11 +199,15 @@ export async function stageStandaloneConsumerPackage(root, temporary) {
   cpSync(join(root, "dist"), join(candidate, "dist"), { recursive: true });
   cpSync(join(repository, "scripts"), join(artifacts, "scripts"), { recursive: true, filter: filename => lstatSync(filename).isDirectory() || filename.endsWith(".mjs") });
   cpSync(join(root, "scripts"), join(candidate, "scripts"), { recursive: true, filter: filename => lstatSync(filename).isDirectory() || filename.endsWith(".mjs") });
-  const dependencies = realpathSync(existsSync(join(root, "node_modules")) ? join(root, "node_modules") : join(repository, "node_modules"));
-  cpSync(dependencies, join(artifacts, "node_modules"), { recursive: true, filter: filename => {
-    if (filename === join(dependencies, "@poe-platform/safe-bash")) return false;
-    return lstatSync(filename).isDirectory() || [".json", ".js", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"].some(extension => filename.endsWith(extension));
-  } });
+  for (const [source, destination] of [[repository, artifacts], [root, candidate]]) {
+    if (!existsSync(join(source, "node_modules"))) continue;
+    const dependencies = realpathSync(join(source, "node_modules"));
+    cpSync(dependencies, join(destination, "node_modules"), { recursive: true, verbatimSymlinks: true, filter: filename => {
+      if (filename === join(dependencies, "@poe-platform/safe-bash")) return false;
+      const stat = lstatSync(filename);
+      return stat.isDirectory() || stat.isSymbolicLink() || [".json", ".js", ".mjs", ".cjs", ".d.ts", ".d.mts", ".d.cts"].some(extension => filename.endsWith(extension));
+    } });
+  }
   mkdirSync(join(artifacts, "node_modules/@poe-platform"), { recursive: true });
   if (!existsSync(join(artifacts, "node_modules/@poe-platform/safe-bash"))) {
     symlinkSync("../../packages/safe-bash", join(artifacts, "node_modules/@poe-platform/safe-bash"), "dir");

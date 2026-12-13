@@ -233,6 +233,7 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
     if (!validSeek(seek)) return error("#N/A");
     if (offset <= 0) return error("#VALUE!");
     if (offset > (vertical ? dims.width : dims.height)) return error("#REF!");
+    if (table.kind === "string") return error("#VALUE!");
     const approx = args[3] === undefined || asBoolean(scalarArg(args, 3, host)), mode = approx ? 1 : seek.kind === "string" && [...seek.value].some(c => "*?~".includes(c)) ? 2 : 0;
     const index = find(table, seek, vertical, mode, 1, host, !!approx);
     if (index === -2) return error("#VALUE!");

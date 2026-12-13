@@ -140,6 +140,21 @@ pub(super) fn encode(
         "tiff" => tiff(std::iter::once((im, density)), limit)?,
         "gif" => super::gif::encode(w, h, &im.pixels, Default::default(), limit)?,
         "webp" => super::webp::encode(im, density, limit)?,
+        "png24" => super::pixel_png(
+            w,
+            h,
+            super::PngEncoding::Raster(density, im.orientation),
+            |x, y| {
+                let [r, g, b, _] = im.pixels[y * w + x];
+                [r, g, b]
+            },
+        ),
+        "png32" => super::pixel_png(
+            w,
+            h,
+            super::PngEncoding::Raster(density, im.orientation),
+            |x, y| im.pixels[y * w + x],
+        ),
         "png" => super::pixel_png(
             w,
             h,
@@ -215,7 +230,7 @@ pub(super) fn encode(
         }
         _ => return Err("unsupported frame image format"),
     };
-    if density == im.density && matches!(format, "png" | "jpeg" | "bmp") {
+    if density == im.density && matches!(format, "png" | "png24" | "png32" | "jpeg" | "bmp") {
         im.resolution.write(&mut data);
     }
     if data.len() > limit {

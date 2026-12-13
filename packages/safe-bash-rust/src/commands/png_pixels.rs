@@ -141,7 +141,7 @@ pub(super) fn destination(spec: &str) -> Option<(&'static str, &str)> {
 
 pub(super) fn named_destination(spec: &str) -> Option<(&'static str, &str)> {
     let format=|name:&str| match name.to_ascii_lowercase().as_str() {
-        "rgb"=>Some("rgb"),"rgba"=>Some("rgba"),"pdf"=>Some("pdf"),"png"=>Some("png"),"webp"=>Some("webp"),"gif"=>Some("gif"),"jpg"|"jpeg"=>Some("jpeg"),"bmp"=>Some("bmp"),"tiff"|"tif"=>Some("tiff"),
+        "rgb"=>Some("rgb"),"rgba"=>Some("rgba"),"pdf"=>Some("pdf"),"png"=>Some("png"),"png24"=>Some("png24"),"png32"=>Some("png32"),"webp"=>Some("webp"),"gif"=>Some("gif"),"jpg"|"jpeg"=>Some("jpeg"),"bmp"=>Some("bmp"),"tiff"|"tif"=>Some("tiff"),
         "heic"=>Some("heic"),"heif"=>Some("heif"),"avif"=>Some("avif"),"ppm"=>Some("ppm"),"pgm"=>Some("pgm"),"pbm"=>Some("pbm"),"qoi"=>Some("qoi"),_=>None
     };
     if let Some((prefix,path))=spec.split_once(':') && let Some(fmt)=format(prefix) {return Some((fmt,path));}

@@ -4,8 +4,10 @@
 import { ByteCodecError, createByteCodec } from "@poe-code/compression";
 import { readBytes } from "@poe-code/safe-fs/contracts";
 import { PdfError } from "../errors.js";
+import type { PdfMemoryBudget } from "../memory-budget.js";
 
 export interface PdfInflateOptions {
+  readonly memoryBudget?: PdfMemoryBudget;
   /** Reject invalid backward references instead of recovering them with zero bytes. */
   readonly rejectInvalidDistances?: boolean;
   readonly chunkBytes?: number;
@@ -70,13 +72,14 @@ class Input {
   }
 }
 
-function huffman(lengths: Uint8Array): Huffman {
+function huffman(lengths: Uint8Array, reserve?: (bytes: number) => void): Huffman {
   let maximum = 0;
   for (const length of lengths) maximum = Math.max(maximum, length);
   // Dynamic lengths are decoded from the format's 0..15 alphabet. No input
   // count controls an unbounded table allocation.
   if (maximum > 15) throw invalid();
   const size = 1 << maximum;
+  reserve?.(size * Int32Array.BYTES_PER_ELEMENT);
   const codes = new Int32Array(size);
   for (let length = 1, code = 0, skip = 2; length <= maximum; length++, code <<= 1, skip <<= 1) {
     for (let value = 0; value < lengths.length; value++) {
@@ -129,86 +132,94 @@ class Output {
   }
 }
 
-function* zlibBody(input: Input, output?: Output, rejectInvalidDistances = false): Step<void> {
+function* zlibBody(input: Input, output?: Output, rejectInvalidDistances = false, memoryBudget?: PdfMemoryBudget): Step<void> {
   let last = false;
   try {
     while (!last) {
-      let header: number;
-      try { header = yield* input.bits(3); }
-      catch (error) { if (error instanceof Truncated) break; throw error; }
-      last = (header & 1) !== 0;
-      const type = header >>> 1;
-      if (type === 0) {
-        // Like PDF.js, discard padding, accept the empty 0/0 length pair and
-        // zero-fill a truncated stored block up to its admitted declared size.
-        yield* input.bits(input.count % 8);
-        let length = 0;
-        let check = 0;
-        let complete = true;
-        for (let i = 0; i < 4; i++) {
-          const byte = input.count >= 8 ? yield* input.bits(8) : yield* input.byte();
-          if (byte < 0) { complete = false; break; }
-          if (i < 2) length |= byte << (i * 8);
-          else check |= byte << ((i - 2) * 8);
-        }
-        if (!complete) break;
-        if (check !== (~length & 65535) && (length !== 0 || check !== 0)) throw invalid();
-        input.buffer = 0; input.count = 0;
-        output?.admit(length);
-        for (let i = 0; i < length; i++) {
-          const byte = yield* input.byte();
-          const ready = output?.byte(byte < 0 ? 0 : byte);
-          if (ready) yield ready;
-        }
-        continue;
-      }
-      let literals = fixedLiteral;
-      let distances = fixedDistance;
-      if (type === 2) {
-        const literalCount = (yield* input.bits(5)) + 257;
-        const distanceCount = (yield* input.bits(5)) + 1;
-        const count = (yield* input.bits(4)) + 4;
-        const lengths = new Uint8Array(19);
-        for (let i = 0; i < count; i++) lengths[lengthOrder[i]!] = yield* input.bits(3);
-        const table = huffman(lengths);
-        const codes = new Uint8Array(literalCount + distanceCount);
-        let previous = 0;
-        for (let i = 0; i < codes.length;) {
-          const code = input.code(table) ?? (yield* input.readCode(table));
-          if (code < 16) { codes[i++] = previous = code; continue; }
-          let repeat: number;
-          if (code === 16) repeat = (yield* input.bits(2)) + 3;
-          else if (code === 17) { repeat = (yield* input.bits(3)) + 3; previous = 0; }
-          else if (code === 18) { repeat = (yield* input.bits(7)) + 11; previous = 0; }
-          else throw invalid();
-          while (repeat-- > 0) codes[i++] = previous;
-        }
-        literals = huffman(codes.subarray(0, literalCount));
-        distances = huffman(codes.subarray(literalCount));
-      } else if (type !== 1) throw invalid();
-      while (true) {
-        const code = input.code(literals) ?? (yield* input.readCode(literals));
-        if (code < 256) {
-          const ready = output?.byte(code);
-          if (ready) yield ready;
+      const releases: Array<() => void> = [];
+      const reserve = (bytes: number) => {
+        const release = memoryBudget?.reserve(bytes);
+        if (release) releases.push(release);
+      };
+      try {
+        let header: number;
+        try { header = yield* input.bits(3); }
+        catch (error) { if (error instanceof Truncated) break; throw error; }
+        last = (header & 1) !== 0;
+        const type = header >>> 1;
+        if (type === 0) {
+          // Like PDF.js, discard padding, accept the empty 0/0 length pair and
+          // zero-fill a truncated stored block up to its admitted declared size.
+          yield* input.bits(input.count % 8);
+          let length = 0;
+          let check = 0;
+          let complete = true;
+          for (let i = 0; i < 4; i++) {
+            const byte = input.count >= 8 ? yield* input.bits(8) : yield* input.byte();
+            if (byte < 0) { complete = false; break; }
+            if (i < 2) length |= byte << (i * 8);
+            else check |= byte << ((i - 2) * 8);
+          }
+          if (!complete) break;
+          if (check !== (~length & 65535) && (length !== 0 || check !== 0)) throw invalid();
+          input.buffer = 0; input.count = 0;
+          output?.admit(length);
+          for (let i = 0; i < length; i++) {
+            const byte = yield* input.byte();
+            const ready = output?.byte(byte < 0 ? 0 : byte);
+            if (ready) yield ready;
+          }
           continue;
         }
-        if (code === 256) break;
-        const lengthCode = code - 257;
-        const length = (lengthBase[lengthCode] ?? 0) + (yield* input.bits(lengthExtra[lengthCode] ?? 0));
-        const distanceCode = input.code(distances) ?? (yield* input.readCode(distances));
-        if (distanceCode > 29) throw invalid();
-        const extra = distanceCode < 4 ? 0 : (distanceCode >>> 1) - 1;
-        const distance = (distanceCode < 4 ? distanceCode + 1 : ((2 + (distanceCode & 1)) << extra) + 1) + (yield* input.bits(extra));
-        if (!output) continue;
-        if (rejectInvalidDistances && distance > output.total) throw new PdfError("E_CAPABILITY", "Invalid FlateDecode compressed stream: invalid distance too far back");
-        output.admit(length);
-        for (let i = 0; i < length; i++) {
-          const value = distance > output.total ? 0 : output.history[(output.total - distance) % output.history.length]!;
-          const ready = output.byte(value);
-          if (ready) yield ready;
+        let literals = fixedLiteral;
+        let distances = fixedDistance;
+        if (type === 2) {
+          const literalCount = (yield* input.bits(5)) + 257;
+          const distanceCount = (yield* input.bits(5)) + 1;
+          const count = (yield* input.bits(4)) + 4;
+          reserve(19 + literalCount + distanceCount);
+          const lengths = new Uint8Array(19);
+          for (let i = 0; i < count; i++) lengths[lengthOrder[i]!] = yield* input.bits(3);
+          const table = huffman(lengths, reserve);
+          const codes = new Uint8Array(literalCount + distanceCount);
+          let previous = 0;
+          for (let i = 0; i < codes.length;) {
+            const code = input.code(table) ?? (yield* input.readCode(table));
+            if (code < 16) { codes[i++] = previous = code; continue; }
+            let repeat: number;
+            if (code === 16) repeat = (yield* input.bits(2)) + 3;
+            else if (code === 17) { repeat = (yield* input.bits(3)) + 3; previous = 0; }
+            else if (code === 18) { repeat = (yield* input.bits(7)) + 11; previous = 0; }
+            else throw invalid();
+            while (repeat-- > 0) codes[i++] = previous;
+          }
+          literals = huffman(codes.subarray(0, literalCount), reserve);
+          distances = huffman(codes.subarray(literalCount), reserve);
+        } else if (type !== 1) throw invalid();
+        while (true) {
+          const code = input.code(literals) ?? (yield* input.readCode(literals));
+          if (code < 256) {
+            const ready = output?.byte(code);
+            if (ready) yield ready;
+            continue;
+          }
+          if (code === 256) break;
+          const lengthCode = code - 257;
+          const length = (lengthBase[lengthCode] ?? 0) + (yield* input.bits(lengthExtra[lengthCode] ?? 0));
+          const distanceCode = input.code(distances) ?? (yield* input.readCode(distances));
+          if (distanceCode > 29) throw invalid();
+          const extra = distanceCode < 4 ? 0 : (distanceCode >>> 1) - 1;
+          const distance = (distanceCode < 4 ? distanceCode + 1 : ((2 + (distanceCode & 1)) << extra) + 1) + (yield* input.bits(extra));
+          if (!output) continue;
+          if (rejectInvalidDistances && distance > output.total) throw new PdfError("E_CAPABILITY", "Invalid FlateDecode compressed stream: invalid distance too far back");
+          output.admit(length);
+          for (let i = 0; i < length; i++) {
+            const value = distance > output.total ? 0 : output.history[(output.total - distance) % output.history.length]!;
+            const ready = output.byte(value);
+            if (ready) yield ready;
+          }
         }
-      }
+      } finally { for (const release of releases) release(); }
     }
   } catch (error) {
     // The buffered decoder falls back to pypdf-style partial output when a
@@ -263,6 +274,7 @@ export async function* inflatePdfChunks(input: AsyncIterable<Uint8Array>, option
   signal?.throwIfAborted();
   const iterator = readBytes(input, signal);
   let failed = false;
+  const releasePrefix = options.memoryBudget?.reserve(2);
   try {
     const prefix = new Uint8Array(2);
     let count = 0;
@@ -277,24 +289,27 @@ export async function* inflatePdfChunks(input: AsyncIterable<Uint8Array>, option
     }
     const zlib = count === 2 && (prefix[0]! & 15) === 8 && ((prefix[0]! << 8) | prefix[1]!) % 31 === 0;
     if (zlib && !(prefix[1]! & 32)) {
-      const cursor = new Input();
-      cursor.bytes = remainder;
-      const work = zlibBody(cursor, new Output(chunkBytes, maximum), options.rejectInvalidDistances);
-      let turns = 0;
+      const releaseOutput = options.memoryBudget?.reserve(Math.min(32768, maximum) + 2 * Math.min(chunkBytes, maximum));
       try {
-        let step = work.next();
-        while (!step.done) {
-          signal?.throwIfAborted();
-          if (step.value === "input") {
-            const next = await iterator.next();
-            cursor.bytes = next.done ? new Uint8Array(0) : next.value;
-            cursor.position = 0;
-            cursor.eof = !!next.done;
-          } else yield step.value;
-          if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
-          step = work.next();
-        }
-      } finally { work.return(undefined); }
+        const cursor = new Input();
+        cursor.bytes = remainder;
+        const work = zlibBody(cursor, new Output(chunkBytes, maximum), options.rejectInvalidDistances, options.memoryBudget);
+        let turns = 0;
+        try {
+          let step = work.next();
+          while (!step.done) {
+            signal?.throwIfAborted();
+            if (step.value === "input") {
+              const next = await iterator.next();
+              cursor.bytes = next.done ? new Uint8Array(0) : next.value;
+              cursor.position = 0;
+              cursor.eof = !!next.done;
+            } else yield step.value;
+            if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+            step = work.next();
+          }
+        } finally { work.return(undefined); }
+      } finally { releaseOutput?.(); }
     } else {
       const wrapped = zlib || (count === 2 && prefix[0] === 31 && prefix[1] === 139);
       const codec = createByteCodec({ direction: "decode", format: wrapped ? "zlib-or-gzip" : "raw", chunkSize: Math.max(1, Math.min(chunkBytes, maximum + 1)) });
@@ -325,5 +340,8 @@ export async function* inflatePdfChunks(input: AsyncIterable<Uint8Array>, option
     }
     signal?.throwIfAborted();
   } catch (error) { failed = true; throw error; }
-  finally { await iterator.return(undefined).catch(error => { if (!failed) throw error; }); }
+  finally {
+    releasePrefix?.();
+    await iterator.return(undefined).catch(error => { if (!failed) throw error; });
+  }
 }

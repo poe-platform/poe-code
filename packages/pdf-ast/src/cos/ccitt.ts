@@ -295,37 +295,43 @@ export async function* decodeCcittFaxChunks(open: () => AsyncIterable<Uint8Array
   const limits = admit(parms, options);
   const { signal } = options;
   signal?.throwIfAborted();
-  const input = new BitInput();
-  const iterator = readBytes(open(), signal);
-  const work = decodeRows(input, parms, limits);
-  let decoded = false, failed = false, turns = 0;
+  const release = options.memoryBudget?.reserve(2 * limits.rowBytes + Math.min(limits.rowBytes, limits.chunkBytes));
   try {
-    let step = work.next();
-    while (!step.done) {
-      signal?.throwIfAborted();
-      if (step.value === "input") {
-        const next = await iterator.next();
-        input.bytes = next.done ? new Uint8Array(0) : next.value;
-        input.position = 0; input.eof = !!next.done;
-      } else yield step.value;
-      if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
-      step = work.next();
+    const input = new BitInput();
+    const iterator = readBytes(open(), signal);
+    const work = decodeRows(input, parms, limits);
+    let decoded = false, failed = false, turns = 0;
+    try {
+      let step = work.next();
+      while (!step.done) {
+        signal?.throwIfAborted();
+        if (step.value === "input") {
+          const next = await iterator.next();
+          input.bytes = next.done ? new Uint8Array(0) : next.value;
+          input.position = 0; input.eof = !!next.done;
+        } else yield step.value;
+        if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+        step = work.next();
+      }
+      decoded = step.value;
+    } catch (error) { failed = true; throw error; }
+    finally {
+      work.return(false);
+      await iterator.return(undefined).catch(error => { if (!failed) throw error; });
     }
-    decoded = step.value;
-  } catch (error) { failed = true; throw error; }
-  finally {
-    work.return(false);
-    await iterator.return(undefined).catch(error => { if (!failed) throw error; });
-  }
-  signal?.throwIfAborted();
-  if (!decoded) {
-    let total = 0;
-    for await (const chunk of readBytes(open(), signal)) {
-      if (chunk.length > Math.min(limits.maximum, Number.MAX_SAFE_INTEGER) - total) throw new PdfError("E_LIMIT", "CCITT fallback byte limit exceeded");
-      total += chunk.length;
-      for (let offset = 0; offset < chunk.length; offset += limits.chunkBytes) {
-        signal?.throwIfAborted(); yield chunk.slice(offset, offset + limits.chunkBytes);
+    signal?.throwIfAborted();
+    if (!decoded) {
+      let total = 0;
+      for await (const chunk of readBytes(open(), signal)) {
+        if (chunk.length > Math.min(limits.maximum, Number.MAX_SAFE_INTEGER) - total) throw new PdfError("E_LIMIT", "CCITT fallback byte limit exceeded");
+        total += chunk.length;
+        for (let offset = 0; offset < chunk.length; offset += limits.chunkBytes) {
+          signal?.throwIfAborted();
+          const releaseChunk = options.memoryBudget?.reserve(Math.min(limits.chunkBytes, chunk.length - offset));
+          try { yield chunk.slice(offset, offset + limits.chunkBytes); }
+          finally { releaseChunk?.(); }
+        }
       }
     }
-  }
+  } finally { release?.(); }
 }

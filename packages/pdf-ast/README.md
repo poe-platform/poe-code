@@ -728,6 +728,15 @@ packed rows and applies the same row and output budgets. `inflatePdfChunks`,
 `decodePredictorChunks` and `decodeCcittFaxChunks` expose the individual stages
 for callers that already manage filter parameters.
 
+These streaming stages accept the same `memoryBudget` instance as sources.
+Predictors and CCITT reserve their rows and one output copy; zlib-framed Flate
+reserves its history, output buffers, and dynamic Huffman tables before allocation.
+The final stream-output copy is charged while yielded. Reservations survive
+suspension and are released on completion, early return, failure, or cancellation.
+Consumers retaining chunks after advancing the iterator must account for them.
+Raw/gzip compatibility decoding and the Rust byte-codec dictionaries are not yet
+covered by this admission, nor are buffered decoding and parser/edit state.
+
 `PdfObjectIndex.build(entries, { fs, directory }, options)` sorts streamed
 cross-reference entries into caller-backed retained storage. Supply revisions
 newest first: the first entry for an object wins, including free entries. Set

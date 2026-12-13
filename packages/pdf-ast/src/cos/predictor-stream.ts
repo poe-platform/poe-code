@@ -2,8 +2,10 @@ import { unfilterPngRow, unfilterTiffRows } from "safe-bash-byte-codec-engine";
 import { readBytes } from "@poe-code/safe-fs/contracts";
 import { PdfError } from "../errors.js";
 import type { PdfFilterDecodeParms } from "./filters.js";
+import type { PdfMemoryBudget } from "../memory-budget.js";
 
 export interface PdfPredictorOptions {
+  readonly memoryBudget?: PdfMemoryBudget;
   readonly chunkBytes?: number;
   /** Intrinsic bytes per row, admitted before allocation or input reads. */
   readonly maxRowBytes?: number;
@@ -22,7 +24,12 @@ export async function* decodePredictorChunks(input: AsyncIterable<Uint8Array>, p
   signal?.throwIfAborted();
   if (predictor <= 1) {
     for await (const chunk of readBytes(input, signal)) {
-      for (let offset = 0; offset < chunk.length; offset += chunkBytes) { signal?.throwIfAborted(); yield chunk.slice(offset, offset + chunkBytes); }
+      for (let offset = 0; offset < chunk.length; offset += chunkBytes) {
+        signal?.throwIfAborted();
+        const release = options.memoryBudget?.reserve(Math.min(chunkBytes, chunk.length - offset));
+        try { yield chunk.slice(offset, offset + chunkBytes); }
+        finally { release?.(); }
+      }
     }
     return;
   }
@@ -39,30 +46,33 @@ export async function* decodePredictorChunks(input: AsyncIterable<Uint8Array>, p
   if (!Number.isSafeInteger(rowBits) || rowBytes > maximum) throw new PdfError("E_LIMIT", "PDF predictor row byte limit exceeded");
   const pixelBytes = Math.max(1, Math.ceil(colors * bits / 8));
   const png = predictor !== 2;
-  let row = new Uint8Array(rowBytes);
-  let previous = new Uint8Array(png ? rowBytes : 0);
-  let offset = 0;
-  let filter: number | undefined = png ? undefined : 0;
-  let turns = 0;
-  for await (const chunk of readBytes(input, signal)) {
-    let position = 0;
-    while (position < chunk.length) {
-      signal?.throwIfAborted();
-      if (filter === undefined) filter = chunk[position++]!;
-      const count = Math.min(rowBytes - offset, chunk.length - position);
-      row.set(chunk.subarray(position, position + count), offset);
-      offset += count; position += count;
-      if (offset < rowBytes) continue;
-      if (png) {
-        if (filter > 4) throw new PdfError("E_CAPABILITY", `Invalid PNG row predictor type: ${filter}`);
-        unfilterPngRow(row, previous, pixelBytes, filter);
-      } else {
-        unfilterTiffRows(row, colors, bits, columns);
+  const release = options.memoryBudget?.reserve(rowBytes * (png ? 2 : 1) + Math.min(rowBytes, chunkBytes));
+  try {
+    let row = new Uint8Array(rowBytes);
+    let previous = new Uint8Array(png ? rowBytes : 0);
+    let offset = 0;
+    let filter: number | undefined = png ? undefined : 0;
+    let turns = 0;
+    for await (const chunk of readBytes(input, signal)) {
+      let position = 0;
+      while (position < chunk.length) {
+        signal?.throwIfAborted();
+        if (filter === undefined) filter = chunk[position++]!;
+        const count = Math.min(rowBytes - offset, chunk.length - position);
+        row.set(chunk.subarray(position, position + count), offset);
+        offset += count; position += count;
+        if (offset < rowBytes) continue;
+        if (png) {
+          if (filter > 4) throw new PdfError("E_CAPABILITY", `Invalid PNG row predictor type: ${filter}`);
+          unfilterPngRow(row, previous, pixelBytes, filter);
+        } else {
+          unfilterTiffRows(row, colors, bits, columns);
+        }
+        for (let i = 0; i < rowBytes; i += chunkBytes) { signal?.throwIfAborted(); yield row.slice(i, i + chunkBytes); }
+        if (png) { const reusable = previous; previous = row; row = reusable; }
+        offset = 0; filter = png ? undefined : 0;
+        if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
       }
-      for (let i = 0; i < rowBytes; i += chunkBytes) { signal?.throwIfAborted(); yield row.slice(i, i + chunkBytes); }
-      if (png) { const reusable = previous; previous = row; row = reusable; }
-      offset = 0; filter = png ? undefined : 0;
-      if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
     }
-  }
+  } finally { release?.(); }
 }

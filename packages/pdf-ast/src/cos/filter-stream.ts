@@ -71,7 +71,9 @@ export async function* decodePdfStreamChunks(dict: PdfCosDict, input: PdfStreamI
     total += chunk.length;
     for (let offset = 0; offset < chunk.length; offset += chunkBytes) {
       options.signal?.throwIfAborted();
-      yield chunk.slice(offset, offset + chunkBytes);
+      const release = options.memoryBudget?.reserve(Math.min(chunkBytes, chunk.length - offset));
+      try { yield chunk.slice(offset, offset + chunkBytes); }
+      finally { release?.(); }
     }
   }
 }

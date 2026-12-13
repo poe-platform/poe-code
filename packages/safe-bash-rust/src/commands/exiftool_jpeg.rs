@@ -220,11 +220,10 @@ impl<'a> Tiff<'a> {
             5 if raw.len() >= 8 && self.long(start + 4)? != 0 => {
                 let n = self.long(start)?;
                 let d = self.long(start + 4)?;
-                if n % d == 0 {
-                    (n / d).to_string()
-                } else {
-                    format!("{n}/{d}")
-                }
+                // ExifTool rounds TIFF rationals with %.10g (including exponent spelling).
+                safe_bash_command_awk::format(f64::from(n) / f64::from(d), 'g', 10, false, |_| {
+                    true
+                })?
             }
             7 if raw.starts_with(b"UNICODE\0") => {
                 let units = raw[8..]

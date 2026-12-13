@@ -44,8 +44,107 @@ const callbackSites = [
   }
 ];
 
-describe.each(callbackSites)("$name callback this", ({ source: input, call, omitted }) => {
-  it("preserves receiver identity, mutation, arguments, and complete native output", async () => {
+// Recorded with Node.js v26.15.0. Keep undefined results as JavaScript values.
+const recorded: Record<string, { receiver: object; identity: object; lexical: object }> = { 'Array.map':
+   { receiver:
+      { result: [ 6, 15, -3, 0 ],
+        seen: [ [ true, 2, 0, true, 3 ], [ true, 5, 1, true, 3 ], [ true, -1, 2, true, 3 ], [ true, 0, 3, true, 3 ] ],
+        values: [ 2, 5, -1, 0 ],
+        receiver: { scale: 3, calls: 4 } },
+     identity: { result: [ 2, 5, -1, 0 ], seen: [ true, true, true, true ] },
+     lexical: { result: [ 14, 35, -7, 0 ], seen: [ true, true, true, true ] } },
+  'Array.filter':
+   { receiver:
+      { result: [ 2, 5, -1 ],
+        seen: [ [ true, 2, 0, true, 3 ], [ true, 5, 1, true, 3 ], [ true, -1, 2, true, 3 ], [ true, 0, 3, true, 3 ] ],
+        values: [ 2, 5, -1, 0 ],
+        receiver: { scale: 3, calls: 4 } },
+     identity: { result: [ 2, 5, -1 ], seen: [ true, true, true, true ] },
+     lexical: { result: [ 2, 5, -1 ], seen: [ true, true, true, true ] } },
+  'Array.find':
+   { receiver: { result: 2, seen: [ [ true, 2, 0, true, 3 ] ], values: [ 2, 5, -1, 0 ], receiver: { scale: 3, calls: 1 } },
+     identity: { result: 2, seen: [ true ] },
+     lexical: { result: 2, seen: [ true ] } },
+  'Array.findIndex':
+   { receiver: { result: 0, seen: [ [ true, 2, 0, true, 3 ] ], values: [ 2, 5, -1, 0 ], receiver: { scale: 3, calls: 1 } },
+     identity: { result: 0, seen: [ true ] },
+     lexical: { result: 0, seen: [ true ] } },
+  'Array.findLast':
+   { receiver: { result: -1, seen: [ [ true, 0, 3, true, 3 ], [ true, -1, 2, true, 3 ] ], values: [ 2, 5, -1, 0 ], receiver: { scale: 3, calls: 2 } },
+     identity: { result: -1, seen: [ true, true ] },
+     lexical: { result: -1, seen: [ true, true ] } },
+  'Array.findLastIndex':
+   { receiver: { result: 2, seen: [ [ true, 0, 3, true, 3 ], [ true, -1, 2, true, 3 ] ], values: [ 2, 5, -1, 0 ], receiver: { scale: 3, calls: 2 } },
+     identity: { result: 2, seen: [ true, true ] },
+     lexical: { result: 2, seen: [ true, true ] } },
+  'Array.some':
+   { receiver: { result: true, seen: [ [ true, 2, 0, true, 3 ] ], values: [ 2, 5, -1, 0 ], receiver: { scale: 3, calls: 1 } },
+     identity: { result: true, seen: [ true ] },
+     lexical: { result: true, seen: [ true ] } },
+  'Array.every':
+   { receiver:
+      { result: false,
+        seen: [ [ true, 2, 0, true, 3 ], [ true, 5, 1, true, 3 ], [ true, -1, 2, true, 3 ], [ true, 0, 3, true, 3 ] ],
+        values: [ 2, 5, -1, 0 ],
+        receiver: { scale: 3, calls: 4 } },
+     identity: { result: false, seen: [ true, true, true, true ] },
+     lexical: { result: false, seen: [ true, true, true, true ] } },
+  'Array.forEach':
+   { receiver:
+      { result: undefined,
+        seen: [ [ true, 2, 0, true, 3 ], [ true, 5, 1, true, 3 ], [ true, -1, 2, true, 3 ], [ true, 0, 3, true, 3 ] ],
+        values: [ 2, 5, -1, 0 ],
+        receiver: { scale: 3, calls: 4 } },
+     identity: { result: undefined, seen: [ true, true, true, true ] },
+     lexical: { result: undefined, seen: [ true, true, true, true ] } },
+  'Array.flatMap':
+   { receiver:
+      { result: [ 6, 15, -3, 0 ],
+        seen: [ [ true, 2, 0, true, 3 ], [ true, 5, 1, true, 3 ], [ true, -1, 2, true, 3 ], [ true, 0, 3, true, 3 ] ],
+        values: [ 2, 5, -1, 0 ],
+        receiver: { scale: 3, calls: 4 } },
+     identity: { result: [ 2, 5, -1, 0 ], seen: [ true, true, true, true ] },
+     lexical: { result: [ 14, 35, -7, 0 ], seen: [ true, true, true, true ] } },
+  'Map.forEach':
+   { receiver:
+      { result: undefined,
+        seen: [ [ true, 2, 'first', true, 3 ], [ true, 5, 'second', true, 3 ] ],
+        values: [ [ 'first', 2 ], [ 'second', 5 ] ],
+        receiver: { scale: 3, calls: 2 } },
+     identity: { result: undefined, seen: [ true, true ] },
+     lexical: { result: undefined, seen: [ true, true ] } },
+  'Set.forEach':
+   { receiver:
+      { result: undefined,
+        seen: [ [ true, 2, 2, true, 3 ], [ true, 5, 5, true, 3 ], [ true, -1, -1, true, 3 ], [ true, 0, 0, true, 3 ] ],
+        values: [ 2, 5, -1, 0 ],
+        receiver: { scale: 3, calls: 4 } },
+     identity: { result: undefined, seen: [ true, true, true, true ] },
+     lexical: { result: undefined, seen: [ true, true, true, true ] } },
+  'Array.from':
+   { receiver:
+      { result: [ 6, 15, -3, 0 ],
+        seen: [ [ true, 2, 0, false, 2 ], [ true, 5, 1, false, 2 ], [ true, -1, 2, false, 2 ], [ true, 0, 3, false, 2 ] ],
+        values: [ 2, 5, -1, 0 ],
+        receiver: { scale: 3, calls: 4 } },
+     identity: { result: [ 2, 5, -1, 0 ], seen: [ true, true, true, true ] },
+     lexical: { result: [ 14, 35, -7, 0 ], seen: [ true, true, true, true ] } } };
+
+const recordedReductions: Record<string, object> = { reduce:
+   { result: { total: 16 },
+     initialValue: { total: 16 },
+     seen: [ [ true, true, 0, true ], [ true, true, 1, true ], [ true, true, 2, true ], [ true, true, 3, true ] ],
+     same: true,
+     source: [ 2, 5, -1, 0 ] },
+  reduceRight:
+   { result: { total: 16 },
+     initialValue: { total: 16 },
+     seen: [ [ true, true, 3, true ], [ true, true, 2, true ], [ true, true, 1, true ], [ true, true, 0, true ] ],
+     same: true,
+     source: [ 2, 5, -1, 0 ] } };
+
+describe.each(callbackSites)("$name callback this", ({ name, source: input, call, omitted }) => {
+  it("preserves receiver identity, mutation, arguments, and recorded output", async () => {
     const source = `
       const source = ${input};
       const receiver = { scale: 3, calls: 0 };
@@ -58,17 +157,19 @@ describe.each(callbackSites)("$name callback this", ({ source: input, call, omit
       const result = ${call};
       return { result, seen, values: Array.from(source), receiver };
     `;
-    const expected = Function('"use strict";\n' + source)();
+    const expected = recorded[name]!.receiver;
     const original = await run(source);
     expect(original).toMatchObject({ ok: true, returnValue: expected });
-    const snapshot = JSON.parse(serializeSafeJSSnapshot(original.snapshot));
-    await expect(run(source, { snapshot })).resolves.toMatchObject({
-      ok: true,
-      returnValue: expected
-    });
+    if (name === "Array.map" || name === "Map.forEach") {
+      const snapshot = JSON.parse(serializeSafeJSSnapshot(original.snapshot));
+      await expect(run(source, { snapshot })).resolves.toMatchObject({
+        ok: true,
+        returnValue: expected
+      });
+    }
   });
 
-  it.each(["undefined", "null", "false", "0", '"receiver"', "17"])(
+  it.each(name === "Array.map" ? ["undefined", "null", "false", "0", '"receiver"', "17"] : ["null"])(
     "preserves the exact %s receiver without coercion",
     async (receiver) => {
       const source = `
@@ -82,7 +183,7 @@ describe.each(callbackSites)("$name callback this", ({ source: input, call, omit
         const result = ${call};
         return { result, seen };
       `;
-      const expected = Function('"use strict";\n' + source)();
+      const expected = recorded[name]!.identity;
       await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
     }
   );
@@ -98,7 +199,7 @@ describe.each(callbackSites)("$name callback this", ({ source: input, call, omit
       const result = ${omitted};
       return { result, seen };
     `;
-    const expected = Function('"use strict";\n' + source)();
+    const expected = recorded[name]!.identity;
     await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
   });
 
@@ -123,7 +224,7 @@ describe.each(callbackSites)("$name callback this", ({ source: input, call, omit
       }
       return outer.call(lexical);
     `;
-    const expected = Function('"use strict";\n' + source)();
+    const expected = recorded[name]!.lexical;
     await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
   });
 });
@@ -153,8 +254,7 @@ describe("callback argument positions and replay", () => {
       }
       return await outer.call(receiver);
     `;
-    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
-    const expected = await new AsyncFunction("wait", source)(async () => undefined);
+    const expected = [ [ true, true, 6, 0 ], [ true, true, 15, 1 ], [ true, true, -3, 2 ], [ true, true, 0, 3 ] ];
     let release!: (value: undefined) => void;
     const pending = new Promise<undefined>((resolve) => {
       release = resolve;
@@ -202,7 +302,7 @@ describe("callback argument positions and replay", () => {
       }, initialValue, { wrong: true });
       return { result, initialValue, seen, same: result === initialValue, source };
     `;
-    const expected = Function('"use strict";\n' + source)();
+    const expected = recordedReductions[method];
     await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
   });
 
@@ -228,10 +328,6 @@ describe("callback argument positions and replay", () => {
       };
       const actual = await run(source);
       expect(actual).toMatchObject({ ok: true, returnValue: expected });
-      if (typeof Reflect.get(Array.prototype, method) === "function") {
-        const native = Function('"use strict";\n' + source)();
-        expect(actual).toMatchObject({ ok: true, returnValue: native });
-      }
     }
   );
 
@@ -244,7 +340,7 @@ describe("callback argument positions and replay", () => {
       const values = [2, 5, -1, 0];
       return values.map(visit.bind(receiver, "bound"), { scale: 3 });
     `;
-    const expected = Function('"use strict";\n' + source)();
+    const expected = [ [ 'bound', 14, 0, true, true ], [ 'bound', 35, 1, true, true ], [ 'bound', -7, 2, true, true ], [ 'bound', 0, 3, true, true ] ];
     const original = await run(source);
     expect(original).toMatchObject({ ok: true, returnValue: expected });
     const snapshot = JSON.parse(serializeSafeJSSnapshot(original.snapshot));

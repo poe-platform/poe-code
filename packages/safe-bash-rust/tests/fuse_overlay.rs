@@ -1552,9 +1552,39 @@ fn overlay_setattr_checks_lower_revision_at_the_upper_commit_after_forget() {
     assert!(pending.as_mut().poll(&mut cx).is_pending());
     fs.forget(file.ino, 1).unwrap(); seed(lower.as_ref(), b"/file", b"changed"); upper.gate.cancel();
     assert!(block_on(pending).unwrap_err().starts_with("EAGAIN:"));
-    assert_eq!(block_on(read_fuse_file(upper.as_ref(), b"/file", &Default::default())).unwrap(), b"original");
+    assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
     assert!(fs.getattr(file.ino, None, &Default::default()).unwrap_err().starts_with("EBADF:"));
+    assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"changed");
     block_on(fs.destroy()).unwrap();
+}
+
+#[test]
+fn overlay_interrupted_resize_retires_copy_up_before_the_next_mutation() {
+    for abandon in [false, true] {
+        let lower = Arc::new(MemoryVfs::new().fuse());
+        let upper = Arc::new(GatedFs { inner: MemoryVfs::new().fuse(), gate: safe_bash_rust::CancellationToken::new() });
+        seed(lower.as_ref(), b"/file", b"original");
+        let fs = OverlayFuse::new(lower.clone(), upper.clone()).unwrap();
+        let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();
+        let cancel = safe_bash_rust::CancellationToken::new();
+        let options = FuseSetattrOptions { mutation: FuseMutationOptions {
+            operation: FuseOptions { cancel: Some(&cancel), ..Default::default() }, ..Default::default()
+        }, ..Default::default() };
+        let attributes = FuseAttributes { size: Some(3), ..Default::default() };
+        let mut pending = fs.setattr(file.ino, &attributes, None, &options);
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        assert!(pending.as_mut().poll(&mut cx).is_pending());
+        fs.forget(file.ino, 1).unwrap();
+        seed(lower.as_ref(), b"/file", b"changed");
+        cancel.cancel();
+        upper.gate.cancel();
+        if abandon { drop(pending); }
+        else { assert!(block_on(pending).unwrap_err().starts_with("ECANCELED:")); }
+        seed(&fs, b"/other", b"next mutation");
+        assert!(upper.lookup(upper.root(), b"file", &Default::default()).unwrap_err().starts_with("ENOENT:"));
+        assert_eq!(block_on(read_fuse_file(&fs, b"/file", &Default::default())).unwrap(), b"changed");
+        block_on(fs.destroy()).unwrap();
+    }
 }
 
 #[test]
@@ -1583,7 +1613,7 @@ fn overlay_setattr_cancellation_and_destruction_preserve_backing_metadata() {
 #[test]
 fn overlay_conditional_setattr_preserves_a_concurrent_upper_write_after_copy_up() {
     let lower = Arc::new(MemoryVfs::new().fuse());
-    let upper = Arc::new(CallbackFs::new(MemoryVfs::new().fuse()));
+    let upper = Arc::new(CallbackFs { delegate_unlink: true, ..CallbackFs::new(MemoryVfs::new().fuse()) });
     seed(lower.as_ref(), b"/file", b"original");
     let fs = OverlayFuse::new(lower, upper.clone()).unwrap();
     let file = fs.lookup(fs.root(), b"file", &Default::default()).unwrap();

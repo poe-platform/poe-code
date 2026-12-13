@@ -69,29 +69,41 @@ impl OverlayFuse {
                 ..options.mutation
             };
             self.observations(&guards)?;
-            let (upper, copied_revision) = self.copy_up(ino.id, &controls, &guards).await?;
-            let expected = if options.expected.is_some() && layer == 1 {
-                Some(copied_revision.ok_or("ENOTSUP: overlay upper revisions unavailable")?)
-            } else {
-                expected_backing
-            };
-            let observations = self.observations(&guards)?;
-            let stat = self.shared.layers[0]
-                .setattr(
-                    upper,
-                    attributes,
-                    file.filter(|file| file.layer == 0).map(|file| file.fh),
-                    &FuseSetattrOptions {
-                        expected,
-                        mutation: FuseMutationOptions {
-                            operation: controls,
-                            observations: &observations,
-                            ..Default::default()
+            // Failed resize must not leave an old lower copy hiding newer data.
+            self.shared.state.lock().unwrap().copying = attributes.size.is_some();
+            let copying = materialize::Copying(self);
+            let result = async {
+                let (upper, copied_revision) = self.copy_up(ino.id, &controls, &guards).await?;
+                let expected = if options.expected.is_some() && layer == 1 {
+                    Some(copied_revision.ok_or("ENOTSUP: overlay upper revisions unavailable")?)
+                } else {
+                    expected_backing
+                };
+                let observations = self.observations(&guards)?;
+                let stat = self.shared.layers[0]
+                    .setattr(
+                        upper,
+                        attributes,
+                        file.filter(|file| file.layer == 0).map(|file| file.fh),
+                        &FuseSetattrOptions {
+                            expected,
+                            mutation: FuseMutationOptions {
+                                operation: controls,
+                                observations: &observations,
+                                ..Default::default()
+                            },
                         },
-                    },
-                )
-                .await?;
-            self.qualify(ino.id, 0, stat, &options.mutation.operation)
+                    )
+                    .await?;
+                self.keep_copies();
+                self.qualify(ino.id, 0, stat, &options.mutation.operation)
+            }.await;
+            drop(copying);
+            let cleanup = self.rollback_copies().await;
+            match result {
+                Ok(stat) => cleanup.map(|()| stat),
+                Err(reason) => { self.record(cleanup); Err(reason) }
+            }
         }
         .await;
         result.map_err(|reason: String| {

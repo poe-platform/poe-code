@@ -193,6 +193,40 @@ it("rejects a filesystem that loses directory entries after the first page", asy
   await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("FUSE directory cookies");
 });
 
+it.each([
+  ["zero bound", "FUSE zero-entry directory probe"],
+  ["rewind", "FUSE directory rewind"],
+  ["replay", "FUSE directory cookie replay"],
+  ["EOF", "FUSE directory EOF"],
+  ["release", "Released FUSE directory handle"]
+] as const)("rejects installed directory handles that lose %s", async (failure, message) => {
+  vi.doMock("poe-code/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();
+    return {
+      ...original,
+      createMemoryFuseFileSystem() {
+        const fs = original.createMemoryFuseFileSystem();
+        const readdir = fs.readdir.bind(fs);
+        const offsets = new Set<bigint>();
+        fs.readdir = async (ino, dh, offset, maximum, options) => {
+          if (ino !== fs.root) return readdir(ino, dh, offset, maximum, options);
+          if (maximum > 0) {
+            if (offsets.has(offset) && (failure === "rewind" && offset === 0n || failure === "replay" && offset !== 0n)) {
+              return { entries: [], eof: true };
+            }
+            offsets.add(offset);
+          }
+          const page = await readdir(ino, dh, offset, failure === "zero bound" && maximum === 0 ? 1 : maximum, options);
+          return failure === "EOF" ? { ...page, eof: false } : page;
+        };
+        if (failure === "release") fs.releasedir = async () => {};
+        return fs;
+      }
+    };
+  });
+  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow(message);
+});
+
 it("rejects a shell that cannot use the consumer's FUSE filesystem and disposes it", async () => {
   const dispose = vi.fn(async () => {});
   vi.doMock("poe-code/safe-bash/shell", () => ({

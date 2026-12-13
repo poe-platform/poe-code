@@ -189,10 +189,15 @@ try {
   const expectedNames = ["after", "config.json", "safejs-created", "shell-created"];
   const directory = await fs.opendir(fs.root);
   try {
+    assert.deepEqual(await publicFs.readdir(fs.root, directory, 0n, 0), { entries: [], eof: false },
+      "FUSE zero-entry directory probe must not enumerate");
     const names: string[] = [];
+    const pages = [];
     let offset = 0n;
+    let eof = false;
     for (let pageNumber = 0; pageNumber <= expectedNames.length; pageNumber++) {
       const page = await publicFs.readdir(fs.root, directory, offset, 1);
+      pages.push(page);
       if (page.entries.length > 1) throw new Error("FUSE directory cookies exceeded the page bound");
       for (const entry of page.entries) {
         if (entry.nextOffset === 0n || entry.nextOffset === offset) {
@@ -201,14 +206,26 @@ try {
         names.push(new TextDecoder().decode(entry.name));
         offset = entry.nextOffset;
       }
-      if (page.eof) break;
+      eof = page.eof;
+      if (eof) break;
     }
+    assert.equal(eof, true, "FUSE directory EOF must terminate enumeration");
     if (JSON.stringify(names.sort()) !== JSON.stringify(expectedNames)) {
       throw new Error("FUSE directory cookies lost or repeated entries");
     }
+    assert.deepEqual(await publicFs.readdir(fs.root, directory, offset, 0), { entries: [], eof: false },
+      "FUSE zero-entry directory probe must not report EOF");
+    assert.deepEqual(await publicFs.readdir(fs.root, directory, offset, 1), { entries: [], eof: true },
+      "FUSE directory EOF must remain readable after a probe");
+    assert.deepEqual(await publicFs.readdir(fs.root, directory, 0n, 1), pages[0],
+      "FUSE directory rewind must repeat the first page");
+    assert.deepEqual(await publicFs.readdir(fs.root, directory, pages[0]!.entries[0]!.nextOffset, 1), pages[1],
+      "FUSE directory cookie replay must repeat its continuation");
   } finally {
     await publicFs.releasedir(fs.root, directory);
   }
+  await assert.rejects(publicFs.readdir(fs.root, directory, 0n, 0),
+    error => error instanceof PublicFsError && error.code === "EBADF", "Released FUSE directory handle must reject probes");
 
   const retained = await fs.lookup(fs.root, new TextEncoder().encode("after"));
   try {

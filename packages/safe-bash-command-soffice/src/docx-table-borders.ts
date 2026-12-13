@@ -35,12 +35,13 @@ export function resolveDocxTableBorder(fallback: DocxTableBorders["top"], a: Odp
 }
 
 /** Draw shared horizontal borders after the lower row fill, once per boundary. */
-export function* docxTableBorderLines(borders: DocxTableBorders, left: number, top: number, width: number, height: number, columns: number, first: boolean, last: boolean, columnWidths?: readonly number[], pageTop = top, cells?: readonly OdpCellBorders[], above?: readonly OdpCellBorders[], bidiVisual = false) {
+export function* docxTableBorderLines(borders: DocxTableBorders, left: number, top: number, width: number, height: number, columns: number, first: boolean, last: boolean, columnWidths?: readonly number[], origins: number[] = [], cells?: readonly OdpCellBorders[], above?: readonly OdpCellBorders[], bidiVisual = false) {
   if (bidiVisual) {
     columnWidths = columnWidths?.slice().reverse();
     cells = cells?.slice().reverse();
     above = above?.slice().reverse();
   }
+  if (first) origins.length = 0;
   const bottom = top - height;
   const line = (edge: typeof docxTableEdges[number], x1: number, y1: number, x2: number, y2: number, phase = 0, border: OdpCellBorders["top"] = borders[edge]) => {
     if (!border) return undefined;
@@ -93,6 +94,7 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
     const edge = column === 0 ? "left" : column === columns ? "right" : "insideV";
     const border = sides[column];
     if (border?.style === "double") {
+      delete origins[column];
       const above = resolveDocxTableBorder(undefined, upper[column], upper[column - 1]);
       const below = resolveDocxTableBorder(undefined, lower[column], lower[column - 1]);
       for (const side of [-1, 1]) {
@@ -116,10 +118,13 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
     const outer = column === 0 || column === columns;
     const start = top - (outer || !overrides && !first ? 0 : Math.max(upper[column - 1]?.width ?? 0, upper[column]?.width ?? 0));
     const end = bottom - (outer && last ? Math.max(lower[column - 1]?.width ?? 0, lower[column]?.width ?? 0) : 0);
-    const origin = pageTop - (!overrides && !outer ? borders.top?.width ?? 0 : 0);
+    // Each vertical stroke starts after its first junction trim. Row splits
+    // keep that origin so later segments continue the same dash pattern.
+    if (!border) delete origins[column];
+    const origin = origins[column] ?? start;
     if (start > end) {
       const stroke = line(edge, xs[column]!, start, xs[column]!, end, origin - start, border ?? null);
-      if (stroke) yield stroke;
+      if (stroke) { origins[column] = origin; yield stroke; }
     }
   }
 }

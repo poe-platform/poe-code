@@ -107,6 +107,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
         const bounds = [Math.min(...points.map(p => p[0]!)), Math.min(...points.map(p => p[1]!)), Math.max(...points.map(p => p[0]!)), Math.max(...points.map(p => p[1]!))];
         bounds.forEach((value, coordinate) => assert.ok(Math.abs(value - want.bounds[coordinate]!) <= 0.051, `${name} path ${index}: ${bounds}`));
         assert.equal(path.strokeWidth, want.width);
+        if (style === "dotted") assert.equal(path.dashPhase ?? 0, 0, `${name} path ${index}: recorded dash phase`);
         assert.deepEqual([path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b].map(c => Math.round(c * 255)), want.color);
         assert.deepEqual(path.dashArray ?? [], ("dotted" in want ? want.dotted : "dashed" in want ? want.dashed : false) ? style === "dotted" ? [0.5, 1] : [8, 2.5] : []);
       });
@@ -211,14 +212,15 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
   });
 
   for (const style of ["dotted", "dashed", "double"] as const)
-  it(`keeps ${style} multirow phases, fills, clipping and explicit resets (${mode})`, async () => {
-    const cell = (row: number, column: number) => `<w:tc><w:tcPr><w:tcBorders><w:left w:val="${column ? "nil" : style}" w:sz="24" w:color="CC3300"/><w:right w:val="${column ? "none" : style}" w:sz="24" w:color="CC3300"/>${row === 1 ? `<w:top w:val="${style}" w:sz="4" w:color="008000"/>` : ""}</w:tcBorders><w:shd w:fill="FFFF00"/></w:tcPr><w:p><w:r><w:t>Row${row}</w:t><w:br/><w:t>Clipped</w:t><w:br/><w:t>Outside</w:t></w:r></w:p></w:tc>`;
+  for (const initialTop of style === "double" ? [0] : [0, 2])
+  it(`keeps ${style} multirow phases, fills, clipping and explicit resets (${mode}, top ${initialTop})`, async () => {
+    const cell = (row: number, column: number) => `<w:tc><w:tcPr><w:tcBorders><w:left w:val="${column ? "nil" : style}" w:sz="24" w:color="CC3300"/><w:right w:val="${column ? "none" : style}" w:sz="24" w:color="CC3300"/>${row === 1 || row === 0 && initialTop ? `<w:top w:val="${style}" w:sz="${row === 1 ? 4 : initialTop * 8}" w:color="008000"/>` : ""}</w:tcBorders><w:shd w:fill="FFFF00"/></w:tcPr><w:p><w:r><w:t>Row${row}</w:t><w:br/><w:t>Clipped</w:t><w:br/><w:t>Outside</w:t></w:r></w:p></w:tc>`;
     const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblBorders><w:right w:val="single" w:sz="4" w:color="006699"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>${[0, 1, 2].map(row => `<w:tr><w:trPr><w:trHeight w:val="500" w:hRule="exact"/></w:trPr>${cell(row, 0)}${cell(row, 1)}</w:tr>`).join("")}</w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>`)});
     const result = await convert(input);
     assert.equal(result.exitCode, 0, result.stderr);
     const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
     const strokes = page.paths.filter(path => path.strokeColor);
-    assert.equal(strokes.length, style === "double" ? 19 : 7, "row segments and shared horizontal bands");
+    assert.equal(strokes.length, style === "double" ? 19 : initialTop ? 8 : 7, "six vertical segments and resolved horizontal borders");
     const red = strokes.filter(path => path.strokeColor?.r === 0.8);
     assert.equal(red.length, style === "double" ? 15 : 6);
     for (const path of red) {
@@ -226,7 +228,7 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
       assert.deepEqual(path.dashArray ?? [], style === "double" ? [] : style === "dotted" ? [0.5, 1] : [8, 2.5]);
     }
     // 25pt rows; the shared vertical starts another 0.5pt below the horizontal junction.
-    if (style !== "double") assert.deepEqual(red.map(path => path.dashPhase ?? 0), style === "dotted" ? [0, 0, 1, 0, 0.5, 0.5] : [0, 0, 4, 4.5, 8, 8]);
+    if (style !== "double") assert.deepEqual(red.map(path => path.dashPhase ?? 0), style === "dotted" ? initialTop ? [0, 0, 1, 1, 0.5, 0] : [0, 0, 1, 0, 0.5, 0.5] : initialTop ? [0, 0, 4, 2.5, 8, 6] : [0, 0, 4, 4.5, 8, 8]);
     const horizontal = strokes.find(path => path.strokeWidth === 0.5)!;
     assert.equal(page.paths.slice(0, page.paths.indexOf(horizontal)).filter(path => path.fillColor?.r === 1).length, 4, "lower-row fills precede the shared border");
     assert.equal(page.paths.filter(path => path.fillColor?.r === 1).length, 6);
@@ -350,7 +352,7 @@ it("preserves double components when a cell repeats its table border", () => {
   const borders = {top: border, bottom: border, left: border, right: border, insideH: border, insideV: border};
   for (const [top, first, last] of [[720, true, false], [695, false, true]] as const) {
     const expected = [...docxTableBorderLines(borders, 90, top, 240, 25, 2, first, last)];
-    const actual = [...docxTableBorderLines(borders, 90, top, 240, 25, 2, first, last, undefined, 720, [{left: border}, {}])];
+    const actual = [...docxTableBorderLines(borders, 90, top, 240, 25, 2, first, last, undefined, [], [{left: border}, {}])];
     assert.deepEqual(actual, expected);
   }
 });

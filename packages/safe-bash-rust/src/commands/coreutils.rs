@@ -6088,17 +6088,17 @@ fn cmd_envsubst(
             end_opts = true;
             continue;
         }
-        if !end_opts && (a == "-h" || a == "--help") {
+        if !end_opts && (a == "-h" || (a.starts_with("--h") && "--help".starts_with(a.as_str()))) {
             return Ok(ok_out(
                 "Usage: envsubst [OPTION] [SHELL-FORMAT]\n\nSubstitutes the values of environment variables.\n\nOperation mode:\n  -v, --variables             output the variables occurring in SHELL-FORMAT\n\nInformative output:\n  -h, --help                  display this help and exit\n  -V, --version               output version information and exit\n\nIn normal operation mode, standard input is copied to standard output,\nwith references to environment variables of the form $VARIABLE or ${VARIABLE}\nbeing replaced with the corresponding values.  If a SHELL-FORMAT is given,\nonly those environment variables that are referenced in SHELL-FORMAT are\nsubstituted; otherwise all environment variables references occurring in\nstandard input are substituted.\n",
             ));
         }
-        if !end_opts && (a == "-V" || a == "--version") {
+        if !end_opts && (a == "-V" || (a.starts_with("--ve") && "--version".starts_with(a.as_str()))) {
             return Ok(ok_out(
                 "envsubst (Sandbox VFS-ish/GNU gettext-runtime) 0.22.5\n",
             ));
         }
-        if !end_opts && (a == "-v" || a == "--variables") {
+        if !end_opts && (a == "-v" || (a.starts_with("--va") && "--variables".starts_with(a.as_str()))) {
             list_vars = true;
             continue;
         }

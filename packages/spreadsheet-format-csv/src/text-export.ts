@@ -106,7 +106,7 @@ async function* textChunks(args: Parameters<NonNullable<Codec["write"]>>, option
       outputBytes: Math.min(Number.MAX_SAFE_INTEGER, Math.max(context.limits.outputBytes * 4,
         context.limits.workbookTextBytes ?? context.limits.inputBytes)) })
   };
-  let length = 0, work = 0;
+  let length = 0, work = 0, quantum = 0;
   const tick = () => {
     context.signal.throwIfAborted();
     if (++work > (context.limits.workbookWork ?? context.limits.inputBytes))
@@ -133,6 +133,7 @@ async function* textChunks(args: Parameters<NonNullable<Codec["write"]>>, option
     let previous: (typeof sheet.cells)[number] | undefined;
     for await (const cell of source ? source.cells(id) : sheet.cells) {
       tick();
+      if (++quantum % 256 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); context.signal.throwIfAborted(); }
       if (previous && (previous.row > cell.row || previous.row === cell.row && previous.column > cell.column)) ordered = false;
       previous = cell;
       if ((cell.cachedResult ?? cell.value).kind !== "blank") {
@@ -151,6 +152,7 @@ async function* textChunks(args: Parameters<NonNullable<Codec["write"]>>, option
         const cell = next.value;
         if (cell.row > row || cell.row === row && cell.column > column) break;
         if (cell.row === row && cell.column === column) found = cell;
+        if (++quantum % 256 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); context.signal.throwIfAborted(); }
         next = await iterator.next();
       }
       return found;
@@ -160,6 +162,9 @@ async function* textChunks(args: Parameters<NonNullable<Codec["write"]>>, option
       for (let row = range?.startRow ?? 0; row <= endRow; row++) {
         for (let column = range?.startColumn ?? 0; column <= endColumn; column++) {
           tick();
+          // Include empty fields: sparse export can do long work without
+          // advancing the source or calling a formatter.
+          if (++quantum % 256 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); context.signal.throwIfAborted(); }
           if (column !== (range?.startColumn ?? 0)) yield* append(options.separator);
           const cell = ordered ? await orderedCell(row, column) : index ? await index.get(row, column) : cells!.get(`${row}:${column}`);
           const value = cell?.cachedResult ?? cell?.value;

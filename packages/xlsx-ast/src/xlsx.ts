@@ -683,7 +683,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
       const allocatedRowHeights = indexes?.heights ?? new Map<number, number>();
       const dimensions: Record<string, ImportedValue> = {};
       let defaultRowHeight = 12.75;
-      let expandedRows = 0, nextRow = 0;
+      let expandedRows = 0, nextRow = 0, importWork = 0;
       async function allocateRow(index: number) {
         opc.charge(1);
         if ((await allocatedRowHeights.get(index)) !== undefined) return;
@@ -705,6 +705,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
         }
         if (section.localName !== "sheetData") continue;
         for await (const row of storedRows ? storedRows.rows(section) : children(section, "row")) {
+          if (++importWork % 256 === 0) { await yieldEventLoop(); context.signal.throwIfAborted(); }
           const rowIndex = attr(row, "r") === undefined ? nextRow : integer(attr(row, "r")) - 1;
           if (rowIndex < 0 || rowIndex >= 1048576) invalid("invalid row"); nextRow = rowIndex + 1;
           if (boolean(attr(row, "customFormat")) && attr(row, "s") !== undefined) {
@@ -749,6 +750,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
           await rowState.set(rowIndex, metadata);
           let nextColumn = 0;
           for (const node of children(row, "c")) {
+            if (++importWork % 256 === 0) { await yieldEventLoop(); context.signal.throwIfAborted(); }
             if (++cellCount > context.limits.cells) limit("cells"); context.signal.throwIfAborted();
             const position = attr(node, "r") ? parseA1(attr(node, "r")!) : { row: rowIndex, column: nextColumn };
             if (!position || position.row >= 1048576 || position.column >= 16384) invalid("invalid cell address"); nextColumn = position.column + 1;

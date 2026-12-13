@@ -1,5 +1,5 @@
 import type { XmlElement } from '@poe-code/safe-fs/xml';
-import { ZipStorageFailure } from '@poe-code/office-package';
+import { ZipStorageFailure, yieldEventLoop } from '@poe-code/office-package';
 import { SsconvertError, type CapabilityContext, type WorkingStorage } from '@poe-code/spreadsheet-engine/contracts';
 
 /** Length-prefixed UTF-8 records share one serialized 16 KiB transfer window.
@@ -15,8 +15,15 @@ export function createXlsxRecords(context: CapabilityContext, release: () => voi
     if (!context.createWorkingStorage) throw new SsconvertError('capability-denied', 'XLSX records require caller storage');
     storage = context.createWorkingStorage(); check();
   } catch (error) { throw new ZipStorageFailure(error); }
+  let work = 0;
   function serial<T>(action: () => Promise<T>): Promise<T> {
-    const result = pending.then(() => { check(); return action(); }).catch(error => { throw error instanceof ZipStorageFailure ? error : new ZipStorageFailure(error); });
+    const result = pending.then(async () => {
+      check();
+      // Memory-backed reads and writes only yield microtasks. Give deadlines a
+      // task turn during both record construction and every replay.
+      if (++work % 64 === 0) { await yieldEventLoop(); check(); }
+      return action();
+    }).catch(error => { throw error instanceof ZipStorageFailure ? error : new ZipStorageFailure(error); });
     pending = result.then(() => undefined, () => undefined); return result;
   }
   async function append(value: unknown): Promise<number> {

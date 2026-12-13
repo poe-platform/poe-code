@@ -1,5 +1,5 @@
 import { execFileSync, execSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
@@ -293,6 +293,16 @@ function runConfigImportSmoke(sdkProjectDir: string): boolean {
 }
 
 function runFuseConsumerSmoke(sdkProjectDir: string): boolean {
+  // Public entrypoint identity alone cannot detect unused cores in nested bundles.
+  const modules = path.join(sdkProjectDir, "node_modules");
+  for (const entry of readdirSync(modules, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || entry.name !== "package.json") continue;
+    const manifest = JSON.parse(readFileSync(path.join(entry.parentPath, entry.name), "utf8"));
+    if (manifest.name !== "@poe-platform/safe-fs" && manifest.name !== "@poe-code/safe-fs") continue;
+    if (realpathSync(entry.parentPath) !== realpathSync(path.join(modules, "@poe-platform/safe-fs"))) {
+      throw new Error("Duplicate SafeFS runtime: " + entry.parentPath);
+    }
+  }
   writeFileSync(path.join(sdkProjectDir, "root-fuse-consumer.mts"),
     readFileSync(new URL("./fixtures/root-fuse-consumer.mts", import.meta.url)));
   writeFileSync(path.join(sdkProjectDir, "tsconfig.json"), JSON.stringify({

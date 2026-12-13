@@ -25,9 +25,20 @@ beforeEach(() => {
   vi.doMock("node:child_process", () => ({ execSync, execFileSync, spawnSync }));
   vi.doMock("node:fs", async (importOriginal) => ({
     ...(await importOriginal<typeof import("node:fs")>()),
-    mkdirSync: volume.mkdirSync.bind(volume),
+    mkdirSync: (directory, options) => {
+      volume.mkdirSync(directory, options);
+      if (directory === "/smoke-owned/sdk/npm" || directory === "/smoke-owned/sdk/bun") {
+        const canonical = directory + "/node_modules/@poe-platform/safe-fs";
+        volume.mkdirSync(canonical, { recursive: true });
+        volume.writeFileSync(canonical + "/package.json", JSON.stringify({ name: "@poe-platform/safe-fs" }));
+      }
+    },
     mkdtempSync: vi.fn().mockReturnValueOnce("/smoke-owned/pack").mockReturnValueOnce("/smoke-owned/sdk"),
-    readdirSync: vi.fn(() => ["poe-code.tgz"]),
+    readdirSync: vi.fn((directory, options) => options?.recursive
+      ? volume.readdirSync(directory, options) : ["poe-code.tgz"]),
+    readFileSync: (filename, options) => volume.existsSync(filename)
+      ? volume.readFileSync(filename, options) : readFileSync(filename, options),
+    realpathSync: volume.realpathSync.bind(volume),
     writeFileSync: volume.writeFileSync.bind(volume),
     rmSync: vi.fn()
   }));
@@ -44,6 +55,41 @@ afterEach(() => {
 });
 
 describe("packed smoke build selection", () => {
+  it.each([
+    ["npm", "@poe-platform/safe-fs"],
+    ["bun", "@poe-platform/safe-fs"],
+    ["npm", "@poe-code/safe-fs"]
+  ])("rejects a nested %s consumer core named %s", async (installer, name) => {
+    const nested = `/smoke-owned/sdk/${installer}/node_modules/poe-code/dist/node_modules/providers/node_modules/@poe-code/safe-fs`;
+    const installed = spawnSync.getMockImplementation()!;
+    spawnSync.mockImplementation((...args) => {
+      const result = installed(...args);
+      volume.mkdirSync(nested, { recursive: true });
+      volume.writeFileSync(nested + "/package.json", JSON.stringify({ name, version: "1.0.0" }));
+      return result;
+    });
+    await expect(import("./smoke-test.js")).rejects.toThrow("Duplicate SafeFS runtime: " + nested);
+    const { rmSync } = await import("node:fs");
+    for (const directory of ["pack", "sdk"]) {
+      expect(rmSync).toHaveBeenCalledWith("/smoke-owned/" + directory, { recursive: true, force: true });
+    }
+  });
+
+  it("accepts a canonical SafeFS linked from the installer's package store", async () => {
+    spawnSync.mockImplementationOnce(() => {
+      const modules = "/smoke-owned/sdk/bun/node_modules";
+      const canonical = modules + "/@poe-platform/safe-fs";
+      const stored = modules + "/.bun/safe-fs/node_modules/@poe-platform/safe-fs";
+      volume.mkdirSync(path.dirname(stored), { recursive: true });
+      volume.renameSync(canonical, stored);
+      volume.symlinkSync(stored, canonical);
+      volume.writeFileSync(modules + "/package.json", JSON.stringify({ name: "unrelated-package" }));
+      return { status: 0, stdout: "", stderr: "" };
+    });
+    await expect(import("./smoke-test.js")).resolves.toBeDefined();
+    expect(spawnSync).toHaveBeenCalledWith("bun", ["/smoke-owned/sdk/bun/root-fuse-consumer.mjs"], expect.any(Object));
+  });
+
   it("installs the inspected tarball's peers instead of the checkout's versions", async () => {
     const tarball = "/download/another release.tgz";
     const peers = {

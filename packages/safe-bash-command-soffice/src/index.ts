@@ -2277,7 +2277,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             return [{...paragraph, top, image}];
           }
           if (!paragraph.margins) return [paragraph];
-          const available = block.cellDirections?.[rowIndex]?.[column] ? Infinity : Math.max(1, cellWidths[rowIndex]![column]! - (paragraph.margins[0] + paragraph.margins[1]));
+          const vertical = block.cellVerticals?.[rowIndex]?.[column];
+          const available = Math.max(1, block.cellDirections?.[rowIndex]?.[column]
+            ? (block.exactRowHeights?.[rowIndex] ?? Infinity) / 20 - (vertical?.top ?? cellPadding) - (vertical?.bottom ?? cellPadding)
+            : cellWidths[rowIndex]![column]! - (paragraph.margins[0] + paragraph.margins[1]));
           const byteOffsets: number[] = [];
           let byte = 0, index = 0;
           for (const character of paragraph.text) {

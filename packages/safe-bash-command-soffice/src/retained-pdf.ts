@@ -705,7 +705,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (!nested) yield {shaped: undefined, left: 0, top: undefined, continuation: false, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
           }
           for await (const paragraph of contents()) {
-          const cellLines = paragraph.top === undefined ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), direction ? Infinity : Math.max(1, cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, direction ? "writer" : table.cellLineMetrics ?? (table.cellBorderModel ? "writer" : !!frame)) : undefined;
+          const cellLines = paragraph.top === undefined ? await retainCellLines(storage, table.streamCell(row, cell), table.styles?.(row, cell), Math.max(1, direction ? height - (vertical?.top ?? 6) - (vertical?.bottom ?? 6) : cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6)), signal, direction ? "writer" : table.cellLineMetrics ?? (table.cellBorderModel ? "writer" : !!frame)) : undefined;
           const offsetX = direction && vertical && cellLines ? docxCellVerticalOffset(vertical, cellWidth, cellLines.height, direction) + Number(await cellLines.baselines.get(0n)) / 1000 - 10 : 0;
           if (cellLines) textY -= Number(await cellLines.baselines.get(0n)) / 1000 - 10;
           if (pdf.tags && !paragraph.continuation) await pdf.append(pdf.tags.end());

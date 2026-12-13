@@ -34,7 +34,8 @@ for (const route of ['command', 'sync']) for (const direction of ['tbRl', 'btLr'
     [120, 90, 12, 1, 5, 5, 13.8],
     [160, 110, 24, 1, 7, 13, 27.6],
     [120, 70, 12, 3, 9, 3, 41.4],
-    [30, 18, 24, 2, 4, 8, 55.2]
+    // Overflow across the cell width while each explicit line fits the row height.
+    [30, 90, 24, 2, 4, 8, 55.2]
   ] as const) it(`aligns rotated cell blocks (${route}, ${direction}, ${width}/${height}, ${size}pt, ${lines} lines)`, async () => {
     const displays = [];
     for (const alignment of ['top', 'center', 'bottom']) displays.push((await convert(document(direction, alignment, width, height, size, lines, left, right), route)).evaluateDisplayList());

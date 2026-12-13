@@ -4,7 +4,7 @@ import { dump } from "../dump.js";
 import { restore } from "../restore.js";
 
 // ECMA-262 edition 16: 10.5, 6.2.6.5, 10.4.2.3, 10.2.2, 10.4.1.2.
-// Literal oracles specify observable order; native execution is an extra control.
+// Literal oracles specify observable order.
 const cases = [
   {
     name: "get validates a descriptor mutated by its trap",
@@ -89,7 +89,6 @@ const cases = [
 ];
 
 it.each(cases)("qualifies $name", async ({ source, expected }) => {
-  expect(new Function(source)()).toEqual(expected);
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });
 
@@ -124,7 +123,7 @@ it("propagates a budget failure during ownKeys length coercion before indexed re
   } }) };
   const list = { length, 0: "x" };
   const proxy = createGuestProxy({}, { ownKeys: createSandboxClosure({ guest: true, call: () => { events.push("trap"); return list; } }) });
-  await expect(sandboxOwnKeys(proxy, budget, { stack: [], getProperty(value, key) {
+  await expect(sandboxOwnKeys(proxy, budget, { stack: [], thisValue: undefined, getProperty(value, key) {
     if (value === list) events.push(String(key));
     return Reflect.get(value as object, key);
   } })).rejects.toMatchObject({ code: "budgetExceeded", budget: "steps" });

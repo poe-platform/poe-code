@@ -25168,24 +25168,19 @@ test("qpdf reports authenticated encryption permissions and password matches fro
 
 
 test("qpdf reports incorrect input passwords consistently and preserves output", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const {qpdfCommands} = await import("@poe-platform/safe-bash/commands/qpdf");
   const {PdfDocument} = await import("@poe-code/pdf-ast");
   const doc = PdfDocument.create(); doc.addPage();
   for (const revision of [3, 6]) {
     const input = doc.save({encrypt:{revision, userPassword:"reader", ownerPassword:"owner"}});
     const files = {"/in.pdf":input, "/out.pdf":Buffer.from("prior output"), "/patch.json":Buffer.from("{}")};
-    const fs = createMemoryFuseFileSystem(), wasm = new RustWasmBash({cwd:"/", files});
-    for (const [path, bytes] of Object.entries(files)) await writeFuseFile(fs, path, bytes);
-    const shell = new Shell({fs, cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
+    const wasm = new RustWasmBash({cwd:"/", files});
     try {
       for (const args of ["--check", "--show-npages", "--show-pages", "--show-object=1", "--list-attachments",
         "--json out.pdf", "--decrypt out.pdf", "--split-pages part.pdf",
         "--pages . 1 -- out.pdf", "--update-from-json=patch.json out.pdf", "--decrypt --replace-input"]) {
         const command = "qpdf in.pdf --password=wrong " + args;
-        const expected = await shell.exec(command), actual = await wasm.exec(command);
-        assert.deepEqual([expected.exitCode, expected.stdout, expected.stderr], [2, "", "qpdf: in.pdf: invalid password\n"], command);
-        assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [expected.exitCode, expected.stdout, expected.stderr], command);
+        const actual = await wasm.exec(command);
+        assert.deepEqual([actual.exitCode, actual.stdout, actual.stderr], [2, "", "qpdf: in.pdf: invalid password\n"], command);
         assert.deepEqual(await readFuseFile(wasm.fs, "/in.pdf"), input);
         assert.equal(Buffer.from(await readFuseFile(wasm.fs, "/out.pdf")).toString(), "prior output");
         assert.equal((await wasm.exec("test -e /part-1.pdf")).exitCode, 1);

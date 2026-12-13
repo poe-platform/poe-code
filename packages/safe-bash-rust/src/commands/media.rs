@@ -17819,6 +17819,15 @@ mod media_unit_tests {
     use super::*;
     use crate::vfs::MemoryVfs;
 
+    fn media_recording(name: &str) -> String {
+        std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures")
+                .join(name),
+        )
+        .expect(name)
+    }
+
     fn media_args(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
     }
@@ -17873,7 +17882,7 @@ mod media_unit_tests {
     #[test]
     fn apng_source_probing_matches_native_metadata() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/apng-probe.json")).unwrap().remove(0) else { panic!("fixture") };
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("apng-probe.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else { panic!("inputs") };
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else { panic!("cases") };
         let fs = MemoryVfs::new().fuse();
@@ -17902,7 +17911,7 @@ mod media_unit_tests {
     #[test]
     fn apng_cadence_and_output_clocks_match_native_ffmpeg() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/apng-cadence.json")).unwrap().remove(0) else { panic!("fixture") };
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("apng-cadence.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else { panic!("inputs") };
         let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
@@ -17941,7 +17950,7 @@ mod media_unit_tests {
     #[test]
     fn video_cadence_matches_native_modes_rates_and_output_timing() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/mp4-presentation-edits.json")).unwrap().remove(0) else { panic!("fixture") };
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("mp4-presentation-edits.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else { panic!("inputs") };
         let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
@@ -17949,7 +17958,8 @@ mod media_unit_tests {
             fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
         let mut failures = Vec::new();
-        for json in [include_str!("../../tests/fixtures/video-cadence.json"), include_str!("../../tests/fixtures/video-sync-options.json")] {
+        for json in ["video-cadence.json", "video-sync-options.json"] {
+            let json = &media_recording(json);
             let JVal::Object(fixture) = parse_json_stream(json).unwrap().remove(0) else { panic!("fixture") };
             let args = |value: &JVal| match value { JVal::Array(values) => values.iter().map(|v| match v { JVal::Str(s) => s.clone(), _ => panic!("argument") }).collect::<Vec<_>>(), _ => panic!("arguments") };
             let probe = args(&fixture.iter().find(|(k, _)| k == "probe").unwrap().1);
@@ -17979,14 +17989,14 @@ mod media_unit_tests {
     #[test]
     fn mp4_loop_encoding_preserves_native_visible_frames_and_timing() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/mp4-presentation-edits.json")).unwrap().remove(0) else { panic!("fixture") };
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("mp4-presentation-edits.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else { panic!("inputs") };
         let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
             let JVal::Str(hex) = value else { panic!("input") };
             fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
-        let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/mp4-loop-encoding.json")).unwrap().remove(0) else { panic!("fixture") };
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("mp4-loop-encoding.json")).unwrap().remove(0) else { panic!("fixture") };
         let args = |value: &JVal| match value { JVal::Array(values) => values.iter().map(|v| match v { JVal::Str(s) => s.clone(), _ => panic!("argument") }).collect::<Vec<_>>(), _ => panic!("arguments") };
         let probe = args(&fixture.iter().find(|(k, _)| k == "probe").unwrap().1);
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else { panic!("cases") };
@@ -18005,14 +18015,14 @@ mod media_unit_tests {
     #[test]
     fn mp4_raw_yuv_preserves_native_decoded_planes() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/mp4-presentation-edits.json")).unwrap().remove(0) else { panic!("fixture") };
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("mp4-presentation-edits.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else { panic!("inputs") };
         let fs = MemoryVfs::new().fuse();
         for (name, value) in inputs {
             let JVal::Str(hex) = value else { panic!("input") };
             fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}")), &hex_dec(hex), &Default::default())).unwrap();
         }
-        let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/mp4-yuv-planes.json")).unwrap().remove(0) else { panic!("fixture") };
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("mp4-yuv-planes.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else { panic!("cases") };
         for case in cases {
             let JVal::Object(fields) = case else { panic!("case") };
@@ -18032,7 +18042,7 @@ mod media_unit_tests {
     #[test]
     fn mp4_presentation_edits_exclude_preroll_from_decoding_and_frame_probes() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/mp4-presentation-edits.json")).unwrap().remove(0) else { panic!("fixture") };
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("mp4-presentation-edits.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Object(inputs) = &fixture.iter().find(|(k, _)| k == "inputs").unwrap().1 else { panic!("inputs") };
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else { panic!("cases") };
         let fs = MemoryVfs::new().fuse();
@@ -21057,7 +21067,7 @@ mod media_unit_tests {
     fn ffmpeg_selects_encoded_audio_from_a_second_input_for_wav_filters() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(f) =
-            parse_json_stream(include_str!("../../tests/fixtures/aac-decoding.json"))
+            parse_json_stream(&media_recording("aac-decoding.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -30209,7 +30219,8 @@ mod media_unit_tests {
     #[test]
     fn ffmpeg_reads_native_lrc_and_mov_text_subtitles() {
         use super::super::structured::{JVal, parse_json_stream};
-        for source in [include_str!("../../tests/fixtures/lrc-input.json"), include_str!("../../tests/fixtures/mov-text-decode.json"), include_str!("../../tests/fixtures/subtitle-extraction.json"), include_str!("../../tests/fixtures/vplayer.json"), include_str!("../../tests/fixtures/text-subtitles.json"), include_str!("../../tests/fixtures/mpl2-pjs.json"), include_str!("../../tests/fixtures/ass-subtitles.json"), include_str!("../../tests/fixtures/subviewer.json"), include_str!("../../tests/fixtures/aqtitle.json"), include_str!("../../tests/fixtures/microdvd.json"), include_str!("../../tests/fixtures/realtext.json"), include_str!("../../tests/fixtures/sami.json"), include_str!("../../tests/fixtures/ttml.json"), include_str!("../../tests/fixtures/jacosub.json")] {
+        for source in ["lrc-input.json", "mov-text-decode.json", "subtitle-extraction.json", "vplayer.json", "text-subtitles.json", "mpl2-pjs.json", "ass-subtitles.json", "subviewer.json", "aqtitle.json", "microdvd.json", "realtext.json", "sami.json", "ttml.json", "jacosub.json"] {
+            let source = &media_recording(source);
             let JVal::Object(fixture) = parse_json_stream(source).unwrap().remove(0) else { panic!("fixture object") };
             let JVal::Array(cases) = &fixture.iter().find(|(key, _)| key == "cases").unwrap().1 else { panic!("fixture cases") };
             let fs = MemoryVfs::new().fuse();
@@ -30363,12 +30374,13 @@ mod media_unit_tests {
     fn ffmpeg_frame_subtitle_containers_match_native_timing() {
         use super::super::structured::{JVal, parse_json_stream};
         for source in [
-            include_str!("../../tests/fixtures/aqtitle-containers.json"),
-            include_str!("../../tests/fixtures/microdvd-containers.json"),
-            include_str!("../../tests/fixtures/realtext-containers.json"),
-            include_str!("../../tests/fixtures/sami-containers.json"),
-            include_str!("../../tests/fixtures/jacosub-containers.json"),
+            "aqtitle-containers.json",
+            "microdvd-containers.json",
+            "realtext-containers.json",
+            "sami-containers.json",
+            "jacosub-containers.json",
         ] {
+            let source = &media_recording(source);
             let JVal::Object(fixture) = parse_json_stream(source).unwrap().remove(0) else {
                 panic!("fixture object")
             };
@@ -30424,12 +30436,13 @@ mod media_unit_tests {
     fn ffprobe_reads_native_frame_subtitles() {
         use super::super::structured::{JVal, parse_json_stream};
         for source in [
-            include_str!("../../tests/fixtures/aqtitle.json"),
-            include_str!("../../tests/fixtures/microdvd.json"),
-            include_str!("../../tests/fixtures/realtext.json"),
-            include_str!("../../tests/fixtures/sami.json"),
-            include_str!("../../tests/fixtures/jacosub.json"),
+            "aqtitle.json",
+            "microdvd.json",
+            "realtext.json",
+            "sami.json",
+            "jacosub.json",
         ] {
+            let source = &media_recording(source);
             let JVal::Object(fixture) = parse_json_stream(source).unwrap().remove(0) else {
                 panic!("fixture object")
             };
@@ -30563,7 +30576,7 @@ mod media_unit_tests {
     fn apng_matches_reference_conversion_and_probing() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/apng.json"))
+            parse_json_stream(&media_recording("apng.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -30704,7 +30717,7 @@ mod media_unit_tests {
     fn ico_matches_reference_conversion_and_probing() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/ico.json"))
+            parse_json_stream(&media_recording("ico.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -30827,7 +30840,7 @@ mod media_unit_tests {
     fn audio_layout_remapping_matches_native_pcm_and_channel_masks() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/audio-remix.json"))
+            parse_json_stream(&media_recording("audio-remix.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -30922,9 +30935,7 @@ mod media_unit_tests {
     #[test]
     fn wavpack_multichannel_encoding_matches_native_pcm_and_layouts() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!(
-            "../../tests/fixtures/wavpack-multichannel.json"
-        ))
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("wavpack-multichannel.json"))
         .unwrap()
         .remove(0) else {
             panic!("fixture")
@@ -31023,7 +31034,7 @@ mod media_unit_tests {
     fn wavpack_output_metadata_and_encoding_match_native_references() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/wavpack-output.json"))
+            parse_json_stream(&media_recording("wavpack-output.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -31131,7 +31142,7 @@ mod media_unit_tests {
     fn wavpack_copies_match_native_headers_and_decode_after_seeks_and_loops() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/wavpack-copy.json"))
+            parse_json_stream(&media_recording("wavpack-copy.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -31246,7 +31257,7 @@ mod media_unit_tests {
     fn wavpack_matroska_decoding_and_copy_match_native_pcm() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Array(cases) =
-            parse_json_stream(include_str!("../../tests/fixtures/wavpack-matroska.json"))
+            parse_json_stream(&media_recording("wavpack-matroska.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -31471,7 +31482,7 @@ mod media_unit_tests {
     fn wavpack_encoding_matches_reference_matroska() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/wavpack-encoding.json"))
+            parse_json_stream(&media_recording("wavpack-encoding.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -31574,7 +31585,7 @@ mod media_unit_tests {
     fn wavpack_float_encoding_preserves_native_ieee_samples() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/wavpack-float.json"))
+            parse_json_stream(&media_recording("wavpack-float.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -31695,7 +31706,7 @@ mod media_unit_tests {
     fn elementary_audio_probes_match_native_packets_and_writers() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/elementary-audio.json"))
+            parse_json_stream(&media_recording("elementary-audio.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -31783,7 +31794,7 @@ mod media_unit_tests {
     #[test]
     fn pnm_pixels_encoding_and_pipes_match_native() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(f) = parse_json_stream(include_str!("../../tests/fixtures/pnm.json"))
+        let JVal::Object(f) = parse_json_stream(&media_recording("pnm.json"))
             .unwrap()
             .remove(0)
         else {
@@ -31944,7 +31955,7 @@ mod media_unit_tests {
     #[test]
     fn qoi_encoding_decoding_copy_and_probes_match_native() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(f) = parse_json_stream(include_str!("../../tests/fixtures/qoi.json"))
+        let JVal::Object(f) = parse_json_stream(&media_recording("qoi.json"))
             .unwrap()
             .remove(0)
         else {
@@ -32027,7 +32038,7 @@ mod media_unit_tests {
     fn amr_wb_native_decoding_all_speech_modes() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(f) =
-            parse_json_stream(include_str!("../../tests/fixtures/amr-wb-decoding.json"))
+            parse_json_stream(&media_recording("amr-wb-decoding.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -32131,7 +32142,7 @@ mod media_unit_tests {
     fn amr_nb_native_decoding_all_speech_modes() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(f) =
-            parse_json_stream(include_str!("../../tests/fixtures/amr-nb-decoding.json"))
+            parse_json_stream(&media_recording("amr-nb-decoding.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -32305,7 +32316,7 @@ mod media_unit_tests {
     fn aac_encoder_preserves_native_pcm_and_generated_audio() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/aac-encoding.json"))
+            parse_json_stream(&media_recording("aac-encoding.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -32477,7 +32488,7 @@ mod media_unit_tests {
     fn aac_shortest_matches_native_video_and_audio_timelines() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/aac-timelines.json"))
+            parse_json_stream(&media_recording("aac-timelines.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -32593,7 +32604,7 @@ mod media_unit_tests {
     fn probe_option_order_matches_native_writers() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/probe-option-order.json"))
+            parse_json_stream(&media_recording("probe-option-order.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -32721,7 +32732,7 @@ mod media_unit_tests {
     fn packet_flags_match_native_containers_and_edits() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/probe-packet-flags.json"))
+            parse_json_stream(&media_recording("probe-packet-flags.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -32801,7 +32812,7 @@ mod media_unit_tests {
     fn video_frame_rates_match_native_sample_timing() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/video-frame-rate.json"))
+            parse_json_stream(&media_recording("video-frame-rate.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -32861,9 +32872,7 @@ mod media_unit_tests {
     #[test]
     fn aac_container_encoding_preserves_native_timing() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!(
-            "../../tests/fixtures/aac-container-timing.json"
-        ))
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("aac-container-timing.json"))
         .unwrap()
         .remove(0) else {
             panic!("fixture")
@@ -32998,7 +33007,7 @@ mod media_unit_tests {
     fn aac_decoding_preserves_native_skip_discard_and_seek_timing() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/aac-decoding-edits.json"))
+            parse_json_stream(&media_recording("aac-decoding-edits.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -33097,7 +33106,7 @@ mod media_unit_tests {
     fn aac_probe_counts_and_frames_match_native_decoding() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/aac-probe-frames.json"))
+            parse_json_stream(&media_recording("aac-probe-frames.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -33200,7 +33209,7 @@ mod media_unit_tests {
     fn probe_selections_match_native_tokens_and_sections() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/probe-selection.json"))
+            parse_json_stream(&media_recording("probe-selection.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -33269,7 +33278,7 @@ mod media_unit_tests {
     fn probe_only_emits_requested_sections() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/probe-sections.json"))
+            parse_json_stream(&media_recording("probe-sections.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -33379,7 +33388,7 @@ mod media_unit_tests {
     fn subtitle_probes_match_native_metadata_packets_and_frames() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/subtitle-probe.json"))
+            parse_json_stream(&media_recording("subtitle-probe.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -33479,9 +33488,7 @@ mod media_unit_tests {
     #[test]
     fn aac_packet_side_data_matches_native_writers() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!(
-            "../../tests/fixtures/aac-probe-side-data.json"
-        ))
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("aac-probe-side-data.json"))
         .unwrap()
         .remove(0) else {
             panic!("fixture")
@@ -33560,7 +33567,7 @@ mod media_unit_tests {
     fn aac_pcm_preserves_native_source_timing() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/aac-pcm-timing.json"))
+            parse_json_stream(&media_recording("aac-pcm-timing.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -33906,7 +33913,7 @@ mod media_unit_tests {
     fn aac_lc_native_decoding_preserves_adts_and_latm_audio() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(f) =
-            parse_json_stream(include_str!("../../tests/fixtures/aac-decoding.json"))
+            parse_json_stream(&media_recording("aac-decoding.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -34111,7 +34118,7 @@ mod media_unit_tests {
     #[test]
     fn exr_native_pixels_float_output_encoding_copy_and_probes() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(f) = parse_json_stream(include_str!("../../tests/fixtures/exr.json"))
+        let JVal::Object(f) = parse_json_stream(&media_recording("exr.json"))
             .unwrap()
             .remove(0)
         else {
@@ -34263,7 +34270,7 @@ mod media_unit_tests {
     fn g726_wav_matches_native_encoding_decoding_probes_and_operations() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/g726.json"))
+            parse_json_stream(&media_recording("g726.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -34499,7 +34506,7 @@ mod media_unit_tests {
     fn adpcm_wav_encoding_and_decoding_match_native_samples() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/adpcm-wav.json"))
+            parse_json_stream(&media_recording("adpcm-wav.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -34600,7 +34607,7 @@ mod media_unit_tests {
     fn adpcm_wav_partial_blocks_and_signed_deltas_match_native() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/adpcm-wav.json"))
+            parse_json_stream(&media_recording("adpcm-wav.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -34642,7 +34649,7 @@ mod media_unit_tests {
     fn adpcm_wav_cuts_loops_filters_and_copy_match_native() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/adpcm-wav.json"))
+            parse_json_stream(&media_recording("adpcm-wav.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -34749,7 +34756,7 @@ mod media_unit_tests {
     fn elementary_audio_muxing_matches_native_packets() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/elementary-audio.json"))
+            parse_json_stream(&media_recording("elementary-audio.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -34843,17 +34850,18 @@ mod media_unit_tests {
     fn mp4_pcm_custom_channel_order_matches_native() {
         use super::super::structured::{JVal, parse_json_stream};
         for reference in [
-            include_str!("../../tests/fixtures/mp4-order.json"),
-            include_str!("../../tests/fixtures/concat-layouts.json"),
-            include_str!("../../tests/fixtures/concat-mix.json"),
-            include_str!("../../tests/fixtures/concat-mov.json"),
-            include_str!("../../tests/fixtures/concat-loop.json"),
-            include_str!("../../tests/fixtures/concat-output-time.json"),
-            include_str!("../../tests/fixtures/direct-audio-loop.json"),
-            include_str!("../../tests/fixtures/audio-copy-loop.json"),
-            include_str!("../../tests/fixtures/mov-copy-edits.json"),
-            include_str!("../../tests/fixtures/nested-audio-concat.json"),
+            "mp4-order.json",
+            "concat-layouts.json",
+            "concat-mix.json",
+            "concat-mov.json",
+            "concat-loop.json",
+            "concat-output-time.json",
+            "direct-audio-loop.json",
+            "audio-copy-loop.json",
+            "mov-copy-edits.json",
+            "nested-audio-concat.json",
         ] {
+            let reference = &media_recording(reference);
             let JVal::Object(fixture) = parse_json_stream(reference).unwrap().remove(0) else {
                 panic!("fixture")
             };
@@ -35142,7 +35150,7 @@ mod media_unit_tests {
     fn mp4_pcm_channel_layouts_survive_conversion_and_copy() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/mp4-layouts.json"))
+            parse_json_stream(&media_recording("mp4-layouts.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -35254,7 +35262,7 @@ mod media_unit_tests {
     fn mp4_pcm_encoding_decoding_and_copy_match_native() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/mp4-pcm.json"))
+            parse_json_stream(&media_recording("mp4-pcm.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -35460,7 +35468,7 @@ mod media_unit_tests {
     fn mp4_pcm_rejects_invalid_configuration_without_replacing_output() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/mp4-pcm.json"))
+            parse_json_stream(&media_recording("mp4-pcm.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -35546,7 +35554,7 @@ mod media_unit_tests {
     fn mov_pcm_encoding_matches_native_payloads_and_headers() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/mov-pcm-output.json"))
+            parse_json_stream(&media_recording("mov-pcm-output.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -35719,7 +35727,7 @@ mod media_unit_tests {
     fn mov_pcm_decoding_retains_native_timing() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/mov-pcm-timing.json"))
+            parse_json_stream(&media_recording("mov-pcm-timing.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -35871,7 +35879,7 @@ mod media_unit_tests {
     fn mov_pcm_decoding_and_probing_match_native() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/mov-pcm.json"))
+            parse_json_stream(&media_recording("mov-pcm.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -36080,9 +36088,10 @@ mod media_unit_tests {
     fn mov_interleaving_matches_native_packets() {
         use super::super::structured::{JVal, parse_json_stream};
         for reference in [
-            include_str!("../../tests/fixtures/mov-interleave.json"),
-            include_str!("../../tests/fixtures/pcm-encoding-packets.json"),
+            "mov-interleave.json",
+            "pcm-encoding-packets.json",
         ] {
+            let reference = &media_recording(reference);
             let JVal::Object(fixture) = parse_json_stream(reference).unwrap().remove(0) else {
                 panic!("fixture")
             };
@@ -36247,9 +36256,7 @@ mod media_unit_tests {
     #[test]
     fn video_output_selection_matches_native() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!(
-            "../../tests/fixtures/video-output-selection.json"
-        ))
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("video-output-selection.json"))
         .unwrap()
         .remove(0) else {
             panic!("fixture")
@@ -36390,9 +36397,7 @@ mod media_unit_tests {
     #[test]
     fn container_audio_selection_matches_native() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!(
-            "../../tests/fixtures/container-audio-selection.json"
-        ))
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("container-audio-selection.json"))
         .unwrap()
         .remove(0) else {
             panic!("fixture")
@@ -36511,9 +36516,7 @@ mod media_unit_tests {
     #[test]
     fn audio_output_selection_matches_native_and_preserves_rejected_destinations() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!(
-            "../../tests/fixtures/audio-output-selection.json"
-        ))
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("audio-output-selection.json"))
         .unwrap()
         .remove(0) else {
             panic!("fixture")
@@ -36667,7 +36670,7 @@ mod media_unit_tests {
     fn wavpack_probes_match_native_headers_timestamps_and_writers() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/wavpack-probe.json"))
+            parse_json_stream(&media_recording("wavpack-probe.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -36734,7 +36737,7 @@ mod media_unit_tests {
     fn wavpack_matches_reference_conversion_and_probing() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/wavpack.json"))
+            parse_json_stream(&media_recording("wavpack.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -36849,7 +36852,7 @@ mod media_unit_tests {
     fn nut_matches_reference_conversion_and_probing() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/nut.json"))
+            parse_json_stream(&media_recording("nut.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -36972,7 +36975,7 @@ mod media_unit_tests {
     fn caf_matches_reference_conversion_and_probing() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/caf.json"))
+            parse_json_stream(&media_recording("caf.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -37056,7 +37059,7 @@ mod media_unit_tests {
     fn voc_matches_reference_conversion_and_probing() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/voc.json"))
+            parse_json_stream(&media_recording("voc.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -37142,7 +37145,7 @@ mod media_unit_tests {
     fn alac_matches_native_pcm_and_production_conversion() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/alac.json"))
+            parse_json_stream(&media_recording("alac.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -37207,7 +37210,7 @@ mod media_unit_tests {
     fn aiff_matches_reference_conversion_and_probing() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/aiff.json"))
+            parse_json_stream(&media_recording("aiff.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -37358,7 +37361,7 @@ mod media_unit_tests {
     fn nistsphere_matches_reference_conversion_and_probing() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/nistsphere.json"))
+            parse_json_stream(&media_recording("nistsphere.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -37444,7 +37447,7 @@ mod media_unit_tests {
     fn ircam_matches_reference_conversion_and_probing() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/ircam.json"))
+            parse_json_stream(&media_recording("ircam.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -37605,7 +37608,7 @@ mod media_unit_tests {
     fn ffprobe_au_matches_production() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/au-probe.json"))
+            parse_json_stream(&media_recording("au-probe.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -37673,7 +37676,7 @@ mod media_unit_tests {
     #[test]
     fn ffmpeg_au_matches_native_audio_and_headers() {
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/au.json"))
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("au.json"))
             .unwrap()
             .remove(0)
         else {
@@ -37887,7 +37890,7 @@ mod media_unit_tests {
     fn ffprobe_raw_audio_matches_production() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/raw-audio-probe.json"))
+            parse_json_stream(&media_recording("raw-audio-probe.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -37949,7 +37952,7 @@ mod media_unit_tests {
     fn ffmpeg_raw_audio_matches_native_sample_bytes() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/raw-audio.json"))
+            parse_json_stream(&media_recording("raw-audio.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -38034,7 +38037,7 @@ mod media_unit_tests {
     fn ffmpeg_reads_and_writes_native_wave64_pcm() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/wave64.json"))
+            parse_json_stream(&media_recording("wave64.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -38118,7 +38121,7 @@ mod media_unit_tests {
     fn ffprobe_reads_wave64_duration_and_packet_positions() {
         let fs = MemoryVfs::new().fuse();
         use super::super::structured::{JVal, parse_json_stream};
-        let JVal::Object(fixture) = parse_json_stream(include_str!("../../tests/fixtures/wave64.json")).unwrap().remove(0) else { panic!("fixture") };
+        let JVal::Object(fixture) = parse_json_stream(&media_recording("wave64.json")).unwrap().remove(0) else { panic!("fixture") };
         let JVal::Array(cases) = &fixture.iter().find(|(k, _)| k == "cases").unwrap().1 else { panic!("cases") };
         let JVal::Object(fields) = &cases[2] else { panic!("case") };
         let JVal::Str(input) = &fields.iter().find(|(k, _)| k == "input").unwrap().1 else { panic!("input") };
@@ -38302,8 +38305,8 @@ mod media_unit_tests {
             };
             cases
         };
-        let inputs = fixture(include_str!("../../tests/fixtures/pcm-conversion.json"));
-        let cases = fixture(include_str!("../../tests/fixtures/pcm-filters.json"));
+        let inputs = fixture(&media_recording("pcm-conversion.json"));
+        let cases = fixture(&media_recording("pcm-filters.json"));
         let field = |case: &JVal, key: &str| match case {
             JVal::Object(fields) => fields.iter().find(|(k, _)| k == key).unwrap().1.clone(),
             _ => panic!("case"),
@@ -38396,8 +38399,8 @@ mod media_unit_tests {
             };
             cases
         };
-        let inputs = fixture(include_str!("../../tests/fixtures/pcm-conversion.json"));
-        let cases = fixture(include_str!("../../tests/fixtures/pcm-encoders.json"));
+        let inputs = fixture(&media_recording("pcm-conversion.json"));
+        let cases = fixture(&media_recording("pcm-encoders.json"));
         let field = |case: &JVal, key: &str| match case {
             JVal::Object(fields) => fields.iter().find(|(k, _)| k == key).unwrap().1.clone(),
             _ => panic!("case"),
@@ -38463,7 +38466,7 @@ mod media_unit_tests {
     fn ffmpeg_converts_pcm_packets_from_avi_and_matroska() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(root) =
-            parse_json_stream(include_str!("../../tests/fixtures/pcm-encoders.json"))
+            parse_json_stream(&media_recording("pcm-encoders.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -38536,7 +38539,7 @@ mod media_unit_tests {
     fn ffmpeg_preserves_native_pcm_samples_when_converting_wav() {
         use super::super::structured::{JVal, parse_json_stream};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/pcm-conversion.json"))
+            parse_json_stream(&media_recording("pcm-conversion.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -38803,96 +38806,94 @@ mod media_unit_tests {
         let mut failures = Vec::new();
         for (source, extension) in [
             (
-                include_str!("../../tests/fixtures/soffice-docx.json"),
+                &media_recording("soffice-docx.json"),
                 ".docx",
             ),
-            (include_str!("../../tests/fixtures/soffice-odf.json"), ""),
-            (include_str!("../../tests/fixtures/soffice-pptx.json"), ""),
-            (include_str!("../../tests/fixtures/soffice-ods.json"), ""),
+            (&media_recording("soffice-odf.json"), ""),
+            (&media_recording("soffice-pptx.json"), ""),
+            (&media_recording("soffice-ods.json"), ""),
             (
-                include_str!("../../tests/fixtures/soffice-ods-styles.json"),
+                &media_recording("soffice-ods-styles.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-visual.json"),
+                &media_recording("soffice-ods-visual.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-comments.json"),
+                &media_recording("soffice-ods-comments.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-rich.json"),
+                &media_recording("soffice-ods-rich.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-layout.json"),
+                &media_recording("soffice-ods-layout.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-view.json"),
+                &media_recording("soffice-ods-view.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-print.json"),
+                &media_recording("soffice-ods-print.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-filters.json"),
+                &media_recording("soffice-ods-filters.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-workbook.json"),
+                &media_recording("soffice-ods-workbook.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-evaluation.json"),
+                &media_recording("soffice-ods-evaluation.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-arrays.json"),
+                &media_recording("soffice-ods-arrays.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-index.json"),
+                &media_recording("soffice-ods-index.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-lookup.json"),
+                &media_recording("soffice-ods-lookup.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-references.json"),
+                &media_recording("soffice-ods-references.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-external-workbooks-production.json"),
+                &media_recording("soffice-ods-external-workbooks-production.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-external-ranges-production.json"),
+                &media_recording("soffice-ods-external-ranges-production.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-formula-syntax-production.json"),
+                &media_recording("soffice-ods-formula-syntax-production.json"),
                 "",
             ),
             (
-                include_str!(
-                    "../../tests/fixtures/soffice-ods-defined-qualified-names-production.json"
-                ),
+                &media_recording("soffice-ods-defined-qualified-names-production.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-ods-native-names-production.json"),
+                &media_recording("soffice-ods-native-names-production.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-xlsx-gnumeric-production.json"),
+                &media_recording("soffice-xlsx-gnumeric-production.json"),
                 "",
             ),
             (
-                include_str!("../../tests/fixtures/soffice-xlsx-colors-production.json"),
+                &media_recording("soffice-xlsx-colors-production.json"),
                 "",
             ),
         ] {
@@ -39015,7 +39016,7 @@ mod media_unit_tests {
     fn soffice_imported_date_formats_match_production_and_preserve_files() {
         use crate::commands::structured::{JVal, parse_json_stream, write_zip_stored};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/soffice-dates.json"))
+            parse_json_stream(&media_recording("soffice-dates.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -39098,7 +39099,7 @@ mod media_unit_tests {
     fn soffice_xlsx_cell_types_formulas_and_roundtrips_match_references() {
         use crate::commands::structured::{JVal, parse_json_stream, read_office_archive};
         let JVal::Object(fixture) =
-            parse_json_stream(include_str!("../../tests/fixtures/soffice-xlsx.json"))
+            parse_json_stream(&media_recording("soffice-xlsx.json"))
                 .unwrap()
                 .remove(0)
         else {
@@ -39194,10 +39195,11 @@ mod media_unit_tests {
     fn soffice_text_and_html_match_production() {
         use crate::commands::structured::{JVal, parse_json_stream};
         for source in [
-            include_str!("../../tests/fixtures/soffice-text.json"),
-            include_str!("../../tests/fixtures/soffice-csv-output-production.json"),
-            include_str!("../../tests/fixtures/soffice-plain-pdf-production.json"),
+            "soffice-text.json",
+            "soffice-csv-output-production.json",
+            "soffice-plain-pdf-production.json",
         ] {
+            let source = &media_recording(source);
             let JVal::Object(fixture) = parse_json_stream(source).unwrap().remove(0) else {
                 panic!("fixture")
             };
@@ -39269,10 +39271,11 @@ mod media_unit_tests {
     fn soffice_csv_matches_production() {
         use crate::commands::structured::{JVal, parse_json_stream};
         for source in [
-            include_str!("../../tests/fixtures/soffice-xlsx-csv-production.json"),
-            include_str!("../../tests/fixtures/soffice-ods-csv-production.json"),
-            include_str!("../../tests/fixtures/soffice-docx-csv-production.json"),
+            "soffice-xlsx-csv-production.json",
+            "soffice-ods-csv-production.json",
+            "soffice-docx-csv-production.json",
         ] {
+            let source = &media_recording(source);
             let JVal::Object(fixture) = parse_json_stream(source).unwrap().remove(0) else {
                 panic!("fixture")
             };
@@ -39393,15 +39396,16 @@ mod media_unit_tests {
         };
         let mut failures = Vec::new();
         for source in [
-            include_str!("../../tests/fixtures/soffice-export-filters-native.json"),
-            include_str!("../../tests/fixtures/soffice-main-parts-native.json"),
-            include_str!("../../tests/fixtures/soffice-filter-lookup-native.json"),
-            include_str!("../../tests/fixtures/soffice-package-metadata-native.json"),
-            include_str!("../../tests/fixtures/soffice-writer-doctype-native.json"),
-            include_str!("../../tests/fixtures/soffice-writer-namespaces-native.json"),
-            include_str!("../../tests/fixtures/soffice-writer-context-native.json"),
-            include_str!("../../tests/fixtures/soffice-writer-elements-native.json"),
+            "soffice-export-filters-native.json",
+            "soffice-main-parts-native.json",
+            "soffice-filter-lookup-native.json",
+            "soffice-package-metadata-native.json",
+            "soffice-writer-doctype-native.json",
+            "soffice-writer-namespaces-native.json",
+            "soffice-writer-context-native.json",
+            "soffice-writer-elements-native.json",
         ] {
+            let source = &media_recording(source);
             let JVal::Object(fixture) = parse_json_stream(source).unwrap().remove(0) else {
                 panic!("fixture")
             };

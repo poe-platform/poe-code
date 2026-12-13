@@ -103,7 +103,7 @@ class StringOutput {
     if (mode === "buffer") this.values = [];
     if (mode === "stream") this.chunk = new Uint8Array(4096);
   }
-  *append(value: number): LexWork<void> {
+  append(value: number): Uint8Array | undefined {
     if (this.length >= this.maximum)
       throw new PdfError("E_LIMIT", `PDF ${this.label} string exceeds maximum byte length`);
     this.length++;
@@ -113,9 +113,9 @@ class StringOutput {
     } else if (this.chunk) {
       this.chunk[this.used++] = value;
       if (this.used === this.chunk.length) {
-        yield this.chunk;
         this.sent += this.used;
         this.used = 0;
+        return this.chunk;
       }
     }
   }
@@ -195,13 +195,13 @@ class CosLexerState {
 
   *skipWhitespaceAndCommentsSteps(): LexWork<void> {
     while (this.pos < this.end) {
-      const b = (yield* this.byte(this.pos))!;
+      const b = this.window[this.pos - this.windowStart] ?? (yield* this.byte(this.pos))!;
       if (isPdfWhitespace(b)) {
         this.pos++;
       } else if (b === 0x25) {
         this.pos++;
         while (this.pos < this.end) {
-          const c = (yield* this.byte(this.pos))!;
+          const c = this.window[this.pos - this.windowStart] ?? (yield* this.byte(this.pos))!;
           if (c === 0x0a || c === 0x0d) break;
           this.pos++;
         }
@@ -226,7 +226,7 @@ class CosLexerState {
     if (this.pos >= this.end) return undefined;
 
     const start = this.pos;
-    const b = (yield* this.byte(start))!;
+    const b = this.window[start - this.windowStart] ?? (yield* this.byte(start))!;
 
     if (b === 0x5b) {
       this.pos++;
@@ -319,21 +319,26 @@ class CosLexerState {
     let normalized = "";
     let decimal = false;
     let exponent = false;
-    const first = yield* this.byte(this.pos);
-    if (first === 0x2d || first === 0x2b) {
-      advance(first);
-      if (first === 0x2d && this.pos < this.end && (yield* this.byte(this.pos)) === 0x2d) advance();
+    let byte = this.window[this.pos - this.windowStart] ?? (yield* this.byte(this.pos));
+    if (byte === 0x2d || byte === 0x2b) {
+      const sign = byte;
+      advance(sign);
+      byte = this.pos < this.end ? this.window[this.pos - this.windowStart] ?? (yield* this.byte(this.pos)) : undefined;
+      if (sign === 0x2d && byte === 0x2d) {
+        advance();
+        byte = this.pos < this.end ? this.window[this.pos - this.windowStart] ?? (yield* this.byte(this.pos)) : undefined;
+      }
     }
-    while (
-      this.pos < this.end &&
-      ((yield* this.byte(this.pos)) === 0x0a || (yield* this.byte(this.pos)) === 0x0d)
-    )
+    while (byte === 0x0a || byte === 0x0d) {
       advance();
-    if (this.pos < this.end && (yield* this.byte(this.pos)) === 0x2e) {
+      byte = this.pos < this.end ? this.window[this.pos - this.windowStart] ?? (yield* this.byte(this.pos)) : undefined;
+    }
+    if (byte === 0x2e) {
       decimal = true;
       advance(0x2e);
+      byte = this.pos < this.end ? this.window[this.pos - this.windowStart] ?? (yield* this.byte(this.pos)) : undefined;
     }
-    const digit = this.pos < this.end ? (yield* this.byte(this.pos))! : -1;
+    const digit = byte ?? -1;
     if (digit < 0x30 || digit > 0x39) {
       if (digit === -1 || isPdfWhitespace(digit) || digit === 0x28 || digit === 0x3c) {
         return {
@@ -347,20 +352,20 @@ class CosLexerState {
       throw new PdfError("E_PARSE", "Invalid PDF number prefix");
     }
     while (this.pos < this.end) {
-      const b = this.window[this.pos - this.windowStart] ?? (yield* this.byte(this.pos))!;
-      if (b >= 0x30 && b <= 0x39) {
-        advance(b);
-      } else if (b === 0x2e && !decimal) {
+      byte = this.window[this.pos - this.windowStart] ?? (yield* this.byte(this.pos))!;
+      if (byte >= 0x30 && byte <= 0x39) {
+        advance(byte);
+      } else if (byte === 0x2e && !decimal) {
         decimal = true;
         advance(0x2e);
-      } else if (b === 0x2d) {
+      } else if (byte === 0x2d) {
         advance();
       } else {
         break;
       }
     }
     // Retain existing exponent compatibility without consuming the E of ET.
-    if ((yield* this.byte(this.pos)) === 0x65 || (yield* this.byte(this.pos)) === 0x45) {
+    if (this.pos < this.end && (byte === 0x65 || byte === 0x45)) {
       let next = this.pos + 1;
       if ((yield* this.byte(next)) === 0x2b || (yield* this.byte(next)) === 0x2d) next++;
       if (
@@ -443,7 +448,8 @@ class CosLexerState {
     );
     let high = -1;
     while (this.pos < this.end) {
-      const b = (yield* this.byte(this.pos++))!;
+      const at = this.pos++;
+      const b = this.window[at - this.windowStart] ?? (yield* this.byte(at))!;
       if (b === 0x3e) break;
       if (isPdfWhitespace(b)) continue;
       const h = hexValue(b);
@@ -452,11 +458,15 @@ class CosLexerState {
         throw new PdfError("E_LIMIT", "PDF hex string exceeds maximum byte length");
       if (high < 0) high = h;
       else {
-        yield* out.append((high << 4) | h);
+        const chunk = out.append((high << 4) | h);
+        if (chunk) yield chunk;
         high = -1;
       }
     }
-    if (high >= 0) yield* out.append(high << 4);
+    if (high >= 0) {
+      const chunk = out.append(high << 4);
+      if (chunk) yield chunk;
+    }
     return {
       kind: "hex-string",
       bytes: yield* out.finish(),
@@ -478,18 +488,21 @@ class CosLexerState {
     );
 
     while (this.pos < this.end && depth > 0) {
-      const b = (yield* this.byte(this.pos++))!;
+      const at = this.pos++;
+      const b = this.window[at - this.windowStart] ?? (yield* this.byte(at))!;
+      let output: number | undefined;
       if (b === 0x5c) {
         if (this.pos >= this.end) break;
-        const esc = (yield* this.byte(this.pos++))!;
-        if (esc === 0x6e) yield* out.append(0x0a);
-        else if (esc === 0x72) yield* out.append(0x0d);
-        else if (esc === 0x74) yield* out.append(0x09);
-        else if (esc === 0x62) yield* out.append(0x08);
-        else if (esc === 0x66) yield* out.append(0x0c);
-        else if (esc === 0x28) yield* out.append(0x28);
-        else if (esc === 0x29) yield* out.append(0x29);
-        else if (esc === 0x5c) yield* out.append(0x5c);
+        const at = this.pos++;
+        const esc = this.window[at - this.windowStart] ?? (yield* this.byte(at))!;
+        if (esc === 0x6e) output = 0x0a;
+        else if (esc === 0x72) output = 0x0d;
+        else if (esc === 0x74) output = 0x09;
+        else if (esc === 0x62) output = 0x08;
+        else if (esc === 0x66) output = 0x0c;
+        else if (esc === 0x28) output = 0x28;
+        else if (esc === 0x29) output = 0x29;
+        else if (esc === 0x5c) output = 0x5c;
         else if (esc === 0x0d) {
           if (this.pos < this.end && (yield* this.byte(this.pos)) === 0x0a) this.pos++;
         } else if (esc === 0x0a) {
@@ -510,13 +523,13 @@ class CosLexerState {
               oct = (oct << 3) | ((yield* this.byte(this.pos++))! - 0x30);
             }
           }
-          yield* out.append(oct & 0xff);
+          output = oct & 0xff;
         } else {
-          yield* out.append(esc);
+          output = esc;
         }
       } else if (b === 0x28) {
         depth++;
-        yield* out.append(b);
+        output = b;
       } else if (b === 0x29) {
         depth--;
         if (depth > 0) {
@@ -537,13 +550,17 @@ class CosLexerState {
           ) {
             recovery = { offset: this.pos, length: out.length };
           }
-          yield* out.append(b);
+          output = b;
         }
       } else if (b === 0x0d) {
         if (this.pos < this.end && (yield* this.byte(this.pos)) === 0x0a) this.pos++;
-        yield* out.append(0x0a);
+        output = 0x0a;
       } else {
-        yield* out.append(b);
+        output = b;
+      }
+      if (output !== undefined) {
+        const chunk = out.append(output);
+        if (chunk) yield chunk;
       }
     }
 

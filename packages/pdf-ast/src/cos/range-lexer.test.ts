@@ -43,6 +43,40 @@ it.each(["number", "keyword", "name"])("scans long %s tokens without a generator
   expect(await lexer.nextToken()).toMatchObject({ kind: "keyword", value: "ET" });
 });
 
+it.each(["string", "hex-string", "comment", "whitespace"])("scans resident %s bytes without per-byte generator dispatch", async kind => {
+  const length = 16384, chunkBytes = 1024;
+  const text = kind === "string" ? "(" + "z".repeat(length) + ")"
+    : kind === "hex-string" ? "<" + "7a".repeat(length) + ">"
+    : kind === "comment" ? "%" + "z".repeat(length) + "\n" : " ".repeat(length);
+  const bytes = new TextEncoder().encode(text + " ET");
+  const source = { size: bytes.length, chunkBytes, async read(at: number, count: number) { return bytes.subarray(at, at + count); } };
+  const lexer = new CosRangeLexer(source);
+  const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())) as Generator;
+  const next = prototype.next;
+  let calls = 0;
+  prototype.next = function (...args) { calls++; return next.apply(this, args); };
+  let token: CosToken | undefined;
+  try { token = await lexer.nextToken(); }
+  finally { prototype.next = next; }
+  if (kind === "string" || kind === "hex-string") {
+    expect(token).toMatchObject({ kind, bytes: new TextEncoder().encode("z".repeat(length)), span: { start: 0, end: text.length } });
+    expect(await lexer.nextToken()).toMatchObject({ kind: "keyword", value: "ET" });
+  } else expect(token).toMatchObject({ kind: "keyword", value: "ET" });
+  expect(calls).toBeLessThan(512);
+});
+
+it("reads short resident numbers without repeatedly entering byte generators", () => {
+  const lexer = new CosByteLexer(new TextEncoder().encode("12 ".repeat(1000)));
+  const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})())) as Generator;
+  const next = prototype.next;
+  let calls = 0, count = 0;
+  prototype.next = function (...args) { calls++; return next.apply(this, args); };
+  try { while (lexer.nextToken()) count++; }
+  finally { prototype.next = next; }
+  expect(count).toBe(1000);
+  expect(calls).toBeLessThan(5000);
+});
+
 it("resets UTF-8 and BOM decoding between names across input windows", async () => {
   const text = "/#C3 /#A9 /#EF#BB#BFName /#EF#BB#BFOther /caf#C3#A9 /#00#FF /bad#xx";
   const bytes = new TextEncoder().encode(text);

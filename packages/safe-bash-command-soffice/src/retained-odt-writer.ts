@@ -184,7 +184,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(masters, "<text:p>"); paragraphOpen = true;
       }
       if ("alignment" in part) {
-        const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${part.alignment}" fo:margin-top="${part.before ?? 0}pt" fo:margin-bottom="${part.after ?? 0}pt"/>`);
+        const line = part.lineSpacing;
+        const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${part.alignment}" fo:margin-top="${part.before ?? 0}pt" fo:margin-bottom="${part.after ?? 0}pt"` +
+          (line?.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${!line ? "normal" : line.rule === "exact" ? `${line.line / 20}pt` : `${Math.trunc(line.line * 100 / 240)}%`}"`) + "/>");
         await append(masters, `${paragraphOpen ? "</text:p>" : ""}<text:p text:style-name="${name}">`);
         paragraphOpen = true;
       } else if ("text" in part) {

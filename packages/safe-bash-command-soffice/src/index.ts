@@ -627,6 +627,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       if (pdf && marker && labelColor) styles[0]!.color = docxRunColor(attribute(labelColor, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(labelColor, name) !== undefined));
       const labelBold = list?.definition.children.find(entry => entry.localName === "rPr")?.children.find(entry => entry.localName === "b");
       if (marker && labelBold) styles[0]!.bold = !["0", "false", "off"].includes(attribute(labelBold, "val") ?? "");
+      const labelAlignment = list?.definition.children.find(entry => entry.localName === "lvlJc");
+      const labelAdjust = labelAlignment && attribute(labelAlignment, "val");
+      if (pdf && marker && (labelAdjust === "center" || labelAdjust === "right" || labelAdjust === "end")) {
+        const label = styles[0]!, prefix = marker + (list!.suffix === " " ? " " : "");
+        const width = [...prefix].reduce((sum, char) => sum + docxRunWidth(char, label.size ?? (kind === "heading" ? 18 : 11), kind === "heading" || label.bold, !!label.italic, label.fontFamily), 0);
+        indent = {...indent, left: indent?.left ?? 0, firstLine: (indent?.firstLine ?? 0) - width / (labelAdjust === "center" ? 2 : 1)};
+      }
       const flush = () => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
         if (value) {

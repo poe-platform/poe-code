@@ -137,7 +137,7 @@ export class DocxNumbering {
     if (!definition) return;
     return {key, instance, level, definitions, starts, definition, xml: this.xml};
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined } | undefined> {
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
     const {key, instance, level, definitions, starts, definition} = resolved;
@@ -175,7 +175,8 @@ export class DocxNumbering {
       !!(await this.xml.attribute(paint, "themeColor") || await this.xml.attribute(paint, "themeTint") || await this.xml.attribute(paint, "themeShade"))) : undefined;
     const bold = properties && await this.child(this.xml, properties, "b");
     const suffix = await this.value(this.xml, await this.property(this.xml, definition, "suff"));
-    return { id: instance.position, level, ordered, number: counts[level]!, marker, italic: italic ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(italic, "val"))) : undefined, color, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t",
+    const alignment = await this.value(this.xml, await this.property(this.xml, definition, "lvlJc"));
+    return { id: instance.position, level, ordered, number: counts[level]!, marker, alignment, italic: italic ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(italic, "val"))) : undefined, color, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t",
       size: size ? docxRunSize(await this.value(this.xml, size)) : undefined,
       bold: bold ? !["0", "false", "off"].includes(await this.value(this.xml, await this.xml.attribute(bold, "val"))) : undefined };
   }

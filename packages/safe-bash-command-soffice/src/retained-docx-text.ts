@@ -21,7 +21,7 @@ import { retainDocxFonts } from "./retained-docx-fonts.js";
 import { docxFontFamilies, docxRunFont, type DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
 import { docxRunUnderline, docxRunUnderlineColor } from "./docx-underline.js";
-import { docxRunSize, docxRunPosition } from "./docx-run-size.js";
+import { docxRunSize, docxRunPosition, docxRunWidth } from "./docx-run-size.js";
 import { docxFontHeight, docxPosition, docxScript } from "./docx-font-height.js";
 import { retainDocxRunProperties } from "./retained-docx-run-properties.js";
 import { docxRunHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
@@ -1817,6 +1817,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const color = list.color ?? (rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined);
                   if (color) label.set(encoder.encode(color), 80);
                   label[89] = Number(await fonts?.markers.get(BigInt(block.first)) ?? 0n);
+                  if (list.alignment === "center" || list.alignment === "right" || list.alignment === "end") {
+                    // Align the label and its space suffix, then resume the original
+                    // paragraph indent on wrapped lines. Tabs retain their own stops.
+                    const text = list.marker + (list.suffix === " " ? " " : "");
+                    const width = [...text].reduce((sum, char) => sum + docxRunWidth(char, view.getFloat64(72), !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[label[89]! - 1]), 0);
+                    indent = {...indent, left: indent?.left ?? 0, firstLine: (indent?.firstLine ?? 0) - width / (list.alignment === "center" ? 2 : 1)};
+                  }
                   const bodyStyles = value.styles;
                   value.styles = await retain((async function* () { yield label; if (bodyStyles) yield* read(bodyStyles); })());
                 }

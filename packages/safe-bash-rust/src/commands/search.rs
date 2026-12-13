@@ -11957,12 +11957,7 @@ fn parse_xargs_whitespace_items(
         }
         if ch == '\n' {
             if in_token {
-                let mut finished = std::mem::take(&mut token);
-                if replace_mode {
-                    while finished.ends_with(' ') || finished.ends_with('\t') {
-                        finished.pop();
-                    }
-                }
+                let finished = std::mem::take(&mut token);
                 in_token = false;
                 if !replace_mode || !finished.is_empty() {
                     line_tokens.push(finished);
@@ -12003,22 +11998,9 @@ fn parse_xargs_whitespace_items(
         return Err("unmatched quote".to_string());
     }
     if in_token {
-        if replace_mode {
-            while token.ends_with(' ') || token.ends_with('\t') {
-                token.pop();
-            }
-        }
         if !replace_mode || !token.is_empty() {
             line_tokens.push(token);
         }
-    }
-    if replace_mode {
-        for t in &mut line_tokens {
-            while t.ends_with(' ') || t.ends_with('\t') {
-                t.pop();
-            }
-        }
-        line_tokens.retain(|t| !t.is_empty());
     }
     line_has_blank = false;
     let _ = flush_line(

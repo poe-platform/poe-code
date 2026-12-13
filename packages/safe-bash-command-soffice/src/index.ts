@@ -635,7 +635,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               const size = markSize === undefined ? font.size ?? 11 : docxRunSize(markSize);
               const family = fonts?.resolve(paragraph, mark, resolvedTable?.fonts[rowIndex]?.[column]);
               const paragraphMarkMetrics = {ascent: docxParagraphAscent(size, font.bold, font.italic, family), height: docxFontHeight(size, font.bold, font.italic, family)};
-              layout.push({left, top, direction, defaultTabStop, tabStops: tabStops.filter(stop => stop.alignment === "left" || stop.alignment === "right"), paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
+              layout.push({left, top, direction, defaultTabStop, tabStops: tabStops.filter(stop => stop.alignment === "left" || stop.alignment === "right" || stop.alignment === "center"), paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
                 lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.slice(trim, end),
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first - trim, end: span.end - first - trim}))});
             }
@@ -2392,7 +2392,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             // Neutral fallback spaces affect width, not the occupied script line band.
             const shapedFont = character.trim() ? bidi?.fontAt(byteOffsets[position]!) : undefined;
             const advance = bidi ? bidi.widthAt(byteOffsets[position]!) : image ? image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0) : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
-            const tabWidth = character === "\t" && paragraph.tabStops?.some(stop => stop.alignment === "right") ? docxCellTabWidth(paragraph.text, position + 1, paragraph.styles, styleIndex) : 0;
+            const tabWidth = character === "\t" && paragraph.tabStops?.some(stop => stop.alignment === "right" || stop.alignment === "center") ? docxCellTabWidth(paragraph.text, position + 1, paragraph.styles, styleIndex) : 0;
             if (character === "\t") tabWidths.set(position, tabWidth);
             spans.push(...lines.add(character, character.length, advance, shapedFont?.size ?? active?.escapementSize ?? active?.size, !!active?.bold, !!active?.italic, active?.fontFamily,
               image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : undefined, active?.position, image || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), image ? 0 : active?.emphasis, image || bidi ? undefined : active?.border, shapedFont?.font, tabWidth));

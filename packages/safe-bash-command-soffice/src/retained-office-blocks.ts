@@ -802,8 +802,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           // any lines paint. Keep this separate from baseline and row sizing.
           const minimumCellHeight = offset + 96 === size && after > 1 ? paragraphTop + (after - 1) / 20 : undefined;
           const bidi = await docxBidiParagraph(() => read(position, length), () => readStyles(stylePosition, styleSize, -trim), false, signal, spacing.getFloat64(104) ? "rtl" : "ltr");
-          const tabStops = (await readDocxTabStops(storage, spacing.getFloat64(128))).filter(stop => stop.alignment === "left" || stop.alignment === "right");
-          const tabWidths = tabStops.some(stop => stop.alignment === "right") ? docxCellTabWidths(read(position, length), readStyles(stylePosition, styleSize, -trim), signal) : undefined;
+          const tabStops = (await readDocxTabStops(storage, spacing.getFloat64(128))).filter(stop => stop.alignment === "left" || stop.alignment === "right" || stop.alignment === "center");
+          const tabWidths = tabStops.some(stop => stop.alignment === "right" || stop.alignment === "center") ? docxCellTabWidths(read(position, length), readStyles(stylePosition, styleSize, -trim), signal) : undefined;
           const measuredTabWidths = tabWidths ? new IntegerTable(storage) : undefined;
           const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96), view.getFloat64(88), {ascent: spacing.getFloat64(112), height: spacing.getFloat64(120)}, defaultTabStop, tabStops), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();

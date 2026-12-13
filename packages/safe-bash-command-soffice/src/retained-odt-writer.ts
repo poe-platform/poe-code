@@ -123,7 +123,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             }
             if (active && !active.noteLabel) {
               const size = active.footnoteReference || active.endnote ? active.citationSize ?? active.size : active.size;
-              const properties = `fo:font-weight="${active.bold ? "bold" : "normal"}" fo:font-style="${active.italic ? "italic" : "normal"}"` +
+              const properties = `fo:font-weight="${(active.sourceBold ?? active.bold) ? "bold" : "normal"}" fo:font-style="${active.italic ? "italic" : "normal"}"` +
                 (active.fontFamily ? ` fo:font-family="${escape(active.sourceFontFamily ?? (active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : active.fontFamily === "Helvetica" ? "Liberation Sans" : active.fontFamily))}"` : "") +
                 (size ? ` fo:font-size="${size}pt"` : "") + (active.color ? ` fo:color="#${active.color}"` : "") +
                 (active.highlight ? ' fo:background-color="#FFFF00"' : "") + (active.underline ? ` style:text-underline-style="solid" style:text-underline-type="${active.underline === 2 ? "double" : "single"}"` : "") +

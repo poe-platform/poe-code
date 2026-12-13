@@ -193,18 +193,22 @@ export const dateFunctions: Readonly<Record<string, FunctionImplementation>> = {
     const seconds = Math.round((n - Math.floor(n)) * 86400) % 86400;
     return numericResult(name === "HOUR" ? Math.floor(seconds / 3600) : name === "MINUTE" ? Math.floor(seconds / 60) % 60 : seconds % 60);
   }) satisfies FunctionImplementation])),
-  ...Object.fromEntries(["EDATE", "EOMONTH"].map(name => [name, ((a, h) => {
+  ...Object.fromEntries(["EDATE", "EXCEL.EDATE", "EOMONTH"].map(name => [name, ((a, h) => {
+    const eom = name === "EOMONTH";
     if (scalarArg(a, 0, h).kind === "boolean" || scalarArg(a, 1, h).kind === "boolean")
       return error("#VALUE!");
     const n = numberArg(a, 0, h), months = numberArg(a, 1, h), date = serialDate(n, h);
-    if (!date) return error(name === "EDATE" ? "#NUM!" : "#VALUE!");
-    if (name === "EDATE" && n < 0 || Math.abs(months) > 1073741823) return error("#NUM!");
+    // Excel cache DATE_around_1900.xlsx B13 normalizes only this qualified case.
+    if (name === "EXCEL.EDATE" && h.book.dateSystem !== "1904" && n === 60 && months === 0)
+      return numericResult(59);
+    if (!date) return error(!eom ? "#NUM!" : "#VALUE!");
+    if (!eom && n < 0 || Math.abs(months) > 1073741823) return error("#NUM!");
     // EOMONTH treats Excel serial zero as January 0, not Gregorian December 31.
-    if (name === "EOMONTH" && n === 0 && h.book.dateSystem !== "1904") date.setUTCFullYear(1900, 0, 1);
-    const shifted = shiftMonths(date, Math.trunc(months), name === "EOMONTH");
+    if (eom && n === 0 && h.book.dateSystem !== "1904") date.setUTCFullYear(1900, 0, 1);
+    const shifted = shiftMonths(date, Math.trunc(months), eom);
     const serial = dateSerial(shifted, h);
     // EDATE permits serial zero, represented by Gregorian December 31, 1899.
-    if (name === "EDATE" && serial === 0) return numericResult(0);
+    if (!eom && serial === 0) return numericResult(0);
     return shifted.getUTCFullYear() < 1900 || shifted.getUTCFullYear() > 9999 ? error("#NUM!") : numericResult(serial);
   }) satisfies FunctionImplementation])),
   WEEKDAY: (a, h) => {

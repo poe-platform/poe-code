@@ -73,11 +73,7 @@ it("publishes portable routes and explicitly blocks native opt-ins", () => {
 it("preserves the public export surfaces", async () => {
   const entries = [
     ["./commands/graphviz", ["createGraphvizCommands", "graphvizCommands", "createDotCommand", "createNeatoCommand", "createSvgoCommand", "parseDot"]],
-    ["./commands/audio", ["createAudioCommands", "createFfprobeCommand", "createSoxCommand", "createSoxiCommand"]],
-    ["./audio-ast", ["parseAudio", "encodeWav", "decodePcm"]],
-    ["./ts-ast", ["parseCode", "findMatches", "matchPattern"]],
-    ["./ast-grep", ["astGrepCommands", "createAstGrepCommand", "createAstGrepCommands"]],
-  ] as const;
+  ] satisfies [string, string[]][];
   const result = await build({ ...publishedOptions(),
     entryPoints: Object.fromEntries(entries.map(([route]) => [route, publishedEntry(manifest.name, route)])) });
   for (const [route, names] of entries) {

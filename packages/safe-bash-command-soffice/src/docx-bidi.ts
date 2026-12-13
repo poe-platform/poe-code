@@ -59,7 +59,7 @@ export async function docxBidiParagraph(blocks: RetainedTextBlocks, snapshot: Re
 }
 
 /** Shared bounded shaping for retained and buffered Word PDF output. Style offsets are UTF-8 bytes. */
-export function docxBidiText<T extends Pick<Style, "math" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
+export function docxBidiText<T extends Pick<Style, "math" | "footnoteReference" | "border" | "start" | "length" | "bold" | "italic" | "italicCs" | "fontFamilyCs" | "boldCs" | "size" | "sizeCs" | "smallCaps" | "turkishCase" | "horizontalScale" | "characterSpacing" | "verticalAlign" | "fontFamily"> & {image?: Pick<RetainedImage, "width" | "height" | "margins"> | undefined}>(text: string, styles: readonly T[], heading: boolean, signal: AbortSignal, direction: "ltr" | "rtl" = "ltr") {
   let needed = direction === "rtl";
   for (const char of text) if (isComplexScript(char.codePointAt(0)!) || control(char.codePointAt(0)!)) { needed = true; break; }
   if (!needed) return undefined;
@@ -110,7 +110,10 @@ export function docxBidiText<T extends Pick<Style, "math" | "border" | "start" |
     byte += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4; i += char.length;
   }
   text = rendered;
-  const embedding = bidi.getEmbeddingLevels(text, direction);
+  // Resolve references as neutral field anchors, while retaining their label
+  // text and byte offsets for shaping, wrapping and PDF extraction.
+  const bidiText = text.split("").map((char, index) => selected[index]?.style?.footnoteReference ? "\ufffc" : char).join("");
+  const embedding = bidi.getEmbeddingLevels(bidiText, direction);
   byteOffsets[text.length] = byte; indices.set(byte, text.length);
   const shape = (first: number, end: number) => {
     const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>}[] = [];
@@ -129,9 +132,9 @@ export function docxBidiText<T extends Pick<Style, "math" | "border" | "start" |
         continue;
       }
       if (!font) throw new Error("Missing bidi text font");
-      const level = embedding.levels[start]!;
+      const level = style?.footnoteReference ? 0 : embedding.levels[start]!;
       let stop = start + 1;
-      while (stop < end && embedding.levels[stop] === level && selected[stop]!.font === font && selected[stop]!.style === style && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
+      while (stop < end && (style?.footnoteReference || embedding.levels[stop] === level) && selected[stop]!.font === font && selected[stop]!.style === style && selected[stop]!.size === size && selected[stop]!.skew === skew) stop++;
       let value = "";
       for (const char of text.slice(start, stop)) if (!control(char.codePointAt(0)!))
         value += level % 2 ? bidi.getMirroredCharacter(char) ?? char : char;
@@ -220,7 +223,7 @@ export function docxBidiText<T extends Pick<Style, "math" | "border" | "start" |
       const images: {image: NonNullable<T["image"]>; x: number; index: number; advance: number}[] = [];
       const equations: {math: NonNullable<T["math"]>; x: number; index: number; advance: number}[] = [];
       const order = Array.from({length: end - first}, (_, i) => first + i);
-      for (const [a, b] of bidi.getReorderSegments(text, embedding, first, end - 1)) {
+      for (const [a, b] of bidi.getReorderSegments(bidiText, embedding, first, end - 1)) {
         for (let i = a!, j = b!; i < j; i++, j--) [order[i - first], order[j - first]] = [order[j - first]!, order[i - first]!];
       }
       for (const index of order) {

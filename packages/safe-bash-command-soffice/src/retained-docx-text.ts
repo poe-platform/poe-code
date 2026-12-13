@@ -512,7 +512,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           for (const [index, value] of [length, span.size, Number(bold || heading), Number(italic), uri?.position ?? 0, uri?.size ?? 0, equation?.position ?? 0, equation?.size ?? 0, verticalAlign === "superscript" ? 1 : verticalAlign === "subscript" ? -1 : 0, size ?? 0].entries()) view.setFloat64(index * 8, value);
           view.setInt32(112, characterSpacing);
           view.setUint16(116, horizontalScale);
-          bytes[119] = Number(emboss);
+          bytes[119] = Number(emboss) | (name === "footnoteReference" ? 2 : 0);
           bytes[118] = Number(outline);
           if (imprint) bytes[118] |= 8;
           if (shadow) bytes[118] |= 4;

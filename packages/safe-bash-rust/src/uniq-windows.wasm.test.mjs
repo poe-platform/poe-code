@@ -1,4 +1,3 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -19,16 +18,13 @@ const locales = [
   ["empty LC_ALL", "LC_ALL='' LC_CTYPE=C LANG=C.UTF-8", false],
   ["empty categories", "LC_ALL='' LC_CTYPE='' LANG=C.UTF-8", true],
 ];
-for (const runtime of ["TypeScript", "Rust"]) for (const [locale,env,unicode] of locales) {
-  test(`${runtime} uniq locale windows in ${locale}`, {skip: !WebAssembly.Suspending}, async () => {
-    const { Shell, agentCommands }=await import("@poe-platform/safe-bash");
-    const memory=runtime==="TypeScript"?createMemoryFuseFileSystem():undefined;
-    const shell=memory?new Shell({fs:memory}).use(agentCommands()):new RustWasmBash({cwd:"/",forceNative:true});
-    const fs=memory??shell.fs;
+for (const [locale,env,unicode] of locales) {
+  test(`Rust uniq locale windows in ${locale}`, {skip: !WebAssembly.Suspending}, async () => {
+    const shell=new RustWasmBash({cwd:"/",forceNative:true});
     try {
       for(const [name,args,input,byteExpected] of cases) {
         const expected=unicode && ["skip byte inside UTF-8","limit inside UTF-8","skip field then bytes","NUL records"].includes(name)?input:byteExpected;
-        await writeFuseFile(fs, "/input",input);
+        await writeFuseFile(shell.fs, "/input",input);
         const command=`${env} uniq ${args}`;
         for (const source of [`${command} input`, `cat input | ${command}`]) {
           const result=await shell.exec(source);
@@ -42,7 +38,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const [locale,env,unicode] of
           assert.deepEqual(Buffer.from(result.stdoutBytes),expected,source);
         }
       }
-      if(runtime==="Rust") {assert.equal(shell.forceNative,true);assert.equal(shell._companion,null);}
+      assert.equal(shell.forceNative,true);assert.equal(shell._companion,null);
     } finally {await shell.dispose();}
   });
 }

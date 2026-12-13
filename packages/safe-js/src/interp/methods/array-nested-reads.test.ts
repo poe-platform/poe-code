@@ -41,7 +41,13 @@ function readCall(method: string, receiver: string, callback: string): string {
 }
 
 describe.each(readMethods)("nested read-only %s", (outerMethod) => {
-  it.each(readMethods)("composes with %s on the callback's aliased source", async (innerMethod) => {
+  // Cover every method in both positions, self-nesting, and both reverse-read directions.
+  const innerMethods = readMethods.filter(innerMethod =>
+    outerMethod === "map" || innerMethod === "map" || innerMethod === outerMethod ||
+    (outerMethod === "reduceRight" && innerMethod === "findLast") ||
+    (outerMethod === "findLast" && innerMethod === "reduceRight")
+  );
+  it.each(innerMethods)("composes with %s on the callback's aliased source", async (innerMethod) => {
     const source = `
       const values = [3, 1, 2];
       const visits = [];

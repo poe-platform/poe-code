@@ -11963,9 +11963,9 @@ fn parse_xargs_whitespace_items(
             }
             continue;
         }
-        if ch == ' ' || ch == '\t' || ch == '\r' {
+        if ch == ' ' || ch == '\t' {
             if replace_mode {
-                if in_token && ch != '\r' {
+                if in_token {
                     token.push(ch);
                 }
             } else {
@@ -11973,9 +11973,7 @@ fn parse_xargs_whitespace_items(
                     line_tokens.push(std::mem::take(&mut token));
                     in_token = false;
                 }
-                if ch == ' ' || ch == '\t' {
-                    line_has_blank = true;
-                }
+                line_has_blank = true;
             }
             continue;
         }

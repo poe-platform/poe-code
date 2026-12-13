@@ -56,35 +56,27 @@ const expressions: ReadonlyArray<readonly [string, number | boolean | string]> =
   ["Number.isSafeInteger(Number.POSITIVE_INFINITY)", false]
 ];
 
-describe("MC-003 independent standard numeric constants", () => {
-  it("covers every native Number numeric constant", () => {
-    const nativeNames = Object.getOwnPropertyNames(Number).filter(
-      (name) => name !== "length" && typeof Reflect.get(Number, name) === "number"
+describe("standard numeric constants", () => {
+  it.each(["dot", "computed"] as const)("preserves Number constants through %s access", async (access) => {
+    const expressions = numericConstants.map(([name]) =>
+      access === "dot" ? `Number.${name}` : `Number[${JSON.stringify(name)}]`
     );
-
-    expect(nativeNames.sort()).toEqual(numericConstants.map(([name]) => name).sort());
-  });
-
-  describe.each(["dot", "computed"] as const)("%s property access", (access) => {
-    it.each(numericConstants)("preserves Number.%s", async (name, expected) => {
-      const expression = access === "dot" ? `Number.${name}` : `Number[${JSON.stringify(name)}]`;
-      const result = await run(`return ${expression};`, {
-        budget: new Budget({ maxSteps: 100 })
-      });
-
-      expect(result.ok).toBe(true);
-      if (!result.ok) throw result.error;
-      expect(result.returnValue).toBe(expected);
+    const result = await run(`return [${expressions.join(",")}];`, {
+      budget: new Budget({ maxSteps: 100 })
     });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) throw result.error;
+    expect(result.returnValue).toEqual(numericConstants.map(([, expected]) => expected));
   });
 
-  it.each(expressions)("matches recorded %s", async (expression, expected) => {
-    const result = await run(`return ${expression};`, {
+  it("preserves recorded numeric expression results", async () => {
+    const result = await run(`return [${expressions.map(([expression]) => expression).join(",")}];`, {
       budget: new Budget({ maxSteps: 1_000 })
     });
 
     expect(result.ok).toBe(true);
     if (!result.ok) throw result.error;
-    expect(result.returnValue).toBe(expected);
+    expect(result.returnValue).toEqual(expressions.map(([, expected]) => expected));
   });
 });

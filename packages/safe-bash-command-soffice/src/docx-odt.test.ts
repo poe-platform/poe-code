@@ -199,7 +199,7 @@ it("preserves basic paragraph, run and table controls with the writer8 filter", 
   assert.ok(content.some(node => attr(node, "background-color")?.toUpperCase() === "#FFFF00"));
 });
 
-for (const fixturePath of ["docx-odt-uppercase/caps-1", "docx-odt/two-paragraphs", "docx-odt-vertical-merge/merged", "docx-odt-character-outline/outline-1", "docx-odt-character-shadow/shadow-1", "docx-odt-character-emboss/emboss-1", "docx-odt-character-emboss/imprint-1", "docx-odt-character-position/position-mixed--6", "docx-odt-character-position/position-mixed-6"])
+for (const fixturePath of ["docx-odt-body-page/page-complex-2", "docx-odt-uppercase/caps-1", "docx-odt/two-paragraphs", "docx-odt-vertical-merge/merged", "docx-odt-character-outline/outline-1", "docx-odt-character-shadow/shadow-1", "docx-odt-character-emboss/emboss-1", "docx-odt-character-emboss/imprint-1", "docx-odt-character-position/position-mixed--6", "docx-odt-character-position/position-mixed-6"])
 for (const mode of ["cancel", "budget", "input-budget", "storage", "cancel-storage"] as const) it(`preserves source and destination on ODT ${mode} (${fixturePath})`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancelled"), previous = encode("previous");
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/${fixturePath}.docx`, import.meta.url)));

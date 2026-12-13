@@ -12776,6 +12776,7 @@ test("wkhtmltopdf preserves nested list order, continuation indentation and defi
 
 
 test("wkhtmltopdf draws table rows, column spans and multiline cells across pages",async()=>{
+  const {PdfDocument, renderDisplayListToBitmap}=await import("@poe-code/pdf-ast");
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
   const {wkhtmltopdfCommands}=await import("@poe-platform/safe-bash/commands/wkhtmltopdf");
   const table='<table><thead><tr><th colspan="2">Parts</th><td>Qty</td></tr></thead><tbody><tr><td>A<br>  B</td><td colspan="2"><b>€</b>\t(C)</td></tr><tr><td></td><td colspan="0">Second</td></tr><tr></tr></tbody></table>';
@@ -12787,7 +12788,21 @@ test("wkhtmltopdf draws table rows, column spans and multiline cells across page
     for(const args of ["table","nested","spans","-g --page-height 115pt --copies 2 --no-collate table nested"]){
       const cmd="wkhtmltopdf "+args+" -",e=await js.exec(cmd),r=await rs.exec(cmd);
       assert.equal(e.exitCode,0,e.stderr);assert.equal(r.exitCode,0,r.stderr);
-      assert.ok(Buffer.from(e.stdoutBytes).equals(r.stdoutBytes),cmd);
+      const expected=PdfDocument.load(e.stdoutBytes),actual=PdfDocument.load(r.stdoutBytes);
+      assert.equal(actual.pageCount,expected.pageCount,cmd);
+      assert.equal(actual.pageCount,args.startsWith("-g")?20:1,cmd);
+      // Text-show ordinals describe operator grouping, not glyph layout.
+      const layout=({width,height,rotation,cropBox,userUnit,origin,glyphs,paths,images,annotations})=>({
+        width,height,rotation,cropBox,userUnit,origin,
+        glyphs:glyphs.map(glyph=>({...glyph,textShow:undefined})),paths,images,annotations,
+      });
+      for(let page=0;page<actual.pageCount;page++){
+        const left=expected.getPage(page).evaluateDisplayList(),right=actual.getPage(page).evaluateDisplayList();
+        assert.deepEqual(layout(right),layout(left),`${cmd} page ${page+1} layout`);
+        // Render the original paint order: regrouping must not hide text or borders.
+        assert.deepEqual(renderDisplayListToBitmap(right,{scale:1}),renderDisplayListToBitmap(left,{scale:1}),`${cmd} page ${page+1} pixels`);
+      }
+      if(args==="spans")assert.deepEqual(r.stdoutBytes,e.stdoutBytes,"unchanged serialization control");
     }
   }finally{await rs.dispose();}
 });

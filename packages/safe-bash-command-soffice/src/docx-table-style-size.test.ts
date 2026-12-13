@@ -49,11 +49,11 @@ it(`resolves table font size and layout: ${name} (${route})`, async () => {
 
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const size = (points: number) => `<w:sz w:val="${points * 2}"/>`;
-function authored({normal = 11, paragraph = "", content = run("Table"), derived = "", look = 'w:firstRow="1"', compat = "", defaultsOnly = false, headers = false, after = ""} = {}) {
+function authored({region = "firstRow", columns = 1, normal = 11, paragraph = "", content = run("Table"), derived = "", look = 'w:firstRow="1"', compat = "", defaultsOnly = false, headers = false, after = ""} = {}) {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${run("Outside")}</w:p><w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid><w:gridCol w:w="1800"/></w:tblGrid>${Array.from({length: 4}, (_, row) => `<w:tr>${headers ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}<w:tc><w:p>${paragraph}${row === 0 ? content : run("Body")}</w:p></w:tc></w:tr>`).join("")}</w:tbl>${after}<w:p>${run("After")}</w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr>${size(normal)}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal">${defaultsOnly ? "" : `<w:rPr>${size(normal)}</w:rPr>`}</w:style><w:style w:type="paragraph" w:styleId="ParaBase"><w:rPr>${size(11)}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="character" w:styleId="Char"><w:rPr>${size(14)}</w:rPr></w:style><w:style w:type="table" w:styleId="Base"><w:rPr>${size(18)}</w:rPr><w:tblStylePr w:type="firstRow"><w:rPr>${size(20)}</w:rPr></w:tblStylePr></w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style></w:styles>`),
+    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${run("Outside")}</w:p><w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid>${'<w:gridCol w:w="1800"/>'.repeat(columns)}</w:tblGrid>${Array.from({length: 4}, (_, row) => `<w:tr>${headers ? '<w:trPr><w:tblHeader/></w:trPr>' : ""}${`<w:tc><w:p>${paragraph}${row === 0 ? content : run("Body")}</w:p></w:tc>`.repeat(columns)}</w:tr>`).join("")}</w:tbl>${after}<w:p>${run("After")}</w:p></w:body></w:document>`),
+    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr>${size(normal)}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal">${defaultsOnly ? "" : `<w:rPr>${size(normal)}</w:rPr>`}</w:style><w:style w:type="paragraph" w:styleId="ParaBase"><w:rPr>${size(11)}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="character" w:styleId="Char"><w:rPr>${size(14)}</w:rPr></w:style><w:style w:type="table" w:styleId="Base"><w:rPr>${size(18)}</w:rPr><w:tblStylePr w:type="${region}"><w:rPr>${size(20)}</w:rPr></w:tblStylePr></w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style></w:styles>`),
     "word/settings.xml": encode(`<w:settings ${ns}><w:compat>${compat}</w:compat></w:settings>`)
   });
 }
@@ -94,6 +94,36 @@ for (const route of ["command", "sync"] as const) {
   it(`uses first-row size for interior repeated headers (${route})`, async () => {
     const page = (await convert(authored({look: 'w:firstRow="0"', headers: true}), route)).getPage(0).evaluateDisplayList();
     assert.deepEqual(page.glyphs.slice(7, -5).map(g => g.fontSize), [Array(5).fill(11), Array(8).fill(20), Array(4).fill(11)].flat());
+  });
+}
+for (const route of ["command", "sync"] as const) {
+  for (const [region, look] of [["lastRow", 'w:val="0640" w:lastRow="0"'], ["firstCol", 'w:val="0680" w:firstColumn="0"'], ["lastCol", 'w:val="0700" w:lastColumn="0"'], ["band1Horz", 'w:val="0400" w:noHBand="1"'], ["band2Vert", 'w:val="0200" w:noVBand="1"'], ["seCell", 'w:val="0740" w:lastColumn="0"']] as const)
+  it(`disables table font-size region ${region} with explicit flags (${route})`, async () => {
+    const page = (await convert(authored({region, columns: 2, look}), route)).getPage(0).evaluateDisplayList();
+    assert.ok(page.glyphs.every(g => g.fontSize === 11));
+  });
+  it(`inherits column sizes while preserving paragraph, character and direct overrides (${route})`, async () => {
+    const content = run("A", '<w:rStyle w:val="Char"/>') + run("B", size(11)) + run("C");
+    const input = authored({region: "lastCol", columns: 2, look: 'w:val="0700"', content});
+    const page = (await convert(input, route)).getPage(0).evaluateDisplayList();
+    assert.deepEqual(page.glyphs.slice(7, -5).map(g => g.fontSize), [14,11,11,14,11,20,...Array.from({length: 3}, () => [Array(4).fill(11), Array(4).fill(20)].flat()).flat()]);
+    const overridden = (await convert(authored({region: "lastCol", columns: 2, look: 'w:val="0700"', paragraph: '<w:pPr><w:pStyle w:val="Para"/></w:pPr>'}), route)).getPage(0).evaluateDisplayList();
+    assert.ok(overridden.glyphs.every(g => g.fontSize === 11));
+  });
+  it(`orders whole, band, edge and corner sizes with derived resets (${route})`, async () => {
+    const derived = `<w:rPr>${size(14)}</w:rPr><w:tblStylePr w:type="wholeTable"><w:rPr>${size(15)}</w:rPr></w:tblStylePr><w:tblStylePr w:type="band1Horz"><w:rPr>${size(16)}</w:rPr></w:tblStylePr><w:tblStylePr w:type="lastCol"><w:rPr>${size(17)}</w:rPr></w:tblStylePr><w:tblStylePr w:type="seCell"><w:rPr>${size(11)}</w:rPr></w:tblStylePr>`;
+    const page = (await convert(authored({columns: 2, region: "lastRow", look: 'w:val="0540"', derived, content: run("Body")}), route)).getPage(0).evaluateDisplayList();
+    assert.deepEqual(page.glyphs.map(g => g.fontSize), [Array(7).fill(11), ...[16,17,15,17,16,17,20,11].map(n => Array(4).fill(n)), Array(5).fill(11)].flat());
+  });
+  it(`wraps column-selected text and keeps adjacent cells and text unchanged (${route})`, async () => {
+    const text = "Wrapped table text keeps every word at its selected font size";
+    const after = `<w:tbl><w:tblPr/><w:tr><w:tc><w:p>${run("Neighbor")}</w:p></w:tc></w:tr></w:tbl>`;
+    const page = (await convert(authored({columns: 2, region: "lastCol", look: 'w:val="0700"', content: run(text), after}), route)).getPage(0).evaluateDisplayList();
+    assert.equal(page.glyphs.map(g => g.unicode).join("").split(" ").join(""), ("Outside" + text.repeat(2) + "Body".repeat(6) + "NeighborAfter").split(" ").join(""));
+    const selected = page.glyphs.filter(g => g.fontSize === 20);
+    assert.equal(selected.map(g => g.unicode).join("").split(" ").join(""), (text + "Body".repeat(3)).split(" ").join(""));
+    assert.ok(new Set(selected.map(g => g.baselineY)).size > 4);
+    assert.ok(page.glyphs.slice(-13).every(g => g.fontSize === 11));
   });
 }
 for (const route of ["file", "async"] as const)

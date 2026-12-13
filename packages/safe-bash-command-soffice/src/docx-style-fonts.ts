@@ -93,6 +93,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       const inherited = inherit(characterStyle, name, inherit(paragraphStyle, name, fallback ? enabled(fallback) : false));
       if (pdf && name === "strike") {
         if (direct) return enabled(direct);
+        // Numbering levels inherit single and double strike independently.
+        if (word(run, "lvl")) return inherited;
         if (child(properties, "dstrike") || characterStrike === false) return false;
       }
       // Case tags share one mode, but enabled styles still toggle the same property.

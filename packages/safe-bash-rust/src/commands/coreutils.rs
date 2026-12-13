@@ -9006,7 +9006,7 @@ fn gregorian_days_in_month(year: i64, month: u32) -> u32 {
     }
 }
 
-fn parse_tz_spec(tz_env: Option<&str>, force_utc: bool) -> (i64, String) {
+pub(super) fn parse_tz_spec(tz_env: Option<&str>, force_utc: bool, epoch_sec: i64) -> (i64, String) {
     if force_utc {
         return (0, "UTC".to_string());
     }
@@ -9043,7 +9043,7 @@ fn parse_tz_spec(tz_env: Option<&str>, force_utc: bool) -> (i64, String) {
     if let Some(off) = parse_signed_offset(name, true) {
         return (off, "UTC".to_string());
     }
-    (0, "UTC".to_string())
+    crate::intl::zone_fields(name, epoch_sec).unwrap_or_else(|| (0, "UTC".to_string()))
 }
 
 fn parse_signed_offset(text: &str, allow_single_digit_hour: bool) -> Option<i64> {
@@ -9884,7 +9884,7 @@ pub(crate) fn format_strftime_for_printf(
     let expanded = fmt
         .replace("%+", "%a %b %e %H:%M:%S %Z %Y")
         .replace("%v", "%e-%b-%Y");
-    let (tz_offset, tz_label) = parse_tz_spec(tz_env, false);
+    let (tz_offset, tz_label) = parse_tz_spec(tz_env, false, epoch_sec);
     let rendered = render_date_format(&expanded, epoch_sec, 0, tz_offset, &tz_label)?;
     Ok(rendered.strip_suffix('\n').unwrap_or(&rendered).to_string())
 }
@@ -10117,10 +10117,11 @@ fn cmd_date(
     let fmt = plus_fmt
         .or(style_fmt)
         .unwrap_or_else(|| "%a %b %e %H:%M:%S %Z %Y".to_string());
-    let (tz_offset, tz_label) = parse_tz_spec(env.get("TZ").map(|s| s.as_str()), utc);
+    let tz_env = env.get("TZ").map(|s| s.as_str());
     let Some(now) = super::fs::calendar_instant(crate::vfs::now_ms(), false) else {
         return Ok(err_out("date: invalid clock or modification time\n", 1));
     };
+    let (tz_offset, _) = parse_tz_spec(tz_env, utc, now.0);
 
     if let Some(fpath) = batch_file {
         let mut output = ok_out("");
@@ -10138,7 +10139,10 @@ fn cmd_date(
                 }
             };
             let rendered = apply_bsd_adjustments(sec, &adjustments, tz_offset)
-                .and_then(|sec| render_date_format(&fmt, sec, ns, tz_offset, &tz_label));
+                .and_then(|sec| {
+                    let (tz_offset, tz_label) = parse_tz_spec(tz_env, utc, sec);
+                    render_date_format(&fmt, sec, ns, tz_offset, &tz_label)
+                });
             match rendered {
                 Ok(line) => {
                     output.stdout.push_str(&line);
@@ -10213,6 +10217,7 @@ fn cmd_date(
         };
     }
 
+    let (tz_offset, tz_label) = parse_tz_spec(tz_env, utc, epoch_sec);
     Ok(
         match render_date_format(&fmt, epoch_sec, ns, tz_offset, &tz_label) {
             Ok(rendered) => ok_out(&rendered),

@@ -4215,33 +4215,37 @@ test("disposal waits for queued plugin setup before releasing the shell", async 
 
 
 test("standalone plugin invocation preserves literal bytes, recursive state, environment and output budgets", {skip:typeof WebAssembly.Suspending !== "function"}, async () => {
-  const {Shell, getCommandArguments} = await import("@poe-platform/safe-bash");
-  const js = new Shell({fs:createMemoryFuseFileSystem(),cwd:"/",env:{HOME:"/original"}}), rust = new RustWasmBash({cwd:"/",env:{HOME:"/original"}});
-  for (const sh of [js,rust]) {
-    sh.register({name:"emit",async execute(c) {
-      await c.stdout.write(getCommandArguments(c).bytes(0));
-      if (c.argv0) await c.stderr.write(Buffer.from([c.argv0,c.cwd,c.env.X,c.env.HOME].join(":")));
-      return {exitCode:17};
-    }});
-    sh.register({name:"delegate", async execute(c) {
-      if (c.args[0] === "again") return c.invoke("delegate",c.args.slice(1));
-      const carrier = getCommandArguments(c).slice(1);
-      return c.invoke("emit",carrier.args,{argumentValues:carrier,externalInvocation:true,replaceEnv:true,env:{X:"chosen"},
-        ...(c.args[0] === "metadata" && {argv0:"child",cwd:"sub"}),
-        ...(c.args[0] === "custom" && {stdout:{write:bytes=>c.stdout.write(bytes)}}),
-        ...(c.args[0] === "reenter" && {stdout:{write:()=>c.invoke("emit",["nested"],{externalInvocation:true})}})});
-    }});
-  }
+  const {getCommandArguments} = await import("safe-bash-contracts");
+  const rust = new RustWasmBash({cwd:"/",env:{HOME:"/original"}});
+  rust.register({name:"emit",async execute(c) {
+    await c.stdout.write(getCommandArguments(c).bytes(0));
+    if (c.argv0) await c.stderr.write(Buffer.from([c.argv0,c.cwd,c.env.X,c.env.HOME].join(":")));
+    return {exitCode:17};
+  }});
+  rust.register({name:"delegate", async execute(c) {
+    if (c.args[0] === "again") return c.invoke("delegate",c.args.slice(1));
+    const carrier = getCommandArguments(c).slice(1);
+    return c.invoke("emit",carrier.args,{argumentValues:carrier,externalInvocation:true,replaceEnv:true,env:{X:"chosen"},
+      ...(c.args[0] === "metadata" && {argv0:"child",cwd:"sub"}),
+      ...(c.args[0] === "custom" && {stdout:{write:bytes=>c.stdout.write(bytes)}}),
+      ...(c.args[0] === "reenter" && {stdout:{write:()=>c.invoke("emit",["nested"],{externalInvocation:true})}})});
+  }});
   const run = async (sh,src,limit) => {
     try {const r = await sh.exec(src,{limits:{maxOutputBytes:limit}});return [r.exitCode,[...r.stdoutBytes],r.stderr];}
     catch(e){return e.limit ?? e.message;}
   };
   try {
-    for (const [src,limit] of [
-      ["emit() { :; }; delegate metadata $'\\377'",1000], ["delegate again plain '$(touch /bad);*'",100],
-      ["delegate reenter abc",100], ["delegate plain abc",3], ["delegate custom abc",3], ["delegate custom abc",6], ["delegate again plain abc",3],
-    ]) assert.deepEqual(await run(rust,src,Number(limit)),await run(js,src,Number(limit)),src);
-  } finally { await rust.dispose(); await js.dispose(); }
+    // Matched JS 1.0.43 and Rust using each runtime's own argument contract.
+    for (const [src,limit,expected] of [
+      ["emit() { :; }; delegate metadata $'\\377'",1000,[17,[255],"child:/sub:chosen:"]],
+      ["delegate again plain '$(touch /bad);*'",100,[17,[36,40,116,111,117,99,104,32,47,98,97,100,41,59,42],""]],
+      ["delegate reenter abc",100,[17,[110,101,115,116,101,100],""]],
+      ["delegate plain abc",3,[17,[97,98,99],""]],
+      ["delegate custom abc",3,"maxOutputBytes"],
+      ["delegate custom abc",6,[17,[97,98,99],""]],
+      ["delegate again plain abc",3,[17,[97,98,99],""]],
+    ]) assert.deepEqual(await run(rust,src,limit),expected,src);
+  } finally { await rust.dispose(); }
 });
 
 

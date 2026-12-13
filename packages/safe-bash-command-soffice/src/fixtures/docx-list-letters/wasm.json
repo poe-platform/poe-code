@@ -1,0 +1,30 @@
+[
+  {
+    "name": "list-format-boundary-upperLetter-26",
+    "text": "Z. Item 1\nAA.\nItem 2\nBB.\nItem 3\n"
+  },
+  {
+    "name": "list-format-boundary-upperLetter-27",
+    "text": "AA.\nItem 1\nBB.\nItem 2\nCC.\nItem 3\n"
+  },
+  {
+    "name": "list-format-boundary-upperLetter-52",
+    "text": "ZZ.\nItem 1\nAAA.\nItem 2\nBBB.\nItem 3\n"
+  },
+  {
+    "name": "list-format-boundary-lowerLetter-26",
+    "text": "z. Item 1\naa.Item 2\nbb.Item 3\n"
+  },
+  {
+    "name": "list-format-boundary-lowerLetter-27",
+    "text": "aa.Item 1\nbb.Item 2\ncc. Item 3\n"
+  },
+  {
+    "name": "list-format-boundary-lowerLetter-52",
+    "text": "zz. Item 1\naaa.\nItem 2\nbbb.\nItem 3\n"
+  },
+  {
+    "name": "list-format-boundary-decimal-27",
+    "text": "27.Item 1\n28.Item 2\n29.Item 3\n"
+  }
+]

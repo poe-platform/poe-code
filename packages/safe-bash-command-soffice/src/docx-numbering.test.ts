@@ -55,7 +55,7 @@ for (const [format, normal, overridden] of [
 });
 
 for (const [format, start, markers] of [
-  ["upperLetter", 26, ["Z", "AA", "AB"]], ["lowerLetter", 52, ["az", "ba", "bb"]],
+  ["upperLetter", 26, ["Z", "AA", "BB"]], ["lowerLetter", 52, ["zz", "aaa", "bbb"]],
   ["upperRoman", 8, ["VIII", "IX", "X"]], ["lowerRoman", 39, ["xxxix", "xl", "xli"]],
   ["upperRoman", 399, ["CCCXCIX", "CD", "CDI"]], ["lowerRoman", 999, ["cmxcix", "m", "mi"]]
 ] as const) it(`preserves ${format} counter transitions at ${start}`, async () => {

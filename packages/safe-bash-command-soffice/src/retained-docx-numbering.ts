@@ -26,6 +26,15 @@ export function formatCounter(number: number, format: string): string {
   return format === "lowerLetter" || format === "lowerRoman" ? marker.toLowerCase() : marker;
 }
 
+/** LibreOffice DOCX list and note letters repeat: Z, AA, BB, ... ZZ, AAA. */
+export function formatDocxCounter(number: number, format: string): string {
+  if (!Number.isSafeInteger(number) || number <= 0 || format !== "upperLetter" && format !== "lowerLetter") return formatCounter(number, format);
+  const length = Math.ceil(number / 26);
+  // Bound the expanded label before allocating it from an authored start.
+  if (length > 16384) throw new Error("DOCX letter label exceeds supported size");
+  return String.fromCharCode((format === "upperLetter" ? 65 : 97) + (number - 1) % 26).repeat(length);
+}
+
 /** Numbering definitions and per-list counters stay in caller-owned storage. */
 export class DocxNumbering {
   private readonly abstracts: SpanMap;
@@ -143,7 +152,7 @@ export class DocxNumbering {
       const referenced = definitions[index];
       const referencedFormat = referenced ? await this.value(this.xml, await this.property(this.xml, referenced, "numFmt")) : "";
       const referencedStart = counts[index] ?? Number(starts[index] ?? (referenced && await this.value(this.xml, await this.property(this.xml, referenced, "start")) || "1"));
-      marker = marker.replaceAll(placeholder, formatCounter(referencedStart, referencedFormat));
+      marker = marker.replaceAll(placeholder, formatDocxCounter(referencedStart, referencedFormat));
     }
     // Symbol-font bullets use private-use glyphs that have no portable text equivalent.
     if (format === "bullet" && [...marker].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff)) marker = "•";

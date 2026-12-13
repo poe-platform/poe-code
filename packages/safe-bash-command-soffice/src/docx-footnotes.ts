@@ -1,19 +1,18 @@
-import { formatCounter } from "./retained-docx-numbering.js";
+import { formatDocxCounter } from "./retained-docx-numbering.js";
 import type { DocxStoryLine, DocxStoryStyle } from "./docx-stories.js";
 import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxPosition } from "./docx-font-height.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 
 export type FootnoteLine = string | (DocxStoryLine<never> & {numbering?: {source: number; value: number; start: number}; fontStrike?: boolean; descent?: number; before?: number; after?: number; separatorHeight?: number; leading?: number});
 
-/** LibreOffice note letters and Chicago symbols repeat after each cycle. */
+/** Note-only formats extend the shared DOCX list counter formats. */
 export function formatNoteCounter(number: number, format: string): string {
   if (format === "decimalZero") return String(number).padStart(2, "0");
-  if (number <= 0 || format !== "upperLetter" && format !== "lowerLetter" && format !== "chicago") return formatCounter(number, format);
-  const length = Math.ceil(number / (format === "chicago" ? 4 : 26));
+  if (number <= 0 || format !== "chicago") return formatDocxCounter(number, format);
+  const length = Math.ceil(number / 4);
   // Bound the expanded label before allocating it from an authored start.
   if (length > 16384) throw new Error("DOCX note label exceeds supported size");
-  const symbol = format === "chicago" ? "*†‡§"[(number - 1) % 4]! : String.fromCharCode((format === "upperLetter" ? 65 : 97) + (number - 1) % 26);
-  return symbol.repeat(length);
+  return "*†‡§"[(number - 1) % 4]!.repeat(length);
 }
 
 export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], spacing: DocxLineSpacing | undefined, before: number, after: number, separatorHeight: number, paragraphFont: DocxStoryStyle): FootnoteLine[] {

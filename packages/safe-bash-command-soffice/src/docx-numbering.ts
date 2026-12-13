@@ -1,5 +1,5 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
-import { formatCounter } from "./retained-docx-numbering.js";
+import { formatDocxCounter } from "./retained-docx-numbering.js";
 
 /** Buffered counterpart of retained DOCX list numbering for synchronous PDF export. */
 export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElement | undefined) {
@@ -66,7 +66,7 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
       const placeholder = `%${index + 1}`;
       if (!marker.includes(placeholder)) continue;
       const referenced = definitions[index], value = counts[index] ?? Number(starts[index] ?? property(referenced, "start") ?? "1");
-      marker = marker.replaceAll(placeholder, formatCounter(value, property(referenced, "numFmt") ?? ""));
+      marker = marker.replaceAll(placeholder, formatDocxCounter(value, property(referenced, "numFmt") ?? ""));
     }
     if (format === "bullet" && [...marker].some(char => char.codePointAt(0)! >= 0xe000 && char.codePointAt(0)! <= 0xf8ff)) marker = "•";
     return format === "none" ? "" : marker;

@@ -51,7 +51,9 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     let bold: XmlElement | undefined;
     const regionalBolds: (XmlElement | undefined)[] = [];
     let italic: XmlElement | undefined;
+    let smallCapsProperty: XmlElement | undefined;
     const italicRegions: (boolean | undefined)[] = [];
+    const smallCapsRegions: (boolean | undefined)[] = [];
     let strike: XmlElement | undefined;
     const regionalStrikes: (XmlElement | undefined)[] = [];
     let color: XmlElement | undefined;
@@ -114,6 +116,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         if (region >= 0) {
           const property = child(child(conditional, "rPr"), "i");
           if (property) italicRegions[region] ??= [undefined, "1", "true", "on"].includes(attribute(property, "val"));
+          const smallCapsProperty = child(child(conditional, "rPr"), "smallCaps");
+          if (smallCapsProperty) smallCapsRegions[region] ??= [undefined, "1", "true", "on"].includes(attribute(smallCapsProperty, "val"));
           topMargins[region] ??= attribute(child(child(child(conditional, "tcPr"), "tcMar"), "top"), "w");
           bottomMargins[region] ??= attribute(child(child(child(conditional, "tcPr"), "tcMar"), "bottom"), "w");
           directions[region] ??= attribute(child(child(conditional, "tcPr"), "textDirection"), "val");
@@ -158,6 +162,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       underline ??= child(child(style, "rPr"), "u") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "u");
       bold ??= child(child(style, "rPr"), "b") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "b");
       italic ??= child(child(style, "rPr"), "i") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "i");
+      smallCapsProperty ??= child(child(style, "rPr"), "smallCaps") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "smallCaps");
       strike ??= child(child(style, "rPr"), "strike") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "strike");
       // Document defaults seed each style before its parent is inherited.
       font ??= child(child(style, "rPr"), "rFonts") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "rFonts");
@@ -199,6 +204,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     if (wholeRightIndent !== undefined) rightIndents[0] ??= wholeRightIndent;
     if (wholeHangingIndent !== undefined) hangingIndents[0] ??= wholeHangingIndent;
     if (italic) italicRegions[0] ??= [undefined, "1", "true", "on"].includes(attribute(italic, "val"));
+    if (smallCapsProperty) smallCapsRegions[0] ??= [undefined, "1", "true", "on"].includes(attribute(smallCapsProperty, "val"));
     if (wholeJustification !== undefined) justifications[0] ??= wholeJustification;
     const mask = docxTableLook(attribute(look, "val"), attribute(look, "firstRow"), attribute(look, "lastRow"), attribute(look, "noHBand"), attribute(look, "firstColumn"), attribute(look, "lastColumn"), attribute(look, "noVBand"));
     const firstRow = (mask & 0x20) !== 0, lastRow = (mask & 0x40) !== 0;
@@ -210,6 +216,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     if (underline !== undefined) regionalUnderlines[0] ??= underline;
     const bolds: (boolean | undefined)[][] = [];
     const italics: (boolean | undefined)[][] = [];
+    const smallCaps: (boolean | undefined)[][] = [];
     if (strike !== undefined) regionalStrikes[0] ??= strike;
     const strikes: (boolean | undefined)[][] = [];
     const underlines: (XmlElement | undefined)[][] = [];
@@ -259,6 +266,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         return selectedStrike ? [undefined, "1", "true", "on"].includes(attribute(selectedStrike, "val")) : undefined;
       }));
       italics.push(cells.map((_, column) => docxTableParagraphProperty(italicRegions, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
+      smallCaps.push(cells.map((_, column) => docxTableParagraphProperty(smallCapsRegions, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       cellTopMargins.push(cells.map((_, column) => docxTableParagraphProperty(topMargins, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       cellBottomMargins.push(cells.map((_, column) => docxTableParagraphProperty(bottomMargins, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
       cellDirections.push(cells.map((_, column) => docxTableParagraphProperty(directions, mask, index, index === rows.length - 1, isHeader, column, column === cells.length - 1)));
@@ -296,7 +304,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     // Writer defaults the table border distance to 0.19 cm when no margin is authored.
     const halfBorder = border ? (docxTableBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"))?.width ?? 0) / 2 : 0;
     const offset = compatibilityMode > 0 && compatibilityMode <= 14 ? -Math.max(docxCellMargin(attribute(margin, "w"), 190 * 72 / 2540), halfBorder) : halfBorder;
-    return {fill, cellDirections, rowCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, strikes, italics, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
+    return {fill, cellDirections, rowCellBorders, cellBottomMargins, cellTopMargins, cellAlignments, cellRightMargins, cellLeftMargins, paragraphHangingIndents, paragraphRightIndents, strikes, italics, smallCaps, paragraphFirstLineIndents, paragraphLeftIndents, paragraphLineSpacing, paragraphBefore, paragraphAfterSpacings, paragraphAlignments, underlines, fonts, sizes, bolds, colors, fills, borders, bidiVisual: !!bidiVisual && [undefined, "1", "true", "on"].includes(attribute(bidiVisual, "val")), left: docxCellMargin(attribute(margin, "w"), 5.4), right: docxCellMargin(attribute(right, "w"), 5.4), top: docxCellMargin(attribute(top, "w"), 0), bottom: docxCellMargin(attribute(bottom, "w"), 0),
       indent: alignment === "center" || alignment === "right" || alignment === "end" ? 0 : docxTableIndent(attribute(indentation, "w"), attribute(indentation, "type")) + offset};
   };
 }

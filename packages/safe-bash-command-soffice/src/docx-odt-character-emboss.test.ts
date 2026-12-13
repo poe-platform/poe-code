@@ -41,9 +41,10 @@ function inspect(output: Uint8Array) {
   });
 }
 
-// Recorded LibreOffice WASM converter 2.7.2 ODT enables style:font-relief only for emboss-1.
-for (const [name, relief] of [["emboss-1", "embossed"], ["emboss-0", undefined], ["plain", undefined]] as const)
-it(`preserves supplied ${name} character emboss in ODT`, async () => {
+// Recorded LibreOffice WASM converter 2.7.2 uses embossed/engraved for enabled relief.
+// Disabled relief is equivalent to the absent attribute in our parentless text styles.
+for (const [name, relief] of [["emboss-1", "embossed"], ["emboss-0", undefined], ["imprint-1", "engraved"], ["imprint-0", undefined], ["plain", undefined]] as const)
+it(`preserves supplied ${name} character relief in ODT`, async () => {
   const input = fixture(name), original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -60,7 +61,7 @@ it(`preserves supplied ${name} character emboss in ODT`, async () => {
   }
 });
 
-for (const [route, name, relief] of [["file", "emboss-1", "embossed"], ["command", "emboss-1", "embossed"]] as const)
+for (const [route, name, relief] of [["file", "emboss-1", "embossed"], ["command", "emboss-1", "embossed"], ["file", "imprint-1", "engraved"], ["command", "imprint-1", "engraved"]] as const)
 it(`preserves ${name} through the ${route} route`, async () => {
   const fs = createMemoryFuseFileSystem(), input = fixture(name), original = input.slice();
   let chunks = 0;
@@ -84,7 +85,7 @@ it(`preserves ${name} through the ${route} route`, async () => {
   } finally {await fs.destroy();}
 });
 
-it("keeps inherited emboss and explicit resets in streamed table-cell runs", async () => {
+it("keeps inherited relief and explicit resets in streamed table-cell runs", async () => {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const cases = [
     ["Before ", "", undefined],
@@ -96,12 +97,20 @@ it("keeps inherited emboss and explicit resets in streamed table-cell runs", asy
     ["Both", '<w:outline/><w:emboss/>', "embossed"],
     ["Shadowed", '<w:shadow/>', undefined],
     ["Embossed shadow", '<w:emboss/><w:shadow/>', "embossed"],
-    ["Imprinted", '<w:imprint/>', undefined],
+    ["Imprinted", '<w:imprint/>', "engraved"],
+    ["Inherited imprint café 🙂 ".repeat(2000), '<w:rStyle w:val="EngravedChild"/>', "engraved"],
+    ["Imprint reset", '<w:rStyle w:val="EngravedChild"/><w:imprint w:val="0"/>', undefined],
+    ["Imprint false", '<w:imprint w:val="false"/>', undefined],
+    ["Imprinted shadow", '<w:imprint/><w:shadow/>', "engraved"],
+    ["Imprint replaces emboss", '<w:rStyle w:val="Child"/><w:imprint/>', "engraved"],
+    ["Emboss replaces imprint", '<w:rStyle w:val="EngravedChild"/><w:emboss/>', "embossed"],
+    ["Emboss resets imprint", '<w:rStyle w:val="EngravedChild"/><w:emboss w:val="0"/>', undefined],
+    ["Imprint resets emboss", '<w:rStyle w:val="Child"/><w:imprint w:val="0"/>', undefined],
     [" After", "", undefined]
   ] as const;
   const input = createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:tbl><w:tr><w:tc><w:p>${cases.map(([text, properties]) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:b/><w:i/><w:color w:val="123456"/><w:spacing w:val="40"/><w:w w:val="150"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p></w:tc></w:tr></w:tbl></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Embossed"><w:rPr><w:emboss/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Embossed"/></w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Embossed"><w:rPr><w:emboss/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Embossed"/></w:style><w:style w:type="character" w:styleId="Engraved"><w:rPr><w:imprint/></w:rPr></w:style><w:style w:type="character" w:styleId="EngravedChild"><w:basedOn w:val="Engraved"/></w:style></w:styles>`)
   });
   const original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
@@ -111,7 +120,7 @@ it("keeps inherited emboss and explicit resets in streamed table-cell runs", asy
   assert.deepEqual(runs.map(run => run.relief), cases.map(([, , relief]) => relief));
   assert.deepEqual(runs.map(run => run.text), cases.map(([text]) => text));
   assert.deepEqual(runs.filter(run => attr(run.properties, "text-outline") === "true").map(run => run.text), ["Outlined", "Both"]);
-  assert.deepEqual(runs.filter(run => attr(run.properties, "text-shadow")).map(run => run.text), ["Shadowed", "Embossed shadow"]);
+  assert.deepEqual(runs.filter(run => attr(run.properties, "text-shadow")).map(run => run.text), ["Shadowed", "Embossed shadow", "Imprinted shadow"]);
   for (const {properties} of runs) {
     for (const [name, value] of [["font-weight", "bold"], ["font-style", "italic"], ["color", "#123456"], ["font-family", "Arial"], ["font-size", "12pt"], ["letter-spacing", "2pt"], ["text-scale", "150%"]]) assert.equal(attr(properties, name!), value);
   }

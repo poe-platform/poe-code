@@ -5,6 +5,8 @@ SHA-256: `4dfaea426edbb51657a853c3090735cf0a4276fc581913e47f328a6cf51af863`.
 
 `text-negative-instance.xlsx` reduces the negative fractional occurrence cases
 G16/I16/G17/I17 and includes positive fractional and exact negative controls.
+`text-terminal-boundary.xlsx` reduces the terminal-boundary cases G28:I31 and includes
+controls with one physical delimiter in both search directions.
 The expected results come from saved Excel caches, not a live Excel run.
 
 `text-match-end-validation.xlsx` reduces the invalid match_end cases G39/I39/G40/I40

@@ -933,6 +933,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                           const rgb = (inherited >> 17n) & 33554431n;
                           style.color = rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
                         }
+                        style.turkishCase = Boolean(await storyRuns?.turkishCase.get(BigInt(element.name.start)));
                         style.imprint = Boolean(await storyRuns?.imprints.get(BigInt(element.name.start)));
                         style.shadow = Boolean(await storyRuns?.shadows.get(BigInt(element.name.start)));
                         style.strike = await storyRuns?.doubleStrikes.get(BigInt(element.name.start)) ? "double" : Boolean((inherited ?? 0n) & (1n << 42n));

@@ -628,7 +628,13 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const size = Number(await this.storySections.get(BigInt(index * 2 + 1)));
     if (!size) return this.stories;
     const position = Number(await this.storySections.get(BigInt(index * 2)));
-    return JSON.parse(new TextDecoder().decode(await this.storage.read(position, size)));
+    const decoder = new TextDecoder();
+    let text = "";
+    for (let offset = 0; offset < size; offset += 16384) {
+      this.signal.throwIfAborted();
+      text += decoder.decode(await this.storage.read(position + offset, Math.min(16384, size - offset)), {stream: true});
+    }
+    return JSON.parse(text + decoder.decode());
   }
   async pageBackgroundAt(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined> {
     const color = await this.slideBackgrounds.get(BigInt(snapshot.firstBlock + index));

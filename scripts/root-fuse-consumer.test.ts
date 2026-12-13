@@ -12,6 +12,42 @@ it("uses the root shell with the canonical filesystem and retains caller ownersh
   await expect(import("./fixtures/root-fuse-consumer.mts")).resolves.toBeDefined();
 });
 
+it.each([
+  ["rm /remove-file", "Ordinary rm must remove"],
+  ["rm -rf /remove-directory", "Ordinary rm must remove"],
+  ["trash-put /trash-file", "Explicit trash must invoke"]
+])("rejects a shell that reports success without performing %s", async (command, failure) => {
+  vi.doMock("poe-code/safe-bash/shell", async importOriginal => {
+    const original = await importOriginal<typeof import("poe-code/safe-bash/shell")>();
+    return {
+      ...original,
+      Shell: class extends original.Shell {
+        override exec(...args: Parameters<InstanceType<typeof original.Shell>["exec"]>) {
+          if (args[0] === command) return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" });
+          return super.exec(...args);
+        }
+      }
+    };
+  });
+  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow(failure);
+});
+
+it("rejects ordinary rm that invokes trash integration", async () => {
+  vi.doMock("poe-code/safe-bash/shell", async importOriginal => {
+    const original = await importOriginal<typeof import("poe-code/safe-bash/shell")>();
+    return {
+      ...original,
+      Shell: class extends original.Shell {
+        override async exec(...args: Parameters<InstanceType<typeof original.Shell>["exec"]>) {
+          if (args[0] === "rm /remove-file") await super.exec("trash-list");
+          return super.exec(...args);
+        }
+      }
+    };
+  });
+  await expect(import("./fixtures/root-fuse-consumer.mts")).rejects.toThrow("Ordinary rm must not invoke trash");
+});
+
 it("rejects publication that ignores a stale revision", async () => {
   vi.doMock("poe-code/safe-fs/core", async importOriginal => {
     const original = await importOriginal<typeof import("poe-code/safe-fs/core")>();

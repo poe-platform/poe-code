@@ -227,8 +227,8 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
       assert.equal(path.strokeWidth, 3);
       assert.deepEqual(path.dashArray ?? [], style === "double" ? [] : style === "dotted" ? [0.5, 1] : [8, 2.5]);
     }
-    // 25pt rows; the shared vertical starts another 0.5pt below the horizontal junction.
-    if (style !== "double") assert.deepEqual(red.map(path => path.dashPhase ?? 0), style === "dotted" ? initialTop ? [0, 0, 1, 1, 0.5, 0] : [0, 0, 1, 0, 0.5, 0.5] : initialTop ? [0, 0, 4, 2.5, 8, 6] : [0, 0, 4, 4.5, 8, 8]);
+    // 25pt rows; matching vertical edges continue through the horizontal junction.
+    if (style !== "double") assert.deepEqual(red.map(path => path.dashPhase ?? 0), style === "dotted" ? initialTop ? [0, 0, 1, 0.5, 0.5, 0] : [0, 0, 1, 1, 0.5, 0.5] : initialTop ? [0, 0, 4, 2, 8, 6] : [0, 0, 4, 4, 8, 8]);
     const horizontal = strokes.find(path => path.strokeWidth === 0.5)!;
     assert.equal(page.paths.slice(0, page.paths.indexOf(horizontal)).filter(path => path.fillColor?.r === 1).length, 4, "lower-row fills precede the shared border");
     assert.equal(page.paths.filter(path => path.fillColor?.r === 1).length, 6);

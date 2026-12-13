@@ -71,7 +71,8 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
       if (border.style !== "double") {
         const ordinate = y - border.width / 2;
         const joint = (column: number) => {
-          if (!borders.rowExceptions || edge !== "insideH") return (sides[column]?.width ?? 0) / 2 * (overrides || edge !== "insideH" ? 1 : -1);
+          // Interior horizontals meet the inside face of the outer verticals.
+          if (!borders.rowExceptions || edge !== "insideH") return (sides[column]?.width ?? 0) / 2 * (edge === "insideH" && (!overrides || column === 0 || column === columns) ? -1 : 1);
           // Interior horizontal strokes meet the narrower adjoining vertical edge,
           // measured from the table's initial outer border allocation.
           const previous = resolveDocxTableBorder(borders[column === 0 ? "left" : column === columns ? "right" : "insideV"], above?.[column]?.left, above?.[column - 1]?.right, column > 0 && column < columns);
@@ -104,6 +105,8 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
   for (let column = 0; column <= columns; column++) {
     const edge = column === 0 ? "left" : column === columns ? "right" : "insideV";
     const border = sides[column];
+    const previous = first ? undefined : resolveDocxTableBorder(borders[edge], above?.[column]?.left, above?.[column - 1]?.right, edge === "insideV");
+    const continuing = !!border && !!previous && border.style === previous.style && border.width === previous.width && border.color === previous.color;
     if (border?.style === "double") {
       delete origins[column];
       const above = resolveDocxTableBorder(undefined, upper[column], upper[column - 1]);
@@ -127,7 +130,7 @@ export function* docxTableBorderLines(borders: DocxTableBorders, left: number, t
     }
     // Pass null explicitly so a cleared edge cannot regain its table default.
     const outer = column === 0 || column === columns;
-    const start = top - (outer || (!overrides || borders.rowExceptions) && !first ? 0 : Math.max(upper[column - 1]?.width ?? 0, upper[column]?.width ?? 0));
+    const start = top - (outer || (!overrides || borders.rowExceptions) && !first || continuing ? 0 : Math.max(upper[column - 1]?.width ?? 0, upper[column]?.width ?? 0));
     const end = bottom - ((outer && last || borders.rowExceptions && !last) ? Math.max(lower[column - 1]?.width ?? 0, lower[column]?.width ?? 0) : 0);
     // Each vertical stroke starts after its first junction trim. Row splits
     // keep that origin so later segments continue the same dash pattern.

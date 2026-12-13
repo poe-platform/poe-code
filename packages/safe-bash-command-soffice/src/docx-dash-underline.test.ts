@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { readFile } from "node:fs/promises";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { RetainedPdf } from "./retained-pdf-storage.js";
+import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+type Story = "body" | "footnote" | "endnote";
+type Route = "command" | "sync" | "file" | "async";
+function fixture(kind: Story, content: string, definitions = "", paragraph = "", width = 12240) {
+  const body = `<w:p><w:pPr>${paragraph}</w:pPr>${content}</w:p>`;
+  return createStoredZipArchive(Object.fromEntries(Object.entries({
+    "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body>${kind === "body" ? body : `<w:p>${run("Body", '<w:u w:val="none"/>')}<w:r><w:rPr><w:u w:val="none"/></w:rPr><w:${kind}Reference w:id="1"/></w:r></w:p>`}<w:sectPr><w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
+    "word/_rels/document.xml.rels": `<Relationships>${kind === "body" ? "" : `<Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/>`}</Relationships>`,
+    ...(kind === "body" ? {} : {[`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1">${body}</w:${kind}></w:${kind}s>`}),
+    "word/styles.xml": `<w:styles xmlns:w="${namespace}">${definitions}</w:styles>`
+  }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
+}
+async function convert(input: Uint8Array, route: Route) {
+  const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/input.docx", input);
+  const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
+  let stderr = "";
+  const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
+  const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
+    : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+    : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+  assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+  assert.deepEqual(files.get("/input.docx"), original);
+  assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+  const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
+  assert.equal(pdf.pageCount, 1);
+  return pdf.getPage(0).evaluateDisplayList();
+}
+const dashes = (display: Awaited<ReturnType<typeof convert>>) => display.paths.filter(path => !!path.dashArray?.length);
+const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
+const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
+
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const kind of ["body", "footnote", "endnote"] as const)
+it(`renders recorded ${kind} dash (${route})`, async () => {
+  const input = async (value: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-dash-underline/underline-pattern-next-${kind}-${value}.docx`, import.meta.url)));
+  const actual = await convert(await input("dash"), route), single = await convert(await input("single"), route);
+  assert.deepEqual(layout(actual), layout(single));
+  assert.equal(dashes(actual).length, 1);
+  const path = dashes(actual)[0]!;
+  assert.deepEqual(path.dashArray, [2.4, 1.2]);
+  assert.equal(path.dashPhase ?? 0, 0);
+  assert.equal(path.lineCap ?? 0, 0);
+  assert.equal(path.strokeWidth, 0.6);
+  const start = path.segments[0]!, end = path.segments[1]!;
+  assert.ok(start.kind === "move" && end.kind === "line");
+  const expected = kind === "body" ? [128.8, 163.4, 84.55] : kind === "footnote" ? [135.45, 173.45, 718.75] : [131.45, 169.45, 138];
+  assert.ok(Math.abs(start.x - expected[0]!) < 0.2);
+  assert.ok(Math.abs(end.x - expected[1]!) < 0.2);
+  assert.ok(Math.abs(start.y - (792 - expected[2]!)) < 0.2);
+  assert.deepEqual(actual.paths.filter(p => !p.dashArray?.length), single.paths.filter(p => Math.abs((p.strokeWidth ?? 0) - 0.6) >= 0.001), "note separator remains solid");
+});
+
+for (const route of ["command", "sync"] as const)
+for (const kind of ["body", "footnote", "endnote"] as const)
+for (const family of ["Arial", "Times New Roman", "Courier New"])
+for (const size of [12, 24])
+it(`paints ${family} ${size}pt ${kind} dash portions (${route})`, async () => {
+  const content = (value: string) => run("Before ", font(family, size)) + run("HH\u00a0HH HH", font(family, size) + `<w:u w:val="${value}" w:color="0080FF"/><w:b/><w:i/>`) + run(" after", font(family, size));
+  const actual = await convert(fixture(kind, content("dash")), route), single = await convert(fixture(kind, content("single")), route);
+  assert.deepEqual(layout(actual), layout(single));
+  assert.equal(dashes(actual).length, 3);
+  const solid = single.paths.find(p => p.strokeColor?.b === 1 && p.strokeColor.r === 0)!;
+  for (const path of dashes(actual)) {
+    assert.deepEqual(path.dashArray, [4 * solid.strokeWidth!, 2 * solid.strokeWidth!]);
+    assert.equal(path.strokeWidth, solid.strokeWidth);
+    assert.deepEqual(path.strokeColor, solid.strokeColor);
+    assert.equal(path.dashPhase ?? 0, 0);
+    assert.equal(path.lineCap ?? 0, 0);
+  }
+});
+for (const route of ["command", "sync"] as const)
+for (const kind of ["body", "footnote", "endnote"] as const) {
+  for (const inheritance of ["character", "paragraph", "defaults", "reset"])
+  it(`resolves ${inheritance} dash inheritance in ${kind} (${route})`, async () => {
+    const properties = '<w:u w:val="dash"/>';
+    const definitions = inheritance === "defaults" ? `<w:docDefaults><w:rPrDefault><w:rPr>${properties}</w:rPr></w:rPrDefault></w:docDefaults>`
+      : `<w:style w:type="${inheritance === "paragraph" ? "paragraph" : "character"}" w:styleId="Base"><w:rPr>${properties}</w:rPr></w:style><w:style w:type="${inheritance === "paragraph" ? "paragraph" : "character"}" w:styleId="Target"><w:basedOn w:val="Base"/></w:style>`;
+    const paragraph = inheritance === "paragraph" ? '<w:pStyle w:val="Target"/>' : "";
+    const selected = inheritance === "character" || inheritance === "reset" ? '<w:rStyle w:val="Target"/>' : "";
+    const content = run("HH HH", font("Arial", 12) + selected + (inheritance === "reset" ? '<w:u w:val="none"/>' : "")) + run("plain", '<w:u w:val="none"/>');
+    const actual = await convert(fixture(kind, content, definitions, paragraph), route);
+    assert.equal(dashes(actual).length, inheritance === "reset" ? 0 : 1);
+    assert.ok(actual.glyphs.filter(g => g.unicode === "H").every(g => g.fontSize === 12), "dash bits do not become superscript");
+  });
+  it(`restarts dashes only at wrapped ${kind} lines (${route})`, async () => {
+    const content = (underline: string) => run("HH HH HH HH HH HH HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`);
+    const actual = await convert(fixture(kind, content("dash"), "", "", 4320), route);
+    const single = await convert(fixture(kind, content("single"), "", "", 4320), route);
+    assert.deepEqual(layout(actual), layout(single));
+    const paths = dashes(actual);
+    assert.ok(paths.length > 1);
+    assert.equal(new Set(paths.map(p => p.segments[0]?.kind === "move" && p.segments[0].y)).size, paths.length);
+  });
+}
+
+for (const kind of ["body", "footnote", "endnote"] as const)
+for (const failure of ["output limit", "cancellation"] as const)
+for (const script of ["baseline", "superscript", "subscript"])
+it(`keeps ${kind} ${script} dash storage bounded and output atomic on ${failure}`, async t => {
+  const fs = createMemoryFuseFileSystem(), input = fixture(kind, run("HH HH", `<w:u w:val="dash"/><w:vertAlign w:val="${script}"/>`)), previous = Uint8Array.of(1, 2, 3);
+  const used = new Set<PagedStorage>(), closed = new Set<PagedStorage>();
+  const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write, close = PagedStorage.prototype.close;
+  t.mock.method(PagedStorage.prototype, "close", async function(this: PagedStorage) {
+    await close.call(this);
+    closed.add(this);
+  });
+  t.mock.method(PagedStorage.prototype, "read", async function(this: PagedStorage, position: number, size: number) {
+    used.add(this);
+    assert.ok(size <= 16384);
+    return read.call(this, position, size);
+  });
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+    used.add(this);
+    assert.ok(bytes.length <= 16384);
+    return write.call(this, position, bytes);
+  });
+  await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
+  const controller = new AbortController(), append = RetainedPdf.prototype.append;
+  let curves = 0;
+  if (failure === "cancellation") t.mock.method(RetainedPdf.prototype, "append", async function (this: RetainedPdf, value: string | Uint8Array) {
+    if (typeof value === "string" && value.includes(" d\n") && ++curves === 1) controller.abort();
+    await append.call(this, value);
+  });
+  const command = createSofficeCommand(failure === "output limit" ? {limits: {maxOutputBytes: 1}} : {});
+  await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {}, fs,
+    ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]), signal: controller.signal,
+    stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}
+  }), failure === "output limit" ? {message: "Output byte limit exceeded"} : {name: "AbortError"});
+  if (failure === "cancellation") assert.equal(curves, 1);
+  assert.ok(used.size > 0);
+  for (const storage of used) assert.ok(closed.has(storage), "temporary backing closes on failure");
+  assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+  assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+});
+
+
+for (const kind of ["body", "footnote", "endnote"] as const)
+for (const script of ["baseline", "superscript", "subscript"])
+it(`keeps dash, ${script}, scale and outline independent in ${kind}`, async () => {
+  for (const scale of [50, 600]) {
+    const content = (underline: string) => run("HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/><w:vertAlign w:val="${script}"/><w:w w:val="${scale}"/>`);
+    const actual = await convert(fixture(kind, content("dash")), "command");
+    const single = await convert(fixture(kind, content("single")), "command");
+    const sync = await convert(fixture(kind, content("dash")), "sync");
+    assert.deepEqual(layout(actual), layout(single));
+    const syncSingle = await convert(fixture(kind, content("single")), "sync");
+    assert.deepEqual(layout(sync), layout(syncSingle));
+    assert.equal(dashes(actual).length, 1);
+    assert.ok(actual.glyphs.some(g => g.unicode === "H"), "scale must not turn glyphs into outlines");
+    assert.deepEqual(dashes(actual).map(p => p.strokeWidth), dashes(sync).map(p => p.strokeWidth));
+  }
+});
+
+it("continues rejecting unsupported DOCX underline kinds", () => {
+  for (const value of ["dotDash", "thick", "longDash", "dashHeavy"])
+    assert.equal(runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], new Map([["/input.docx", fixture("body", run("HH", `<w:u w:val="${value}"/>`))]])).exitCode, 1);
+});

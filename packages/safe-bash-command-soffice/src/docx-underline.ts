@@ -9,8 +9,9 @@ export function docxRunUnderline(value: string | undefined): number {
   if (value === "words") return 3;
   if (value === "wave") return 4;
   if (value === "dotted") return 5;
+  if (value === "dash") return 6;
   if (value !== undefined && value !== "single" && value !== "double")
-    throw new Error("Unsupported DOCX run underline: expected single, double, words, wave, dotted or none");
+    throw new Error("Unsupported DOCX run underline: expected single, double, words, wave, dotted, dash or none");
   return value === "double" ? 2 : 1;
 }
 
@@ -54,11 +55,11 @@ export function* patternUnderlineRanges(text: string, measure: (text: string) =>
   if (x > left) yield [left, x];
 }
 
-/** Writer paints dotted and wave underlines over the same text portions. */
+/** Writer paints dotted, dashed and wave underlines over the same text portions. */
 export function docxPatternUnderline(kind: number, left: number, right: number, baseline: number, size: number, bold = false, italic = false, family?: DocxFontFamily, resolved?: ParsedTrueTypeFont): {segments: Iterable<Extract<PdfPathSegment, {kind: "move" | "line" | "cubic"}>>; strokeWidth: number; dashArray?: number[]} {
-  if (kind === 5) {
+  if (kind === 5 || kind === 6) {
     const {width, offset} = docxSingleUnderline(size, bold, italic, family, resolved);
-    return {segments: [{kind: "move", x: left, y: baseline - offset}, {kind: "line", x: right, y: baseline - offset}], strokeWidth: width, dashArray: [width]};
+    return {segments: [{kind: "move", x: left, y: baseline - offset}, {kind: "line", x: right, y: baseline - offset}], strokeWidth: width, dashArray: kind === 6 ? [4 * width, 2 * width] : [width]};
   }
   return {segments: docxWaveUnderline(left, right, baseline, size, bold, italic, family, resolved), strokeWidth: 0.05};
 }

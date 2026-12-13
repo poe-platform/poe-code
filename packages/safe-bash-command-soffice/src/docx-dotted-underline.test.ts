@@ -110,7 +110,7 @@ for (const kind of ["body", "footnote", "endnote"] as const) {
 
 for (const failure of ["input limit", "output limit", "cancellation", "unsupported"] as const)
 it(`keeps dotted input and sentinel output intact on ${failure}`, async t => {
-  const fs = createMemoryFuseFileSystem(), input = fixture("footnote", run("HH HH", `<w:u w:val="${failure === "unsupported" ? "dash" : "dotted"}"/>`)), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
+  const fs = createMemoryFuseFileSystem(), input = fixture("footnote", run("HH HH", `<w:u w:val="${failure === "unsupported" ? "longDash" : "dotted"}"/>`)), original = input.slice(), previous = Uint8Array.of(1, 2, 3);
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   const read = PagedStorage.prototype.read, write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "read", async function(this: PagedStorage, position: number, size: number) { assert.ok(size <= 16384); return read.call(this, position, size); });

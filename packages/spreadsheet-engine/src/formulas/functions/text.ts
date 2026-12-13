@@ -477,13 +477,21 @@ export const textSpecialForms: Readonly<Record<string, SpecialForm>> = {
       // Excel matches an empty delimiter at the directional boundary, regardless of magnitude.
       if (name.startsWith("EXCEL.")) {
         const delimiters = collect(args[1]!, host);
-        if (delimiters.length === 1 && rendered(delimiters[0]!) === "")
-          return str(after === (instance > 0) ? source : "");
+        if (delimiters.length === 1) {
+          const delimiter = rendered(delimiters[0]!);
+          if (delimiter === "") return str(after === (instance > 0) ? source : "");
+          // Excel validates this boundary only with an explicit occurrence and nonempty text.
+          if (source !== "" && nodes[2] && nodes[2].kind !== "omitted" && delimiter.length > source.length)
+            return error("#VALUE!");
+        }
       }
       const matches = delimiterMatches(source, args[1]!, undefined, Math.trunc(numberArg(args, 3, host)) === 1, host);
       const selected = matches[instance > 0 ? instance - 1 : matches.length + instance];
       if (selected) return str(after ? delimiterSlice(source, selected.end, undefined, host) : delimiterSlice(source, 0, selected.start, host));
-      if (Math.trunc(numberArg(args, 4, host)) === 1) return str(after === (instance > 0) ? "" : source);
+      // Excel counts the terminal boundary once; native formulas accept any missing occurrence.
+      if (Math.trunc(numberArg(args, 4, host)) === 1 &&
+          (!name.startsWith("EXCEL.") || Math.abs(instance) === matches.length + 1))
+        return str(after === (instance > 0) ? "" : source);
       return fallback ??= nodes[5] && nodes[5].kind !== "omitted" ? host.evaluate(nodes[5]) : error("#N/A");
     });
   }) satisfies SpecialForm])),

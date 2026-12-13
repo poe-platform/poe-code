@@ -9,6 +9,8 @@ import { docxShading } from "./docx-shading.js";
 export function docxTableProperties(styles: XmlElement | undefined, compatibilityMode = 0) {
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name)?.value;
+  const defaults = child(styles, "docDefaults");
+  const defaultAlignment = defaults ? attribute(child(child(child(defaults, "pPrDefault"), "pPr"), "jc"), "val") ?? "left" : undefined;
   const defaultBefore = attribute(child(child(child(child(styles, "docDefaults"), "pPrDefault"), "pPr"), "spacing"), "before");
   const defaultSize = child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "sz");
   const defaultColor = child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "color");
@@ -50,12 +52,12 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
     const corners: (XmlElement | undefined)[] = [];
     const bands: (XmlElement | undefined)[] = [], columnBands: (XmlElement | undefined)[] = [];
     const rightIndents: (string | undefined)[] = [], hangingIndents: (string | undefined)[] = [];
+    let wholeJustification: string | undefined;
     const justifications: (string | undefined)[] = [], afterSpacings: (string | undefined)[] = [], beforeSpacing: (string | undefined)[] = [];
     const leftIndents: (string | undefined)[] = [], firstLineIndents: (string | undefined)[] = [];
     const lines: (string | undefined)[] = [], lineRules: (string | undefined)[] = [];
     let direction: XmlElement | undefined;
     let style = definitions.get(attribute(child(child(table, "tblPr"), "tblStyle"), "val") ?? "") ?? fallback;
-    const styled = style !== undefined;
     for (let visited = 0; style; visited++) {
       if (visited >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
       for (const conditional of style.children.filter(entry => entry.localName === "tblStylePr")) {
@@ -93,7 +95,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       afterSpacings[0] ??= attribute(spacing, "after")
         ?? attribute(child(child(child(child(styles, "docDefaults"), "pPrDefault"), "pPr"), "spacing"), "after");
       const justification = child(child(style, "pPr"), "jc");
-      if (justification) justifications[0] ??= attribute(justification, "val") ?? "";
+      wholeJustification ??= justification ? attribute(justification, "val") ?? "" : defaultAlignment;
       underline ??= child(child(style, "rPr"), "u");
       firstRowUnderline ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "u");
       bold ??= child(child(style, "rPr"), "b") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "b");
@@ -138,12 +140,7 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
       bottom ??= child(child(inherited, "tblCellMar"), "bottom");
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
-    // Named table styles include document defaults below authored/inherited properties.
-    if (styled) {
-      const defaults = child(styles, "docDefaults");
-      const justification = child(child(child(defaults, "pPrDefault"), "pPr"), "jc");
-      if (justification) justifications[0] ??= attribute(justification, "val") ?? "";
-    }
+    if (wholeJustification !== undefined) justifications[0] ??= wholeJustification;
     const flag = attribute(look, "firstRow");
     const firstRow = flag === undefined ? (Number.parseInt(attribute(look, "val") ?? "0", 16) & 0x20) !== 0 : ["1", "true", "on"].includes(flag);
     const lastFlag = attribute(look, "lastRow");

@@ -104,7 +104,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   let defaultBold: boolean | undefined, defaultItalic: boolean | undefined;
   let defaultSize = "20";
   let defaultFont: OfficeElement | undefined, defaultColor: OfficeElement | undefined, defaultAlignment: string | undefined, defaultBefore: string | undefined, defaultAfter: string | undefined;
-  if (styles) for await (const defaults of styles.elements(0, styles.count, ["docDefaults"]))
+  if (styles) for await (const defaults of styles.elements(0, styles.count, ["docDefaults"])) {
+    defaultAlignment = "left";
     for await (const properties of styles.elements(defaults.open + 1, defaults.end, ["rPrDefault", "pPrDefault"])) {
       if (await styles.name(properties.name) === "rPrDefault") {
         defaultColor = await runProperty(styles, properties, "color");
@@ -115,11 +116,12 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         defaultItalic = await toggleProperty(styles, properties, "i");
       }
       else {
-        defaultAlignment = await paragraphProperty(properties, "jc", "val");
+        defaultAlignment = await paragraphProperty(properties, "jc", "val") ?? "left";
         defaultBefore = await paragraphProperty(properties, "spacing", "before");
         defaultAfter = await paragraphProperty(properties, "spacing", "after");
       }
     }
+  }
   const shadingFill = async (owner: OfficeXml, shading: OfficeElement) => {
     let themed = false;
     for (const name of ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"])
@@ -182,11 +184,11 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   };
   for await (const table of xml.elements(0, xml.count, ["tbl"])) {
     let style = await lookup(xml, table, "tblStyle") ?? fallback;
-    const styled = style !== undefined;
     let {indent, alignment, margin, border, borders: tableBorders, top, bottom, right, firstRow, lastRow, bidiVisual, look, firstColumn, lastColumn} = await properties(xml, table);
     const corners: (OfficeElement | undefined)[] = [];
     const bands: (OfficeElement | undefined)[] = [], columnBands: (OfficeElement | undefined)[] = [];
     const rightIndents: (string | undefined)[] = [], hangingIndents: (string | undefined)[] = [];
+    let wholeJustification: string | undefined;
     const justifications: (string | undefined)[] = [], afterSpacings: (string | undefined)[] = [], beforeSpacing: (string | undefined)[] = [];
     const leftIndents: (string | undefined)[] = [], firstLineIndents: (string | undefined)[] = [];
     const lines: (string | undefined)[] = [], lineRules: (string | undefined)[] = [];
@@ -273,10 +275,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       rightIndents[0] ??= await paragraphProperty(style, "ind", "end") ?? await paragraphProperty(style, "ind", "right");
       // Document defaults seed each table style before its parent is inherited.
       afterSpacings[0] ??= await paragraphProperty(style, "spacing", "after") ?? defaultAfter;
-      if (justifications[0] === undefined) {
-        const alignment = await paragraphProperty(style, "jc", "val");
-        if (alignment !== undefined) justifications[0] = alignment;
-      }
+      wholeJustification ??= await paragraphProperty(style, "jc", "val") ?? defaultAlignment;
       if (!resolvedDirection) for await (const group of styles.elements(style.open + 1, style.end, ["tcPr", "tblStylePr"])) {
         if (await styles.name(group.name) !== "tcPr") continue;
         for await (const property of styles.elements(group.open + 1, group.end, ["textDirection"], true)) {
@@ -299,10 +298,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       tableBorders = {...inherited.borders, ...tableBorders};
       style = await lookup(styles, style, "basedOn");
     }
-    // Apply defaults only after the complete table-style inheritance chain.
-    if (styled) {
-      if (defaultAlignment !== undefined) justifications[0] ??= defaultAlignment;
-    }
+    if (wholeJustification !== undefined) justifications[0] ??= wholeJustification;
     if (fill && styles) await fills.set(BigInt(table.first), await shadingFill(styles, fill));
     if ((strike !== undefined || firstRowStrike !== undefined || italic !== undefined || firstRowItalic !== undefined || firstLineIndents.length || hangingIndents.length || rightIndents.length || leftIndents.length || justifications.length || lines.length || lineRules.length || beforeSpacing.length || afterSpacings.length || underline || firstRowUnderline || font || firstRowFont || size || firstRowSize || color || firstRowColor || bold !== undefined || firstRowBold !== undefined || firstRowShading || lastRow && lastRowShading || firstColumn && firstColumnShading || lastColumn && lastColumnShading || bands.length || columnBands.length || corners.length) && styles) {
       const rows = xml.elements(table.open + 1, table.end, ["tr"]);

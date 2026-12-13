@@ -8,6 +8,7 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import cases from "./fixtures/docx-table-justification/spans.json" with {type: "json"};
 import fallbackCases from "./fixtures/docx-table-justification/fallback-spans.json" with {type: "json"};
+import inheritedCases from "./fixtures/docx-table-justification/inherited-spans.json" with {type: "json"};
 
 type Route = "command" | "file" | "async" | "sync";
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -29,7 +30,7 @@ async function convert(input: Uint8Array, route: Route) {
 }
 const close = (actual: number, expected: number, tolerance = 0.15) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
 // Recorded LibreOffice WASM 24.8.8.0 (@matbee/libreoffice-converter 2.7.2).
-for (const fixtures of [cases, fallbackCases])
+for (const fixtures of [cases, fallbackCases, inheritedCases])
 for (const route of (fixtures === cases ? ["command", "sync"] : ["command", "file", "async", "sync"]) as Route[])
 for (const [name, expected] of Object.entries(fixtures))
 it(`inherits table paragraph justification with compatibility precedence: ${name} (${route})`, async () => {
@@ -49,12 +50,13 @@ it(`inherits table paragraph justification with compatibility precedence: ${name
 });
 
 const jc = (alignment: string) => `<w:pPr><w:jc w:val="${alignment}"/></w:pPr>`;
-function authored({normal = "left", paragraph = "", direct = "", whole = "center", conditional = "", derived = "", look = 'w:val="0600"', compat = "", text = "Cell", after = "", widths = [2400, 3600]} = {}) {
+// Match defaults to the base alignment here; recorded fixtures cover conflicting defaults.
+function authored({normal = "left", paragraph = "", direct = "", whole = "center", defaultAlignment = "", conditional = "", derived = "", look = 'w:val="0600"', compat = "", text = "Cell", after = "", widths = [2400, 3600]} = {}) {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const run = (value: string) => `<w:r><w:t>${value}</w:t></w:r>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${run("Outside")}</w:p><w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/><w:tblBorders>${["top", "bottom", "left", "right", "insideH", "insideV"].map(edge => `<w:${edge} w:val="nil"/>`).join("")}</w:tblBorders></w:tblPr><w:tblGrid>${widths.map(w => `<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>${Array.from({length: 4}, () => `<w:tr>${widths.map(() => `<w:tc><w:p><w:pPr>${paragraph ? '<w:pStyle w:val="Para"/>' : ""}${direct ? `<w:jc w:val="${direct}"/>` : ""}</w:pPr>${run(text)}</w:p></w:tc>`).join("")}</w:tr>`).join("")}</w:tbl>${after}<w:p>${run("After")}</w:p><w:sectPr><w:pgMar w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault>${jc("right")}</w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal">${normal ? jc(normal) : ""}</w:style><w:style w:type="paragraph" w:styleId="ParaBase">${paragraph ? jc(paragraph) : ""}</w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="table" w:styleId="Base">${whole ? jc(whole) : ""}${conditional}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:rPrDefault><w:pPrDefault>${jc(defaultAlignment || whole || "right")}</w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal">${normal ? jc(normal) : ""}</w:style><w:style w:type="paragraph" w:styleId="ParaBase">${paragraph ? jc(paragraph) : ""}</w:style><w:style w:type="paragraph" w:styleId="Para"><w:basedOn w:val="ParaBase"/></w:style><w:style w:type="table" w:styleId="Base">${whole ? jc(whole) : ""}${conditional}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style></w:styles>`),
     "word/settings.xml": encode(`<w:settings ${ns}><w:compat>${compat === "" ? "" : `<w:compatSetting w:name="overrideTableStyleFontSizeAndJustification" w:uri="http://schemas.microsoft.com/office/word" w:val="${compat}"/>`}</w:compat></w:settings>`)
   });
 }
@@ -63,7 +65,7 @@ for (const route of ["command", "sync"] as const) {
   it(`resolves inheritance, defaults and explicit resets ${JSON.stringify(options)} (${route})`, async () => {
     const alignment = options.direct ?? options.paragraph ?? (options.derived ? options.derived.includes('"right"') ? "right" : "left" : options.whole ?? "center");
     const actual = await convert(authored(options), route);
-    const expected = await convert(authored({...options, whole: "", derived: "", direct: alignment}), route);
+    const expected = await convert(authored({...options, defaultAlignment: options.whole || "center", whole: "", derived: "", direct: alignment}), route);
     assert.deepEqual(actual, expected);
   });
   for (const whole of ["center", ""])

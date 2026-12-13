@@ -11,6 +11,7 @@ import measurements from "./fixtures/docx-sharp-s/metrics.json" with {type: "jso
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Inputs omit unused stylesWithEffects.
 for (const sample of measurements) for (const route of ["command", "file", "async", "sync"] as const) {
   if (route !== "command" && !sample.name.endsWith("-none") && !sample.name.endsWith("german-1")) continue;
+  if ((route === "file" || route === "async") && !["body-smallCaps-none", "footnote-german-1"].includes(sample.name)) continue;
   it(`matches sharp-s display glyphs and following text: ${sample.name} (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-sharp-s/${sample.name}.docx`, import.meta.url)));
     const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();

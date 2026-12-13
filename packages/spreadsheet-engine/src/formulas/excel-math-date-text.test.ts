@@ -57,17 +57,18 @@ it("roundtrips typed VALUE caches, live formulas, date functions and numeric con
 });
 
 it("applies Excel numeric coercion to each array element", () => {
-  const formula = '=EXCEL.SIGN(A1:A3)';
+  const formula = '=EXCEL.SIGN(A1:A4)';
   const output = recalculateWorkbook({ sheets: [{ id: "s", name: "Checks",
     formulaGroups: [{ id: "a", kind: "array", expression: formula,
-      range: { startRow: 0, endRow: 2, startColumn: 1, endColumn: 1 } }],
+      range: { startRow: 0, endRow: 3, startColumn: 1, endColumn: 1 } }],
     cells: [
       { row: 0, column: 0, value: { kind: "string", value: " 2024-01-10 " } },
       { row: 1, column: 0, value: { kind: "string", value: "100" } },
       { row: 2, column: 0, value: { kind: "number", value: 45301 } },
+      { row: 3, column: 0, value: { kind: "string", value: "2024-01-10" } },
       { row: 0, column: 1, formula, formulaGroup: "a", value: { kind: "blank" } }
     ] }] }, context, true);
   expect(output.sheets[0]!.cells.filter(cell => cell.column === 1).map(cell => cell.value)).toEqual([
-    { kind: "error", value: "#VALUE!" }, { kind: "number", value: 1 }, { kind: "number", value: 1 }
+    { kind: "error", value: "#VALUE!" }, { kind: "number", value: 1 }, { kind: "number", value: 1 }, { kind: "number", value: 1 }
   ]);
 });

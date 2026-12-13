@@ -81,7 +81,7 @@ function width(name: string, source: string, host: FunctionHost): CellValue {
   return boundedText(result, host);
 }
 // Recognize numeric and English month-name dates, clock and elapsed times.
-function temporalNumber(source: string, host: Pick<FunctionHost, "context" | "book" | "tick">, dateAllowed = true): number | undefined {
+function temporalNumber(source: string, host: Pick<FunctionHost, "context" | "book" | "tick">, dateAllowed: boolean | "date" = true): number | undefined {
   const digitString = (text: string) => !!text && Array.from(text).every(c => { host.tick(); return c >= "0" && c <= "9"; });
   let text = source.trim(), sign = 1;
   // Each date separator is independent in re_yyyymmdd3/re_mmddyyyy. Scan
@@ -134,6 +134,7 @@ function temporalNumber(source: string, host: Pick<FunctionHost, "context" | "bo
     }
     return serial;
   }
+  if (dateAllowed === "date") return undefined;
   const meridiem = text.toLowerCase().endsWith("am") ? "am" : text.toLowerCase().endsWith("pm") ? "pm" : undefined;
   if (!dateAllowed && ["-", "+", "−"].some(prefix => text.startsWith(prefix))) return undefined;
   if (meridiem) text = text.slice(0, -2).trim();
@@ -162,7 +163,7 @@ function temporalNumber(source: string, host: Pick<FunctionHost, "context" | "bo
   if (!dateAllowed && (hour >= 24 || minute >= 60)) return undefined;
   return sign * (hour * 3600 + minute * 60 + second) / 86400;
 }
-export function matchNumber(source: string, host: Pick<FunctionHost, "context" | "book" | "tick">, separator?: string, grouping?: string, allowTemporal = true): number | boolean | undefined {
+export function matchNumber(source: string, host: Pick<FunctionHost, "context" | "book" | "tick">, separator?: string, grouping?: string, allowTemporal: boolean | "date" = true): number | boolean | undefined {
   if (!["C", "C.UTF-8", "C.utf8", "en_US", "en_US.UTF-8", "de_DE", "de_DE.UTF-8", "de_DE.utf8"].includes(host.context.environment.locale)) unsupported("uncaptured number locale");
   const locale = formattingLocale(host.context.environment.locale);
   separator ??= locale.decimal;
@@ -176,14 +177,14 @@ export function matchNumber(source: string, host: Pick<FunctionHost, "context" |
   if (text.startsWith("$")) text = text.slice(1).trim();
   grouping ??= locale.thousand;
   const parts = text.split(separator);
-  if (parts.length > 2) return allowTemporal && locale.decimal === "." ? temporalNumber(source, host) : undefined;
+  if (parts.length > 2) return allowTemporal && locale.decimal === "." ? temporalNumber(source, host, allowTemporal) : undefined;
   const integral = parts[0]!.split(grouping);
   if (integral.length > 1 && (integral[0]!.length > 4 || integral.slice(1).some(part => part.length !== 3)))
-    return allowTemporal && locale.decimal === "." ? temporalNumber(source, host) : undefined;
+    return allowTemporal && locale.decimal === "." ? temporalNumber(source, host, allowTemporal) : undefined;
   text = integral.join("") + (parts.length === 2 ? "." + parts[1] : "");
   const n = numericText(text);
   if (n !== undefined) return n * sign;
-  return allowTemporal && locale.decimal === "." ? temporalNumber(source, host) : undefined;
+  return allowTemporal && locale.decimal === "." ? temporalNumber(source, host, allowTemporal) : undefined;
 }
 interface DelimiterMatch { readonly start: number; readonly end: number; readonly row: boolean }
 function delimiterMatches(source: string, columns: Value, rows: Value | undefined, insensitive: boolean, host: FunctionHost): DelimiterMatch[] {

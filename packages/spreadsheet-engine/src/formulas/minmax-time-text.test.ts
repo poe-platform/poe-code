@@ -27,7 +27,7 @@ const cases = [
   ['MAX(NA(),0.4)', "#N/A"], ['MIN(NA(),0.6)', "#N/A"],
   // The new coercion belongs to MIN/MAX, not the shared numeric parser.
   ['AVERAGE("12:00",0.4)', "#VALUE!"], ['MEDIAN("12:00",0.6)', "#VALUE!"],
-  ['SIN("12:00")', "#VALUE!"], ['SIN("2024-01-10")', "#VALUE!"]
+  ['SIN("12:00")', "#VALUE!"], ['SIN(" 2024-01-10 ")', "#VALUE!"]
 ] as const;
 
 it("coerces direct MIN/MAX times while preserving typed inputs, other functions and XLSX caches", async () => {

@@ -81,13 +81,15 @@ function coerce(value: Value, type: string, host: FunctionHost, iteration = fals
   }
   // `n` keeps numeric coercion for expressions but rejects text from date references.
   // `N` accepts numeric text without date/time parsing.
+  // `D` also accepts date text, but only without surrounding whitespace.
   // `F` accepts numeric text and actual booleans, but rejects logical text.
-  if (type === "b" || type === "f" || type === "F" || type === "N" || type === "n") {
+  if (type === "b" || type === "f" || type === "F" || type === "N" || type === "D" || type === "n") {
     if (scalar.kind === "error") return scalar;
     if (scalar.kind === "byte-string") return error("#VALUE!");
     if (scalar.kind === "string") {
       if (type === "n" && referenced) return error("#VALUE!");
-      const n = matchNumber(scalar.value, host, undefined, undefined, type !== "N");
+      const temporal = type === "D" ? scalar.value === scalar.value.trim() && "date" : type !== "N";
+      const n = matchNumber(scalar.value, host, undefined, undefined, temporal);
       return n === undefined || type === "F" && typeof n !== "number" ? error("#VALUE!") : numericResult(Number(n));
     }
     if (scalar.kind === "blank") return numericResult(0);

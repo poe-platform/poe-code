@@ -7,7 +7,7 @@ export const functionDescriptors: Readonly<Record<string, { readonly signature: 
   ...numericFunctionDescriptors,
   "EXCEL.BIN2OCT": numericFunctionDescriptors.BIN2OCT,
   ...Object.fromEntries(Object.entries(excelMathImports).map(([name, internal]) => [internal, {
-    ...numericFunctionDescriptors[name as keyof typeof numericFunctionDescriptors], signature: "N"
+    ...numericFunctionDescriptors[name as keyof typeof numericFunctionDescriptors], signature: "D"
   }])),
   ...statisticsFunctionDescriptors,
   ...dateFinanceFunctionDescriptors,

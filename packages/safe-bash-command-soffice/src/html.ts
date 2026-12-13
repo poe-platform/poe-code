@@ -57,7 +57,7 @@ export interface DocBlock {
   cellBorders?: import("./odp-cell-borders.js").OdpCellBorders[][];
   cellFills?: (string | undefined)[][];
   cellStyles?: NonNullable<DocBlock["styles"]>[][];
-  cellParagraphs?: {tabStops?: DocxTabStop[]; defaultTabStop?: number; tabOffset?: number; firstLine?: number; shaped?: Parameters<typeof drawDocxBidiLine>[2] | undefined; direction?: "ltr" | "rtl"; paragraphFontHeight?: number; paragraphMarkMetrics?: {ascent: number; height: number}; left: number; top: number; height?: number; lineSpacing?: DocxLineSpacing | undefined; before?: number | undefined; after?: number | undefined; continuation?: boolean; inset?: number; alignment?: "center" | "right" | undefined; margins?: [number, number]; text: string; styles: NonNullable<DocBlock["styles"]>; image?: {bytes: Uint8Array; width: number; height: number; margins?: RetainedImage["margins"]}}[][][];
+  cellParagraphs?: {tabWidth?: (offset: number) => number; tabStops?: DocxTabStop[]; defaultTabStop?: number; tabOffset?: number; firstLine?: number; shaped?: Parameters<typeof drawDocxBidiLine>[2] | undefined; direction?: "ltr" | "rtl"; paragraphFontHeight?: number; paragraphMarkMetrics?: {ascent: number; height: number}; left: number; top: number; height?: number; lineSpacing?: DocxLineSpacing | undefined; before?: number | undefined; after?: number | undefined; continuation?: boolean; inset?: number; alignment?: "center" | "right" | undefined; margins?: [number, number]; text: string; styles: NonNullable<DocBlock["styles"]>; image?: {bytes: Uint8Array; width: number; height: number; margins?: RetainedImage["margins"]}}[][][];
   headerRows?: number;
   borders?: DocxTableBorders | undefined;
   columnWidths?: number[] | undefined;

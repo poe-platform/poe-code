@@ -702,7 +702,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           async function* contents() {
             let nested = false;
             if (table!.paragraphs) for await (const paragraph of table!.paragraphs(row, cell, cellWidth)) { nested = true; yield paragraph; }
-            if (!nested) yield {tabStops: undefined, defaultTabStop: undefined, tabOffset: undefined, shaped: undefined, left: 0, top: undefined, minimumCellHeight: undefined, continuation: false, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
+            if (!nested) yield {tabWidth: undefined, tabStops: undefined, defaultTabStop: undefined, tabOffset: undefined, shaped: undefined, left: 0, top: undefined, minimumCellHeight: undefined, continuation: false, inset: undefined, text: table!.streamCell(row, cell), styles: table!.styles?.(row, cell)};
           }
           for await (const paragraph of contents()) {
           if (exactHeight !== undefined && !direction && paragraph.minimumCellHeight !== undefined &&
@@ -893,7 +893,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await flush();
                 await finishCellBorder();
                 const origin = paragraph.tabOffset ?? 0;
-                runX = nextDocxTab(paragraph.tabStops ?? [], origin + runX, Infinity, 0, 0, paragraph.defaultTabStop) - origin;
+                runX = nextDocxTab(paragraph.tabStops ?? [], origin + runX, Infinity, await paragraph.tabWidth?.(characterPosition) ?? 0, 0, paragraph.defaultTabStop) - origin;
                 previousSpacing = 0; previousCharacter = "";
                 await pdf.append(`${matrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character !== "\n") {

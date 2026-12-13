@@ -1,3 +1,4 @@
+import {docxCellTabWidths} from "./docx-cell-tab-widths.js";
 import { sameRotatedRun } from "./docx-character-rotation.js";
 import { docxDisplayUppercase } from "./docx-small-caps.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
@@ -801,33 +802,39 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           // any lines paint. Keep this separate from baseline and row sizing.
           const minimumCellHeight = offset + 96 === size && after > 1 ? paragraphTop + (after - 1) / 20 : undefined;
           const bidi = await docxBidiParagraph(() => read(position, length), () => readStyles(stylePosition, styleSize, -trim), false, signal, spacing.getFloat64(104) ? "rtl" : "ltr");
-          const tabStops = (await readDocxTabStops(storage, spacing.getFloat64(128))).filter(stop => stop.alignment === "left");
+          const tabStops = (await readDocxTabStops(storage, spacing.getFloat64(128))).filter(stop => stop.alignment === "left" || stop.alignment === "right");
+          const tabWidths = tabStops.some(stop => stop.alignment === "right") ? docxCellTabWidths(read(position, length), readStyles(stylePosition, styleSize, -trim), signal) : undefined;
+          const measuredTabWidths = tabWidths ? new IntegerTable(storage) : undefined;
           const lines = new DocxCellLines(available, {line: spacing.getFloat64(40) || 240, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"}, spacing.getFloat64(96), view.getFloat64(88), {ascent: spacing.getFloat64(112), height: spacing.getFloat64(120)}, defaultTabStop, tabStops), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
           const styles = readStyles(stylePosition, styleSize, -trim)[Symbol.asyncIterator]();
           let style = await styles.next(), cursor = 0, lineNumber = 0;
           const line = (span: ReturnType<DocxCellLines["finish"]>) => {
             const alignment = view.getFloat64(64), shaped = bidi?.line(span.start, span.end, available - span.left);
-            return {shaped, defaultTabStop, tabStops, tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? (available - span.left - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),
+            return {shaped, defaultTabStop, tabStops, tabWidth: async (offset: number) => Number(await measuredTabWidths?.get(BigInt(span.start + offset)) ?? 0n) / 1_000_000, tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? (available - span.left - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),
               top: paragraphTop + span.top, height: span.height, minimumCellHeight,
               text: read(position + span.start, span.end - span.start), styles: readStyles(stylePosition, styleSize, -trim - span.start)};
           };
-          for await (const bytes of read(position, length)) {
-            signal.throwIfAborted();
-            for (const character of decoder.decode(bytes, {stream: true})) {
-              while (!style.done && style.value.start + style.value.length <= cursor) style = await styles.next();
-              const active = !style.done && style.value.start <= cursor ? style.value : undefined;
-              const point = character.codePointAt(0)!, count = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
-              const math = active?.math;
-              const display = active?.smallCaps && !active.pageField ? docxDisplayUppercase(character, active.turkishCase) : character;
-              const paintSize = (active?.size ?? 10) * (display !== character ? 0.8 : 1);
-              // Neutral fallback spaces affect width, not the occupied script line band.
-              const shapedFont = character.trim() ? bidi?.fontAt(cursor) : undefined;
-              const advance = bidi ? bidi.widthAt(cursor) : math ? math.width * docxMathSize : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
-              if (math && advance > available) throw new Error("Unsupported DOCX equation: wider than the table cell");
-              for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : shapedFont?.size ?? active?.escapementSize ?? active?.size, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), math ? 0 : active?.emphasis, math || bidi ? undefined : active?.border, shapedFont?.font)) yield line(span);
-              cursor += count;
+          try {
+            for await (const bytes of read(position, length)) {
+              signal.throwIfAborted();
+              for (const character of decoder.decode(bytes, {stream: true})) {
+                while (!style.done && style.value.start + style.value.length <= cursor) style = await styles.next();
+                const active = !style.done && style.value.start <= cursor ? style.value : undefined;
+                const point = character.codePointAt(0)!, count = point < 128 ? 1 : point < 2048 ? 2 : point < 65536 ? 3 : 4;
+                const math = active?.math;
+                const display = active?.smallCaps && !active.pageField ? docxDisplayUppercase(character, active.turkishCase) : character;
+                const paintSize = (active?.size ?? 10) * (display !== character ? 0.8 : 1);
+                // Neutral fallback spaces affect width, not the occupied script line band.
+                const shapedFont = character.trim() ? bidi?.fontAt(cursor) : undefined;
+                const advance = bidi ? bidi.widthAt(cursor) : math ? math.width * docxMathSize : docxRunWidth(display, paintSize, !!active?.bold, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
+                if (math && advance > available) throw new Error("Unsupported DOCX equation: wider than the table cell");
+                const tabWidth = character === "\t" && tabWidths ? (await tabWidths.next()).value ?? 0 : 0;
+                if (character === "\t") await measuredTabWidths?.set(BigInt(cursor), BigInt(Math.round(tabWidth * 1_000_000)));
+                for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : shapedFont?.size ?? active?.escapementSize ?? active?.size, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), math ? 0 : active?.emphasis, math || bidi ? undefined : active?.border, shapedFont?.font, tabWidth)) yield line(span);
+                cursor += count;
+              }
             }
-          }
+          } finally { await tabWidths?.return(undefined); }
           previousAfter = after ? (after - 1) / 20 : 0;
           const last = line(lines.finish());
           yield {...last, height: last.height + previousAfter};

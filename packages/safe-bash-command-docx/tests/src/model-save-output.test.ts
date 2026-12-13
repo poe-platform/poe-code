@@ -209,8 +209,7 @@ it("refuses read-only authority, unknown alias identity, and path byte overflow"
   const model = await api.Document(input, { ...textContext, vfs: env.vfs }) as unknown as Save;
   env.fs.access.mockRejectedValueOnce(Object.assign(new Error("read only"),{code:"EROFS"}));
   await expect(model.save({ path: "/work/new", capability: env.vfs })).rejects.toMatchObject({ code: "permission" });
-  const lookup=env.fs.lookup.getMockImplementation()!;
-  env.fs.lookup.mockImplementation(async(...args)=>{const result=await lookup(...args);const {identityDomain:ignored,...attr}=result.attr;return {...result,attr};});
+  vi.spyOn(env.fs, "sameInode").mockResolvedValue(undefined);
   await expect(model.save({ path: "/work/output", capability: env.vfs }, { force: true })).rejects.toMatchObject({ code: "unsupported-publication" });
   await expect(model.save({ path: "/" + "é".repeat(130), capability: env.vfs })).rejects.toBeInstanceOf(api.ResourceLimitError);
   expect(env.fs.publish).not.toHaveBeenCalled();

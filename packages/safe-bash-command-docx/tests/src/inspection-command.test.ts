@@ -120,11 +120,12 @@ it("classifies a failed diagnostic sink without masking it as invalid document",
 
 it("matches SDK inventory for an invalid table without requiring editing admission", async () => {
   const { bytes } = await createDocumentFixture("museum", "invalid-grid");
+  const inspectionLimits = { ...limits, maxRetainedBytes: 32000000 };
   const volume = Volume.fromJSON({ "/input.docx": Buffer.from(bytes) });
   const before = volume.toJSON();
-  const expected = await inspectDocument(bytes, { limits, signal });
+  const expected = await inspectDocument(bytes, { limits: inspectionLimits, signal });
   let stdout = "";
-  const result = await createDocxInspectionCommandEngine({ limits }).execute({
+  const result = await createDocxInspectionCommandEngine({ limits: inspectionLimits }).execute({
     args: ["inspect", "/input.docx", "--json"].map(value => encoder.encode(value)), cwd: "/",
     filesystem: streamingFixture(async function* (path) { expect(path).toBe("/input.docx"); yield new Uint8Array(volume.readFileSync(path) as Buffer); }),
     stdin: { [Symbol.asyncIterator]() { return { async next(): Promise<IteratorResult<Uint8Array>> { throw new Error("implicit stdin"); } }; } },

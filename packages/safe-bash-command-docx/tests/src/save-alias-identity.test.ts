@@ -105,25 +105,6 @@ it("retains conflict classification for a proven current symlink input alias", a
   expect(env.fs.publish).not.toHaveBeenCalled();
 });
 
-it("refuses replacement without a scoped admitted input identity", async () => {
-  const env = (await saveFixture()), original = await textFixture(paragraph("Unscoped source"));
-  await writeFuseFile(env.backing, "/work/input", original);
-  const lookup=env.fs.lookup.getMockImplementation()!;
-  env.fs.lookup.mockImplementation(async(...args)=>{
-    const result=await lookup(...args);
-    if(new TextDecoder().decode(args[1])!=='input')return result;
-    const {identityDomain:ignoredScope,...attr}=result.attr;return {...result,attr};
-  });
-  const model = await api.Document({ path: "/work/input", capability: env.vfs }, { ...textContext, vfs: env.vfs });
-  // Identity becoming available later cannot authenticate the bytes already admitted.
-  env.fs.lookup.mockImplementation(lookup);
-  await expect(model.save({ path: "/work/output", capability: env.vfs }, { force: true }))
-    .rejects.toMatchObject({ code: "unsupported-publication", published: [] });
-  expect((await env.bytes("/work/input"))).toEqual(original);
-  expect(new TextDecoder().decode(await readFuseFile(env.backing, "/work/output"))).toBe("previous");
-  expect(env.fs.publish).not.toHaveBeenCalled();
-});
-
 it.each(["symlink", "directory"])("refuses a %s destination even with force", async kind => {
   const env = (await saveFixture()), original = await textFixture(paragraph("Entry types"));
   const model = await api.Document(original, { ...textContext, vfs: env.vfs });

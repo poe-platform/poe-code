@@ -16,7 +16,6 @@ interface Record {
 }
 const evidenceBytes = readFileSync(new URL("./diagnostic-reference.json", import.meta.url));
 const evidence = JSON.parse(evidenceBytes.toString()) as {
-  fixtureHash: string;
   captures: { name: string; records: Record[] }[];
 };
 const primary = evidence.captures.find(profile => profile.name === "primary-5.3")!;

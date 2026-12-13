@@ -29,7 +29,6 @@
   "records": [
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 0,
       "args": [
         "--noprofile",
         "--norc",
@@ -47,7 +46,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 1,
       "args": [
         "--noprofile",
         "--norc",
@@ -65,7 +63,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 2,
       "args": [
         "--noprofile",
         "--norc",
@@ -83,7 +80,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 3,
       "args": [
         "--noprofile",
         "--norc",
@@ -101,7 +97,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 4,
       "args": [
         "--noprofile",
         "--norc",
@@ -119,7 +114,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 5,
       "args": [
         "--noprofile",
         "--norc",
@@ -137,7 +131,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 6,
       "args": [
         "--noprofile",
         "--norc",
@@ -155,7 +148,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 7,
       "args": [
         "--noprofile",
         "--norc",
@@ -173,7 +165,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 8,
       "args": [
         "--noprofile",
         "--norc",
@@ -191,7 +182,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 9,
       "args": [
         "--noprofile",
         "--norc",
@@ -209,7 +199,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 10,
       "args": [
         "--noprofile",
         "--norc",
@@ -227,7 +216,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 11,
       "args": [
         "--noprofile",
         "--norc",
@@ -245,7 +233,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 12,
       "args": [
         "--noprofile",
         "--norc",
@@ -263,7 +250,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 13,
       "args": [
         "--noprofile",
         "--norc",
@@ -281,7 +267,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 14,
       "args": [
         "--noprofile",
         "--norc",
@@ -299,7 +284,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 15,
       "args": [
         "--noprofile",
         "--norc",
@@ -317,7 +301,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 16,
       "args": [
         "--noprofile",
         "--norc",
@@ -335,7 +318,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 17,
       "args": [
         "--noprofile",
         "--norc",
@@ -353,7 +335,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 18,
       "args": [
         "--noprofile",
         "--norc",
@@ -371,7 +352,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 19,
       "args": [
         "--noprofile",
         "--norc",
@@ -389,7 +369,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 20,
       "args": [
         "--noprofile",
         "--norc",
@@ -407,7 +386,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 21,
       "args": [
         "--noprofile",
         "--norc",
@@ -425,7 +403,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 22,
       "args": [
         "--noprofile",
         "--norc",
@@ -443,7 +420,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 23,
       "args": [
         "--noprofile",
         "--norc",
@@ -461,7 +437,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 24,
       "args": [
         "--noprofile",
         "--norc",
@@ -479,7 +454,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 25,
       "args": [
         "--noprofile",
         "--norc",
@@ -497,7 +471,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 26,
       "args": [
         "--noprofile",
         "--norc",
@@ -515,7 +488,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 27,
       "args": [
         "--noprofile",
         "--norc",
@@ -533,7 +505,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 28,
       "args": [
         "--noprofile",
         "--norc",
@@ -551,7 +522,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 29,
       "args": [
         "--noprofile",
         "--norc",
@@ -569,7 +539,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 30,
       "args": [
         "--noprofile",
         "--norc",
@@ -587,7 +556,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 31,
       "args": [
         "--noprofile",
         "--norc",
@@ -605,7 +573,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 32,
       "args": [
         "--noprofile",
         "--norc",
@@ -623,7 +590,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 33,
       "args": [
         "--noprofile",
         "--norc",
@@ -641,7 +607,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 34,
       "args": [
         "--noprofile",
         "--norc",
@@ -659,7 +624,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 35,
       "args": [
         "--noprofile",
         "--norc",
@@ -677,7 +641,6 @@
     },
     {
       "fixture": "arguments.test.ts",
-      "captureIndex": 36,
       "args": [
         "--noprofile",
         "--norc",
@@ -695,7 +658,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 37,
       "args": [
         "--noprofile",
         "--norc",
@@ -713,7 +675,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 38,
       "args": [
         "--noprofile",
         "--norc",
@@ -731,7 +692,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 39,
       "args": [
         "--noprofile",
         "--norc",
@@ -749,7 +709,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 40,
       "args": [
         "--noprofile",
         "--norc",
@@ -767,7 +726,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 41,
       "args": [
         "--noprofile",
         "--norc",
@@ -785,7 +743,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 42,
       "args": [
         "--noprofile",
         "--norc",
@@ -803,7 +760,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 43,
       "args": [
         "--noprofile",
         "--norc",
@@ -821,7 +777,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 44,
       "args": [
         "--noprofile",
         "--norc",
@@ -839,7 +794,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 45,
       "args": [
         "--noprofile",
         "--norc",
@@ -857,7 +811,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 46,
       "args": [
         "--noprofile",
         "--norc",
@@ -875,7 +828,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 47,
       "args": [
         "--noprofile",
         "--norc",
@@ -893,7 +845,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 48,
       "args": [
         "--noprofile",
         "--norc",
@@ -911,7 +862,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 49,
       "args": [
         "--noprofile",
         "--norc",
@@ -929,7 +879,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 50,
       "args": [
         "--noprofile",
         "--norc",
@@ -947,7 +896,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 51,
       "args": [
         "--noprofile",
         "--norc",
@@ -965,7 +913,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 52,
       "args": [
         "--noprofile",
         "--norc",
@@ -983,7 +930,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 53,
       "args": [
         "--noprofile",
         "--norc",
@@ -1001,7 +947,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 54,
       "args": [
         "--noprofile",
         "--norc",
@@ -1019,7 +964,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 55,
       "args": [
         "--noprofile",
         "--norc",
@@ -1037,7 +981,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 56,
       "args": [
         "--noprofile",
         "--norc",
@@ -1055,7 +998,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 57,
       "args": [
         "--noprofile",
         "--norc",
@@ -1073,7 +1015,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 58,
       "args": [
         "--noprofile",
         "--norc",
@@ -1091,7 +1032,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 59,
       "args": [
         "--noprofile",
         "--norc",
@@ -1109,7 +1049,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 60,
       "args": [
         "--noprofile",
         "--norc",
@@ -1127,7 +1066,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 61,
       "args": [
         "--noprofile",
         "--norc",
@@ -1145,7 +1083,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 62,
       "args": [
         "--noprofile",
         "--norc",
@@ -1163,7 +1100,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 63,
       "args": [
         "--noprofile",
         "--norc",
@@ -1181,7 +1117,6 @@
     },
     {
       "fixture": "behavior.test.ts",
-      "captureIndex": 64,
       "args": [
         "--noprofile",
         "--norc",
@@ -1199,7 +1134,6 @@
     },
     {
       "fixture": "callback-boundary.test.ts",
-      "captureIndex": 65,
       "args": [
         "--noprofile",
         "--norc",
@@ -1217,7 +1151,6 @@
     },
     {
       "fixture": "callback-boundary.test.ts",
-      "captureIndex": 66,
       "args": [
         "--noprofile",
         "--norc",
@@ -1235,7 +1168,6 @@
     },
     {
       "fixture": "callback-boundary.test.ts",
-      "captureIndex": 67,
       "args": [
         "--noprofile",
         "--norc",
@@ -1253,7 +1185,6 @@
     },
     {
       "fixture": "callback-boundary.test.ts",
-      "captureIndex": 68,
       "args": [
         "--noprofile",
         "--norc",
@@ -1271,7 +1202,6 @@
     },
     {
       "fixture": "callback-boundary.test.ts",
-      "captureIndex": 69,
       "args": [
         "--noprofile",
         "--norc",
@@ -1289,7 +1219,6 @@
     },
     {
       "fixture": "callback-boundary.test.ts",
-      "captureIndex": 70,
       "args": [
         "--noprofile",
         "--norc",
@@ -1307,7 +1236,6 @@
     },
     {
       "fixture": "callback-boundary.test.ts",
-      "captureIndex": 71,
       "args": [
         "--noprofile",
         "--norc",
@@ -1325,7 +1253,6 @@
     },
     {
       "fixture": "callback-boundary.test.ts",
-      "captureIndex": 72,
       "args": [
         "--noprofile",
         "--norc",
@@ -1343,7 +1270,6 @@
     },
     {
       "fixture": "callback-boundary.test.ts",
-      "captureIndex": 73,
       "args": [
         "--noprofile",
         "--norc",
@@ -1361,7 +1287,6 @@
     },
     {
       "fixture": "callback-boundary.test.ts",
-      "captureIndex": 74,
       "args": [
         "--noprofile",
         "--norc",
@@ -1379,7 +1304,6 @@
     },
     {
       "fixture": "callback-boundary.test.ts",
-      "captureIndex": 75,
       "args": [
         "--noprofile",
         "--norc",
@@ -1397,7 +1321,6 @@
     },
     {
       "fixture": "callback-boundary.test.ts",
-      "captureIndex": 76,
       "args": [
         "--noprofile",
         "--norc",
@@ -1415,7 +1338,6 @@
     },
     {
       "fixture": "evaluation-exit-review.test.ts",
-      "captureIndex": 77,
       "args": [
         "--noprofile",
         "--norc",
@@ -1433,7 +1355,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 113,
       "args": [
         "--noprofile",
         "--norc",
@@ -1451,7 +1372,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 114,
       "args": [
         "--noprofile",
         "--norc",
@@ -1469,7 +1389,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 115,
       "args": [
         "--noprofile",
         "--norc",
@@ -1487,7 +1406,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 116,
       "args": [
         "--noprofile",
         "--norc",
@@ -1505,7 +1423,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 117,
       "args": [
         "--noprofile",
         "--norc",
@@ -1523,7 +1440,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 118,
       "args": [
         "--noprofile",
         "--norc",
@@ -1541,7 +1457,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 119,
       "args": [
         "--noprofile",
         "--norc",
@@ -1559,7 +1474,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 120,
       "args": [
         "--noprofile",
         "--norc",
@@ -1577,7 +1491,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 121,
       "args": [
         "--noprofile",
         "--norc",
@@ -1595,7 +1508,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 122,
       "args": [
         "--noprofile",
         "--norc",
@@ -1613,7 +1525,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 123,
       "args": [
         "--noprofile",
         "--norc",
@@ -1631,7 +1542,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 124,
       "args": [
         "--noprofile",
         "--norc",
@@ -1649,7 +1559,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 125,
       "args": [
         "--noprofile",
         "--norc",
@@ -1667,7 +1576,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 126,
       "args": [
         "--noprofile",
         "--norc",
@@ -1685,7 +1593,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 127,
       "args": [
         "--noprofile",
         "--norc",
@@ -1703,7 +1610,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 128,
       "args": [
         "--noprofile",
         "--norc",
@@ -1721,7 +1627,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 129,
       "args": [
         "--noprofile",
         "--norc",
@@ -1739,7 +1644,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 130,
       "args": [
         "--noprofile",
         "--norc",
@@ -1757,7 +1661,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 131,
       "args": [
         "--noprofile",
         "--norc",
@@ -1775,7 +1678,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 132,
       "args": [
         "--noprofile",
         "--norc",
@@ -1793,7 +1695,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 133,
       "args": [
         "--noprofile",
         "--norc",
@@ -1811,7 +1712,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 134,
       "args": [
         "--noprofile",
         "--norc",
@@ -1829,7 +1729,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 135,
       "args": [
         "--noprofile",
         "--norc",
@@ -1847,7 +1746,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 136,
       "args": [
         "--noprofile",
         "--norc",
@@ -1865,7 +1763,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 137,
       "args": [
         "--noprofile",
         "--norc",
@@ -1883,7 +1780,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 138,
       "args": [
         "--noprofile",
         "--norc",
@@ -1901,7 +1797,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 139,
       "args": [
         "--noprofile",
         "--norc",
@@ -1919,7 +1814,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 140,
       "args": [
         "--noprofile",
         "--norc",
@@ -1937,7 +1831,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 141,
       "args": [
         "--noprofile",
         "--norc",
@@ -1955,7 +1848,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 142,
       "args": [
         "--noprofile",
         "--norc",
@@ -1973,7 +1865,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 143,
       "args": [
         "--noprofile",
         "--norc",
@@ -1991,7 +1882,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 144,
       "args": [
         "--noprofile",
         "--norc",
@@ -2009,7 +1899,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 145,
       "args": [
         "--noprofile",
         "--norc",
@@ -2027,7 +1916,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 146,
       "args": [
         "--noprofile",
         "--norc",
@@ -2045,7 +1933,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 147,
       "args": [
         "--noprofile",
         "--norc",
@@ -2063,7 +1950,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 148,
       "args": [
         "--noprofile",
         "--norc",
@@ -2081,7 +1967,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 149,
       "args": [
         "--noprofile",
         "--norc",
@@ -2099,7 +1984,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 150,
       "args": [
         "--noprofile",
         "--norc",
@@ -2117,7 +2001,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 151,
       "args": [
         "--noprofile",
         "--norc",
@@ -2135,7 +2018,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 152,
       "args": [
         "--noprofile",
         "--norc",
@@ -2153,7 +2035,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 153,
       "args": [
         "--noprofile",
         "--norc",
@@ -2171,7 +2052,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 154,
       "args": [
         "--noprofile",
         "--norc",
@@ -2189,7 +2069,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 155,
       "args": [
         "--noprofile",
         "--norc",
@@ -2207,7 +2086,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 156,
       "args": [
         "--noprofile",
         "--norc",
@@ -2225,7 +2103,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 157,
       "args": [
         "--noprofile",
         "--norc",
@@ -2243,7 +2120,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 158,
       "args": [
         "--noprofile",
         "--norc",
@@ -2261,7 +2137,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 159,
       "args": [
         "--noprofile",
         "--norc",
@@ -2279,7 +2154,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 160,
       "args": [
         "--noprofile",
         "--norc",
@@ -2297,7 +2171,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 161,
       "args": [
         "--noprofile",
         "--norc",
@@ -2315,7 +2188,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 162,
       "args": [
         "--noprofile",
         "--norc",
@@ -2333,7 +2205,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 163,
       "args": [
         "--noprofile",
         "--norc",
@@ -2351,7 +2222,6 @@
     },
     {
       "fixture": "review.test.ts",
-      "captureIndex": 164,
       "args": [
         "--noprofile",
         "--norc",
@@ -2369,7 +2239,6 @@
     },
     {
       "fixture": "syntax.test.ts",
-      "captureIndex": 165,
       "args": [
         "--noprofile",
         "--norc",
@@ -2387,7 +2256,6 @@
     },
     {
       "fixture": "syntax.test.ts",
-      "captureIndex": 166,
       "args": [
         "--noprofile",
         "--norc",
@@ -2405,7 +2273,6 @@
     },
     {
       "fixture": "syntax.test.ts",
-      "captureIndex": 167,
       "args": [
         "--noprofile",
         "--norc",
@@ -2423,7 +2290,6 @@
     },
     {
       "fixture": "syntax.test.ts",
-      "captureIndex": 168,
       "args": [
         "--noprofile",
         "--norc",
@@ -2441,7 +2307,6 @@
     },
     {
       "fixture": "syntax.test.ts",
-      "captureIndex": 169,
       "args": [
         "--noprofile",
         "--norc",

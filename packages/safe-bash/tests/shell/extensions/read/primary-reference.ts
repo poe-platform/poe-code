@@ -15,11 +15,6 @@ interface ReferenceRecord {
   readonly status: number;
   readonly stdoutHex: string;
   readonly stderrHex: string;
-  readonly release?: {
-    readonly markerHex: string;
-    readonly minimumHoldMs: number;
-    readonly events: readonly { readonly kind: string; readonly at: number; readonly hex?: string }[];
-  };
 }
 
 interface Reference {
@@ -41,5 +36,5 @@ export function primaryReference(fixture: string, script: string, input?: string
     assert.ok(hex.length <= 131072 && hex.length % 2 === 0);
     assert.ok([...hex].every(character => "0123456789abcdef".includes(character)));
   }
-  return { status: selected.status, signal: null, stdout: Buffer.from(selected.stdoutHex, "hex"), stderr: Buffer.from(selected.stderrHex, "hex"), release: selected.release };
+  return { status: selected.status, signal: null, stdout: Buffer.from(selected.stdoutHex, "hex"), stderr: Buffer.from(selected.stderrHex, "hex") };
 }

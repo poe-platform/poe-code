@@ -5,7 +5,6 @@ interface Reference {
   fixtures: { file: string }[];
   records: {
     fixture: string;
-    captureIndex: number;
     args: string[];
     argv0: null;
     inputHex: string | null;

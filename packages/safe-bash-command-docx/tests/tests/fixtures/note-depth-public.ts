@@ -3,21 +3,18 @@ import { Volume } from "memfs";
 import * as api from "../../../src/sdk.js";
 import { textContext, textFixture, w } from "../../engine-fixtures/fixtures/text.js";
 import { streamingFixture } from "../../fixtures/streaming-filesystem.js";
-let request = "";
-for await (const bytes of process.stdin) request += String(bytes);
-const { strict, depth, kind, route } = JSON.parse(request) as { strict: boolean; depth: number; kind: "footnote" | "endnote"; route: "sdk" | "cli" };
-const memory = Volume.fromJSON({ "/input": "", "/out": "", "/err": "" });
-const limits = { ...textContext.limits, maxArchiveBytes: 2 ** 21, maxEntryBytes: 2 ** 20, maxTotalBytes: 2 ** 22, maxRetainedBytes: 2 ** 31 };
-const documentLimits = { xmlDepth: depth + 16, retainedBytes: 2 ** 31, work: 2 ** 31 };
-const context = () => ({ ...textContext, limits, budget: new api.DocumentBudget(documentLimits) });
-const base = await textFixture(`<w:p><w:r><w:${kind}Reference w:id="8"/><w:t>Body é 海</w:t></w:r></w:p><w:sectPr/>`, {
-  [kind + "s"]: { kind: kind + "s", xml: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="-1" w:type="separator"><w:p><w:r><w:separator/></w:r></w:p></w:${kind}><w:${kind} w:id="0" w:type="continuationSeparator"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:${kind}><w:${kind} w:id="8"><w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:${kind}Ref/></w:r><w:r><w:t>Old é 海</w:t></w:r></w:p></w:${kind}></w:${kind}s>` }
-}, strict);
-const archive = await api.readArchive(base, context()), main = archive.members.find(m => m.name === "word/document.xml")!;
-const source = new TextDecoder().decode(main.bytes).replace('<w:document ', '<w:document xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:f="urn:original:deep-note" mc:Ignorable="f" mc:ProcessContent="f:pass" ').replace('<w:sectPr/>', '<f:pass>'.repeat(depth) + '<w:p><w:r><w:t>Unselected deep é 海</w:t></w:r></w:p>' + '</f:pass>'.repeat(depth) + '<w:sectPr/>');
-await api.writeArchive({ ...archive, members: archive.members.map(m => m === main ? { ...m, bytes: new TextEncoder().encode(source) } : m) }, { async write(bytes) { memory.appendFileSync("/input", bytes); } }, { order: "input", compression: "store" }, context());
-const input = new Uint8Array(memory.readFileSync("/input") as Buffer), stdout = { async write(bytes: Uint8Array) { memory.appendFileSync("/out", bytes); } };
-try {
+export async function checkNoteDepth({ strict, depth, kind, route }: { strict: boolean; depth: number; kind: "footnote" | "endnote"; route: "sdk" | "cli" }) {
+  const memory = Volume.fromJSON({ "/input": "", "/out": "", "/err": "" });
+  const limits = { ...textContext.limits, maxArchiveBytes: 2 ** 21, maxEntryBytes: 2 ** 20, maxTotalBytes: 2 ** 22, maxRetainedBytes: 2 ** 31 };
+  const documentLimits = { xmlDepth: depth + 16, retainedBytes: 2 ** 31, work: 2 ** 31 };
+  const context = () => ({ ...textContext, limits, budget: new api.DocumentBudget(documentLimits) });
+  const base = await textFixture(`<w:p><w:r><w:${kind}Reference w:id="8"/><w:t>Body é 海</w:t></w:r></w:p><w:sectPr/>`, {
+    [kind + "s"]: { kind: kind + "s", xml: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="-1" w:type="separator"><w:p><w:r><w:separator/></w:r></w:p></w:${kind}><w:${kind} w:id="0" w:type="continuationSeparator"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:${kind}><w:${kind} w:id="8"><w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:${kind}Ref/></w:r><w:r><w:t>Old é 海</w:t></w:r></w:p></w:${kind}></w:${kind}s>` }
+  }, strict);
+  const archive = await api.readArchive(base, context()), main = archive.members.find(m => m.name === "word/document.xml")!;
+  const source = new TextDecoder().decode(main.bytes).replace('<w:document ', '<w:document xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:f="urn:original:deep-note" mc:Ignorable="f" mc:ProcessContent="f:pass" ').replace('<w:sectPr/>', '<f:pass>'.repeat(depth) + '<w:p><w:r><w:t>Unselected deep é 海</w:t></w:r></w:p>' + '</f:pass>'.repeat(depth) + '<w:sectPr/>');
+  await api.writeArchive({ ...archive, members: archive.members.map(m => m === main ? { ...m, bytes: new TextEncoder().encode(source) } : m) }, { async write(bytes) { memory.appendFileSync("/input", bytes); } }, { order: "input", compression: "store" }, context());
+  const input = new Uint8Array(memory.readFileSync("/input") as Buffer), stdout = { async write(bytes: Uint8Array) { memory.appendFileSync("/out", bytes); } };
   if (route === "sdk") {
     const before = await api.inspectDocumentNotes(input, { operation: "notes.list", options: { kind } }, context());
     assert.equal(before.items[0]!.text, "Old é 海"); assert.equal(before.items[0]!.references.length, 1);
@@ -43,5 +40,4 @@ try {
   assert.equal(after.items[0]!.text, "New é 海"); assert.equal(after.items[0]!.id, 8); assert.equal(after.items[0]!.references.length, 1);
   assert.deepEqual(after.separators.map(n => [n.id, n.type]), [[-1, "separator"], [0, "continuationSeparator"]]);
   assert.deepEqual(memory.readFileSync("/input"), Buffer.from(input));
-  console.log(JSON.stringify({ ok: true, strict, depth, kind, route }));
-} catch (error) { console.log(JSON.stringify({ ok: false, strict, depth, kind, route, error: String(error), stack: error instanceof Error ? error.stack : undefined })); }
+}

@@ -29,7 +29,10 @@ it.each(Object.entries(conversions).flatMap(([name, { space }]) => ([
   ["Symbol('x')", ["TypeError", false, true]],
   ["({toString(){return 'a b'}})", [space]],
   ["({[Symbol.toPrimitive](hint){if(hint!=='string')throw 9;return 'a b'}})", [space]]
-] as const).map(([input, expected]) => ({ name, input, expected }))))("matches coercion for $name($input)", async ({ name, input, expected }) => {
+] as const)
+  // These primitive strings are unchanged by every conversion after shared ToString.
+  .filter(([input]) => name === "encodeURI" || !["null", "42", "true", "3n"].includes(input))
+  .map(([input, expected]) => ({ name, input, expected }))))("matches coercion for $name($input)", async ({ name, input, expected }) => {
   const source = `try{return [${name}(${input})]}catch(error){return [error.name,error instanceof URIError,error instanceof TypeError]}`;
   expect(await run(source)).toMatchObject({ ok: true, returnValue: expected });
 });

@@ -1277,7 +1277,7 @@ where
         budget,
         integration_states,
         gh_state_owner,
-        false,
+        &crate::shell::eval::FdTarget::Stdout,
         &mut capture_write,
         |words, input, cwd, env, io| Ok(io.captured(exec_sub(words, input, cwd, env))),
     )
@@ -1341,7 +1341,7 @@ pub(crate) fn try_run_command_with_input<F>(
     budget: &ExecutionBudget,
     integration_states: &integrations::IntegrationStates,
     gh_state_owner: u32,
-    seekable_stdout: bool,
+    stdout: &crate::shell::eval::FdTarget,
     write: &mut CommandWriter<'_>,
     mut exec_sub: F,
 ) -> Result<Option<BuiltinOutcome>, CommandFailure>
@@ -1409,6 +1409,7 @@ where
         env,
         fs,
         budget,
+        stdout,
         write,
     )? {
         return Ok(Some(out));
@@ -1575,7 +1576,7 @@ where
             env,
             fs,
             budget,
-            seekable_stdout,
+            stdout.is_seekable_output(),
             write,
             &mut |words, ino, fh, revision| {
                 exec_sub(words, &mut String::new(), &mut cwd.clone(), &mut env.clone(),

@@ -35,6 +35,7 @@ pub fn try_run_coreutil(
         env,
         fs,
         budget,
+        &crate::shell::eval::FdTarget::Stdout,
         &mut super::capture_write,
     )
     .unwrap_or_else(|e| Some(e.diagnose("shell: line 1: ")))
@@ -48,6 +49,7 @@ pub(super) fn try_run_coreutil_with_input(
     env: &BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
+    stdout: &crate::shell::eval::FdTarget,
     write: &mut super::CommandWriter,
 ) -> Result<Option<BuiltinOutcome>, CommandFailure> {
     if cmd == "envsubst" {
@@ -95,7 +97,7 @@ pub(super) fn try_run_coreutil_with_input(
         return Ok(Some(cmd_shuf(args, input, cwd, env, fs, budget, write)));
     }
     if cmd == "dd" {
-        return Ok(Some(cmd_dd(args, input, cwd, env, fs, budget, write)));
+        return Ok(Some(cmd_dd(args, input, cwd, env, fs, budget, stdout, write)));
     }
     if cmd == "cat" {
         return Ok(Some(crate::vfs::fuse_runtime::run_fuse_future(
@@ -19835,6 +19837,7 @@ fn cmd_dd(
     env: &BTreeMap<String, String>,
     fs: &dyn FuseFileSystem,
     budget: &ExecutionBudget,
+    stdout: &crate::shell::eval::FdTarget,
     write: &mut super::CommandWriter,
 ) -> BuiltinOutcome {
     let mut in_file: Option<String> = None;
@@ -20211,13 +20214,13 @@ fn cmd_dd(
         }
     }
 
+    let start = if seek_bytes {
+        seek
+    } else {
+        seek.saturating_mul(obs as u64)
+    };
     let mut target = None;
     if let Some(name) = out_file.as_deref() {
-        let start = if seek_bytes {
-            seek
-        } else {
-            seek.saturating_mul(obs as u64)
-        };
         let mode = 0o666
             & !env
                 .get("\0umask")
@@ -20227,6 +20230,10 @@ fn cmd_dd(
             Ok(writer) => target = Some(writer),
             Err(message) => return err_out(&format!("{}dd: {message}\n", warnings.concat()), 1),
         }
+    } else if start != 0
+        && let Err(error) = budget.tick_fs_op().and_then(|()| stdout.seek_forward(start))
+    {
+        return err_out(&format!("{}dd: 'standard output': cannot seek: {}\n", warnings.concat(), file_error_reason(&error)), 1);
     }
 
     let translate_hex = |hex: &str, b: u8| -> u8 {
@@ -20755,6 +20762,8 @@ pub(super) fn file_error_reason(error: &str) -> &str {
         Some("ENOSPC") => "No space left on device",
         Some("EINVAL") => "Invalid argument",
         Some("EFBIG") => "File too large",
+        Some("ESPIPE") => "Illegal seek",
+        Some("EBADF") => "Bad file descriptor",
         Some("ENOTEMPTY") => "Directory not empty",
         _ => error,
     }

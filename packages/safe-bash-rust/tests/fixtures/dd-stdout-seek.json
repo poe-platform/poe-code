@@ -1,0 +1,994 @@
+[
+  {
+    "name": "1_0_0_descriptor_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=0 count=0 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_0_0_descriptor_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=0 count=0 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_0_0_named_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=0 count=0 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_0_0_named_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=0 count=0 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_0_3_descriptor_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=0 count=3 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "41424378797a454e44396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "41424378797a454e44396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_0_3_descriptor_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=0 count=3 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "41424378797a454e44396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "41424378797a454e44396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_0_3_named_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=0 count=3 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "78797a454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "78797a454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_0_3_named_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=0 count=3 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "78797a454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "78797a454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_2_0_descriptor_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=2 count=0 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "4142433334454e4438396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "4142433334454e4438396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_2_0_descriptor_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=2 count=0 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "4142433334454e4438396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "4142433334454e4438396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_2_0_named_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=2 count=0 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_2_0_named_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=2 count=0 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_2_3_descriptor_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=2 count=3 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243333478797a454e4462636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "414243333478797a454e4462636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_2_3_descriptor_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=2 count=3 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243333478797a454e4462636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "414243333478797a454e4462636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_2_3_named_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=2 count=3 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414278454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "414278454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "1_2_3_named_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=1 seek=2 count=3 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414278454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "414278454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_0_0_descriptor_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=0 count=0 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_0_0_descriptor_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=0 count=0 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_0_0_named_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=0 count=0 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_0_0_named_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=0 count=0 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_0_3_descriptor_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=0 count=3 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "41424378797a58595a313233343536454e44696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "41424378797a58595a313233343536454e44696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_0_3_descriptor_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=0 count=3 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "41424378797a58595a313233343536454e44696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "41424378797a58595a313233343536454e44696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_0_3_named_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=0 count=3 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "78797a454e44313233343536636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "78797a454e44313233343536636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_0_3_named_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=0 count=3 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "78797a454e44313233343536636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "78797a454e44313233343536636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_2_0_descriptor_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=2 count=0 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "4142433334353637383961454e4465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "4142433334353637383961454e4465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_2_0_descriptor_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=2 count=0 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "4142433334353637383961454e4465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "4142433334353637383961454e4465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_2_0_named_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=2 count=0 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_2_0_named_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=2 count=0 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "414243454e44363738396162636465666768696a6b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_2_3_descriptor_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=2 count=3 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243333435363738396178797a58595a313233343536454e44"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "414243333435363738396178797a58595a313233343536454e44"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_2_3_descriptor_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=2 count=3 conv=notrunc status=none >&6\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243333435363738396178797a58595a313233343536454e44"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "414243333435363738396178797a58595a313233343536454e44"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_2_3_named_022",
+    "script": "umask 022\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=2 count=3 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        420,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363778797a58595a3132333435366b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        420,
+        1,
+        "414243454e44363778797a58595a3132333435366b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  },
+  {
+    "name": "4_2_3_named_077",
+    "script": "umask 077\nprintf 0123456789abcdefghijklmnop >output\nchmod 660 output\nln output alias\nexec 3<output\nexec 5<>output\nexec 6>&5\nmv output moved\nprintf REPLACED >output\nprintf ABC >&5\nprintf xyzXYZ123456789 >input\ndd if=input bs=4 seek=2 count=3 conv=notrunc status=none of=alias\nprintf 'dd %s\n' \"$?\"\nprintf END >&5\nexec 5>&-\nexec 6>&-\ncat <&3 >reader\nexec 3<&-\nrm moved input\n",
+    "stdout": "dd 0\n",
+    "files": [
+      [
+        "output",
+        384,
+        1,
+        "5245504c41434544"
+      ],
+      [
+        "alias",
+        432,
+        1,
+        "414243454e44363778797a58595a3132333435366b6c6d6e6f70"
+      ],
+      [
+        "reader",
+        384,
+        1,
+        "414243454e44363778797a58595a3132333435366b6c6d6e6f70"
+      ],
+      [
+        "moved"
+      ],
+      [
+        "input"
+      ]
+    ]
+  }
+]

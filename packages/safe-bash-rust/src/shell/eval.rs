@@ -660,6 +660,41 @@ pub enum FdTarget {
 }
 
 impl FdTarget {
+    pub(crate) fn is_seekable_output(&self) -> bool {
+        match self {
+            Self::File { file, offset, .. } => {
+                offset.is_some() && file.as_ref().is_none_or(|f| f.regular && f.info.seekable)
+            }
+            Self::InputFile { writable: true, file, .. } => {
+                file.as_ref().is_some_and(|f| f.regular && f.info.seekable)
+            }
+            _ => false,
+        }
+    }
+
+    pub(crate) fn seek_forward(&self, count: u64) -> Result<(), String> {
+        match self {
+            Self::File { file: Some(file), offset: Some(offset), .. } if file.info.seekable => {
+                offset.set(offset.get().checked_add(count).ok_or("EFBIG: output offset overflow")?);
+                Ok(())
+            }
+            Self::InputFile { writable: true, file: Some(file), position, unread, .. }
+                if file.info.seekable => {
+                let mut pos = position.borrow().clone();
+                pos.consume(stream_byte_len(&unread.borrow()))?;
+                pos.offset = pos.offset.checked_add(count).ok_or("EFBIG: output offset overflow")?;
+                pos.replace_tail(&mut unread.borrow_mut(), &[]);
+                pos.revision = None;
+                position.replace(pos);
+                Ok(())
+            }
+            Self::Closed | Self::InputFile { writable: false, .. } | Self::InputStream { .. } => {
+                Err("EBADF: Bad file descriptor".into())
+            }
+            _ => Err("ESPIPE: Illegal seek".into()),
+        }
+    }
+
     fn is_redirected_output(&self) -> bool {
         matches!(
             self,
@@ -6724,17 +6759,7 @@ impl<'a> EvalState<'a> {
             budget_ref,
             &integration_states,
             gh_state_owner,
-            match inherited_targets.get(&1) {
-                Some(FdTarget::File { file, offset, .. }) => {
-                    offset.is_some() && file.as_ref().is_none_or(|f| f.regular && f.info.seekable)
-                }
-                Some(FdTarget::InputFile {
-                    writable: true,
-                    file,
-                    ..
-                }) => file.as_ref().is_some_and(|f| f.regular && f.info.seekable),
-                _ => false,
-            },
+            inherited_targets.get(&1).unwrap_or(&FdTarget::Stdout),
             &mut |fd, data, out| {
                 if budget_ref.check_exceeded().is_err() {
                     out.exit_code = 1;

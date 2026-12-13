@@ -1,6 +1,8 @@
+import {docxRunColor} from "./docx-color.js";
+
 // LibreOffice CellColorHandler.cxx, revision d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1.
 // OOXML percentage names use 1000-point weights; 12/37/62/87 denote eighths.
-const cellPercentages = new Map([
+const percentages = new Map([
   ["pct5", 50], ["pct10", 100], ["pct12", 125], ["pct15", 150], ["pct20", 200],
   ["pct25", 250], ["pct30", 300], ["pct35", 350], ["pct37", 375], ["pct40", 400],
   ["pct45", 450], ["pct50", 500], ["pct55", 550], ["pct60", 600], ["pct62", 625],
@@ -8,11 +10,16 @@ const cellPercentages = new Map([
   ["pct87", 875], ["pct90", 900], ["pct95", 950]
 ]);
 
-/** Clear uses the background, solid the foreground, and cell percentages blend both. */
-export function docxShading(value: string | undefined, fill: string | undefined, color: string | undefined, themed: boolean, scope: "cell" | "paragraph", inherited?: string, tableFill?: string): string | undefined {
+/** Clear uses the background, solid the foreground, and cell/run percentages blend both. */
+export function docxShading(value: string | undefined, fill: string | undefined, color: string | undefined, themed: boolean, scope: "cell" | "paragraph" | "run", inherited?: string, tableFill?: string): string | undefined {
+  const weight = scope !== "paragraph" ? percentages.get(value ?? "") : undefined;
+  if (scope === "run" && weight === undefined) {
+    if (value !== undefined && !["clear", "solid", "nil"].includes(value)) return undefined;
+    const paint = (value === "solid" ? color : fill) ?? "auto";
+    return value !== "solid" && paint === "auto" ? undefined : docxRunColor(paint, false);
+  }
   // A bare direct-cell nil emits no background property; explicit attributes still reset it.
   if (value === "nil") return scope === "cell" && fill === undefined && color === undefined && !themed ? inherited : undefined;
-  const weight = scope === "cell" ? cellPercentages.get(value ?? "") : undefined;
   // Clear cell fills already contain the resolved theme RGB; do not tint/shade it again.
   const cachedFill = scope === "cell" && (value === undefined || value === "clear") && fill !== undefined && fill !== "auto";
   if (themed && !cachedFill || value !== undefined && value !== "clear" && value !== "solid" && weight === undefined)

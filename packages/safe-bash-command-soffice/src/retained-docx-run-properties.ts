@@ -1,3 +1,4 @@
+import { docxShading } from "./docx-shading.js";
 import { docxCombineBrackets } from "./docx-combine-brackets.js";
 import { docxRunBorder, packRunBorder } from "./docx-run-border.js";
 import { docxNoteHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
@@ -109,12 +110,11 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (!property) return undefined;
       const value = await attribute(owner, property, "val");
       const kind = value ? await small(owner.text(value)) : "clear";
-      if (kind !== "clear" && kind !== "solid" && kind !== "nil") return 0n;
-      const color = await attribute(owner, property, kind === "solid" ? "color" : "fill");
-      if (kind === "nil" && !color && owner === definitions) return undefined;
-      const text = color ? await small(owner.text(color)) : "auto";
-      if (text === "auto" && kind !== "solid") return 0n;
-      return BigInt(parseInt(docxRunColor(text, false)!, 16) + 1);
+      const fill = await attribute(owner, property, "fill");
+      if (kind === "nil" && !fill && owner === definitions) return undefined;
+      const color = await attribute(owner, property, "color");
+      const paint = docxShading(kind, fill ? await small(owner.text(fill)) : undefined, color ? await small(owner.text(color)) : undefined, false, "run");
+      return paint === undefined ? 0n : BigInt(parseInt(paint, 16) + 1);
     };
     const emphasisKind = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = pdf && await child(owner, properties, "em");

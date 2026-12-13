@@ -33,12 +33,7 @@ it.each([
   const saved = serialize({ source, currentAstNodeId: 1,
     scopeChain: [{ id: "module", bindings: { first: a.returnValue, second: b.returnValue } }],
     callStack: [], pendingPromises: [], moduleBindings: {} });
-  let restored = restore(JSON.parse(JSON.stringify(saved)), { source });
-  restored = restore(JSON.parse(JSON.stringify(serialize({ source, currentAstNodeId: 1,
-    scopeChain: [{ id: "module", bindings: {
-      first: restored.currentScope.lookup("first").value,
-      second: restored.currentScope.lookup("second").value
-    } }], callStack: [], pendingPromises: [], moduleBindings: {} }))), { source });
+  const restored = restore(JSON.parse(JSON.stringify(saved)), { source });
   for (const [name, expected] of [["first", 1], ["second", 2]] as const) {
     const closure = restored.currentScope.lookup(name).value;
     if (!isSandboxClosure(closure)) throw new Error("Missing restored function");

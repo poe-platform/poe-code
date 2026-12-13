@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { read } from "@e965/xlsx";
+import { read, utils } from "@e965/xlsx";
 import { createXlsxWriter, readXlsx } from "@poe-code/xlsx-ast";
 import { describe, expect, it } from "vitest";
 import type { CapabilityContext } from "../contracts.js";
@@ -77,4 +77,42 @@ it("recalculates XLSX invalid modes while preserving typed inputs, live formulas
   expect(edited.E2).toMatchObject({ t: "n", v: 25, f: after.E2!.f });
   expect(edited.F2).toMatchObject({ t: "s", v: "invalid", f: after.F2!.f });
   expect(edited.G2).toMatchObject({ t: "n", v: 50, f: after.G2!.f });
+});
+
+// Saved Excel caches from IronCalc cbb40012a4e3a69a989058ce0e24e17438668522.
+it("rejects wildcard binary searches in the original Excel workbook", async () => {
+  const input = await readFile(new URL("./fixtures/xlookup-excel.xlsx", import.meta.url));
+  const before = read(input);
+  const imported = await readXlsx(input, context);
+  // Retain original inputs and caches; evaluate only this defect's four formulas.
+  const book = { ...imported, sheets: imported.sheets.map((sheet, index) => ({ ...sheet,
+    cells: sheet.cells.map(cell => {
+      const selected = index === 4 && cell.column === 4 && [12, 19].includes(cell.row)
+        || index === 8 && cell.row === 4 && [12, 19].includes(cell.column);
+      if (selected) return cell;
+      const cached = { ...cell };
+      delete cached.formula;
+      return cached;
+    })
+  })) };
+  const after = recalculateWorkbook(book, context, true);
+  for (const [index, addresses] of [[4, ["E13", "E20"]], [8, ["M5", "T5"]]] as const) {
+    const name = before.SheetNames[index]!;
+    for (const address of addresses) {
+      expect(before.Sheets[name]![address]).toMatchObject({ t: "e", v: 15 });
+      const position = utils.decode_cell(address);
+      const result = after.sheets[index]!.cells.find(cell => cell.row === position.r && cell.column === position.c);
+      expect(result?.value).toEqual({ kind: "error", value: "#VALUE!" });
+    }
+  }
+});
+
+it.each([2, -2])("rejects wildcard binary mode %s before a match or fallback", search => {
+  for (const seek of ['"Abra"', '"A*"', '"missing"', 'TRUE', '11']) {
+    const formula = `=XLOOKUP(${seek},{"Abra";"Bra"},{11;22},"fallback",2,${search})`;
+    const result = recalculateWorkbook({ sheets: [{ id: "s", name: "Sheet", cells: [
+      { row: 0, column: 0, formula, value: { kind: "blank" } }
+    ] }] }, context, true);
+    expect(result.sheets[0]!.cells[0]!.value, formula).toEqual({ kind: "error", value: "#VALUE!" });
+  }
 });

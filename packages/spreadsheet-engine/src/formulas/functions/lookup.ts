@@ -279,8 +279,10 @@ export const lookupFunctions: Readonly<Record<string, FunctionImplementation>> =
     }
     const mode = Math.trunc(numberArg(args, lookup ? 4 : 2, host));
     if (![-1, 0, 1, 2, 3].includes(mode)) return error("#VALUE!");
+    const searchMode = Math.trunc(numberArg(args, lookup ? 5 : 3, host, 1));
+    if (lookup && mode === 2 && (searchMode === 2 || searchMode === -2)) return error("#VALUE!");
     if (!validSeek(seek)) return lookup ? args[3] ?? error("#N/A") : error("#N/A");
-    const index = find(area, seek, vertical, mode, Math.trunc(numberArg(args, lookup ? 5 : 3, host, 1)), host);
+    const index = find(area, seek, vertical, mode, searchMode, host);
     if (index === -2) return error("#VALUE!");
     if (index < 0) return lookup ? args[3] ?? error("#N/A") : error("#N/A");
     if (!lookup) return numericResult(index + 1);

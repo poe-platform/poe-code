@@ -28,23 +28,44 @@ fn case_predicate_matches_sqlite_selection_and_persisted_deletion() {
         "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript('CREATE TABLE t(id INTEGER PRIMARY KEY, qty INT, adjustment INT); INSERT INTO t VALUES(1,4,NULL),(2,10,2),(3,3,1);')\nsys.stdout.buffer.write(c.serialize())",
         &[],
     );
-    for predicate in [
-        "CASE WHEN adjustment IS NULL THEN 1 WHEN qty<9 THEN 1 ELSE 0 END",
-        "CASE WHEN adjustment IS NULL THEN -2 WHEN qty<9 THEN 0.5 ELSE 0 END",
-        "CASE WHEN adjustment IS NULL THEN 1 WHEN qty<9 THEN 1 END",
-        "NOT (CASE WHEN adjustment IS NULL THEN 1 WHEN qty<9 THEN 1 END)",
-        "CASE WHEN adjustment IS NULL OR qty<9 THEN 1 ELSE 0 END",
-        "CASE WHEN adjustment IS NOT NULL AND qty<9 THEN 1 ELSE 0 END",
-        "CASE id WHEN 1 THEN 1 WHEN 3 THEN 1 ELSE 0 END",
+    // Selected and surviving IDs recorded with Python SQLite 3.45.1.
+    for (predicate, selected, survivors) in [
+        (
+            "CASE WHEN adjustment IS NULL THEN 1 WHEN qty<9 THEN 1 ELSE 0 END",
+            "1\n3\n",
+            "2\n",
+        ),
+        (
+            "CASE WHEN adjustment IS NULL THEN -2 WHEN qty<9 THEN 0.5 ELSE 0 END",
+            "1\n3\n",
+            "2\n",
+        ),
+        (
+            "CASE WHEN adjustment IS NULL THEN 1 WHEN qty<9 THEN 1 END",
+            "1\n3\n",
+            "2\n",
+        ),
+        (
+            "NOT (CASE WHEN adjustment IS NULL THEN 1 WHEN qty<9 THEN 1 END)",
+            "",
+            "1\n2\n3\n",
+        ),
+        (
+            "CASE WHEN adjustment IS NULL OR qty<9 THEN 1 ELSE 0 END",
+            "1\n3\n",
+            "2\n",
+        ),
+        (
+            "CASE WHEN adjustment IS NOT NULL AND qty<9 THEN 1 ELSE 0 END",
+            "3\n",
+            "1\n2\n",
+        ),
+        (
+            "CASE id WHEN 1 THEN 1 WHEN 3 THEN 1 ELSE 0 END",
+            "1\n3\n",
+            "2\n",
+        ),
     ] {
-        let reference = sqlite(
-            &format!(
-                "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nprint(''.join(str(r[0])+'\\n' for r in c.execute('SELECT id FROM t WHERE {predicate} ORDER BY id')),end='')\nprint('--')\nc.execute('DELETE FROM t WHERE {predicate}')\nprint(''.join(str(r[0])+'\\n' for r in c.execute('SELECT id FROM t ORDER BY id')),end='')"
-            ),
-            &pristine,
-        );
-        let reference = String::from_utf8(reference).unwrap();
-        let (selected, survivors) = reference.split_once("--\n").unwrap();
         let vfs = Arc::new(MemoryVfs::new());
         run_fuse_future(write_fuse_file(
             &vfs.fuse(),

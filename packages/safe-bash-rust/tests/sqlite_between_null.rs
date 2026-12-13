@@ -28,25 +28,18 @@ fn between_null_matches_sqlite_selection_and_persisted_deletion() {
         "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript('CREATE TABLE t(id INTEGER PRIMARY KEY, fee INTEGER); INSERT INTO t VALUES(1,NULL),(2,1),(3,5),(4,9);')\nsys.stdout.buffer.write(c.serialize())",
         &[],
     );
-    for predicate in [
-        "fee NOT BETWEEN 2 AND 8",
-        "fee BETWEEN 2 AND 8",
-        "fee NOT BETWEEN NULL AND 8",
-        "fee BETWEEN NULL AND 8",
-        "fee NOT BETWEEN 2 AND NULL",
-        "fee BETWEEN 2 AND NULL",
-        "fee NOT BETWEEN NULL AND NULL",
-        "fee BETWEEN NULL AND NULL",
-        "NOT (fee BETWEEN 2 AND 8)",
+    // Selected and surviving IDs recorded with Python SQLite 3.45.1.
+    for (predicate, selected, survivors) in [
+        ("fee NOT BETWEEN 2 AND 8", "2\n4\n", "1\n3\n"),
+        ("fee BETWEEN 2 AND 8", "3\n", "1\n2\n4\n"),
+        ("fee NOT BETWEEN NULL AND 8", "4\n", "1\n2\n3\n"),
+        ("fee BETWEEN NULL AND 8", "", "1\n2\n3\n4\n"),
+        ("fee NOT BETWEEN 2 AND NULL", "2\n", "1\n3\n4\n"),
+        ("fee BETWEEN 2 AND NULL", "", "1\n2\n3\n4\n"),
+        ("fee NOT BETWEEN NULL AND NULL", "", "1\n2\n3\n4\n"),
+        ("fee BETWEEN NULL AND NULL", "", "1\n2\n3\n4\n"),
+        ("NOT (fee BETWEEN 2 AND 8)", "2\n4\n", "1\n3\n"),
     ] {
-        let reference = sqlite(
-            &format!(
-                "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nprint(''.join(str(r[0])+'\\n' for r in c.execute('SELECT id FROM t WHERE {predicate} ORDER BY id')),end='')\nprint('--')\nc.execute('DELETE FROM t WHERE {predicate}')\nprint(''.join(str(r[0])+'\\n' for r in c.execute('SELECT id FROM t ORDER BY id')),end='')"
-            ),
-            &pristine,
-        );
-        let reference = String::from_utf8(reference).unwrap();
-        let (selected, survivors) = reference.split_once("--\n").unwrap();
         let vfs = Arc::new(MemoryVfs::new());
         run_fuse_future(write_fuse_file(
             &vfs.fuse(),

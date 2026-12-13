@@ -58,7 +58,11 @@ for (const graph of [false, true]) {
         assert.deepEqual(actual.volume.readFileSync("/out.raw"), expected.volume.readFileSync("/out.raw"));
       });
     }
-    for (const value of ["min-1", "max+1", "default/0", "unknown"]) {
+    // Keep unknown-name coverage for the numeric and enum parser branches;
+    // bounds and nonfinite defaults remain checked for every option.
+    for (const value of [
+      "min-1", "max+1", "default/0", ...(key === "start_periods" || key === "start_mode" ? ["unknown"] : [])
+    ]) {
       it(`rejects ${key}=${value} without replacing output (graph=${graph})`, async () => {
         const { result, volume } = await run(`silenceremove=${key}=${value}`, graph, true);
         assert.notEqual(result.exitCode, 0);

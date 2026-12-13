@@ -250,7 +250,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (table) {
       const width = table.columnWidths?.reduce((total, width) => total + width, 0);
       const leftBorder = resolveDocxTableBorder(table.borders?.left, table.rows ? (await table.cellBorders?.(0, 0))?.left : undefined);
-      const tableStyle = await style("table", `<style:table-properties table:align="left"${leftBorder ? ` fo:margin-left="${leftBorder.width / 2}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, changed ? "Page" : "");
+      const tableStyle = await style("table", `<style:table-properties table:align="${table.alignment ?? "left"}"${leftBorder ? ` fo:margin-left="${leftBorder.width / 2}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, changed ? "Page" : "");
       await append(body, `<table:table table:name="Table${block}" table:style-name="${tableStyle}">`);
       for (let column = 0; column < table.columns; column++) {
         const width = table.columnWidths?.[column];

@@ -240,3 +240,33 @@ for (const [name, family] of [["docx-font-calibri", "Calibri"], ["cambria-font",
   assert.ok(families.length);
   assert.deepEqual([...new Set(families)], [family]);
 });
+
+// Recorded @matbee/libreoffice-converter 2.7.2 exports center/right/left
+// independently of the 240pt table width in these supplied 4x2 documents.
+for (const [mode, name, alignment] of [
+  ["async", "table-center", "center"], ["async", "table-right", "right"], ["async", "plain", "left"],
+  ["file", "table-center", "center"], ["command", "table-right", "right"]
+] as const) it(`preserves whole-table ${alignment} alignment and geometry in ODT (${mode})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-table-alignment/${name}.docx`, import.meta.url)));
+  const result = await convert(mode, input);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {content} = inspect(result.output);
+  const table = content.find(node => node.localName === "table")!;
+  const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(table, "style-name"))!;
+  const properties = style.children.find(node => node.localName === "table-properties")!;
+  assert.equal(attr(properties, "align"), alignment);
+  assert.equal(attr(properties, "width"), "240pt");
+  assert.equal(attr(properties, "border-model"), "collapsing");
+  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "120pt"]);
+  assert.deepEqual(content.filter(node => node.localName === "table-row").map(row => row.children.map(cell => [...elements(cell)].map(node => node.text).join(""))), [
+    ["R1C1", "R1C2"], ["R2C1", "R2C2"], ["R3C1", "R3C2"], ["R4C1", "R4C2"]
+  ]);
+  assert.equal(content.filter(node => node.localName === "table-row-properties").length, 0);
+  for (const properties of content.filter(node => node.localName === "table-cell-properties")) {
+    for (const side of ["top", "right", "bottom", "left"]) assert.equal(attr(properties, `padding-${side}`), "0pt");
+  }
+  for (const properties of content.filter(node => node.localName === "text-properties")) {
+    assert.equal(attr(properties, "font-family"), "Times New Roman");
+    assert.equal(attr(properties, "font-size"), "12pt");
+  }
+});

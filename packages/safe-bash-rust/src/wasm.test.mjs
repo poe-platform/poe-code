@@ -11791,6 +11791,54 @@ test("qpdf writes and repairs fixed-width linearization offsets across edits",as
 });
 
 
+async function assertPdftkDocumentEqual(actual, expected, message) {
+  const { parseCosDocument } = await import("@poe-code/pdf-ast");
+  assert.deepEqual(await qpdfDocumentGraph(actual), await qpdfDocumentGraph(expected), message);
+  // PDFtk preserves trailer IDs, which the shared qpdf graph comparison omits.
+  assert.deepEqual(
+    parseCosDocument(actual).idArray?.items.map(id => id.bytes),
+    parseCosDocument(expected).idArray?.items.map(id => id.bytes),
+    message + ": trailer IDs",
+  );
+}
+
+test("pdftk structural parity ignores serialization but detects changed document data", async () => {
+  const { PdfDocument, cosArray, cosDict, cosHexString, cosName, cosNumber, cosRef, cosStream, cosString, serializeCosDocument } = await import("@poe-code/pdf-ast");
+  const documents = [0, 10].map(offset => {
+    const ref = number => cosRef(number + offset);
+    const nodes = [
+      cosDict({ Type: cosName("Catalog"), Pages: ref(2) }),
+      cosDict({ Type: cosName("Pages"), Kids: cosArray([ref(3)]), Count: cosNumber(1) }),
+      cosDict({ Type: cosName("Page"), Parent: ref(2), MediaBox: cosArray([0, 0, 100, 100].map(value => cosNumber(value))), Contents: ref(4) }),
+      cosStream(Buffer.from("0 0 10 20 re f"), { compress: offset > 0 }),
+      cosDict({ Title: cosString("Original title") }),
+    ];
+    if (offset) for (const node of nodes) if (node.kind === "dict") node.entries.reverse();
+    return serializeCosDocument({
+      objects: nodes.map((value, index) => ({ objectNumber: index + offset + 1, generationNumber: 0, value })),
+      rootRef: ref(1), infoRef: ref(5),
+      idArray: cosArray([cosHexString("0102"), cosHexString("0304")]),
+    });
+  });
+  assert.notDeepEqual(documents[0], documents[1]);
+  await assertPdftkDocumentEqual(documents[0], documents[1], "equivalent PDFs");
+  for (const [label, change] of [
+    ["page contents", doc => doc.getPage(0).setRawContentStream(Buffer.from("0 0 30 40 re f"))],
+    ["page rotation", doc => doc.getPage(0).setRotation(90)],
+    ["metadata", doc => doc.setTitle("Changed title")],
+    ["first trailer ID", doc => { doc.cos.idArray.items[0] = cosHexString("0506"); }],
+    ["second trailer ID", doc => { doc.cos.idArray.items[1] = cosHexString("0708"); }],
+    ["missing trailer IDs", doc => { doc.cos.idArray = undefined; }],
+  ]) {
+    const doc = PdfDocument.load(documents[0]);
+    change(doc);
+    // Avoid save-time metadata updates hiding a missed discriminator.
+    const { objects, rootRef, infoRef, idArray } = doc.cos;
+    const changed = serializeCosDocument({ objects: [...objects.values()], rootRef, infoRef, idArray });
+    await assert.rejects(assertPdftkDocumentEqual(changed, documents[0], label), { code: "ERR_ASSERTION" }, label);
+  }
+});
+
 test("pdftk cat and shuffle copy selected objects, bookmarks and attachments into readable PDFs", async()=>{
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
   const {pdftkCommands}=await import("@poe-platform/safe-bash/commands/pdftk");
@@ -11807,7 +11855,7 @@ test("pdftk cat and shuffle copy selected objects, bookmarks and attachments int
       const expected=await js.exec(cmd),actual=await rust.exec(cmd);
       assert.deepEqual([actual.exitCode,actual.stderr],[expected.exitCode,expected.stderr]);
       const bytes=await readFuseFile(rust.fs, "/out"),ref=await readFuseFile(fs, "/out");
-      assert.ok(Buffer.from(bytes).equals(ref),cmd+" byte "+ref.findIndex((value,i)=>bytes[i]!==value));
+      await assertPdftkDocumentEqual(bytes, ref, cmd);
       const doc=PdfDocument.load(bytes),want=PdfDocument.load(ref);
       assert.equal(doc.extractText(),want.extractText());
       assert.deepEqual(doc.getPages().map(p=>p.getRotation()),want.getPages().map(p=>p.getRotation()));
@@ -11944,7 +11992,7 @@ test("pdftk rotate applies only the final matching rotation and keeps every orig
       const cmd="pdftk X=in Y=two "+mode+" "+ranges+" output result";
       for(const shell of [js,rust]){const r=await shell.exec(cmd);assert.equal(r.exitCode,0,r.stderr);}
       const a=await readFuseFile(rust.fs, "/result"),b=await readFuseFile(fs, "/result");
-      assert.ok(Buffer.from(a).equals(b),cmd+" byte "+b.findIndex((v,i)=>a[i]!==v));
+      await assertPdftkDocumentEqual(a, b, cmd);
       assert.deepEqual(PdfDocument.load(a).getPages().map(p=>p.getRotation()),rotations,cmd);
     }
     for(const [mode,ranges] of [["rotate","X99L"],["rotate","XrEnd-E"],["cat","X1-99eVeN"],["shuffle","Y99S"]]){
@@ -12122,7 +12170,7 @@ test("pdftk keeps the selected input trailer ID across assembly and metadata edi
       const cmd="pdftk A=One B="+last+" "+op+" output result "+flags;
       for(const shell of [js,rs]){const r=await shell.exec(cmd);assert.equal(r.exitCode,0,r.stderr);}
       const a=await readFuseFile(rs.fs, "/result"),b=await readFuseFile(fs, "/result");
-      assert.ok(Buffer.from(a).equals(b),cmd+" first different byte "+b.findIndex((v,i)=>v!==a[i]));
+      await assertPdftkDocumentEqual(a, b, cmd);
     }
   }finally{await rs.dispose();}
 });
@@ -12359,7 +12407,7 @@ test("pdftk flattens existing and filled widgets while preserving links and rema
         assert.equal(widgets,1);
         expected=serializeCosDocument({objects:[...doc.objects.values()],version:doc.version,rootRef:doc.rootRef,infoRef:doc.infoRef,idArray:doc.idArray});
       }
-      assert.ok(Buffer.from(actual).equals(expected),cmd+" first different byte "+expected.findIndex((v,i)=>v!==actual[i]));
+      await assertPdftkDocumentEqual(actual, expected, cmd);
     }
   }finally{await rs.dispose();}
 });

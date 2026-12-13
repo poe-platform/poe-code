@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { archivePlan, discoverPlans, openPlanList } from "../dist/plans.js";
 import { openTaskList } from "../dist/tasks/index.js";
 import { streamLogFile, waitForExit } from "../dist/log-stream.js";

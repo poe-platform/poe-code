@@ -1,5 +1,5 @@
-import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
-import {mkdirFusePath,writeFuseFile} from '@poe-code/safe-fs/runtime-core';
+import {createMemoryFuseFileSystem} from '@poe-platform/safe-fs/fs/memory';
+import {mkdirFusePath,writeFuseFile} from '@poe-platform/safe-fs/runtime-core';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';

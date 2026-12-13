@@ -1,5 +1,5 @@
-import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
-import {writeFuseFile} from '@poe-code/safe-fs/runtime-core';
+import {createMemoryFuseFileSystem} from '@poe-platform/safe-fs/fs/memory';
+import {writeFuseFile} from '@poe-platform/safe-fs/runtime-core';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createRunQueue,runDocumentWorkflow} from '../dist/index.js';

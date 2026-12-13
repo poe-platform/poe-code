@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { streamLogFile, waitForExit } from "../src/log-stream.js";
 
 vi.mock("../src/native.js", () => ({ native: {

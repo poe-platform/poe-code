@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createMemoryFuseFileSystem} from "@poe-code/safe-fs/fs/memory";
-import {mkdirFusePath,writeFuseFile,readFuseFile} from "@poe-code/safe-fs/runtime-core";
+import {createMemoryFuseFileSystem} from "@poe-platform/safe-fs/fs/memory";
+import {mkdirFusePath,writeFuseFile,readFuseFile} from "@poe-platform/safe-fs/runtime-core";
 import {parsePlanReadiness,discoverPlans,archivePlan,openPlanList,comparePlanReadiness,formatPlanReadinessLabel,formatRunQueueSummary} from '../dist/index.js';
 test('readiness diagnostics preserve JSON hooks and their thrown identities',()=>{
  for(const value of [null,false,1,[],{},Symbol('x')])assert.throws(()=>parsePlanReadiness(value),{message:`Invalid plan readiness ${JSON.stringify(value)}; expected "draft" or "ready".`});

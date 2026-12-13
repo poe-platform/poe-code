@@ -1,8 +1,8 @@
 import path from "node:path";
 import {createHash} from "node:crypto";
-import type { FuseFileSystem, ResolvedFusePath } from "@poe-code/safe-fs/contracts";
-import { mkdirFusePath, resolveFusePath, rootFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-code/safe-fs/node";
+import type { FuseFileSystem, ResolvedFusePath } from "@poe-platform/safe-fs/contracts";
+import { mkdirFusePath, resolveFusePath, rootFuseFileSystem } from "@poe-platform/safe-fs/runtime-core";
+import { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-platform/safe-fs/node";
 import {native} from "./native.js";
 import {assertContainedPath} from "./path-boundary.js";
 export interface ResolveRunLogDirOptions {planPath:string;runner:string;homeDir:string;}

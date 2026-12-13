@@ -1,6 +1,6 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {createMemoryFuseFileSystem} from '@poe-code/safe-fs/fs/memory';
-import {mkdirFusePath,writeFuseFile} from '@poe-code/safe-fs/runtime-core';
+import {createMemoryFuseFileSystem} from '@poe-platform/safe-fs/fs/memory';
+import {mkdirFusePath,writeFuseFile} from '@poe-platform/safe-fs/runtime-core';
 import {streamLogFile,waitForExit,wrapForLogTee} from '../dist/index.js';import {native} from '../dist/native.js';
 test('shell wrapping quotes every UTF-16 argument and retains exact original script structure',()=>{
  function quote(text){return "'"+text.replaceAll("'","'\\''")+"'";}

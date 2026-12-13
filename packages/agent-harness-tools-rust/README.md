@@ -1,7 +1,8 @@
 # agent-harness-tools-rust
 
 Run ordered harness work with a persistent Rust queue and self-contained Node addon.
-Plan storage and job logs use native FUSE filesystems through Safe FS.
+Plan storage and job logs share your public `@poe-platform/safe-fs` runtime.
+Supply its FUSE filesystem to use the same handles, errors and types across consumers.
 
 - Queue plans and follow-up messages, including plans still being validated.
 - Preserve submission order when validation completes out of order.

@@ -1,6 +1,6 @@
 import { native } from "./native.js";
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { openDefaultFileSystem } from "./default-filesystem.js";
 import { createStateManager } from "./config/core.js";
 import { deepMergeDocuments } from "./config/core.js";

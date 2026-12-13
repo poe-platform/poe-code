@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile, readFuseFile, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { archivePlan, discoverPlans, openPlanList, streamLogFile, waitForExit } from "../dist/index.js";
 
 test("SafeFS plan discovery and archival use the embedded task backend", async (t) => {

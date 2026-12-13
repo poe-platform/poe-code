@@ -4,9 +4,9 @@ import {
   readFuseFileStream,
   resolveFusePath,
   statFusePath
-} from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem, FuseStat, ResolvedFusePath } from "@poe-code/safe-fs/contracts";
-import { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-code/safe-fs/node";
+} from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem, FuseStat, ResolvedFusePath } from "@poe-platform/safe-fs/contracts";
+import { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-platform/safe-fs/node";
 import { hasOwnErrorCode } from "./error-codes.js";
 import type { LogChunk } from "./log-types.js";
 

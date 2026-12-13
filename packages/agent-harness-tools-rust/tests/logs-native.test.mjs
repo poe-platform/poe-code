@@ -2,8 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import path from "node:path";
 import { createHash } from "node:crypto";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { mkdirFusePath, readFuseDirectory, symlinkFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs";
+import { mkdirFusePath, readFuseDirectory, symlinkFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { ensureSafeRunLogDir, slugifyPlanPath, makeRunLogFileName } from "../dist/index.js";
 import { native } from "../dist/native.js";
 function slug(value) {

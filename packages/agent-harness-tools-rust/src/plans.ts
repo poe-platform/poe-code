@@ -1,7 +1,7 @@
 import { native } from "./native.js";
-import { readFuseDirectory, statFusePath } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-code/safe-fs/node";
+import { readFuseDirectory, statFusePath } from "@poe-platform/safe-fs/runtime-core";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
+import { openRealFuseFileSystem as openDefaultFileSystem } from "@poe-platform/safe-fs/node";
 import { posix as path } from "node:path";
 import { openTaskList, type TaskList } from "./tasks/index.js";
 import { hasOwnErrorCode } from "./error-codes.js";

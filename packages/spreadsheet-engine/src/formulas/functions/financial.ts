@@ -381,7 +381,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     const fraction = yearFraction(from, first, basis);
     if (name === "AMORLINC") {
       const annual = cost * rate, initial = fraction * annual, full = Math.trunc((cost - salvage - initial) / annual);
-      return numericResult(period === 0 ? initial : period <= full ? annual : period === full + 1 ? cost - salvage - annual * full - initial : 0);
+      return numericResult(period === 0 ? initial : period <= full ? annual : period === full + 1 ? Math.max(0, cost - salvage - annual * full - initial) : 0);
     }
     const life = 1 / rate; rate *= life < 3 ? 1 : life < 5 ? 1.5 : life <= 6 ? 2 : 2.5;
     let depreciation = roundEven(fraction * rate * cost); cost -= depreciation; let remaining = cost - salvage;

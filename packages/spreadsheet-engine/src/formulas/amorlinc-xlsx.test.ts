@@ -42,3 +42,28 @@ it("recalculates Excel AMORLINC with optional basis while preserving native arit
     expect(saved[`E${row + 1}`]).toMatchObject({ f: `IFNA(D${row + 1},-1)`, t: "n", v: typeof expected === "number" ? expected : -1 });
   }
 });
+
+it.each([
+  // Recorded LibreOffice 24.2.7.2 results for the five reported cases.
+  ["AMORLINC(1000,DATE(2024,7,1),DATE(2024,12,31),1000,1,0.2,0)", 0],
+  ["AMORLINC(1000,DATE(2024,7,1),DATE(2024,12,31),950,1,0.2,0)", 0],
+  ["AMORLINC(1000,20,50,1000,1,0.2,0)", 0],
+  ["AMORLINC(1000,DATE(2024,7,1),DATE(2024,12,31),100,1,0.2,0)", 200],
+  ["AMORLINC(1000,DATE(2024,7,1),DATE(2024,12,31),1000,0,0.2,0)", 100],
+  // Exact exhaustion, positive final remainder, and subsequent-period controls.
+  ["AMORLINC(1000,DATE(2024,7,1),DATE(2024,12,31),900,1,0.2,0)", 0],
+  ["AMORLINC(1000,DATE(2024,7,1),DATE(2024,12,31),150,4,0.2,0)", 150],
+  ["AMORLINC(1000,DATE(2024,7,1),DATE(2024,12,31),950,2,0.2,0)", 0]
+] as const)("keeps the final depreciation nonnegative for %s", async (formula, expected) => {
+  const sheet = utils.aoa_to_sheet([]);
+  sheet.A1 = { t: "n", f: formula };
+  sheet.B1 = { t: "b", f: "A1<0" };
+  sheet["!ref"] = "A1:B1";
+  const source = utils.book_new();
+  utils.book_append_sheet(source, sheet, "Depreciation");
+  const book = await readXlsx(write(source, { type: "buffer", bookType: "xlsx" }), context);
+  const output = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
+  const saved = read(output, { xlfn: true }).Sheets.Depreciation!;
+  expect(saved.A1).toMatchObject({ f: formula, t: "n", v: expected });
+  expect(saved.B1).toMatchObject({ f: "A1<0", t: "b", v: false });
+});

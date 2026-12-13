@@ -26909,21 +26909,6 @@
       "stderr": ""
     },
     {
-      "name": "1771-section-tags",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "tags=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
       "name": "1772-section-frames",
       "args": [
         "-v",
@@ -26960,21 +26945,6 @@
         "error",
         "-show_entries",
         "frame_tags=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1775-section-tags",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "tags=",
         "-of",
         "json",
         "input.srt"
@@ -27239,21 +27209,6 @@
       "stderr": ""
     },
     {
-      "name": "1793-section-programs",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "programs=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
       "name": "1794-section-program",
       "args": [
         "-v",
@@ -27275,21 +27230,6 @@
         "error",
         "-show_entries",
         "program_tags=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1796-section-tags",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "tags=",
         "-of",
         "json",
         "input.srt"
@@ -27404,36 +27344,6 @@
       "stderr": ""
     },
     {
-      "name": "1804-section-tags",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "tags=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1805-section-stream_groups",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "stream_groups=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
       "name": "1806-section-stream_group",
       "args": [
         "-v",
@@ -27464,42 +27374,12 @@
       "stderr": ""
     },
     {
-      "name": "1808-section-tags",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "tags=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
       "name": "1809-section-stream_group_disposition",
       "args": [
         "-v",
         "error",
         "-show_entries",
         "stream_group_disposition=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1810-section-disposition",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "disposition=",
         "-of",
         "json",
         "input.srt"
@@ -27524,42 +27404,12 @@
       "stderr": ""
     },
     {
-      "name": "1812-section-components",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "components=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
       "name": "1813-section-stream_group_component",
       "args": [
         "-v",
         "error",
         "-show_entries",
         "stream_group_component=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1814-section-component",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "component=",
         "-of",
         "json",
         "input.srt"
@@ -27614,42 +27464,12 @@
       "stderr": ""
     },
     {
-      "name": "1818-section-pieces",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "pieces=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
       "name": "1819-section-stream_group_piece",
       "args": [
         "-v",
         "error",
         "-show_entries",
         "stream_group_piece=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1820-section-piece",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "piece=",
         "-of",
         "json",
         "input.srt"
@@ -27734,42 +27554,12 @@
       "stderr": ""
     },
     {
-      "name": "1826-section-streams",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "streams=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
       "name": "1827-section-stream_group_stream",
       "args": [
         "-v",
         "error",
         "-show_entries",
         "stream_group_stream=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1828-section-stream",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "stream=",
         "-of",
         "json",
         "input.srt"
@@ -27794,72 +27584,12 @@
       "stderr": ""
     },
     {
-      "name": "1830-section-disposition",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "disposition=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
       "name": "1831-section-stream_group_stream_tags",
       "args": [
         "-v",
         "error",
         "-show_entries",
         "stream_group_stream_tags=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1832-section-tags",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "tags=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1833-section-streams",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "streams=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1834-section-stream",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "stream=",
         "-of",
         "json",
         "input.srt"
@@ -27884,51 +27614,6 @@
       "stderr": ""
     },
     {
-      "name": "1836-section-disposition",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "disposition=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1837-section-stream_tags",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "stream_tags=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1838-section-tags",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "tags=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
       "name": "1839-section-stream_side_data_list",
       "args": [
         "-v",
@@ -27944,42 +27629,12 @@
       "stderr": ""
     },
     {
-      "name": "1840-section-side_data_list",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "side_data_list=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
       "name": "1841-section-stream_side_data",
       "args": [
         "-v",
         "error",
         "-show_entries",
         "stream_side_data=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1842-section-side_data",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "side_data=",
         "-of",
         "json",
         "input.srt"
@@ -28034,21 +27689,6 @@
       "stderr": ""
     },
     {
-      "name": "1846-section-tags",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "tags=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
       "name": "1847-section-packet_side_data_list",
       "args": [
         "-v",
@@ -28064,42 +27704,12 @@
       "stderr": ""
     },
     {
-      "name": "1848-section-side_data_list",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "side_data_list=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
       "name": "1849-section-packet_side_data",
       "args": [
         "-v",
         "error",
         "-show_entries",
         "packet_side_data=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1850-section-side_data",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "side_data=",
         "-of",
         "json",
         "input.srt"
@@ -28235,36 +27845,6 @@
         "error",
         "-show_entries",
         "pixel_format_components=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1860-section-components",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "components=",
-        "-of",
-        "json",
-        "input.srt"
-      ],
-      "exitCode": 0,
-      "stdout": "{\n\n}\n",
-      "stderr": ""
-    },
-    {
-      "name": "1861-section-component",
-      "args": [
-        "-v",
-        "error",
-        "-show_entries",
-        "component=",
         "-of",
         "json",
         "input.srt"

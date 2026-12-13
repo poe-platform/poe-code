@@ -142,7 +142,7 @@ export class DocxNumbering {
     if (!definition) return;
     return {key, instance, level, definitions, starts, definition, abstractDefinition, xml: this.xml};
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; underlineColor: string | undefined; highlight: string | false | undefined; shading: string | false | undefined; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; marker: string; autoKerning: boolean | undefined; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; underlineColor: string | undefined; highlight: string | false | undefined; shading: string | false | undefined; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
     const {key, instance, level, definitions, starts, definition} = resolved;
@@ -171,6 +171,10 @@ export class DocxNumbering {
     }
     if (format === "none") marker = "";
     const properties = await this.child(this.xml, definition, "rPr");
+    const kern = properties && await this.child(this.xml, properties, "kern");
+    const kernValue = kern && await this.value(this.xml, await this.xml.attribute(kern, "val"));
+    const threshold = kernValue === undefined ? undefined : Number(kernValue);
+    if (kern && (!kernValue?.trim() || !Number.isInteger(threshold) || threshold! < 0)) throw new Error("Invalid DOCX kerning threshold");
     const smallCaps = properties && await this.child(this.xml, properties, "smallCaps");
     const caps = properties && await this.child(this.xml, properties, "caps");
     const language = properties && await this.child(this.xml, properties, "lang");
@@ -203,7 +207,7 @@ export class DocxNumbering {
       shading: shading ? (!shadingKind || shadingKind === "clear") && shadingFill && shadingFill !== "auto" ? docxRunColor(shadingFill, false) : false : undefined,
       highlight: highlight ? docxNoteHighlight(await this.value(this.xml, await this.xml.attribute(highlight, "val"))) ?? false : undefined,
       doubleStrike: doubleStrike ? docxRunStrike("dstrike", doubleStrikeValue ? await this.value(this.xml, doubleStrikeValue) : undefined) === "double" : undefined,
-      underline: underlineKind, underlineColor,
+      underline: underlineKind, underlineColor, autoKerning: threshold === undefined ? undefined : threshold !== 0,
       smallCaps: smallCaps ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(smallCaps, "val"))) : undefined,
       caps: caps ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(caps, "val"))) : undefined,
       turkishCase: language ? (await this.value(this.xml, await this.xml.attribute(language, "val"))).toLowerCase().split("-")[0] === "tr" : undefined,

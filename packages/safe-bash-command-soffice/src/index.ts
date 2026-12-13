@@ -633,6 +633,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       let text = marker ? marker + (pdf ? list!.suffix : " ") : ""; pendingFootnotes = [];
       let styles: NonNullable<DocBlock["styles"]> = marker ? [{start: 0, end: text.length, ...styleFonts(element, element), fontFamily: fonts?.numbering(element, list!.definition)}] : [];
       if (pdf && marker) {
+        styles[0]!.autoKerning = labelCase!.autoKerning;
         styles[0]!.italic = labelCase!.italic;
         styles[0]!.strike = labelCase!.strike;
         styles[0]!.highlight = labelCase!.highlight || labelCase!.shading;
@@ -643,13 +644,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       }
       const markerWidth = (text: string, small: boolean | undefined, turkish: boolean | undefined) => {
         const label = styles[0]!, size = label.size ?? (kind === "heading" ? 18 : 11);
-        let width = 0, previous = false;
+        let width = 0, previous = "";
         for (const part of small ? docxSmallCaps(text, size, turkish) : [{text, size}])
           for (const character of part.text) {
             const tracking = docxCharacterSpacing(label.characterSpacing, part.size);
             width += docxRunWidth(character, part.size, kind === "heading" || label.bold, !!label.italic, label.fontFamily)
+              + (label.autoKerning ? runKerning(previous, character, kind === "heading" || label.bold, !!label.italic, label.fontFamily) * part.size : 0)
               + (previous ? tracking : Math.max(0, tracking));
-            previous = true;
+            previous = character;
           }
         return width;
       };

@@ -1,3 +1,4 @@
+import { runKerning } from "./pptx-kerning.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { unpackRunBorder } from "./docx-run-border.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
@@ -1905,19 +1906,21 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   if (list.underline === 1 || list.underline === 2 || list.underline === 4) label[88]! |= 8;
                   label[86] = (list.doubleStrike ?? Boolean(await runProperties?.doubleStrikes.get(BigInt(block.name.start))))
                     ? 2 : Number(list.strike ?? Boolean(inherited & (1n << 42n)));
+                  if (list.autoKerning ?? Boolean(inherited & 65536n)) label[86]! |= 128;
                   label[89] = Number(await fonts?.markers.get(BigInt(block.first)) ?? 0n);
                   const smallCaps = (list.smallCaps ?? Boolean(inherited & 16n)) && !(list.caps ?? Boolean(inherited & 1n));
                   const turkishCase = list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)));
                   label[90] = Number(smallCaps);
                   if (smallCaps && turkishCase) label[88]! |= 128;
                   const markerWidth = (text: string, small: boolean, turkish: boolean) => {
-                    let width = 0, previous = false;
+                    let width = 0, previous = "";
                     for (const part of small ? docxSmallCaps(text, view.getFloat64(72), turkish) : [{text, size: view.getFloat64(72)}])
                       for (const character of part.text) {
                         const tracking = docxCharacterSpacing(view.getInt32(112), part.size);
                         width += docxRunWidth(character, part.size, !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[label[89]! - 1])
+                          + (label[86]! & 128 ? runKerning(previous, character, !!view.getFloat64(16), !!view.getFloat64(24), docxFontFamilies[label[89]! - 1]) * part.size : 0)
                           + (previous ? tracking : Math.max(0, tracking));
-                        previous = true;
+                        previous = character;
                       }
                     return width;
                   };
@@ -1945,7 +1948,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     const measured = bodyCaps ? docxDisplayUppercase(list.marker, bodyTurkish) : list.marker;
                     const advance = markerWidth(measured, !bodyCaps && Boolean(bodyProperties & 16n), bodyTurkish)
                       - markerWidth(marker!, smallCaps, turkishCase);
-                    if (advance) { label[119] = 4; view.setFloat64(48, advance); }
+                    label[119] = 4; view.setFloat64(48, advance);
                   }
                   const highlight = list.highlight ?? Object.values(docxNoteHighlightColors)[Number((inherited >> 43n) & 31n) - 1];
                   const inheritedShading = await runProperties?.shading.get(BigInt(block.name.start));

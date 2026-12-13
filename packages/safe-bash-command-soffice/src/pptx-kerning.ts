@@ -21,6 +21,7 @@ export function fontPairKerning(font: Font, left: string, right: string): number
 }
 
 interface KerningStyle {
+  markerAdvance?: number | undefined;
   autoKerning?: boolean | undefined;
   spaceExpansion?: number | undefined;
   baselineRise?: number | undefined;
@@ -29,5 +30,6 @@ interface KerningStyle {
 /** Pair advance belongs to the preceding run; paint changes do not end its context. */
 export function continuesRunKerning(left: KerningStyle | undefined, right: KerningStyle | undefined): boolean {
   return !!left?.autoKerning && !!right && !left.spaceExpansion && !right.spaceExpansion
-    && left.baselineRise === right.baselineRise;
+    && left.baselineRise === right.baselineRise
+    && (left.markerAdvance === undefined) === (right.markerAdvance === undefined);
 }

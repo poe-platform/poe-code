@@ -34,7 +34,9 @@ on:
       - vitest.config.ts
       - tests/setup.ts
       - tests/test-env.ts
-      - scripts/fixtures/safe-packages-*
+      - scripts/fixtures/safe-packages-bash-only.mjs
+      - scripts/fixtures/safe-packages-fs-only.mjs
+      - scripts/fixtures/safe-packages-fs-workerd.mjs
       - scripts/strip-wasm-debug.mjs
       - scripts/verify-npm-receipt.mjs
       - scripts/lint-*.mjs
@@ -76,7 +78,9 @@ on:
       - vitest.config.ts
       - tests/setup.ts
       - tests/test-env.ts
-      - scripts/fixtures/safe-packages-*
+      - scripts/fixtures/safe-packages-bash-only.mjs
+      - scripts/fixtures/safe-packages-fs-only.mjs
+      - scripts/fixtures/safe-packages-fs-workerd.mjs
       - scripts/strip-wasm-debug.mjs
       - scripts/verify-npm-receipt.mjs
       - scripts/lint-*.mjs

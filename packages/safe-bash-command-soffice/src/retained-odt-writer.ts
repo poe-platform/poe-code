@@ -265,7 +265,13 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       pendingMaster = `Page${block}`;
       await append(styles, `<style:page-layout style:name="Layout${block}"><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" style:print-orientation="${page.orientation}" fo:margin-top="${stories?.header.length ? margins.header : margins.top}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left}pt" fo:margin-right="${margins.right}pt"/>`);
       if (stories?.header.length) await append(styles, `<style:header-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.top - margins.header)}pt"/></style:header-style>`);
-      if (stories?.footer.length) await append(styles, `<style:footer-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.bottom - margins.footer)}pt"/></style:footer-style>`);
+      if (stories?.footer.length) {
+        // DOCX reserves the body-to-footer region, with at least 1mm of footer
+        // content. Dynamic spacing lets longer footers consume the gap above it.
+        const minimumFooterHeight = 72 / 25.4;
+        const height = Math.max(minimumFooterHeight, margins.bottom - margins.footer);
+        await append(styles, `<style:footer-style><style:header-footer-properties fo:min-height="${height}pt" fo:margin-top="${height - minimumFooterHeight}pt" style:dynamic-spacing="true"/></style:footer-style>`);
+      }
       await append(styles, "</style:page-layout>");
       await append(masters, `<style:master-page style:name="${pendingMaster}" style:page-layout-name="Layout${block}">`);
       if (stories) {

@@ -96,7 +96,8 @@ export function docxTableProperties(styles: XmlElement | undefined, compatibilit
         ?? attribute(child(child(child(child(styles, "docDefaults"), "pPrDefault"), "pPr"), "spacing"), "after");
       const justification = child(child(style, "pPr"), "jc");
       wholeJustification ??= justification ? attribute(justification, "val") ?? "" : defaultAlignment;
-      underline ??= child(child(style, "rPr"), "u");
+      // Document defaults belong to each table style before parent inheritance.
+      underline ??= child(child(style, "rPr"), "u") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "u");
       firstRowUnderline ??= child(child(style.children.find(entry => entry.localName === "tblStylePr" && attribute(entry, "type") === "firstRow"), "rPr"), "u");
       bold ??= child(child(style, "rPr"), "b") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "b");
       italic ??= child(child(style, "rPr"), "i") ?? child(child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr"), "i");

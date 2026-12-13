@@ -104,12 +104,14 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
   let defaultBold: boolean | undefined, defaultItalic: boolean | undefined;
   let defaultStrike: boolean | undefined;
   let defaultSize = "20";
+  let defaultUnderline: OfficeElement | undefined;
   let defaultFont: OfficeElement | undefined, defaultColor: OfficeElement | undefined, defaultAlignment: string | undefined, defaultBefore: string | undefined, defaultAfter: string | undefined;
   if (styles) for await (const defaults of styles.elements(0, styles.count, ["docDefaults"])) {
     defaultAlignment = "left";
     for await (const properties of styles.elements(defaults.open + 1, defaults.end, ["rPrDefault", "pPrDefault"])) {
       if (await styles.name(properties.name) === "rPrDefault") {
         defaultColor = await runProperty(styles, properties, "color");
+        defaultUnderline = await runProperty(styles, properties, "u");
         const size = await runProperty(styles, properties, "sz");
         if (size) defaultSize = await value(styles, size, "val") ?? "";
         defaultFont = await runProperty(styles, properties, "rFonts");
@@ -212,7 +214,7 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
         const property = await runProperty(styles, style, "sz");
         size = property ? await value(styles, property, "val") ?? "" : defaultSize;
       }
-      underline ??= await runProperty(styles, style, "u");
+      underline ??= await runProperty(styles, style, "u") ?? defaultUnderline;
       // Document defaults seed each style before its parent is inherited.
       font ??= await runProperty(styles, style, "rFonts") ?? defaultFont;
       fill ??= await shading(styles, style);

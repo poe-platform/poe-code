@@ -59,6 +59,19 @@ it(`inherits table underlines with independent color and unchanged glyphs (${rou
   }
 });
 
+// Recorded default-precedence controls have the same glyphs and geometry as the original fixtures.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const kind of ["inherited", "explicit-derived", "no-default", "matching-default", "direct-reset", "no-docdefaults"] as const)
+it(`seeds each table style with document-default underlines (${route}, ${kind})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-underline/table-default-more-next-u-${kind}.docx`, import.meta.url)));
+  const control = await convert(await fixture(kind === "inherited" || kind === "direct-reset" ? "plain" : "whole"), route);
+  const pdf = await convert(input, route);
+  assert.equal(pdf.pageCount, control.pageCount);
+  const page = pdf.getPage(0).evaluateDisplayList(), expected = control.getPage(0).evaluateDisplayList();
+  assert.deepEqual(page.glyphs, expected.glyphs, "default precedence preserves text, fonts, color and layout");
+  assert.deepEqual(page.paths, expected.paths.map(path => ({...path, strokeColor: {...path.strokeColor!, r: 0, g: 0, b: 0}})), "default precedence preserves underline scope, color and geometry");
+});
+
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const underline = (value = "single", color = "006699") => `<w:u w:val="${value}" w:color="${color}"/>`;
 function authored({look = 'w:val="0620"', base = underline(), conditional = underline("single", "CC3300"), derived = "", paragraph = "", content = run("Table"), after = "", headers = false, defaults = "", font = "Arial", size = 12} = {}) {
@@ -85,10 +98,14 @@ for (const route of ["command", "sync"] as const) {
   it(`inherits table underlines and honors explicit firstRow (${route}, ${look})`, async () => {
     assert.deepEqual(paints(await convert(authored({look}), route)), expected([["Outside", null], ["Table", selected ? [204, 51, 0] : [0, 102, 153]], ["BodyBodyBody", [0, 102, 153]], ["After", null]]));
   });
-  it(`resolves paragraph, character, direct, auto and none underlines (${route})`, async () => {
-    const input = authored({paragraph: '<w:pPr><w:pStyle w:val="Para"/></w:pPr>', content: run("Para") + run("Char", '<w:rStyle w:val="Char"/>') + run("Off", '<w:rStyle w:val="CharOff"/>') + run("Direct", '<w:rStyle w:val="Char"/>' + underline("single", "112233")) + run("None", underline("none")) + run("Auto", underline("single", "auto")) + run("Reset")});
+  it(`preserves conditional inheritance when document defaults reset whole-table underlines (${route})`, async () => {
+    assert.deepEqual(paints(await convert(authored({defaults: underline("none")}), route)), expected([["Outside", null], ["Table", [204,51,0]], ["BodyBodyBodyAfter", null]]));
+  });
+  for (const defaults of ["", underline("none")])
+  it(`resolves paragraph, character, direct, auto and none underlines (${route}, default reset: ${!!defaults})`, async () => {
+    const input = authored({defaults, paragraph: '<w:pPr><w:pStyle w:val="Para"/></w:pPr>', content: run("Para") + run("Char", '<w:rStyle w:val="Char"/>') + run("Off", '<w:rStyle w:val="CharOff"/>') + run("Direct", '<w:rStyle w:val="Char"/>' + underline("single", "112233")) + run("None", underline("none")) + run("Auto", underline("single", "auto")) + run("Reset")});
     assert.deepEqual(paints(await convert(input, route)), expected([["Outside", null], ["Para", [0, 136, 0]], ["Char", [136, 0, 136]], ["Off", null], ["Direct", [17, 34, 51]], ["None", null], ["Auto", [0, 0, 0]], ["ResetBodyBodyBody", [0, 136, 0]], ["After", null]]));
-    assert.deepEqual(paints(await convert(authored({paragraph: '<w:pPr><w:pStyle w:val="Off"/></w:pPr>'}), route)), expected([["OutsideTableBodyBodyBodyAfter", null]]));
+    assert.deepEqual(paints(await convert(authored({defaults, paragraph: '<w:pPr><w:pStyle w:val="Off"/></w:pPr>'}), route)), expected([["OutsideTableBodyBodyBodyAfter", null]]));
   });
   it(`resets inherited conditional underline and keeps adjacent tables independent (${route})`, async () => {
     const after = '<w:tbl><w:tblPr/><w:tr><w:tc><w:p>' + run("Neighbor") + '</w:p></w:tc></w:tr></w:tbl>';

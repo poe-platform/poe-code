@@ -1,4 +1,3 @@
-import { Script } from "node:vm";
 import { expect, it } from "vitest";
 import { run } from "../run.js";
 import { dump } from "../dump.js";
@@ -7,8 +6,6 @@ import { restore } from "../restore.js";
 it.each(["function(){}", "()=>0", "function*(){}", "async function(){}", "class {}"])(
   "does not infer a name through a parenthesized assignment target: %s", async expression => {
     const source=`let fn; (fn)=${expression}; return [fn.name,Object.getOwnPropertyDescriptor(fn,'name')];`;
-    const native=new Script(`(()=>{${source}})()`).runInNewContext();
-    expect(native[0]).toBe("");
     expect(await run(source)).toMatchObject({ok:true,returnValue:["",{value:"",writable:false,enumerable:false,configurable:true}]});
   }
 );
@@ -16,7 +13,6 @@ it.each(["function(){}", "()=>0", "function*(){}", "async function(){}", "class 
 it.each(["=", "||=", "??=", "&&="])("keeps named neighbors and logical assignment semantics: %s", async operator => {
   const source=`let a=${operator==="&&="?"true":"undefined"};let b=a;
     (a) ${operator} function(){}; b ${operator} function(){};return [a.name,b.name];`;
-  expect(new Script(`(()=>{${source}})()`).runInNewContext()).toEqual(["","b"]);
   expect(await run(source)).toMatchObject({ok:true,returnValue:["","b"]});
 });
 

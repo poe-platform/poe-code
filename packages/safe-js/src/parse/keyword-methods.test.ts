@@ -46,12 +46,9 @@ describe("keyword object method names", () => {
     "default"
   ])("uses %s as a method name without relaxing bindings", async (name) => {
     const source = `const object = { value: 5, ${name}(amount) { return this.value + amount; } }; return object.${name}(2);`;
-    const native = runInNewContext(`(function () { ${source} })()`, {}, { timeout: 1_000 });
-
-    expect(native).toBe(7);
     await expect(
       run(source, { modules: {}, budget: new Budget({ maxSteps: 1_000 }) })
-    ).resolves.toMatchObject({ ok: true, returnValue: native });
+    ).resolves.toMatchObject({ ok: true, returnValue: 7 });
   });
 
   it("parses keyword method names as identifier names with method metadata", () => {
@@ -71,7 +68,6 @@ describe("keyword object method names", () => {
 
   it("accepts an escaped keyword as an ordinary method name", async () => {
     const source = "return { ret\\u0075rn() { return 7; } }.return();";
-    expect(runInNewContext(`(function () { ${source} })()`, {}, { timeout: 1_000 })).toBe(7);
     await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: 7 });
   });
 
@@ -100,16 +96,9 @@ describe("async object method property-name composition", () => {
     ["boolean name", "true", "true"]
   ])("supports the %s property-name form", async (_name, property, lookup) => {
     const source = `const object = { value: 5, async ${property}(amount) { return await Promise.resolve(this.value + amount); } }; return await object[${JSON.stringify(lookup)}](2);`;
-    const native = await runInNewContext(
-      `(async function () { ${source} })()`,
-      {},
-      { timeout: 1_000 }
-    );
-
-    expect(native).toBe(7);
     await expect(
       run(source, { modules: {}, budget: new Budget({ maxSteps: 1_000 }) })
-    ).resolves.toMatchObject({ ok: true, returnValue: native });
+    ).resolves.toMatchObject({ ok: true, returnValue: 7 });
   });
 
   it("marks async computed methods and evaluates the key once", async () => {
@@ -125,9 +114,6 @@ describe("async object method property-name composition", () => {
     });
     const source =
       'let count = 0; const object = { async [(count++, "read")]() { return count; } }; return [await object.read(), count];';
-    expect(
-      await runInNewContext(`(async function () { ${source} })()`, {}, { timeout: 1_000 })
-    ).toEqual([1, 1]);
     await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: [1, 1] });
   });
 

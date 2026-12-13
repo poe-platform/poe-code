@@ -144,7 +144,7 @@ it(`rejects active ${kind} complex italic (${scope}, ${text}, ${route}) atomical
   assert.ok(result.stderr.includes(`Unsupported DOCX ${kind} content: iCs`), result.stderr);
   assert.deepEqual(files, new Map([["/input.docx", input], ["/input.pdf", previous]]));
 });
-for (const property of ["szCs", "cs", "rtl"])
+for (const property of ["cs", "rtl"])
 it(`keeps unsupported ${property} note semantics rejected`, () => {
   const files = new Map([["/input.docx", note("footnote", `<w:iCs/><w:${property} w:val="1"/>`)]]);
   assert.equal(runSofficeCliSync(["--convert-to", "pdf", "/input.docx"], files).exitCode, 1);

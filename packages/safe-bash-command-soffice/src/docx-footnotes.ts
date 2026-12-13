@@ -61,7 +61,7 @@ export function docxFootnoteParagraph(lines: readonly DocxStoryLine<never>[], sp
 /** Reject structures whose visible content we cannot lay out. */
 export function validateNoteElement(name: string, kind: "footnote" | "endnote", value?: string): void {
   // Complex formatting is checked against resolved text properties by the note reader.
-  if (name === "bCs" || name === "iCs") return;
+  if (name === "bCs" || name === "iCs" || name === "szCs") return;
   if ([kind, "p", "r", "t", "tab", "tabs", `${kind}Ref`, "pPr", "ind", "spacing", "rPr", "pStyle", "rStyle", "rFonts", "lang", "noProof", "sz", "caps", "smallCaps", "w", "position", "b", "i", "color", "strike", "dstrike", "highlight", "shd", "outline", "shadow", "emboss", "imprint", "em"].includes(name)) return;
   // Hidden runs are filtered before note validation; retained resets are visible.
   if (name === "vanish" && ["0", "false", "off"].includes(value ?? "")) return;
@@ -129,7 +129,7 @@ export function docxNoteSeparator(left: number, width: number, printTop: number,
 }
 
 /** Complex formatting remains dormant only for the supported Western note text. */
-export function validateNoteComplexProperty(text: string, kind: "footnote" | "endnote", property: "bCs" | "iCs"): void {
+export function validateNoteComplexProperty(text: string, kind: "footnote" | "endnote", property: "bCs" | "iCs" | "szCs"): void {
   for (const char of text) {
     const cp = char.codePointAt(0)!;
     if (cp >= 0x590 && !(cp >= 0x2010 && cp <= 0x2027) && !(cp >= 0x2030 && cp <= 0x205e))

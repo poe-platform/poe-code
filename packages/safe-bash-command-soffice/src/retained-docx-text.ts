@@ -1143,7 +1143,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   let span = name === "t" ? await runText(noteXml, element) : name === "tab" ? tab : newline;
                   if (name === "t") {
                     const property = await noteRuns?.boldsCs.get(BigInt(element.name.start)) ? "bCs"
-                      : await noteRuns?.italicsCs.get(BigInt(element.name.start)) ? "iCs" : undefined;
+                      : await noteRuns?.italicsCs.get(BigInt(element.name.start)) ? "iCs"
+                        : await noteRuns?.sizesCs.get(BigInt(element.name.start)) ? "szCs" : undefined;
                     // Only admit dormant complex formatting on Western text until
                     // note shaping consumes complex properties.
                     if (property) {

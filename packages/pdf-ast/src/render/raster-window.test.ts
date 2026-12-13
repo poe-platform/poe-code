@@ -159,3 +159,20 @@ test("rasterizes resident scanline crossings without a generator dispatch per su
  expect(bitmap.data.every((value, index) => value === (index % 4 === 3 ? 255 : 0))).toBe(true);
  expect(calls).toBeLessThan(100);
 });
+
+test("resident paths need only bounded crossing scratch for wide scanlines", () => {
+ const doc = PdfDocument.create();
+ const page = doc.addPage([1000, 8]);
+ page.drawRect({ x: 0, y: 0, width: 1000, height: 8, fill: { r: 0, g: 0, b: 0 } });
+ const list = page.evaluateDisplayList(), native = Float64Array;
+ let allocated = 0;
+ vi.stubGlobal("Float64Array", new Proxy(native, { construct(target, args) {
+  allocated += typeof args[0] === "number" ? args[0] * 8 : args[0]?.byteLength ?? 0;
+  return Reflect.construct(target, args);
+ } }));
+ try {
+  const bitmap = raster.renderDisplayListToBitmap(list, { scale: 1 });
+  expect(bitmap.data.every((value, index) => value === (index % 4 === 3 ? 255 : 0))).toBe(true);
+  expect(allocated).toBeLessThanOrEqual(2048);
+ } finally { vi.unstubAllGlobals(); }
+});

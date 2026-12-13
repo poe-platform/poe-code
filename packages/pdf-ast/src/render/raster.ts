@@ -1081,8 +1081,9 @@ function *fillEdgesScanline4x4Steps(
   // allocate and scan only columns the outline can paint.
   const columns = endColumn - startColumn + 1;
   const rowCounts = new Uint8Array(columns);
-  const deltas = new Float64Array(columns * 4), winding = new Float64Array(columns * 4);
   const intersections = Array.isArray(edges) && edges.length <= 128 ? new Float64Array(edges.length * 2) : undefined;
+  const deltas = intersections ? undefined : new Float64Array(columns * 4);
+  const winding = intersections ? undefined : new Float64Array(columns * 4);
   let band = edges;
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
@@ -1090,7 +1091,7 @@ function *fillEdgesScanline4x4Steps(
     rowCounts.fill(0);
     for (let si = 0; si < 4; si++) {
       if (intersections) computeResidentScanlineCounts(band, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
-      else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts, startColumn * 4);
+      else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas!, winding!, rowCounts, startColumn * 4);
     }
     // Splash retains faint coverage for collapsed axis-aligned fill subpaths. Apply it to
     // paint only (never clips), and union it with ordinary fill coverage so
@@ -1144,8 +1145,9 @@ function *fillMaskScanline4x4Steps(
     if (endRow + 1 < height) mask.fill(0, (endRow + 1) * width, height * width);
   }
   const rowCounts = new Uint8Array(width);
-  const deltas = new Float64Array(width * 4), winding = new Float64Array(width * 4);
   const intersections = Array.isArray(edges) && edges.length <= 128 ? new Float64Array(edges.length * 2) : undefined;
+  const deltas = intersections ? undefined : new Float64Array(width * 4);
+  const winding = intersections ? undefined : new Float64Array(width * 4);
   let band = edges;
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
@@ -1153,7 +1155,7 @@ function *fillMaskScanline4x4Steps(
     rowCounts.fill(0, 0, width);
     for (let si = 0; si < 4; si++) {
       if (intersections) computeResidentScanlineCounts(band, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections);
-      else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas, winding, rowCounts);
+      else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas!, winding!, rowCounts);
     }
     const rowBase = py * width;
     if (!intersect) {

@@ -24,30 +24,37 @@ function inspect(output: Uint8Array) {
     assert.ok(style);
     const properties = style.children.find(node => node.localName === "text-properties");
     assert.ok(properties);
-    return {text: text(span), underline: attr(properties, "text-underline-style"), type: attr(properties, "text-underline-type"), italic: attr(properties, "font-style"), bold: attr(properties, "font-weight"), color: attr(properties, "color")};
+    return {text: text(span), underline: attr(properties, "text-underline-style"), type: attr(properties, "text-underline-type"), strike: attr(properties, "text-line-through-style"), strikeType: attr(properties, "text-line-through-type"), strikeWidth: attr(properties, "text-line-through-width"), italic: attr(properties, "font-style"), bold: attr(properties, "font-weight"), color: attr(properties, "color")};
   });
   return {styles, content, runs};
 }
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM reread of these inputs:
-// header and footer both paint one solid black underline beneath "Story Ab12".
-for (const kind of ["header", "footer"] as const) it(`preserves supplied underline ${kind} in ODT`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-underline/${kind}.docx`, import.meta.url)));
+// Both stories paint a solid underline or strikethrough on "Story Ab12".
+for (const decoration of ["underline", "strike"] as const)
+for (const kind of ["header", "footer"] as const) it(`preserves supplied ${decoration} ${kind} in ODT`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-${decoration}/${kind}.docx`, import.meta.url)));
   const original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(input, original);
   const {styles, content, runs} = inspect(files.get("/source.odt")!);
   const story = styles.find(node => node.localName === kind)!;
-  assert.deepEqual(runs([...elements(story)]).map(run => [run.text, run.underline]), [["Story Ab12", "solid"]]);
+  assert.deepEqual(runs([...elements(story)]).map(run => [run.text, run[decoration]]), [["Story Ab12", "solid"]]);
   assert.equal(content.filter(node => node.localName === "p").map(text).join(""), "BODY marker");
 });
 
 const cases = [
-  ["Plain", "", "none"], ["Underlined", "<w:u/>", "solid"],
-  ["Single", '<w:u w:val="single"/>', "solid"],
-  ...["none", "0", "false", "off"].map(value => [value, `<w:u w:val="${value}"/>`, "none"] as const),
-  ["After", "", "none"]
+  ["Plain", "", "none", "none"], ["Underlined", "<w:u/>", "solid", "none"],
+  ["Single", '<w:u w:val="single"/>', "solid", "none"],
+  ...["none", "0", "false", "off"].map(value => [value, `<w:u w:val="${value}"/>`, "none", "none"] as const),
+  ["Strike", "<w:strike/>", "none", "solid"],
+  ...["1", "true", "on"].map(value => [value, `<w:strike w:val="${value}"/>`, "none", "solid"] as const),
+  ...["0", "false", "off"].map(value => [value, `<w:strike w:val="${value}"/>`, "none", "none"] as const),
+  ["Inherited", '<w:rStyle w:val="Strike"/>', "none", "solid"],
+  ["Reset", '<w:rStyle w:val="Strike"/><w:strike w:val="0"/>', "none", "none"],
+  ["Both", "<w:u/><w:strike/>", "solid", "solid"],
+  ["After", "", "none", "none"]
 ] as const;
 function mixedInput() {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
@@ -55,13 +62,14 @@ function mixedInput() {
   const fields = '<w:p><w:fldSimple w:instr="PAGE"><w:r><w:t>99</w:t></w:r></w:fldSimple><w:fldSimple w:instr="NUMPAGES"><w:r><w:t>99</w:t></w:r></w:fldSimple></w:p>';
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:rPr><w:u/><w:b/><w:color w:val="654321"/></w:rPr><w:t>Body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Strike"><w:rPr><w:strike/></w:rPr></w:style></w:styles>`),
     "word/_rels/document.xml.rels": encode(`<Relationships>${["header", "footer"].map(kind => `<Relationship Id="${kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}.xml"/>`).join("")}</Relationships>`),
     "word/header.xml": encode(`<w:hdr ${ns}>${paragraph}${fields}</w:hdr>`),
     "word/footer.xml": encode(`<w:ftr ${ns}>${paragraph}${fields}</w:ftr>`)
   });
 }
 
-for (const route of ["async", "file", "command"] as const) it(`preserves mixed header/footer underline runs and fields through ${route}`, async () => {
+for (const route of ["async", "file", "command"] as const) it(`preserves mixed header/footer decorations and fields through ${route}`, async () => {
   const input = mixedInput(), original = input.slice(), fs = createMemoryFuseFileSystem();
   let chunks = 0;
   const filesystem = new Proxy(fs, {get(target, key) {
@@ -94,18 +102,18 @@ for (const route of ["async", "file", "command"] as const) it(`preserves mixed h
     for (const kind of ["header", "footer"]) {
       const story = [...elements(styles.find(node => node.localName === kind)!)];
       assert.deepEqual(runs(story).flatMap(run => Array.from(run.text, character => ({...run, text: character}))),
-        cases.flatMap(([text, , underline]) => Array.from(text, character => ({text: character, underline, type: underline === "solid" ? "single" : undefined, italic: "italic", bold: "bold", color: "#123456"}))));
+        cases.flatMap(([text, , underline, strike]) => Array.from(text, character => ({text: character, underline, type: underline === "solid" ? "single" : undefined, strike, strikeType: strike === "solid" ? "single" : undefined, strikeWidth: strike === "solid" ? "auto" : undefined, italic: "italic", bold: "bold", color: "#123456"}))));
       assert.deepEqual(story.filter(node => node.localName === "p" && text(node)).map(text), [cases.map(([text]) => text).join(""), "11"]);
       assert.equal(story.filter(node => node.localName === "page-number").length, 1);
       assert.equal(story.filter(node => node.localName === "page-count").length, 1);
     }
-    assert.deepEqual(runs(content), [{text: "Body", underline: "solid", type: "single", italic: "normal", bold: "bold", color: "#654321"}]);
+    assert.deepEqual(runs(content), [{text: "Body", underline: "solid", type: "single", strike: undefined, strikeType: undefined, strikeWidth: undefined, italic: "normal", bold: "bold", color: "#654321"}]);
   } finally {await fs.destroy();}
 });
 
 for (const route of ["file", "command"] as const)
 for (const mode of ["input limit", "output limit", "storage failure", "cancel conversion", "cancel publication"] as const)
-it(`keeps underline story source and output sentinel on ${mode} (${route})`, async t => {
+it(`keeps decorated story source and output sentinel on ${mode} (${route})`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
   const input = mixedInput(), saved = encode("previous"), scratch = new Set<unknown>();
   let created = 0, closed = 0;

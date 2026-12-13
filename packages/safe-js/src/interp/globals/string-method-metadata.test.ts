@@ -1,21 +1,21 @@
 import { expect, it } from "vitest";
-import { runInNewContext } from "node:vm";
 import { run } from "../../run.js";
 import { serialize, type RuntimeSnapshotValue } from "../../snapshot/serialize.js";
 import { restore } from "../../snapshot/restore.js";
 import { isSandboxClosure } from "../values.js";
 
-const names = ["at","charAt","charCodeAt","codePointAt","concat","endsWith","includes","indexOf","isWellFormed","lastIndexOf","localeCompare","match","matchAll","normalize","padEnd","padStart","repeat","replace","replaceAll","slice","search","split","startsWith","substr","substring","toLowerCase","toUpperCase","toLocaleLowerCase","toLocaleUpperCase","toWellFormed","trim","trimEnd","trimStart"];
+// Recorded Node function lengths; name and length are nonwritable, nonenumerable and configurable.
+const methods = {"at":1,"charAt":1,"charCodeAt":1,"codePointAt":1,"concat":1,"endsWith":1,"includes":1,"indexOf":1,"isWellFormed":0,"lastIndexOf":1,"localeCompare":1,"match":1,"matchAll":1,"normalize":0,"padEnd":1,"padStart":1,"repeat":1,"replace":2,"replaceAll":2,"slice":2,"search":1,"split":2,"startsWith":1,"substr":2,"substring":2,"toLowerCase":0,"toUpperCase":0,"toLocaleLowerCase":0,"toLocaleUpperCase":0,"toWellFormed":0,"trim":0,"trimEnd":0,"trimStart":0};
 
-it.each(names)("matches native function metadata for String.prototype.%s", async name => {
+it.each(Object.entries(methods))("matches recorded function metadata for String.prototype.%s", async (name, length) => {
   const source = `const f=String.prototype[${JSON.stringify(name)}];return [f.name,f.length,...['name','length'].map(key=>{const d=Object.getOwnPropertyDescriptor(f,key);return [d.writable,d.enumerable,d.configurable]})]`;
-  const expected = runInNewContext(`(function(){${source}})()`);
+  const expected = [name, length, [false, false, true], [false, false, true]];
   const result = await run(source);
   if (!result.ok) throw result.error;
   expect(result.returnValue).toEqual(expected);
 });
 
-it.each(names)("restores mutable properties on String.prototype.%s", async name => {
+it.each(Object.keys(methods))("restores mutable properties on String.prototype.%s", async name => {
   const source = `const f=String.prototype[${JSON.stringify(name)}];f.marker={value:7};f.self=f;return ()=>[f===String.prototype[${JSON.stringify(name)}],f.self===f,f.marker.value]`;
   const result = await run(source);
   if (!result.ok) throw result.error;

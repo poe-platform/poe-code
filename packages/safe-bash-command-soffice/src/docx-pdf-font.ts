@@ -20,12 +20,13 @@ let japanese: ResolvedPageFont | undefined;
 
 export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold" | keyof typeof docxItalicUnicodeFontData, family?: DocxFontFamily): ParsedTrueTypeFont {
   if (family === "Noto Sans") {
-    if (style !== "Regular") throw new Error("Unsupported DOCX Noto Sans face: only regular simple-script text is supported");
-    let font = fonts.get(family);
+    if (style !== "Regular" && style !== "Bold") throw new Error("Unsupported DOCX Noto Sans face: only regular and bold simple-script text is supported");
+    const key = `${family}${style}`;
+    let font = fonts.get(key);
     if (!font) {
-      const bytes = readZipArchiveEntries(Uint8Array.from(atob(docxNotoSansFontData.zip), char => char.charCodeAt(0))).get("font.ttf")!;
+      const bytes = readZipArchiveEntries(Uint8Array.from(atob(docxNotoSansFontData[style].zip), char => char.charCodeAt(0))).get("font.ttf")!;
       font = parseTrueTypeFont(bytes);
-      fonts.set(family, font);
+      fonts.set(key, font);
     }
     return font;
   }

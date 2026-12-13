@@ -9,3 +9,8 @@ PDFs were recorded using actual LibreOffice WASM 24.8.8.0.0 through
 Tests compare glyph outlines, advances, positions, and font selection without
 running a reference converter. Separate in-memory controls test line fitting
 at adjacent twip widths and atomic publication failures.
+
+The `noto-bold-*` inputs and PDFs from the same WASM reference cover direct
+bold, inherited bold, and explicit bold reset. Tests compare real bold outlines,
+advances, baseline and size on all four conversion routes, with separate
+adjacent-twip wrapping and atomic publication failure checks.

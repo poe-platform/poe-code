@@ -6996,6 +6996,7 @@ fn compute_lcs_edits(a: &[String], b: &[String]) -> Vec<DiffEdit> {
 struct PatchOpts {
     strip: Option<usize>,
     reverse: bool,
+    silent: bool,
     dry_run: bool,
     always_backup: bool,
     backup_if_mismatch: bool,
@@ -7238,7 +7239,6 @@ fn cmd_patch(
     let mut backup_explicit = false;
     let mut fuzz_explicit = false;
     let mut binary = false;
-    let mut silent = false;
     let mut input_file: Option<String> = Some("-".to_string());
     let mut output_file: Option<String> = None;
     let mut reject_file: Option<String> = None;
@@ -7280,9 +7280,9 @@ fn cmd_patch(
         if a == "--reverse" {
             opts.reverse = true;
         } else if a == "--silent" || a == "--quiet" {
-            silent = true;
+            opts.silent = true;
         } else if a == "--verbose" {
-            silent = false;
+            opts.silent = false;
         } else if a == "--dry-run" {
             opts.dry_run = true;
         } else if a == "--backup" {
@@ -7423,7 +7423,7 @@ fn cmd_patch(
             for (byte_off, ch) in a[1..].char_indices() {
                 match ch {
                     'R' => opts.reverse = true,
-                    's' => silent = true,
+                    's' => opts.silent = true,
                     'f' => opts.force = true,
                     't' | 'T' | 'Z' | 'u' | 'c' | 'n' => {}
                     'b' => opts.always_backup = true,
@@ -7627,12 +7627,12 @@ fn cmd_patch(
             if output_file.as_deref() == Some("-") {
                 BuiltinOutcome {
                     stdout: stdout_patched,
-                    stderr: if silent { String::new() } else { status_msg },
+                    stderr: status_msg,
                     exit_code: if had_failure { 1 } else { 0 },
                 }
             } else {
                 BuiltinOutcome {
-                    stdout: if silent { String::new() } else { status_msg },
+                    stdout: status_msg,
                     stderr: String::new(),
                     exit_code: if had_failure { 1 } else { 0 },
                 }
@@ -8474,6 +8474,7 @@ fn apply_unified_diff(
     let mut file_forward_skipped = false;
     let mut file_rej_hunks: Vec<Vec<String>> = Vec::new();
     let mut any_file_failed = false;
+    let mut any_file_skipped = false;
     let mut status_out = String::new();
 
     let finalize_file = |target: &str,
@@ -8494,23 +8495,25 @@ fn apply_unified_diff(
                          any_file_failed: &mut bool|
      -> Result<(), String> {
         let should_backup = opts.always_backup || (opts.backup_if_mismatch && file_mismatch);
-        flush_patched_file(
-            target,
-            output_override,
-            file_lines,
-            no_trailing_newline,
-            delete_to_dev_null,
-            created_from_dev_null,
-            should_backup,
-            opts,
-            fs,
-            budget,
-            staged_writes,
-            stdout_patched,
-        )?;
+        if !file_forward_skipped {
+            flush_patched_file(
+                target,
+                output_override,
+                file_lines,
+                no_trailing_newline,
+                delete_to_dev_null,
+                created_from_dev_null,
+                should_backup,
+                opts,
+                fs,
+                budget,
+                staged_writes,
+                stdout_patched,
+            )?;
+        }
         if file_failed_count > 0 {
-            *any_file_failed = true;
-            if !opts.merge_mode && !file_forward_skipped {
+            *any_file_failed |= !file_forward_skipped;
+            if !opts.merge_mode {
                 let rej_target = match reject_file {
                     Some("-") => None,
                     Some(r) => Some(r.to_string()),
@@ -8521,14 +8524,21 @@ fn apply_unified_diff(
                 } else {
                     "hunks"
                 };
+                let outcome = if file_forward_skipped {
+                    "ignored"
+                } else {
+                    "FAILED"
+                };
                 if !dry_run
-                    && !opts.atomic
+                    && (!opts.atomic || file_forward_skipped)
                     && let Some(ref rt) = rej_target
                 {
-                    status_out.push_str(&format!(
-                        "{file_failed_count} out of {} {hunk_word} FAILED -- saving rejects to file {rt}\n",
-                        file_hunk_count.max(1),
-                    ));
+                    if !opts.silent || file_forward_skipped {
+                        status_out.push_str(&format!(
+                            "{file_failed_count} out of {} {hunk_word} {outcome} -- saving rejects to file {rt}\n",
+                            file_hunk_count.max(1),
+                        ));
+                    }
                     let rej_full = resolve_posix_path(cwd, rt);
                     let use_ctx = opts.reject_format.as_deref() == Some("context")
                         || (opts.reject_format.is_none()
@@ -8556,16 +8566,15 @@ fn apply_unified_diff(
                             }
                         }
                     }
-                    let _ = write_patch_file(
-                        fs,
-                        budget,
-                        &rej_full,
-                        &crate::vfs::stream_string_to_bytes(&rej_body),
-                        None,
-                    );
-                } else {
+                    let bytes = crate::vfs::stream_string_to_bytes(&rej_body);
+                    if let Some(staged) = staged_writes {
+                        staged.push((rej_full, Some(bytes), None));
+                    } else {
+                        write_patch_file(fs, budget, &rej_full, &bytes, None)?;
+                    }
+                } else if !opts.silent || file_forward_skipped {
                     status_out.push_str(&format!(
-                        "{file_failed_count} out of {} {hunk_word} FAILED\n",
+                        "{file_failed_count} out of {} {hunk_word} {outcome}\n",
                         file_hunk_count.max(1),
                     ));
                 }
@@ -8632,12 +8641,15 @@ fn apply_unified_diff(
             } else {
                 stripped.clone()
             };
-            if let Some(out_ov) = output_override {
-                status_out.push_str(&format!(
-                    "{transport_notice}{action_verb} file {out_ov} (read from {target})\n"
-                ));
-            } else {
-                status_out.push_str(&format!("{transport_notice}{action_verb} file {target}\n"));
+            if !opts.silent {
+                if let Some(out_ov) = output_override {
+                    status_out.push_str(&format!(
+                        "{transport_notice}{action_verb} file {out_ov} (read from {target})\n"
+                    ));
+                } else {
+                    status_out
+                        .push_str(&format!("{transport_notice}{action_verb} file {target}\n"));
+                }
             }
             let full = resolve_posix_path(cwd, &target);
             no_trailing_newline = false;
@@ -8770,7 +8782,9 @@ fn apply_unified_diff(
             );
 
             if match_opt.is_none()
-                && !reverse
+                && (!reverse || opts.forward_only)
+                && !file_forward_skipped
+                && (!opts.forward_only || file_hunk_count == 1)
                 && !opts.force
                 && !hunk_new.is_empty()
                 && let Some(rev_pos) = find_subslice_pos(
@@ -8786,21 +8800,14 @@ fn apply_unified_diff(
                     status_out.push_str(
                         "Reversed (or previously applied) patch detected!  Skipping patch.\n",
                     );
-                    status_out.push_str(&format!(
-                        "{file_hunk_count} out of {file_hunk_count} {} ignored\n",
-                        if file_hunk_count <= 1 {
-                            "hunk"
-                        } else {
-                            "hunks"
-                        }
-                    ));
-                    file_failed_count += 1;
                     file_forward_skipped = true;
-                    continue;
+                    any_file_skipped = true;
                 } else {
-                    status_out.push_str(
-                        "Reversed (or previously applied) patch detected!  Assuming -R.\n",
-                    );
+                    if !opts.silent {
+                        status_out.push_str(
+                            "Reversed (or previously applied) patch detected!  Assuming -R.\n",
+                        );
+                    }
                     std::mem::swap(&mut hunk_old, &mut hunk_new);
                     std::mem::swap(&mut old_no_nl, &mut new_no_nl);
                     for (k, _) in &mut hunk_entries {
@@ -8813,6 +8820,31 @@ fn apply_unified_diff(
                     file_mismatch = true;
                     match_opt = Some((rev_pos, 0, 0, 0));
                 }
+            }
+
+            if file_forward_skipped {
+                file_failed_count += 1;
+                if reverse {
+                    if let Some((old_range, rest)) =
+                        line.strip_prefix("@@ -").and_then(|s| s.split_once(" +"))
+                        && let Some((new_range, section)) = rest.split_once(" @@")
+                    {
+                        raw_hunk_lines[0] = format!("@@ -{new_range} +{old_range} @@{section}\n");
+                    }
+                    for line in raw_hunk_lines.iter_mut().skip(1) {
+                        if line.starts_with('-') {
+                            line.replace_range(..1, "+");
+                        } else if line.starts_with('+') {
+                            line.replace_range(..1, "-");
+                        }
+                    }
+                    // Unified rejects put deletions before additions within each edit.
+                    for edit in raw_hunk_lines[1..].split_mut(|line| line.starts_with(' ')) {
+                        edit.sort_by_key(|line| line.starts_with('+'));
+                    }
+                }
+                file_rej_hunks.push(raw_hunk_lines);
+                continue;
             }
 
             let (pos, used_fuzz, pf, sf) = match match_opt {
@@ -8856,8 +8888,11 @@ fn apply_unified_diff(
                         }
                         file_lines.splice(ins_at..end_at, conflict_block);
                     } else {
-                        status_out
-                            .push_str(&format!("Hunk #{file_hunk_count} FAILED at {fail_line}.\n"));
+                        if !opts.silent {
+                            status_out.push_str(&format!(
+                                "Hunk #{file_hunk_count} FAILED at {fail_line}.\n"
+                            ));
+                        }
                         file_rej_hunks.push(raw_hunk_lines);
                     }
                     continue;
@@ -8879,9 +8914,11 @@ fn apply_unified_diff(
                 } else {
                     String::new()
                 };
-                status_out.push_str(&format!(
-                    "Hunk #{file_hunk_count} succeeded at {succeeded_line}{fuzz_part}{offset_part}.\n"
-                ));
+                if !opts.silent {
+                    status_out.push_str(&format!(
+                        "Hunk #{file_hunk_count} succeeded at {succeeded_line}{fuzz_part}{offset_part}.\n"
+                    ));
+                }
             }
 
             let splice_start = pos + pf;
@@ -8994,7 +9031,14 @@ fn apply_unified_diff(
         )
         .map_err(io_error)?;
         if any_file_failed {
-            return Ok((status_out, true));
+            return Ok((
+                if opts.atomic {
+                    String::new()
+                } else {
+                    status_out
+                },
+                true,
+            ));
         }
         if let Some(staged) = staged_writes {
             for (full, data_opt, mode) in staged {
@@ -9014,7 +9058,7 @@ fn apply_unified_diff(
                 }
             }
         }
-        Ok((status_out, false))
+        Ok((status_out, any_file_skipped))
     } else if patch_text.is_empty() {
         Ok((status_out, false))
     } else {

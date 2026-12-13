@@ -25,7 +25,7 @@ export function docxExplicitColumn(width: string | undefined, space: string | un
 
 export function validateDocxColumnElement(name: string, value?: string): void {
   if (["tblpPr", "drawing", "pict", "object", "framePr"].includes(name) ||
-      ["bidi", "rtlGutter"].includes(name) && !["0", "false", "off"].includes(value ?? "") ||
+      name === "bidi" && !["0", "false", "off"].includes(value ?? "") ||
       name === "textDirection" && value !== "lrTb" || name === "vAlign" && value !== "top" ||
       name === "type" && value !== "nextPage")
     throw new Error(`Unsupported DOCX columns: ${name}`);

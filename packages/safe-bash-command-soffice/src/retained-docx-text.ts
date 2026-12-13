@@ -809,7 +809,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (sectionCount !== 1) throw new Error("Unsupported DOCX columns in multiple sections");
         for await (const properties of xml.elements(0, xml.count, ["pPr"], true))
           for await (const ignored of xml.elements(properties.open + 1, properties.end, ["sectPr"], true)) throw new Error("Unsupported DOCX columns in paragraph sections");
-        for await (const element of xml.elements(0, xml.count, [...(explicitColumns ? ["tbl"] : []), "tblpPr", "drawing", "pict", "object", "footnoteReference", "endnoteReference", "framePr", "bidi", "rtlGutter", "textDirection", "vAlign", "type", "br"], true)) {
+        for await (const element of xml.elements(0, xml.count, [...(explicitColumns ? ["tbl"] : []), "tblpPr", "drawing", "pict", "object", "footnoteReference", "endnoteReference", "framePr", "bidi", "textDirection", "vAlign", "type", "br"], true)) {
           const name = await xml.name(element.name);
           if (explicitColumns && ["tbl", "drawing", "footnoteReference", "endnoteReference"].includes(name))
             throw new Error(`Unsupported DOCX explicit columns: ${name}`);
@@ -846,6 +846,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           stories.titlePage = false;
           for await (const setting of xml.elements(section.open + 1, section.end, ["titlePg"], true)) {
             if (!["0", "false", "off"].includes(await value(xml, setting, "val") ?? "")) stories.titlePage = true;
+          }
+          stories.rtlGutter = false;
+          for await (const setting of xml.elements(section.open + 1, section.end, ["rtlGutter"], true)) {
+            if (!["0", "false", "off"].includes(await value(xml, setting, "val") ?? "")) stories.rtlGutter = true;
           }
           stories.gutter = 0;
           const margins: DocxStories["margins"] = {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};

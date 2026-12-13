@@ -50,6 +50,7 @@ export interface DocxStories<Image = Uint8Array> {
   columnSeparator?: boolean;
   columnRtl?: boolean;
   gutter?: number;
+  rtlGutter?: boolean;
   titlePage?: boolean;
   first?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
   even?: { header: DocxStoryPart<Image>[]; footer: DocxStoryPart<Image>[]; headerPresent?: boolean; footerPresent?: boolean };
@@ -697,8 +698,8 @@ export class DocxStoryLines<Image = never> {
 export function docxStoryLayout<Image>(width: number, height: number, stories?: DocxStories<Image>, page = 1, total = 1, pageNumber = page, margins = stories?.margins, sectionPage = page, pageNumberFormat = "decimal", signal?: AbortSignal) {
   if (!stories || !margins) return {left: 54, contentWidth: Math.max(1, width - 108), top: height - 72, baselineInset: 0, bottom: 54, headerY: 0, footerY: 0, header: [], footer: []};
   const selected = sectionPage === 1 && stories.titlePage !== false && stories.first ? stories.first : page % 2 === 0 && stories.even ? stories.even : stories;
-  const left = margins.left + (stories.gutter ?? 0);
-  const storyWidth = width - left - margins.right;
+  const left = margins.left + (stories.rtlGutter ? 0 : stories.gutter ?? 0);
+  const storyWidth = width - margins.left - margins.right - (stories.gutter ?? 0);
   const contentWidth = stories.columns?.[0]?.width ?? (stories.columnGap === undefined ? storyWidth : (storyWidth - stories.columnGap * ((stories.columnCount ?? 2) - 1)) / (stories.columnCount ?? 2));
   if (stories.columns && (stories.columns.length !== stories.columnCount ||
       Math.abs(stories.columns.reduce((sum, column, index) => sum + column.width + (index + 1 < stories.columns!.length ? column.gap : 0), 0) - storyWidth) > 0.05))
@@ -889,6 +890,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       margins[name] = docxStoryMargin(margin && attribute(margin, name), margins[name]);
     stories.margins = margins;
     stories.gutter = docxStoryMargin(margin && attribute(margin, "gutter"), 0);
+    stories.rtlGutter = section.children.some(element => element.localName === "rtlGutter" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""));
     const seen = new Set<string>();
     for (const reference of references) {
       const kind = reference.localName === "headerReference" ? "header" : "footer";

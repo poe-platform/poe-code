@@ -14,6 +14,16 @@ import {
 
 import { externalizeBundledFilesystem } from "./manage-bundled-workspace-deps.mjs";
 
+it.each([
+  ["index.d.mts", 'export type FS = import("@poe-code/safe-fs/contracts").FuseFileSystem;'],
+  ["index.d.cts", 'import fs = require("@poe-code/safe-fs/contracts"); export type FS = fs.FuseFileSystem;'],
+])("externalizes the filesystem in %s declarations", (filename, source) => {
+  const volume = Volume.fromJSON({ ["/bundle/" + filename]: source });
+  externalizeBundledFilesystem("/bundle", "1.0.43", createFsFromVolume(volume));
+  expect(volume.readFileSync("/bundle/" + filename, "utf8"))
+    .toBe(source.replace("@poe-code/safe-fs/contracts", "@poe-platform/safe-fs/contracts"));
+});
+
 it("routes bundled filesystem runtime and declarations to the consumer's public peer", () => {
   const volume = Volume.fromJSON({
     "/bundle/package.json": JSON.stringify({ dependencies: { "@poe-code/safe-fs": "*", other: "1.0.0" }, bundleDependencies: ["@poe-code/safe-fs", "other"] }),

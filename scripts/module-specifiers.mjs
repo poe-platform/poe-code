@@ -14,6 +14,7 @@ export function rewriteModuleSpecifiers(filename, text, rewrite) {
     let literal;
     let kind = /** @type {"module" | "url"} */ ("module");
     if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) literal = node.moduleSpecifier;
+    else if (ts.isExternalModuleReference(node)) literal = node.expression;
     else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) literal = node.argument.literal;
     else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) literal = node.arguments[0];
     else if (ts.isCallExpression(node) && ts.isCallExpression(node.expression)) {

@@ -425,7 +425,7 @@ export function externalizeBundledFilesystem(directory, version, files = { readd
         if (Array.isArray(manifest[field])) manifest[field] = manifest[field].filter(name => !publicFsSpecifier(name));
       }
       files.writeFileSync(filename, JSON.stringify(manifest, null, 2) + "\n");
-    } else if (entry.isFile() && [".js", ".mjs", ".cjs", ".ts"].some(extension => filename.endsWith(extension))) {
+    } else if (entry.isFile() && [".js", ".mjs", ".cjs", ".ts", ".mts", ".cts"].some(extension => filename.endsWith(extension))) {
       const source = files.readFileSync(filename, "utf8");
       const rewritten = rewriteModuleSpecifiers(filename, source, (specifier, kind) =>
         kind === "module" ? publicFsSpecifier(specifier) ?? specifier : specifier);

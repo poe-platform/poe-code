@@ -99,7 +99,7 @@ for (const route of ["sync", "bytes"] as const) {
     assert.deepEqual(pages.map(page => page.glyphs.map(g => g.matrix[4])), [[90, 324], [90, 324], [90, 246, 402]]);
   });
 
-  for (const type of ["oddPage", "evenPage"]) it(`rejects unsupported ${type} transitions atomically (${route})`, async () => {
+  for (const type of ["oddPage", "evenPage", "nextColumn"]) it(`rejects unsupported ${type} transitions atomically (${route})`, async () => {
     await convert(document([{count: 2, lines: ["A"]}, {count: 3, lines: ["B"], type}]), route, false);
   });
 }

@@ -28,11 +28,11 @@ async function convert(input: Uint8Array, route: Route, filter = "pdf") {
 }
 
 // Run the recorded behavior matrix once for each renderer. The wrappers share those renderers.
-for (const directory of ["docx-odd-page", "docx-even-page"]) {
+for (const directory of ["docx-odd-page", "docx-even-page", "docx-next-column"]) {
   const fixtures = new URL(`./fixtures/${directory}/`, import.meta.url);
   const reference: Reference = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
   for (const route of ["command", "sync"] as const) for (const fixture of reference.cases) {
-    it(`matches WASM section parity/control layout (${route}, ${fixture.input}, ${fixture.filter})`, async () => {
+    it(`matches WASM section start/control layout (${route}, ${fixture.input}, ${fixture.filter})`, async () => {
       const pdf = await convert(readFileSync(new URL(fixture.input, fixtures)), route, fixture.filter);
       assert.equal(pdf.pageCount, fixture.pages.length);
       for (const [index, expected] of fixture.pages.entries()) {
@@ -73,7 +73,27 @@ function document(body: string) {
   return createStoredZipArchive(entries);
 }
 for (const route of ["command", "sync"] as const) {
-  for (const [kind, expected] of [["oddPage", ["A1", "B3", "C5"]], ["nextPage", ["A1", "B3", "C4"]], ["continuous", ["A1", "B3\nC3"]]] as const)
+  for (const kind of ["nextColumn", "nextPage", "continuous", ""]) it(`continues single-column nextColumn into a third ${kind || "default"} section (${route})`, async () => {
+    const input = document(paragraph("A", section("nextPage")) + paragraph("B", section("nextColumn")) + paragraph("C") + (kind ? section(kind) : "<w:sectPr/>"));
+    const pdf = await convert(input, route);
+    assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()), kind === "continuous" ? ["A1", "B2\nC2"] : ["A1", "B2", "C3"]);
+  });
+  for (const columns of ["", '<w:cols/>', '<w:cols w:num="1"/>']) it(`starts nextColumn on a new page with omitted compatibility and ${columns || "omitted columns"} (${route})`, async () => {
+    const input = createStoredZipArchive({
+      ...Object.fromEntries(readZipArchiveEntries(document(paragraph("A", section("nextPage")) + paragraph("B") + `<w:sectPr><w:type w:val="nextColumn"/>${columns}</w:sectPr>`))),
+      "word/settings.xml": new TextEncoder().encode('<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>')
+    });
+    const pdf = await convert(input, route);
+    assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()), ["A1", "B2"]);
+  });
+}
+for (const route of ["file", "async"] as const) it(`keeps single-column nextColumn PAGE values through the ${route} API`, async () => {
+  const pdf = await convert(document(paragraph("A", section("nextPage")) + paragraph("B") + section("nextColumn")), route);
+  assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()), ["A1", "B2"]);
+});
+
+for (const route of ["command", "sync"] as const) {
+  for (const [kind, expected] of [["oddPage", ["A1", "B3", "C5"]], ["nextColumn", ["A1", "B3", "C4"]], ["nextPage", ["A1", "B3", "C4"]], ["continuous", ["A1", "B3\nC3"]]] as const)
   for (const skip of [true, false]) it(`continues logical numbering into a third ${kind} section (${route}, skip=${skip})`, async () => {
     const input = document(paragraph("A", section("nextPage")) + paragraph("B", section("oddPage")) + paragraph("C") + section(kind));
     const pdf = await convert(input, route, `pdf:writer_pdf_Export:${JSON.stringify({IsSkipEmptyPages: skip})}`);
@@ -103,9 +123,11 @@ for (const route of ["command", "sync"] as const) {
   });
 }
 
-for (const parity of ["odd", "even"]) for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage limit"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
+for (const parity of ["odd", "even", "column"]) for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage limit"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
 it(`preserves bounded I/O, cleanup and atomic ${parity}-page publication (${route}, ${failure})`, async () => {
-  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(readFileSync(new URL(`./fixtures/docx-${parity}-page/section-pages-next-${parity}Page-prior${parity === "odd" ? 1 : 2}-skip1.docx`, import.meta.url)))), "padding.bin": new Uint8Array(9 * 1024 * 1024)});
+  const source = parity === "column" ? document(paragraph("A", section("nextPage")) + paragraph("B") + section("nextColumn"))
+    : readFileSync(new URL(`./fixtures/docx-${parity}-page/section-pages-next-${parity}Page-prior${parity === "odd" ? 1 : 2}-skip1.docx`, import.meta.url));
+  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(9 * 1024 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
   const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
   const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
@@ -142,8 +164,8 @@ it(`preserves bounded I/O, cleanup and atomic ${parity}-page publication (${rout
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
     else {
       const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
-      assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()), parity === "odd" ? ["A1 Section1", "", "B2 Section3"] : ["A1 Section1", "A2 Section2", "", "B3 Section4"]);
-      assert.equal(pdf.getPage(parity === "odd" ? 1 : 2).getContentAst().length, 0);
+      assert.deepEqual(Array.from({length: pdf.pageCount}, (_, index) => pdf.getPage(index).extractText().trim()), parity === "column" ? ["A1", "B2"] : parity === "odd" ? ["A1 Section1", "", "B2 Section3"] : ["A1 Section1", "A2 Section2", "", "B3 Section4"]);
+      if (parity !== "column") assert.equal(pdf.getPage(parity === "odd" ? 1 : 2).getContentAst().length, 0);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);

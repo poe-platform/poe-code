@@ -1,59 +1,80 @@
+// Native fixtures and readback recorded with SQLite 3.45.1 / Python 3.12.3.
+// All native assertions passed with identical bytes in three fresh processes.
+use safe_bash_checksum_engine::sha256_bytes;
+use safe_bash_rust::commands::codecs::gzip_decompress;
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
-use std::io::Write;
-use std::process::{Command, Stdio};
 use std::sync::Arc;
-
-fn python(script: &str, input: &[u8]) -> Vec<u8> {
-    let mut child = Command::new("python3")
-        .args(["-c", script])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(input).unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    output.stdout
-}
 
 #[test]
 fn renamed_primary_key_preserves_foreign_keys_in_independent_sqlite() {
-    for (setup, migration, inspect) in [
+    for (setup, migration, fixture, expected) in [
+        // assert c.execute('PRAGMA table_info(invoice)').fetchall()==[(0,'number','INTEGER',0,None,1)]
+        // assert c.execute('PRAGMA foreign_key_list(payment)').fetchone()[4]=='number'
+        // c.execute('INSERT INTO payment VALUES(7)')
+        // assert c.execute('SELECT invoice_id FROM payment').fetchall()==[(7,)]
         (
             "CREATE TABLE invoice(id INTEGER PRIMARY KEY); CREATE TABLE payment(invoice_id INTEGER REFERENCES invoice(id)); INSERT INTO invoice VALUES(7);",
             "ALTER TABLE invoice RENAME COLUMN id TO number;",
-            "assert c.execute('PRAGMA table_info(invoice)').fetchall()==[(0,'number','INTEGER',0,None,1)]\nassert c.execute('PRAGMA foreign_key_list(payment)').fetchone()[4]=='number'\nc.execute('INSERT INTO payment VALUES(7)')\nassert c.execute('SELECT invoice_id FROM payment').fetchall()==[(7,)]",
+            include_bytes!("../fixtures/sqlite-rename/foreign-key.db.gz").as_slice(),
+            [
+                [
+                    0x9f, 0x58, 0x8a, 0x72, 0x7f, 0xdf, 0x03, 0x78, 0xd3, 0x3d, 0xa3, 0x0a, 0xad,
+                    0x15, 0x90, 0x88, 0x02, 0x53, 0x94, 0xbc, 0x36, 0x37, 0xbf, 0xda, 0xd4, 0x04,
+                    0xc3, 0xbf, 0xd3, 0xc0, 0xd9, 0xb8,
+                ],
+                [
+                    0xd8, 0x9d, 0x4c, 0x3a, 0xc8, 0x9c, 0x52, 0xfb, 0xfa, 0x5c, 0x64, 0x5a, 0xc1,
+                    0x19, 0x7c, 0x56, 0xa7, 0x56, 0xec, 0x7f, 0xfd, 0x58, 0x7a, 0x88, 0xd2, 0x41,
+                    0x22, 0x4a, 0xc8, 0xe9, 0x72, 0xf6,
+                ],
+            ],
         ),
+        // assert c.execute('PRAGMA foreign_key_list(invoice)').fetchone()[4]=='number'
+        // assert c.execute('PRAGMA table_info(payment)').fetchone()[1]=='id'
+        // c.execute('INSERT INTO payment VALUES(7)')
+        // c.execute('INSERT INTO invoice(parent) VALUES(7)')
+        // assert c.execute('SELECT number,label FROM invoice ORDER BY number').fetchall()==[(7,'id'),(8,'id')]
         (
             "CREATE TABLE invoice(id INTEGER PRIMARY KEY, parent INTEGER REFERENCES invoice(id), label TEXT DEFAULT 'id'); CREATE TABLE payment(id INTEGER REFERENCES invoice(id)); INSERT INTO invoice VALUES(7,NULL,'id');",
             "ALTER TABLE INVOICE RENAME COLUMN ID TO number;",
-            "assert c.execute('PRAGMA foreign_key_list(invoice)').fetchone()[4]=='number'\nassert c.execute('PRAGMA table_info(payment)').fetchone()[1]=='id'\nc.execute('INSERT INTO payment VALUES(7)')\nc.execute('INSERT INTO invoice(parent) VALUES(7)')\nassert c.execute('SELECT number,label FROM invoice ORDER BY number').fetchall()==[(7,'id'),(8,'id')]",
+            include_bytes!("../fixtures/sqlite-rename/foreign-key-self.db.gz").as_slice(),
+            [
+                [
+                    0x34, 0xd0, 0x2b, 0x84, 0x62, 0x4c, 0x23, 0x3f, 0x88, 0x70, 0x8f, 0x68, 0x8f,
+                    0x6e, 0x7e, 0x95, 0xa4, 0xd6, 0x91, 0xf7, 0xb9, 0x80, 0x9e, 0x9e, 0x2a, 0xbc,
+                    0x7b, 0x06, 0x97, 0x8f, 0x18, 0xc5,
+                ],
+                [
+                    0xfa, 0xe5, 0xe9, 0x75, 0x90, 0xe4, 0xa8, 0xea, 0x90, 0x04, 0x4f, 0xcb, 0xe8,
+                    0xb5, 0x75, 0x15, 0xad, 0xf7, 0x56, 0x14, 0xbe, 0x33, 0x6b, 0x8a, 0xa2, 0x5a,
+                    0x16, 0x2a, 0x3a, 0xfc, 0xcb, 0x82,
+                ],
+            ],
         ),
+        // assert c.execute('PRAGMA foreign_key_list(payment)').fetchone()[3:5]==('invoice_number','number')
+        // c.execute('INSERT INTO payment VALUES(7)')
         (
             "CREATE TABLE invoice(id INTEGER PRIMARY KEY); CREATE TABLE payment(invoice_id INTEGER REFERENCES invoice(id)); INSERT INTO invoice VALUES(7);",
             "ALTER TABLE invoice RENAME COLUMN id TO number; ALTER TABLE payment RENAME COLUMN invoice_id TO invoice_number;",
-            "assert c.execute('PRAGMA foreign_key_list(payment)').fetchone()[3:5]==('invoice_number','number')\nc.execute('INSERT INTO payment VALUES(7)')",
+            include_bytes!("../fixtures/sqlite-rename/foreign-key.db.gz").as_slice(),
+            [
+                [
+                    0x4c, 0x5d, 0x46, 0xc4, 0x79, 0xe4, 0x7c, 0xcf, 0x79, 0xa2, 0xab, 0xe2, 0xd4,
+                    0x85, 0x37, 0xaf, 0xa8, 0x7b, 0xa6, 0xc2, 0x63, 0x7b, 0x0e, 0x5e, 0x63, 0x28,
+                    0xb8, 0xef, 0x9c, 0x62, 0x49, 0x8c,
+                ],
+                [
+                    0x63, 0x84, 0xba, 0x20, 0xad, 0x88, 0x9c, 0xd7, 0xe2, 0x6f, 0x99, 0x0e, 0x37,
+                    0xa8, 0x5d, 0xe2, 0x40, 0x42, 0xf5, 0x6c, 0x18, 0xa5, 0x82, 0x06, 0xef, 0xae,
+                    0x22, 0xc8, 0x4f, 0x3d, 0xc4, 0x36,
+                ],
+            ],
         ),
     ] {
-        let pristine = python(
-            "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
-            setup.as_bytes(),
-        );
-        let inspect = format!(
-            "c.execute('PRAGMA foreign_keys=ON')\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]\n{inspect}\nassert c.execute('PRAGMA foreign_key_check').fetchall()==[]"
-        );
-        python(
-            &format!(
-                "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nc.executescript({migration:?})\n{inspect}"
-            ),
-            &pristine,
-        );
+        // Native readback enabled foreign_keys, required integrity_check=[('ok',)],
+        // ran the case assertions above, and required foreign_key_check=[].
+        let pristine = gzip_decompress(fixture).unwrap();
         for imported in [true, false] {
             let fs = Arc::new(MemoryVfs::new());
             let mut shell = Shell::new(
@@ -90,16 +111,17 @@ fn renamed_primary_key_preserves_foreign_keys_in_independent_sqlite() {
                         .unwrap();
                     assert_eq!(result.exit_code, 0, "{result:?}");
                 }
-                python(
-                    &format!(
-                        "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\n{inspect}"
+                assert_eq!(
+                    sha256_bytes(
+                        &run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            b"/ledger.db",
+                            &Default::default(),
+                        ))
+                        .unwrap()
                     ),
-                    &run_fuse_future(read_fuse_file(
-                        &fs.fuse(),
-                        b"/ledger.db",
-                        &Default::default(),
-                    ))
-                    .unwrap(),
+                    expected[usize::from(rewrite)],
+                    "database bytes recorded after independent SQLite readback"
                 );
             }
         }

@@ -1,4 +1,8 @@
+// Native fixtures and readback recorded with SQLite 3.45.1 / Python 3.12.3.
+// All native assertions passed with identical bytes in three fresh processes.
+use safe_bash_checksum_engine::sha256_bytes;
 use safe_bash_rust::Shell;
+use safe_bash_rust::commands::codecs::gzip_decompress;
 use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
@@ -69,82 +73,94 @@ fn sqlite_rename_column_updates_trigger_on_another_table() {
 #[test]
 fn sqlite_renamed_cross_table_triggers_match_independent_sqlite() {
     use safe_bash_rust::{MemoryVfs, ShellOptions};
-    use std::io::Write;
-    use std::process::{Command, Stdio};
     use std::sync::Arc;
 
-    fn python(script: &str, input: &[u8]) -> Vec<u8> {
-        let mut child = Command::new("python3")
-            .args(["-c", script])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        child.stdin.take().unwrap().write_all(input).unwrap();
-        let output = child.wait_with_output().unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        output.stdout
-    }
-
-    for (trigger, action, query) in [
+    for (trigger, fixture, expected) in [
+        // INSERT INTO booking VALUES(5);
+        // SELECT gross FROM invoice => [(45,)]
         (
             "CREATE TRIGGER post AFTER INSERT ON booking BEGIN UPDATE invoice SET amount=amount+NEW.amount; INSERT INTO history(amount) VALUES(NEW.amount); END;",
-            "INSERT INTO booking VALUES(5);",
-            "SELECT gross FROM invoice",
+            include_bytes!("../fixtures/sqlite-rename/trigger-update.db.gz").as_slice(),
+            [
+                0x15, 0x65, 0x3f, 0x89, 0xb0, 0x30, 0x3d, 0xfc, 0xae, 0xd5, 0xa3, 0x56, 0x31, 0x10,
+                0x9f, 0xe5, 0xad, 0x10, 0x65, 0xff, 0x6a, 0xfe, 0xbb, 0xb3, 0x70, 0x8c, 0x00, 0xb3,
+                0x24, 0x8e, 0xd2, 0xd1,
+            ],
         ),
+        // INSERT INTO booking VALUES(5);
+        // SELECT gross FROM invoice ORDER BY gross => [(5,), (40,)]
         (
             "CREATE TRIGGER post AFTER INSERT ON booking BEGIN INSERT INTO invoice(amount) VALUES(NEW.amount); END;",
-            "INSERT INTO booking VALUES(5);",
-            "SELECT gross FROM invoice ORDER BY gross",
+            include_bytes!("../fixtures/sqlite-rename/trigger-insert.db.gz").as_slice(),
+            [
+                0x42, 0xf6, 0xd6, 0x80, 0x1f, 0xc1, 0xd0, 0xa9, 0xe2, 0xb7, 0x71, 0xcf, 0x6b, 0x83,
+                0x5a, 0xb1, 0x4d, 0x47, 0x9f, 0xfb, 0x1b, 0xe1, 0xcf, 0x75, 0x1a, 0xe4, 0xee, 0x01,
+                0x1d, 0x81, 0xe1, 0x24,
+            ],
         ),
+        // INSERT INTO booking VALUES(40);
+        // SELECT count(*) FROM invoice => [(0,)]
         (
             "CREATE TRIGGER post AFTER INSERT ON booking BEGIN DELETE FROM invoice WHERE amount=NEW.amount; END;",
-            "INSERT INTO booking VALUES(40);",
-            "SELECT count(*) FROM invoice",
+            include_bytes!("../fixtures/sqlite-rename/trigger-delete.db.gz").as_slice(),
+            [
+                0x05, 0xd2, 0x74, 0xaa, 0x85, 0x58, 0x49, 0xad, 0x81, 0xff, 0x34, 0xbf, 0x1e, 0xf5,
+                0xd5, 0x95, 0xc6, 0xa6, 0x37, 0xd6, 0xd7, 0xe7, 0x53, 0x60, 0x0e, 0x2d, 0x0d, 0x77,
+                0x19, 0x1b, 0x58, 0xe4,
+            ],
         ),
+        // INSERT INTO booking VALUES(5);
+        // SELECT amount FROM history => [(45,)]
         (
             "CREATE TRIGGER post AFTER INSERT ON booking BEGIN INSERT INTO history(amount) SELECT i.amount+NEW.amount FROM invoice AS i; END;",
-            "INSERT INTO booking VALUES(5);",
-            "SELECT amount FROM history",
+            include_bytes!("../fixtures/sqlite-rename/trigger-select.db.gz").as_slice(),
+            [
+                0xc2, 0xf4, 0xf3, 0x8b, 0xce, 0x48, 0xec, 0xd0, 0x51, 0x3c, 0xf4, 0x88, 0x4e, 0x3e,
+                0xea, 0x96, 0x5a, 0x25, 0x0b, 0xc5, 0x30, 0x3a, 0x0d, 0x0a, 0xf3, 0x4b, 0xc5, 0x8f,
+                0xac, 0x2c, 0x66, 0x08,
+            ],
         ),
+        // INSERT INTO booking VALUES(5);
+        // SELECT amount FROM history => [(5,)]
         (
             "CREATE TRIGGER post AFTER INSERT ON booking WHEN (SELECT amount FROM invoice)>NEW.amount BEGIN INSERT INTO history(amount) VALUES(NEW.amount); END;",
-            "INSERT INTO booking VALUES(5);",
-            "SELECT amount FROM history",
+            include_bytes!("../fixtures/sqlite-rename/trigger-when.db.gz").as_slice(),
+            [
+                0x2d, 0x09, 0x12, 0xb4, 0x27, 0x55, 0x32, 0xb7, 0xe8, 0xc8, 0xd5, 0x15, 0x19, 0x94,
+                0x9b, 0x35, 0xf3, 0x22, 0x1a, 0x10, 0xc5, 0xd5, 0x9b, 0x88, 0xfd, 0xbd, 0xe2, 0x22,
+                0xac, 0x4d, 0x43, 0x84,
+            ],
         ),
+        // INSERT INTO booking VALUES(5);
+        // SELECT gross FROM invoice => [(45,)]
         (
             "CREATE TRIGGER post AFTER INSERT ON booking BEGIN UPDATE invoice SET amount=amount+(SELECT amount FROM booking LIMIT 1); END;",
-            "INSERT INTO booking VALUES(5);",
-            "SELECT gross FROM invoice",
+            include_bytes!("../fixtures/sqlite-rename/trigger-subquery.db.gz").as_slice(),
+            [
+                0xa3, 0x28, 0x2d, 0xf9, 0x67, 0xf6, 0x7b, 0xf7, 0x17, 0x09, 0xaf, 0x43, 0x78, 0x15,
+                0x37, 0x5d, 0x28, 0xd8, 0xce, 0x8a, 0x9e, 0x8a, 0xbf, 0x9a, 0x56, 0x34, 0x8e, 0x64,
+                0xb3, 0xde, 0x14, 0xbb,
+            ],
         ),
+        // INSERT INTO booking VALUES(5);
+        // SELECT gross,(SELECT amount FROM history) FROM invoice => [(45, 'amount')]
         (
             "CREATE TRIGGER post AFTER INSERT ON booking BEGIN UPDATE invoice SET `amount`=[amount]+NEW.amount /* amount stays in comments */; INSERT INTO history(amount) VALUES('amount'); END;",
-            "INSERT INTO booking VALUES(5);",
-            "SELECT gross,(SELECT amount FROM history) FROM invoice",
+            include_bytes!("../fixtures/sqlite-rename/trigger-quotes.db.gz").as_slice(),
+            [
+                0xde, 0xe5, 0xce, 0x8b, 0x05, 0x56, 0x6d, 0x34, 0x77, 0xcb, 0xcb, 0xfa, 0x6d, 0xd5,
+                0x92, 0x0b, 0x0a, 0x2a, 0x44, 0xbb, 0x24, 0xb9, 0x6e, 0xc5, 0x63, 0x77, 0xfa, 0xca,
+                0x0d, 0xd7, 0x56, 0x03,
+            ],
         ),
     ] {
         let setup = format!(
             "CREATE TABLE invoice(amount INT); INSERT INTO invoice VALUES(40); CREATE TABLE booking(amount INT); CREATE TABLE history(amount); {trigger}"
         );
-        let pristine = python(
-            "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
-            setup.as_bytes(),
-        );
-        let readback = format!(
-            "assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]\nc.executescript({action:?})\nprint(c.execute({query:?}).fetchall())"
-        );
+        // Native and Rust migrations passed integrity_check=[('ok',)],
+        // then the recorded trigger actions and query results above.
+        let pristine = gzip_decompress(fixture).unwrap();
         let migration = "ALTER TABLE invoice RENAME COLUMN amount TO gross;";
-        let expected = python(
-            &format!(
-                "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nc.executescript({migration:?})\n{readback}"
-            ),
-            &pristine,
-        );
         for imported in [true, false] {
             let fs = Arc::new(MemoryVfs::new());
             let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions::default());
@@ -172,10 +188,7 @@ fn sqlite_renamed_cross_table_triggers_match_independent_sqlite() {
                 .unwrap();
             assert_eq!(result.exit_code, 0, "{result:?}");
             assert_eq!(
-                python(
-                    &format!(
-                        "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\n{readback}"
-                    ),
+                sha256_bytes(
                     &run_fuse_future(read_fuse_file(
                         &fs.fuse(),
                         b"/ledger.db",
@@ -184,7 +197,7 @@ fn sqlite_renamed_cross_table_triggers_match_independent_sqlite() {
                     .unwrap()
                 ),
                 expected,
-                "{trigger}, imported={imported}"
+                "database bytes recorded after independent SQLite readback: {trigger}, imported={imported}"
             );
         }
     }

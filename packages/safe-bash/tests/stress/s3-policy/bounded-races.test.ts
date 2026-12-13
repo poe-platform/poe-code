@@ -13,7 +13,6 @@ for (const profile of profiles) {
       const setup = await profileFixture(profile, { source: "original", ...(exists ? { target: "old" } : {}) });
       const previous = await setup.state();
       const error = await renameOutcome(setup.fs);
-      console.log(JSON.stringify({ profile, error: error instanceof Error ? error.message : null, mutations: setup.mutations }));
       assert.equal(error, undefined, "capable-client legitimate rename must remain available");
       const state = await setup.state();
       assert.equal(state.source, undefined);
@@ -37,7 +36,6 @@ for (const profile of profiles) {
       });
       const error = await renameOutcome(setup.fs);
       const state = await setup.state();
-      console.log(JSON.stringify({ resolved: error === undefined, state, mutations: setup.mutations }));
       assert.equal(state.target?.text, "concurrent destination");
       assert.equal(state.source?.text, "original");
       assert.ok(error instanceof S3RenameError);
@@ -61,7 +59,6 @@ for (const profile of profiles) {
         });
         const error = await renameOutcome(setup.fs);
         const state = await setup.state();
-        console.log(JSON.stringify({ fired, resolved: error === undefined, state }));
         assert.equal(fired, true);
         assert.equal(state.source?.text, "new source");
         assert.deepEqual(state.source?.metadata, { writer: "concurrent" });
@@ -103,7 +100,6 @@ for (const profile of profiles) {
       });
       const error = await renameOutcome(setup.fs);
       const state = await setup.state();
-      console.log(JSON.stringify({ resolved: error === undefined, remainingSourceKeys: Object.keys(state).filter(key => key.startsWith("source/")) }));
       assert.equal(inserted, true);
       assert.equal(state["target/old"]?.text, "original");
       for (let child = 0; child < childCount; child++) assert.equal(state[`source/new-${child}`]?.text, `writer-${child}`);
@@ -116,7 +112,6 @@ for (const profile of profiles) {
 test("classic-put: buffered fallback refuses over-budget source before any publication", options, async () => {
   const setup = await profileFixture("classic-put", { source: "12345", target: "keep" }, 4);
   const error = await renameOutcome(setup.fs);
-  console.log(JSON.stringify({ resolved: error === undefined, mutations: setup.mutations, state: await setup.state() }));
   assert.equal(setup.mutations.length, 0);
   assert.ok(error instanceof FsError);
   assert.equal(error.code, "EFBIG");

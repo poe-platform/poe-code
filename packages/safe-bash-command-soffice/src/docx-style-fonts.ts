@@ -44,6 +44,15 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     }
     return active;
   };
+  const inheritCase = (style: XmlElement | undefined): "caps" | "smallCaps" | "none" | undefined => {
+    for (let count = 0; style; count++) {
+      if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
+      const caps = child(child(style, "rPr"), "caps"), smallCaps = child(child(style, "rPr"), "smallCaps");
+      if (caps || smallCaps) return caps && enabled(caps) ? "caps" : smallCaps && enabled(smallCaps) ? "smallCaps" : "none";
+      style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
+    }
+    return undefined;
+  };
   const inheritSize = (style: XmlElement | undefined) => {
     let size: number | undefined;
     for (let count = 0; style; count++) {
@@ -58,16 +67,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const paragraphStyle = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     const properties = child(run, "rPr");
     const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
-    let characterCase: "caps" | "smallCaps" | "none" | undefined;
-    for (let style = characterStyle, count = 0; style; count++) {
-      if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
-      const caps = child(child(style, "rPr"), "caps"), smallCaps = child(child(style, "rPr"), "smallCaps");
-      if (caps || smallCaps) {
-        characterCase = caps && enabled(caps) ? "caps" : smallCaps && enabled(smallCaps) ? "smallCaps" : "none";
-        break;
-      }
-      style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
-    }
+    const paragraphCase = inheritCase(paragraphStyle), characterCase = inheritCase(characterStyle);
     let characterRelief: "emboss" | "imprint" | "none" | undefined;
     for (let style = pdf ? characterStyle : undefined, count = 0; style; count++) {
       if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
@@ -90,18 +90,22 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     }
     const resolve = (name: string) => {
       const fallback = child(defaults, name), direct = child(properties, name);
+      // Resolve each chain's nearest case setting before toggling across layers.
+      if (name === "caps" || name === "smallCaps") {
+        if (direct) return enabled(direct);
+        if (child(properties, name === "caps" ? "smallCaps" : "caps")) return false;
+        const active = paragraphCase === undefined ? !!fallback && enabled(fallback) : paragraphCase === name;
+        if (characterCase !== undefined) return characterCase === name && !active;
+        if (!caseDefined && name === "caps" && tableCaps !== undefined) return tableCaps;
+        if (!caseDefined && name === "smallCaps" && tableSmallCaps !== undefined) return tableSmallCaps;
+        return active;
+      }
       const inherited = inherit(characterStyle, name, inherit(paragraphStyle, name, fallback ? enabled(fallback) : false));
       if (pdf && name === "strike") {
         if (direct) return enabled(direct);
         // Numbering levels inherit single and double strike independently.
         if (word(run, "lvl")) return inherited;
         if (child(properties, "dstrike") || characterStrike === false) return false;
-      }
-      // Case tags share one mode, but enabled styles still toggle the same property.
-      if (name === "caps" || name === "smallCaps") {
-        if (direct) return enabled(direct);
-        if (child(properties, name === "caps" ? "smallCaps" : "caps")) return false;
-        if (characterCase !== undefined) return characterCase === name && inherited;
       }
       // Either relief tag replaces the weaker mode, including an explicit false.
       // Enabled character styles still toggle the same paragraph property.
@@ -112,8 +116,6 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       }
       if (name === "b" && tableBold !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableBold;
       if (name === "i" && tableItalic !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableItalic;
-      if (name === "smallCaps" && tableSmallCaps !== undefined && !caseDefined) return tableSmallCaps;
-      if (name === "caps" && tableCaps !== undefined && !caseDefined) return tableCaps;
       if (name === "vanish" && tableHidden !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableHidden;
       if (name === "shadow" && tableShadow !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableShadow;
       if (name === "imprint" && tableImprint !== undefined && !reliefDefined) return tableImprint;

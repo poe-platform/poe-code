@@ -363,11 +363,10 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           if (name === "outline" && property) outlineDefined = true;
           if (property) {
             const on = await enabled(definitions, property);
-            if (on) active ^= bit;
-            if (!paragraph && (name === "caps" || name === "smallCaps")) {
+            if (name === "caps" || name === "smallCaps") {
               caseMode ??= 0n;
               if (on && caseMode !== 1n) caseMode = bit;
-            }
+            } else if (on) active ^= bit;
           }
         }
         inheritedCase ??= caseMode;
@@ -382,8 +381,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       // Character strike replaces the paragraph mode; retain positive single-strike toggles.
       if (characterStrike === false) active &= ~(1n << 42n);
       if (characterStrike !== undefined) inheritedDoubleStrike = characterStrike === "double";
-      // Character case replaces the paragraph mode; retain positive style toggles.
-      if (inheritedCase !== undefined) active &= ~17n | inheritedCase;
+      // The nearest case setting wins within a chain; only character layers toggle.
+      if (inheritedCase !== undefined) active = (active & ~17n) | (paragraph ? inheritedCase : (active ^ inheritedCase) & inheritedCase);
       // Character relief replaces the paragraph mode; retain positive style toggles.
       if (inheritedRelief !== undefined) {
         if (inheritedRelief !== "emboss") active &= ~(1n << 63n);

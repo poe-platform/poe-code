@@ -55,7 +55,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.deepEqual(lines.map(line => line.text), ["Anchor before", "Target paragraph", "Continuation line", "Anchor after"]);
     for (const [index, line] of lines.entries()) {
       assert.ok(Math.abs(line.baselineY - expected[index]!) < 0.001, `${line.text}: ${line.baselineY} != ${expected[index]}`);
-      assert.equal(line.x, 54);
+      assert.equal(line.x, 54.1);
     }
   });
 

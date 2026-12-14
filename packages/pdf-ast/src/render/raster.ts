@@ -1279,12 +1279,20 @@ function *fillEdgesScanline4x4Steps(
       let stableEnd = Infinity;
       for (const edge of edges as Edge[]) {
         if (edge.y0 === edge.y1) continue;
+        // Once a crossing prevents reuse, only band membership matters.
+        if (!verticalBand) {
+          if ((edge.y0 <= py + 3.875 && edge.y1 > py + 0.125) ||
+              (edge.y1 <= py + 3.875 && edge.y0 > py + 0.125)) active.push(edge);
+          continue;
+        }
         const low = Math.min(edge.y0, edge.y1), high = Math.max(edge.y0, edge.y1);
         if (low <= py + 3.875 && high > py + 0.125) {
           active.push(edge);
           if (edge.x0 !== edge.x1 || low > py + 0.125 || high <= py + 3.875) verticalBand = false;
-          stableEnd = Math.min(stableEnd, Math.ceil(high - 0.875));
-        } else if (low > py + 3.875) stableEnd = Math.min(stableEnd, Math.ceil(low - 0.875));
+          // A sloped or partial crossing already prevents reuse for this band.
+          // Its boundary (and all later boundaries) cannot extend bandEnd.
+          if (verticalBand) stableEnd = Math.min(stableEnd, Math.ceil(high - 0.875));
+        } else if (verticalBand && low > py + 3.875) stableEnd = Math.min(stableEnd, Math.ceil(low - 0.875));
       }
       if (verticalBand) bandEnd = stableEnd;
       band = active;

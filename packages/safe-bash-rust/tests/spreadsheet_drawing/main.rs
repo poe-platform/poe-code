@@ -1,0 +1,12 @@
+mod spreadsheet_drawing_api;
+mod spreadsheet_drawing_create;
+mod spreadsheet_drawing_images;
+mod spreadsheet_drawing_layout;
+mod spreadsheet_drawing_outline_edit;
+mod spreadsheet_drawing_package;
+mod spreadsheet_drawing_print;
+mod spreadsheet_drawing_removal;
+mod spreadsheet_drawing_render;
+mod spreadsheet_drawing_shapes;
+mod spreadsheet_drawing_style_edit;
+mod spreadsheet_drawing_text_edit;

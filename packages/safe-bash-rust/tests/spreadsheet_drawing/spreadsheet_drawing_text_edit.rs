@@ -8,7 +8,7 @@ use safe_bash_rust::commands::{
 };
 use std::sync::Arc;
 const LIMIT: usize = 64 * 1024 * 1024;
-const SOURCE: &[u8] = include_bytes!("fixtures/drawings/textbox01.xlsx");
+const SOURCE: &[u8] = include_bytes!("../fixtures/drawings/textbox01.xlsx");
 
 fn workbook(body: &str) -> Spreadsheet {
     let mut parts = parse_zip_archive(SOURCE).unwrap();
@@ -50,49 +50,49 @@ fn original_textboxes_are_inspectable_without_changing_their_excel_bytes() {
     assert_eq!(items[0].text, "This is some text");
     assert!(items[0].link.is_none());
     let fixtures = [
-        include_bytes!("fixtures/drawings/textbox01.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox02.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox03.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox04.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox05.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox06.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox07.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox08.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox09.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox10.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox11.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox12.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox13.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox14.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox15.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox16.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox17.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox18.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox19.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox20.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox21.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox22.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox23.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox24.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox25.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox26.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox27.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox28.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox29.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox30.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox31.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox32.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox33.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox34.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox35.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox36.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox37.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox38.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox39.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox40.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox41.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox42.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/textbox43.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox01.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox02.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox03.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox04.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox05.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox06.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox07.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox08.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox09.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox10.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox11.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox12.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox13.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox14.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox15.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox16.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox17.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox18.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox19.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox20.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox21.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox22.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox23.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox24.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox25.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox26.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox27.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox28.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox29.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox30.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox31.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox32.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox33.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox34.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox35.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox36.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox37.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox38.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox39.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox40.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox41.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox42.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox43.xlsx").as_slice(),
     ];
     for bytes in fixtures {
         let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
@@ -214,7 +214,7 @@ fn soft_breaks_and_fields_survive_unrelated_edits_and_field_edits_become_literal
 #[test]
 fn linked_text_requires_explicit_unlink_and_other_group_children_are_untouched() {
     let mut linked =
-        Spreadsheet::import_xlsx(include_bytes!("fixtures/drawings/textbox32.xlsx"), LIMIT)
+        Spreadsheet::import_xlsx(include_bytes!("../fixtures/drawings/textbox32.xlsx"), LIMIT)
             .unwrap();
     let original = linked.to_json();
     let mut drawing = linked.sheets[0].drawing.as_ref().unwrap().as_ref().clone();
@@ -241,7 +241,7 @@ fn linked_text_requires_explicit_unlink_and_other_group_children_are_untouched()
     assert_eq!(item.text, "Local caption");
     assert!(item.link.is_none());
     let mut groups =
-        Spreadsheet::import_xlsx(include_bytes!("fixtures/drawings/groups.xlsx"), LIMIT).unwrap();
+        Spreadsheet::import_xlsx(include_bytes!("../fixtures/drawings/groups.xlsx"), LIMIT).unwrap();
     let before = groups.sheets[0]
         .drawing
         .as_ref()

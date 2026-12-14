@@ -1,19 +1,19 @@
 use safe_bash_rust::commands::{codecs::parse_zip_archive, spreadsheet::Spreadsheet};
 const LIMIT: usize = 64 * 1024 * 1024;
-const IMAGE: &[u8] = include_bytes!("fixtures/drawings/image01.xlsx");
+const IMAGE: &[u8] = include_bytes!("../fixtures/drawings/image01.xlsx");
 
 #[test]
 fn original_xlsxwriter_drawings_survive_json_and_edited_exports() {
     for source in [
         IMAGE,
-        include_bytes!("fixtures/drawings/textbox01.xlsx"),
-        include_bytes!("fixtures/drawings/image02.xlsx"),
-        include_bytes!("fixtures/drawings/image03.xlsx"),
-        include_bytes!("fixtures/drawings/image04.xlsx"),
-        include_bytes!("fixtures/drawings/image05.xlsx"),
-        include_bytes!("fixtures/drawings/image06.xlsx"),
-        include_bytes!("fixtures/drawings/image10.xlsx"),
-        include_bytes!("fixtures/drawings/image15.xlsx"),
+        include_bytes!("../fixtures/drawings/textbox01.xlsx"),
+        include_bytes!("../fixtures/drawings/image02.xlsx"),
+        include_bytes!("../fixtures/drawings/image03.xlsx"),
+        include_bytes!("../fixtures/drawings/image04.xlsx"),
+        include_bytes!("../fixtures/drawings/image05.xlsx"),
+        include_bytes!("../fixtures/drawings/image06.xlsx"),
+        include_bytes!("../fixtures/drawings/image10.xlsx"),
+        include_bytes!("../fixtures/drawings/image15.xlsx"),
     ] {
         let book = Spreadsheet::import_xlsx(source, LIMIT).unwrap();
         assert_eq!(book.export_xlsx(LIMIT).unwrap(), source);
@@ -82,7 +82,7 @@ fn removing_an_image_sheet_removes_its_owned_assets() {
 
 #[test]
 fn mixed_image_charts_refresh_values_and_rewrite_formula_references() {
-    const MIXED: &[u8] = include_bytes!("fixtures/drawings/image06.xlsx");
+    const MIXED: &[u8] = include_bytes!("../fixtures/drawings/image06.xlsx");
     let mut book = Spreadsheet::import_xlsx(MIXED, LIMIT).unwrap();
     book.edit(&[(0, 0, 0, "42")], LIMIT).unwrap();
     book.rename_sheet(0, "Renamed", LIMIT).unwrap();
@@ -152,7 +152,7 @@ fn image_anchor_modes_and_coordinates_are_validated() {
 #[test]
 fn shared_drawing_placements_project_atomically_and_keep_original_parts() {
     use safe_bash_rust::commands::spreadsheet::DrawingAnchor;
-    let source: &[u8] = include_bytes!("fixtures/drawings/image06.xlsx");
+    let source: &[u8] = include_bytes!("../fixtures/drawings/image06.xlsx");
     let mut book = Spreadsheet::import_xlsx(source, LIMIT).unwrap();
     let mut drawing = book.sheets[0].drawing.as_ref().unwrap().as_ref().clone();
     let mut positions = drawing.anchors(&book.sheets[0], &mut { LIMIT }).unwrap();
@@ -218,8 +218,8 @@ fn shared_drawing_placements_project_atomically_and_keep_original_parts() {
 #[test]
 fn preserved_chart_formula_mapping_is_ordered_and_atomic() {
     use safe_bash_rust::commands::codecs::serialize_zip_archive;
-    let mut parts = parse_zip_archive(include_bytes!("fixtures/drawings/image06.xlsx")).unwrap();
-    let mut chart = parse_zip_archive(include_bytes!("fixtures/drawings/image06.xlsx"))
+    let mut parts = parse_zip_archive(include_bytes!("../fixtures/drawings/image06.xlsx")).unwrap();
+    let mut chart = parse_zip_archive(include_bytes!("../fixtures/drawings/image06.xlsx"))
         .unwrap()
         .into_iter()
         .find(|p| p.name == "xl/charts/chart1.xml")
@@ -313,7 +313,7 @@ fn newly_authored_charts_share_one_excel_drawing_with_retained_images() {
     };
     for source in [
         IMAGE,
-        include_bytes!("fixtures/drawings/image06.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/image06.xlsx").as_slice(),
     ] {
         let mut book = Spreadsheet::import_xlsx(source, LIMIT).unwrap();
         book.edit(&[(0, 0, 0, "42")], LIMIT).unwrap();
@@ -404,7 +404,7 @@ fn newly_authored_charts_share_one_excel_drawing_with_retained_images() {
 #[test]
 fn retained_drawings_reject_chart_references_with_image_relationships() {
     use safe_bash_rust::commands::codecs::serialize_zip_archive;
-    let source = include_bytes!("fixtures/drawings/image06.xlsx");
+    let source = include_bytes!("../fixtures/drawings/image06.xlsx");
     assert!(Spreadsheet::import_xlsx(source, LIMIT).is_ok());
     let mut parts = parse_zip_archive(source).unwrap();
     let relationships = parts.iter_mut()

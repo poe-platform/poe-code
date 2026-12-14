@@ -7,7 +7,7 @@ use safe_bash_rust::commands::{
 };
 use std::sync::Arc;
 const LIMIT: usize = 64 * 1024 * 1024;
-const SOURCE: &[u8] = include_bytes!("fixtures/drawings/textbox01.xlsx");
+const SOURCE: &[u8] = include_bytes!("../fixtures/drawings/textbox01.xlsx");
 
 #[test]
 fn shape_styles_preserve_text_geometry_and_excel_roundtrips() {
@@ -245,11 +245,11 @@ fn styles_update_alternatives_atomically_and_leave_sibling_objects_alone() {
 fn group_children_connectors_and_images_have_independent_style_capabilities() {
     for (bytes, connector) in [
         (
-            include_bytes!("fixtures/drawings/group.xlsx").as_slice(),
+            include_bytes!("../fixtures/drawings/group.xlsx").as_slice(),
             false,
         ),
         (
-            include_bytes!("fixtures/drawings/connector.xlsx").as_slice(),
+            include_bytes!("../fixtures/drawings/connector.xlsx").as_slice(),
             true,
         ),
     ] {
@@ -288,7 +288,7 @@ fn group_children_connectors_and_images_have_independent_style_capabilities() {
         }
     }
     let book =
-        Spreadsheet::import_xlsx(include_bytes!("fixtures/drawings/image01.xlsx"), LIMIT).unwrap();
+        Spreadsheet::import_xlsx(include_bytes!("../fixtures/drawings/image01.xlsx"), LIMIT).unwrap();
     assert!(
         book.sheets[0]
             .drawing

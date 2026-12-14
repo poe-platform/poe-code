@@ -97,7 +97,7 @@ fn sparse_display_axes_share_bounds_and_placement_for_every_anchor_mode() {
 
 #[test]
 fn effective_sizes_control_chart_visibility_without_changing_stored_rows() {
-    let book = Spreadsheet::import_xlsx(include_bytes!("fixtures/charts/chart_bar01.xlsx"), LIMIT)
+    let book = Spreadsheet::import_xlsx(include_bytes!("../fixtures/charts/chart_bar01.xlsx"), LIMIT)
         .unwrap();
     let before = book.to_json();
     let source = &book.sheets[0];

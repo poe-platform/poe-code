@@ -3,8 +3,8 @@ use safe_bash_rust::commands::{
     spreadsheet::{DrawingCoordinates, RenderedDrawing, Spreadsheet},
 };
 const LIMIT: usize = 64 * 1024 * 1024;
-const IMAGE: &[u8] = include_bytes!("fixtures/drawings/image01.xlsx");
-const MIXED: &[u8] = include_bytes!("fixtures/drawings/image06.xlsx");
+const IMAGE: &[u8] = include_bytes!("../fixtures/drawings/image01.xlsx");
+const MIXED: &[u8] = include_bytes!("../fixtures/drawings/image06.xlsx");
 
 fn coordinates(book: &Spreadsheet) -> DrawingCoordinates {
     let sheet = &book.sheets[0];
@@ -49,15 +49,15 @@ fn original_xlsxwriter_images_render_their_placement_and_embedded_pixels() {
     for (source, expected) in [
         (IMAGE, [256., 160., 32., 32.]),
         (
-            include_bytes!("fixtures/drawings/image02.xlsx").as_slice(),
+            include_bytes!("../fixtures/drawings/image02.xlsx").as_slice(),
             [193., 122., 72., 72.],
         ),
         (
-            include_bytes!("fixtures/drawings/image10.xlsx").as_slice(),
+            include_bytes!("../fixtures/drawings/image10.xlsx").as_slice(),
             [128., 20., 200., 80.],
         ),
         (
-            include_bytes!("fixtures/drawings/image15.xlsx").as_slice(),
+            include_bytes!("../fixtures/drawings/image15.xlsx").as_slice(),
             [141., 22., 200., 80.],
         ),
     ] {
@@ -109,7 +109,7 @@ fn image_crop_flip_and_rotation_use_local_geometry() {
         "{svg}"
     );
     let book = altered(
-        include_bytes!("fixtures/drawings/image10.xlsx"),
+        include_bytes!("../fixtures/drawings/image10.xlsx"),
         "<a:xfrm>",
         "<a:xfrm rot=\"5400000\" flipH=\"1\">",
     );
@@ -131,7 +131,7 @@ fn image_crop_flip_and_rotation_use_local_geometry() {
 #[test]
 fn clipped_rotated_images_keep_their_local_pixels_and_transform() {
     let book = altered(
-        include_bytes!("fixtures/drawings/image10.xlsx"),
+        include_bytes!("../fixtures/drawings/image10.xlsx"),
         "<a:xfrm>",
         "<a:xfrm rot=\"5400000\" flipH=\"1\">",
     );
@@ -254,9 +254,9 @@ fn namespaced_relationships_and_per_object_failures_preserve_other_drawings() {
 #[test]
 fn supported_raster_assets_keep_order_and_binary_content() {
     for source in [
-        include_bytes!("fixtures/drawings/image03.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/image04.xlsx"),
-        include_bytes!("fixtures/drawings/image05.xlsx"),
+        include_bytes!("../fixtures/drawings/image03.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/image04.xlsx"),
+        include_bytes!("../fixtures/drawings/image05.xlsx"),
     ] {
         let book = Spreadsheet::import_xlsx(source, LIMIT).unwrap();
         let views = render(&book);

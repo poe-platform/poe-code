@@ -4,7 +4,7 @@
 use safe_bash_rust::commands::spreadsheet::{DrawingLineEnd, DrawingStyleEdit, Spreadsheet};
 use std::sync::Arc;
 const LIMIT: usize = 64 * 1024 * 1024;
-const SOURCE: &[u8] = include_bytes!("fixtures/drawings/connector.xlsx");
+const SOURCE: &[u8] = include_bytes!("../fixtures/drawings/connector.xlsx");
 fn end(kind: &str, width: &str, length: &str) -> DrawingLineEnd {
     DrawingLineEnd {
         kind: kind.into(),

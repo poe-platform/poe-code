@@ -4,8 +4,8 @@ use safe_bash_rust::commands::{
 };
 use std::sync::Arc;
 const LIMIT: usize = 64 * 1024 * 1024;
-const IMAGE: &[u8] = include_bytes!("fixtures/drawings/image01.xlsx");
-const MIXED: &[u8] = include_bytes!("fixtures/drawings/image06.xlsx");
+const IMAGE: &[u8] = include_bytes!("../fixtures/drawings/image01.xlsx");
+const MIXED: &[u8] = include_bytes!("../fixtures/drawings/image06.xlsx");
 
 #[test]
 fn removing_images_or_charts_prunes_only_their_owned_parts() {
@@ -207,9 +207,9 @@ fn removal_resolves_scoped_relationship_aliases_and_preserves_other_sheets() {
 #[test]
 fn shapes_connectors_and_groups_remove_whole_objects_without_changing_survivors() {
     for source in [
-        include_bytes!("fixtures/drawings/textbox01.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/connectors.xlsx").as_slice(),
-        include_bytes!("fixtures/drawings/groups.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/textbox01.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/connectors.xlsx").as_slice(),
+        include_bytes!("../fixtures/drawings/groups.xlsx").as_slice(),
     ] {
         let book = Spreadsheet::import_xlsx(source, LIMIT).unwrap();
         let original = book.sheets[0].drawing.as_ref().unwrap();

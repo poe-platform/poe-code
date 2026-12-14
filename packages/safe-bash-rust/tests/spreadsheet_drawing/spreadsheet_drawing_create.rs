@@ -7,7 +7,7 @@ use safe_bash_rust::commands::spreadsheet::{
 };
 use std::sync::Arc;
 const LIMIT: usize = 64 * 1024 * 1024;
-const SOURCE: &[u8] = include_bytes!("fixtures/drawings/textbox01.xlsx");
+const SOURCE: &[u8] = include_bytes!("../fixtures/drawings/textbox01.xlsx");
 fn marker(row: usize, column: usize) -> DrawingMarker {
     DrawingMarker {
         row,

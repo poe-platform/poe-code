@@ -9,7 +9,7 @@ use safe_bash_rust::commands::{
 };
 use std::sync::Arc;
 const LIMIT: usize = 64 * 1024 * 1024;
-const SOURCE: &[u8] = include_bytes!("fixtures/drawings/image01.xlsx");
+const SOURCE: &[u8] = include_bytes!("../fixtures/drawings/image01.xlsx");
 fn source_image() -> Vec<u8> {
     parse_zip_archive(SOURCE)
         .unwrap()
@@ -142,11 +142,11 @@ fn inserting_into_existing_drawings_reuses_media_and_keeps_other_objects() {
 #[test]
 fn raster_formats_are_validated_and_renderable_with_orientation_applied() {
     for bytes in [
-        include_bytes!("fixtures/html-images/pixel.gif").as_slice(),
-        include_bytes!("fixtures/html-images/pixel.bmp"),
-        include_bytes!("fixtures/subsampled-progressive.jpg"),
-        include_bytes!("fixtures/wpt-image-orientation/exif-orientation-6-ru.jpg"),
-        include_bytes!("../../terminal-png-rust/tests/fixtures/tiff/tiff-rgb-raw.tiff"),
+        include_bytes!("../fixtures/html-images/pixel.gif").as_slice(),
+        include_bytes!("../fixtures/html-images/pixel.bmp"),
+        include_bytes!("../fixtures/subsampled-progressive.jpg"),
+        include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-6-ru.jpg"),
+        include_bytes!("../../../terminal-png-rust/tests/fixtures/tiff/tiff-rgb-raw.tiff"),
     ] {
         let image = DrawingImage::read(bytes, &mut { LIMIT }).unwrap();
         let mut book = Spreadsheet::import_xlsx(SOURCE, LIMIT).unwrap();
@@ -160,7 +160,7 @@ fn raster_formats_are_validated_and_renderable_with_orientation_applied() {
         assert_eq!(rendered(&book), rendered(&reopened));
     }
     let image = DrawingImage::read(
-        include_bytes!("fixtures/wpt-image-orientation/exif-orientation-6-ru.jpg"),
+        include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-6-ru.jpg"),
         &mut { LIMIT },
     )
     .unwrap();
@@ -270,7 +270,7 @@ fn prefixed_relationships_and_escaped_existing_ids_survive_picture_additions() {
     let mut drawing = book.sheets[0].drawing.as_ref().unwrap().as_ref().clone();
     for bytes in [
         source_image(),
-        include_bytes!("fixtures/html-images/pixel.gif").to_vec(),
+        include_bytes!("../fixtures/html-images/pixel.gif").to_vec(),
     ] {
         let image = DrawingImage::read(&bytes, &mut { LIMIT }).unwrap();
         drawing

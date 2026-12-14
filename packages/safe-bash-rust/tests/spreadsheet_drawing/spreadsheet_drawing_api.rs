@@ -2,7 +2,7 @@ use safe_bash_rust::commands::spreadsheet::{
     DrawingAnchor, DrawingMarker, Spreadsheet, map_chart_formulas,
 };
 const LIMIT: usize = 64 * 1024 * 1024;
-const SOURCE: &[u8] = include_bytes!("fixtures/charts/chart_bar01.xlsx");
+const SOURCE: &[u8] = include_bytes!("../fixtures/charts/chart_bar01.xlsx");
 
 #[test]
 fn chart_anchor_projection_preserves_shapes_formulas_and_atomic_failures() {

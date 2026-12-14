@@ -37,7 +37,7 @@ fn render(
 
 #[test]
 fn original_textbox_renders_its_text_and_shape_without_changing_the_workbook() {
-    let bytes = include_bytes!("fixtures/drawings/textbox01.xlsx");
+    let bytes = include_bytes!("../fixtures/drawings/textbox01.xlsx");
     let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
     let original = book.to_json();
     let views = render(&book, 0);
@@ -83,7 +83,7 @@ fn original_xlsxwriter_textbox_suite_renders_every_drawing() {
 #[test]
 fn linked_textboxes_read_live_cells_and_follow_structural_edits() {
     let mut book =
-        Spreadsheet::import_xlsx(include_bytes!("fixtures/drawings/textbox32.xlsx"), LIMIT)
+        Spreadsheet::import_xlsx(include_bytes!("../fixtures/drawings/textbox32.xlsx"), LIMIT)
             .unwrap();
     book.edit(&[(1, 0, 0, "Updated forecast")], LIMIT).unwrap();
     assert!(
@@ -222,7 +222,7 @@ fn live_linked_text_is_escaped_formatted_and_never_mutates_authored_xml() {
 #[test]
 fn colors_unicode_and_malformed_shapes_have_bounded_safe_output() {
     use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
-    let original = include_bytes!("fixtures/drawings/textbox01.xlsx");
+    let original = include_bytes!("../fixtures/drawings/textbox01.xlsx");
     let altered = |before: &str, after: &str| {
         let mut parts = parse_zip_archive(original).unwrap();
         let part = parts
@@ -309,7 +309,7 @@ fn transparent_default_text_tracks_system_theme_and_authored_fills_override_prev
 #[test]
 fn imported_ellipse_renders_its_geometry_instead_of_a_placeholder() {
     use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
-    let mut parts = parse_zip_archive(include_bytes!("fixtures/drawings/textbox01.xlsx")).unwrap();
+    let mut parts = parse_zip_archive(include_bytes!("../fixtures/drawings/textbox01.xlsx")).unwrap();
     let part = parts
         .iter_mut()
         .find(|p| p.name == "xl/drawings/drawing1.xml")
@@ -332,7 +332,7 @@ fn every_poi_preset_displays_and_preserves_authored_excel() {
     use office_package_rust::xml::{Node, parse};
     use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
     let presets = parse(
-        include_str!("../../office-package-rust/src/presetShapeDefinitions.xml"),
+        include_str!("../../../office-package-rust/src/presetShapeDefinitions.xml"),
         None,
         None,
     )
@@ -348,7 +348,7 @@ fn every_poi_preset_displays_and_preserves_authored_excel() {
             }
         })
         .unwrap();
-    let original = include_bytes!("fixtures/drawings/textbox01.xlsx");
+    let original = include_bytes!("../fixtures/drawings/textbox01.xlsx");
     let mut count = 0;
     for node in &root.children {
         let Node::Element(preset) = node else {
@@ -379,7 +379,7 @@ fn every_poi_preset_displays_and_preserves_authored_excel() {
 #[test]
 fn custom_geometry_renders_separate_paint_and_its_text_region() {
     use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
-    let mut parts = parse_zip_archive(include_bytes!("fixtures/drawings/textbox01.xlsx")).unwrap();
+    let mut parts = parse_zip_archive(include_bytes!("../fixtures/drawings/textbox01.xlsx")).unwrap();
     let part = parts
         .iter_mut()
         .find(|p| p.name == "xl/drawings/drawing1.xml")
@@ -412,7 +412,7 @@ fn geometry_outside_the_anchor_is_visible_and_follows_flips_and_rotation() {
         (" rot=\"5400000\"", [290.5, 26.5, 123., 291.]),
     ] {
         let mut parts =
-            parse_zip_archive(include_bytes!("fixtures/drawings/textbox01.xlsx")).unwrap();
+            parse_zip_archive(include_bytes!("../fixtures/drawings/textbox01.xlsx")).unwrap();
         let part = parts
             .iter_mut()
             .find(|p| p.name == "xl/drawings/drawing1.xml")
@@ -459,7 +459,7 @@ fn geometry_outside_the_anchor_is_visible_and_follows_flips_and_rotation() {
 
 #[test]
 fn gallery_renders_all_presets_in_one_bounded_batch() {
-    let bytes = include_bytes!("fixtures/drawings/preset-geometry.xlsx");
+    let bytes = include_bytes!("../fixtures/drawings/preset-geometry.xlsx");
     let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
     let before = book.to_json();
     let coordinates = DrawingCoordinates::new(
@@ -493,7 +493,7 @@ fn gallery_renders_all_presets_in_one_bounded_batch() {
 
 fn theme_shape(properties: &str, references: &str) -> Spreadsheet {
     use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
-    let mut parts = parse_zip_archive(include_bytes!("fixtures/drawings/textbox01.xlsx")).unwrap();
+    let mut parts = parse_zip_archive(include_bytes!("../fixtures/drawings/textbox01.xlsx")).unwrap();
     let drawing = parts
         .iter_mut()
         .find(|p| p.name == "xl/drawings/drawing1.xml")
@@ -637,7 +637,7 @@ fn explicit_complete_shape_paint_does_not_depend_on_an_unused_theme_style() {
 
 #[test]
 fn inherited_theme_fixture_renders_all_shapes_and_retains_exact_excel() {
-    let bytes = include_bytes!("fixtures/drawings/theme-style.xlsx");
+    let bytes = include_bytes!("../fixtures/drawings/theme-style.xlsx");
     let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
     let before = book.to_json();
     let views = render(&book, 0);
@@ -913,7 +913,7 @@ fn invalid_paragraph_font_levels_fail_without_mutating_excel() {
 
 #[test]
 fn inherited_text_fixture_renders_every_shape_and_retains_exact_excel() {
-    let bytes = include_bytes!("fixtures/drawings/text-style.xlsx");
+    let bytes = include_bytes!("../fixtures/drawings/text-style.xlsx");
     let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
     let before = book.to_json();
     let views = render(&book, 0);
@@ -927,7 +927,7 @@ fn inherited_text_fixture_renders_every_shape_and_retains_exact_excel() {
 
 #[test]
 fn imported_connector_renders_its_path_without_changing_excel() {
-    let bytes = include_bytes!("fixtures/drawings/connector.xlsx");
+    let bytes = include_bytes!("../fixtures/drawings/connector.xlsx");
     let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
     let before = book.to_json();
     let views = render(&book, 0);
@@ -952,7 +952,7 @@ fn connector(
     transform: &str,
 ) -> Spreadsheet {
     use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
-    let mut parts = parse_zip_archive(include_bytes!("fixtures/drawings/connector.xlsx")).unwrap();
+    let mut parts = parse_zip_archive(include_bytes!("../fixtures/drawings/connector.xlsx")).unwrap();
     let drawing = parts
         .iter_mut()
         .find(|p| p.name == "xl/drawings/drawing1.xml")
@@ -1109,7 +1109,7 @@ fn explicit_connector_outline_keeps_theme_decorations_until_overridden() {
 
 #[test]
 fn connector_gallery_renders_all_routes_and_decorations_without_mutation() {
-    let bytes = include_bytes!("fixtures/drawings/connectors.xlsx");
+    let bytes = include_bytes!("../fixtures/drawings/connectors.xlsx");
     let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
     let before = book.to_json();
     let views = render(&book, 0);
@@ -1123,7 +1123,7 @@ fn connector_gallery_renders_all_routes_and_decorations_without_mutation() {
 
 #[test]
 fn imported_group_renders_children_without_changing_excel() {
-    let bytes = include_bytes!("fixtures/drawings/group.xlsx");
+    let bytes = include_bytes!("../fixtures/drawings/group.xlsx");
     let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
     let before = book.to_json();
     let views = render(&book, 0);
@@ -1139,7 +1139,7 @@ fn imported_group_renders_children_without_changing_excel() {
 
 fn group_book(children: &str, transform: &str) -> Spreadsheet {
     use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
-    let mut parts = parse_zip_archive(include_bytes!("fixtures/drawings/group.xlsx")).unwrap();
+    let mut parts = parse_zip_archive(include_bytes!("../fixtures/drawings/group.xlsx")).unwrap();
     let drawing = parts
         .iter_mut()
         .find(|p| p.name == "xl/drawings/drawing1.xml")
@@ -1184,7 +1184,7 @@ fn large_leaf_drawings_clip_to_the_viewport_without_scaling_their_content() {
         "rot=\"2700000\" flipV=\"1\"",
     ] {
         let mut parts =
-            parse_zip_archive(include_bytes!("fixtures/drawings/large-drawing.xlsx")).unwrap();
+            parse_zip_archive(include_bytes!("../fixtures/drawings/large-drawing.xlsx")).unwrap();
         let drawing = parts
             .iter_mut()
             .find(|p| p.name == "xl/drawings/drawing1.xml")
@@ -1348,7 +1348,7 @@ fn grouped_fixture(source: &[u8], names: &[&str]) -> Vec<u8> {
 #[test]
 fn grouped_pictures_and_multiple_live_charts_keep_namespace_scope_and_stacking() {
     let bytes = grouped_fixture(
-        include_bytes!("fixtures/drawings/image06.xlsx"),
+        include_bytes!("../fixtures/drawings/image06.xlsx"),
         &["pic", "graphicFrame", "graphicFrame"],
     );
     let mut book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
@@ -1367,7 +1367,7 @@ fn grouped_pictures_and_multiple_live_charts_keep_namespace_scope_and_stacking()
 
 #[test]
 fn grouped_linked_text_follows_live_values_and_ast_sheet_renames() {
-    let bytes = grouped_fixture(include_bytes!("fixtures/drawings/textbox32.xlsx"), &["sp"]);
+    let bytes = grouped_fixture(include_bytes!("../fixtures/drawings/textbox32.xlsx"), &["sp"]);
     let mut book = Spreadsheet::import_xlsx(&bytes, LIMIT).unwrap();
     book.edit(&[(1, 0, 0, "Forecast & actual")], LIMIT).unwrap();
     book.rename_sheet(1, "This year's plan", LIMIT).unwrap();
@@ -1483,7 +1483,7 @@ fn group_nesting_and_work_limits_preserve_sources() {
 
 #[test]
 fn group_gallery_renders_images_charts_and_linked_text_without_mutation() {
-    let bytes = include_bytes!("fixtures/drawings/groups.xlsx");
+    let bytes = include_bytes!("../fixtures/drawings/groups.xlsx");
     let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
     let before = book.to_json();
     let views = render(&book, 0);
@@ -1715,7 +1715,7 @@ fn malformed_outline_styles_fail_per_object_without_changing_excel() {
 
 #[test]
 fn outline_gallery_renders_every_style_and_preserves_original_excel() {
-    let bytes = include_bytes!("fixtures/drawings/outlines.xlsx");
+    let bytes = include_bytes!("../fixtures/drawings/outlines.xlsx");
     let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
     let before = book.to_json();
     let views = render(&book, 0);
@@ -1812,7 +1812,7 @@ fn compound_outline_inheritance_and_overrides_preserve_excel() {
 
 #[test]
 fn compound_outline_gallery_preserves_shapes_groups_and_original_excel() {
-    let bytes = include_bytes!("fixtures/drawings/compound-outlines.xlsx");
+    let bytes = include_bytes!("../fixtures/drawings/compound-outlines.xlsx");
     let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
     let before = book.to_json();
     let views = render(&book, 0);
@@ -1978,7 +1978,7 @@ fn gradient_stops_sort_stably_including_duplicate_offsets_and_percentage_lexical
 #[test]
 fn original_apache_poi_duplicate_gradient_stops_render_without_changing_the_package() {
     use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
-    let pptx = parse_zip_archive(include_bytes!("fixtures/drawings/poi-gradient.pptx")).unwrap();
+    let pptx = parse_zip_archive(include_bytes!("../fixtures/drawings/poi-gradient.pptx")).unwrap();
     let slide = std::str::from_utf8(
         &pptx
             .iter()

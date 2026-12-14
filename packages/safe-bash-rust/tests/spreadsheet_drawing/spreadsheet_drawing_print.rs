@@ -3,10 +3,10 @@ use safe_bash_rust::commands::{
     spreadsheet::{DrawingCoordinates, RenderedDrawing, Spreadsheet},
 };
 const LIMIT: usize = 64 * 1024 * 1024;
-const IMAGE: &[u8] = include_bytes!("fixtures/drawings/image01.xlsx");
-const MIXED: &[u8] = include_bytes!("fixtures/drawings/image06.xlsx");
-const CHART: &[u8] = include_bytes!("fixtures/charts/chart_bar01.xlsx");
-const GROUP: &[u8] = include_bytes!("fixtures/drawings/group.xlsx");
+const IMAGE: &[u8] = include_bytes!("../fixtures/drawings/image01.xlsx");
+const MIXED: &[u8] = include_bytes!("../fixtures/drawings/image06.xlsx");
+const CHART: &[u8] = include_bytes!("../fixtures/charts/chart_bar01.xlsx");
+const GROUP: &[u8] = include_bytes!("../fixtures/drawings/group.xlsx");
 
 fn workbook(bytes: &[u8], change: impl FnOnce(&str) -> String) -> Spreadsheet {
     let mut parts = parse_zip_archive(bytes).unwrap();

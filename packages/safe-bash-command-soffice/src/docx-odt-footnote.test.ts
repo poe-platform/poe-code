@@ -50,6 +50,7 @@ for (const route of ["async", "file", "command"] as const) it(`preserves the sup
     const parts = readZipArchiveEntries(route === "async" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt"));
     const settings = [...elements(parseXml(decode(parts.get("settings.xml"))))];
     assert.equal(settings.find(node => attr(node, "name") === "ContinuousEndnotes")?.text, "true");
+    assert.equal(settings.find(node => attr(node, "name") === "PropLineSpacingShrinksFirstLine")?.text, "true");
     const styles = [...elements(parseXml(decode(parts.get("styles.xml"))))];
     const defaults = styles.find(node => node.localName === "default-style" && attr(node, "family") === "paragraph")!;
     assert.equal(attr(defaults.children.find(node => node.localName === "text-properties")!, "font-size"), "12pt", "source defaults also size the endnote separator");

@@ -28,6 +28,11 @@ function input(paragraphs: string[], properties = "", lineBreak = "<w:br/>", bef
 }
 function inspect(output: Uint8Array, paragraphs: string[], before?: (number | undefined)[], after?: (number | undefined)[], line?: string[]) {
   const parts = readZipArchiveEntries(output);
+  const settings = [...elements(parseXml(decode(parts.get("settings.xml")), {retainContent: true}))];
+  const shrinking = settings.filter(node => node.localName === "config-item" && attr(node, "name") === "PropLineSpacingShrinksFirstLine");
+  assert.equal(shrinking.length, 1, "Writer must retain DOCX first-line shrinking");
+  assert.equal(attr(shrinking[0]!, "type"), "boolean");
+  assert.equal(text(shrinking[0]!), "true");
   const styles = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))];
   for (const kind of ["header", "footer"]) {
     const story = styles.find(node => node.localName === kind);
@@ -84,6 +89,9 @@ const mixedLine = ['w:line="480"', 'w:line="360" w:lineRule="exact"', 'w:line="4
 // with First/Second baseline intervals of 12.65pt/25.30pt in both stories.
 for (const [spacing, height] of [
   ["", "normal"], ['w:lineRule="auto"', "100%"],
+  ['w:line="120" w:lineRule="auto"', "50%"],
+  ['w:line="180" w:lineRule="auto"', "75%"],
+  ['w:line="239" w:lineRule="auto"', "99%"],
   ['w:line="240" w:lineRule="auto"', "100%"],
   ['w:line="480" w:lineRule="auto"', "200%"],
   ['w:line="360"', "150%"],

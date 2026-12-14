@@ -23,7 +23,7 @@ function inspect(output: Uint8Array, expected: boolean) {
   const settings = [...elements(parseXml(xml, {retainContent: true}))];
   assert.ok(xml.includes('xmlns:ooo="http://openoffice.org/2004/office"'));
   assert.ok(settings.some(node => node.localName === "config-item-set" && attr(node, "name") === "ooo:configuration-settings"));
-  for (const [name, value] of [["TabOverMargin", expected], ["AddExternalLeading", true]] as const) {
+  for (const [name, value] of [["TabOverMargin", expected], ["AddExternalLeading", true], ["PropLineSpacingShrinksFirstLine", true]] as const) {
     const items = settings.filter(node => node.localName === "config-item" && attr(node, "name") === name);
     assert.equal(items.length, 1, name);
     assert.equal(attr(items[0]!, "type"), "boolean");

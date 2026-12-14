@@ -7,6 +7,7 @@ import type { PdfSerializedOutputObject } from "../cos/retained-writer.js";
 import { serializeCosNodeChunks } from "../cos/writer.js";
 import { PdfFileSource } from "../source.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
+import { orderRetainedAttachmentNames } from "./retained-attachment-order.js";
 
 /** Stages each attachment before its source closes. Payloads and name identity
  * live on caller storage; target identities are assigned after page copying. */
@@ -14,6 +15,7 @@ export class PdfMergeAttachments {
   private readonly names: PdfNameIndex;
   private readonly objects: PdfMutableObjectStore;
   private count = 0;
+  private order: Awaited<ReturnType<typeof orderRetainedAttachmentNames>> | undefined;
   constructor(private readonly storage: PdfIndexStorage, private readonly signal: AbortSignal) {
     this.names = new PdfNameIndex(storage, Infinity, signal);
     this.objects = new PdfMutableObjectStore(storage, { signal });
@@ -53,10 +55,15 @@ export class PdfMergeAttachments {
     }
     const tree = await target.allocate(cosDict({ Names: cosArray([]) }));
     dictSet(catalog, "Names", await target.allocate(cosDict({ EmbeddedFiles: tree })));
-    const objects = this.objects, signal = this.signal, encoder = new TextEncoder();
+    this.order = await orderRetainedAttachmentNames(this.objects, this.storage, this.signal, value => {
+      const name = value.kind === "dict" ? dictGet(value, "Name") : undefined;
+      return name?.kind === "string" ? name : undefined;
+    });
+    const order = this.order, objects = this.objects, signal = this.signal, encoder = new TextEncoder();
     async function* chunks() {
       yield encoder.encode("<<\n/Names [ "); let work = 0;
-      for await (const object of objects.objects()) {
+      for await (const identity of order.values()) {
+        const object = (await objects.get(identity))!;
         if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted();
         const name = dictGet(object.value as PdfCosDict, "Name")!;
         yield* serializeCosNodeChunks(name, { chunkBytes: 16384, signal }); yield encoder.encode(" ");
@@ -68,7 +75,7 @@ export class PdfMergeAttachments {
     return { objectNumber: tree.objectNumber, generationNumber: 0, body: { length, chunks: chunks() } };
   }
   async close(): Promise<void> {
-    const results = await Promise.allSettled([this.names.close(), this.objects.close()]);
+    const results = await Promise.allSettled([this.order?.close(), this.names.close(), this.objects.close()]);
     for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
   }
 }

@@ -1,27 +1,28 @@
-import { cosArray, cosDict, cosName, cosNumber, cosString, dictGet, dictSet, type PdfCosNode, type PdfCosRef } from "../ast.js";
+import { cosArray, cosDict, cosName, cosNumber, cosString, dictDelete, dictGet, dictSet, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
 import { stageDeflatedPdf } from "../cos/deflate-staging.js";
 import { serializeCosNodeChunks } from "../cos/writer.js";
+import { retainedAttachmentNameTokens } from "./retained-attachment-edits.js";
+import { orderRetainedAttachmentNames } from "./retained-attachment-order.js";
 
 export interface RetainedAppendAttachment {
   readonly filename: string;
   readonly chunks: AsyncIterable<Uint8Array>;
 }
 
-/** Append compressed attachments, preserving existing name-tree structure and
- * duplicate names. A page index attaches files only as PushPin page annotations. */
+/** Append compressed attachments in PDF byte order, preserving duplicate names. A page index attaches files only as PushPin page annotations. */
 export async function appendRetainedAttachments(document: PdfRetainedDocument, target: PdfMutableObjectStore, storage: PdfIndexStorage,
   attachments: AsyncIterable<RetainedAppendAttachment>, options: { pageIndex?: number; signal?: AbortSignal } = {}): Promise<void> {
   const signal = options.signal ?? new AbortController().signal, appended = new PdfMutableObjectStore(storage, { signal });
   let failed = false, count = 0;
+  let order: Awaited<ReturnType<typeof orderRetainedAttachmentNames>> | undefined;
   async function resolve(node: PdfCosNode | undefined) { const found = await document.lookup(node); return found?.stream ? undefined : found; }
   async function save(reference: PdfCosRef, value: PdfCosNode) { await target.set({ objectNumber: reference.objectNumber, generationNumber: reference.generationNumber, value }); }
   try {
     const root = await resolve(document.crossReference.rootRef); if (root?.value.kind !== "dict" || !root.reference) return;
     let owner = root;
-    let existing: Awaited<ReturnType<typeof resolve>>;
     const namesMarker = cosArray([]);
     if (options.pageIndex === undefined) {
       let names = await resolve(dictGet(root.value, "Names"));
@@ -38,9 +39,15 @@ export async function appendRetainedAttachments(document: PdfRetainedDocument, t
       }
       if (tree.value.kind !== "dict") throw new Error("Invalid attachment tree");
       if (tree.reference) owner = tree;
-      existing = await resolve(dictGet(tree.value, "Names"));
-      if (existing?.value.kind === "array" && existing.reference) owner = { value: namesMarker, reference: existing.reference };
-      else dictSet(tree.value, "Names", namesMarker);
+      let key: PdfCosNode | undefined;
+      for await (const node of retainedAttachmentNameTokens(document, storage, tree.value, signal)) {
+        if (!key) { key = node; continue; }
+        await appended.set({ objectNumber: ++count, generationNumber: 0, value: cosArray([key, node]) });
+        key = undefined;
+      }
+      if (key) await appended.set({ objectNumber: ++count, generationNumber: 0, value: cosArray([key]) });
+      dictDelete(tree.value, "Kids"); dictDelete(tree.value, "Limits");
+      dictSet(tree.value, "Names", namesMarker);
     }
     let pageOwner: typeof owner | undefined, previousAnnots: PdfCosNode | undefined;
     const annotsMarker = cosArray([]);
@@ -67,14 +74,22 @@ export async function appendRetainedAttachments(document: PdfRetainedDocument, t
       } catch (error) { itemFailed = true; throw error; }
       finally { await compressed.close().catch(error => { if (!itemFailed) throw error; }); }
     }
+    if (options.pageIndex === undefined) order = await orderRetainedAttachmentNames(appended, storage, signal, async value => {
+      const key = value.kind === "array" ? (await resolve(value.items[0]))?.value : undefined;
+      return key?.kind === "string" && value.kind === "array" && value.items.length === 2 ? key : undefined;
+    });
+    async function* pairs() {
+      if (order) for await (const identity of order.values()) yield (await appended.get(identity))!;
+      else yield* appended.objects();
+    }
     const encoder = new TextEncoder();
     async function* serialized(node: PdfCosNode): AsyncGenerator<Uint8Array> {
       signal.throwIfAborted();
       if (node === namesMarker || node === annotsMarker) {
         yield encoder.encode("[ ");
-        const old = node === namesMarker ? existing?.value : previousAnnots;
+        const old = node === annotsMarker ? previousAnnots : undefined;
         if (old?.kind === "array") for (const item of old.items) { yield* serializeCosNodeChunks(item, { signal }); yield encoder.encode(" "); }
-        for await (const pair of appended.objects()) {
+        for await (const pair of pairs()) {
           if (pair.value.kind !== "array") throw new Error("Invalid attachment pair");
           const items = node === namesMarker ? pair.value.items.slice(0, 2) : pair.value.items.slice(2);
           for (const item of items) { yield* serializeCosNodeChunks(item, { signal }); yield encoder.encode(" "); }
@@ -93,5 +108,5 @@ export async function appendRetainedAttachments(document: PdfRetainedDocument, t
       await target.setSerializedValue({ objectNumber: edited.reference!.objectNumber, generationNumber: edited.reference!.generationNumber, body: { length, chunks: serialized(edited.value) } });
     }
   } catch (error) { failed = true; throw error; }
-  finally { await appended.close().catch(error => { if (!failed) throw error; }); }
+  finally { const results = await Promise.allSettled([order?.close(), appended.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
 }

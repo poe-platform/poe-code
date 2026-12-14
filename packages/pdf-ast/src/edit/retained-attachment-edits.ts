@@ -7,6 +7,7 @@ import { serializeCosNodeChunks } from "../cos/writer.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
 import { PdfError } from "../errors.js";
+import { orderRetainedAttachmentNames } from "./retained-attachment-order.js";
 
 export interface RetainedAttachmentInput {
   readonly key: string;
@@ -36,6 +37,7 @@ export async function editRetainedAttachments(document: PdfRetainedDocument, tar
   const names = new PdfNameIndex(storage, Infinity, signal), removed = new PdfNameIndex(storage, Infinity, signal);
   const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal }), first = new IntegerTable(backing), removals = new IntegerTable(backing);
   let failed = false, count = 0, work = 0;
+  let order: Awaited<ReturnType<typeof orderRetainedAttachmentNames>> | undefined;
   async function checkpoint() { signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted(); }
   async function resolve(node: PdfCosNode | undefined) { const result = await document.lookup(node); return result?.stream ? undefined : result; }
   async function save(reference: PdfCosRef, value: PdfCosNode) { await target.set({ objectNumber: reference.objectNumber, generationNumber: reference.generationNumber, value }); }
@@ -127,13 +129,18 @@ export async function editRetainedAttachments(document: PdfRetainedDocument, tar
     if (previous?.value.kind === "array" && previous.reference) owner = { value: sentinel, reference: previous.reference };
     else dictSet(tree.value, "Names", sentinel);
     if (!preserveTree) dictDelete(tree.value, "Kids");
+    order = await orderRetainedAttachmentNames(pairs, storage, signal, async value => {
+      const key = value.kind === "array" ? (await resolve(value.items[0]))?.value : undefined;
+      return key?.kind === "string" ? key : undefined;
+    });
+    const ordered = order;
     const encoder = new TextEncoder();
     async function* serialized(node: PdfCosNode): AsyncGenerator<Uint8Array> {
       await checkpoint();
       if (node === sentinel) {
         yield encoder.encode("[ ");
-        for await (const pair of pairs.objects()) {
-          const array = pair.value; if (array.kind !== "array") throw new PdfError("E_PARSE", "Invalid attachment pair");
+        for await (const identity of ordered.values()) {
+          const array = (await pairs.get(identity))!.value; if (array.kind !== "array") throw new PdfError("E_PARSE", "Invalid attachment pair");
           for (const item of array.items) { yield* serializeCosNodeChunks(item, { chunkBytes: 16384, signal }); yield encoder.encode(" "); }
         }
         if (keyNode) { yield* serializeCosNodeChunks(keyNode, { chunkBytes: 16384, signal }); yield encoder.encode(" "); }
@@ -149,7 +156,7 @@ export async function editRetainedAttachments(document: PdfRetainedDocument, tar
     let length = 0; for await (const bytes of serialized(owner.value)) length += bytes.length;
     await target.setSerializedValue({ objectNumber: owner.reference!.objectNumber, generationNumber: owner.reference!.generationNumber, body: { length, chunks: serialized(owner.value) } });
   } catch (error) { failed = true; throw error; }
-  finally { const results = await Promise.allSettled([pairs.close(), requested.close(), names.close(), removed.close(), backing.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
+  finally { const results = await Promise.allSettled([order?.close(), pairs.close(), requested.close(), names.close(), removed.close(), backing.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
 }
 
 export async function* retainedAttachmentNameTokens(document: PdfRetainedDocument, storage: PdfIndexStorage, root: PdfCosNode | undefined, signal: AbortSignal, recursive = true): AsyncGenerator<PdfCosNode> {

@@ -133,7 +133,8 @@ object returns `false`, and later allocation does not reuse deleted identities.
 
 `editRetainedDocument(input, storage, { appendAttachments })` accepts an async
 sequence of `{ filename, chunks }` attachments. Payloads are compressed through
-caller storage; existing name-tree structure and duplicate names are preserved.
+caller storage; the name tree is flattened and sorted by PDF string bytes,
+preserving duplicate names in their original order.
 Set `attachmentPageIndex` to attach files only as PushPin annotations to a zero-based
 page, leaving document-level attachments unchanged.
 

@@ -5,7 +5,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "../document.js";
 import { PdfFileSource } from "../source.js";
 import { PdfRetainedDocument } from "../retained-document.js";
-import { cosArray, cosDict, cosName, cosStream, cosString, dictSet, type PdfCosNode } from "../ast.js";
+import { cosArray, cosDict, cosName, cosStream, cosString, dictGet, dictSet, type PdfCosNode } from "../ast.js";
 import { copyRetainedPagesChunks } from "./retained-page-copy.js";
 
 const attachments = [[{ name: "shared.txt", text: "first wins" }, { name: "large.bin", text: "content".repeat(20000) }], [{ name: "shared.txt", text: "second loses" }, { name: "日本語.txt", text: "third" }]];
@@ -31,6 +31,11 @@ it.each([false, true])("merges attachments with exact bytes and first-name prece
   }
   const chunks = []; for await (const bytes of copyRetainedPagesChunks(sources(), storage, { includeAttachments: true, chunkBytes: 4096 })) { expect(closed).toBe(2); expect(bytes.byteLength).toBeLessThanOrEqual(4096); chunks.push(bytes); }
   attach(expected, [...attachments[0]!, attachments[1]![1]!]);
+  const catalog = expected.cos.resolveDict(expected.cos.rootRef)!;
+  const names = expected.cos.resolveDict(dictGet(catalog, "Names"))!;
+  const tree = expected.cos.resolveDict(dictGet(names, "EmbeddedFiles"))!;
+  const pairs = expected.cos.resolveArray(dictGet(tree, "Names"))!.items;
+  pairs.splice(0, 4, ...pairs.slice(2, 4), ...pairs.slice(0, 2));
   expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save()); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 

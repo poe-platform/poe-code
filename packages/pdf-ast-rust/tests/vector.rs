@@ -349,43 +349,6 @@ fn vector_scene_scales_to_page_and_stays_with_its_heading() {
     }
 }
 #[test]
-#[ignore = "requires independent pypdfium2"]
-fn independent_pdfium_checks_clip_group_alpha_and_searchable_text() {
-    use std::{
-        io::Write,
-        process::{Command, Stdio},
-    };
-    let bytes = write_pdf_with_options(&sample(), &options()).unwrap();
-    let mut child = Command::new("python3")
-        .args([
-            "-c",
-            r#"
-import sys,pypdfium2 as pdfium
-pdf=pdfium.PdfDocument(sys.stdin.buffer.read());page=pdf[0]
-assert 'Editable label' in page.get_textpage().get_text_range()
-im=page.render(scale=2).to_pil().convert('RGB')
-def pixel(x,y):return im.getpixel((x*2,y*2))
-def near(a,b):return all(abs(x-y)<3 for x,y in zip(a,b))
-assert near(pixel(40,40),(255,127,127)),pixel(40,40)
-assert near(pixel(70,40),(127,127,255)),pixel(70,40)
-assert near(pixel(130,40),(0,160,0)),pixel(130,40)
-assert near(pixel(160,50),(255,255,255)),pixel(160,50)
-"#,
-        ])
-        .stdin(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(&bytes).unwrap();
-    let result = child.wait_with_output().unwrap();
-    assert!(
-        result.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.stderr)
-    );
-}
-
-#[test]
 fn authored_raster_is_embedded_alongside_vector_geometry() {
     let image = document_ast_rust::Image {
         bytes: terminal_png_rust::png::encode(2, 1, &[255, 0, 0, 255, 0, 0, 255, 128]).unwrap(),

@@ -9636,7 +9636,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                 };
                 String::from_utf8_lossy(&ib).to_string()
             };
-            let update = pdf_reader::Updates::parse(&txt);
+            let update = pdf_reader::Updates::parse(&txt, op == "update_info_utf8");
             let (bytes, password) = &inputs[&input_order[0]];
             let out = if is_legacy_pdf(bytes) {
                 let mut doc = primary;

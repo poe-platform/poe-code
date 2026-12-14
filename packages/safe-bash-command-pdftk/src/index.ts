@@ -744,7 +744,7 @@ function setDocumentBookmarks(
   }
 }
 
-function applyUpdateInfoText(doc: PdfDocument, text: string): void {
+function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): void {
   const lines = text.replaceAll("\r\n", "\n").split("\n");
   let mode: "none" | "info" | "bookmark" | "pagelabel" | "pagemedia" = "none";
   let curKey = "";
@@ -823,9 +823,11 @@ function applyUpdateInfoText(doc: PdfDocument, text: string): void {
     } else if (line.startsWith("InfoKey:")) {
       flushStanza();
       mode = "info";
-      curKey = decodePdftkEntities(line.slice("InfoKey:".length).trim());
+      curKey = line.slice("InfoKey:".length).trim();
+      if (!utf8) curKey = decodePdftkEntities(curKey);
     } else if (mode === "info" && line.startsWith("InfoValue:") && curKey) {
-      const val = decodePdftkEntities(line.slice("InfoValue:".length).trim());
+      const value = line.slice("InfoValue:".length).trim();
+      const val = utf8 ? value : decodePdftkEntities(value);
       if (curKey === "Title") doc.setTitle(val);
       else if (curKey === "Author") doc.setAuthor(val);
       else if (curKey === "Subject") doc.setSubject(val);
@@ -844,7 +846,8 @@ function applyUpdateInfoText(doc: PdfDocument, text: string): void {
       mode = "none";
       curKey = "";
     } else if (mode === "bookmark" && line.startsWith("BookmarkTitle:")) {
-      bmTitle = decodePdftkEntities(line.slice("BookmarkTitle:".length).trim());
+      bmTitle = line.slice("BookmarkTitle:".length).trim();
+      if (!utf8) bmTitle = decodePdftkEntities(bmTitle);
     } else if (mode === "bookmark" && line.startsWith("BookmarkLevel:")) {
       bmLevel = Number.parseInt(line.slice("BookmarkLevel:".length).trim(), 10) || 1;
     } else if (mode === "bookmark" && line.startsWith("BookmarkPageNumber:")) {
@@ -854,7 +857,8 @@ function applyUpdateInfoText(doc: PdfDocument, text: string): void {
     } else if (mode === "pagelabel" && line.startsWith("PageLabelStart:")) {
       plStart = Number.parseInt(line.slice("PageLabelStart:".length).trim(), 10) || 1;
     } else if (mode === "pagelabel" && line.startsWith("PageLabelPrefix:")) {
-      plPrefix = decodePdftkEntities(line.slice("PageLabelPrefix:".length).trim());
+      plPrefix = line.slice("PageLabelPrefix:".length).trim();
+      if (!utf8) plPrefix = decodePdftkEntities(plPrefix);
     } else if (mode === "pagelabel" && line.startsWith("PageLabelNumStyle:")) {
       plStyle = line.slice("PageLabelNumStyle:".length).trim();
     } else if (mode === "pagemedia" && line.startsWith("PageMediaNumber:")) {
@@ -1425,7 +1429,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
         if (!infoBytes) {
             return { exitCode: 1, stdout: "", stderr: `Error: Unable to open info file '${infoFile}'\n` };
         }
-        applyUpdateInfoText(resultDoc, new TextDecoder().decode(infoBytes));
+        applyUpdateInfoText(resultDoc, new TextDecoder().decode(infoBytes), operation === "update_info_utf8");
     }
     else if (operation === "attach_files") {
         const filesToAttach: string[] = [];

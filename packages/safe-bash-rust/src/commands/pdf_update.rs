@@ -1,6 +1,6 @@
 // PDFtk's dump_data records describe edits to an existing PDF. Properties not
 // present in the input stay in the original object, including non-string values.
-use super::super::{PdfDoc, decode_pdftk_entities as text, hex_enc};
+use super::super::{PdfDoc, decode_pdftk_entities, hex_enc};
 use super::{
     Dict, ObjectId, Objects, Value, pdf_render,
     pdf_rewrite::{encode, set},
@@ -43,7 +43,14 @@ fn integer(s: &str) -> f64 {
     s[..s.len() - n.len() + digits].parse().unwrap_or(0.)
 }
 impl Updates {
-    pub(in super::super) fn parse(input: &str) -> Self {
+    pub(in super::super) fn parse(input: &str, utf8: bool) -> Self {
+        let text = |value: &str| {
+            if utf8 {
+                value.to_owned()
+            } else {
+                decode_pdftk_entities(value)
+            }
+        };
         let mut edits = Self::default();
         let mut stanza = "";
         let mut fields = BTreeMap::new();

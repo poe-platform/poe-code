@@ -11,7 +11,7 @@ const integerFields = ["BookmarkLevel:", "BookmarkPageNumber:", "PageLabelNewInd
 
 const geometryFields = ["PageMediaRect:", "PageMediaDimensions:", "PageMediaCropBox:", "PageMediaCropRect:"] as const;
 
-async function* lines(chunks: AsyncIterable<Uint8Array>, texts: PdfTextStore, signal: AbortSignal): AsyncGenerator<string | { style: string } | { geometry: typeof geometryFields[number]; result: Awaited<ReturnType<typeof parsePdftkGeometryChunks>> } | { integer: typeof integerFields[number]; value: number } | { field: "BookmarkTitle:" | "PageLabelPrefix:" | "InfoValue:" | "InfoKey:"; text: () => AsyncGenerator<string, void, void> }> {
+async function* lines(chunks: AsyncIterable<Uint8Array>, texts: PdfTextStore, signal: AbortSignal, utf8: boolean): AsyncGenerator<string | { style: string } | { geometry: typeof geometryFields[number]; result: Awaited<ReturnType<typeof parsePdftkGeometryChunks>> } | { integer: typeof integerFields[number]; value: number } | { field: "BookmarkTitle:" | "PageLabelPrefix:" | "InfoValue:" | "InfoKey:"; text: () => AsyncGenerator<string, void, void> }> {
   async function* decoded() {
     const decoder = new TextDecoder();
     for await (const bytes of chunks) for (let at = 0; at < bytes.length; at += 4096) {
@@ -66,7 +66,7 @@ async function* lines(chunks: AsyncIterable<Uint8Array>, texts: PdfTextStore, si
             yield part.slice(0, length); position += length; if (position >= end) break;
           }
         }
-        yield { field: streamed, text: () => decodePdftkEntityChunks(readText, signal) };
+        yield { field: streamed, text: () => utf8 ? readText(0) : decodePdftkEntityChunks(readText, signal) };
       }
       else if (integer) {
         yield { integer, value: await parsePdftkIntegerChunks(field(integer.length), signal) };
@@ -87,7 +87,7 @@ async function* lines(chunks: AsyncIterable<Uint8Array>, texts: PdfTextStore, si
   finally { await input.return().catch(error => { if (!failed) throw error; }); }
 }
 
-export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, signal: AbortSignal, storage: PdfIndexStorage): AsyncGenerator<RetainedInfoUpdate> {
+export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, signal: AbortSignal, storage: PdfIndexStorage, utf8 = false): AsyncGenerator<RetainedInfoUpdate> {
   const texts = new PdfTextStore(storage, { signal }); let failed = false;
   try {
   let mode: "none" | "info" | "bookmark" | "pagelabel" | "pagemedia" = "none";
@@ -138,7 +138,7 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
     pmCropBox = undefined;
   };
 
-  for await (const raw of lines(chunks, texts, signal)) {
+  for await (const raw of lines(chunks, texts, signal, utf8)) {
     if (typeof raw !== "string") {
       if ("style" in raw) {
         if (mode === "pagelabel") plStyle = raw.style;

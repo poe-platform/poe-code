@@ -42,7 +42,7 @@ for (const operation of ["update_info", "update_info_utf8"]) {
       }
       const updated = PdfDocument.load(output);
       expect(updated.getMetadata()).toMatchObject({
-        title: "Łódź 😀", author: "Preserved author", subject: "Explicit stanza",
+        title: operation === "update_info_utf8" ? "Łódź &#128512;" : "Łódź 😀", author: "Preserved author", subject: "Explicit stanza",
         keywords: "Optional marker", creator: "Updated creator", producer: "Consecutive stanza",
       });
       const report = await runPdftkCli(["out.pdf", "dump_data_utf8"], new Map([["out.pdf", output]]));

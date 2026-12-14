@@ -13,4 +13,5 @@ mod pdftk_named_destinations;
 mod pdftk_options;
 mod pdftk_radio_exports;
 mod pdftk_serialization;
+mod pdftk_update_encoding;
 mod pdftk_form_text_color;

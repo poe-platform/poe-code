@@ -4,6 +4,25 @@ import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { retainedInfoUpdates } from "./retained-info-updates.js";
 
+it("preserves UTF-8 literals across input and scratch chunk boundaries", async () => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const value = "Łódź 中文 😀 &#65; &amp; &#x1F600; &#1114112; ".repeat(200).trim();
+  const bytes = new TextEncoder().encode(`InfoBegin\nInfoKey: Title\nInfoValue: ${value}\n`);
+  async function* chunks() { for (let at = 0; at < bytes.length; at += 7) yield bytes.subarray(at, at + 7); }
+  let found = 0;
+  for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs, directory: "/scratch" }, true)) {
+    expect(update.kind).toBe("info");
+    if (update.kind !== "info" || typeof update.value !== "function") throw new Error("expected streamed info value");
+    for (let repeat = 0; repeat < 2; repeat++) {
+      let actual = "";
+      for await (const part of update.value()) { expect(part.length).toBeLessThanOrEqual(4096); actual += part; }
+      expect(actual).toBe(value);
+    }
+    found++;
+  }
+  expect(found).toBe(1); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
 it.each(["bookmark", "label", "info", "key"])("spills a %s line before its producer reaches the delimiter", async kind => {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); let writes = 0;
   const guarded = new Proxy(fs, { get(owner, key) {

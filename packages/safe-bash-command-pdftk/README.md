@@ -30,6 +30,8 @@ console.log(result.stdout);
 
 The built-in PDF engine uses retained inputs and caller-backed scratch storage selected by `TMPDIR`. Large jobs need external backing storage. Form text that cannot be represented by the selected font is rejected instead of being silently corrupted.
 
+`update_info_utf8` preserves metadata text literally, including strings such as `&#65;` and `&amp;`. Pair it with `dump_data_utf8` for UTF-8 round trips. `update_info` decodes XML entities once and pairs with `dump_data`.
+
 Page handles and range selections support assembly and shuffling. Additional operations include `burst`, `stamp`, `background`, `attach_files`, `generate_fdf`, and metadata updates. Repeated selected pages retain independently fillable form fields. `replacement_font /Courier` can select a form font; password-protected output defaults to AES-256 unless a supported legacy strength flag is supplied. Set `limits.maxMemoryBytes` or the shell’s `maxMemoryBytes` to bound cooperating working allocations. Filesystem backing and process overhead remain outside this allowance.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

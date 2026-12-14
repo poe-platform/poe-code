@@ -23,6 +23,7 @@ import { docxPortionTracking, docxTextTracking, docxCharacterSpacing, docxRunPos
 import { docxRunColor } from "./docx-color.js";
 import { docxEmphasisMetrics, docxFontDescent, docxFontHeight, docxParagraphAscent, docxPosition, docxScript } from "./docx-font-height.js";
 import { docxTabLeader, nextDocxTab, type DocxTabStop } from "./docx-tab-stops.js";
+import { docxFitWidth } from "./docx-pdf-font.js";
 import { PdfError } from "@poe-code/pdf-ast";
 
 export interface DocxStoryStyle { ruby?: DocxRuby | undefined; rotation?: boolean | undefined; noteLabel?: boolean; fontFamilyCs?: string | undefined; sizeCs?: number | undefined; boldCs?: boolean | undefined; italicCs?: boolean | undefined; turkishCase?: boolean; caps?: boolean; smallCaps?: boolean; border?: DocxRunBorder | undefined; emphasis?: number | undefined; imprint?: boolean; emboss?: boolean; shadow?: boolean; outline?: boolean; combineBrackets?: string | undefined; combine?: boolean | undefined; horizontalScale?: number | undefined; characterSpacing?: number | undefined; position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; layoutSize?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; underlineColor?: string | undefined; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
@@ -54,6 +55,8 @@ export interface DocxStoryLine<Image> {
 }
 
 export interface DocxStories<Image = Uint8Array> {
+  /** RTF stories share body layout advances and integer PDF glyph widths. */
+  bodyFontMetrics?: boolean;
   columns?: {width: number; gap: number}[];
   columnGap?: number;
   columnCount?: number;
@@ -250,7 +253,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       after = part.after ?? 0;
       lines.alignment = part.alignment; lines.lineSpacing = part.lineSpacing;
       lines.tabStops = part.tabStops ?? [];
-      if (measure === docxRunWidth) {
+      if (measure === docxRunWidth || measure === docxFitWidth) {
         let end = index + 1;
         while (end < parts.length && !("alignment" in parts[end]!) && !("row" in parts[end]!)) end++;
         const shaped = shapeDocxStory(parts.slice(index, end), width, height, signal);
@@ -721,15 +724,16 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     throw new Error("Invalid DOCX explicit columns: count or total width");
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
-  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, docxRunWidth, stories.headerFontMetrics, signal);
+  const measure = stories.bodyFontMetrics ? docxFitWidth : docxRunWidth;
+  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal);
   const footerSpacing = stories.footerDescent === undefined && stories.footerMinHeight === undefined;
   const footerMetrics = stories.footerDescent !== undefined
     || stories.footerMinHeight === undefined && !selected.footer.some(part => "row" in part);
-  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics, docxRunWidth, footerSpacing, signal);
+  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal);
   // Reserve the widest page number before placing body content.
-  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, docxRunWidth, stories.headerFontMetrics, signal);
+  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal);
   const headerHeight = reservedHeader.reduce((sum, line) => sum + line.height, 0);
-  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, footerMetrics, docxRunWidth, footerSpacing, signal).reduce((sum, line) => sum + line.height, 0);
+  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal).reduce((sum, line) => sum + line.height, 0);
   // Anchor imported RTF headers using the resolved first line, including scripts,
   // images and line spacing. Runs that wrapped away cannot move its top.
   const headerAscent = header[0]?.ascent ?? 0;

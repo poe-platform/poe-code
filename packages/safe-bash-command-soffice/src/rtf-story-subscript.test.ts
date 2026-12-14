@@ -51,6 +51,9 @@ it(`preserves subscript and ${decoration || "plain"} at ${size}pt across stories
       assert.ok(Math.abs(glyph.fontSize - (sub ? subSize : size)) < 0.001, `${glyph.unicode}: size ${glyph.fontSize}`);
       assert.ok(Math.abs(glyph.baselineY - glyphs[0]!.baselineY + (sub ? drop : 0)) < 0.001, `${glyph.unicode}: baseline ${glyph.baselineY}`);
     }
+    for (const [index, glyph] of glyphs.entries()) {
+      assert.ok(Math.abs(glyph.advanceWidth - body.glyphs[index]!.advanceWidth) < 0.000001, "body and story glyph paint advances match");
+    }
     // Compare each story's decoration geometry to the same body control,
     // normalized to its glyph baseline and horizontal origin.
     const geometry = (display: typeof page, first: typeof glyphs[number]) => display.paths.map(path => ({

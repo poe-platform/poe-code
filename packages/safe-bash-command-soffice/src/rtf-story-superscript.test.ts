@@ -58,6 +58,7 @@ for (const route of ["command", "async", "sync"]) for (const story of ["header",
       for (const [index, glyph] of selected.entries()) {
         const control = body[index]!;
         assert.equal(glyph.fontSize, control.fontSize);
+        assert.ok(Math.abs(glyph.advanceWidth - control.advanceWidth) < 0.000001, "body and story glyph paint advances match");
         assert.equal(glyph.fontName, index === 0 || index === 7 ? "LiberationSans" : "LiberationSans-BoldItalic");
         assert.deepEqual(glyph.color, index === 0 || index === 7 ? {r: 0, g: 0, b: 0} : {r: 1, g: 0, b: 0});
         assert.ok(Math.abs(glyph.baselineY - selected[0]!.baselineY - control.baselineY + body[0]!.baselineY) < 0.001);

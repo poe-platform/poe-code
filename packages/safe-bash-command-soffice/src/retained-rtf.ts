@@ -48,7 +48,7 @@ export class RetainedRtfText {
   async retain(position: number, size: number, pdf = false): Promise<RetainedTextSnapshot> {
     const { storage, signal, groups, pages, blocks, runs } = this;
     const margins = {...this.stories.margins};
-    const stories: DocxStories<never> = {header: [], footer: [], margins};
+    const stories: DocxStories<never> = {bodyFontMetrics: true, header: [], footer: [], margins};
     let story: DocxStoryContent | undefined, storyFirstLine = true, footerLineDescent = 0;
     let storyKind: "header" | "footer" = "header";
     let storyLineSpacing: DocxLineSpacing | undefined;

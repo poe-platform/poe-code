@@ -31,12 +31,16 @@ interface Leaf { node: XmlElement; run: XmlElement; editor: DocumentXmlEditor; t
 interface Match { empty?: { node: XmlElement; editor: DocumentXmlEditor }; insert?: string; paragraph: Location; leaves: { leaf: Leaf; start: number; end: number }[]; unsupported: boolean; }
 interface Edit { start: number; end: number; insert: string; }
 
-export function textMarkup(node: XmlElement, text: string | readonly { text: string; preserve: boolean }[], preserveTextControls = false): string {
+export function textMarkup(node: XmlElement, text: string | readonly { text: string; preserve: boolean }[], preserveTextControls = false, inPlace = false): string {
   const prefix = node.name.includes(":") ? node.name.slice(0, node.name.indexOf(":")) + ":" : "";
   const name = node.localName === "delText" ? "delText" : "t";
   const attributes = node.attributes.filter(attribute => attribute.namespace !== "http://www.w3.org/XML/1998/namespace" || attribute.localName !== "space")
     .filter(attribute => ["t", "delText"].includes(node.localName) || ["http://www.w3.org/2000/xmlns/", "http://www.w3.org/XML/1998/namespace"].includes(attribute.namespace));
-  const open = (localName: string) => runElementOpen({ ...node, name: prefix + localName, localName, attributes });
+  // In-place siblings inherit the same parent bindings; retain only declarations
+  // owned by the source node. Detached/split fragments still need full context.
+  const open = (localName: string) => inPlace
+    ? `<${prefix}${localName}${attributes.map(attribute => ` ${attribute.name}="${xmlValue(attribute.value)}"`).join("")}>`
+    : runElementOpen({ ...node, name: prefix + localName, localName, attributes });
   let result = "", pending = "";
   const flush = () => {
     if (pending) result += open(name).slice(0, -1) + ` xml:space="preserve">${xmlValue(pending)}</${prefix}${name}>`;
@@ -367,7 +371,7 @@ async function mutateDocumentText(input: Uint8Array, identity: PublicationInput 
       offset = change.end;
     }
     pieces.push({ text: original.slice(offset), preserve: true });
-    if (!explicit) leaf.editor.replaceElement(leaf.node, textMarkup(leaf.node, pieces));
+    if (!explicit) leaf.editor.replaceElement(leaf.node, textMarkup(leaf.node, pieces, false, true));
     else {
       const children = activeXmlChildren(leaf.editor, budget);
       const content = children(leaf.run).filter(child => child.namespace !== leaf.run.namespace || child.localName !== "rPr");

@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { Volume } from "memfs";
 import * as docx from "./index.js";
+import { textMarkup } from "./text-replace.js";
 import { paragraph, run, textContext, textFixture, w } from "../tests/fixtures/text.js";
 
 it("stages owned XML subtree replacements with validation and opaque guards", () => {
@@ -240,4 +241,40 @@ it.each([false,true])('does not guard unrelated grouped boxes in body text repla
  expect(result.data.changed).toBe(true);
  expect(result.xml).toContain('<w:t>coast</w:t></w:r></w:p></s:txbxContent>');
  expect((await docx.extractDocumentText(result.bytes,textContext,{scope:'body'})).text).toBe(same?'shore':'shore\n');
+});
+
+
+it("keeps inherited namespaces off ordinary replacement text and controls", async () => {
+  const result = await replace('<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>pre coast tail</w:t></w:r></w:p>', { with: "Café & <new> Ω\tline\nend" });
+  expect(result.xml).toContain('<w:t xml:space="preserve">pre Café &amp; &lt;new&gt; Ω</w:t><w:tab/><w:t xml:space="preserve">line</w:t><w:br/><w:t xml:space="preserve">end tail</w:t>');
+  expect(result.xml.split("xmlns:")).toHaveLength(3);
+  expect(result.text.segments.filter(segment => segment.text.trim()).every(segment => segment.formatting.bold === true)).toBe(true);
+});
+
+it.each([false, true])("preserves local prefix rebinding and default namespaces with explicit formatting %s", async explicit => {
+  const body = `<w:p xmlns:q="urn:outer"><w:r><q:t xmlns:q="${w}">pre coast tail</q:t></w:r><w:r><t xmlns="${w}">coast</t></w:r></w:p>`;
+  const result = await replace(body, { with: "shore\tline\nend", ...(explicit ? { bold: true } : {}) });
+  expect(result.text.text).toBe("pre shore\tline\nend tailshore\tline\nend");
+  expect(result.xml).toContain(`xmlns:q="${w}"`);
+  expect(result.xml).toContain(`xmlns="${w}"`);
+});
+
+it("keeps local QName bindings on every generated sibling without copying ancestor bindings", () => {
+  const mc = "http://schemas.openxmlformats.org/markup-compatibility/2006";
+  const editor = new docx.DocumentXmlEditor(new TextEncoder().encode(`<w:r xmlns:w="${w}" xmlns:q="urn:outer" xmlns:mc="${mc}"><w:t xmlns:q="urn:inner" mc:Ignorable="q" q:kind="q:value">coast</w:t></w:r>`));
+  const markup = textMarkup(editor.root.children[0]!, "shore\tline\nend", false, true);
+  const result = new docx.DocumentXmlEditor(new TextEncoder().encode(`<w:r xmlns:w="${w}" xmlns:q="urn:outer" xmlns:mc="${mc}">${markup}</w:r>`));
+  expect(result.root.children).toHaveLength(5);
+  for (const child of result.root.children) {
+    expect(child.namespaces.get("q")).toBe("urn:inner");
+    expect(child.attributes.find(attribute => attribute.name === "q:kind")).toMatchObject({ namespace: "urn:inner", value: "q:value" });
+    expect(child.attributes.find(attribute => attribute.name === "mc:Ignorable")?.value).toBe("q");
+  }
+  expect(markup).not.toContain("xmlns:w");
+  expect(markup).not.toContain("xmlns:mc");
+});
+
+it("continues to refuse text edits whose unknown attributes make preservation opaque", async () => {
+  await expect(replace('<w:p xmlns:q="urn:unknown" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="q"><w:r><w:t q:kind="q:value">coast</w:t></w:r></w:p>'))
+    .rejects.toMatchObject({ code: "unsupported-edit" });
 });

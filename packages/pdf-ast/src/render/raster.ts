@@ -1058,7 +1058,7 @@ function* computeSubScanlineCountsSteps(edges: Iterable<Edge | undefined>, scanY
 function blendScanline(rgba: Uint8Array, width: number, height: number, py: number, startColumn: number,
   rowCounts: Uint8Array, color: PdfRgbColor, alpha: number, antialias: boolean,
   blendMode: string | undefined, clipMask: Uint8Array | undefined, groupAlpha: Float32Array | undefined,
-  solid: number[] | undefined): void {
+  solid: number[] | undefined, whiteCoverage: number[]): void {
   const endColumn = startColumn + rowCounts.length - 1;
   const normal = !groupAlpha && Number.isFinite(alpha) &&
     (!blendMode || blendMode === "Normal" || blendMode === "Compatible");
@@ -1066,10 +1066,27 @@ function blendScanline(rgba: Uint8Array, width: number, height: number, py: numb
   const green = color.g;
   const blue = color.b;
   const gray = red === green && red === blue;
+  const white = normal && gray;
   for (let px = startColumn; px <= endColumn; px++) {
     const count = rowCounts[px - startColumn]!;
     if (count > 0) {
       const index = (py * width + px) * 4;
+      // A paint has only 17 ordinary coverage levels. Reuse their exact
+      // gray-over-white result; other backgrounds and partial masks keep blending.
+      if (white && count <= 16 && rgba[index] === 255 && rgba[index + 1] === 255 &&
+          rgba[index + 2] === 255 && rgba[index + 3] === 255 &&
+          (!clipMask || clipMask[clipMask.length === width * height ? index / 4 : index + 3] === 255)) {
+        let channel = whiteCoverage[count];
+        if (channel === undefined) {
+          const opacity = (antialias ? count / 16 : count >= 8 ? 1 : 0) * alpha;
+          if (opacity <= 0) continue;
+          const a = opacity >= 1 ? 1 : opacity;
+          channel = Math.round((red * a + (1 - a)) * 255);
+          whiteCoverage[count] = channel;
+        }
+        rgba[index] = rgba[index + 1] = rgba[index + 2] = channel;
+        continue;
+      }
       if (solid && (antialias ? count === 16 : count >= 8) && rgba[index + 3] === 255 &&
           (!clipMask || clipMask[clipMask.length === width * height ? index / 4 : index + 3] === 255)) {
         rgba[index] = solid[0]!; rgba[index + 1] = solid[1]!; rgba[index + 2] = solid[2]!;
@@ -1161,6 +1178,7 @@ function* alignStrokeEdgesSteps(edges: Iterable<Edge | undefined>, thinStrokeWid
 }
 
 interface ScanlineScratch {
+  whiteCoverage?: number[];
   intersections?: Float64Array;
   rowCounts?: Uint8Array;
 }
@@ -1235,6 +1253,8 @@ function *fillEdgesScanline4x4Steps(
     : undefined;
   if (!scratch.rowCounts || scratch.rowCounts.length < columns) scratch.rowCounts = new Uint8Array(columns);
   const rowCounts = scratch.rowCounts.length === columns ? scratch.rowCounts : scratch.rowCounts.subarray(0, columns);
+  const whiteCoverage = scratch.whiteCoverage ??= [];
+  whiteCoverage.length = 0;
   let intersections: Float64Array | undefined;
   if (Array.isArray(edges) && edges.length <= 128) {
     const length = edges.length * 2;
@@ -1290,7 +1310,7 @@ function *fillEdgesScanline4x4Steps(
         rowCounts[px - startColumn] = Math.max(rowCounts[px - startColumn]!, antialias ? 2 : 16);
       }
     }
-    blendScanline(rgba, width, height, py, startColumn, rowCounts, color, alpha, antialias, blendMode, clipMask, groupAlpha, solid);
+    blendScanline(rgba, width, height, py, startColumn, rowCounts, color, alpha, antialias, blendMode, clipMask, groupAlpha, solid, whiteCoverage);
   }
 }
 

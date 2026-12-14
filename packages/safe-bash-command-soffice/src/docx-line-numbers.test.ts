@@ -12,6 +12,7 @@ const fixtures = new URL("./fixtures/docx-line-numbers/", import.meta.url);
 type Glyph = [string, number, number, string, number, number[]];
 const reference: {cases: {input: string; distance?: number; pages: {wasmBody: Glyph[]; numbers: Glyph[]}[]}[]} = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
 reference.cases.push(...JSON.parse(readFileSync(new URL("default-start.json", fixtures), "utf8")).cases);
+reference.cases.push(...JSON.parse(readFileSync(new URL("suppression.json", fixtures), "utf8")).cases);
 // Recorded WASM glyphs are identical with an explicit newPage restart or none.
 for (const interval of [1, 2]) reference.cases.push({
   ...reference.cases.find(fixture => fixture.input === `line-number-boundary-c${interval}-plain.docx`)!,
@@ -102,7 +103,30 @@ it(`right-aligns labels across natural overflow (${route}, ${count} lines, inter
   }
   assert.equal(total, count);
 });
-for (const route of ["file", "async"] as const) for (const input of ["line-number-options-next-count2-start0-newPage.docx", "line-number-options-next-count1-start9-continuous.docx", "line-number-returned-twelve-distanceNone.docx", "line-number-boundary-c2-start-omitted.docx", "line-number-boundary-c2-restart-omitted.docx"]) it(`paints authored line numbers through ${route}: ${input}`, async () => {
+for (const route of ["command", "sync"] as const) it(`composes line-number suppression defaults, style resets and boolean values (${route})`, async () => {
+  const entries = Object.fromEntries(readZipArchiveEntries(repeatedLines(1)));
+  const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  entries["word/styles.xml"] = new TextEncoder().encode(`<w:styles xmlns:w="${namespace}">
+    <w:docDefaults><w:pPrDefault><w:pPr><w:suppressLineNumbers/></w:pPr></w:pPrDefault></w:docDefaults>
+    <w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:suppressLineNumbers/></w:pPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Reset"><w:basedOn w:val="Base"/><w:pPr><w:suppressLineNumbers w:val="false"/></w:pPr></w:style>
+    <w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Reset"/></w:style>
+  </w:styles>`);
+  const properties = ["", '<w:pStyle w:val="Base"/>', '<w:pStyle w:val="Child"/>',
+    ...["0", "false", "off"].map(value => `<w:pStyle w:val="Base"/><w:suppressLineNumbers w:val="${value}"/>`),
+    ...["1", "true", "on"].map(value => `<w:pStyle w:val="Child"/><w:suppressLineNumbers w:val="${value}"/>`),
+    '<w:pStyle w:val="Child"/>'];
+  const body = properties.map(property => `<w:p><w:pPr>${property}<w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Alpha</w:t></w:r></w:p>`).join("");
+  entries["word/document.xml"] = new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${body}<w:sectPr><w:pgMar w:left="1800" w:right="1800"/><w:lnNumType w:countBy="1"/></w:sectPr></w:body></w:document>`);
+  const pdf = await convert(createStoredZipArchive(entries), route);
+  assert.equal(pdf.pageCount, 1);
+  const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
+  const lines = [...new Set(glyphs.filter(glyph => glyph.matrix[4] >= 89).map(glyph => glyph.baselineY))];
+  assert.equal(lines.length, properties.length);
+  assert.deepEqual(lines.map(y => glyphs.filter(glyph => glyph.matrix[4] < 89 && glyph.baselineY === y).map(glyph => glyph.unicode).join("")),
+    ["", "", "1", "2", "3", "4", "", "", "", "5"]);
+});
+for (const route of ["file", "async"] as const) for (const input of ["line-number-options-next-count2-start0-newPage.docx", "line-number-options-next-count1-start9-continuous.docx", "line-number-returned-twelve-distanceNone.docx", "line-number-boundary-c2-start-omitted.docx", "line-number-boundary-c2-restart-omitted.docx", "line-number-composition-c2-suppressed-hardbreak.docx", "line-number-boundary-c1-style-reset.docx"]) it(`paints authored line numbers through ${route}: ${input}`, async () => {
   const pdf = await convert(readFileSync(new URL(input, fixtures)), route);
   const expected = reference.cases.find(fixture => fixture.input === input)!;
   assert.equal(pdf.pageCount, expected.pages.length);
@@ -111,7 +135,7 @@ for (const route of ["file", "async"] as const) for (const input of ["line-numbe
 
 for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
 it(`retains bounded I/O and atomic line-number publication (${route}, ${failure})`, async () => {
-  const source = readFileSync(new URL("line-number-boundary-c1-restart-omitted.docx", fixtures));
+  const source = readFileSync(new URL("line-number-boundary-c1-style-suppress.docx", fixtures));
   // Spill enough pages to reach the injected eighth-write failure; reject small inputs before spilling.
   const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(failure === "input limit" ? 0 : defaultStorageCacheBytes + 256 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
@@ -153,7 +177,7 @@ it(`retains bounded I/O and atomic line-number publication (${route}, ${failure}
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/output/input.pdf"), saved);
     else {
       const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")), page = pdf.getPage(0);
-      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-boundary-c1-restart-omitted.docx")!.pages[0]!.numbers, page.height, 0.11);
+      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-boundary-c1-style-suppress.docx")!.pages[0]!.numbers, page.height, 0.11);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "output"]);

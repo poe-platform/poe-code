@@ -69,6 +69,9 @@ and cover labels and space suffixes while leaving tab gaps unpainted.
 DOCX PDF export paints explicitly enabled per-line numbers for plain body text, including
 hard breaks and wrapping, with a positive `countBy` interval, a zero-based `start`,
 and an optional distance from the text edge (default 0.5cm; explicit zero is preserved).
+Paragraphs with effective `suppressLineNumbers` are omitted from both labels and
+counting, including wrapped lines and hard breaks. Paragraph styles inherit the
+setting; an explicit false value restores numbering.
 `restart="newPage"` resets to 1 after
 the first page; `restart="continuous"` carries the count across explicit page breaks
 and automatic overflow in a single section. Labels use black 12pt Liberation Sans

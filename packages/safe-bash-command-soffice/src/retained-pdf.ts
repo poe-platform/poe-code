@@ -1649,6 +1649,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       return {end, next, shaped, paintWidth, justificationWidth, ascent, descent, natural, leading, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset};
     };
     const widowControl = !frame && await text.widowControl?.(snapshot, block);
+    const suppressLineNumbers = dimensions?.lineNumbering && await text.suppressLineNumbers?.(snapshot, block);
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     let currentLine: Awaited<ReturnType<typeof measureLine>> | undefined = await measureLine(first, firstLine);
     while (currentLine) {
@@ -1762,7 +1763,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // four-fifths ascent. Restore this displacement after painting so the
       // next line/paragraph still starts at the line-box advance.
       y -= extraAbove + baselineOffset;
-      if (!frame && dimensions?.lineNumbering && ++lineNumber % dimensions.lineNumbering.interval === 0) {
+      if (!frame && !suppressLineNumbers && dimensions?.lineNumbering && ++lineNumber % dimensions.lineNumbering.interval === 0) {
         const label = String(lineNumber);
         const x = columnLeft() - dimensions.lineNumbering.distance - Math.round(docxRunWidth(label, 12, false, false, "Arial") * 20) / 20;
         await pdf.append(`q\n0 0 0 rg\nBT\n1 0 0 1 ${x} ${y} Tm\n`);

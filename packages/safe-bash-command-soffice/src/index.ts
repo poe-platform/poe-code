@@ -991,6 +991,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         const first = paragraphs.find(block => block.text);
         if (first) first.outline = {level, title: paragraphs.map(block => block.text ?? "").join(" ")};
       }
+      if (properties?.suppressLineNumbers)
+        for (let index = firstBlock; index < blocks.length; index++) blocks[index]!.suppressLineNumbers = true;
       if (keepNext && [undefined, "1", "true", "on"].includes(attribute(keepNext, "val")))
         for (let index = firstBlock; index < blocks.length; index++) blocks[index]!.keepNext = true;
       if (blocks.length > firstBlock) {
@@ -2005,7 +2007,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Match retained layout: minimum leading is above the natural line,
         // while exact line boxes use a four-fifths ascent.
         y -= extraAbove + baselineOffset;
-        if (!block.pagePosition && block.pageSize?.lineNumbering && ++lineNumber % block.pageSize.lineNumbering.interval === 0) {
+        if (!block.pagePosition && !block.suppressLineNumbers && block.pageSize?.lineNumbering && ++lineNumber % block.pageSize.lineNumbering.interval === 0) {
           const label = String(lineNumber), font = runFont("Arial");
           page.drawText(label, {x: left() - block.pageSize.lineNumbering.distance - Math.round(font.widthOfTextAtSize(label, 12) * 20) / 20, y, size: 12, font, color: rgb(0, 0, 0)});
         }

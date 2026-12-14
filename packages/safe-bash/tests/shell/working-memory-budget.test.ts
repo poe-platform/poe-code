@@ -64,3 +64,20 @@ test("omitted and unlimited memory limits preserve command defaults", async t =>
   assert.equal((await shell.exec("inspect")).exitCode, 0);
   assert.equal((await shell.exec("inspect", { limits: { maxMemoryBytes: Infinity } })).exitCode, 0);
 });
+
+test("optimized built-in dispatch retains the working-memory budget", async t => {
+  const { Shell } = await import("../../src/shell/index.js");
+  const { createMemoryFuseFileSystem } = await import("../../src/fs/memory/index.js");
+  const { builtInDirectContextExecutors } = await import("../../src/contracts/index.js");
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() });
+  t.after(() => shell.dispose());
+  const execute = (context: import("../../src/contracts/index.js").CommandContext) => {
+    const release = context.memoryBudget?.reserve(8);
+    release?.();
+    return { exitCode: 0 };
+  };
+  builtInDirectContextExecutors.add(execute);
+  shell.use({ name: "memory-check", setup(host) { host.commands.register({ name: "memory-check", execute }); } });
+  assert.equal((await shell.exec("memory-check")).exitCode, 0);
+  await assert.rejects(shell.exec("memory-check", { limits: { maxMemoryBytes: 4 } }), /maxMemoryBytes/);
+});

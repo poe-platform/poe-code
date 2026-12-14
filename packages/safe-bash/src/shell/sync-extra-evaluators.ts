@@ -2676,6 +2676,7 @@ export class FastShellCommandContext {
     self._nativeSignal = undefined;
   }
   declare onInternalError: CommandContext["onInternalError"];
+  declare memoryBudget: CommandContext["memoryBudget"];
   declare argv0?: string | undefined;
   declare capabilities?: import("./types.js").ShellCapabilities | undefined;
   declare processSignals?: CommandContext["processSignals"] | undefined;
@@ -2725,6 +2726,7 @@ export class FastShellCommandContext {
     this._cwd = undefined;
     this.signal = runtime.commandSignal;
     this.onInternalError = runtime.budget.onInternalError;
+    this.memoryBudget = runtime.budget.limits.maxMemoryBytes === Infinity ? undefined : runtime.budget.memoryBudget;
     this.argv0 = io.argv0;
     this.capabilities = io.capabilities;
     this.processSignals = io.processSignals;
@@ -2771,6 +2773,7 @@ export class FastShellCommandContext {
     this._cwd = undefined;
     this.signal = signal;
     this.onInternalError = runtime.budget.onInternalError;
+    this.memoryBudget = runtime.budget.limits.maxMemoryBytes === Infinity ? undefined : runtime.budget.memoryBudget;
     this.argv0 = io.argv0;
     this.capabilities = io.capabilities;
     this.processSignals = io.processSignals;
@@ -2798,6 +2801,7 @@ export class FastShellCommandContext {
     this.signal = NEVER_ABORTED_SIGNAL;
     this.cwd = "";
     this.onInternalError = undefined;
+    this.memoryBudget = undefined;
     this.argv0 = undefined;
     this.capabilities = undefined!;
     this.processSignals = undefined;

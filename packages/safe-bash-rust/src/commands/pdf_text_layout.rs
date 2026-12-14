@@ -602,6 +602,25 @@ impl<'a> PageSource<'a> {
                     let value = scopes.iter().rev().find_map(|scope| scope.graphics.get(name))?;
                     let dict = self.objects.resolve(value)?;
                     if !matches!(dict, Value::Dict(_)) { return None; }
+                    // Reuse direct operators so stroke validation, budgets and saved
+                    // graphics state remain identical for both sources of settings.
+                    for (key, operator) in [(b"LW".as_slice(), b"w".as_slice()), (b"LC", b"J"), (b"LJ", b"j"), (b"ML", b"M"), (b"D", b"d")] {
+                        let Some(value) = dict.get(key) else { continue; };
+                        let value = self.objects.resolve(value)?;
+                        let mut values = if operator == b"d" {
+                            let Value::Array(values) = value else { return None; };
+                            if values.len() != 2 { return None; }
+                            values.into_iter().map(|value| self.objects.resolve(&value)).collect::<Option<Vec<_>>>()?
+                        } else {
+                            vec![value]
+                        };
+                        if operator == b"d" && let Value::Array(pattern) = &mut values[0] {
+                            for value in pattern {
+                                *value = self.objects.resolve(value)?;
+                            }
+                        }
+                        emit(Draw::Operator(operator, &values, st.ctm), &mut self.objects)?;
+                    }
                     let mut alpha = |key: &[u8]| -> Option<Option<f64>> {
                         let Some(value) = dict.get(key) else { return Some(None); };
                         let n = self.objects.resolve(value)?.number()?;

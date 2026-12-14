@@ -17,7 +17,7 @@ import { docxTableCorner, docxHorizontalBand, docxTableLook, docxVerticalBand } 
 import { docxTableParagraphProperty, docxTableParagraphRegions } from "./docx-table-paragraph-property.js";
 import { docxShading } from "./docx-shading.js";
 
-export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, settings?: OfficeXml) {
+export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, settings?: OfficeXml, defaultCompatibilityMode = 0) {
   const colors = new IntegerTable(storage), sizes = new IntegerTable(storage), fonts = new IntegerTable(storage);
   const inheritedCellBorders = new IntegerTable(storage);
   const cellTopMargins = new IntegerTable(storage);
@@ -65,7 +65,8 @@ export async function retainDocxTableProperties(xml: OfficeXml, styles: OfficeXm
       if (await styles.attribute(node, name)) return node;
     return undefined;
   };
-  let compatibilityMode = 0, overrideTableStyleFontSize = false;
+  // Editable ODT uses Word's absent-mode default (12); other routes retain their existing origin.
+  let compatibilityMode = defaultCompatibilityMode, overrideTableStyleFontSize = false;
   if (settings) for await (const setting of settings.elements(0, settings.count, ["compatSetting"], true)) {
     if (await value(settings, setting, "name") === "compatibilityMode" && await value(settings, setting, "uri") === "http://schemas.microsoft.com/office/word")
       compatibilityMode = Number(await value(settings, setting, "val"));

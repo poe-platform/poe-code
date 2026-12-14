@@ -62,7 +62,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** DOCX text extraction retains archive names, relationships, tokens and output. */
-export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, inlinePictures = false, footnoteNumbers?: IntegerTable): Promise<SofficeSnapshot> {
+export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, inlinePictures = false, footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0): Promise<SofficeSnapshot> {
   const { signal } = context, encoder = new TextEncoder(), names = new SpanMap(storage, signal), relationships = new SpanMap(storage, signal), hyperlinks = new SpanMap(storage, signal);
   const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
     const position = storage.allocate(0); let size = 0;
@@ -1454,7 +1454,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const marker = customMark?.text ?? formatNoteCounter(resolved, format), markerSpan = await literal(marker);
           if (eachPage) documentBlocks.renumberFootnotes ??= async numbers => {
             const text = new RetainedOfficeBlocks(storage, signal);
-            await retainDocxText(storage, source, context, separator, markup, text, inlinePictures, numbers);
+            await retainDocxText(storage, source, context, separator, markup, text, inlinePictures, numbers, defaultCompatibilityMode);
             return {text, snapshot: text.snapshot()};
           };
           await used.set(key, markerSpan);
@@ -1625,7 +1625,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
       if (documentBlocks && !styles) {
-        tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings);
+        tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings, defaultCompatibilityMode);
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context, lists);
         outlineLevels = await retainDocxOutline(xml, undefined, storage, context);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context, !!documentBlocks);
@@ -1635,7 +1635,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const owner = await open(styles); let styleFailed = true;
         try {
           if (documentBlocks) {
-            tableProperties = await retainDocxTableProperties(xml, owner, storage, context, settings);
+            tableProperties = await retainDocxTableProperties(xml, owner, storage, context, settings, defaultCompatibilityMode);
             paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, lists, tableProperties.paragraphAlignments, tableProperties.overrideTableStyleFontSize, tableProperties.paragraphAfterSpacings, tableProperties.paragraphBefore, tableProperties.paragraphLineSpacing, tableProperties.paragraphRightIndents, tableProperties.paragraphHangingIndents, tableProperties.paragraphLeftIndents, tableProperties.paragraphFirstLineIndents, tableProperties.paragraphTabStops);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks, tableProperties?.bolds, tableProperties.colors, tableProperties.sizes, tableProperties.overrideTableStyleFontSize, tableProperties.italics, tableProperties.strikes, tableProperties.underlines, tableProperties.doubleStrikes, tableProperties.shadows, tableProperties.smallCaps, tableProperties.outlines, tableProperties.verticalAligns, tableProperties.caps, tableProperties.spacings, tableProperties.scales, tableProperties.highlights, tableProperties.imprints, tableProperties.embosses, tableProperties.runShadings, tableProperties.emphases);

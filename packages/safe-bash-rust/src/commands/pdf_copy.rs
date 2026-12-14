@@ -36,6 +36,8 @@ mod pdf_merge_structure_tests;
 mod pdf_outline_views_tests;
 #[path = "pdf_copy_form_defaults.rs"]
 mod pdf_copy_form_defaults;
+#[path = "pdf_reset_form.rs"]
+mod pdf_reset_form;
 #[path = "pdf_flatten_annotations.rs"]
 mod pdf_flatten_annotations;
 #[path = "pdf_flatten_rotation.rs"]
@@ -1301,6 +1303,11 @@ impl PageOutput {
             copy.output.bodies[number - 1] = body;
         }
         copy.catalog_fields(&source.catalog)?;
+        if copy.output.pdftk_fields.is_some() {
+            let pages = copy.output.pages[page_offset..].to_vec();
+            let fields = copy.selected_fields.keys().copied().collect::<Vec<_>>();
+            copy.reset_form_targets(&pages, &fields)?;
+        }
         for (i, number, repeated) in duplicates {
             let id = source.pages[i];
             let page = copy.page(id, rotation(i), repeated)?;
@@ -1617,6 +1624,7 @@ impl<'a> Copy<'_, 'a> {
         self.value(&page, &mut body, 0)?;
         self.output.remaining = self.output.remaining.checked_sub(body.len())?;
         self.output.bodies[number - 1] = body;
+        self.reset_form_targets(&[number], &fields.keys().copied().collect::<Vec<_>>())?;
         for (id, previous) in saved {
             match previous {
                 Some(previous) => {

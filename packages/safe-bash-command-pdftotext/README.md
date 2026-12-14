@@ -47,7 +47,10 @@ such as `pdftotext -layout report.pdf - | head -1` stop extraction early.
 It supports page ranges, passwords, encodings,
 line endings, crop regions, `-cropbox`, `-clip`, `-nodiag`, `-urls` and `-htmlmeta`; file publication is atomic. Scratch lives in
 `TMPDIR` (or `/tmp`) on the supplied filesystem. Use an external backend for
-large spills. URL appendices search staged page text and deduplicate links on
+large spills. Both commands share the caller’s `memoryBudget` for retained input,
+indexes, page/font resources, images and output staging. Reservations retire with
+their page, image or invocation, including cancellation and output failures. The
+shell’s `maxMemoryBytes` controls this shared working-memory allowance. URL appendices search staged page text and deduplicate links on
 caller storage. Crop selection stages whole words and preserves their original
 paragraph grouping. `-cropbox` applies to bounding-box and TSV output; ordinary
 text retains words outside CropBox. `-raw -tsv` streams its page rows with the same retained

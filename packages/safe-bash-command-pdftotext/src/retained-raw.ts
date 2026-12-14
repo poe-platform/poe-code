@@ -3,7 +3,7 @@ import { textPageGeometry } from "./text-geometry.js";
 import { publishPdfOutput } from "./retained-output.js";
 import { streamTextGeometryPage, type RawTextGeometry } from "./retained-bbox.js";
 import { streamTextHtml, streamTextHtmlStart } from "./text-markup.js";
-import { PdfError, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfStagingStorage, type PdfRetainedPage } from "@poe-code/pdf-ast";
+import { PdfMemoryBudget, PdfError, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfStagingStorage, type PdfRetainedPage } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -55,7 +55,8 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
     return { exitCode };
   }
   const directory = resolvePath(context.cwd, context.env.TMPDIR || "/tmp");
-  const storage = new PdfStagingStorage({ fs: context.fs, directory });
+  const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined;
+  const storage = new PdfStagingStorage({ fs: context.fs, directory, ...(memoryBudget ? { memoryBudget } : {}) });
   let source: PdfFileSource | undefined, document: PdfRetainedDocument | undefined, result: PdfFileSource | undefined, failed = false;
   try {
     await mkdirFusePath(context.fs, directory, { recursive: true, signal });
@@ -69,11 +70,11 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
             total += bytes.length; context.inputBudget?.check(total); yield bytes;
           }
         }
-        source = await PdfFileSource.fromStream(storage.fs, directory, input(), { maxInputBytes: maximum, signal });
+        source = await PdfFileSource.fromStream(storage.fs, directory, input(), { maxInputBytes: maximum, signal, ...(memoryBudget ? { memoryBudget } : {}) });
       } else {
         const path = resolvePath(context.cwd, inputPath);
 
-        source = await PdfFileSource.open(context.fs, path, { maxInputBytes: maximum, signal });
+        source = await PdfFileSource.open(context.fs, path, { maxInputBytes: maximum, signal, ...(memoryBudget ? { memoryBudget } : {}) });
         context.inputBudget?.check(source.size);
       }
     } catch (failure) {
@@ -107,44 +108,48 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
         await yieldTurn(signal);
         if (page.index + 1 < first) continue;
         if (page.index + 1 > last) break;
-        const geometry = await rawGeometry(page, plan);
-        if (plan.bbox || (plan.tsv&&!plan.raw)) {
-          const hasWords = yield* streamTextGeometryPage(page, storage, geometry!, { ...plan, tsv:plan.tsv&&!plan.bbox, signal });
-          if (plan.bbox&&!hasWords && !plan.bboxLayout && !plan.quiet) emptyPageWarning = true;
-          continue;
-        }
-        if (plan.tsv) {
-          // Raw TSV has page rows only, but still evaluate content so retained
-          // reads, decoding, validation and cancellation follow extraction.
-          for await (const ignored of page.evaluateSteps(storage, { signal, skipImages: true })) { void ignored; }
-          yield encoder.encode(`1\t${page.index + 1}\t0\t0\t0\t0\t0.000000\t0.000000\t${geometry.reportedWidth.toFixed(6)}\t${geometry.reportedHeight.toFixed(6)}\t-1\t###PAGE###\n`);
-          continue;
-        }
-        const crop = geometry?.crop;
-        const textOptions={pageBounds:geometry.pageBounds,textTransform:geometry.textTransform,...(crop?{crop}:{}),rejoinHyphens:!plan.raw&&plan.removeHyphens,discardDiagonal:plan.nodiag,clipText:plan.clip,colSpacing:plan.colspacing,fixedPitch:plan.fixed,lineSpacing:plan.linespacing,signal};
-        const raw = plan.raw?page.streamRawText(storage,textOptions):plan.layout?page.streamLayoutText(storage,textOptions):page.streamLogicalText(storage,textOptions);
-        let lastByte: number | undefined;
-        if (!plan.urls) { for await(const bytes of raw){lastByte=bytes.at(-1)??lastByte;yield bytes;} }
-        else {
-          const names = new PdfNameIndex(storage, Infinity, signal);
-          let body: PdfFileSource | undefined, pageFailed = false;
-          try {
-            body = await PdfFileSource.fromStream(storage.fs, directory, raw, { signal });
-            for await (const bytes of body.stream(0, body.size, signal)) { lastByte = bytes.at(-1) ?? lastByte; yield bytes; }
-            for await (const annotation of page.annotations()) {
-              const uri = annotation.uri;
-              if (!uri || !(await names.intern(uri)).added || await containsText(body, uri, signal)) continue;
-              if (lastByte !== undefined && lastByte !== 10) yield new Uint8Array([10]);
-              yield encoder.encode(uri); yield new Uint8Array([10]); lastByte = 10;
-            }
-          } catch (failure) { pageFailed = true; throw failure; }
-          finally {
-            const results = await Promise.allSettled([raw.return(), body?.close(), names.close()]);
-            if (!pageFailed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
+        const pageMemory = memoryBudget ? new PdfMemoryBudget(undefined, memoryBudget) : undefined;
+        const allocation = pageMemory ? { onAllocation: (bytes: number) => { pageMemory.reserve(bytes); } } : {};
+        try {
+          const geometry = await rawGeometry(page, plan);
+          if (plan.bbox || (plan.tsv&&!plan.raw)) {
+            const hasWords = yield* streamTextGeometryPage(page, storage, geometry!, { ...plan, ...allocation, tsv:plan.tsv&&!plan.bbox, signal });
+            if (plan.bbox&&!hasWords && !plan.bboxLayout && !plan.quiet) emptyPageWarning = true;
+            continue;
           }
-        }
-        if(!plan.raw&&lastByte!==undefined){if(lastByte!==10)yield new Uint8Array([10]);if(!plan.layout)yield new Uint8Array([10]);}
-        if (!plan.nopgbrk) yield new Uint8Array([12]);
+          if (plan.tsv) {
+            // Raw TSV has page rows only, but still evaluate content so retained
+            // reads, decoding, validation and cancellation follow extraction.
+            for await (const ignored of page.evaluateSteps(storage, { signal, skipImages: true, ...allocation })) { void ignored; }
+            yield encoder.encode(`1\t${page.index + 1}\t0\t0\t0\t0\t0.000000\t0.000000\t${geometry.reportedWidth.toFixed(6)}\t${geometry.reportedHeight.toFixed(6)}\t-1\t###PAGE###\n`);
+            continue;
+          }
+          const crop = geometry?.crop;
+          const textOptions={...allocation,pageBounds:geometry.pageBounds,textTransform:geometry.textTransform,...(crop?{crop}:{}),rejoinHyphens:!plan.raw&&plan.removeHyphens,discardDiagonal:plan.nodiag,clipText:plan.clip,colSpacing:plan.colspacing,fixedPitch:plan.fixed,lineSpacing:plan.linespacing,signal};
+          const raw = plan.raw?page.streamRawText(storage,textOptions):plan.layout?page.streamLayoutText(storage,textOptions):page.streamLogicalText(storage,textOptions);
+          let lastByte: number | undefined;
+          if (!plan.urls) { for await(const bytes of raw){lastByte=bytes.at(-1)??lastByte;yield bytes;} }
+          else {
+            const names = new PdfNameIndex(storage, Infinity, signal);
+            let body: PdfFileSource | undefined, pageFailed = false;
+            try {
+              body = await PdfFileSource.fromStream(storage.fs, directory, raw, { signal, ...(memoryBudget ? { memoryBudget } : {}) });
+              for await (const bytes of body.stream(0, body.size, signal)) { lastByte = bytes.at(-1) ?? lastByte; yield bytes; }
+              for await (const annotation of page.annotations()) {
+                const uri = annotation.uri;
+                if (!uri || !(await names.intern(uri)).added || await containsText(body, uri, signal)) continue;
+                if (lastByte !== undefined && lastByte !== 10) yield new Uint8Array([10]);
+                yield encoder.encode(uri); yield new Uint8Array([10]); lastByte = 10;
+              }
+            } catch (failure) { pageFailed = true; throw failure; }
+            finally {
+              const results = await Promise.allSettled([raw.return(), body?.close(), names.close()]);
+              if (!pageFailed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
+            }
+          }
+          if(!plan.raw&&lastByte!==undefined){if(lastByte!==10)yield new Uint8Array([10]);if(!plan.layout)yield new Uint8Array([10]);}
+          if (!plan.nopgbrk) yield new Uint8Array([12]);
+        } finally { pageMemory?.close(); }
       }
       if (plan.bbox) yield encoder.encode("</doc>\n</body>\n</html>\n");
     }
@@ -156,7 +161,7 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
       if (outputPath === "-") {
         for await (const bytes of producer) await writeBytes(stdout, bytes, signal);
       } else {
-        result = await PdfFileSource.fromStream(storage.fs, directory, producer, { signal });
+        result = await PdfFileSource.fromStream(storage.fs, directory, producer, { signal, ...(memoryBudget ? { memoryBudget } : {}) });
       }
     }
     catch (failure) { producerFailed = true; throw failure; }
@@ -170,6 +175,7 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
       try { await publishPdfOutput(context, resolvePath(context.cwd, outputPath), result.stream(0, result.size, signal), signal); }
       catch (failure) {
         signal.throwIfAborted();
+        if (failure instanceof PdfError && failure.code === "E_LIMIT") throw failure;
         if (!(failure instanceof Error) || !("code" in failure)) throw failure;
         return await error(`I/O Error: Couldn't open text file '${outputPath}'\n`, 2, false);
       }
@@ -184,8 +190,10 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
     throw failure;
   }
   finally {
-    const closed = await Promise.allSettled([document?.close(), source?.close(), result?.close()]);
-    if (!failed) for (const entry of closed) if (entry.status === "rejected") await Promise.reject(entry.reason);
+    try {
+      const closed = await Promise.allSettled([document?.close(), source?.close(), result?.close()]);
+      if (!failed) for (const entry of closed) if (entry.status === "rejected") await Promise.reject(entry.reason);
+    } finally { memoryBudget?.close(); }
   }
 }
 

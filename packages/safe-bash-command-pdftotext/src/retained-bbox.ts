@@ -4,12 +4,12 @@ import { escapeXml } from "./text-markup.js";
 export interface RawTextGeometry extends ReturnType<typeof textPageGeometry> {
   readonly crop?: readonly [number, number, number, number];
 }
-interface BboxOptions { readonly tsv?: boolean; readonly raw: boolean; readonly layout: boolean; readonly colspacing?: number; readonly resolution: number; readonly bboxLayout: boolean; readonly nodiag: boolean; readonly clip: boolean; readonly signal: AbortSignal }
+interface BboxOptions { readonly onAllocation?: (bytes: number) => void; readonly tsv?: boolean; readonly raw: boolean; readonly layout: boolean; readonly colspacing?: number; readonly resolution: number; readonly bboxLayout: boolean; readonly nodiag: boolean; readonly clip: boolean; readonly signal: AbortSignal }
 /** Revisit indexed geometry to format enclosing boxes without keeping word or
  * line arrays. Text remains in caller backing until its word is emitted. */
 export async function* streamTextGeometryPage(page: PdfRetainedPage, storage: PdfIndexStorage, geometry: RawTextGeometry,
   options: BboxOptions): AsyncGenerator<Uint8Array, boolean, void> {
-  const index = await page.indexText(storage, { pageBounds: geometry.pageBounds, textTransform: geometry.textTransform, splitReversedGlyphs: true, mode: options.raw ? "raw" : options.layout ? "layout" : "logical", colSpacing: options.colspacing, discardDiagonal: options.nodiag, clipText: options.clip, signal: options.signal });
+  const index = await page.indexText(storage, { ...(options.onAllocation ? { onAllocation: options.onAllocation } : {}), pageBounds: geometry.pageBounds, textTransform: geometry.textTransform, splitReversedGlyphs: true, mode: options.raw ? "raw" : options.layout ? "layout" : "logical", colSpacing: options.colspacing, discardDiagonal: options.nodiag, clipText: options.clip, signal: options.signal });
   const encoder = new TextEncoder(), scale = options.resolution / 72; let failed = false, hasWords = false;
   function selected(box: PdfRect): PdfRect | undefined {
     const x = (box[0] + box[2]) / 2, y = (box[1] + box[3]) / 2, crop = geometry.crop;

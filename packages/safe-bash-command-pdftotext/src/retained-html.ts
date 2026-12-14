@@ -1,9 +1,9 @@
-import { mkdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { encodeBase64Chunks } from "safe-bash-byte-codec-engine";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { htmlImageGeometry } from "./html-image-geometry.js";
 import { htmlCreationDate } from "./html-metadata.js";
-import { escapeHtmlXml, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfRetainedDecodedImage, PdfStagingStorage, PdfStagedOutputs, PdfError, PdfPasswordError,
+import { PdfMemoryBudget, escapeHtmlXml, PdfNameIndex, PdfFileSource, PdfRetainedDocument, PdfRetainedDecodedImage, PdfStagingStorage, PdfStagedOutputs, PdfError, PdfPasswordError,
   getPdfEncryptionInfo, renderRetainedPagePixels, encodeRetainedPng, encodeJpegChunks, streamHtmlPageText, type PdfOutputEntry, type PdfRetainedPage } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { InputByteBudget, readBytes, writeBytes, type ByteSink } from "safe-bash-contracts/io";
@@ -20,7 +20,8 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
   const encoder = new TextEncoder(), directory = resolvePath(context.cwd, context.env.TMPDIR || "/tmp");
   const budget = new InputByteBudget(maxInputBytes, context.inputBudget);
   const maximum = Math.min(maxInputBytes, context.inputBudget?.maxBytes ?? Infinity);
-  const storage = new PdfStagingStorage({ fs: context.fs, directory });
+  const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined;
+  const storage = new PdfStagingStorage({ fs: context.fs, directory, ...(memoryBudget ? { memoryBudget } : {}) });
   const fontIndex = plan.xmlMode ? new PdfNameIndex(storage, Infinity, signal) : undefined;
   let source: PdfFileSource | undefined, document: PdfRetainedDocument | undefined, outputs: PdfStagedOutputs | undefined, failed = false;
   const error = async (message: string, exitCode: number) => { await writeBytes(context.stderr, encoder.encode(message), signal); return { exitCode }; };
@@ -31,12 +32,12 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         async function* input() {
           for await (const bytes of readBytes(context.stdin, signal)) { budget.charge(bytes.length); yield bytes; }
         }
-        source = await PdfFileSource.fromStream(storage.fs, directory, input(), { signal, maxInputBytes: maximum });
+        source = await PdfFileSource.fromStream(storage.fs, directory, input(), { signal, maxInputBytes: maximum, ...(memoryBudget ? { memoryBudget } : {}) });
         if (!source.size) return await error("I/O Error: Couldn't open file '-'\n", 1);
       } else {
         const path = resolvePath(context.cwd, plan.inputPath);
 
-        source = await PdfFileSource.open(context.fs, path, { signal });
+        source = await PdfFileSource.open(context.fs, path, { signal, ...(memoryBudget ? { memoryBudget } : {}) });
         budget.charge(source.size);
       }
     } catch (failure) {
@@ -68,6 +69,17 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
     }
     if (!pageCount) throw new PdfError("E_CAPABILITY", "Page index out of bounds: 0");
     const doc = document;
+    async function* encodedImage(width: number, height: number, pixels: AsyncIterable<Uint8Array>) {
+      // Admit codec scratch before starting either encoder or its pixel producer.
+      // JPEG holds eight RGBA rows plus output/codec buffers; PNG holds DEFLATE
+      // state and two chunks. Retained source caches have their own reservations.
+      const release = memoryBudget?.reserve(plan.imageFmt === "jpg"
+        ? width * Math.min(8, height) * 4 + 65536 * 2 : 1048576 + 65536 * 2 + 256);
+      try {
+        yield* plan.imageFmt === "jpg" ? encodeJpegChunks(width, height, pixels, { signal })
+          : encodeRetainedPng(width, height, pixels, storage, { signal });
+      } finally { release?.(); }
+    }
     async function* images(firstPage: number, lastPage: number) {
       if (plan.singleDocument && !plan.xmlMode) {
         for await (const page of doc.pages()) {
@@ -75,14 +87,18 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
           if (page.index + 1 > lastPage) break;
           const name = `${plan.imageBase}${String(page.index + 1).padStart(3, "0")}.${plan.imageFmt}`;
           async function* chunks() {
-            const imageStorage = new PagedStorage({ fs: context.fs, cwd: directory, env: {}, signal }, 4);
+            const imageStorage = new PagedStorage({ fs: context.fs, cwd: directory, env: {}, signal, ...(memoryBudget ? { memoryBudget } : {}) }, 4);
+            const pageMemory = memoryBudget ? new PdfMemoryBudget(undefined, memoryBudget) : undefined;
             let failed = false;
             try {
-              const bitmap = await renderRetainedPagePixels(page, storage, { scale: plan.zoom, hideText: true, signal, imageStorage, tileSize: 256 });
-              yield* plan.imageFmt === "jpg" ? encodeJpegChunks(bitmap.width, bitmap.height, bitmap.pixels, { signal })
-                : encodeRetainedPng(bitmap.width, bitmap.height, bitmap.pixels, storage, { signal });
+              const bitmap = await renderRetainedPagePixels(page, storage, { scale: plan.zoom, hideText: true, signal, imageStorage, tileSize: 256,
+                ...(pageMemory ? { onAllocation: (bytes: number) => { pageMemory.reserve(bytes); } } : {}) });
+              yield* encodedImage(bitmap.width, bitmap.height, bitmap.pixels);
             } catch (error) { failed = true; throw error; }
-            finally { await imageStorage.close().catch(error => { if (!failed) throw error; }); }
+            finally {
+              try { await imageStorage.close().catch(error => { if (!failed) throw error; }); }
+              finally { pageMemory?.close(); }
+            }
           }
           yield { name, background: true as const, chunks };
         }
@@ -93,13 +109,18 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         await yieldTurn(signal);
         if (pageNumber !== occurrence.pageNumber) { pageNumber = occurrence.pageNumber; number = 0; }
         const name = `${plan.imageBase}-${pageNumber}_${++number}.${plan.imageFmt}`;
-        const decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, stencilAsBitmap: true }); let imageFailed = false;
+        const imageMemory = memoryBudget ? new PdfMemoryBudget(undefined, memoryBudget) : undefined;
+        let decoded: PdfRetainedDecodedImage | undefined, imageFailed = false;
         try {
-          const chunks = () => plan.imageFmt === "jpg" ? encodeJpegChunks(decoded.width, decoded.height, decoded.rows(), { signal })
-            : encodeRetainedPng(decoded.width, decoded.height, decoded.rows(), storage, { signal });
-          yield { name, background: false as const, matrix: occurrence.matrix, chunks };
+          const image = decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, stencilAsBitmap: true,
+            ...(imageMemory ? { onAllocation: (bytes: number) => { imageMemory.reserve(bytes); } } : {}) });
+          yield { name, background: false as const, matrix: occurrence.matrix,
+            chunks: () => encodedImage(image.width, image.height, image.rows()) };
         } catch (failure) { imageFailed = true; throw failure; }
-        finally { await decoded.close().catch(failure => { if (!imageFailed) throw failure; }); }
+        finally {
+          try { await decoded?.close().catch(failure => { if (!imageFailed) throw failure; }); }
+          finally { imageMemory?.close(); }
+        }
       }
     }
     async function* imageMarkup(page: number, geometry: ReturnType<typeof textPageGeometry>) {
@@ -213,10 +234,13 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         const { width, height, textTransform, pageBounds } = geometry;
         yield plan.xmlMode ? `  <page number="${number}" position="absolute" top="0" left="0" height="${Math.trunc(height * plan.zoom)}" width="${Math.trunc(width * plan.zoom)}">\n`
           : !plan.singleDocument ? `<a name=${number}></a><a id="page${number}"></a>\n` : `<a name=${number}></a><a id="page${number}"></a>\n<div class="page" id="page${number}-div" style="position:relative;width:${Math.trunc(width * plan.zoom)}px;height:${Math.trunc(height * plan.zoom)}px;">\n`;
-        const index = await page.indexText(storage, { textTransform, pageBounds, mode: plan.xmlMode || plan.singleDocument ? "logical" : "layout", preserveSpaces: true, preserveMirroredOrder: !plan.xmlMode && plan.singleDocument, discardInvisible: !plan.hidden, wordBreakThreshold: plan.wordBreakThreshold, retainFontNames: true, signal }); let pageFailed = false;
-        try { yield* streamHtmlPageText(doc, page, index, storage, { xml: plan.xmlMode, ...(fontIndex ? { fontIndex } : {}), flowing: !plan.singleDocument, fontFullName: plan.fontFullName, noRoundCoord: plan.noRoundCoord, zoom: plan.zoom, height, textTransform, signal, images: () => imageMarkup(number, geometry) }); }
-        catch (failure) { pageFailed = true; throw failure; }
-        finally { await index.close().catch(failure => { if (!pageFailed) throw failure; }); }
+        const pageMemory = memoryBudget ? new PdfMemoryBudget(undefined, memoryBudget) : undefined;
+        try {
+          const index = await page.indexText(storage, { ...(pageMemory ? { onAllocation: (bytes: number) => { pageMemory.reserve(bytes); } } : {}), textTransform, pageBounds, mode: plan.xmlMode || plan.singleDocument ? "logical" : "layout", preserveSpaces: true, preserveMirroredOrder: !plan.xmlMode && plan.singleDocument, discardInvisible: !plan.hidden, wordBreakThreshold: plan.wordBreakThreshold, retainFontNames: true, signal }); let pageFailed = false;
+          try { yield* streamHtmlPageText(doc, page, index, storage, { xml: plan.xmlMode, ...(fontIndex ? { fontIndex } : {}), flowing: !plan.singleDocument, fontFullName: plan.fontFullName, noRoundCoord: plan.noRoundCoord, zoom: plan.zoom, height, textTransform, signal, images: () => imageMarkup(number, geometry) }); }
+          catch (failure) { pageFailed = true; throw failure; }
+          finally { await index.close().catch(failure => { if (!pageFailed) throw failure; }); }
+        } finally { pageMemory?.close(); }
         yield plan.xmlMode ? "  </page>\n" : plan.singleDocument ? "</div>\n" : "<hr/>\n";
       }
       if ((!Array.isArray(pages) || pages.length > 0) && (!plan.complex || plan.noframes)) yield* outlines(); yield plan.xmlMode ? "</pdf2xml>\n" : "</body>\n</html>\n";
@@ -299,7 +323,9 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         await publishPdfOutput(context, resolvePath(context.cwd, output.name), contents, signal);
       }
       catch (failure) {
-        signal.throwIfAborted(); if (!(failure instanceof Error) || !("code" in failure)) throw failure;
+        signal.throwIfAborted();
+        if (failure instanceof PdfError && failure.code === "E_LIMIT") throw failure;
+        if (!(failure instanceof Error) || !("code" in failure)) throw failure;
         const result = await error(`I/O Error: Couldn't open html file '${output.name}'\n`, 0);
         if (output.name !== outlinePath) return result;
         outlineFailed = true;
@@ -318,7 +344,9 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
     throw failure;
   }
   finally {
-    const closed = await Promise.allSettled([fontIndex?.close(), outputs?.close(), document?.close(), source?.close()]);
-    if (!failed) for (const result of closed) if (result.status === "rejected") await Promise.reject(result.reason);
+    try {
+      const closed = await Promise.allSettled([fontIndex?.close(), outputs?.close(), document?.close(), source?.close()]);
+      if (!failed) for (const result of closed) if (result.status === "rejected") await Promise.reject(result.reason);
+    } finally { memoryBudget?.close(); }
   }
 }

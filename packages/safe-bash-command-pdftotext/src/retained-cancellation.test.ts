@@ -9,7 +9,8 @@ import { createPdftotextCommand } from "./index.js";
 
 for (const flags of [[], ["-raw"], ["-layout"], ["-bbox"], ["-tsv"], ["-htmlmeta"], ["-urls"]]) for (const cancel of [false, true]) {
   test(`retained text releases decoded content before settling (${flags.join(" ")}, cancel=${cancel})`, async () => {
-    const content = new TextEncoder().encode("BT /F1 12 Tf 10 20 Td (hello) Tj ET");
+    // Exceed the resident decoded-stream buffer so this exercises backing reads.
+    const content = new TextEncoder().encode("BT /F1 12 Tf 10 20 Td (hello) Tj ET\n%" + " ".repeat(65536));
     const document = PdfDocument.create(), page = document.addPage();
     dictSet(page.pageDict, "Resources", cosDict({ Font: cosDict({ F1: cosDict({
       Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Helvetica"),

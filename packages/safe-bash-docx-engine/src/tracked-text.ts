@@ -18,7 +18,7 @@ export interface TrackedTextEdit {
   readonly paragraph: Location; readonly start: number; readonly end: number; readonly text: string;
   readonly bold?: boolean | undefined; readonly italic?: boolean | undefined;
 }
-interface Run { node: XmlElement; start: number; end: number; text: string; unsafe?: boolean; synthetic?: boolean; native?: boolean; }
+interface Run { node: XmlElement; start: number; end: number; text: string; unsafe?: boolean; synthetic?: boolean; }
 function opening(node: XmlElement): string {
   return `<${node.name}${[...node.namespaces].filter(([prefix]) => prefix !== "xml").map(([prefix, uri]) => ` ${prefix ? "xmlns:" + prefix : "xmlns"}="${xmlValue(uri)}"`).join("")}${node.attributes.filter(a => a.namespace !== "http://www.w3.org/2000/xmlns/").map(a => ` ${a.name}="${xmlValue(a.value)}"`).join("")}>`;
 }
@@ -34,9 +34,9 @@ function runProperties(node: XmlElement, xml: DocumentXmlEditor, budget: Documen
   }
   return properties;
 }
-function runTextContent(w: string, text: string, deleted: boolean): string {
+function runTextContent(w: string, text: string): string {
   let content = "", pending = "";
-  const flush = () => { if (pending) content += `<rt:${deleted ? "delText" : "t"} xmlns:rt="${xmlValue(w)}" xml:space="preserve">${xmlValue(pending)}</rt:${deleted ? "delText" : "t"}>`; pending = ""; };
+  const flush = () => { if (pending) content += `<rt:t xmlns:rt="${xmlValue(w)}" xml:space="preserve">${xmlValue(pending)}</rt:t>`; pending = ""; };
   for (const char of text) {
     if (char === "\t" || char === "\n") { flush(); content += `<rt:${char === "\t" ? "tab" : "br"} xmlns:rt="${xmlValue(w)}"/>`; }
     else pending += char;
@@ -44,8 +44,8 @@ function runTextContent(w: string, text: string, deleted: boolean): string {
   flush();
   return content;
 }
-function textRun(node: XmlElement, text: string, xml: DocumentXmlEditor, budget: DocumentBudget, deleted: boolean, formatting?: TrackedTextEdit): string {
-  return opening(node) + runProperties(node, xml, budget, formatting) + runTextContent(node.namespace, text, deleted) + `</${node.name}>`;
+function textRun(node: XmlElement, text: string, xml: DocumentXmlEditor, budget: DocumentBudget, formatting?: TrackedTextEdit): string {
+  return opening(node) + runProperties(node, xml, budget, formatting) + runTextContent(node.namespace, text) + `</${node.name}>`;
 }
 
 /** Stage original run slices only after every affected owner and boundary has been checked. */
@@ -144,7 +144,7 @@ export function stageTrackedText(editor: DocumentArchiveEditor, edits: readonly 
         if (child.namespace === w) text += child.localName === "t" ? child.text : ["tab", "ptab"].includes(child.localName) ? "\t" : ["br", "cr"].includes(child.localName) ? "\n" : ["noBreakHyphen", "softHyphen"].includes(child.localName) ? child.localName === "noBreakHyphen" ? "\u2011" : "\u00ad" : "";
       }
       budget.charge("retainedBytes", text.length * 4);
-      const length = [...text].length; runs.push({ node, text, start: offset, end: offset + length, unsafe, native: runChildren.some(child => !node.children.includes(child)) }); offset += length;
+      const length = [...text].length; runs.push({ node, text, start: offset, end: offset + length, unsafe }); offset += length;
     }
     const story = ancestors.map((node, depth) => ({ node, path: location.value.path.slice(0, depth) })).reverse().find(owner => owner.node.namespace === w &&
       ["body", "hdr", "ftr", "footnote", "endnote", "comment", "txbxContent"].includes(owner.node.localName));
@@ -177,51 +177,47 @@ export function stageTrackedText(editor: DocumentArchiveEditor, edits: readonly 
     }
     const patches = new Map<XmlElement, string | NativePatch>();
     for (const [run, records] of affected) {
-      if (run.native) {
-        const patch: NativePatch = { fragments: [], wrappers: [] };
-        const leaves = active(run.node).filter(child => child.namespace === w && child.localName !== "rPr");
-        const append = (start: number, end: number, kind?: "ins" | "del", inserted?: string, source = run.node, formatting?: TrackedTextEdit) => {
-          const content = new Map<XmlElement, string>();
-          if (inserted !== undefined) content.set(leaves[0]!, runTextContent(w, inserted, false));
-          else {
-            let offset = 0;
-            for (const leaf of leaves) {
-              const scalars = leaf.localName === "t" ? [...leaf.text] : [""];
-              const from = Math.max(0, start - offset), to = Math.min(scalars.length, end - offset);
-              offset += scalars.length;
-              if (from >= to) continue;
-              if (leaf.localName !== "t" || kind !== "del" && from === 0 && to === scalars.length) content.set(leaf, xml.sourceXml(leaf));
-              else {
-                const prefix = leaf.name.includes(":") ? leaf.name.slice(0, leaf.name.indexOf(":") + 1) : "";
-                const name = kind === "del" ? prefix + "delText" : leaf.name;
-                const attributes = leaf.attributes.filter(attribute => !(attribute.namespace === "http://www.w3.org/XML/1998/namespace" && attribute.localName === "space"));
-                content.set(leaf, opening({ ...leaf, name, attributes }).slice(0, -1) + ` xml:space="preserve">${xmlValue(scalars.slice(from, to).join(""))}</${name}>`);
-              }
+      const leaves = active(run.node).filter(child => child.namespace === w && child.localName !== "rPr");
+      if (!leaves.length) {
+        const markup = records.map(record => record.text ? wrap("ins", textRun(record.source.node, record.text, xml, budget, record.edit), w) : "").join("");
+        if (!run.synthetic) patches.set(run.node, markup);
+        else patches.set(paragraph, xml.sourceXml(paragraph, new Map(), true) + markup);
+        continue;
+      }
+      // Slice original XML leaves for retained and deleted content. Only new text
+      // uses default tabs/breaks; existing break attributes and text stay native.
+      const patch: NativePatch = { fragments: [], wrappers: [] };
+      const append = (start: number, end: number, kind?: "ins" | "del", inserted?: string, source = run.node, formatting?: TrackedTextEdit) => {
+        const content = new Map<XmlElement, string>();
+        if (inserted !== undefined) content.set(leaves[0]!, runTextContent(w, inserted));
+        else {
+          let offset = 0;
+          for (const leaf of leaves) {
+            const scalars = leaf.localName === "t" ? [...leaf.text] : [""];
+            const from = Math.max(0, start - offset), to = Math.min(scalars.length, end - offset);
+            offset += scalars.length;
+            if (from >= to) continue;
+            if (leaf.localName !== "t" || kind !== "del" && from === 0 && to === scalars.length) content.set(leaf, xml.sourceXml(leaf));
+            else {
+              const prefix = leaf.name.includes(":") ? leaf.name.slice(0, leaf.name.indexOf(":") + 1) : "";
+              const name = kind === "del" ? prefix + "delText" : leaf.name;
+              const attributes = leaf.attributes.filter(attribute => !(attribute.namespace === "http://www.w3.org/XML/1998/namespace" && attribute.localName === "space"));
+              content.set(leaf, opening({ ...leaf, name, attributes }).slice(0, -1) + ` xml:space="preserve">${xmlValue(scalars.slice(from, to).join(""))}</${name}>`);
             }
           }
-          patch.fragments.push({ properties: runProperties(source, xml, budget, formatting), content });
-          patch.wrappers.push(kind ? wrap(kind, "", w) : null);
-        };
-        let position = 0;
-        for (const record of records) {
-          if (position < record.start) append(position, record.start);
-          if (record.start < record.end) append(record.start, record.end, "del");
-          if (record.text) append(0, 0, "ins", record.text, record.source.node, record.edit);
-          position = record.end;
         }
-        if (position < [...run.text].length) append(position, [...run.text].length);
-        patches.set(run.node, patch); continue;
-      }
-      const scalars = [...run.text]; let position = 0, markup = "";
+        patch.fragments.push({ properties: runProperties(source, xml, budget, formatting), content });
+        patch.wrappers.push(kind ? wrap(kind, "", w) : null);
+      };
+      let position = 0;
       for (const record of records) {
-        if (position < record.start) markup += textRun(run.node, scalars.slice(position, record.start).join(""), xml, budget, false);
-        if (record.start < record.end) markup += wrap("del", textRun(run.node, scalars.slice(record.start, record.end).join(""), xml, budget, true), w);
-        if (record.text) markup += wrap("ins", textRun(record.source.node, record.text, xml, budget, false, record.edit), w);
+        if (position < record.start) append(position, record.start);
+        if (record.start < record.end) append(record.start, record.end, "del");
+        if (record.text) append(0, 0, "ins", record.text, record.source.node, record.edit);
         position = record.end;
       }
-      if (position < scalars.length) markup += textRun(run.node, scalars.slice(position).join(""), xml, budget, false);
-      if (!run.synthetic) patches.set(run.node, markup);
-      else patches.set(paragraph, xml.sourceXml(paragraph, new Map(), true) + markup);
+      if (position < [...run.text].length) append(position, [...run.text].length);
+      patches.set(run.node, patch);
     }
     staged.push({ xml, paragraph, patches });
   }

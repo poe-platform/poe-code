@@ -10,7 +10,8 @@ import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
 import type {FootnoteLine} from "./docx-footnotes.js";
 import type {RetainedTextBlocks, RetainedImage} from "./retained-blocks.js";
 import type {SofficeSnapshot} from "./retained-input.js";
-import type {DocxStories} from "./docx-stories.js";
+import type {DocxTabStop} from "./docx-tab-stops.js";
+import type {DocxStories, DocxStoryStyle} from "./docx-stories.js";
 import {sameDocxPageSize, type DocxPageSize} from "./docx-page-size.js";
 
 const mime = "application/vnd.oasis.opendocument.text";
@@ -402,7 +403,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       listStyle = "";
     }
   };
-  const openList = async (block: number, list: NonNullable<Awaited<ReturnType<RetainedOfficeBlocks["docxList"]>>>) => {
+  const openList = async (list: NonNullable<Awaited<ReturnType<RetainedOfficeBlocks["docxList"]>>>, run: (Pick<DocxStoryStyle, "bold" | "italic" | "color" | "fontFamily" | "sourceFontFamily"> & {size?: number | undefined}) | undefined, tabs: DocxTabStop[]) => {
     const bullet = list.format === "bullet";
     await closeLists(list.level + 1);
     if (lists.some(active => active.id !== list.id)) await closeLists(0);
@@ -415,10 +416,6 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       active.number = list.number; active.item = "list-item";
       return;
     }
-    const iterator = document.styles(snapshot, block)[Symbol.asyncIterator]();
-    const marker = await iterator.next();
-    await iterator.return?.();
-    const run = marker.done ? undefined : marker.value;
     // List levels resolve named character styles, unlike ordinary inline spans.
     const markerStyle = `S${++serial}`;
     await append(labelStyles, `<style:style style:name="${markerStyle}" style:family="text"><style:text-properties fo:font-weight="${run?.bold ? "bold" : "normal"}" fo:font-style="${run?.italic ? "italic" : "normal"}"${run?.size ? ` fo:font-size="${run.size}pt"` : ""}${run?.color ? ` fo:color="#${run.color}"` : ""}${run?.fontFamily ? ` fo:font-family="${escape(run.sourceFontFamily ?? (run.fontFamily === "Helvetica" ? "Liberation Sans" : run.fontFamily === "Times-Roman" ? "Liberation Serif" : run.fontFamily === "Courier" ? "Liberation Mono" : run.fontFamily))}"` : ""}/></style:style>`);
@@ -427,7 +424,6 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const prefix = first < 0 ? list.template : list.template.slice(0, first), suffix = last < 0 ? "" : list.template.slice(last + 2);
     const displayed = first < 0 ? 1 : Math.max(1, Number(list.template[last + 1]) - Number(list.template[first + 1]) + 1);
     const indent = list.indent ?? {left: 0, firstLine: 0};
-    const tabs = await document.tabStops(snapshot, block);
     const tab = tabs.find(stop => stop.alignment === "left" && stop.position >= indent.left)?.position ?? indent.left;
     while (lists.length <= list.level) {
       const level = lists.length + 1, name = `List${++serial}`, key = BigInt((list.id * 9 + level - 1) * 2);
@@ -517,7 +513,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     const image = await document.image(snapshot, block), table = await document.table(snapshot, block);
     const list = await document.docxList(snapshot, block);
-    if (list && !image && !table) await openList(block, list);
+    if (list && !image && !table) {
+      const iterator = document.styles(snapshot, block)[Symbol.asyncIterator]();
+      const marker = await iterator.next();
+      await iterator.return?.();
+      await openList(list, marker.done ? undefined : marker.value, await document.tabStops(snapshot, block));
+    }
     else await closeLists(0);
     if (table) {
       hasTables = true;
@@ -569,7 +570,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           try {
             let firstParagraph = true;
             for await (const paragraph of table.sourceParagraphs!(row, column)) {
-              if (!firstParagraph) await append(body, "</text:p>");
+              if (paragraph.list) await openList(paragraph.list, paragraph.list.markerStyle, paragraph.tabStops ?? []);
+              else await closeLists(0);
               const alignment = paragraph.alignment === "both" ? "justify" : paragraph.alignment === "right" ? "end" : paragraph.alignment === "left" ? "start" : paragraph.alignment;
               const line = paragraph.lineSpacing;
               const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${alignment}" style:writing-mode="${paragraph.direction === "rtl" ? "rl-tb" : "lr-tb"}" fo:margin-left="${paragraph.leftIndent ?? 0}pt" fo:text-indent="${paragraph.firstLineIndent ?? 0}pt" fo:margin-right="${paragraph.rightIndent ?? 0}pt"` +
@@ -580,13 +582,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               await append(body, `<text:p text:style-name="${name}">`);
               firstParagraph = false;
               await styledText(body, paragraph.text, paragraph.styles, paragraph.notes, 0, pictures, paragraph.bookmarks);
+              await append(body, "</text:p>");
             }
             if (firstParagraph) {
               await append(body, "<text:p>");
               await styledText(body, table.streamCell(row, column), table.styles!(row, column), [], 0, pictures);
+              await append(body, "</text:p>");
             }
           } finally { await iterator?.return?.(); }
-          await append(body, "</text:p></table:table-cell>");
+          await closeLists(0);
+          await append(body, "</table:table-cell>");
           for (let covered = 1; covered < colSpan; covered++) await append(body, "<table:covered-table-cell/>");
         }
         await append(body, "</table:table-row>");

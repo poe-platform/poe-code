@@ -25,11 +25,9 @@ import type { DocxIndent } from "./docx-indent.js";
 import type { DocxStories, DocxStoryStyle } from "./docx-stories.js";
 import type { DocxMathBox } from "./docx-math.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
-import type { RetainedParagraphBox, RetainedTextSnapshot, RetainedTextBlocks, RetainedTable, RetainedImage, RetainedRectangle } from "./retained-blocks.js";
+import type { RetainedDocxList, RetainedParagraphBox, RetainedTextSnapshot, RetainedTextBlocks, RetainedTable, RetainedImage, RetainedRectangle } from "./retained-blocks.js";
 import type { OdtListElement } from "./retained-odt-lists.js";
 import type { SofficeSnapshot } from "./retained-input.js";
-
-type RetainedDocxList = Pick<NonNullable<Awaited<ReturnType<import("./retained-docx-numbering.js").DocxNumbering["next"]>>>, "id" | "level" | "number" | "initialStarts" | "format" | "template" | "suffix" | "alignment"> & {prefixBytes: number; indent: DocxIndent | undefined};
 
 /** Body structure uses scalar storage handles; repeating stories are page-bounded. */
 export class RetainedOfficeBlocks implements RetainedTextBlocks {
@@ -821,16 +819,19 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async *sourceParagraphs(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const position = Number(await cellParagraphs.get(BigInt(cell * 2))), size = Number(await cellParagraphs.get(BigInt(cell * 2 + 1)) ?? 0n);
-        for (let offset = 0; offset < size; offset += 192) {
+        for (let offset = 0; offset < size; offset += 208) {
           signal.throwIfAborted();
-          const bytes = await storage.read(position + offset, 192), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await storage.read(position + offset, 208), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const before = view.getFloat64(56), after = view.getFloat64(64);
           const alignment = view.getFloat64(32), line = view.getFloat64(40), rule = view.getFloat64(48);
           const lineSpacing: DocxLineSpacing | undefined = line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined;
           const fontLength = view.getFloat64(88);
           const sourceFontFamily = fontLength ? new TextDecoder().decode(await storage.read(view.getFloat64(80), fontLength)) : undefined;
           const notes: FootnoteLine[] = view.getFloat64(144) ? JSON.parse(new TextDecoder().decode(await storage.read(view.getFloat64(136), view.getFloat64(144)))) : [];
-          yield {direction: view.getFloat64(104) ? "rtl" as const : "ltr" as const, leftIndent: view.getFloat64(176), firstLineIndent: view.getFloat64(184), rightIndent: view.getFloat64(168), bookmarks: readBookmarkRanges(storage, signal, {position: view.getFloat64(152), size: view.getFloat64(160)}), notes, size: view.getFloat64(72) || undefined, sourceFontFamily, before: before ? (before - 1) / 20 : undefined, after: after ? (after - 1) / 20 : undefined, lineSpacing, text: read(view.getFloat64(0), view.getFloat64(8)), styles: readStyles(view.getFloat64(16), view.getFloat64(24), 0),
+          const list: (RetainedDocxList & {markerStyle: DocxStoryStyle}) | undefined = view.getFloat64(200)
+            ? JSON.parse(new TextDecoder().decode(await storage.read(view.getFloat64(192), view.getFloat64(200)))) : undefined;
+          const tabStops = await readDocxTabStops(storage, view.getFloat64(128));
+          yield {list, tabStops, direction: view.getFloat64(104) ? "rtl" as const : "ltr" as const, leftIndent: view.getFloat64(176), firstLineIndent: view.getFloat64(184), rightIndent: view.getFloat64(168), bookmarks: readBookmarkRanges(storage, signal, {position: view.getFloat64(152), size: view.getFloat64(160)}), notes, size: view.getFloat64(72) || undefined, sourceFontFamily, before: before ? (before - 1) / 20 : undefined, after: after ? (after - 1) / 20 : undefined, lineSpacing, text: read(view.getFloat64(0), view.getFloat64(8)), styles: readStyles(view.getFloat64(16), view.getFloat64(24), 0),
             alignment: alignment === 1 ? "center" as const : alignment === 2 ? "right" as const : alignment === 3 ? "both" as const : "left" as const};
         }
       },
@@ -848,7 +849,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             continue;
           }
           const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
-          const properties = await storage.read(paragraphPosition + offset / 96 * 192, 192);
+          const properties = await storage.read(paragraphPosition + offset / 96 * 208, 208);
           const spacing = new DataView(properties.buffer, properties.byteOffset, properties.length);
           const rule = spacing.getFloat64(48), before = spacing.getFloat64(56), after = spacing.getFloat64(64);
           paragraphTop += Math.max(previousAfter, before ? (before - 1) / 20 : 0);

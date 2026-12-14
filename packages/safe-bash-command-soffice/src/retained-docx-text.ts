@@ -2008,7 +2008,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const paragraphs = new RetainedSpans(storage, signal);
               const retainParagraph = async (paragraph: OfficeElement) => {
                 segmentNotes = [];
-                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill)), bytes = new Uint8Array(192), view = new DataView(bytes.buffer);
+                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill)), bytes = new Uint8Array(208), view = new DataView(bytes.buffer);
                 if (await emptyMergeParagraphs.get(BigInt(paragraph.first))) return span;
                 const spacingIndex = BigInt(paragraph.first) * 4n;
                 [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,
@@ -2040,6 +2040,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (indentPointer !== undefined) {
                   bytes.set(await storage.read(Number(indentPointer) + 16, 8), 168);
                   bytes.set(await storage.read(Number(indentPointer), 16), 176);
+                }
+                const list = await lists?.next(xml, paragraph);
+                if (list && (list.ordered || list.format === "bullet")) {
+                  const rgb = (markRun >> 17n) & 33554431n;
+                  const marker = (list.caps ?? Boolean(markRun & 1n))
+                    ? docxDisplayUppercase(list.marker, list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(paragraph.name.start)))) : list.marker;
+                  const metadata = await literal(JSON.stringify({
+                    id: list.id, level: list.level, number: list.number, initialStarts: list.initialStarts,
+                    format: list.format, template: list.format === "bullet" ? marker : list.template,
+                    suffix: list.suffix, alignment: list.alignment, prefixBytes: 0,
+                    indent: {left: view.getFloat64(176), firstLine: view.getFloat64(184), right: view.getFloat64(168)},
+                    markerStyle: {bold: list.bold ?? Boolean(markRun & 2n), italic: list.italic ?? Boolean(markRun & 4n),
+                      size: list.size ?? markSize, color: list.color ?? (rgb ? ((Number(rgb) - 1) & 0xffffff).toString(16).padStart(6, "0") : undefined),
+                      fontFamily: docxFontFamilies[Number(await fonts?.markers.get(BigInt(paragraph.first)) ?? 0n) - 1]}
+                  }));
+                  view.setFloat64(192, metadata.position); view.setFloat64(200, metadata.size);
                 }
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;

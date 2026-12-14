@@ -12,6 +12,8 @@ import type { DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
 import type { DocxStories, DocxStoryStyle } from "./docx-stories.js";
 import type { DocxMathBox } from "./docx-math.js";
+export type RetainedDocxList = Pick<NonNullable<Awaited<ReturnType<import("./retained-docx-numbering.js").DocxNumbering["next"]>>>, "id" | "level" | "number" | "initialStarts" | "format" | "template" | "suffix" | "alignment"> & {prefixBytes: number; indent: DocxIndent | undefined};
+
 /** Scalar handles into a shared bounded collection of retained text blocks. */
 export interface RetainedTextSnapshot { readonly firstPage: number; readonly firstBlock: number; readonly count: number }
 
@@ -102,7 +104,7 @@ export interface RetainedTable {
   readonly bidiVisual?: boolean;
   readonly alignment?: "left" | "center" | "right";
   images?(row: number, column: number): AsyncIterable<RetainedImage & {readonly textOffset: number}>;
-  sourceParagraphs?(row: number, column: number): AsyncIterable<{direction: "ltr" | "rtl"; leftIndent?: number; firstLineIndent?: number; rightIndent?: number; bookmarks?: AsyncIterable<import("./retained-docx-bookmarks.js").RetainedBookmark>; notes?: FootnoteLine[]; size?: number | undefined; sourceFontFamily?: string | undefined; before: number | undefined; after: number | undefined; lineSpacing?: DocxLineSpacing | undefined; alignment: "left" | "center" | "right" | "both"; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
+  sourceParagraphs?(row: number, column: number): AsyncIterable<{list?: (RetainedDocxList & {markerStyle: DocxStoryStyle}) | undefined; tabStops?: DocxTabStop[]; direction: "ltr" | "rtl"; leftIndent?: number; firstLineIndent?: number; rightIndent?: number; bookmarks?: AsyncIterable<import("./retained-docx-bookmarks.js").RetainedBookmark>; notes?: FootnoteLine[]; size?: number | undefined; sourceFontFamily?: string | undefined; before: number | undefined; after: number | undefined; lineSpacing?: DocxLineSpacing | undefined; alignment: "left" | "center" | "right" | "both"; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
   paragraphs?(row: number, column: number, width: number): AsyncIterable<{tabWidth?: (offset: number) => Promise<{width: number; decimal: number}>; tabStops?: DocxTabStop[]; defaultTabStop?: number | undefined; tabOffset?: number; shaped?: ReturnType<NonNullable<Awaited<ReturnType<typeof docxBidiParagraph>>>["line"]> | undefined; left: number; top: number; height?: number; minimumCellHeight?: number | undefined; continuation?: boolean; inset?: number; text: AsyncIterable<Uint8Array>; styles: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>}>;
   cells(row: number): Promise<number>;
   colSpan?(row: number, column: number): Promise<number>;

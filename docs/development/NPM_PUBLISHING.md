@@ -332,7 +332,7 @@ Before making a workspace package public:
 
 Release workflows should:
 
-- expose only `workflow_dispatch` for publication, normally dispatched on `main`;
+- expose `workflow_dispatch` for manual publication on `main`; `tiny-mcp-client` also publishes matching pushes to `main` after its checks pass, with both triggers sharing one release queue;
 - build the package before publishing;
 - publish with `npm publish --provenance --access public`;
 - use GitHub OIDC provenance instead of npm tokens.

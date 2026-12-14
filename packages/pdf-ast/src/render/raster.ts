@@ -1071,11 +1071,14 @@ function blendScanline(rgba: Uint8Array, width: number, height: number, py: numb
     const count = rowCounts[px - startColumn]!;
     if (count > 0) {
       const index = (py * width + px) * 4;
-      // A paint has only 17 ordinary coverage levels. Reuse their exact
-      // gray-over-white result; other backgrounds and partial masks keep blending.
-      if (white && count <= 16 && rgba[index] === 255 && rgba[index + 1] === 255 &&
+      if (solid && (antialias ? count === 16 : count >= 8) && rgba[index + 3] === 255 &&
+          (!clipMask || clipMask[clipMask.length === width * height ? index / 4 : index + 3] === 255)) {
+        rgba[index] = solid[0]!; rgba[index + 1] = solid[1]!; rgba[index + 2] = solid[2]!;
+      } else if (white && count <= 16 && rgba[index] === 255 && rgba[index + 1] === 255 &&
           rgba[index + 2] === 255 && rgba[index + 3] === 255 &&
           (!clipMask || clipMask[clipMask.length === width * height ? index / 4 : index + 3] === 255)) {
+        // Reuse the paint's 17 gray-over-white coverage levels. Solid
+        // replacement above does not need to inspect the RGB background.
         let channel = whiteCoverage[count];
         if (channel === undefined) {
           const opacity = (antialias ? count / 16 : count >= 8 ? 1 : 0) * alpha;
@@ -1085,11 +1088,6 @@ function blendScanline(rgba: Uint8Array, width: number, height: number, py: numb
           whiteCoverage[count] = channel;
         }
         rgba[index] = rgba[index + 1] = rgba[index + 2] = channel;
-        continue;
-      }
-      if (solid && (antialias ? count === 16 : count >= 8) && rgba[index + 3] === 255 &&
-          (!clipMask || clipMask[clipMask.length === width * height ? index / 4 : index + 3] === 255)) {
-        rgba[index] = solid[0]!; rgba[index + 1] = solid[1]!; rgba[index + 2] = solid[2]!;
       } else {
         const cov = antialias ? count / 16 : count >= 8 ? 1 : 0;
         if (normal && rgba[index + 3] === 255) {

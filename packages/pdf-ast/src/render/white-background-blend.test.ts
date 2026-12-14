@@ -2,6 +2,29 @@ import { expect, it, vi } from "vitest";
 import type { PdfDisplayList } from "../ast.js";
 import { renderDisplayListToBitmap } from "./raster.js";
 
+it("replaces fully covered opaque pixels without reading their RGB background", () => {
+  const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 64, height: 64,
+    paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {
+      segments: [{ kind: "rect", x: 0, y: 0, width: 64, height: 64 }],
+      strokeWidth: 0, fillColor: { r: 0.2, g: 0.2, b: 0.2 }
+    } }] };
+  let reads = 0;
+  vi.stubGlobal("Uint8Array", new Proxy(Uint8Array, { construct(target, args) {
+    const array = Reflect.construct(target, args) as Uint8Array;
+    if (array.length !== 64 * 64 * 4) return array;
+    return new Proxy(array, { get(target, key) {
+      if (typeof key === "string" && Number.isInteger(Number(key)) && Number(key) % 4 !== 3) reads++;
+      const value: unknown = Reflect.get(target, key, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    } });
+  } }));
+  let pixels: Uint8Array;
+  try { pixels = renderDisplayListToBitmap(page, { scale: 1 }).data; }
+  finally { vi.unstubAllGlobals(); }
+  expect(reads).toBe(0);
+  expect(pixels.slice()).toEqual(Uint8Array.from({ length: 64 * 64 * 4 }, (_, i) => i % 4 === 3 ? 255 : 51));
+});
+
 it("reuses gray coverage colors over an opaque white background", () => {
   const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 64, height: 64,
     paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {

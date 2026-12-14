@@ -63,7 +63,7 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: out/npm-resolution/package-lock.json
-          key: ${{ runner.os }}-${{ runner.arch }}-npm-resolution-safe-bash-node${{ steps.node.outputs.node-version }}/${{ hashFiles('package.json', 'package-lock.json', 'packages/*/package.json', '.npmrc', '.github/workflows/package-npm.yml', 'scripts/isolated-package.mjs') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-npm-resolution-safe-bash-node${{ steps.node.outputs.node-version }}/${{ hashFiles('package.json', 'package-lock.json', 'packages/safe-bash/package.json', '.npmrc', '.github/workflows/package-npm.yml', 'scripts/isolated-package.mjs') }}
       - name: Set the release version and published SafeFS dependency
         id: version
         if: inputs.publish

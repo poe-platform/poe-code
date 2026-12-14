@@ -192,6 +192,27 @@ it("decodes CCITT packed sample rows through the combined owner", async () => {
   const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { chunkBytes: 3 });
   expect(await collect(image.rows())).toEqual(f.expected.rgba); await image.close(); await f.close();
 });
+it.each([false, true])("applies Decode polarity to optional-EOL Group 3 images (inverted=%s)", async inverted => {
+  const f = await open(Uint8Array.of(0, 0x1b, 0x60), cosDict({
+    Filter: cosName("CCITTFaxDecode"), ColorSpace: cosName("DeviceGray"),
+    Width: cosNumber(8), Height: cosNumber(1), BitsPerComponent: cosNumber(1),
+    Decode: cosArray((inverted ? [1, 0] : [0, 1]).map(value => cosNumber(value))),
+    DecodeParms: cosDict({ Columns: cosNumber(8), Rows: cosNumber(1) }),
+  }));
+  try {
+    const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { chunkBytes: 3 });
+    try {
+      const expected = Uint8Array.from({ length: 8 * 4 }, (_, i) => {
+        if (i % 4 === 3) return 255;
+        const pixel = Math.floor(i / 4);
+        const black = pixel >= 4;
+        return black === inverted ? 255 : 0;
+      });
+      expect(f.expected.rgba).toEqual(expected);
+      expect(await collect(image.rows())).toEqual(expected);
+    } finally { await image.close(); }
+  } finally { await f.close(); }
+});
 it.each([false, true])("validates CCITT without staging decoded samples (encrypted wrapper=%s)", async encrypted => {
   const { encodeAsciiHex } = await import("../cos/filters.js");
   // Group 4 vertical-zero codes, one white row per bit: 475,200 decoded bytes.

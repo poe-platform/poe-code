@@ -734,12 +734,13 @@ pending input. Flate retains a 32 KiB history plus bounded Huffman tables and
 preserves PDF.js/pypdf damaged-stream recovery. LZW uses a fixed 4096-entry
 prefix dictionary; predictors retain at most two rows. Buffered `decodePdfFilter`
 also enforces `maxDecodedBytes` for LZW, ASCIIHex, ASCII85 and run-length filters,
-including every stage of `decodePdfFilterPipeline`. Image-codec and Crypt
-filters pass encoded bytes through as in the buffered decoder. For CCITT, supply
-input as a factory such as `() => source.stream(start, length)`: if no rows decode,
-the original-byte fallback replays the same retained bytes through earlier filter
-stages. No encoded payload is buffered or privately spooled. CCITT retains two
-packed rows and applies the same row and output budgets. `inflatePdfChunks`,
+including every stage of `decodePdfFilterPipeline`. JPEG, JPX, JBIG2 and Crypt
+filters pass encoded bytes through as in the buffered decoder. CCITT accepts
+optional Group 3 end-of-line markers even when `EndOfLine` is false or omitted,
+and rejects invalid or truncated rows instead of returning compressed bytes as
+samples. Input can be an async iterable or a factory such as
+`() => source.stream(start, length)`; decoding reads it once. CCITT retains two
+packed rows and bounded lookahead, with the same row and output budgets. `inflatePdfChunks`,
 `decodePredictorChunks` and `decodeCcittFaxChunks` expose the individual stages
 for callers that already manage filter parameters.
 

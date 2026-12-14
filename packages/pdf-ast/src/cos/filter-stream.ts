@@ -23,13 +23,13 @@ export function pdfImageCodec(filter: string): "jpeg" | "ccitt" | "jbig2" | "jpx
     default: return undefined;
   }
 }
-/** Factories must replay the same bytes; retained PDF ranges satisfy this contract. */
+/** Input may be supplied directly or opened lazily from a retained PDF range. */
 export type PdfStreamInput = AsyncIterable<Uint8Array> | (() => AsyncIterable<Uint8Array>);
 
 /** Stream direct filter dictionaries. Flate and its predictors use bounded codec
  * and row state. ASCII, run-length and LZW codecs use bounded scalar/dictionary
  * state. Image codecs and Crypt retain encoded bytes as in decodeStreamObject.
- * CCITT requires a replayable factory to preserve its original-byte fallback. */
+ * CCITT decodes with two packed rows and bounded lookahead. */
 export async function* decodePdfStreamChunks(dict: PdfCosDict, input: PdfStreamInput, options: PdfStreamDecodeOptions = {}): AsyncGenerator<Uint8Array> {
   const chunkBytes = options.chunkBytes ?? 64 * 1024;
   const maximum = options.maxDecodedBytes ?? Infinity;
@@ -59,7 +59,6 @@ export async function* decodePdfStreamChunks(dict: PdfCosDict, input: PdfStreamI
     } else if (node.decoded === "RunLengthDecode" || node.decoded === "RL") {
       current = () => decodePdfByteFilter(upstream(), "runlength", undefined, options);
     } else if (node.decoded === "CCITTFaxDecode" || node.decoded === "CCF") {
-      if (typeof input !== "function") throw new PdfError("E_CAPABILITY", "CCITT streaming requires replayable input");
       current = () => decodeCcittFaxChunks(upstream, parms?.kind === "dict" ? extractDecodeParms(parms) : undefined, options);
     } else if (!["DCTDecode", "DCT", "JPXDecode", "JBIG2Decode", "Identity", "Crypt"].includes(node.decoded)) {
       throw new PdfError("E_CAPABILITY", `Unsupported streaming PDF filter: ${node.decoded}`);

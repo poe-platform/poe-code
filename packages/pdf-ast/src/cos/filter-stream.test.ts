@@ -110,23 +110,25 @@ describe("streaming PDF filter pipelines", () => {
     } finally { clearTimeout(timer); }
   });
 
-  it.each([false, true])("replays the preceding filter stages for CCITT fallback (%s)", async fallback => {
-    const raw = fallback ? new Uint8Array([0, 0, 17, 23]) : new Uint8Array([255]);
+  it.each([false, true])("decodes preceding filters and rejects invalid CCITT data (invalid=%s)", async invalid => {
+    const raw = invalid ? new Uint8Array([0, 0, 17, 23]) : new Uint8Array([255]);
     const encoded = encodeFlate(raw);
     const dict = cosDict({ Filter: cosArray([cosName("FlateDecode"), cosName("CCF")]), DecodeParms: cosArray([
-      cosDict({}), cosDict({ Columns: cosNumber(8), K: cosNumber(fallback ? 0 : -1) }),
+      cosDict({}), cosDict({ Columns: cosNumber(8), K: cosNumber(invalid ? 0 : -1) }),
     ]) });
     const open = vi.fn(() => pieces(encoded));
-    expect(await collect(decodePdfStreamChunks(dict, open, { chunkBytes: 7 }))).toEqual(fallback ? raw : new Uint8Array(8).fill(255));
-    expect(open).toHaveBeenCalledTimes(fallback ? 2 : 1);
+    const decoded = collect(decodePdfStreamChunks(dict, open, { chunkBytes: 7 }));
+    if (invalid) await expect(decoded).rejects.toMatchObject({ code: "E_PARSE" });
+    else expect(await decoded).toEqual(new Uint8Array(8).fill(255));
+    expect(open).toHaveBeenCalledOnce();
   });
 
-  it("rejects non-replayable CCITT input before pulling or buffering it", async () => {
+  it("decodes CCITT from a single-use input", async () => {
     const pull = vi.fn();
-    async function* input() { pull(); yield new Uint8Array([0]); }
-    const dict = cosDict({ Filter: cosName("CCF") });
-    await expect(collect(decodePdfStreamChunks(dict, input(), { chunkBytes: 7 }))).rejects.toThrow("replayable");
-    expect(pull).not.toHaveBeenCalled();
+    async function* input() { pull(); yield new Uint8Array([255]); }
+    const dict = cosDict({ Filter: cosName("CCF"), DecodeParms: cosDict({ K: cosNumber(-1), Columns: cosNumber(8) }) });
+    expect(await collect(decodePdfStreamChunks(dict, input(), { chunkBytes: 7 }))).toEqual(new Uint8Array(8).fill(255));
+    expect(pull).toHaveBeenCalledOnce();
   });
 
 });

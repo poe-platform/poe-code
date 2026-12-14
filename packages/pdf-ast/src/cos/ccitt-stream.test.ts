@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { decodeCcittFax } from "./filters.js";
 import { decodeCcittFaxChunks } from "./ccitt.js";
@@ -52,11 +53,81 @@ describe("streamed CCITT rows", () => {
     expect(await collect(decodeCcittFaxChunks(() => pieces(bytes), { K: -1, Columns: 8 }))).toEqual(new Uint8Array(320).fill(255));
   });
 
-  it("replays retained input for the original-byte fallback, including unread suffix", async () => {
-    const bytes = new Uint8Array([0, 0, 17, 23, 42]);
-    const open = vi.fn(() => pieces(bytes));
-    expect(await collect(decodeCcittFaxChunks(open, { Columns: 8 }))).toEqual(bytes);
-    expect(open).toHaveBeenCalledTimes(2);
+  it.each([false, undefined, true])("accepts optional EOL markers (EndOfLine=%s)", async EndOfLine => {
+    for (const EncodedByteAlign of [false, true]) {
+      for (const BlackIs1 of [false, true]) {
+        // Alternating 4-white/4-black and 8-black rows, with EOL fill.
+        const rows = ["1011011", "00110101000101", "1011011"];
+        let encoded = "";
+        for (const row of rows) {
+          if (EncodedByteAlign) encoded = encoded.padEnd(Math.ceil(encoded.length / 8) * 8, "0");
+          encoded += "0000000000000001" + row;
+        }
+        const bytes = bits(encoded);
+        const parms = { Columns: 8, Rows: 3, EndOfLine, EncodedByteAlign, BlackIs1 };
+        const expected = Uint8Array.from(BlackIs1 ? [15, 255, 15] : [240, 0, 240]);
+        expect(decodeCcittFax(bytes, parms)).toEqual(expected);
+        expect(await collect(decodeCcittFaxChunks(() => pieces(bytes), parms, { chunkBytes: 1 }))).toEqual(expected);
+      }
+    }
+  });
+
+  it.each([0, 4])("matches every checkerboard sample from libtiff Group 3 option %i", async option => {
+    const bytes = readFileSync(new URL(`../fixtures/ccitt-t4-${option}.bin`, import.meta.url));
+    const expected = Uint8Array.from({ length: 8192 }, (_, i) =>
+      (Math.floor(i / 32 / 16) + Math.floor(i % 32 / 2)) % 2 ? 0 : 255);
+    for (const EndOfLine of [false, undefined, true]) {
+      const parms = { Columns: 256, Rows: 256, EndOfLine, EncodedByteAlign: option === 4 };
+      expect(decodeCcittFax(bytes, parms)).toEqual(expected);
+      async function* input() {
+        for (let i = 0; i < bytes.length; i += 17) yield bytes.subarray(i, i + 17);
+      }
+      expect(await collect(decodeCcittFaxChunks(input, parms, {
+        chunkBytes: 31, maxRowBytes: 32, maxDecodedBytes: 8192,
+      }))).toEqual(expected);
+    }
+  });
+
+  it("allows marked and unmarked rows in the same optional-EOL stream", async () => {
+    const bytes = bits("1011011" + "000000000001" + "00110101000101" + "1011011");
+    const parms = { Columns: 8, Rows: 3 };
+    expect(decodeCcittFax(bytes, parms)).toEqual(Uint8Array.of(240, 0, 240));
+    expect(await collect(decodeCcittFaxChunks(() => pieces(bytes), parms))).toEqual(Uint8Array.of(240, 0, 240));
+  });
+
+  it.each([false, true])("preserves optional-EOL row padding and unmarked runs (aligned=%s)", async EncodedByteAlign => {
+    for (const marked of [false, true]) {
+      let encoded = "";
+      for (let row = 0; row < 3; row++) {
+        if (EncodedByteAlign) encoded = encoded.padEnd(Math.ceil(encoded.length / 8) * 8, "0");
+        encoded += (marked ? "000000000001" : "") + "101100011"; // white 4, black 7
+      }
+      const bytes = bits(encoded);
+      const parms = { Columns: 11, Rows: 3, EncodedByteAlign };
+      const expected = Uint8Array.of(240, 0, 240, 0, 240, 0);
+      expect(decodeCcittFax(bytes, parms)).toEqual(expected);
+      expect(await collect(decodeCcittFaxChunks(() => pieces(bytes), parms))).toEqual(expected);
+    }
+  });
+
+  it.each([false, true])("ends Group 3 without a declared row count (RTC=%s)", async rtc => {
+    const bytes = bits("0000000000011011011" + (rtc ? "000000000001".repeat(6) : ""));
+    const parms = { Columns: 8 };
+    expect(decodeCcittFax(bytes, parms)).toEqual(Uint8Array.of(240));
+    expect(await collect(decodeCcittFaxChunks(() => pieces(bytes), parms))).toEqual(Uint8Array.of(240));
+  });
+
+  it.each([
+    ["000000000001", false, 1],
+    ["1011", false, 1],
+    ["1011011", false, 2],
+    ["1011011", true, 1],
+    ["0000000000011011011000000000001", true, 2],
+  ] as const)("rejects incomplete or missing required rows: %s", async (encoded, EndOfLine, Rows) => {
+    const bytes = bits(encoded);
+    const parms = { Columns: 8, Rows, EndOfLine };
+    expect(() => decodeCcittFax(bytes, parms)).toThrow(/CCITT/);
+    await expect(collect(decodeCcittFaxChunks(() => pieces(bytes), parms))).rejects.toThrow(/CCITT/);
   });
 
   it("admits packed row storage before pulling input", async () => {
@@ -88,23 +159,20 @@ describe("streamed CCITT rows", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it("charges decoded rows and fallback bytes against the output budget", async () => {
+  it("charges decoded rows against the output budget", async () => {
     await expect(collect(decodeCcittFaxChunks(() => pieces(new Uint8Array([255])), { K: -1, Columns: 8 }, { maxDecodedBytes: 7 }))).rejects.toMatchObject({ code: "E_LIMIT" });
-    await expect(collect(decodeCcittFaxChunks(() => pieces(new Uint8Array([0, 0, 17])), { Columns: 8 }, { maxDecodedBytes: 2 }))).rejects.toMatchObject({ code: "E_LIMIT" });
   });
   it("retains byte alignment between fax rows", async () => {
     const bytes = new Uint8Array([0x80, 0x80, 0x80]);
     expect(await collect(decodeCcittFaxChunks(() => pieces(bytes), { K: -1, Columns: 8, EncodedByteAlign: true }))).toEqual(new Uint8Array([255, 255, 255]));
   });
 
-  it.each([false, true])("cancels pending input during fallback=%s and closes the active iterator", async fallback => {
+  it("cancels pending input and closes the active iterator", async () => {
     const controller = new AbortController();
     let ready!: () => void;
     const started = new Promise<void>(resolve => { ready = resolve; });
     const close = vi.fn(async () => { throw new Error("cleanup failure"); });
-    let opened = 0;
     const open = () => {
-      if (fallback && opened++ === 0) return pieces(new Uint8Array([0, 0]));
       return { [Symbol.asyncIterator]: () => ({
         next: () => { ready(); return new Promise<IteratorResult<Uint8Array>>(() => {}); }, return: close,
       }) };

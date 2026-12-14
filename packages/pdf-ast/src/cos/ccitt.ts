@@ -37,15 +37,32 @@ class BitInput {
     }
     return true;
   }
-  *bit(): Steps<number | undefined> {
-    if (!this.remaining) {
-      if (!(yield* this.available())) return undefined;
-      this.current = this.bytes[this.position++]!;
-      this.remaining = 8;
+  *peek(count: number): Steps<number | undefined> {
+    while (this.remaining < count) {
+      while (this.position === this.bytes.length) {
+        if (this.eof) return undefined;
+        yield "input";
+      }
+      this.current = (this.current << 8) | this.bytes[this.position++]!;
+      this.remaining += 8;
     }
+    return (this.current >>> (this.remaining - count)) & ((1 << count) - 1);
+  }
+  *bit(): Steps<number | undefined> {
+    if (!this.remaining && (yield* this.peek(1)) === undefined) return undefined;
     return (this.current >>> --this.remaining) & 1;
   }
-  align(): void { this.remaining = 0; }
+  *eol(): Steps<boolean> {
+    // No run code starts with eleven zeroes. Look ahead without consuming runs.
+    while ((yield* this.peek(12)) === 0) yield* this.bit();
+    if ((yield* this.peek(12)) !== 1) return false;
+    this.remaining -= 12;
+    return true;
+  }
+  get padding(): boolean {
+    return this.eof && this.remaining < 8 && (this.current & ((1 << this.remaining) - 1)) === 0;
+  }
+  align(): void { this.remaining -= this.remaining % 8; }
 }
 function pixel(row: Uint8Array, x: number): number { return (row[Math.floor(x / 8)]! >>> (7 - x % 8)) & 1; }
 function paint(row: Uint8Array, start: number, end: number, color: number): void {
@@ -143,19 +160,17 @@ function* decodeRows(input: BitInput, parms: PdfFilterDecodeParms | undefined, l
     if (byteAlign) input.align();
     if (!(yield* input.available())) break;
     let twoDimensional = k < 0;
-    if (k >= 0 && (parms?.EndOfLine || k > 0)) {
-      let zeros = 0;
-      while (true) {
-        const bit = yield* input.bit();
-        if (bit === undefined) return rowCount > 0;
-        if (bit === 1 && zeros >= 11) break;
-        zeros = bit === 0 ? zeros + 1 : 0;
-      }
+    if (k >= 0) {
+      const eol = yield* input.eol();
+      if (maxRows === Infinity && input.padding) break;
+      if (!eol && (parms?.EndOfLine || k > 0)) throw new PdfError("E_PARSE", "Missing CCITT end-of-line marker");
       if (k > 0) {
         const tag = yield* input.bit();
-        if (tag === undefined) return rowCount > 0;
+        if (tag === undefined) throw new PdfError("E_PARSE", "Truncated CCITT row tag");
         twoDimensional = tag === 0;
       }
+      // Consecutive EOLs form the return-to-control terminator, not image rows.
+      if (eol && (yield* input.peek(12)) === 1) break;
     }
     curLine.fill(0);
     if (twoDimensional) {
@@ -237,12 +252,10 @@ function* decodeRows(input: BitInput, parms: PdfFilterDecodeParms | undefined, l
       // Group 3 1D decoding
       let xPos = 0;
       let isBlack = false;
-      let aborted = false;
       while (xPos < columns) {
         const run = yield* readRunLength(isBlack);
         if (run === undefined) {
-          aborted = xPos === 0;
-          break;
+          throw new PdfError("E_PARSE", "Invalid or truncated CCITT row");
         }
         const endX = Math.min(columns, xPos + run);
         if (isBlack) {
@@ -251,7 +264,6 @@ function* decodeRows(input: BitInput, parms: PdfFilterDecodeParms | undefined, l
         xPos = endX;
         isBlack = !isBlack;
       }
-      if (aborted) break;
     }
 
     if (rowBytes > Math.min(maximum, Number.MAX_SAFE_INTEGER) - decodedBytes) throw new PdfError("E_LIMIT", "CCITT decoded byte limit exceeded");
@@ -268,6 +280,7 @@ function* decodeRows(input: BitInput, parms: PdfFilterDecodeParms | undefined, l
     refLine = curLine;
     curLine = reusable;
   }
+  if (rowCount < maxRows && maxRows !== Infinity) throw new PdfError("E_PARSE", "Truncated CCITT image");
   return rowCount > 0;
 }
 
@@ -284,7 +297,7 @@ export function decodeCcittFax(bytes: Uint8Array, parms?: PdfFilterDecodeParms, 
     chunks.push(step.value); length += step.value.length;
     step = work.next();
   }
-  if (!step.value) return bytes;
+  if (!step.value) throw new PdfError("E_PARSE", "CCITT image contains no rows");
   memory?.retain(length);
   const result = new Uint8Array(length);
   let offset = 0;
@@ -292,9 +305,7 @@ export function decodeCcittFax(bytes: Uint8Array, parms?: PdfFilterDecodeParms, 
   return result;
 }
 
-/** A fresh input iterator must replay the same retained bytes. This preserves the
- * original-byte fallback without buffering the encoded payload or using private
- * storage. Successful decoding retains two packed rows and one borrowed chunk. */
+/** Streaming decoding retains two packed rows and one borrowed output chunk. */
 export async function* decodeCcittFaxChunks(open: () => AsyncIterable<Uint8Array>, parms?: PdfFilterDecodeParms, options: PdfCcittOptions = {}): AsyncGenerator<Uint8Array> {
   const limits = admit(parms, options);
   const { signal } = options;
@@ -324,18 +335,6 @@ export async function* decodeCcittFaxChunks(open: () => AsyncIterable<Uint8Array
       await iterator.return(undefined).catch(error => { if (!failed) throw error; });
     }
     signal?.throwIfAborted();
-    if (!decoded) {
-      let total = 0;
-      for await (const chunk of readBytes(open(), signal)) {
-        if (chunk.length > Math.min(limits.maximum, Number.MAX_SAFE_INTEGER) - total) throw new PdfError("E_LIMIT", "CCITT fallback byte limit exceeded");
-        total += chunk.length;
-        for (let offset = 0; offset < chunk.length; offset += limits.chunkBytes) {
-          signal?.throwIfAborted();
-          const releaseChunk = options.memoryBudget?.reserve(Math.min(limits.chunkBytes, chunk.length - offset));
-          try { yield chunk.slice(offset, offset + limits.chunkBytes); }
-          finally { releaseChunk?.(); }
-        }
-      }
-    }
+    if (!decoded) throw new PdfError("E_PARSE", "CCITT image contains no rows");
   } finally { release?.(); }
 }

@@ -783,3 +783,10 @@ per file, including an 8-DPI preview of all 7,000 glyphs.
 24.02.0 emits two ONE occurrences in logical, raw, and layout modes; PDFium
 extracts `ONEONE`. These recorded results are checked by
 `scripts/pdf-actual-text-spans.test.ts` without invoking native tools.
+
+`ccitt-t4-0.bin` and `ccitt-t4-4.bin` are generated libtiff Group 3 strips
+for a 256×256 checkerboard with 16×16 cells, using T4Options 0 and 4
+(unaligned and byte-aligned EOLs). Poppler's extracted samples start with
+white and alternate every 16 pixels horizontally and vertically; all 65,536
+pixels match this arithmetic oracle. The packed samples have SHA-256
+`296f6a0b9adbf7ac4ef86600857e9f1fddd7b50b5171cae8a71b600a23341916`.

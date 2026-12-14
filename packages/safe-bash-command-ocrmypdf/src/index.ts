@@ -1,8 +1,8 @@
-import {readFuseFile,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
+import {readFuseFileStream,writeFuseFile} from "@poe-code/safe-fs/runtime-core";
 import type { OcrLimits } from '@poe-platform/tesseract';
 import type { CommandDefinition } from 'safe-bash-contracts/command';
 import type { VirtualShellPlugin } from 'safe-bash-contracts/plugin';
-import { collectBytes, writeBytes } from 'safe-bash-contracts/io';
+import { readBytes, writeBytes } from 'safe-bash-contracts/io';
 import { resolvePath } from 'safe-bash-contracts/path';
 import { writeFileOutput } from 'safe-bash-contracts/filesystem-output-budget';
 
@@ -26,6 +26,42 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
       let complete!: () => void;
       const completion = new Promise<void>(resolve => { complete = resolve; });
       context.registerCleanup?.(async () => { controller.abort(); await completion; });
+      const reservations = new Set<() => void>();
+      function retain(bytes: number) {
+        const release = context.memoryBudget?.reserve(bytes);
+        if (release) reservations.add(release);
+        return () => { if (release && reservations.delete(release)) release(); };
+      }
+      async function readInput(path: string, maxBytes: number, stdin = false) {
+        // File streaming allocates a backend chunk and its owned copy. Admit
+        // both before requesting the next chunk, including the EOF probe.
+        const chunkSize = Math.min(65536, maxBytes + 1);
+        const releaseRead = stdin ? undefined : retain(2 * chunkSize);
+        let buffer = new Uint8Array(0), size = 0;
+        let releaseBuffer: (() => void) | undefined;
+        try {
+          const source = stdin ? context.stdin : readFuseFileStream(context.fs, resolvePath(context.cwd, path), { signal, maxBytes, chunkSize });
+          for await (const chunk of readBytes(source, signal)) {
+            if (chunk.length > maxBytes - size) throw new Error('OCR input byte limit exceeded');
+            const releaseChunk = stdin ? retain(chunk.buffer.byteLength) : undefined;
+            try {
+              const nextSize = size + chunk.length;
+              if (nextSize > buffer.length) {
+                const capacity = Math.min(maxBytes, Math.max(nextSize, buffer.length * 2));
+                const releaseNext = retain(capacity);
+                const next = new Uint8Array(capacity);
+                next.set(buffer.subarray(0, size));
+                buffer = next;
+                releaseBuffer?.();
+                releaseBuffer = releaseNext;
+              }
+              buffer.set(chunk, size);
+              size = nextSize;
+            } finally { releaseChunk?.(); }
+          }
+          return buffer.subarray(0, size);
+        } finally { releaseRead?.(); }
+      }
       try {
         signal.throwIfAborted();
         const { parseOcrmypdf, recognizePdf } = await import('@poe-platform/tesseract');
@@ -38,24 +74,38 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
         if (request.sidecar && [request.input, request.output].some(path => path && path !== "-" && resolvePath(context.cwd, path) === resolvePath(context.cwd, request.sidecar!))) throw new Error('Sidecar must differ from input and PDF output');
         const maxInputBytes = options.limits?.maxInputBytes ?? 64 * 1024 * 1024;
         const maxModelBytes = options.limits?.maxModelBytes ?? 64 * 1024 * 1024;
-        const image = request.input === 'stdin' || request.input === '-'
-          ? await collectBytes(context.stdin, { signal, maxBytes: maxInputBytes })
-          : await readFuseFile(context.fs, resolvePath(context.cwd, request.input), { signal, maxBytes: maxInputBytes });
+        const image = await readInput(request.input, maxInputBytes, request.input === 'stdin' || request.input === '-');
         const model = request.modelPath
-          ? await readFuseFile(context.fs, resolvePath(context.cwd, request.modelPath), { signal, maxBytes: maxModelBytes })
+          ? await readInput(request.modelPath, maxModelBytes)
           : options.models?.[request.language];
+        if (model && model.length > maxModelBytes) throw new Error('OCR model byte limit exceeded');
+        if (model && !request.modelPath) retain(model.buffer.byteLength);
+        // The bridge copies input/model into Rust; PDF processing stages a
+        // second input copy. Reserve before crossing that allocation boundary.
+        const releaseBridge = retain(2 * image.length + (model?.length ?? 0));
+        // Native serialization is bounded by maxOutputBytes. Admit its growth
+        // and the Rust-to-JS PDF/text handoff before producing the full result.
+        // This is cooperative buffer accounting, not a native RSS estimate.
+        const maxOutputBytes = options.limits?.maxOutputBytes ?? 16 * 1024 * 1024;
+        retain(4 * maxOutputBytes);
         const result = await recognizePdf(image, {
           language: request.language, skipText: request.skipText, maxPages: options.limits?.maxPages ?? 100, oversample: request.oversample, forceOcr: request.forceOcr, deskew: request.deskew, optimize: request.optimize, outputType: request.outputType,
           ...(model === undefined ? {} : { model }),
-          ...(options.limits === undefined ? {} : { limits: options.limits }), signal,
+          limits: { ...options.limits, maxOutputBytes }, signal,
         });
+        releaseBridge();
         const output = result.pdf;
         signal.throwIfAborted();
+        let text: Uint8Array | undefined;
+        if (request.sidecar) {
+          retain(Buffer.byteLength(result.text));
+          text = new TextEncoder().encode(result.text);
+        }
+        // Finish admission and sidecar encoding before publishing either file.
         if (request.output && request.outputType !== "none") {
           await writeFileOutput(context, output, bytes => writeFuseFile(context.fs, resolvePath(context.cwd, request.output!), bytes, { signal }));
         } else if (request.outputType !== "none") await writeBytes(context.stdout, output, signal);
-        if (request.sidecar) {
-          const text = new TextEncoder().encode(result.text);
+        if (request.sidecar && text) {
           if (request.sidecar === '-') await writeBytes(context.stdout, text, signal);
           else await writeFileOutput(context, text, bytes => writeFuseFile(context.fs, resolvePath(context.cwd, request.sidecar!), bytes, { signal }));
         }
@@ -65,7 +115,10 @@ export function createOcrmypdfCommand(options: OcrmypdfCommandsOptions = {}): Co
         const message = error instanceof Error ? error.message : String(error);
         await writeBytes(context.stderr, new TextEncoder().encode(`ocrmypdf: ${message}\n`), signal);
         return { exitCode: typeof error === "object" && error !== null && "exitCode" in error && typeof error.exitCode === "number" ? error.exitCode : 1 };
-      } finally { complete(); }
+      } finally {
+        try { for (const release of reservations) release(); }
+        finally { reservations.clear(); complete(); }
+      }
     },
   };
 }

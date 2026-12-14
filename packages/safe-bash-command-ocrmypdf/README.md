@@ -35,3 +35,29 @@ The packaged native OCR engine and English model target glibc Linux x64 and requ
 `--skip-text` retains pages with existing text; `--force-ocr` rasterizes and replaces their OCR. `--deskew`, `--oversample`, and `--optimize 0` control processing. Limits cover bytes, pixels, pages, and time. See [the OCR engine](../tesseract-rust/README.md) for platform and option support.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.
+
+The command also cooperates with `CommandContext.memoryBudget.reserve(bytes)`.
+The shell and direct command SDK use the same caller-owned budget; there is no
+separate OCR memory cap. Reservations cover streamed file read buffers, retained
+stdin backing buffers, PDF/model collection (including overlapping growth),
+injected model backing storage, the native input/model copies and PDF input
+staging, and output/sidecar buffers. Supplied model storage and stdin chunks are
+charged while the command uses them; their original allocation belongs to the
+caller or producer.
+
+Before native OCR starts, the command reserves **four times `maxOutputBytes`**
+(default output limit: 16 MiB) for bounded PDF serialization, the native-to-JS
+PDF/text handoff, retained results and file-write copies. This conservative
+allowance stays reserved through publication, even for small or text-only
+results; lower `limits.maxOutputBytes` when a smaller output allowance is
+appropriate. Sidecar UTF-8 bytes are admitted and encoded before publishing
+anything. Shared-budget rejection leaves existing PDF and sidecar destinations
+unchanged. Completion, failure and cancellation release reservations; invocation
+cleanup cancels and waits for native work to finish first.
+
+This is cooperative allocation admission, **not a bound on native/process RSS**.
+PDF object graphs, renderer/decoder scratch space, Tesseract's model structures
+and recognition workspace, allocator overhead and filesystem-owned storage are
+not measured by these reservations. Native input, model, page, pixel, output and
+time limits remain independent controls; use process isolation for an OS memory
+boundary.

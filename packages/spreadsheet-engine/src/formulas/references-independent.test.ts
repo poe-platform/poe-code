@@ -116,7 +116,7 @@ it("uses workbook display names rather than stable sheet IDs when qualifying a l
   expect(result.ok).toBe(true);
   if (!result.ok) throw new Error(result.diagnostic.message);
   workbook.sheets[0]!.name = "Mutated";
-  expect(serializeExpression(result.document, excelGrammar, false, false, { relativeSheets: "fixed" })).toBe("='First':'Remote'!A1:B2");
+  expect(serializeExpression(result.document, excelGrammar, false, false, { relativeSheets: "fixed" })).toBe("=First:Remote!A1:B2");
 });
 
 it("retains external named-expression namespaces in ODF", () => {

@@ -39,7 +39,7 @@ for (const [width, size, family, count, route] of [
     const parts = readZipArchiveEntries(route === "async" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt"));
     assert.ok(parts.has("settings.xml"), "footnotes need the Word separator settings");
     const settings = [...elements(parseXml(decode(parts.get("settings.xml"))))];
-    assert.deepEqual(Object.fromEntries(settings.filter(node => node.localName === "config-item").map(node => [attr(node, "name"), node.text])), recordedSettings);
+    assert.deepEqual(Object.fromEntries(settings.filter(node => node.localName === "config-item").map(node => [attr(node, "name"), node.text])), {...recordedSettings, TabOverMargin: "true"});
     const styles = [...elements(parseXml(decode(parts.get("styles.xml"))))];
     const standard = styles.find(node => node.localName === "style" && attr(node, "name") === "Standard")!;
     assert.ok(standard, "the separator uses Word's Normal font");

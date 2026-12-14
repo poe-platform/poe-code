@@ -1588,6 +1588,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       settings = settingsPart ? await open(settingsPart) : undefined;
       if (documentBlocks) {
         documentBlocks.defaultTabStop = 36;
+        documentBlocks.tabOverMargin = true;
         if (settings) for await (const stop of settings.elements(0, settings.count, ["defaultTabStop"], true)) {
           const val = await settings.attribute(stop, "val");
           let value = "";
@@ -1612,8 +1613,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (range && range.length <= 128) for await (const bytes of settings.xml.value(range, true)) value += new TextDecoder().decode(bytes);
             values.push(value);
           }
-          if (values[0] === "compatibilityMode" && values[1] === "http://schemas.microsoft.com/office/word")
+          if (values[0] === "compatibilityMode" && values[1] === "http://schemas.microsoft.com/office/word") {
             documentBlocks.justifyLinesWithShrinking = Number(values[2]) >= 15;
+            documentBlocks.tabOverMargin = Number(values[2]) <= 14;
+          }
         }
       if (documentBlocks && !styles) {
         tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings);

@@ -613,7 +613,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode("</office:automatic-styles><office:master-styles>"); yield* read(masterSpan);
     yield encoder.encode("</office:master-styles></office:document-styles>");
   })(), attributes);
-  if (hasFootnotes || endnoteCount || gutterAtTop || hasTables) await writer.addSource("settings.xml", (async function* () {
+  const hasSettings = hasFootnotes || endnoteCount || gutterAtTop || hasTables || document.tabOverMargin !== undefined;
+  if (hasSettings) await writer.addSource("settings.xml", (async function* () {
     // Word notes use a two-inch separator, clamped to the print width, at 60%
     // of the Normal font height. Preserve external leading so this compatibility
     // setting does not move body or note glyphs. Endnotes also stay below the body.
@@ -621,6 +622,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     // Word trims inner rules at the inside edge of the outer table frame.
     if (hasTables) yield encoder.encode('<config:config-item config:name="TableRowKeep" config:type="boolean">true</config:config-item>');
     if (gutterAtTop) yield encoder.encode('<config:config-item config:name="GutterAtTop" config:type="boolean">true</config:config-item>');
+    // Older Word modes allow italic overhang as well as tabs beyond the margin.
+    if (document.tabOverMargin !== undefined) yield encoder.encode(`<config:config-item config:name="TabOverMargin" config:type="boolean">${document.tabOverMargin}</config:config-item>`);
     // With a settings part, omitted compatibility flags use legacy import
     // defaults. Preserve the modern defaults used by our settings-free ODTs.
     for (const [name, value] of Object.entries({
@@ -645,7 +648,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   }
   await writer.addSource("META-INF/manifest.xml", (async function* () {
     yield encoder.encode(`<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>`);
-    if (hasFootnotes || endnoteCount || gutterAtTop || hasTables) yield encoder.encode('<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>');
+    if (hasSettings) yield encoder.encode('<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>');
     for (let index = 0; index < imageCount; index++) {
       const png = await images.get(BigInt(index * 3 + 2));
       yield encoder.encode(`<manifest:file-entry manifest:full-path="Pictures/image${index + 1}.${png ? "png" : "jpg"}" manifest:media-type="image/${png ? "png" : "jpeg"}"/>`);

@@ -4,7 +4,7 @@ import { formAppearanceFontSteps } from "./form-appearance-font.js";
 import { listAppearanceSteps } from "./list-appearance.js";
 import { formAppearanceFrameSteps } from "./form-appearance-frame.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { cosArray, cosBool, cosDict, cosName, cosNumber, cosString, decodePdfString, dictGet, dictSet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
+import { cosArray, cosBool, cosDict, cosName, cosNumber, cosString, decodePdfString, dictDelete, dictGet, dictSet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import { appendStoredRecord, readStoredRecord } from "../content/stored-record.js";
 import type { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
@@ -182,6 +182,8 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
           continue;
         }
         if (!inherited.ft) dictSet(field.value, "FT", cosName("Tx"));
+        // Plain-text updates use V; optional rich markup no longer represents it.
+        if (!inherited.ft || inherited.ft === "Tx") dictDelete(field.value, "RV");
         let text = String(value);
         const multi = inherited.ft === "Ch" && !!(inherited.ff & (1 << 21));
         const selected = multi ? (Array.isArray(update.value) ? update.value : text.split(",").map(value => value.trim()).filter(Boolean)) : [text];

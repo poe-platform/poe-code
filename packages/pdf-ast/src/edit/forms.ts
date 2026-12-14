@@ -15,6 +15,7 @@ import {
   cosStream,
   cosString,
   decodePdfString,
+  dictDelete,
   dictGet,
   dictSet,
   type PdfCosDict,
@@ -442,6 +443,8 @@ export function setDocumentFormField(
       }
     } else {
       if (!existingFt) dictSet(existing.dict, "FT", cosName("Tx"));
+      // Plain-text updates use V; optional rich markup no longer represents it.
+      if (!existingFt || existingFt === "Tx") dictDelete(existing.dict, "RV");
       const strVal = Array.isArray(value) ? value[0] ?? "" : String(value);
       let displayVal = strVal;
       const isList = existingFt === "Ch" && !(existing.inheritedFf & (1 << 17));

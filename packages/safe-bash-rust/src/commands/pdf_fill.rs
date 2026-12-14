@@ -678,6 +678,10 @@ impl<'a> Fill<'_, 'a> {
                 if a.kind.is_empty() {
                     set(&mut d, b"FT", word(b"/Tx"));
                 }
+                // Plain-text updates use V; optional rich markup no longer represents it.
+                if a.kind.is_empty() || a.kind == "Tx" {
+                    d.retain(|(key, _)| key.as_ref() != b"RV");
+                }
                 let multi = a.kind == "Ch" && a.flags & (1 << 21) != 0;
                 let vals: Vec<_> = if multi {
                     match input {

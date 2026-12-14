@@ -2,15 +2,15 @@ import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { PdfDocument, PdfMemoryBudget, PdfRetainedDocument, cosArray, cosDict, cosStream, cosString, decodePdfString, dictGet, dictSet } from "../packages/pdf-ast/src/index.js";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { PdfDocument, PdfMemoryBudget, PdfRetainedDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, decodePdfString, dictGet, dictSet } from "../packages/pdf-ast/src/index.js";
 
 for (const command of ["qpdf", "pdftk"]) {
   const dependency = findPackageJSON("@poe-code/pdf-ast", new URL(`../packages/safe-bash-command-${command}/src/index.ts`, import.meta.url))!;
   vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../packages/pdf-ast/src/index.js"));
 }
 const { createQpdfCommand } = await import("../packages/safe-bash-command-qpdf/src/index.js");
-const { createPdftkCommand } = await import("../packages/safe-bash-command-pdftk/src/index.js");
+const { createPdftkCommand, runPdftkCli, runPdftkCliSync } = await import("../packages/safe-bash-command-pdftk/src/index.js");
 
 it.each(["qpdf", "pdftk"])("%s edits many pages within a configurable shared budget", async command => {
   const fs = createMemoryFuseFileSystem(), document = PdfDocument.create();
@@ -88,5 +88,48 @@ it("pdftk assembly sorts renamed attachment keys and keeps the last duplicate pa
       const ef = output.cos.resolveDict(dictGet(spec, "EF"))!, stream = output.cos.resolve(dictGet(ef, "F"));
       expect(stream?.kind === "stream" && new TextDecoder().decode(output.cos.decodeStream(stream))).toBe(payload);
     }
+  } finally { await fs.destroy(); }
+});
+
+it.each(["command", "async", "sync"])("fills rich fields with plain XFDF and preserves failed destinations (%s)", async route => {
+  const document = PdfDocument.create(), page = document.addPage([200, 60]);
+  const field = document.cos.allocateObject(cosDict({
+    FT: cosName("Tx"), T: cosString("value"), V: cosString("OLD"),
+    RV: cosString('<body xmlns="http://www.w3.org/1999/xhtml"><p>OLD</p></body>'), Ff: cosNumber(1 << 25),
+    Subtype: cosName("Widget"), Rect: cosArray([10, 10, 190, 40].map(v => cosNumber(v))),
+  }));
+  dictSet(page.pageDict, "Annots", cosArray([field]));
+  dictSet(document.cos.resolveDict(document.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([field]) }));
+  const input = document.save(), sentinel = new TextEncoder().encode("KEEP");
+  const data = new TextEncoder().encode('<xfdf><fields><field name="value"><value>A &amp; B &lt; C</value></field></fields></xfdf>');
+  const files = new Map([["in.pdf", input], ["data", data], ["out.pdf", sentinel]]);
+  const args = ["in.pdf", "fill_form", "data", "output", "out.pdf"];
+  const fs = createMemoryFuseFileSystem(), memoryBudget = new PdfMemoryBudget(16 * 1024 * 1024);
+  await mkdirFusePath(fs, "/scratch");
+  for (const [name, bytes] of files) await writeFuseFile(fs, `/${name}`, bytes);
+  async function run(maxMemoryBytes: number) {
+    const limits = { maxMemoryBytes };
+    if (route === "sync") return runPdftkCliSync(args, files, undefined, { limits, memoryBudget });
+    if (route === "async") return runPdftkCli(args, files, undefined, { limits, memoryBudget });
+    return createPdftkCommand({ limits, memoryBudget }).execute({ command: "pdftk", args,
+      cwd: "/", env: { TMPDIR: "/scratch" }, fs, signal: new AbortController().signal,
+      stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } });
+  }
+  try {
+    await expect(run(1024)).rejects.toThrow(/memory/i);
+    expect(files.get("out.pdf")).toEqual(sentinel);
+    expect(await readFuseFile(fs, "/out.pdf")).toEqual(sentinel);
+    expect(memoryBudget.liveBytes).toBe(0);
+    expect((await run(16 * 1024 * 1024)).exitCode).toBe(0);
+    const output = route === "command" ? await readFuseFile(fs, "/out.pdf") : files.get("out.pdf")!;
+    const saved = PdfDocument.load(output), actual = saved.cos.resolveDict(field)!;
+    expect(dictGet(actual, "V")).toMatchObject({ kind: "string", bytes: cosString("A & B < C").bytes });
+    expect(dictGet(actual, "RV")).toBeUndefined();
+    expect(dictGet(actual, "Ff")).toMatchObject({ kind: "number", value: 1 << 25 });
+    expect(dictGet(actual, "AP")).toBeDefined();
+    expect(files.get("in.pdf")).toEqual(input);
+    expect(await readFuseFile(fs, "/in.pdf")).toEqual(input);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+    expect(memoryBudget.liveBytes).toBe(0);
   } finally { await fs.destroy(); }
 });

@@ -53,6 +53,27 @@ struct Glyph {
     advance: f64,
     diagonal: bool,
 }
+// Keep span identity, not replacement equality: adjacent equal replacements
+// still represent distinct content. The outermost replacement owns nested spans.
+fn end_marked_content(marked: &mut Vec<Option<(usize, String)>>, glyphs: &mut Vec<Glyph>) {
+    let Some(Some((start, text))) = marked.pop() else { return; };
+    if marked.iter().any(Option::is_some) { return; }
+    if text.is_empty() {
+        glyphs.truncate(start);
+    } else if start < glyphs.len() {
+        let mut bounds = glyphs[start].bounds;
+        let mut end = glyphs[start].along + glyphs[start].advance;
+        for glyph in glyphs.drain(start + 1..) {
+            bounds = union(bounds, glyph.bounds);
+            end = end.max(glyph.along + glyph.advance);
+        }
+        let first = &mut glyphs[start];
+        first.text = text;
+        first.bounds = bounds;
+        first.advance = end - first.along;
+    }
+}
+
 struct Word {
     text: String,
     bounds: Rect,
@@ -282,17 +303,44 @@ impl PageSource<'_> {
         let mut glyphs = Vec::new();
         let (mut mask, mut forms) = (false, vec![]);
         let mut bytes = 0usize;
-        self.draw_page(&page, false, |event, _| {
+        let mut marked = Vec::new();
+        let mut marked_floor = 0;
+        self.draw_page(&page, false, |event, objects| {
             match &event {
                 Draw::BeginForm(_, _, _, soft) => {
-                    forms.push(mask);
+                    forms.push((mask, marked_floor));
+                    marked_floor = marked.len();
                     mask |= soft.is_some();
                 }
-                Draw::EndForm => mask = forms.pop()?,
+                Draw::EndForm => {
+                    while marked.len() > marked_floor {
+                        end_marked_content(&mut marked, &mut glyphs);
+                    }
+                    (mask, marked_floor) = forms.pop()?;
+                }
                 _ => {}
             }
             if mask {
                 return Some(());
+            }
+            match &event {
+                Draw::Operator(op @ (b"BDC" | b"BMC"), args, _) => {
+                    let replacement = if *op == b"BDC" {
+                        args.get(1).and_then(|v| objects.resolve(&v.clone().into_owned()))
+                            .and_then(|v| v.get(b"ActualText").and_then(|v| objects.resolve(v)))
+                            .and_then(|v| match v {
+                                Value::String { bytes, .. } => Some(super::super::pdf_string::decode(&bytes)),
+                                _ => None,
+                            })
+                    } else { None };
+                    bytes = bytes.checked_add(std::mem::size_of::<Option<(usize, String)>>() + replacement.as_ref().map_or(0, String::len))?;
+                    if bytes > options.limit { return None; }
+                    marked.push(replacement.map(|text| (glyphs.len(), text)));
+                }
+                Draw::Operator(b"EMC", _, _) if marked.len() > marked_floor => {
+                    end_marked_content(&mut marked, &mut glyphs);
+                }
+                _ => {}
             }
             if let Draw::Glyph {
                 code,
@@ -385,6 +433,9 @@ impl PageSource<'_> {
             }
             Some(())
         })?;
+        while !marked.is_empty() {
+            end_marked_content(&mut marked, &mut glyphs);
+        }
         let same = |a: &Glyph, b: &Glyph| {
             let tolerance = a.size.max(b.size) * if a.diagonal || b.diagonal { 0.5 } else { 0.45 };
             let delta = if options.raw {

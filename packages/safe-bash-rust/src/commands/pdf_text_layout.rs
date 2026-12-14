@@ -130,6 +130,7 @@ struct Resources<'a> {
     colors: Option<Value<'a>>,
     fonts: BTreeMap<std::borrow::Cow<'a, [u8]>, Rc<Font>>,
     graphics: BTreeMap<std::borrow::Cow<'a, [u8]>, Value<'a>>,
+    properties: BTreeMap<std::borrow::Cow<'a, [u8]>, Value<'a>>,
     shadings: BTreeMap<std::borrow::Cow<'a, [u8]>, Value<'a>>,
     xobjects: BTreeMap<std::borrow::Cow<'a, [u8]>, super::ObjectId>,
 }
@@ -160,6 +161,9 @@ impl<'a> Resources<'a> {
         let res = objects.resolve(res)?;
         if let Some(value) = res.get(b"ColorSpace") {
             self.colors = Some(value.clone());
+        }
+        if let Some(Value::Dict(entries)) = res.get(b"Properties").and_then(|v| objects.resolve(v)) {
+            self.properties.extend(entries);
         }
         if let Some(value) = res.get(b"Shading") {
             let Value::Dict(entries) = objects.resolve(value)? else { return None; };
@@ -552,6 +556,13 @@ impl<'a> PageSource<'a> {
                         continue;
                     }
                 };
+                // Resolve marked-content properties in the current Form/page scope.
+                if op == b"BDC"
+                    && let Some(name) = args.get(1).and_then(Value::word).and_then(|v| v.strip_prefix(b"/"))
+                    && let Some(value) = scopes.iter().rev().find_map(|scope| scope.properties.get(name))
+                {
+                    args[1] = self.objects.resolve(value)?.into_owned();
+                }
                 let num = |i: usize| args.get(i)?.poppler_number();
                 emit(Draw::Operator(op, &args, st.ctm), &mut self.objects)?;
                 if op == b"sh" {

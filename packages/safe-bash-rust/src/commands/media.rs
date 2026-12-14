@@ -10955,7 +10955,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         layout,
         colspacing,
         nodiag,
-        limit: budget.limits.max_input_bytes,
+        limit: budget.limits.max_input_bytes.min(budget.limits.max_memory_bytes),
     };
     let mut source = match pdf_reader::PageSource::open(&raw_bytes, password, false, None) {
         Ok(source) => Some(source),

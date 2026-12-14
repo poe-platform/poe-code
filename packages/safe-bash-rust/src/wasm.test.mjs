@@ -282,6 +282,7 @@ import "./pdfinfo-zero.wasm.test.mjs";
 import "./pdfinfo-meta.wasm.test.mjs";
 import "./pdfinfo-custom.wasm.test.mjs";
 import "./pdfinfo-ranges.wasm.test.mjs";
+import "./pdf-actualtext.wasm.test.mjs";
 
 import "./qpdf-trailers.wasm.test.mjs";
 

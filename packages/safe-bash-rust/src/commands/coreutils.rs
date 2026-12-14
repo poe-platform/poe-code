@@ -5202,9 +5202,42 @@ fn cmd_sponge(
     } else {
         crate::vfs::fuse::FuseCreateFlag::Write
     };
-    if let Err(error) =
-        super::write_operand(fs, budget, &path, &stream_string_to_bytes(stdin), flag)
-    {
+    let result = (|| {
+        use crate::vfs::fuse::{FuseMutationOptions, FusePublicationOptions};
+        use crate::vfs::fuse_runtime::{resolve_fuse_publication_target, run_fuse_future};
+        let mut resolution = budget.fuse_path_options(&path)?;
+        resolution.follow_final = false;
+        let mut target = resolve_fuse_publication_target(fs, &stream_string_to_bytes(&path), &resolution)?;
+        let input = stream_string_to_bytes(stdin);
+        if target.entry.as_ref().is_some_and(|entry| entry.stat.metadata.kind != crate::vfs::VfsEntryKind::File) {
+            target.forget()?;
+            return super::write_operand(fs, budget, &path, &input, flag);
+        }
+        let mut bytes = if let Some(entry) = target.entry.as_ref().filter(|_| append) {
+            super::read_retained_file(fs, budget, entry, &resolution.operation, entry.stat.revision.as_ref())?
+        } else {
+            Vec::new()
+        };
+        budget.add_output_bytes(bytes.len())?;
+        budget.add_output_bytes(input.len())?;
+        bytes.extend_from_slice(&input);
+        let options = FusePublicationOptions {
+            mutation: FuseMutationOptions {
+                operation: resolution.operation,
+                ancestors: &target.ancestors,
+                ..Default::default()
+            },
+            expected: target.expected_revision()?,
+            mode: target.entry.as_ref().map(|entry| entry.stat.metadata.mode & 0o7777),
+            ..Default::default()
+        };
+        let published = run_fuse_future(fs.publish(
+            target.parent, &target.name, Box::new(super::FuseBytesSource::new(&bytes)), &options,
+        ))?;
+        fs.forget(published.entry.ino, 1)?;
+        target.forget()
+    })();
+    if let Err(error) = result {
         let reason = if error.starts_with("EISDIR:") {
             "EISDIR: illegal operation on a directory"
         } else {

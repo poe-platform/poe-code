@@ -57,6 +57,17 @@ fn supplied_catalog_and_exact_xmp_survive() {
     assert!(!result.used_typescript_bridge);
     let report = report(&mut shell, "qpdf out.pdf --json");
     let objects = &array(report.get("qpdf").unwrap())[1];
+    let info = resolve(
+        objects,
+        objects
+            .get("trailer")
+            .unwrap()
+            .get("value")
+            .unwrap()
+            .get("/Info")
+            .unwrap(),
+    );
+    assert_eq!(text(info.get("/Producer").unwrap()), "u:Keep producer");
     let catalog = resolve(
         objects,
         objects
@@ -236,5 +247,109 @@ fn failed_selection_preserves_existing_output() {
     assert_eq!(
         run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
         include_bytes!("fixtures/pdfseparate-catalog.pdf")
+    );
+}
+
+fn information_pdf(info: &str) -> Vec<u8> {
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 5 0 R >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 6 0 R >>",
+        "<< /Length 24 >>\nstream\n1 0 0 rg 0 0 20 20 re f\nendstream",
+        "<< /Length 24 >>\nstream\n0 1 0 rg 0 0 30 30 re f\nendstream",
+        "<< /Title (Keep title) /CreationDate (D:20261214101530+05'45') /ModDate (D:20260101003000-08'00') /CustomTicket 8 0 R /Trapped /False /Empty () /CustomGraph 9 0 R >>",
+        "(ticket-123)",
+        "<< /Owner 7 0 R /Alias 8 0 R /Values [true 42 /CustomName <00FF>] >>",
+    ];
+    let mut pdf = "%PDF-1.7\n".to_string();
+    let mut offsets = Vec::new();
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(pdf.len());
+        writeln!(pdf, "{} 0 obj\n{object}\nendobj", index + 1).unwrap();
+    }
+    let xref = pdf.len();
+    writeln!(pdf, "xref\n0 10\n0000000000 65535 f ").unwrap();
+    for offset in offsets {
+        writeln!(pdf, "{offset:010} 00000 n ").unwrap();
+    }
+    writeln!(
+        pdf,
+        "trailer\n<< /Size 10 /Root 1 0 R {info} >>\nstartxref\n{xref}\n%%EOF"
+    )
+    .unwrap();
+    pdf.into_bytes()
+}
+
+#[test]
+fn separation_preserves_complete_typed_information_graph_and_selected_content() {
+    let (_, mut shell) = shell(&information_pdf("/Info 7 0 R"));
+    let result = shell.exec("pdfseparate -f 2 -l 2 in.pdf out.pdf").unwrap();
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    assert!(!result.used_typescript_bridge);
+    let report = report(&mut shell, "qpdf out.pdf --json");
+    let objects = &array(report.get("qpdf").unwrap())[1];
+    let info_ref = objects
+        .get("trailer")
+        .unwrap()
+        .get("value")
+        .unwrap()
+        .get("/Info")
+        .unwrap();
+    let info = resolve(objects, info_ref);
+    for (key, expected) in [
+        ("/Title", "u:Keep title"),
+        ("/CreationDate", "u:D:20261214101530+05'45'"),
+        ("/ModDate", "u:D:20260101003000-08'00'"),
+        ("/Trapped", "/False"),
+        ("/Empty", "u:"),
+    ] {
+        assert_eq!(info.get(key).map(text).as_deref(), Some(expected), "{key}");
+    }
+    assert!(info.get("/Producer").is_none());
+    let ticket = info.get("/CustomTicket").unwrap();
+    assert_eq!(text(resolve(objects, ticket)), "u:ticket-123");
+    let graph = resolve(objects, info.get("/CustomGraph").unwrap());
+    assert_eq!(graph.get("/Owner"), Some(info_ref));
+    assert_eq!(graph.get("/Alias"), Some(ticket));
+    let values = array(graph.get("/Values").unwrap());
+    assert_eq!(values[0], Value::Bool(true));
+    assert_eq!(values[1], Value::Number(42.));
+    assert_eq!(text(&values[2]), "/CustomName");
+    assert_eq!(text(&values[3]), "b:00ff");
+    let pages = array(report.get("pages").unwrap());
+    assert_eq!(pages.len(), 1);
+    let page = resolve(objects, pages[0].get("object").unwrap());
+    let contents = text(page.get("/Contents").unwrap());
+    let content = shell
+        .exec(&format!(
+            "qpdf out.pdf --show-object={} --filtered-stream-data",
+            contents.split(' ').next().unwrap()
+        ))
+        .unwrap();
+    assert_eq!(
+        (content.exit_code, content.stdout.as_str()),
+        (0, "0 1 0 rg 0 0 30 30 re f\n")
+    );
+    let checked = shell.exec("qpdf out.pdf --check").unwrap();
+    assert_eq!(checked.exit_code, 0, "{}", checked.stderr);
+}
+
+#[test]
+fn separation_does_not_invent_information() {
+    let (_, mut shell) = shell(&information_pdf(""));
+    let result = shell.exec("pdfseparate -f 1 -l 1 in.pdf out.pdf").unwrap();
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+    assert!(!result.used_typescript_bridge);
+    let report = report(&mut shell, "qpdf out.pdf --json");
+    let objects = &array(report.get("qpdf").unwrap())[1];
+    assert!(
+        objects
+            .get("trailer")
+            .unwrap()
+            .get("value")
+            .unwrap()
+            .get("/Info")
+            .is_none()
     );
 }

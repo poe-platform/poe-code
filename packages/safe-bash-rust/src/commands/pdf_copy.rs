@@ -615,6 +615,8 @@ impl PageOutput {
         limit: usize,
     ) -> Option<Vec<u8>> {
         let mut output = Self::new(limit);
+        // Copy the source Info graph after page identities are mapped.
+        output.bodies[2] = b"null".to_vec();
         output.copy_selected_labels(source, std::iter::once(page))?;
         let mut ids = output.copy_pages(source, std::iter::once(page), false, |_| None, None, None)?;
         // Catalog aliases must share the copied page and annotation identities.
@@ -631,6 +633,14 @@ impl PageOutput {
             reused_fields: BTreeSet::new(),
             destinations: BTreeMap::new(),
         };
+        if let Some(value) = source.trailer.get(b"Info") {
+            if let Some(id) = value.reference() { copy.ids.insert(id, 3); }
+            let info = copy.objects.resolve(value)?;
+            let mut body = Vec::new();
+            copy.value(&info, &mut body, 0)?;
+            copy.output.remaining = copy.output.remaining.checked_sub(body.len())?;
+            copy.output.bodies[2] = body;
+        }
         copy.catalog(&source.catalog)?;
         output.finish()
     }

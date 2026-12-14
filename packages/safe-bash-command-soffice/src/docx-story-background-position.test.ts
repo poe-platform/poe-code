@@ -64,14 +64,15 @@ async function check(input: Uint8Array, route: Route, height: number, top: numbe
   assert.equal(target.map(g => g.unicode).join(""), "HH HH");
   const rects = paths.flatMap(p => p.segments.flatMap(s => s.kind === "rect" ? [s] : [])).sort((a, b) => a.x - b.x);
   assert.equal(rects.length, paths.length);
-  let right = target[0]!.matrix[4];
+  // DOCX glyph paint has a 0.1pt origin offset; story backgrounds retain layout coordinates.
+  let right = target[0]!.matrix[4] - 0.1;
   for (const rect of rects) {
     close(rect.x, right, "continuous background");
     close(792 - rect.y - rect.height, top, "background top", 0.06);
     close(rect.height, height, "full portion height", 0.001);
     right = rect.x + rect.width;
   }
-  close(right, page.glyphs[page.glyphs.indexOf(target.at(-1)!) + 1]!.matrix[4], "background stops before the unshaded neighbor");
+  close(right + 0.1, page.glyphs[page.glyphs.indexOf(target.at(-1)!) + 1]!.matrix[4], "background stops before the unshaded neighbor");
   // Automatic 12pt scripts lay out at 139 twips (6.95pt), then paint at 7pt.
   const layoutSize = target[0]!.fontSize === 7 ? 6.95 : target[0]!.fontSize;
   close(right - rects[0]!.x, 37.992 * layoutSize / 12, "background width");

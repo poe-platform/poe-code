@@ -55,7 +55,7 @@ import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { docxPortionTracking, docxTextTracking, docxCharacterSpacing, docxRunSize, docxRunWidth, docxRunPosition } from "./docx-run-size.js";
 import { docxColumnTextWidth, wrapDocxColumnText } from "./docx-columns.js";
 import { docxMathBox, docxMathFont, docxMathSize, docxMathRise, type DocxMathBox } from "./docx-math.js";
-import { docxRunHighlight } from "./docx-highlight.js";
+import { docxHighlightBounds, docxRunHighlight } from "./docx-highlight.js";
 import { docxRunStrike } from "./docx-strike.js";
 import { docxRunColor, docxRunTextColor } from "./docx-color.js";
 import { docxCellTextColor, docxShading } from "./docx-shading.js";
@@ -2098,17 +2098,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
           let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
           let previousStyle: typeof styles[number] | undefined;
-          let background: {active: typeof styles[number]; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
+          let background: {active: typeof styles[number]; left: number; right: number; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
           const fillBackground = (x: number, y: number, width: number, height: number, active: typeof styles[number]) => {
+            const right = x + width;
+            const snap = bodyPaint && !active.italic && active.position === undefined && !active.verticalAlign && active.escapementSize === undefined && !active.rotation;
             if (background && background.active === active && background.rect.y === y && background.rect.height === height
-              && width >= 0 && background.rect.width >= 0 && Math.abs(background.rect.x + background.rect.width - x) < 1e-9) {
-              background.rect.width = x + width - background.rect.x;
+              && width >= 0 && background.rect.width >= 0 && Math.abs(background.right - x) < 1e-9) {
+              background.rect.width = snap ? docxHighlightBounds(background.left, right - background.left).width : right - background.left;
+              background.right = right;
               page.setContentAst(page.getContentAst());
             } else {
-              const rect = {kind: "rect" as const, x, y, width, height};
+              const bounds = snap ? docxHighlightBounds(x, width) : {left: x, width};
+              const rect = {kind: "rect" as const, x: bounds.left, y, width: bounds.width, height};
               const color = active.highlight;
               page.drawPath([rect], {fill: typeof color === "string" ? rgb(parseInt(color.slice(0, 2), 16) / 255, parseInt(color.slice(2, 4), 16) / 255, parseInt(color.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
-              background = {active, rect};
+              background = {active, left: x, right, rect};
             }
           };
           let runBox: {border: DocxRunBorder; left: number; right: number; ascent: number; descent: number} | undefined;

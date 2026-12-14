@@ -16,3 +16,11 @@ export function docxNoteHighlight(value: string | undefined): string | undefined
   if (value === undefined || !Object.hasOwn(docxNoteHighlightColors, value)) throw new Error("Unsupported DOCX note highlight color");
   return docxNoteHighlightColors[value];
 }
+
+/** Writer aligns inclusive integer-twip backgrounds inward on its 720-DPI paint grid. */
+export function docxHighlightBounds(left: number, width: number): {left: number; width: number} {
+  const leftTwips = Math.round(left * 20);
+  const rightTwips = leftTwips + Math.round(width * 20) - 1;
+  const snappedLeft = Math.ceil(leftTwips / 2) * 2;
+  return {left: snappedLeft / 20, width: Math.max(0, Math.floor(rightTwips / 2) * 2 + 1 - snappedLeft) / 20};
+}

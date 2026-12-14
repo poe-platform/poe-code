@@ -113,9 +113,16 @@ it(`keeps background and style changes separate without moving glyphs (${propert
       const rect = fills[fill++]!.segments.find(s => s.kind === "rect")!;
       assert.equal(rect.kind, "rect");
       if (rect.kind === "rect") {
-        assert.ok(Math.abs(rect.x + 0.1 - page.glyphs[offset]!.matrix[4]) < 1e-7);
+        const origin = page.glyphs[offset]!.matrix[4] - 0.1;
+        const unsnapped = run.style.includes("<w:i/>") || properties.includes("vertAlign");
+        const left = unsnapped ? origin : Math.ceil(Math.round(origin * 20) / 2) / 10;
+        assert.ok(Math.abs(rect.x - left) < 1e-7);
         const next = page.glyphs[offset + run.text.length];
-        if (next) assert.ok(Math.abs(rect.x + rect.width + 0.1 - next.matrix[4]) < 1e-7, "background stops at the next style or unshaded text");
+        if (next) {
+          const width = next.matrix[4] - 0.1 - origin;
+          const right = unsnapped ? origin + width : (Math.floor((Math.round(origin * 20) + Math.round(width * 20) - 1) / 2) * 2 + 1) / 20;
+          assert.ok(Math.abs(rect.x + rect.width - right) < 1e-7, "background stops at the style portion's paint-grid edge");
+        }
       }
     }
     offset += run.text.length;

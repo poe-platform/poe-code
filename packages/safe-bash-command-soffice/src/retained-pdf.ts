@@ -1,3 +1,4 @@
+import {docxHighlightBounds} from "./docx-highlight.js";
 import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
 import { docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
 import {docxColumnBalance} from "./docx-column-balance.js";
@@ -1874,12 +1875,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let background: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; bottom: number; height: number; extend: (width: number) => Promise<void>} | undefined;
       const fillBackground = async (left: number, bottom: number, width: number, height: number, active: NonNullable<typeof paragraphStyle>) => {
         const right = left + width;
+        const snap = bodyPaint && !frame && !active.italic && active.position === undefined && !active.verticalAlign && active.escapementSize === undefined && !active.rotation;
         if (background && background.active === active && background.bottom === bottom && background.height === height
           && width >= 0 && background.right >= background.left && Math.abs(background.right - left) < 1e-9) {
-          await background.extend(right - background.left);
+          await background.extend(snap ? docxHighlightBounds(background.left, right - background.left).width : right - background.left);
           background.right = right;
         } else {
-          const extend = await pdf.textBackground(left, bottom, width, height, active.highlight!);
+          const bounds = snap ? docxHighlightBounds(left, width) : {left, width};
+          const extend = await pdf.textBackground(bounds.left, bottom, bounds.width, height, active.highlight!);
           background = {active, left, right, bottom, height, extend};
         }
       };

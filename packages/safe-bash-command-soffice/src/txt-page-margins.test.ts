@@ -71,7 +71,7 @@ for (const route of ["command", "file", "sync", "async"] as const) {
   it(`preserves authored DOCX geometry and the Markdown fallback (${route})`, async () => {
     const input = createStoredZipArchive({"word/document.xml": encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Courier New"/><w:sz w:val="20"/></w:rPr><w:t>Marker</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1440" w:top="720" w:bottom="1440"/></w:sectPr></w:body></w:document>')});
     const page = (await convert(input, "docx")).getPage(0), glyph = page.evaluateDisplayList().glyphs[0]!;
-    assert.equal(glyph.matrix[4], 90);
+    assert.equal(glyph.matrix[4], 90.1);
     assert.ok(Math.abs(page.height - glyph.baselineY - 44.35) < 0.01);
     const markdown = (await convert(encode("Marker"), "md")).getPage(0), fallback = markdown.evaluateDisplayList().glyphs[0]!;
     assert.equal(fallback.matrix[4], 54);

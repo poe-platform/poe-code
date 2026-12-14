@@ -1,4 +1,4 @@
-import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
+import {IntegerTable, type PagedStorage} from "@poe-platform/safe-fs/storage";
 import type {BackedJson} from "./backed-json.js";
 import {readJsonNumber} from "./json-number.js";
 

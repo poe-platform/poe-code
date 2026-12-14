@@ -23,7 +23,10 @@
     "test": "cd ../.. && vitest run packages/json-ast",
     "test:unit": "cd ../.. && vitest run packages/json-ast"
   },
-  "dependencies": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz"
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "^1.0.116"
+  },
+  "devDependencies": {
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz"
   }
 }

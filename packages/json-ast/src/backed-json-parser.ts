@@ -1,4 +1,4 @@
-import type {PagedStorage} from "@poe-code/safe-fs/storage";
+import type {PagedStorage} from "@poe-platform/safe-fs/storage";
 import type {BackedJson} from "./backed-json.js";
 
 /** A fixed-depth radix index in separate caller storage. The tree tape must stay

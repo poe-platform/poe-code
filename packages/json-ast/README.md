@@ -4,7 +4,7 @@ Parse and replay large JSON documents using your filesystem for strings, contain
 
 ```ts
 import { BackedJson, parseBackedJson } from "@poe-code/json-ast";
-import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { PagedStorage } from "@poe-platform/safe-fs/storage";
 
 const treeStorage = new PagedStorage(context, 4);
 const keyStorage = new PagedStorage(context, 4);
@@ -21,6 +21,8 @@ try {
 ```
 
 Input fragments contain decoded UTF-16 text. Surrogate pairs may cross fragment boundaries, and lone surrogates are preserved. `property`, `children`, `describe`, and `scalarChunks` inspect stored values; `smallText` admits only a caller-selected number of code units. `value` is a convenience for already-resident JavaScript values.
+
+Install `@poe-platform/safe-fs` alongside this package. Its public `PagedStorage` type and runtime are shared with the caller through a peer dependency.
 
 The caller owns storage, cancellation, cooperative scheduling, limits, and error formatting. The error callback receives the UTF-16 offset, message, optional token start and optional `JsonSyntaxContext` with token/container state for precise diagnostics. Use an external safe-fs backend for large documents: memory-backed files still occupy memory. The parser rejects duplicate keys by default; its optional permissive mode preserves their occurrences on tape. `property` returns the first occurrence. Number tokens keep their original spelling; optional validation and serialization callbacks define numeric policy and object ordering. Close backing only after all readers finish.
 

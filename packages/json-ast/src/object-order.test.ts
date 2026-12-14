@@ -1,6 +1,6 @@
 import {expect, it} from "vitest";
-import {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-code/safe-fs/core";
-import {PagedStorage} from "@poe-code/safe-fs/storage";
+import {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-platform/safe-fs/core";
+import {PagedStorage} from "@poe-platform/safe-fs/storage";
 import {BackedJson, parseBackedJson} from "./index.js";
 import {indexJsonObjects} from "./object-order.js";
 

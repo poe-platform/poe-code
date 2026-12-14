@@ -1,11 +1,11 @@
 import {expect, it, vi} from "vitest";
-import {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-code/safe-fs/core";
-import {PagedStorage, PagedStorageCache} from "@poe-code/safe-fs/storage";
+import {createMemoryFuseFileSystem, mkdirFusePath, readFuseDirectory} from "@poe-platform/safe-fs/core";
+import {PagedStorage, PagedStorageCache} from "@poe-platform/safe-fs/storage";
 import {BackedJson, indexJsonObjects, parseBackedJson} from "./index.js";
 
 const defaults = vi.hoisted(() => ({entries: 2, capacities: [] as number[]}));
-vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
-  const actual = await importOriginal<typeof import("@poe-code/safe-fs/storage")>();
+vi.mock("@poe-platform/safe-fs/storage", async importOriginal => {
+  const actual = await importOriginal<typeof import("@poe-platform/safe-fs/storage")>();
   return {...actual, IntegerTable: class extends actual.IntegerTable {
     constructor(storage: ConstructorParameters<typeof actual.IntegerTable>[0], maxEntries = defaults.entries) {
       super(storage, maxEntries);

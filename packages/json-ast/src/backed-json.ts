@@ -1,4 +1,4 @@
-import type {PagedStorage} from "@poe-code/safe-fs/storage";
+import type {PagedStorage} from "@poe-platform/safe-fs/storage";
 
 type Kind = "array" | "object" | "string" | "key" | "literal";
 const kinds: readonly Kind[] = ["array", "object", "string", "key", "literal"];

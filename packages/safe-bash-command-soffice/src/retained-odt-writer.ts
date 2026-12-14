@@ -679,13 +679,15 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await paragraphStyles.set(spacing.context.style, 1n);
       }
       const justified = alignment === "both" || alignment === "distribute";
+      // Writer imports body auto spacing via rounded hundredths of a millimetre
+      // (127/72 per twip), then truncates its ratio to the converted single line (423).
       const properties = `${!bodyStarted ? pageNumber : ""} fo:text-align="${justified ? "justify" : alignment ?? "left"}" style:writing-mode="${await document.direction(snapshot, block) === "rtl" ? "rl-tb" : "lr-tb"}"` +
         (justified ? ' style:justify-single-word="false"' : "") + (alignment === "distribute" ? ' fo:text-align-last="justify"' : "") +
         (indent ? ` fo:margin-left="${indent.left}pt" fo:margin-right="${indent.right ?? 0}pt" fo:text-indent="${indent.firstLine}pt"` : "") +
         (spacing.context ? ` style:contextual-spacing="${spacing.context.enabled}"` : "") +
         (spacing.before !== undefined ? ` fo:margin-top="${spacing.before}pt"` : "") + (spacing.after !== undefined ? ` fo:margin-bottom="${spacing.after}pt"` : "") +
         (border ? ` fo:border-bottom="${border.width}pt solid #${border.color}" fo:padding-bottom="${border.space}pt"` : "") +
-        (fill ? ` fo:background-color="#${fill}"` : "") + (line ? line.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${line.line / 240 * 100}%`}"` : "") +
+        (fill ? ` fo:background-color="#${fill}"` : "") + (line ? line.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${Math.trunc(Math.round(line.line * 127 / 72) * 100 / 423)}%`}"` : "") +
         (await document.keepNext(snapshot, block) ? ' fo:keep-with-next="always"' : "") + (await document.keepLines(snapshot, block) ? ' fo:keep-together="always"' : "") +
         ` fo:widows="${widows}" fo:orphans="${widows}"` +
         (breakBefore ? ` fo:break-before="${breakBefore}"` : "");

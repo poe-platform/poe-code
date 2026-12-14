@@ -16,12 +16,13 @@ function text(node: XmlElement): string {
   return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
 }
 const base = readZipArchiveEntries(new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-title-metadata/absent.docx", import.meta.url))));
-for (const [property, odfProperty, otherProperty, otherOdfProperty, otherDate] of [
-  ["created", "meta:creation-date", "modified", "dc:date", "2020-06-07T08:09:10Z"],
-  ["modified", "dc:date", "created", "meta:creation-date", "2010-01-02T03:04:05Z"]
+for (const [property, odfProperty, otherProperty, otherOdfProperty, otherDate, prefix] of [
+  ["created", "meta:creation-date", "modified", "dc:date", "2020-06-07T08:09:10Z", "date"],
+  ["modified", "dc:date", "created", "meta:creation-date", "2010-01-02T03:04:05Z", "date"],
+  ["lastPrinted", "meta:print-date", "created", "meta:creation-date", "2010-01-02T03:04:05Z", "cp"]
 ] as const) describe(`DOCX ${property} metadata`, () => {
   function input(value: string | null, title = true, extra = "") {
-    return createStoredZipArchive({...Object.fromEntries(base), "docProps/core.xml": encode(`<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:date="http://purl.org/dc/terms/">${title ? "<dc:title>Original Title</dc:title>" : ""}${value === null ? "" : `<date:${property} xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="date:W3CDTF">${value}</date:${property}>`}${extra}</cp:coreProperties>`)});
+    return createStoredZipArchive({...Object.fromEntries(base), "docProps/core.xml": encode(`<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:date="http://purl.org/dc/terms/">${title ? "<dc:title>Original Title</dc:title>" : ""}${value === null ? "" : `<${prefix}:${property} xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:type="date:W3CDTF">${value}</${prefix}:${property}>`}${extra}</cp:coreProperties>`)});
   }
   function timestamp(value: string) {
     // Compare UTC components and nanoseconds separately: JS Date drops sub-ms precision.
@@ -79,17 +80,17 @@ for (const [property, odfProperty, otherProperty, otherOdfProperty, otherDate] o
     ["2024-03-01T00:30:00+02:00", "2024-02-29T22:30:00"],
     ["2023-12-31T23:30:00-02:00", "2024-01-01T01:30:00"],
     ["2024-02-29T12:34:56.123456789Z", "2024-02-29T12:34:56.123456789"],
-    [property === "created" ? "2010-01-02T03:04:05Z" : "2020-06-07T08:09:10Z", property === "created" ? "2010-01-02T03:04:05" : "2020-06-07T08:09:10"]
+    [property === "created" ? "2010-01-02T03:04:05Z" : property === "modified" ? "2020-06-07T08:09:10Z" : "2023-10-11T12:13:14Z", property === "created" ? "2010-01-02T03:04:05" : property === "modified" ? "2020-06-07T08:09:10" : "2023-10-11T12:13:14"]
   ];
   it("preserves DOCX timestamps with recorded ODT semantics and unchanged content/styles", async () => {
     const baseline = inspect(await convert(input(null)), null);
     for (const [value, expected] of cases) {
-      const actual = inspect(await convert(input(value, true, `<date:${otherProperty}>${otherDate}</date:${otherProperty}><cp:lastPrinted>2023-10-11T12:13:14Z</cp:lastPrinted><cp:${property}>1999-01-01T00:00:00Z</cp:${property}>`)), expected, true, [[otherOdfProperty, otherDate]]);
+      const actual = inspect(await convert(input(value, true, `<date:${otherProperty}>${otherDate}</date:${otherProperty}>${property === "lastPrinted" ? "<date:modified>2020-06-07T08:09:10Z</date:modified>" : "<cp:lastPrinted>2023-10-11T12:13:14Z</cp:lastPrinted>"}<${prefix === "cp" ? "date" : "cp"}:${property}>1999-01-01T00:00:00Z</${prefix === "cp" ? "date" : "cp"}:${property}>`)), expected, true, [[otherOdfProperty, otherDate], property === "lastPrinted" ? ["dc:date", "2020-06-07T08:09:10Z"] : ["meta:print-date", "2023-10-11T12:13:14Z"]]);
       for (const [path, bytes] of baseline) if (path !== "meta.xml") assert.deepEqual(actual.get(path), bytes, `${value}: ${path}`);
     }
   });
   it("writes date metadata without a title and omits absent, empty, and wrong-namespace values", async () => {
-    for (const [value, expected] of [cases[0]!, cases[1]!, cases[2]!]) inspect(await convert(input(value, false, `<cp:${property}>1999-01-01T00:00:00Z</cp:${property}>`)), expected, false);
+    for (const [value, expected] of [cases[0]!, cases[1]!, cases[2]!]) inspect(await convert(input(value, false, `<${prefix === "cp" ? "date" : "cp"}:${property}>1999-01-01T00:00:00Z</${prefix === "cp" ? "date" : "cp"}:${property}>`)), expected, false);
     const entries = new Map(base); entries.delete("docProps/core.xml");
     inspect(await convert(createStoredZipArchive(Object.fromEntries(entries))), null, false);
   });

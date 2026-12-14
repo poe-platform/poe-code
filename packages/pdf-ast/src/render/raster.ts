@@ -1806,14 +1806,17 @@ function *renderDisplayListLayerSteps(
       if ((!fillEdges || Array.isArray(fillEdges)) && (!outlineEdges || Array.isArray(outlineEdges))) {
         // Cull using actual fill and stroke outlines, including caps and joins,
         // before constructing clip masks. Oversized streaming paths stay visible.
-        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-        for (const edges of [fillEdges, outlineEdges]) for (const edge of (edges ?? []) as Edge[]) {
-          minX = Math.min(minX, edge.x0, edge.x1); minY = Math.min(minY, edge.y0, edge.y1);
-          maxX = Math.max(maxX, edge.x0, edge.x1); maxY = Math.max(maxY, edge.y0, edge.y1);
-        }
         // Subpixel stroke alignment can round the lower edge and expand the
         // upper edge to a full pixel. Leave room for that later adjustment.
         const margin = outlineEdges ? 2 : 0;
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        bounds: for (const edges of [fillEdges, outlineEdges]) for (const edge of (edges ?? []) as Edge[]) {
+          minX = Math.min(minX, edge.x0, edge.x1); minY = Math.min(minY, edge.y0, edge.y1);
+          maxX = Math.max(maxX, edge.x0, edge.x1); maxY = Math.max(maxY, edge.y0, edge.y1);
+          // Bounds only expand. Once they overlap the window, later edges
+          // cannot make this paint eligible for culling.
+          if (maxX >= -margin && maxY >= -margin && minX <= width + margin && minY <= height + margin) break bounds;
+        }
         if (maxX < -margin || maxY < -margin || minX > width + margin || minY > height + margin) continue;
       }
     }

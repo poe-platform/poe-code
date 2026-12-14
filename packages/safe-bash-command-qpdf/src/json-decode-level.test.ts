@@ -17,7 +17,7 @@ for (const level of [undefined, "none", "generalized", "specialized", "all"]) fo
     if (mode === "file") for (const [key, value] of Object.entries(expected.qpdf[1])) {
       const stream = (value as { stream?: { data?: string; datafile?: string } }).stream;
       if (!stream) continue;
-      stream.datafile = `stream-${key.slice(4).split(" ")[0]}`;
+      stream.datafile = `stream--${key.slice(4).split(" ")[0]}`;
       streams.set(stream.datafile, Buffer.from(stream.data!, "base64")); delete stream.data;
     }
     if (path === "retained") {

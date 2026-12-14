@@ -369,7 +369,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         if (options.jsonVersion === 1 && key === "qpdf") return await diagnostic("qpdf: json-key=qpdf is not valid for json=1\n");
         if (options.jsonVersion === 2 && (key === "objects" || key === "objectinfo")) return await diagnostic(`qpdf: json-key=${key} is only valid for json=1\n`);
       }
-      if (options.jsonStreamDataMode === "file" && !(options.jsonStreamPrefix ?? (options.outputFile && options.outputFile !== "-" ? `${options.outputFile}-` : undefined))) return await diagnostic("qpdf: --json-stream-data=file requires --json-stream-prefix or an output file\n");
+      if (options.jsonStreamDataMode === "file" && !(options.jsonStreamPrefix || (options.outputFile && options.outputFile !== "-"))) return await diagnostic("qpdf: --json-stream-data=file requires --json-stream-prefix or an output file\n");
       jsonOutput = await createQpdfJson(unrepairedDocument ?? document, editedGraph.document, source, storage, options, inputs.keys(), limits.maxOutputBytes, signal);
       const destination = options.outputFile;
       const stdout = !destination || destination === "-";

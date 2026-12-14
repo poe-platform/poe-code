@@ -27,7 +27,7 @@ export async function createQpdfJson(sourceDocument: PdfRetainedDocument, docume
   let objectJson: PdfFileSource | undefined;
   const summaries: PdfFileSource[] = [];
   let count = 0, maximum = 0, originalMaximum = 0, json: PdfFileSource | undefined, files: PdfStagedOutputs | undefined, closing: Promise<void> | undefined;
-  const prefix = options.jsonStreamPrefix ?? `${options.outputFile}-`;
+  const prefix = `${options.jsonStreamPrefix || options.outputFile}-`;
   function close() {
     return closing ??= (async () => {
       const results = await Promise.allSettled([...summaries.map(source => source.close()), objectJson?.close(), json?.close(), files?.close(), pages.close()]);

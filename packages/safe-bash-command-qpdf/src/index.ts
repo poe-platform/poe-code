@@ -1376,7 +1376,7 @@ function* executeQpdfCli(
     baseDoc = (yield* PdfDocument.loadSteps(updatedBytes, { memoryBudget }));
   }
 
-  const effectiveStreamPrefix = jsonStreamPrefix ?? (outputFile && outputFile !== "-" ? `${outputFile}-` : undefined);
+  const effectiveStreamPrefix = jsonStreamPrefix || (outputFile && outputFile !== "-" ? outputFile : undefined);
   if (jsonVersion !== undefined && jsonStreamDataMode === "file" && !effectiveStreamPrefix) {
     return { exitCode: 2, stdout: "", stderr: "qpdf: --json-stream-data=file requires --json-stream-prefix or an output file\n" };
   }
@@ -1769,7 +1769,7 @@ function* executeQpdfCli(
         if (jsonStreamDataMode === "inline") {
           streamObj.data = encodeBytesBase64(decodeLevel === "none" ? obj.value.rawBytes : baseDoc.cos.decodeStream(obj.value));
         } else if (jsonStreamDataMode === "file" && effectiveStreamPrefix) {
-          const streamFile = `${effectiveStreamPrefix}${objNum}`;
+          const streamFile = `${effectiveStreamPrefix}-${objNum}`;
           const decoded = decodeLevel === "none" ? obj.value.rawBytes : baseDoc.cos.decodeStream(obj.value);
           files.set(streamFile, decoded);
           streamObj.datafile = streamFile;

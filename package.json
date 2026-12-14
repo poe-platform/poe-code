@@ -1013,6 +1013,7 @@
     "toolcraft-design",
     "@poe-code/agent-harness-tools",
     "@poe-code/user-error",
+    "@poe-code/safe-js",
     "@poe-code/agent-defs",
     "@poe-code/config-mutations",
     "@poe-code/agent-hook-config",
@@ -1041,7 +1042,7 @@
     "@poe-code/spreadsheet-ast"
   ],
   "peerDependencies": {
-    "@poe-platform/safe-fs": "1.0.43",
-    "@poe-platform/safe-bash": "1.0.43"
+    "@poe-platform/safe-fs": "1.0.115",
+    "@poe-platform/safe-bash": "1.0.115"
   }
 }

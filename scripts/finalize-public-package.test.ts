@@ -5,6 +5,23 @@ import { finalizePublicPackage, publicBundledManifest, removeDevelopmentArtifact
 vi.mock("node:fs", async () => ({ default: (await import("memfs")).fs }));
 
 describe("standalone public npm artifacts", () => {
+  it("omits development fixtures from the root's bundled SafeJS while retaining runtime and licenses", () => {
+    const root = "/package";
+    const modules = root + "/dist/node_modules/@poe-code/safe-js/dist/node_modules";
+    const fixtures = ["hyperdyperid/lib/__tests__/randomU32.spec.js", "json-schema-traverse/spec/fixtures/schema.js"];
+    const retained = {
+      [root + "/package.json"]: JSON.stringify({ name: "poe-code" }),
+      [modules + "/hyperdyperid/lib/index.js"]: "identifier runtime",
+      [modules + "/hyperdyperid/LICENSE"]: "identifier license",
+      [modules + "/json-schema-traverse/index.js"]: "schema runtime",
+      [modules + "/json-schema-traverse/LICENSE"]: "schema license"
+    };
+    vol.reset();
+    vol.fromJSON({ ...retained, ...Object.fromEntries(fixtures.map(filename => [modules + "/" + filename, "test fixture"])) });
+    removeDevelopmentArtifacts(root);
+    for (const filename of fixtures) expect(fs.existsSync(modules + "/" + filename)).toBe(false);
+    for (const [filename, contents] of Object.entries(retained)) expect(fs.readFileSync(filename, "utf8")).toBe(contents);
+  });
   it.each(["@poe-platform/safe-js", "@poe-platform/safe-bash", "poe-code"])("omits only unreachable SafeJS compiler JavaScript from %s", name => {
     const root = "/package", modules = root + "/dist/node_modules";
     const nested = modules + "/@poe-code/safe-js/dist/node_modules";

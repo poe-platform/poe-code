@@ -18,9 +18,11 @@ export async function stageRootPackage(root, destination, dependencies) {
   // The inner manifest also preserves self imports, private imports and CLI version reads.
   const runtime = publicBundledManifest(manifest);
   delete runtime.workspaces;
-  // A tarball dependency alongside a canonical peer gives Bun two runtime
-  // instances even at the same version. Consumers resolve these through peers.
-  for (const name of Object.keys(runtime.peerDependencies ?? {})) delete runtime.dependencies?.[name];
+  // Ordinary version dependencies select peer packages in Bun. SafeFS stays
+  // a peer so npm cannot install a separate filesystem beneath this package.
+  for (const [name, version] of Object.entries(runtime.peerDependencies ?? {})) {
+    if (runtime.dependencies?.[name]) runtime.dependencies[name] = version;
+  }
   const filesystemPeer = runtime.peerDependencies?.[canonicalFs.specifier];
   if (filesystemPeer) for (const name of Object.keys(runtime.dependencies ?? {})) {
     if (publicFsSpecifier(name)) delete runtime.dependencies[name];

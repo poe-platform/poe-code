@@ -13,7 +13,7 @@ it.each([
   expect(retainedStampTransform(
     { mediaBox: [0, 0, 300, 200], rotation: 0, userUnit },
     { mediaBox: [0, 0, 100, 80], rotation: 0, userUnit: sourceUnit },
-  )).toBe(`q\n${matrix} cm\n`);
+  )).toBe(`q\n${matrix} cm\n0 0 100 80 re W n\n`);
 });
 
 it.each([
@@ -25,5 +25,5 @@ it.each([
   expect(retainedStampTransform(
     { mediaBox: [10, 20, 210, 120], rotation: 0, userUnit: 3 },
     { mediaBox: [30, 40, 130, 90], rotation, userUnit: 3 },
-  )).toBe(`q\n${matrix} cm\n`);
+  )).toBe(`q\n${matrix} cm\n30 40 100 50 re W n\n`);
 });

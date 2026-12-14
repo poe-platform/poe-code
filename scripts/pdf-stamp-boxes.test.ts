@@ -11,6 +11,16 @@ vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../packages/
 const { createQpdfCommand, runQpdfCli } = await import("../packages/safe-bash-command-qpdf/src/index.js");
 
 const cases = [
+  { name: "source media clip", sourceBox: [0, 0, 100, 80], matrix: "1 0 0 1 100 60" },
+  { name: "source crop clip", sourceBox: [0, 0, 100, 80], sourceCrop: [20, 20, 80, 60], matrix: "1 0 0 1 100 60" },
+  { name: "source trim clip", sourceBox: [0, 0, 100, 80], sourceTrim: [10, 10, 70, 50], matrix: "1 0 0 1 110 70" },
+  { name: "source trim before crop", sourceBox: [0, 0, 100, 80], sourceCrop: [20, 20, 80, 60], sourceTrim: [10, 10, 70, 50], matrix: "1 0 0 1 110 70" },
+  { name: "source inherited crop", sourceBox: [0, 0, 100, 80], sourceCrop: [20, 20, 80, 60], sourceInherited: true, matrix: "1 0 0 1 100 60" },
+  { name: "source indirect trim", sourceBox: [0, 0, 100, 80], sourceTrim: [10, 10, 70, 50], sourceIndirect: true, matrix: "1 0 0 1 110 70" },
+  { name: "source translated rotated clip", sourceBox: [30, 40, 130, 120], sourceRotation: 90, matrix: "0 -1 1 0 70 180" },
+  { name: "source rotated inherited crop", sourceBox: [30, 40, 130, 120], sourceCrop: [50, 60, 110, 100], sourceRotation: 90, sourceInherited: true, sourceUnit: 2, matrix: "0 -2 2 0 -10 260" },
+  { name: "source explicit media clip", sourceBox: [0, 0, 100, 80], sourceClip: "0 0 100 80 re W n", matrix: "1 0 0 1 100 60" },
+  { name: "source explicit crop clip", sourceBox: [0, 0, 100, 80], sourceCrop: [20, 20, 80, 60], sourceClip: "20 20 60 40 re W n", matrix: "1 0 0 1 100 60" },
   { name: "media fallback", matrix: "1 0 0 1 0 0" },
   { name: "crop fallback", crop: [60, 40, 240, 160], matrix: "0.6 0 0 0.6 60 40" },
   { name: "explicit trim", trim: [60, 40, 240, 160], matrix: "0.6 0 0 0.6 60 40" },
@@ -42,13 +52,24 @@ for (const fixture of cases) for (const mode of ["overlay", "underlay"]) for (co
     if (fixture.unit) dictSet(page.dict, "UserUnit", cosNumber(fixture.unit));
     if (fixture.sourceUnit) dictSet(other.dict, "UserUnit", cosNumber(fixture.sourceUnit));
     if (fixture.sourceBox) dictSet(other.dict, "MediaBox", cosArray(fixture.sourceBox.map(n => cosNumber(n))));
+    const sourceParent = stamp.cos.resolveDict(dictGet(other.dict, "Parent"))!;
+    for (const [key, value] of [["CropBox", fixture.sourceCrop], ["TrimBox", fixture.sourceTrim]] as const) if (value) {
+      const box = cosArray(value.map(n => cosNumber(n)));
+      dictSet(fixture.sourceInherited && key === "CropBox" ? sourceParent : other.dict, key,
+        fixture.sourceIndirect ? stamp.cos.allocateObject(box) : box);
+    }
+    if (fixture.sourceRotation) dictSet(fixture.sourceInherited ? sourceParent : other.dict, "Rotate", cosNumber(fixture.sourceRotation));
+    if (fixture.sourceInherited) {
+      dictSet(sourceParent, "MediaBox", dictGet(other.dict, "MediaBox")!);
+      dictDelete(other.dict, "MediaBox");
+    }
     const targetContent = "0 0 0 rg 140 90 20 20 re f";
-    const sourceContent = "0 1 0 rg 0 0 300 200 re f 1 0 0 rg 0 0 20 20 re f 0 0 1 rg 280 180 20 20 re f";
+    const sourceContent = `q ${fixture.sourceClip ?? ""} 1 0 0 rg -30 -20 390 280 re f 0 1 0 rg 0 0 100 80 re f 0 0 0 rg 10 10 5 5 re f Q`;
     page.setRawContentStream(new TextEncoder().encode(targetContent));
     other.setRawContentStream(new TextEncoder().encode(sourceContent));
     // Serialize the existing tree so inherited boxes remain inherited on input.
     const input = serializeCosDocument({ objects: [...base.cos.objects.values()], rootRef: base.cos.rootRef });
-    const source = stamp.save(), args = ["in.pdf", `--${mode}`, "stamp.pdf", "--", "out.pdf"];
+    const source = serializeCosDocument({ objects: [...stamp.cos.objects.values()], rootRef: stamp.cos.rootRef }), args = ["in.pdf", `--${mode}`, "stamp.pdf", "--", "out.pdf"];
     let output: Uint8Array;
     if (retained) {
       const fs = createMemoryFuseFileSystem();
@@ -72,7 +93,8 @@ for (const fixture of cases) for (const mode of ["overlay", "underlay"]) for (co
       expect(files.get("in.pdf")).toEqual(input); expect(files.get("stamp.pdf")).toEqual(source);
     }
     const document = PdfDocument.load(output), result = document.getPage(0);
-    const target = `q\n${targetContent}\nQ\n`, overlay = `q\n${fixture.matrix} cm\n${sourceContent}\nQ\n`;
+    const [x0, y0, x1, y1] = fixture.sourceTrim ?? fixture.sourceCrop ?? fixture.sourceBox ?? [0, 0, 300, 200];
+    const target = `q\n${targetContent}\nQ\n`, overlay = `q\n${fixture.matrix} cm\n${x0} ${y0} ${x1! - x0!} ${y1! - y0!} re W n\n${sourceContent}\nQ\n`;
     expect(new TextDecoder().decode(result.getRawContentStream())).toBe(mode === "overlay" ? target + overlay : overlay + target);
     expect(document.pageCount).toBe(1);
     expect(result.getMediaBox()).toEqual([0, 0, 300, 200]);

@@ -2078,7 +2078,7 @@ function* executeQpdfCli(
         const stampOpenStr = retainedStampTransform(
           { mediaBox: targetPage.getTrimBox(), rotation: targetPage.getRotation(),
             userUnit: asNumber(workingDoc.cos.resolve(dictGet(targetPage.dict, "UserUnit")))?.value },
-          { mediaBox: srcStampPage.getMediaBox(), rotation: srcStampPage.getRotation(),
+          { mediaBox: srcStampPage.getTrimBox(), rotation: srcStampPage.getRotation(),
             userUnit: asNumber(stampDoc.cos.resolve(dictGet(srcStampPage.dict, "UserUnit")))?.value }
         );
         const qOpenTarget = enc.encode("q\n");

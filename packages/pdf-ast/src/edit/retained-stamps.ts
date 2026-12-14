@@ -98,7 +98,7 @@ export async function stampRetainedPages(document: PdfRetainedDocument, store: P
               }
             }
             for (const owner of owners.values()) await editor.set(owner.reference, owner.value);
-            const stampOpenStr = retainedStampTransform({ ...dstAttributes, mediaBox: dstAttributes.trimBox }, srcAttributes);
+            const stampOpenStr = retainedStampTransform({ ...dstAttributes, mediaBox: dstAttributes.trimBox }, { ...srcAttributes, mediaBox: srcAttributes.trimBox });
             const encoder = new TextEncoder(), stamped = content;
             async function* contents() {
               for (const isStamp of stamp.mode === "underlay" ? [true, false] : [false, true]) {
@@ -122,7 +122,8 @@ export function retainedStampTransform(dstAttributes: { mediaBox: readonly [numb
   const [dx0, dy0, dx1, dy1] = dstAttributes.mediaBox;
   const [sx0, sy0, sx1, sy1] = srcAttributes.mediaBox;
   const width = Math.abs(sx1 - sx0), height = Math.abs(sy1 - sy0);
-  if (width === 0 || height === 0) return "q\n";
+  const clip = `${sx0} ${sy0} ${sx1 - sx0} ${sy1 - sy0} re W n\n`;
+  if (width === 0 || height === 0) return `q\n${clip}`;
   const rotation = ((dstAttributes.rotation - srcAttributes.rotation) % 360 + 360) % 360;
   const swapped = rotation === 90 || rotation === 270;
   const dstUnit = dstAttributes.userUnit ?? 1, srcUnit = srcAttributes.userUnit ?? 1;
@@ -135,5 +136,5 @@ export function retainedStampTransform(dstAttributes: { mediaBox: readonly [numb
   const sx = (sx0 + sx1) / 2, sy = (sy0 + sy1) / 2;
   const tx = (dx0 + dx1) / 2 - a * sx - c * sy;
   const ty = (dy0 + dy1) / 2 - b * sx - d * sy;
-  return `q\n${[a, b, c, d, tx, ty].map(n => Number(n.toFixed(6))).join(" ")} cm\n`;
+  return `q\n${[a, b, c, d, tx, ty].map(n => Number(n.toFixed(6))).join(" ")} cm\n${clip}`;
 }

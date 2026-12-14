@@ -509,7 +509,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             for await (const paragraph of table.sourceParagraphs!(row, column)) {
               if (!firstParagraph) await append(body, "</text:p>");
               const alignment = paragraph.alignment === "both" ? "justify" : paragraph.alignment === "right" ? "end" : paragraph.alignment === "left" ? "start" : paragraph.alignment;
-              const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${alignment}" fo:margin-right="${paragraph.rightIndent ?? 0}pt"/>`);
+              const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${alignment}" style:writing-mode="${paragraph.direction === "rtl" ? "rl-tb" : "lr-tb"}" fo:margin-right="${paragraph.rightIndent ?? 0}pt"/>`);
               await append(body, `<text:p text:style-name="${name}">`);
               firstParagraph = false;
               await styledText(body, paragraph.text, paragraph.styles, paragraph.notes, 0, pictures, paragraph.bookmarks);
@@ -532,7 +532,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const border = await document.bottomBorder(snapshot, block);
       const widows = await document.widowControl(snapshot, block) ? 2 : 0;
       const justified = alignment === "both" || alignment === "distribute";
-      const properties = `fo:text-align="${justified ? "justify" : alignment ?? "left"}"` +
+      const properties = `fo:text-align="${justified ? "justify" : alignment ?? "left"}" style:writing-mode="${await document.direction(snapshot, block) === "rtl" ? "rl-tb" : "lr-tb"}"` +
         (justified ? ' style:justify-single-word="false"' : "") + (alignment === "distribute" ? ' fo:text-align-last="justify"' : "") +
         (indent ? ` fo:margin-left="${indent.left}pt" fo:margin-right="${indent.right ?? 0}pt" fo:text-indent="${indent.firstLine}pt"` : "") +
         (spacing.before !== undefined ? ` fo:margin-top="${spacing.before}pt"` : "") + (spacing.after !== undefined ? ` fo:margin-bottom="${spacing.after}pt"` : "") +

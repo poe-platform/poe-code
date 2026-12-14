@@ -34,7 +34,8 @@ function inspect(output: Uint8Array, input: Uint8Array, gutter: number, side = "
   // Writer decodes lr-tb on the page layout as a right gutter. It does not
   // reverse the body paragraphs or section columns.
   assert.equal(attr(properties, "writing-mode"), side === "right" ? "lr-tb" : undefined);
-  assert.ok([...content, ...styles].filter(node => node.localName === "paragraph-properties" || node.localName === "section-properties").every(node => !attr(node, "writing-mode")));
+  assert.ok([...content, ...styles].filter(node => node.localName === "paragraph-properties").every(node => [undefined, "lr-tb"].includes(attr(node, "writing-mode"))));
+  assert.ok([...content, ...styles].filter(node => node.localName === "section-properties").every(node => !attr(node, "writing-mode")));
   assert.equal(attr(properties, "margin-top"), `${72 + (side === "top" ? gutter : 0)}pt`);
   if (side === "top") {
     const settings = [...elements(parseXml(decode(parts.get("settings.xml")), {retainContent: true}))];

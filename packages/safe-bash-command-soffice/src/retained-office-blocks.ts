@@ -828,7 +828,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           const fontLength = view.getFloat64(88);
           const sourceFontFamily = fontLength ? new TextDecoder().decode(await storage.read(view.getFloat64(80), fontLength)) : undefined;
           const notes: FootnoteLine[] = view.getFloat64(144) ? JSON.parse(new TextDecoder().decode(await storage.read(view.getFloat64(136), view.getFloat64(144)))) : [];
-          yield {rightIndent: view.getFloat64(168), bookmarks: readBookmarkRanges(storage, signal, {position: view.getFloat64(152), size: view.getFloat64(160)}), notes, size: view.getFloat64(72) || undefined, sourceFontFamily, before: before ? (before - 1) / 20 : undefined, after: after ? (after - 1) / 20 : undefined, lineSpacing, text: read(view.getFloat64(0), view.getFloat64(8)), styles: readStyles(view.getFloat64(16), view.getFloat64(24), 0),
+          yield {direction: view.getFloat64(104) ? "rtl" as const : "ltr" as const, rightIndent: view.getFloat64(168), bookmarks: readBookmarkRanges(storage, signal, {position: view.getFloat64(152), size: view.getFloat64(160)}), notes, size: view.getFloat64(72) || undefined, sourceFontFamily, before: before ? (before - 1) / 20 : undefined, after: after ? (after - 1) / 20 : undefined, lineSpacing, text: read(view.getFloat64(0), view.getFloat64(8)), styles: readStyles(view.getFloat64(16), view.getFloat64(24), 0),
             alignment: alignment === 1 ? "center" as const : alignment === 2 ? "right" as const : alignment === 3 ? "both" as const : "left" as const};
         }
       },

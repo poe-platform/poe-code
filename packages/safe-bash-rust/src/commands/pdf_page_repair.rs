@@ -70,7 +70,7 @@ impl<'a> Objects<'a> {
     }
 
     fn page_field(&mut self, source: Source, field: &[u8]) -> Option<Source> {
-        let mut tokens = self.tokens;
+        let mut tokens = self.tokens.clone();
         let result = (|| {
             let bytes = self.page_source(source.owner)?;
             let mut cursor = Cursor(bytes.get(source.offset..)?);
@@ -91,7 +91,7 @@ impl<'a> Objects<'a> {
     }
 
     fn page_children(&mut self, source: Source) -> Option<Vec<Source>> {
-        let mut tokens = self.tokens;
+        let mut tokens = self.tokens.clone();
         let result = (|| {
             let bytes = self.page_source(source.owner)?;
             let mut cursor = Cursor(bytes.get(source.offset..)?);

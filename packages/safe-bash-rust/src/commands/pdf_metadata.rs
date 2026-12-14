@@ -2,7 +2,7 @@ use super::{Value, strict_index, last_xref, pdf_copy::literal, pdf_string::decod
 use std::io::Write;
 
 pub(in super::super) fn xml_metadata(bytes: &[u8], password: &str) -> Option<String> {
-    let (mut objects, trailer) = super::index(bytes, password, false, &Default::default()).ok()?;
+    let (mut objects, trailer) = super::index(bytes, password, false, &Default::default(), None).ok()?;
     let catalog = objects.object(trailer.get(b"Root")?.reference()?)?.0;
     let Some((Some(id), mut dict, Some(cursor))) = catalog
         .get(b"Metadata")

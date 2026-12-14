@@ -28,7 +28,8 @@ pub(super) fn encode(v: &Value<'_>, out: &mut Vec<u8>) -> Result<(), String> {
     .ok_or_else(|| INVALID.into())
 }
 
-pub(super) fn write_stream(out:&mut Vec<u8>,mut dict:Value,bytes:&[u8],mode:Option<bool>,limit:usize)->Result<(),String>{
+pub(super) fn write_stream(out:&mut Vec<u8>,mut dict:Value,bytes:&[u8],mode:Option<bool>,limit:usize,memory:&super::Memory)->Result<(),String>{
+    if let Some(memory) = memory { memory.reserve(bytes.len().saturating_mul(4).saturating_add(dict.allocation_bytes()).saturating_add(if mode == Some(true) { 2 * 1024 * 1024 } else { 1024 }))?; }
     let compressed;
     let mut data=bytes;
     if let Some(compress)=mode {
@@ -59,7 +60,7 @@ pub(super) fn compress_unfiltered_body(body: &[u8], limit: usize, tokens: &mut T
     let data = super::Objects::new(body, &Default::default()).stream(&dict, cursor).ok_or(INVALID)?;
     if let Value::Dict(fields) = &mut dict { fields.retain(|(key, _)| key.as_ref() != b"Length"); }
     let mut out = Vec::new();
-    write_stream(&mut out, dict, data, Some(true), limit)?;
+    write_stream(&mut out, dict, data, Some(true), limit, &tokens.memory)?;
     Ok(Some(out))
 }
 
@@ -111,6 +112,7 @@ pub(in super::super) struct Layer<'a> {
 }
 #[derive(Default)]
 pub(in super::super) struct PageEdits<'a> {
+    pub memory: super::Memory,
     pub selections: Vec<(String, String, Option<&'a str>)>,
     pub password: &'a str,
     pub qpdf: bool,
@@ -221,7 +223,7 @@ pub(in super::super) fn validate_page_ranges(
     mut read: impl FnMut(&str) -> Option<Vec<u8>>,
     limits: &crate::budget::ShellLimits,
 ) -> Result<(), String> {
-    let count = super::PageSource::open(bytes, edits.password, true)
+    let count = super::PageSource::open(bytes, edits.password, true, edits.memory.clone())
         .map_err(|error| format!("{}: {}", primary.unwrap_or("empty"), if error == super::PASSWORD { "invalid password" } else { error }))?
         .len();
     let mut counts = BTreeMap::new();
@@ -240,7 +242,7 @@ pub(in super::super) fn validate_page_ranges(
                 let bytes = read(name).ok_or_else(|| format!("cannot open {name}"))?;
                 remaining = remaining.checked_sub(bytes.len()).ok_or("input byte limit exceeded")?;
                 if super::super::is_legacy_pdf(&bytes) { return Ok(()); }
-                let source = super::PageSource::open(&bytes, password.unwrap_or(edits.password), true)
+                let source = super::PageSource::open(&bytes, password.unwrap_or(edits.password), true, edits.memory.clone())
                     .map_err(|error| format!("{name}: {}", if error == super::PASSWORD { "invalid password" } else { error }))?;
                 *entry.insert(source.len())
             }
@@ -254,7 +256,7 @@ pub(in super::super) fn validate_page_ranges(
     let count = if edits.selections.is_empty() { count } else { selected };
     for layer in &edits.layers {
         let bytes = read(layer.path).ok_or_else(|| format!("cannot open {}", layer.path))?;
-        let source = super::PageSource::open(&bytes, layer.password.unwrap_or(edits.password), false)
+        let source = super::PageSource::open(&bytes, layer.password.unwrap_or(edits.password), false, edits.memory.clone())
             .map_err(|error| format!("{}: {}", layer.path, if error == super::PASSWORD { "invalid password" } else { error }))?;
         let mut available = limits.max_output_bytes / 8;
         let mode = if layer.overlay { "overlay" } else { "underlay" };
@@ -282,7 +284,8 @@ pub(in super::super) fn rewrite(
     limit: usize,
     limits: &crate::ShellLimits,
 ) -> Result<Vec<u8>, String> {
-    let (mut objects, mut trailer) = index(bytes,edits.password,edits.qpdf, limits)?;
+    let (mut objects, mut trailer) = index(bytes,edits.password,edits.qpdf, limits, edits.memory.clone())?;
+    objects.tokens.reserve(bytes.len().saturating_mul(4).saturating_add(4096)).ok_or(super::WORKING_MEMORY_LIMIT)?;
     #[cfg(test)]
     if let Some(limit) = super::TEST_REWRITE_TOKEN_LIMIT.get() {
         objects.tokens = Tokens::new(limit);
@@ -330,7 +333,7 @@ pub(in super::super) fn rewrite(
         }
         for layer in &edits.layers {
             let bytes = read(layer.path).ok_or_else(|| format!("cannot open {}", layer.path))?;
-            let mut source = super::PageSource::open(&bytes, layer.password.unwrap_or(edits.password), false)
+            let mut source = super::PageSource::open(&bytes, layer.password.unwrap_or(edits.password), false, edits.memory.clone())
                 .map_err(|error| format!("{}: {}", layer.path, if error == super::PASSWORD { "invalid password" } else { error }))?;
             let mut available = limit / 8;
             let mut list = |s: &str, count| -> Result<Vec<usize>, String> {
@@ -443,7 +446,7 @@ pub(in super::super) fn rewrite(
             .checked_add(1)
             .ok_or(TOO_LARGE)?
             .max(first_new);
-        let mut source = super::PageSource::open(stamp, "", false)?;
+        let mut source = super::PageSource::open(stamp, "", false, edits.memory.clone())?;
         let last = source.len().saturating_sub(1);
         let mut state = super::pdf_copy::pdf_stamp::LayerState::default();
         let (_, remaining) = source.stamp(
@@ -726,9 +729,11 @@ pub(in super::super) fn rewrite(
         writeln!(out, "{n} {} obj", id.1).unwrap();
         let body_start = out.len();
         if let Some(mut body) = changed.remove(&id) {
+            objects.tokens.reserve(body.len().saturating_mul(4)).ok_or(super::WORKING_MEMORY_LIMIT)?;
             if content_streams.contains(&id) {
                 let mut reader = super::Objects::new(&body, limits);
                 reader.remaining_bytes = objects.remaining_bytes;
+                reader.tokens.memory = objects.tokens.memory.clone();
                 let mut c = super::Cursor(&body);
                 let mut dict = c.value(0, &mut objects.tokens, true).ok_or(INVALID)?;
                 let raw = reader.stream(&dict, c).ok_or(INVALID)?;
@@ -739,7 +744,7 @@ pub(in super::super) fn rewrite(
                 let data = normalize_content(&data, &mut objects.tokens)?;
                 let mut normalized = Vec::new();
                 if let Value::Dict(fields) = &mut dict { fields.retain(|(key, _)| key.as_ref() != b"Length"); }
-                write_stream(&mut normalized, dict, &data, Some(false), limit.saturating_sub(out.len()))?;
+                write_stream(&mut normalized, dict, &data, Some(false), limit.saturating_sub(out.len()), &edits.memory)?;
                 body = normalized;
             } else if edits.compress_unfiltered && let Some(compressed) = compress_unfiltered_body(&body, limit.saturating_sub(out.len()), &mut objects.tokens)? {
                 body = compressed;
@@ -750,6 +755,7 @@ pub(in super::super) fn rewrite(
             out.extend_from_slice(&body);
         } else {
             let (mut dict, mut cursor) = objects.object(id).ok_or(INVALID)?;
+            objects.tokens.reserve(dict.allocation_bytes()).ok_or(super::WORKING_MEMORY_LIMIT)?;
             if let Some(font)=edits.replacement_font
                 && dict.get(b"Subtype").and_then(Value::word)==Some(b"/Type1")
                 && dict.get(b"BaseFont").and_then(Value::word)==Some(b"/Helvetica")
@@ -773,7 +779,7 @@ pub(in super::super) fn rewrite(
                 if edits.compress_streams.is_none() && mode.is_some() && let Value::Dict(fields) = &mut dict {
                     fields.retain(|(key, _)| key.as_ref() != b"Length");
                 }
-                write_stream(&mut out,dict,&data,mode,limit)?;
+                write_stream(&mut out,dict,&data,mode,limit, &edits.memory)?;
             } else if cursor.0.starts_with(b"endobj") {
                 encode(&dict, &mut out)?;
             } else {
@@ -818,6 +824,7 @@ pub(in super::super) fn rewrite(
         return pdf_qdf::finish(out, rows, &trailer_entries, limit);
     }
     if next > limit / 20 { return Err(TOO_LARGE.into()); }
+    objects.tokens.reserve(next.saturating_mul(512).saturating_add(out.len().saturating_mul(8))).ok_or(super::WORKING_MEMORY_LIMIT)?;
     let mut dense_rows = vec![(0u8, 0usize, 65535usize); next];
     for (id, row) in rows { dense_rows[id] = row; }
     if let Some(p) = packed
@@ -827,7 +834,8 @@ pub(in super::super) fn rewrite(
     }
     finish_classic(out, dense_rows, &trailer_entries, root.0, generate && !edits.normalize_content, limit, None)
     })();
-    if objects.tokens.exceeded { Err(super::TOKEN_LIMIT.into()) }
+    if edits.memory.as_ref().is_some_and(|memory| memory.failed()) { Err(super::WORKING_MEMORY_LIMIT.into()) }
+    else if objects.tokens.exceeded { Err(super::TOKEN_LIMIT.into()) }
     else if objects.decoded_byte_limit_exceeded { Err(super::DECODED_BYTE_LIMIT.into()) }
     else { result }
 }
@@ -985,7 +993,7 @@ mod pruning_tests {
             let output = rewrite(&input, &edits, &[], &[], &[], |_| None, expected.len(), &Default::default()).unwrap();
             assert_eq!(output, expected);
             assert!(rewrite(&input, &edits, &[], &[], &[], |_| None, expected.len() - 1, &Default::default()).is_err());
-            let (mut objects, _) = index(&output, "", true, &Default::default()).unwrap();
+            let (mut objects, _) = index(&output, "", true, &Default::default(), None).unwrap();
             assert!(objects.xref.len() < 10);
             let ids = objects.xref.keys().copied().collect::<Vec<_>>();
             let streams = ids.into_iter().filter_map(|id| objects.decoded_stream(id).map(|data| data.into_owned())).collect::<Vec<_>>();
@@ -1033,7 +1041,7 @@ mod pruning_tests {
                     path: "replacement".into(), key: "two".into(), filename: "new.bin".into(),
                     description: String::new(), replace: true,
                 }], &[], |_| Some(b"new".to_vec()), 1 << 20, &Default::default()).unwrap();
-            let (mut objects, _) = index(&output, "", true, &Default::default()).unwrap();
+            let (mut objects, _) = index(&output, "", true, &Default::default(), None).unwrap();
             assert!(!objects.xref.contains_key(&(5, 0)));
             assert_eq!(objects.xref.contains_key(&(4, 0)), shared);
             if shared { assert_eq!(objects.decoded_stream((4, 0)).unwrap().as_ref(), b"old"); }
@@ -1050,7 +1058,7 @@ mod pruning_tests {
                 let input = fixture(false, trailer_root);
                 let output = rewrite(&input, &PageEdits { qpdf, ..Default::default() },
                     &[], &[], &[], |_| None, 1 << 20, &Default::default()).unwrap();
-                let (mut objects, _) = index(&output, "", true, &Default::default()).unwrap();
+                let (mut objects, _) = index(&output, "", true, &Default::default(), None).unwrap();
                 assert_eq!(objects.xref.contains_key(&(10, 0)), !qpdf);
                 for id in 7..=9 { assert_eq!(objects.xref.contains_key(&(id, 0)), !qpdf || trailer_root); }
                 if !qpdf || trailer_root { assert_eq!(objects.decoded_stream((9, 0)).unwrap().as_ref(), b"app"); }
@@ -1078,7 +1086,7 @@ mod pruning_tests {
             let mut bytes = fixture(false, true);
             for _ in 0..2 {
                 bytes = rewrite(&bytes, &edits, &[], &[], &[], |_| None, 1 << 20, &Default::default()).unwrap();
-                let (mut objects, trailer) = index(&bytes, "", true, &Default::default()).unwrap();
+                let (mut objects, trailer) = index(&bytes, "", true, &Default::default(), None).unwrap();
                 let root = trailer.get(b"ApplicationData").unwrap();
                 let first = objects.resolve(root).unwrap();
                 let second = objects.resolve(first.get(b"Next").unwrap()).unwrap();

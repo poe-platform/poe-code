@@ -972,7 +972,7 @@ fn document(
 
 }
 fn rasterize(pdf: &[u8], dpi: f64, limit: usize) -> Result<Vec<u8>,String> {
-    let mut source = PageSource::open(pdf, "", false).map_err(|_| "Invalid SVG page")?;
+    let mut source = PageSource::open(pdf, "", false, None).map_err(|_| "Invalid SVG page")?;
     source
         .raster(
             1,

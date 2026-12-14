@@ -122,7 +122,7 @@ impl<'a> Fill<'_, 'a> {
     ) -> Result<Value<'a>, String> {
         let r = self.allocate()?;
         let mut body = vec![];
-        write_stream(&mut body, dict, data, mode, self.remaining)?;
+        write_stream(&mut body, dict, data, mode, self.remaining, &self.objects.tokens.memory)?;
         self.remaining = self.remaining.checked_sub(body.len()).ok_or(LIMIT)?;
         self.bodies.insert(r, body);
         Ok(Value::Ref(r))
@@ -229,6 +229,8 @@ impl<'a> Fill<'_, 'a> {
         let da = self.inherited_attr(d, b"DA")?.and_then(|v| text(&v));
         let mut selected_font = None;
         let default_da = self.default_da.clone();
+        let choice_bytes = choices.map_or(0, |(items, _)| items.iter().fold(0usize, |n, (text, _)| n.saturating_add(text.len().saturating_add(128))));
+        self.objects.tokens.reserve(value.len().saturating_add(da.as_ref().map_or(default_da.len(), String::len)).saturating_add(choice_bytes).saturating_mul(256).saturating_add(4096)).ok_or(super::WORKING_MEMORY_LIMIT)?;
         let (mut font, mut paint) = appearance(
             value,
             w,
@@ -863,6 +865,7 @@ pub(super) fn apply<'a>(
         fill.put(r, Value::Dict(form), &mut slot.1);
     }
     if let Some(bytes) = edits.form_data {
+        fill.objects.tokens.reserve(bytes.len().saturating_mul(256)).ok_or(super::WORKING_MEMORY_LIMIT)?;
         fill.fill(cat, pdf_form_data::parse(bytes, limit)?)?;
     }
     if edits.flatten_forms {
@@ -891,6 +894,7 @@ pub(super) fn apply<'a>(
         fill.put(r, Value::Dict(form), &mut slot.1);
     }
     for (id, v) in fill.values {
+        fill.objects.tokens.reserve(v.allocation_bytes()).ok_or(super::WORKING_MEMORY_LIMIT)?;
         let mut body = vec![];
         encode(&v, &mut body)?;
         fill.remaining = fill.remaining.checked_sub(body.len()).ok_or(LIMIT)?;

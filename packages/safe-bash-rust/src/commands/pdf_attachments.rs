@@ -86,9 +86,10 @@ impl CopyAttachments {
     pub(in super::super) fn visit(
         &self,
         bytes: &[u8],
+        memory: super::Memory,
         mut visit: impl FnMut(String, String, &[u8]) -> Result<(), String>,
     ) -> Result<(), String> {
-        let (mut src, trailer) = index(bytes, &self.password, false, &Default::default()).map_err(|error| {
+        let (mut src, trailer) = index(bytes, &self.password, false, &Default::default(), memory).map_err(|error| {
             if error == super::PASSWORD {
                 format!("{}: invalid password", self.path)
             } else {
@@ -164,9 +165,11 @@ pub(super) fn edit<'a>(
             descendant_pairs.push((resolved, key, spec));
         }
     }
+    let memory = objects.tokens.memory.clone();
     let mut remaining = limit;
     let mut file =
         |filename: &str, description: &str, data: &[u8]| -> Result<Value<'static>, String> {
+            if let Some(memory) = &memory { memory.reserve(data.len().saturating_mul(4).saturating_add(filename.len().saturating_add(description.len()).saturating_mul(32)).saturating_add(4096))?; }
             remaining = remaining.checked_sub(data.len()).ok_or(TOO_LARGE)?;
             let stream = next;
             next = next.checked_add(2).ok_or(TOO_LARGE)?;
@@ -201,7 +204,7 @@ pub(super) fn edit<'a>(
     let mut copied = false;
     for source in copies {
         let bytes = read(&source.path).ok_or_else(|| format!("cannot open {}", source.path))?;
-        source.visit(&bytes, |key, filename, data| {
+        source.visit(&bytes, memory.clone(), |key, filename, data| {
             if pairs.iter().any(|(k, _, _)| k == &key) {
                 return Err(format!("duplicate attachment key {key}"));
             }

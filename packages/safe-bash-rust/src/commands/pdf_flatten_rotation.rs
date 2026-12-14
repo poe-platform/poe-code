@@ -54,7 +54,7 @@ impl<'a> Objects<'a> {
                 ),
             );
             let mut body = Vec::new();
-            write_stream(&mut body, Value::Dict(fields), &raw, None, *remaining)?;
+            write_stream(&mut body, Value::Dict(fields), &raw, None, *remaining, &self.tokens.memory)?;
             let id = (*next, 0);
             *next = next.checked_add(1).ok_or(LARGE)?;
             *remaining = remaining.checked_sub(body.len()).ok_or(LARGE)?;

@@ -879,7 +879,7 @@ mod tests {
             bytes.push_str(&format!("{offset:010} 00000 n \n"));
         }
         bytes.push_str(&format!("trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"));
-        super::PageSource::open(bytes.as_bytes(), "", false).unwrap()
+        super::PageSource::open(bytes.as_bytes(), "", false, None).unwrap()
             .spatial_text(1, options).unwrap()
     }
 

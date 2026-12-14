@@ -424,7 +424,7 @@ mod tests {
                 if report.get("status") != Some(&J::Number(0.)) { continue; }
                 let J::String(expected) = report.get("stdout").unwrap() else { panic!() };
                 let expected = crate::commands::archive::base64_decode(&String::from_utf16_lossy(expected)).unwrap();
-                let mut source = PageSource::qpdf_inspection(&bytes, "").unwrap();
+                let mut source = PageSource::qpdf_inspection(&bytes, "", None).unwrap();
                 let actual = match flags {
                     "--show-npages" => source.qpdf_summary("in.pdf", false, &mut String::new()).unwrap(),
                     "--show-xref" => source.qpdf_xref().unwrap(),

@@ -17,6 +17,7 @@ const BAD: &str = "invalid PDF stamp";
 const LARGE: &str = "PDF output byte limit exceeded";
 
 struct Stamp<'a> {
+    memory: super::super::Memory,
     bodies: &'a mut BTreeMap<ObjectId, Vec<u8>>,
     copies: BTreeMap<usize, ObjectId>,
     next: usize,
@@ -43,7 +44,7 @@ impl Stamp<'_> {
         let mut dict = Value::Dict(vec![]);
         dict.set_stream_length(data.len()).ok_or(BAD)?;
         let mut body = Vec::new();
-        write_stream(&mut body, dict, data, self.mode, self.left)?;
+        write_stream(&mut body, dict, data, self.mode, self.left, &self.memory)?;
         self.store(id, body)?;
         Ok(Value::Ref(id))
     }
@@ -88,7 +89,7 @@ impl Stamp<'_> {
                     };
                     let cloned = self.copy(obj, v, depth + 1)?;
                     if let Some(data) = data {
-                        write_stream(&mut body, cloned, &data, mode, self.left)?;
+                        write_stream(&mut body, cloned, &data, mode, self.left, &self.memory)?;
                     } else {
                         encode(&cloned, &mut body)?;
                     }
@@ -343,7 +344,7 @@ impl Stamp<'_> {
             };
             set(&mut fields, b"Matrix", numeric_array(concat(matrix, old)));
             let mut body = Vec::new();
-            write_stream(&mut body, Value::Dict(fields), &data, self.mode, self.left)?;
+            write_stream(&mut body, Value::Dict(fields), &data, self.mode, self.left, &self.memory)?;
             let id = self.allocate()?;
             self.store(id, body)?;
             return Ok(Value::Ref(id));
@@ -582,7 +583,7 @@ impl LayerState<'_> {
             bytes,
             Some(compress),
             *left + bodies.get(&stream).map_or(0, Vec::len),
-        )?;
+        &dst.tokens.memory,)?;
         self.written.insert(stream);
         let available = *left + bodies.get(&stream).map_or(0, Vec::len);
         *left = available.checked_sub(body.len()).ok_or(LARGE)?;
@@ -616,7 +617,7 @@ impl LayerState<'_> {
             }
             let mut body = vec![];
             let available = *remaining + bodies.get(id).map_or(0, Vec::len);
-            write_stream(&mut body, dict, &data, None, available)?;
+            write_stream(&mut body, dict, &data, None, available, &dst.tokens.memory)?;
             *remaining = available.checked_sub(body.len()).ok_or(LARGE)?;
             bodies.insert(*id, body);
         }
@@ -657,6 +658,7 @@ impl PageSource<'_> {
             return Ok((next, limit));
         }
         let mut edit = Stamp {
+            memory: dst.tokens.memory.clone(),
             bodies,
             copies: BTreeMap::new(),
             next,

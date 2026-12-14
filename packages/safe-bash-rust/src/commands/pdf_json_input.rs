@@ -165,6 +165,7 @@ struct Object<'a> {
 }
 #[derive(Default)]
 pub(in super::super) struct JsonDocument<'a> {
+    pub(in super::super) memory: super::Memory,
     objects: BTreeMap<usize, Object<'a>>,
     root: Option<ObjectId>,
     info: Option<ObjectId>,
@@ -172,9 +173,10 @@ pub(in super::super) struct JsonDocument<'a> {
     external_bytes: usize,
 }
 impl<'a> JsonDocument<'a> {
-    pub(in super::super) fn from_pdf(bytes: &'a [u8], password: &str) -> Result<Self, String> {
-        let (mut o, trailer) = index(bytes, password, true, &Default::default())?;
+    pub(in super::super) fn from_pdf(bytes: &'a [u8], password: &str, memory: super::Memory) -> Result<Self, String> {
+        let (mut o, trailer) = index(bytes, password, true, &Default::default(), memory.clone())?;
         let mut doc = Self {
+            memory,
             root: trailer.get(b"Root").and_then(Value::reference),
             info: trailer.get(b"Info").and_then(Value::reference),
             ..Default::default()
@@ -223,6 +225,7 @@ impl<'a> JsonDocument<'a> {
         read: &mut impl FnMut(&str) -> Result<Option<Vec<u8>>, String>,
         limit: usize,
     ) -> Result<(), String> {
+        if let Some(memory) = &self.memory { memory.reserve(input.len().saturating_mul(256))?; }
         let input = String::from_utf8_lossy(input.strip_prefix(&[239, 187, 191]).unwrap_or(input));
         let root = json::parse(
             input.as_bytes(),
@@ -352,13 +355,15 @@ impl<'a> JsonDocument<'a> {
         if size > limit / 20 {
             return Err(LARGE.into());
         }
+        if let Some(memory) = &self.memory { memory.reserve(size.saturating_mul(128))?; }
         let mut rows = vec![(0, 65535); size];
         let mut out = b"%PDF-1.7\n%\xc2\x81\xc2\x81\xc2\x81\xc2\x81\n\n".to_vec();
         for (n, o) in self.objects {
+            if let Some(memory) = &self.memory { memory.reserve(o.value.allocation_bytes())?; }
             rows[n] = (out.len(), o.id.1);
             writeln!(out, "{n} {} obj", o.id.1).unwrap();
             if let Some(data) = o.data {
-                write_stream(&mut out, o.value, &data, None, limit)?
+                write_stream(&mut out, o.value, &data, None, limit, &self.memory)?
             } else {
                 encode(&o.value, &mut out)?
             };

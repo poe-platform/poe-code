@@ -324,6 +324,7 @@ impl<'a> Objects<'a> {
         let Some(enc) = trailer.get(b"Encrypt") else {
             return Ok(None);
         };
+        self.tokens.reserve(1048576usize.saturating_add(pw.len().saturating_mul(8))).ok_or(super::WORKING_MEMORY_LIMIT)?;
         let mut plain = BTreeSet::new();
         let dict = self
             .resolve_encryption(enc.clone(), &mut plain, 0)
@@ -512,6 +513,7 @@ impl<'a> Objects<'a> {
             |method: Cipher, data: &mut Cow<'a, [u8]>, objects: &mut Self| -> Option<()> {
                 if method != Cipher::Identity {
                     let size = if matches!(method, Cipher::Aes128 | Cipher::Aes256) { data.len().checked_add(15)? / 16 * 16 } else { data.len() };
+                    objects.tokens.reserve(size.saturating_mul(4).saturating_add(1024))?;
                     objects.remaining_bytes = objects.remaining_bytes.checked_sub(size)?;
                     method.decrypt(
                         &objects.security.as_ref()?.object_key(id, method),
@@ -581,8 +583,8 @@ impl<'a> Objects<'a> {
         Some(bytes)
     }
 }
-pub(in crate::commands::archive) fn qpdf_password_report(bytes: &[u8], password: &str) -> Option<String> {
-    let (mut objects, trailer) = super::unauthenticated_index(bytes).ok()?;
+pub(in crate::commands::archive) fn qpdf_password_report(bytes: &[u8], password: &str, memory: super::Memory) -> Option<String> {
+    let (mut objects, trailer) = super::unauthenticated_index(bytes, memory).ok()?;
     let security = objects.security_state(&trailer, password).ok()??;
     Some(security.description())
 }

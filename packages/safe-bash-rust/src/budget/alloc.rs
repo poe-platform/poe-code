@@ -1,4 +1,4 @@
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 #[derive(Debug, Clone)]
@@ -17,11 +17,16 @@ impl Default for AllocationGuard {
 pub struct AllocationScope {
     guard: AllocationGuard,
     allocated_bytes: AtomicUsize,
+    failed: AtomicBool,
 }
 
 impl AllocationScope {
     pub fn reserve(&self, bytes: usize) -> Result<(), String> {
-        self.guard.try_reserve(bytes)?;
+        if self.failed() { return Err("PDF working-memory byte limit exceeded".into()); }
+        if let Err(error) = self.guard.try_reserve(bytes) {
+            self.failed.store(true, Ordering::Relaxed);
+            return Err(error);
+        }
         self.allocated_bytes.fetch_add(bytes, Ordering::Relaxed);
         Ok(())
     }
@@ -29,6 +34,8 @@ impl AllocationScope {
     pub fn remaining_bytes(&self) -> usize {
         self.guard.max_bytes.saturating_sub(self.guard.current_bytes())
     }
+
+    pub fn failed(&self) -> bool { self.failed.load(Ordering::Relaxed) }
 }
 
 impl Drop for AllocationScope {
@@ -83,7 +90,7 @@ impl AllocationGuard {
     }
 
     pub fn scope(&self) -> Arc<AllocationScope> {
-        Arc::new(AllocationScope { guard: self.clone(), allocated_bytes: AtomicUsize::new(0) })
+        Arc::new(AllocationScope { guard: self.clone(), allocated_bytes: AtomicUsize::new(0), failed: AtomicBool::new(false) })
     }
 }
 
@@ -131,8 +138,8 @@ mod tests {
         first.reserve(24).unwrap();
         {
             let second = guard.scope();
-            assert!(second.reserve(16).is_err());
             second.reserve(8).unwrap();
+            assert!(second.reserve(16).is_err());
             assert_eq!(guard.current_bytes(), 32);
         }
         assert_eq!(guard.current_bytes(), 24);

@@ -286,8 +286,8 @@ impl<'a> Objects<'a> {
 }
 
 impl<'a> PageSource<'a> {
-    pub(in super::super) fn qpdf_inspection(bytes: &'a [u8], password: &str) -> Result<Self, &'static str> {
-        let (mut objects, trailer) = index(bytes, password, true, &Default::default())?;
+    pub(in super::super) fn qpdf_inspection(bytes: &'a [u8], password: &str, memory: super::Memory) -> Result<Self, &'static str> {
+        let (mut objects, trailer) = index(bytes, password, true, &Default::default(), memory)?;
         let root = trailer.get(b"Root").and_then(Value::reference).ok_or(super::NO_ROOT)?;
         let catalog = objects.repair_catalog(root).ok_or(super::NO_ROOT)?;
         objects.require_page_tree(root, &catalog)?;
@@ -302,9 +302,9 @@ impl<'a> PageSource<'a> {
         })
     }
 
-    pub(in super::super) fn open(bytes: &'a [u8], password: &str, qpdf: bool) -> Result<Self, &'static str> {
+    pub(in super::super) fn open(bytes: &'a [u8], password: &str, qpdf: bool, memory: super::Memory) -> Result<Self, &'static str> {
         const INVALID: &str = "invalid PDF object graph";
-        let (mut objects, trailer) = index(bytes,password,qpdf, &Default::default())?;
+        let (mut objects, trailer) = index(bytes,password,qpdf, &Default::default(), memory)?;
         let root = trailer.get(b"Root").and_then(Value::reference).ok_or(INVALID)?;
         let catalog = objects.repair_catalog(root).ok_or(INVALID)?;
         objects.require_page_tree(root, &catalog)?;
@@ -537,6 +537,7 @@ struct Form {
 }
 
 pub(in super::super) struct PageOutput {
+    memory: super::Memory,
     form: Option<Form>,
     // PDFtk shares fields across pages of one source occurrence; repeated pages
     // use another occurrence and receive a numeric parent on name collision.
@@ -557,6 +558,7 @@ pub(in super::super) struct PageOutput {
 impl PageOutput {
     pub(in super::super) fn new(limit: usize) -> Self {
         Self {
+            memory: None,
             form: None,
             pdftk_fields: None,
             pdftk_pages: Vec::new(),
@@ -650,7 +652,7 @@ impl PageOutput {
             }
         }
         let mut output = Self::new(limits.max_output_bytes);
-        let base_source = PageSource::open(base,edits.password, edits.qpdf).map_err(|e|format!("{}: {}",primary.unwrap_or("empty"), if e == super::PASSWORD { "invalid password" } else { e }))?;
+        let base_source = PageSource::open(base,edits.password, edits.qpdf, edits.memory.clone()).map_err(|e|format!("{}: {}",primary.unwrap_or("empty"), if e == super::PASSWORD { "invalid password" } else { e }))?;
         if edits.qpdf {
             // Copy the primary metadata graph after page references are mapped.
             output.bodies[2] = b"null".to_vec();
@@ -679,7 +681,7 @@ impl PageOutput {
                     let bytes = inputs[key]
                         .as_deref()
                         .ok_or_else(|| format!("cannot open {key}"))?;
-                    entry.insert(PageSource::open(bytes, supplied, edits.qpdf).map_err(|error| {
+                    entry.insert(PageSource::open(bytes, supplied, edits.qpdf, edits.memory.clone()).map_err(|error| {
                         format!("{key}: {}", if error == super::PASSWORD { "invalid password" } else { error })
                     })?)
                 }
@@ -826,12 +828,13 @@ impl PageOutput {
         selected: &[(String, usize, Option<Rotation>)],
         docs: &BTreeMap<String, super::super::PdfDoc>,
         limit: usize,
+        memory: super::Memory,
     ) -> Result<Vec<u8>, &'static str> {
         const INVALID: &str = "could not copy selected PDF pages";
         let mut output = Self::new(limit);
         let open = |handle: &str| {
             let (bytes, password) = inputs.get(handle).ok_or(INVALID)?;
-            PageSource::open(bytes, password, false)
+            PageSource::open(bytes, password, false, memory.clone())
         };
         let source = open(primary)?;
         output
@@ -1003,6 +1006,8 @@ impl PageOutput {
         mut materialized: Option<&mut BTreeSet<usize>>,
         cairo: Option<CairoPdfLayout>,
     ) -> Option<()> {
+        if self.memory.is_none() { self.memory = source.objects.tokens.memory.clone(); }
+        source.objects.tokens.reserve(4096)?;
         let page_offset = self.pages.len();
         let mut ids = BTreeMap::new();
         for i in selection.clone() {
@@ -1162,6 +1167,10 @@ impl PageOutput {
     }
 
     pub(in super::super) fn finish(mut self) -> Option<Vec<u8>> {
+        if let Some(memory) = &self.memory {
+            let bytes = self.bodies.iter().fold(4096usize, |size, body| size.saturating_add(body.len().saturating_mul(4)).saturating_add(512));
+            memory.reserve(bytes).ok()?;
+        }
         if !self.outlines.is_empty() && !self.pages.is_empty() {
             let count = self.outlines.len();
             let root = self.bodies.len() + 1;
@@ -1679,6 +1688,7 @@ impl<'a> Copy<'_, 'a> {
     }
 
     fn value(&mut self, value: &Value<'a>, out: &mut Vec<u8>, depth: usize) -> Option<()> {
+        self.objects.tokens.reserve(value.allocation_bytes())?;
         if depth > 128 { return None; }
         // Visit inline dictionaries too: encode_value's callback only sees references.
         if self.output.pdftk_fields.is_some() {
@@ -1750,6 +1760,7 @@ impl<'a> Copy<'_, 'a> {
                     if stream.len() > self.output.remaining.checked_sub(body.len())? {
                         return None;
                     }
+                    self.objects.tokens.reserve(stream.len().saturating_mul(4).saturating_add(1024))?;
                     body.extend_from_slice(b"\nstream\n");
                     body.extend_from_slice(&stream);
                     body.extend_from_slice(b"\nendstream");

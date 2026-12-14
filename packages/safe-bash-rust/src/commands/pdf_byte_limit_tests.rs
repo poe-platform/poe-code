@@ -3,6 +3,27 @@ use crate::vfs::fuse_runtime::{read_fuse_file, run_fuse_future, write_fuse_file}
 use std::borrow::Cow;
 
 #[test]
+fn parser_owners_share_host_memory_and_release_on_failure() {
+    let bytes = super::empty_pdf(4096).unwrap();
+    let guard = crate::budget::AllocationGuard::new(65536);
+    let held = guard.scope();
+    held.reserve(65000).unwrap();
+    {
+        let memory = guard.scope();
+        assert!(super::index(&bytes, "", true, &Default::default(), Some(memory)).is_err());
+    }
+    assert_eq!(guard.current_bytes(), 65000);
+    drop(held);
+    {
+        let memory = guard.scope();
+        let (objects, _) = super::index(&bytes, "", true, &Default::default(), Some(memory)).unwrap();
+        assert!(guard.current_bytes() > bytes.len());
+        drop(objects);
+    }
+    assert_eq!(guard.current_bytes(), 0);
+}
+
+#[test]
 fn reader_uses_effective_caller_limits_before_indexing() {
     let bytes = super::empty_pdf(4096).unwrap();
     for (input, memory, expected) in [
@@ -17,13 +38,13 @@ fn reader_uses_effective_caller_limits_before_indexing() {
         };
         assert_eq!(Objects::new(&bytes, &limits).remaining_bytes, expected);
         if memory == 0 {
-            assert!(super::index(&bytes, "", true, &limits).is_err());
-            assert!(super::pdf_repair::recover(&bytes, Some(""), true, &limits).is_err());
+            assert!(super::index(&bytes, "", true, &limits, None).is_err());
+            assert!(super::pdf_repair::recover(&bytes, Some(""), true, &limits, None).is_err());
             continue;
         }
-        let (objects, _) = super::index(&bytes, "", true, &limits).unwrap();
+        let (objects, _) = super::index(&bytes, "", true, &limits, None).unwrap();
         assert_eq!(objects.remaining_bytes, expected);
-        let (objects, _) = super::pdf_repair::recover(&bytes, Some(""), true, &limits).unwrap();
+        let (objects, _) = super::pdf_repair::recover(&bytes, Some(""), true, &limits, None).unwrap();
         assert!(objects.remaining_bytes <= expected);
         assert!(objects.remaining_bytes > expected - 1024);
     }
@@ -83,11 +104,11 @@ fn qpdf_rewrite_honors_caller_decode_budget_without_publishing_partial_output() 
     let checksum = malformed.windows(b"\nendstream".len()).position(|w| w == b"\nendstream").unwrap() - 1;
     malformed[checksum] ^= 1;
     for (input, input_limit, memory_limit, expected_error) in [
-        (&input, 2048, 65536, ""),
-        (&input, 8192, 65536, ""),
-        (&input, 8192, 2048, "qpdf: PDF decoded byte limit exceeded\n"),
-        (&input, 8192, 0, "qpdf: PDF decoded byte limit exceeded\n"),
-        (&malformed, 8192, 65536, "qpdf: invalid PDF object graph\n"),
+        (&input, 2048, 1048576, ""),
+        (&input, 8192, 1048576, ""),
+        (&input, 8192, 2048, "qpdf: PDF working-memory byte limit exceeded\n"),
+        (&input, 8192, 0, "qpdf: PDF working-memory byte limit exceeded\n"),
+        (&malformed, 8192, 1048576, "qpdf: invalid PDF object graph\n"),
     ] {
         let (mut shell, _) = crate::Shell::with_memory_fs();
         shell.exec("cd /").unwrap();
@@ -220,5 +241,88 @@ fn compressed_indexes_and_recovered_object_streams_keep_the_byte_limit_cause() {
                 assert_eq!(result.unwrap_err(), "PDF decoded byte limit exceeded", "memory={memory}, recovered={}", bytes == &recovered);
             }
         }
+    }
+}
+
+#[test]
+fn editing_commands_share_memory_and_retire_success_failure_and_cancel() {
+    let input = super::pdf_copy::write_objects(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /Resources << >> /MediaBox [0 0 10 10] >>".to_vec(),
+    ], 4096).unwrap();
+    for (command, args) in [
+        ("qpdf", vec!["in.pdf", "--rotate=90", "out.pdf"]),
+        ("pdftk", vec!["in.pdf", "cat", "1east", "output", "out.pdf"]),
+    ] {
+        let (shell, _) = crate::Shell::with_memory_fs();
+        let fs = shell.fs().as_ref();
+        let args: Vec<String> = args.into_iter().map(String::from).collect();
+        run_fuse_future(write_fuse_file(fs, b"/in.pdf", &input, &Default::default())).unwrap();
+        run_fuse_future(write_fuse_file(fs, b"/out.pdf", b"KEEP", &Default::default())).unwrap();
+        let budget = crate::ExecutionBudget::new(crate::ShellLimits {
+            max_memory_bytes: 8 * 1024 * 1024,
+            ..Default::default()
+        }, None);
+        let held = budget.alloc_guard.scope();
+        held.reserve(8 * 1024 * 1024 - 1024).unwrap();
+        let failed = super::super::cmd_media_doc(command, &args, "", "/", fs, &budget);
+        assert_ne!(failed.exit_code, 0);
+        assert!(failed.stderr.contains("working-memory"), "{}", failed.stderr);
+        assert_eq!(run_fuse_future(read_fuse_file(fs, b"/out.pdf", &Default::default())).unwrap(), b"KEEP");
+        assert_eq!(budget.alloc_guard.current_bytes(), 8 * 1024 * 1024 - 1024);
+        drop(held);
+        let success = super::super::cmd_media_doc(command, &args, "", "/", fs, &budget);
+        assert_eq!(success.exit_code, 0, "{}", success.stderr);
+        assert_eq!(budget.alloc_guard.current_bytes(), 0);
+        let output = run_fuse_future(read_fuse_file(fs, b"/out.pdf", &Default::default())).unwrap();
+        assert!(output.windows(10).any(|s| s == b"/Rotate 90"));
+        let repeated = super::super::cmd_media_doc(command, &args, "", "/", fs, &budget);
+        assert_eq!(repeated.exit_code, 0, "{}", repeated.stderr);
+        assert_eq!(run_fuse_future(read_fuse_file(fs, b"/out.pdf", &Default::default())).unwrap(), output);
+        assert_eq!(budget.alloc_guard.current_bytes(), 0);
+        budget.cancel_token.cancel();
+        assert_ne!(super::super::cmd_media_doc(command, &args, "", "/", fs, &budget).exit_code, 0);
+        assert_eq!(budget.alloc_guard.current_bytes(), 0);
+        assert_eq!(run_fuse_future(read_fuse_file(fs, b"/out.pdf", &Default::default())).unwrap(), output);
+    }
+}
+
+#[test]
+fn split_and_burst_preserve_all_destinations_when_later_admission_fails() {
+    let input = super::pdf_copy::write_objects(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /Resources << >> /MediaBox [0 0 10 10] >>".to_vec(),
+        format!("<< /Type /Page /Parent 2 0 R /Resources << >> /MediaBox [0 0 20 20] /Padding ({}) >>", "X".repeat(2048)).into_bytes(),
+    ], 16384).unwrap();
+    for (command, args) in [
+        ("qpdf", vec!["in.pdf", "--split-pages", "out.pdf"]),
+        ("pdftk", vec!["in.pdf", "burst", "output", "out-%d.pdf"]),
+    ] {
+        let args: Vec<String> = args.into_iter().map(String::from).collect();
+        let mut failures = 0;
+        let mut successes = 0;
+        for maximum in (16384..=262144).step_by(8192) {
+            let (shell, _) = crate::Shell::with_memory_fs();
+            let fs = shell.fs().as_ref();
+            run_fuse_future(write_fuse_file(fs, b"/in.pdf", &input, &Default::default())).unwrap();
+            for path in [b"/out-1.pdf".as_slice(), b"/out-2.pdf", b"/doc_data.txt"] {
+                run_fuse_future(write_fuse_file(fs, path, b"KEEP", &Default::default())).unwrap();
+            }
+            let budget = crate::ExecutionBudget::new(crate::ShellLimits {
+                max_memory_bytes: maximum,
+                ..Default::default()
+            }, None);
+            let result = super::super::cmd_media_doc(command, &args, "", "/", fs, &budget);
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+            if result.exit_code == 0 { successes += 1; continue; }
+            failures += 1;
+            assert!(result.stderr.contains("working-memory"), "{command}/{maximum}: {}", result.stderr);
+            for path in [b"/out-1.pdf".as_slice(), b"/out-2.pdf", b"/doc_data.txt"] {
+                assert_eq!(run_fuse_future(read_fuse_file(fs, path, &Default::default())).unwrap(), b"KEEP", "{command}/{maximum}");
+            }
+        }
+        assert!(failures > 0 && successes > 0, "{command}: {failures} failures/{successes} successes");
     }
 }

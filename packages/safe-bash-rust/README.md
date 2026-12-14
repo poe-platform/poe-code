@@ -143,9 +143,14 @@ Inside a registered Rust command, `ctx.invoke(name, args, options, &mut stdin)` 
 `limits.maxMemoryBytes` accepts a nonnegative safe integer or `Infinity`; zero
 admits no PDF working memory. Omission retains Rust's existing 64 MiB default.
 The Wasm32 adapter saturates allowances above its 4 GiB address range instead of
-wrapping them. PDF decoded bytes use this allowance independently of
-`maxInputBytes`. Cooperative allocation accounting does not measure process RSS
-or include filesystem backing, runtime overhead or caller-owned buffers.
+wrapping them. PDF editing admits source collection, parser and edit state,
+decoder/compressor scratch, decoded buffers and staged outputs before allocation.
+Nested edits share the invocation allowance; conservative admissions remain held
+until the command finishes and are released on success, failure or cancellation.
+Split/burst output waits until computation succeeds, preserving destinations when
+memory admission fails. `maxInputBytes` and `maxOutputBytes` remain independent.
+Cooperative allocation accounting does not measure process RSS or include
+filesystem backing, runtime overhead or caller-owned buffers.
 
 Native Rust callers can pass `ExecOptions { fs: Some(filesystem), ..Default::default() }` to read and write a different `FuseFileSystem` for one call. Subsequent calls use the shell’s original filesystem. Rust image callers can also crop, resize with ImageMagick's default filter, and rotate or flip PNG buffers directly through `commands::archive::{crop_png, resize_png, orient_png}`, avoiding filesystem copies while retaining the command algorithms and metadata behavior. `shell.exec_with_stream(script, chunks)` takes an iterator of `Result<Vec<u8>, String>`. Commands pull stdin on demand and duplicated descriptors share unread bytes. Streamed calls use the native backend, including in hybrid mode, so an unknown command returns status 127 without replaying the script. TypeScript-only mode rejects streamed calls.
 

@@ -83,6 +83,7 @@ impl<'a> LayerState<'a> {
                 Some((_, Value::Dict(d))) => d,
                 _ => vec![],
             };
+            let memory = o.tokens.memory.clone();
             let mut modified = false;
             let mut bytes =
                 serialize_content(&data, true, &mut o.tokens, *left, |entries, pixels| {
@@ -103,7 +104,7 @@ impl<'a> LayerState<'a> {
                         self.decoded.insert(image);
                     }
                     let mut body = vec![];
-                    write_stream(&mut body, d, pixels, None, *left)?;
+                    write_stream(&mut body, d, pixels, None, *left, &memory)?;
                     *left = left.checked_sub(body.len()).ok_or(LARGE)?;
                     bodies.insert(image, body);
                     images.push((name.as_bytes().to_vec().into(), Value::Ref(image)));

@@ -558,8 +558,8 @@ export async function runQpdfCli(
   signal?.throwIfAborted();
   const parsed = parseQpdfArguments(argv);
   if (parsed.result) return parsed.result;
-  const { inputFile, pageSpecs, stampSpecs, addAttachmentSpecs, copyAttachmentsSpecs, updateFromJsonFiles } = parsed.options;
-  const usesStdin = parsed.options.passwordFile === "-" || inputFile === "-" || updateFromJsonFiles.includes("-") ||
+  const { inputFile, pageSpecs, stampSpecs, addAttachmentSpecs, copyAttachmentsSpecs, updateFromJsonFile } = parsed.options;
+  const usesStdin = parsed.options.passwordFile === "-" || inputFile === "-" || updateFromJsonFile === "-" ||
     [...pageSpecs, ...stampSpecs, ...addAttachmentSpecs, ...copyAttachmentsSpecs].some(spec => spec.file === "-");
   if (readStdin && usesStdin) await readStdin();
   const warnings = new Set<string>();
@@ -630,7 +630,7 @@ function parseQpdfArguments(argv: readonly string[]) {
   let decodeLevel: "none" | "generalized" | "specialized" | "all" = "generalized";
   let jsonStreamPrefix: string | undefined;
   let jsonInput = false;
-  const updateFromJsonFiles: string[] = [];
+  let updateFromJsonFile: string | undefined;
   let removeInfo = false;
   let removeMetadata = false;
   let removeStructure = false;
@@ -895,7 +895,7 @@ function parseQpdfArguments(argv: readonly string[]) {
     } else if (arg === "--json-input") {
       jsonInput = true;
     } else if (arg.startsWith("--update-from-json=")) {
-      updateFromJsonFiles.push(arg.slice("--update-from-json=".length));
+      updateFromJsonFile = arg.slice("--update-from-json=".length);
     } else if (arg === "--empty") {
       emptyInput = true;
     } else if (arg === "--replace-input") {
@@ -1101,7 +1101,7 @@ function parseQpdfArguments(argv: readonly string[]) {
     decodeLevel,
     jsonStreamPrefix,
     jsonInput,
-    updateFromJsonFiles,
+    updateFromJsonFile,
     removeInfo,
     removeMetadata,
     removeStructure,
@@ -1212,7 +1212,7 @@ function* executeQpdfCli(
     decodeLevel,
     jsonStreamPrefix,
     jsonInput,
-    updateFromJsonFiles,
+    updateFromJsonFile,
     removeInfo,
     removeMetadata,
     removeStructure,
@@ -1348,23 +1348,21 @@ function* executeQpdfCli(
   const documentError = qpdfDocumentError(baseDoc);
   if (documentError) return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile ?? "empty"}: ${documentError}\n` };
 
-  if (updateFromJsonFiles.length > 0) {
-    for (const jsonPath of updateFromJsonFiles) {
-      const jsonRaw = loadBytes(jsonPath);
-      if (!jsonRaw) {
-        return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${jsonPath}\n` };
-      }
-      try {
-        memoryBudget?.reserve(jsonRaw.length * 256);
-        const parsedJson = JSON.parse(new TextDecoder().decode(jsonRaw));
-        const { rootRef, infoRef } = applyQpdfJsonObjects(baseDoc.cos.objects, parsedJson, files);
-        if (rootRef) baseDoc.cos.rootRef = rootRef;
-        if (infoRef) baseDoc.cos.infoRef = infoRef;
-      } catch (err) {
+  if (updateFromJsonFile !== undefined) {
+    const jsonRaw = loadBytes(updateFromJsonFile);
+    if (!jsonRaw) {
+      return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${updateFromJsonFile}\n` };
+    }
+    try {
+      memoryBudget?.reserve(jsonRaw.length * 256);
+      const parsedJson = JSON.parse(new TextDecoder().decode(jsonRaw));
+      const { rootRef, infoRef } = applyQpdfJsonObjects(baseDoc.cos.objects, parsedJson, files);
+      if (rootRef) baseDoc.cos.rootRef = rootRef;
+      if (infoRef) baseDoc.cos.infoRef = infoRef;
+    } catch (err) {
       if (err instanceof PdfError && err.code === "E_LIMIT") throw err;
-        const msg = err instanceof Error ? err.message : String(err);
-        return { exitCode: 2, stdout: "", stderr: `qpdf: ${jsonPath}: ${msg}\n` };
-      }
+      const msg = err instanceof Error ? err.message : String(err);
+      return { exitCode: 2, stdout: "", stderr: `qpdf: ${updateFromJsonFile}: ${msg}\n` };
     }
     const updatedBytes = (yield* serializeCosDocumentSteps({
       memory,
@@ -1936,7 +1934,7 @@ function* executeQpdfCli(
       // JSON imports and updates replace the primary graph without changing
       // the original input bytes. Select from that graph, including its catalog.
       const primary = spec.file === "." || spec.file === inputFile;
-      try { srcDoc = primary && (srcPw === password || jsonInput || updateFromJsonFiles.length > 0) ? baseDoc : (yield* PdfDocument.loadSteps(srcBytes, { memoryBudget, onWarning: message => onWarning(message, spec.file === "." ? inputFile : spec.file), recovery: "repair", streamRecovery: "qpdf", xrefMode: "qpdf", ...(srcPw !== undefined ? { password: srcPw } : {}) })); }
+      try { srcDoc = primary && (srcPw === password || jsonInput || updateFromJsonFile !== undefined) ? baseDoc : (yield* PdfDocument.loadSteps(srcBytes, { memoryBudget, onWarning: message => onWarning(message, spec.file === "." ? inputFile : spec.file), recovery: "repair", streamRecovery: "qpdf", xrefMode: "qpdf", ...(srcPw !== undefined ? { password: srcPw } : {}) })); }
       catch (error) {
       if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
         if (!(error instanceof PdfPasswordError) && !(error instanceof PdfError && error.code === "E_PARSE")) throw error;

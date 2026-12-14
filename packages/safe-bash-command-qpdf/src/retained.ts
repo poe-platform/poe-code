@@ -26,7 +26,7 @@ import type { QpdfLimits } from "./index.js";
 
 export interface RetainedQpdfOptions extends QpdfJsonOptions {
   jsonInput: boolean;
-  updateFromJsonFiles: readonly string[];
+  updateFromJsonFile: string | undefined;
   stampSpecs: readonly { file: string; mode: "overlay" | "underlay"; fromRange: string; toRange: string; repeatRange?: string; password?: string }[];
   copyAttachmentsSpecs: readonly { file: string; prefix: string; password?: string }[];
   encryptConfig: EncryptPdfOptions | undefined;
@@ -140,11 +140,11 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       await jsonDocument!.close(); jsonDocument = undefined;
     };
     // Acquire identities and admit sizes without reading every input payload.
-    for (const candidate of new Set([inputName, ...options.updateFromJsonFiles, ...options.pageSpecs.map(spec => spec.file), ...options.addAttachmentSpecs.map(spec => spec.file), ...options.copyAttachmentsSpecs.map(spec => spec.file), ...options.stampSpecs.map(spec => spec.file)])) {
+    for (const candidate of new Set([inputName, options.updateFromJsonFile, ...options.pageSpecs.map(spec => spec.file), ...options.addAttachmentSpecs.map(spec => spec.file), ...options.copyAttachmentsSpecs.map(spec => spec.file), ...options.stampSpecs.map(spec => spec.file)])) {
       signal.throwIfAborted(); if (!candidate || candidate === "." || candidate === "-") continue;
       await acquire(candidate);
     }
-    if (inputName === "-" || options.updateFromJsonFiles.includes("-") || [...options.pageSpecs, ...options.addAttachmentSpecs, ...options.copyAttachmentsSpecs, ...options.stampSpecs].some(spec => spec.file === "-")) {
+    if (inputName === "-" || options.updateFromJsonFile === "-" || [...options.pageSpecs, ...options.addAttachmentSpecs, ...options.copyAttachmentsSpecs, ...options.stampSpecs].some(spec => spec.file === "-")) {
       const acquired = await PdfFileSource.fromStream(context.fs, storage.directory, context.stdin, { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: maximum - inputBytes });
       inputs.set("-", acquired); inputBytes += acquired.size; context.inputBudget?.check(inputBytes);
     }
@@ -194,17 +194,15 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     }
     const documentError = await retainedQpdfDocumentError(document);
     if (documentError) return await diagnostic(`qpdf: ${inputName ?? "empty"}: ${documentError}\n`);
-    if (options.updateFromJsonFiles.length) {
+    if (options.updateFromJsonFile !== undefined) {
       jsonDocument = await QpdfJsonDocument.fromDocument(document, source, storage, { signal });
-      for (const path of options.updateFromJsonFiles) {
-        const update = inputs.get(path);
-        if (!update) return await diagnostic(`qpdf: cannot open ${path}\n`);
-        try { await applyJsonInput(jsonDocument, update, { dataFile: acquire }, signal); }
-        catch (error) {
-          signal.throwIfAborted();
-          if (error instanceof RangeError || (error instanceof PdfError && error.code === "E_LIMIT") || error instanceof FsError) throw error;
-          return await diagnostic(`qpdf: ${path}: ${error instanceof Error ? error.message : String(error)}\n`);
-        }
+      const update = inputs.get(options.updateFromJsonFile);
+      if (!update) return await diagnostic(`qpdf: cannot open ${options.updateFromJsonFile}\n`);
+      try { await applyJsonInput(jsonDocument, update, { dataFile: acquire }, signal); }
+      catch (error) {
+        signal.throwIfAborted();
+        if (error instanceof RangeError || (error instanceof PdfError && error.code === "E_LIMIT") || error instanceof FsError) throw error;
+        return await diagnostic(`qpdf: ${options.updateFromJsonFile}: ${error instanceof Error ? error.message : String(error)}\n`);
       }
       await reconstruct();
     }

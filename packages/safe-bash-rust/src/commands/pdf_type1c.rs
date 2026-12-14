@@ -1,9 +1,13 @@
-//! Simple Type1C text labels. CFF outlines remain owned by the renderer.
-use crate::commands::archive::pdf_reader::Tokens;
+//! Simple name-keyed CFF metadata, encoding, and reusable Type 2 outlines.
 use super::{Objects, Value, text};
+use crate::commands::archive::pdf_reader::Tokens;
 use std::collections::BTreeMap;
 #[path = "pdf_glyph_names.rs"]
 mod names;
+#[path = "pdf_type2.rs"]
+mod type2;
+use std::{cell::RefCell, ops::Range, rc::Rc};
+pub(in super::super) use type2::Segment;
 
 struct Reader<'a>(&'a [u8]);
 impl<'a> Reader<'a> {
@@ -115,12 +119,88 @@ fn label(name: &str, objects: &mut Objects<'_>) -> Option<String> {
         .checked_sub(name.len().checked_mul(4)?)?;
     Some(glyph_name(name).unwrap_or_default())
 }
-fn embedded<'a>(bytes: &'a [u8], objects: &mut Objects<'_>) -> Option<[&'a str; 256]> {
+struct Embedded<'a> {
+    encoding: [&'a str; 256],
+    names: Vec<&'a str>,
+    charstrings: Index<'a>,
+    local: Index<'a>,
+    global: Index<'a>,
+    matrix: [f64; 6],
+}
+fn dictionary(
+    bytes: &[u8],
+    tokens: &mut Tokens,
+    mut emit: impl FnMut(usize, &[f64]) -> Option<()>,
+) -> Option<()> {
+    let mut r = Reader(bytes);
+    let mut stack = [0.; 48];
+    let mut count = 0;
+    while !r.0.is_empty() {
+        tokens.consume(1)?;
+        let b = r.number(1)?;
+        let n = match b {
+            28 => f64::from(i16::from_be_bytes(r.take(2)?.try_into().ok()?)),
+            29 => f64::from(i32::from_be_bytes(r.take(4)?.try_into().ok()?)),
+            30 => {
+                let mut text = [0u8; 64];
+                let mut len = 0;
+                'real: loop {
+                    tokens.consume(1)?;
+                    let byte = r.number(1)?;
+                    for nibble in [byte >> 4, byte & 15] {
+                        let value: &[u8] = match nibble {
+                            0..=9 => {
+                                *text.get_mut(len)? = b'0' + nibble as u8;
+                                len += 1;
+                                continue;
+                            }
+                            10 => b".",
+                            11 => b"e",
+                            12 => b"e-",
+                            14 => b"-",
+                            15 => break 'real,
+                            _ => return None,
+                        };
+                        for b in value {
+                            *text.get_mut(len)? = *b;
+                            len += 1;
+                        }
+                    }
+                }
+                let n = std::str::from_utf8(&text[..len])
+                    .ok()?
+                    .parse::<f64>()
+                    .ok()?;
+                if !n.is_finite() {
+                    return None;
+                }
+                n
+            }
+            32..=246 => b as f64 - 139.,
+            247..=250 => ((b - 247) * 256 + r.number(1)? + 108) as f64,
+            251..=254 => -(((b - 251) * 256 + r.number(1)? + 108) as f64),
+            0..=21 => {
+                let op = if b == 12 { 0x0c00 | r.number(1)? } else { b };
+                emit(op, &stack[..count])?;
+                count = 0;
+                continue;
+            }
+            _ => return None,
+        };
+        *stack.get_mut(count)? = n;
+        count += 1;
+    }
+    (count == 0).then_some(())
+}
+fn offset(n: f64) -> Option<usize> {
+    (n >= 0. && n <= u32::MAX as f64 && n.fract() == 0.).then_some(n as usize)
+}
+fn embedded<'a>(bytes: &'a [u8], objects: &mut Objects<'_>) -> Option<Embedded<'a>> {
     if bytes.get(..2)? != [1, 0] {
         return None;
     }
     let header = usize::from(*bytes.get(2)?);
-    if header < 4 {
+    if header < 4 || !(1..=4).contains(bytes.get(3)?) {
         return None;
     }
     let mut reader = Reader(bytes.get(header..)?);
@@ -130,71 +210,61 @@ fn embedded<'a>(bytes: &'a [u8], objects: &mut Objects<'_>) -> Option<[&'a str; 
         return None;
     }
     let strings = Index::read(&mut reader, &mut objects.tokens)?;
-    Index::read(&mut reader, &mut objects.tokens)?; // Global subroutines are not executed.
-    let mut dict = Reader(tops.get(0)?);
-    let mut stack = [None; 48];
-    let mut count = 0;
+    let global = Index::read(&mut reader, &mut objects.tokens)?;
     let (mut charset_at, mut encoding_at, mut charstrings_at) = (0, 0, None);
-    while !dict.0.is_empty() {
-        objects.tokens.consume(1)?;
-        let byte = dict.number(1)?;
-        let value = match byte {
-            28 => Some(i32::from(i16::from_be_bytes(
-                dict.take(2)?.try_into().ok()?,
-            ))),
-            29 => Some(i32::from_be_bytes(dict.take(4)?.try_into().ok()?)),
-            30 => {
-                loop {
-                    objects.tokens.consume(1)?;
-                    let byte = dict.number(1)?;
-                    if byte >> 4 == 15 || byte & 15 == 15 {
-                        break;
-                    }
-                    if byte >> 4 == 13 || byte & 15 == 13 {
-                        return None;
-                    }
-                }
-                None // Real operands are irrelevant to charset/encoding offsets.
-            }
-            32..=246 => Some(byte as i32 - 139),
-            247..=250 => Some(((byte - 247) * 256 + dict.number(1)? + 108) as i32),
-            251..=254 => Some(-(((byte - 251) * 256 + dict.number(1)? + 108) as i32)),
-            0..=21 => {
-                let op = if byte == 12 {
-                    0x0c00 | dict.number(1)?
-                } else {
-                    byte
-                };
-                if op == 0x0c1e {
+    let mut matrix = [0.001, 0., 0., 0.001, 0., 0.];
+    let mut private = None;
+    dictionary(tops.get(0)?, &mut objects.tokens, |op, args| {
+        match op {
+            0x0c1e => return None,                 // ROS identifies a CID-keyed font.
+            0x0c06 if args != [2.] => return None, // Only Type 2 CharStrings.
+            0x0c07 => matrix = args.try_into().ok()?,
+            15..=17 => {
+                let [n] = args else {
                     return None;
-                } // ROS identifies a CID-keyed font.
-                if matches!(op, 15..=17) {
-                    if count != 1 {
-                        return None;
-                    }
-                    let offset = usize::try_from(stack[0]?).ok()?;
-                    match op {
-                        15 => charset_at = offset,
-                        16 => encoding_at = offset,
-                        _ => charstrings_at = Some(offset),
-                    }
+                };
+                let n = offset(*n)?;
+                match op {
+                    15 => charset_at = n,
+                    16 => encoding_at = n,
+                    _ => charstrings_at = Some(n),
                 }
-                count = 0;
-                continue;
             }
-            _ => return None,
-        };
-        *stack.get_mut(count)? = value;
-        count += 1;
+            18 => {
+                let [size, at] = args else {
+                    return None;
+                };
+                private = Some((offset(*size)?, offset(*at)?));
+            }
+            _ => {}
+        }
+        Some(())
+    })?;
+    let mut local = Index::read(&mut Reader(&[0, 0]), &mut objects.tokens)?;
+    if let Some((size, at)) = private {
+        let mut subrs = None;
+        dictionary(
+            bytes.get(at..at.checked_add(size)?)?,
+            &mut objects.tokens,
+            |op, args| {
+                if op == 19 {
+                    let [n] = args else {
+                        return None;
+                    };
+                    subrs = Some(at.checked_add(offset(*n)?)?);
+                }
+                Some(())
+            },
+        )?;
+        if let Some(at) = subrs {
+            local = Index::read(&mut Reader(bytes.get(at..)?), &mut objects.tokens)?;
+        }
     }
-    if count != 0 {
-        return None;
-    }
-    let glyphs = Index::read(
+    let charstrings = Index::read(
         &mut Reader(bytes.get(charstrings_at?..)?),
         &mut objects.tokens,
-    )?
-    .count;
+    )?;
+    let glyphs = charstrings.count;
     if glyphs == 0 {
         return None;
     }
@@ -300,7 +370,179 @@ fn embedded<'a>(bytes: &'a [u8], objects: &mut Objects<'_>) -> Option<[&'a str; 
             }
         }
     }
-    Some(result)
+    objects.remaining_bytes = objects
+        .remaining_bytes
+        .checked_sub(glyphs.checked_mul(std::mem::size_of::<&str>())?)?;
+    let names = charset
+        .iter()
+        .map(|sid| name(*sid, &mut objects.tokens))
+        .collect::<Option<Vec<_>>>()?;
+    Some(Embedded {
+        encoding: result,
+        names,
+        charstrings,
+        local,
+        global,
+        matrix,
+    })
+}
+
+// Retain slices as offsets into the one owned font buffer, without copying
+// individual charstrings or keeping self-referential borrows.
+struct StoredIndex {
+    offsets: Range<usize>,
+    data: Range<usize>,
+    size: usize,
+    count: usize,
+}
+impl StoredIndex {
+    fn new(index: &Index<'_>, bytes: &[u8]) -> Option<Self> {
+        let range = |slice: &[u8]| {
+            if slice.is_empty() {
+                return Some(0..0);
+            }
+            let at = (slice.as_ptr() as usize).checked_sub(bytes.as_ptr() as usize)?;
+            Some(at..at.checked_add(slice.len())?)
+        };
+        Some(Self {
+            offsets: range(index.offsets)?,
+            data: range(index.data)?,
+            size: index.size,
+            count: index.count,
+        })
+    }
+    fn get<'a>(&self, bytes: &'a [u8]) -> Index<'a> {
+        Index {
+            offsets: &bytes[self.offsets.clone()],
+            data: &bytes[self.data.clone()],
+            size: self.size,
+            count: self.count,
+        }
+    }
+}
+pub(in super::super) struct Font {
+    pub(super) bytes: Vec<u8>,
+    glyphs: [u16; 256],
+    charstrings: StoredIndex,
+    local: StoredIndex,
+    global: StoredIndex,
+    pub(in super::super) matrix: [f64; 6],
+    outlines: RefCell<BTreeMap<u16, Rc<Vec<Segment>>>>,
+}
+impl Font {
+    pub(super) fn new<'a>(
+        bytes: Vec<u8>,
+        encoding: Option<&Value<'a>>,
+        objects: &mut Objects<'a>,
+    ) -> Option<Self> {
+        let embedded = embedded(&bytes, objects)?;
+        let base = match encoding {
+            Some(Value::Dict(_)) => match encoding?.get(b"BaseEncoding") {
+                Some(v) => Some(objects.resolve(v)?),
+                None => None,
+            },
+            Some(value) => Some(value.clone()),
+            None => None,
+        };
+        let mut labels = match base.as_ref().and_then(Value::word) {
+            None => embedded.encoding,
+            Some(b"/StandardEncoding") => names::STANDARD,
+            Some(b"/MacRomanEncoding") => names::MAC_ROMAN,
+            Some(b"/MacExpertEncoding") => names::MAC_EXPERT,
+            Some(b"/WinAnsiEncoding") => {
+                let mut labels = [""; 256];
+                for (code, label) in labels.iter_mut().enumerate().skip(32) {
+                    let code = match code {
+                        160 => 32,
+                        173 => 45,
+                        127 | 129 | 141 | 143 | 144 | 157 => 149,
+                        _ => code,
+                    };
+                    let unicode = text(&[code as u8]).chars().next()?;
+                    objects.tokens.consume(names::STRINGS.len())?;
+                    *label = names::STRINGS
+                        .iter()
+                        .copied()
+                        .chain(["Euro"])
+                        .find(|name| {
+                            names::GLYPHS
+                                .binary_search_by_key(name, |(name, _)| *name)
+                                .is_ok_and(|i| names::GLYPHS[i].1 == unicode)
+                        })
+                        .unwrap_or("");
+                }
+                labels
+            }
+            _ => return None,
+        };
+        let differences = encoding
+            .and_then(|v| v.get(b"Differences"))
+            .map(|v| objects.resolve(v));
+        let differences = match differences {
+            Some(Some(Value::Array(v))) => v,
+            None => vec![],
+            _ => return None,
+        };
+        let mut code = 0usize;
+        for value in &differences {
+            if let Some(n) = value.number() {
+                code = offset(n)?;
+                if code > 255 {
+                    return None;
+                }
+            } else {
+                *labels.get_mut(code)? =
+                    std::str::from_utf8(value.word()?.strip_prefix(b"/")?).ok()?;
+                code += 1;
+            }
+        }
+        objects.remaining_bytes = objects
+            .remaining_bytes
+            .checked_sub(std::mem::size_of::<Self>())?;
+        objects
+            .tokens
+            .consume(256usize.checked_mul(embedded.names.len())?)?;
+        let glyphs = std::array::from_fn(|code| {
+            embedded
+                .names
+                .iter()
+                .position(|name| !labels[code].is_empty() && *name == labels[code])
+                .unwrap_or(0) as u16
+        });
+        let charstrings = StoredIndex::new(&embedded.charstrings, &bytes)?;
+        let local = StoredIndex::new(&embedded.local, &bytes)?;
+        let global = StoredIndex::new(&embedded.global, &bytes)?;
+        let matrix = embedded.matrix;
+        Some(Self {
+            bytes,
+            glyphs,
+            charstrings,
+            local,
+            global,
+            matrix,
+            outlines: RefCell::new(BTreeMap::new()),
+        })
+    }
+    pub(in super::super) fn outline(
+        &self,
+        code: u16,
+        objects: &mut Objects<'_>,
+    ) -> Option<Rc<Vec<Segment>>> {
+        let gid = *self.glyphs.get(usize::from(code))?;
+        if let Some(path) = self.outlines.borrow().get(&gid) {
+            return Some(Rc::clone(path));
+        }
+        let path = type2::decode(
+            self.charstrings.get(&self.bytes).get(usize::from(gid))?,
+            &self.local.get(&self.bytes),
+            &self.global.get(&self.bytes),
+            objects,
+        )?;
+        objects.remaining_bytes = objects.remaining_bytes.checked_sub(128)?;
+        let path = Rc::new(path);
+        self.outlines.borrow_mut().insert(gid, Rc::clone(&path));
+        Some(path)
+    }
 }
 
 pub(super) fn read<'a>(
@@ -317,7 +559,7 @@ pub(super) fn read<'a>(
         None => None,
     };
     let labels = match base.as_ref().and_then(Value::word) {
-        None => embedded(bytes, objects)?,
+        None => embedded(bytes, objects)?.encoding,
         Some(b"/StandardEncoding") => names::STANDARD,
         Some(b"/MacRomanEncoding") => names::MAC_ROMAN,
         Some(b"/MacExpertEncoding") => names::MAC_EXPERT,
@@ -369,6 +611,27 @@ mod tests {
         1, 0, 4, 4, 0, 1, 1, 1, 2, b'F', 0, 1, 1, 1, 7, 164, 15, 169, 16, 173, 17, 0, 0, 0, 0, 0,
         0, 109, 0, 110, 0, 2, 2, 3, 0, 3, 1, 1, 2, 3, 4, 14, 14, 14,
     ];
+    #[test]
+    fn glyph_aliases_reuse_outlines_without_recharging_decoding() {
+        let mut objects = Objects::new(&[], &Default::default());
+        let encoding = Value::Dict(vec![(
+            b"Differences".as_slice().into(),
+            Value::Array(vec![
+                Value::Word(b"2".as_slice().into()),
+                Value::Word(b"/fi".as_slice().into()),
+                Value::Word(b"/fi".as_slice().into()),
+            ]),
+        )]);
+        let font = Font::new(CFF.to_vec(), Some(&encoding), &mut objects).unwrap();
+        let first = font.outline(2, &mut objects).unwrap();
+        let remaining = objects.remaining_bytes;
+        let work = objects.tokens.remaining;
+        let alias = font.outline(3, &mut objects).unwrap();
+        assert!(Rc::ptr_eq(&first, &alias));
+        assert_eq!(objects.remaining_bytes, remaining);
+        assert_eq!(objects.tokens.remaining, work);
+        assert_eq!(font.outlines.borrow().len(), 1);
+    }
     #[test]
     fn cff_work_and_retained_labels_obey_pdf_budgets() {
         let mut objects = Objects::new(&[], &Default::default());

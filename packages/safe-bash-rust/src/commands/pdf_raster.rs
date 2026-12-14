@@ -1277,6 +1277,7 @@ impl PageSource<'_> {
                             family,
                             program,
                             code,
+                            objects,
                             &mut bitmap.work,
                             |x, y| point(x * matrix[0] + y * matrix[2] + matrix[4], x * matrix[1] + y * matrix[3] + matrix[5]),
                         )?;

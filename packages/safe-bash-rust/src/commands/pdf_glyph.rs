@@ -61,10 +61,30 @@ pub(super) fn outline(
     name: &str,
     program: &super::super::pdf_text_layout::Program,
     code: u16,
+    objects: &mut super::super::Objects<'_>,
     work: &mut usize,
     transform: impl Fn(f64, f64) -> Point,
 ) -> Option<Vec<Vec<Point>>> {
     match program {
+        super::super::pdf_text_layout::Program::Type1C(font) => {
+            use super::super::pdf_text_layout::pdf_type1c::Segment;
+            let segments = font.outline(code, objects)?;
+            let [a, b, c, d, e, f] = font.matrix;
+            let point = |[x, y]: [f64; 2]| transform(a*x+c*y+e, b*x+d*y+f);
+            let mut paths: Vec<Vec<Point>> = Vec::new();
+            for segment in segments.iter() {
+                *work = work.checked_sub(1)?;
+                match segment {
+                    Segment::Move(p) => paths.push(vec![point(*p)]),
+                    Segment::Line(p) => paths.last_mut()?.push(point(*p)),
+                    Segment::Curve([a,b,c]) => {
+                        let path = paths.last_mut()?;
+                        cubic(path, *path.last()?, point(*a), point(*b), point(*c), work)?;
+                    }
+                }
+            }
+            return Some(paths);
+        }
         super::super::pdf_text_layout::Program::TrueType(bytes) => {
             return truetype(bytes, code, false, work, transform);
         }

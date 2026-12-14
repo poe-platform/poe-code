@@ -19,7 +19,7 @@ mod pdf_cmap;
 #[path = "pdf_unicode.rs"]
 mod pdf_unicode;
 #[path = "pdf_type1c.rs"]
-mod pdf_type1c;
+pub(super) mod pdf_type1c;
 #[cfg(test)]
 #[path = "pdf_font_cache_tests.rs"]
 mod font_cache_tests;
@@ -41,6 +41,7 @@ pub(in crate::commands::archive) struct TextLine {
 pub(super) enum Program {
     Standard,
     TrueType(Vec<u8>),
+    Type1C(Box<pdf_type1c::Font>),
     ByteTrueType { bytes: Vec<u8>, glyphs: Vec<u16> },
     CidTrueType { bytes: Vec<u8>, map: Option<Vec<u8>> },
     Unsupported,
@@ -303,6 +304,7 @@ impl<'a> Resources<'a> {
                     Some(value) => Some(objects.resolve(value)?),
                     None => None,
                 };
+                let encoding = dict.get(b"Encoding").and_then(|v| objects.resolve(v));
                 let program = if let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile2")) {
                     if dict.get(b"Subtype").and_then(Value::word) == Some(b"/TrueType")
                         && dict.get(b"Encoding").and_then(|v| objects.resolve(v)).as_ref().and_then(Value::word) == Some(b"/WinAnsiEncoding")
@@ -319,6 +321,12 @@ impl<'a> Resources<'a> {
                     } else {
                         Program::Unsupported
                     }
+                } else if dict.get(b"Subtype").and_then(Value::word) == Some(b"/Type1")
+                    && let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile3"))
+                    && objects.resolve(file)?.get(b"Subtype").and_then(Value::word) == Some(b"/Type1C")
+                {
+                    let bytes = objects.decoded_stream(file.reference()?)?.into_owned();
+                    Program::Type1C(Box::new(pdf_type1c::Font::new(bytes, encoding.as_ref(), objects)?))
                 } else if matches!(dict.get(b"Subtype").and_then(Value::word), Some(b"/Type0" | b"/TrueType"))
                     || descriptor.as_ref().is_some_and(|d| d.get(b"FontFile").is_some() || d.get(b"FontFile3").is_some())
                 {
@@ -338,7 +346,6 @@ impl<'a> Resources<'a> {
                         metrics[i] = value.abs()/1000. * if i == 0 {-1.}else{1.};
                     }
                 }
-                let encoding = dict.get(b"Encoding").and_then(|v| objects.resolve(v));
                 let mut unicode = dict.get(b"ToUnicode").and_then(Value::reference)
                     .and_then(|id| objects.decoded_stream(id))
                     .and_then(|bytes| pdf_unicode::read(&bytes, &mut objects.tokens, &mut objects.remaining_bytes));
@@ -346,8 +353,12 @@ impl<'a> Resources<'a> {
                     && let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile3"))
                     && objects.resolve(file)?.get(b"Subtype").and_then(Value::word) == Some(b"/Type1C")
                 {
-                    let bytes = objects.decoded_stream(file.reference()?)?.into_owned();
-                    unicode = Some(pdf_type1c::read(&bytes, encoding.as_ref(), objects)?);
+                    unicode = Some(if let Program::Type1C(font) = &program {
+                        pdf_type1c::read(&font.bytes, encoding.as_ref(), objects)?
+                    } else {
+                        let bytes = objects.decoded_stream(file.reference()?)?.into_owned();
+                        pdf_type1c::read(&bytes, encoding.as_ref(), objects)?
+                    });
                 } else if dict.get(b"ToUnicode").is_none()
                     && encoding.as_ref().and_then(Value::word) == Some(b"/MacRomanEncoding")
                 {

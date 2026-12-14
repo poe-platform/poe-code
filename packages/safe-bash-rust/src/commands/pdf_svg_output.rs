@@ -479,7 +479,7 @@ impl PageSource<'_> {
                 }
                 Draw::Glyph{code,family,program,matrix:tm,ctm,mode,..}=>{
                     if mode==3{return Some(());}
-                    let outline=pdf_glyph::outline(&mut faces,family,program,code,&mut out.work,|x,y|[x*tm[0]+y*tm[2]+tm[4],x*tm[1]+y*tm[3]+tm[5]])?;
+                    let outline=pdf_glyph::outline(&mut faces,family,program,code,objects,&mut out.work,|x,y|[x*tm[0]+y*tm[2]+tm[4],x*tm[1]+y*tm[3]+tm[5]])?;
                     let data=contours(&outline,&mut out)?;
                     if mode>=4{let text=text_clip.get_or_insert_with(String::new);if data.len()>out.limit.checked_sub(text.len())?{return None;}text.push_str(&data);}
                     if matches!(mode,0|2|4|6){fill(&mut out,&state,&data,state.fill,state.fill_alpha,false)?;}

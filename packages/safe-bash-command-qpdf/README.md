@@ -10,10 +10,21 @@ nested commands and pipeline stages. The command limit also reserves against
 the shell allowance. Values are nonnegative safe integers or `Infinity`; zero
 admits no working buffers, and omission preserves existing defaults. This is
 cooperative allocation admission, independent of input/output file sizes and
-process RSS. Sources, decoded streams and retained index caches reserve before
-allocation and release on close, failure or cancellation. Caller-owned input and
-output bytes, filesystem backing, and runtime/GC overhead are outside this
-accounting; use a disk or external filesystem backend to spill large payloads.
+process RSS. Sources, decoded streams, parser/edit arenas, retained storage
+caches and serialization buffers reserve before allocation. Operation cleanup
+releases them on success, failure or cancellation. Caller-owned bytes outside the
+operation, filesystem backing and runtime/GC overhead remain outside accounting; use a disk or external filesystem backend to spill large payloads.
+
+The buffered APIs accept the same optional memory limit in their final options
+argument. Pass a shared `memoryBudget` when composing calls. Buffered results
+stay staged until success, preserving existing destinations on budget failure or
+cancellation. Their AST arenas retain conservative charges until the call ends.
+
+```ts
+const options = { limits: { maxMemoryBytes }, memoryBudget };
+await runQpdfCli(argv, files, undefined, signal, options);
+runQpdfCliSync(argv, files, options);
+```
 
 ## Features
 

@@ -34,6 +34,7 @@ import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import {
   PdfDocument,
   PdfMemoryBudget,
+  PdfMemoryArena,
   parseContentStream,
   serializeContentAst,
   CosByteLexer,
@@ -148,6 +149,11 @@ function resolveLimits(options: QpdfCommandOptions): QpdfLimits {
 export interface QpdfCommandOptions {
   readonly limits?: Partial<QpdfLimits>;
   readonly replace?: boolean;
+}
+
+export interface QpdfCliOptions {
+  readonly limits?: Pick<QpdfLimits, "maxMemoryBytes">;
+  readonly memoryBudget?: Pick<PdfMemoryBudget, "reserve">;
 }
 
 export interface QpdfCliResult {
@@ -546,7 +552,8 @@ export async function runQpdfCli(
   argv: readonly string[],
   files: Map<string, Uint8Array>,
   readStdin?: () => Promise<void>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options: QpdfCliOptions = {}
 ): Promise<QpdfCliResult> {
   signal?.throwIfAborted();
   const parsed = parseQpdfArguments(argv);
@@ -556,8 +563,13 @@ export async function runQpdfCli(
     [...pageSpecs, ...stampSpecs, ...addAttachmentSpecs, ...copyAttachmentsSpecs].some(spec => spec.file === "-");
   if (readStdin && usesStdin) await readStdin();
   const warnings = new Set<string>();
-  const steps = executeQpdfCli(parsed.options, files, warnings);
+  const memoryBudget = options.limits?.maxMemoryBytes !== undefined || options.memoryBudget
+    ? new PdfMemoryBudget(options.limits?.maxMemoryBytes, options.memoryBudget) : undefined;
+  let steps: ReturnType<typeof executeQpdfCli> | undefined;
   try {
+    memoryBudget?.reserve(files.size * 128);
+    const staged = memoryBudget ? new Map(files) : files;
+    steps = executeQpdfCli(parsed.options, staged, warnings, memoryBudget);
     let step = steps.next();
     while (!step.done) {
       await yieldTurn(signal);
@@ -574,7 +586,7 @@ export async function runQpdfCli(
             const value = cos.resolve(dictGet(stream.dict, key));
             if (value) entries.push({ key: cosName(key), value: value.kind === "array" ? cosArray(value.items.map(resolveParameter)) : resolveParameter(value) });
           }
-          for await (const chunk of decodePdfStreamChunks({ kind: "dict", entries }, async function* () { yield stream.rawBytes; }, { ...(signal ? { signal } : {}), maxDecodedBytes: cos.maxDecompressedBytes, stopBeforeImageCodec: true, rejectInvalidDistances })) void chunk;
+          for await (const chunk of decodePdfStreamChunks({ kind: "dict", entries }, async function* () { yield stream.rawBytes; }, { ...(memoryBudget ? { memoryBudget } : {}), ...(signal ? { signal } : {}), maxDecodedBytes: cos.maxDecompressedBytes, stopBeforeImageCodec: true, rejectInvalidDistances })) void chunk;
         } catch (error) { step = steps.throw(error); continue; }
       }
       step = steps.next();
@@ -587,11 +599,12 @@ export async function runQpdfCli(
       }
       if (result.exitCode === 0 && !parsed.options.warningExit0) result.exitCode = 3;
     }
+    if (result.exitCode === 0 || result.exitCode === 3) for (const [path, bytes] of staged) files.set(path, bytes);
     return { ...result, stderr: parsed.stderr + result.stderr };
   } catch (error) {
     if (!(error instanceof QpdfPageRangeError)) throw error;
     return { exitCode: 2, stdout: "", stderr: `${parsed.stderr}qpdf: ${error.message}\n` };
-  } finally { steps.return({ exitCode: 2, stdout: "", stderr: "" }); }
+  } finally { try { steps?.return({ exitCode: 2, stdout: "", stderr: "" }); } finally { memoryBudget?.close(); } }
 }
 
 function parseQpdfArguments(argv: readonly string[]) {
@@ -1129,18 +1142,24 @@ function parseQpdfArguments(argv: readonly string[]) {
 
 export function runQpdfCliSync(
   argv: readonly string[],
-  files: Map<string, Uint8Array>
+  files: Map<string, Uint8Array>,
+  options: QpdfCliOptions = {}
 ): QpdfCliResult {
   const parsed = parseQpdfArguments(argv);
   if (parsed.result) return parsed.result;
   const warnings = new Set<string>();
-  const steps = executeQpdfCli(parsed.options, files, warnings);
+  const memoryBudget = options.limits?.maxMemoryBytes !== undefined || options.memoryBudget
+    ? new PdfMemoryBudget(options.limits?.maxMemoryBytes, options.memoryBudget) : undefined;
+  let steps: ReturnType<typeof executeQpdfCli> | undefined;
   try {
+    memoryBudget?.reserve(files.size * 128);
+    const staged = memoryBudget ? new Map(files) : files;
+    steps = executeQpdfCli(parsed.options, staged, warnings, memoryBudget);
     let step = steps.next();
     while (!step.done) {
       if (step.value) {
         const { cos, stream, rejectInvalidDistances } = step.value;
-        try { decodeStreamObject(stream, cos.maxDecompressedBytes, node => cos.resolve(node), rejectInvalidDistances); }
+        try { decodeStreamObject(stream, cos.maxDecompressedBytes, node => cos.resolve(node), rejectInvalidDistances, cos.memory); }
         catch (error) { step = steps.throw(error); continue; }
       }
       step = steps.next();
@@ -1153,17 +1172,19 @@ export function runQpdfCliSync(
       }
       if (result.exitCode === 0 && !parsed.options.warningExit0) result.exitCode = 3;
     }
+    if (result.exitCode === 0 || result.exitCode === 3) for (const [path, bytes] of staged) files.set(path, bytes);
     return { ...result, stderr: parsed.stderr + result.stderr };
   } catch (error) {
     if (!(error instanceof QpdfPageRangeError)) throw error;
     return { exitCode: 2, stdout: "", stderr: `${parsed.stderr}qpdf: ${error.message}\n` };
-  }
+  } finally { try { steps?.return({ exitCode: 2, stdout: "", stderr: "" }); } finally { memoryBudget?.close(); } }
 }
 
 function* executeQpdfCli(
   options: NonNullable<ReturnType<typeof parseQpdfArguments>["options"]>,
   files: Map<string, Uint8Array>,
-  warnings: Set<string>
+  warnings: Set<string>,
+  memoryBudget?: PdfMemoryBudget
 ): Generator<void | { cos: ParsedCosDocument; stream: PdfCosStream; rejectInvalidDistances: boolean }, QpdfCliResult> {
   const {
     check,
@@ -1233,6 +1254,7 @@ function* executeQpdfCli(
     password = decodePasswordLine(bytes);
   }
 
+  const memory = memoryBudget ? new PdfMemoryArena(memoryBudget) : undefined;
   const loadBytes = (filePath: string): Uint8Array | undefined => {
     if (filePath === "." && inputFile) return files.get(inputFile);
     return files.get(filePath);
@@ -1248,9 +1270,10 @@ function* executeQpdfCli(
       return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${inputFile}\n` };
     }
     try {
-      const document = yield* parseCosDocumentSteps(raw, { password: password ?? "", recovery: "repair", streamRecovery: "qpdf", xrefMode: "qpdf" });
+      const document = yield* parseCosDocumentSteps(raw, { memoryBudget, password: password ?? "", recovery: "repair", streamRecovery: "qpdf", xrefMode: "qpdf" });
       return { exitCode: document.encryption ? (isEncrypted ? 0 : 3) : 2, stdout: "", stderr: "" };
     } catch (error) {
+      if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
       if (error instanceof PdfPasswordError) return { exitCode: 0, stdout: "", stderr: "" };
       if (error instanceof PdfError && error.code !== "E_LIMIT") return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: ${error.message}\n` };
       throw error;
@@ -1261,7 +1284,7 @@ function* executeQpdfCli(
   const onWarning = (message: string, file = inputFile ?? "empty") => { warnings.add(`WARNING: ${file}: ${message}\n`); };
 
   if (emptyInput) {
-    baseDoc = PdfDocument.create();
+    baseDoc = PdfDocument.create({ memoryBudget });
   } else {
     if (!inputFile) {
       return { exitCode: 2, stdout: "", stderr: "qpdf: an input file is required\n" };
@@ -1272,6 +1295,7 @@ function* executeQpdfCli(
     }
     if (jsonInput) {
       try {
+        memoryBudget?.reserve(raw.length * 256);
         const parsedJson = JSON.parse(new TextDecoder().decode(raw));
         const objectsMap = new Map<number, { objectNumber: number; generationNumber: number; value: PdfCosNode }>();
         const { rootRef, infoRef } = applyQpdfJsonObjects(objectsMap, parsedJson, files);
@@ -1279,29 +1303,33 @@ function* executeQpdfCli(
           return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: missing trailer /Root\n` };
         }
         const rebuiltBytes = (yield* serializeCosDocumentSteps({
+      memory,
           objects: [...objectsMap.values()],
           rootRef,
           infoRef,
         }));
-        baseDoc = (yield* PdfDocument.loadSteps(rebuiltBytes));
+        baseDoc = (yield* PdfDocument.loadSteps(rebuiltBytes, { memoryBudget }));
       } catch (err) {
+      if (err instanceof PdfError && err.code === "E_LIMIT") throw err;
         const msg = err instanceof Error ? err.message : String(err);
         return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: ${msg}\n` };
       }
     } else {
       try {
-        baseDoc = (yield* PdfDocument.loadSteps(raw, { xrefMode: "qpdf", streamRecovery: "qpdf", onWarning, ...(password !== undefined ? { password } : {}) }));
+        baseDoc = (yield* PdfDocument.loadSteps(raw, { memoryBudget, xrefMode: "qpdf", streamRecovery: "qpdf", onWarning, ...(password !== undefined ? { password } : {}) }));
       } catch (error) {
+      if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
         if (showEncryption && !check && !showNpages && error instanceof PdfPasswordError) {
           return { exitCode: 0, stdout: encryptionReport(error), stderr: "" };
         }
         try {
-          baseDoc = (yield* PdfDocument.loadSteps(raw, {
+          baseDoc = (yield* PdfDocument.loadSteps(raw, { memoryBudget,
             ...(password !== undefined ? { password } : {}),
             onWarning, recovery: "repair", streamRecovery: "qpdf", xrefMode: "qpdf"
           }));
           onWarning("Recovered damaged PDF");
         } catch (err) {
+      if (err instanceof PdfError && err.code === "E_LIMIT") throw err;
           if (showEncryption && !check && !showNpages && err instanceof PdfPasswordError) {
             return { exitCode: 0, stdout: encryptionReport(err), stderr: "" };
           }
@@ -1322,22 +1350,25 @@ function* executeQpdfCli(
         return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${jsonPath}\n` };
       }
       try {
+        memoryBudget?.reserve(jsonRaw.length * 256);
         const parsedJson = JSON.parse(new TextDecoder().decode(jsonRaw));
         const { rootRef, infoRef } = applyQpdfJsonObjects(baseDoc.cos.objects, parsedJson, files);
         if (rootRef) baseDoc.cos.rootRef = rootRef;
         if (infoRef) baseDoc.cos.infoRef = infoRef;
       } catch (err) {
+      if (err instanceof PdfError && err.code === "E_LIMIT") throw err;
         const msg = err instanceof Error ? err.message : String(err);
         return { exitCode: 2, stdout: "", stderr: `qpdf: ${jsonPath}: ${msg}\n` };
       }
     }
     const updatedBytes = (yield* serializeCosDocumentSteps({
+      memory,
       objects: [...baseDoc.cos.objects.values()],
       trailer: baseDoc.cos.trailer,
       rootRef: baseDoc.cos.rootRef,
       infoRef: baseDoc.cos.infoRef,
     }));
-    baseDoc = (yield* PdfDocument.loadSteps(updatedBytes));
+    baseDoc = (yield* PdfDocument.loadSteps(updatedBytes, { memoryBudget }));
   }
 
   const effectiveStreamPrefix = jsonStreamPrefix ?? (outputFile && outputFile !== "-" ? `${outputFile}-` : undefined);
@@ -1477,7 +1508,8 @@ function* executeQpdfCli(
                   entries.set(id.value, { objectNumber: id.value, type: "compressed", objectStreamNumber: object.objectNumber });
                 }
               }
-            } catch (error) { if (!(error instanceof PdfError) || error.code === "E_LIMIT") throw error; }
+            } catch (error) {
+      if (error instanceof PdfError && error.code === "E_LIMIT") throw error; if (!(error instanceof PdfError) || error.code === "E_LIMIT") throw error; }
           }
           const assignments = linearizationAssignments(cos.rootRef, cos.revisions[0]?.trailer ?? cosDict({ Root: cos.rootRef, ...(cos.infoRef ? { Info: cos.infoRef } : {}) }));
           let assignment = assignments.next();
@@ -1517,6 +1549,7 @@ function* executeQpdfCli(
       if (object.value.kind !== "stream") continue;
       try { yield { cos: baseDoc.cos, stream: object.value, rejectInvalidDistances: true }; }
       catch (error) {
+      if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
         if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
         return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: object ${object.objectNumber}: ${error.message}\n` };
       }
@@ -1847,7 +1880,7 @@ function* executeQpdfCli(
   // Page selection / merging (--pages ... --)
   let workingDoc = baseDoc;
   if (pageSpecs.length > 0) {
-    const mergedDoc = PdfDocument.create();
+    const mergedDoc = PdfDocument.create({ memoryBudget });
     if (!emptyInput) {
       const memo = new Map<number, PdfCosRef>();
       function* copyInfo(node: PdfCosNode): Generator<void, PdfCosNode, void> {
@@ -1892,8 +1925,9 @@ function* executeQpdfCli(
       // JSON imports and updates replace the primary graph without changing
       // the original input bytes. Select from that graph, including its catalog.
       const primary = spec.file === "." || spec.file === inputFile;
-      try { srcDoc = primary && (srcPw === password || jsonInput || updateFromJsonFiles.length > 0) ? baseDoc : (yield* PdfDocument.loadSteps(srcBytes, { onWarning: message => onWarning(message, spec.file === "." ? inputFile : spec.file), recovery: "repair", streamRecovery: "qpdf", xrefMode: "qpdf", ...(srcPw !== undefined ? { password: srcPw } : {}) })); }
+      try { srcDoc = primary && (srcPw === password || jsonInput || updateFromJsonFiles.length > 0) ? baseDoc : (yield* PdfDocument.loadSteps(srcBytes, { memoryBudget, onWarning: message => onWarning(message, spec.file === "." ? inputFile : spec.file), recovery: "repair", streamRecovery: "qpdf", xrefMode: "qpdf", ...(srcPw !== undefined ? { password: srcPw } : {}) })); }
       catch (error) {
+      if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
         if (!(error instanceof PdfPasswordError) && !(error instanceof PdfError && error.code === "E_PARSE")) throw error;
         return { exitCode: 2, stdout: "", stderr: `qpdf: ${spec.file === "." ? inputFile : spec.file}: ${error instanceof PdfPasswordError ? "invalid password" : error.message}\n` };
       }
@@ -1956,8 +1990,9 @@ function* executeQpdfCli(
     }
     const stampPw = stamp.password ?? password;
     let stampDoc: PdfDocument;
-    try { stampDoc = (yield* PdfDocument.loadSteps(stampBytes, { streamRecovery: "qpdf", ...(stampPw !== undefined ? { password: stampPw } : {}) })); }
+    try { stampDoc = (yield* PdfDocument.loadSteps(stampBytes, { memoryBudget, streamRecovery: "qpdf", ...(stampPw !== undefined ? { password: stampPw } : {}) })); }
     catch (error) {
+      if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
       if (!(error instanceof PdfPasswordError)) throw error;
       return { exitCode: 2, stdout: "", stderr: `qpdf: ${stamp.file}: invalid password\n` };
     }
@@ -2115,7 +2150,7 @@ function* executeQpdfCli(
             const transformed = rot === 90 ? [b, -a, d, -c, f, xSum - e]
               : rot === 180 ? [-a, -b, -c, -d, xSum - e, ySum - f] : [-b, a, -d, c, ySum - f, e];
             dictSet(copy, "Matrix", cosArray(transformed.map(value => cosNumber(value))));
-            return workingDoc.cos.allocateObject(cosStream(copy, value.rawBytes));
+            return workingDoc.cos.allocateObject(cosStream(value.rawBytes, { dict: copy, memory }));
           }
           if (value?.kind !== "dict" || depth >= 2) return node;
           // AP and state dictionaries can also be shared by other widgets.
@@ -2166,6 +2201,7 @@ function* executeQpdfCli(
   if (generateAppearances && !removeAcroform) {
     try { yield* generateDocumentFormAppearancesSteps(workingDoc.cos); }
     catch (error) {
+      if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
       if (!(error instanceof PdfError) || error.code !== "E_CAPABILITY") throw error;
       return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: ${error.message}\n` };
     }
@@ -2402,13 +2438,13 @@ function* executeQpdfCli(
             if (form?.kind === "stream" && asName(dictGet(form.dict, "Subtype"))?.decoded === "Form" && !visitedForms.has(form)) {
               visitedForms.add(form);
               const resources = workingDoc.cos.resolveDict(dictGet(form.dict, "Resources")) ?? pageRes;
-              const next = transformContent(parseContentStream(workingDoc.cos.decodeStream(form)), resources);
+              const next = transformContent(parseContentStream(workingDoc.cos.decodeStream(form), memory), resources);
               if (next.modified) {
                 const dict: PdfCosDict = { ...form.dict, entries: form.dict.entries.slice() };
                 dictSet(dict, "Resources", next.resources);
                 dictDelete(dict, "Filter");
                 dictDelete(dict, "DecodeParms");
-                Object.assign(form, cosStream(serializeContentAst(next.nodes), { dict, compress: streamDataMode !== "uncompress" }));
+                Object.assign(form, cosStream(serializeContentAst(next.nodes, memory), { memory, dict, compress: streamDataMode !== "uncompress" }));
               }
             }
             out.push(node);
@@ -2434,7 +2470,7 @@ function* executeQpdfCli(
               }
               dictSet(imgDict, fullKey, val);
             }
-            const imgStreamRef = workingDoc.cos.allocateObject(cosStream(imgDict, node.data));
+            const imgStreamRef = workingDoc.cos.allocateObject(cosStream(node.data, { dict: imgDict, memory }));
             dictSet(xobjSub, resName, imgStreamRef);
             out.push({ kind: "xobject", name: resName });
             modified = true;
@@ -2557,7 +2593,8 @@ function* executeQpdfCli(
   // Apply --remove-page-labels and --set-page-labels
   let pageLabels;
   try { pageLabels = parseQpdfPageLabels(pageLabelSpecs, workingDoc.getPageCount()); }
-  catch (error) { return { exitCode: 2, stdout: "", stderr: `qpdf: ${(error as Error).message}\n` }; }
+  catch (error) {
+      if (error instanceof PdfError && error.code === "E_LIMIT") throw error; return { exitCode: 2, stdout: "", stderr: `qpdf: ${(error as Error).message}\n` }; }
   if (removePageLabels || pageLabels.length > 0) {
     const rootDict = asDict(workingDoc.cos.resolve(workingDoc.cos.rootRef));
     if (rootDict) {
@@ -2621,8 +2658,9 @@ function* executeQpdfCli(
       return { exitCode: 2, stdout: "", stderr: `qpdf: cannot open ${copySpec.file}\n` };
     }
     let srcDoc: PdfDocument;
-    try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { streamRecovery: "qpdf", ...(copySpec.password ? { password: copySpec.password } : {}) })); }
+    try { srcDoc = (yield* PdfDocument.loadSteps(srcBytes, { memoryBudget, streamRecovery: "qpdf", ...(copySpec.password ? { password: copySpec.password } : {}) })); }
     catch (error) {
+      if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
       if (!(error instanceof PdfPasswordError)) throw error;
       return { exitCode: 2, stdout: "", stderr: `qpdf: ${copySpec.file}: invalid password\n` };
     }
@@ -2703,7 +2741,7 @@ function* executeQpdfCli(
               const value = dictGet(stNode.dict, key);
               if (value) dictSet(metadata, key, copyMetadata(value));
             }
-            const efStreamRef = workingDoc.cos.allocateObject(cosStream(data, { dict: metadata }));
+            const efStreamRef = workingDoc.cos.allocateObject(cosStream(data, { dict: metadata, memory }));
             const fsRef = workingDoc.cos.allocateObject(
               cosDict({
                 Type: cosName("Filespec"),
@@ -2792,7 +2830,7 @@ function* executeQpdfCli(
           return { exitCode: 2, stdout: "", stderr: `qpdf: duplicate attachment key ${addSpec.key}\n` };
         }
         const efStreamRef = workingDoc.cos.allocateObject(
-          cosStream(attBytes, {
+          cosStream(attBytes, { memory,
             dict: cosDict({
               Type: cosName("EmbeddedFile"),
               ...(addSpec.mimetype !== undefined ? { Subtype: cosName(addSpec.mimetype) } : {}),
@@ -2854,10 +2892,11 @@ function* executeQpdfCli(
       const filters = filter?.kind === "array" ? filter.items.map(item => workingDoc.cos.resolve(item)) : [filter];
       if (streamDataMode === "uncompress" && decodeLevel !== "none" && !filters.some(item => item?.kind === "name" && (pdfImageCodec(item.decoded) || (decodeLevel === "generalized" && (item.decoded === "RunLengthDecode" || item.decoded === "RL"))))) {
         const bytes = workingDoc.cos.decodeStream(object.value);
-        workingDoc.cos.objects.set(object.objectNumber, { ...object, value: cosStream(bytes, { dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => !["Filter", "DecodeParms", "Length"].includes(entry.key.decoded)) } }) });
+        workingDoc.cos.objects.set(object.objectNumber, { ...object, value: cosStream(bytes, { memory, dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => !["Filter", "DecodeParms", "Length"].includes(entry.key.decoded)) } }) });
       }
     }
     catch (error) {
+      if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
       if (!(error instanceof PdfError) || (error.code !== "E_PARSE" && error.code !== "E_CAPABILITY")) throw error;
       if (requiresDecodedStreams) return { exitCode: 2, stdout: "", stderr: `qpdf: ${inputFile}: object ${object.objectNumber}: ${error.message}\n` };
       onWarning(`object ${object.objectNumber}: ${error.message}; preserving encoded stream; resulting file may have problems`);
@@ -2869,7 +2908,7 @@ function* executeQpdfCli(
     for (const [number, object] of document.cos.objects) {
       yield;
       if (object.value.kind === "stream" && !dictGet(object.value.dict, "Filter")) {
-        document.cos.objects.set(number, { ...object, value: cosStream(object.value.rawBytes, { dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => entry.key.decoded !== "Length") }, compress: true }) });
+        document.cos.objects.set(number, { ...object, value: cosStream(object.value.rawBytes, { memory, dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => entry.key.decoded !== "Length") }, compress: true }) });
       }
     }
   }
@@ -2893,7 +2932,7 @@ function* executeQpdfCli(
     for (let startIdx = 0; startIdx < total; startIdx += splitPagesGroup) {
       yield;
       const endIdx = Math.min(total - 1, startIdx + splitPagesGroup - 1);
-      const subDoc = PdfDocument.create();
+      const subDoc = PdfDocument.create({ memoryBudget });
       if (minVersion || forceVersion) subDoc.setVersion(outputVersion);
       if (wMeta.title) subDoc.setTitle(wMeta.title);
       if (wMeta.author) subDoc.setAuthor(wMeta.author);
@@ -2913,7 +2952,7 @@ function* executeQpdfCli(
       const splitName = formatSplitName(finalTarget, total, splitPagesGroup, startIdx + 1, endIdx + 1);
       let bytes = (yield* subDoc.saveSteps({ qdf, normalizeContent: shouldNormalizeContent, decodeLevel, linearize, objectStreams: objectStreamsMode }));
       if (outputEncryption) {
-        bytes = (yield* encryptCosDocumentSteps((yield* parseCosDocumentSteps(bytes)), outputEncryption));
+        bytes = (yield* encryptCosDocumentSteps((yield* parseCosDocumentSteps(bytes, { memoryBudget })), outputEncryption));
       }
       files.set(splitName, bytes);
     }
@@ -2932,13 +2971,14 @@ function* executeQpdfCli(
   }));
 
   if (outputEncryption) {
-    const parsedOut = (yield* parseCosDocumentSteps(outBytes));
+    const parsedOut = (yield* parseCosDocumentSteps(outBytes, { memoryBudget }));
     outBytes = (yield* encryptCosDocumentSteps(parsedOut, outputEncryption));
   } else if (decrypt && workingDoc.cos.encryption) {
     // Strip encryption state and reserialize clean objects
     workingDoc.cos.encryptRef = undefined;
     workingDoc.cos.encryption = undefined;
     outBytes = (yield* serializeCosDocumentSteps({
+      memory,
       objects: [...workingDoc.cos.objects.values()],
       trailer: workingDoc.cos.trailer,
       rootRef: workingDoc.cos.rootRef,
@@ -3020,6 +3060,7 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
         const tail = decoder.decode();
         accept(pending + tail, pendingBytes + encoder.encode(tail).length, true);
       } catch (error) {
+      if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
         failed = true; invocation.signal.throwIfAborted();
         if (!reading || error instanceof PdfError && error.code === "E_LIMIT") throw error;
         await writeBytes(context.stderr, encoder.encode(`qpdf: cannot open ${path}\n`), invocation.signal);
@@ -3067,11 +3108,12 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
     }
     return { exitCode: result.exitCode };
   } catch (error) {
+      if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
     if (!(error instanceof QpdfPageRangeError)) throw error;
     await writeBytes(context.stderr, new TextEncoder().encode(`qpdf: ${error.message}\n`), invocation.signal);
     return { exitCode: 2 };
   } finally {
-    await invocation.close();
+    try { await invocation.close(); } finally { memoryBudget?.close(); }
   }
 }
 

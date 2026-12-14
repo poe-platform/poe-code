@@ -43,7 +43,7 @@ const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:
 
 // LibreOffice WASM 24.8.8 / converter 2.7.2: long dashes use [8h, 2h]
 // with the same single-underline font metrics, glyph layout and note separators.
-for (const {underline, pattern, prefix} of [
+const underlines = [
   {underline: "dash", pattern: [4, 2], prefix: "underline-pattern-next"},
   {underline: "dotDotDash", pattern: [4, 2, 1, 2, 1, 2], prefix: "underline-pattern-next"},
   {underline: "dashLong", pattern: [8, 2], prefix: "underline-more-next"},
@@ -51,7 +51,53 @@ for (const {underline, pattern, prefix} of [
   {underline: "dashDotDotHeavy", pattern: [4, 2, 1, 2, 1, 2], prefix: "underline-heavy-next"},
   {underline: "dashedHeavy", pattern: [4, 2], prefix: "underline-heavy-next"},
   {underline: "dashDotHeavy", pattern: [4, 2, 1, 2], prefix: "underline-heavy-next"}
-]) {
+];
+
+for (const route of ["command", "sync"] as const)
+for (const [kind, family, size] of [
+  ["body", "Arial", 12], ["body", "Times New Roman", 24],
+  ["footnote", "Arial", 24], ["footnote", "Courier New", 12], ["footnote", "DejaVu Sans", 24],
+  ["endnote", "Times New Roman", 12], ["endnote", "Courier New", 24], ["endnote", "DejaVu Sans", 12]
+] as const)
+it(`paints all dash patterns in ${family} ${size}pt ${kind} (${route})`, async t => {
+  const content = (value: string) => run("Before ", font(family, size)) + run("HH\u00a0HH HH", font(family, size) + `<w:u w:val="${value}" w:color="0080FF"/><w:b/><w:i/>`) + run(" after", font(family, size));
+  const single = await convert(fixture(kind, content("single")), route);
+  for (const {underline, pattern} of underlines)
+  await t.test(`paints ${family} ${size}pt ${kind} ${underline} portions (${route})`, async () => {
+    const actual = await convert(fixture(kind, content(underline)), route);
+    assert.deepEqual(layout(actual), layout(single));
+    assert.equal(dashes(actual).length, 3);
+    const solids = single.paths.filter(p => p.strokeColor?.b === 1 && p.strokeColor.r === 0);
+    const solid = solids[0]!;
+    assert.deepEqual(Object.values(solid.strokeColor!).map(n => Math.round(n * 255)), [0, 128, 255]);
+    const portions = dashes(actual);
+    const first = portions[0]!.segments[0]!, last = portions.at(-1)!.segments[1]!;
+    assert.ok(first.kind === "move" && last.kind === "line");
+    assert.ok(solid.segments[0]!.kind === "move" && solid.segments[1]!.kind === "line");
+    assert.ok(Math.abs(first.x - solid.segments[0]!.x) < 0.002);
+    const solidEnd = solids.at(-1)!.segments[1]!;
+    assert.ok(solidEnd.kind === "line");
+    assert.ok(Math.abs(last.x - solidEnd.x) < 0.002);
+    for (const path of portions) {
+      const start = path.segments[0]!;
+      assert.ok(start.kind === "move");
+      // Bold-italic face metrics at the 720dpi reference device, before rounding.
+      const heavy = family === "Arial" ? (size === 12 ? [1.3, 0] : [2.6, 0])
+        : family === "Times New Roman" ? (size === 12 ? [1.3, 0] : [2.6, 0])
+        : family === "Courier New" ? (size === 12 ? [1.7, 0] : [3.3, 0])
+        : size === 12 ? [1.1, -0.1] : [2.2, 0.1];
+      const width = underline.endsWith("Heavy") ? heavy[0]! : solid.strokeWidth!;
+      assert.ok(Math.abs(start.y - solid.segments[0]!.y + (underline.endsWith("Heavy") ? heavy[1]! : 0)) < 0.001);
+      assert.deepEqual(path.dashArray, pattern.map(n => n * width));
+      assert.equal(path.strokeWidth, width);
+      assert.deepEqual(path.strokeColor, solid.strokeColor);
+      assert.equal(path.dashPhase ?? 0, 0);
+      assert.equal(path.lineCap ?? 0, 0);
+    }
+  });
+});
+
+for (const {underline, pattern, prefix} of underlines) {
 for (const route of ["command", "sync", "file", "async"] as const)
 for (const kind of (["body", "footnote", "endnote"] as const).filter(kind => route === "command" || route === "sync" || kind === (route === "file" ? "body" : "footnote")))
 it(`renders recorded ${kind} ${underline} (${route})`, async () => {
@@ -74,45 +120,6 @@ it(`renders recorded ${kind} ${underline} (${route})`, async () => {
   assert.deepEqual(actual.paths.filter(p => !p.dashArray?.length), single.paths.filter(p => Math.abs((p.strokeWidth ?? 0) - 0.6) >= 0.001), "note separator remains solid");
 });
 
-for (const route of ["command", "sync"] as const)
-for (const [kind, family, size] of [
-  ["body", "Arial", 12], ["body", "Times New Roman", 24],
-  ["footnote", "Arial", 24], ["footnote", "Courier New", 12], ["footnote", "DejaVu Sans", 24],
-  ["endnote", "Times New Roman", 12], ["endnote", "Courier New", 24], ["endnote", "DejaVu Sans", 12]
-] as const)
-it(`paints ${family} ${size}pt ${kind} ${underline} portions (${route})`, async () => {
-  const content = (value: string) => run("Before ", font(family, size)) + run("HH\u00a0HH HH", font(family, size) + `<w:u w:val="${value}" w:color="0080FF"/><w:b/><w:i/>`) + run(" after", font(family, size));
-  const actual = await convert(fixture(kind, content(underline)), route), single = await convert(fixture(kind, content("single")), route);
-  assert.deepEqual(layout(actual), layout(single));
-  assert.equal(dashes(actual).length, 3);
-  const solids = single.paths.filter(p => p.strokeColor?.b === 1 && p.strokeColor.r === 0);
-  const solid = solids[0]!;
-  assert.deepEqual(Object.values(solid.strokeColor!).map(n => Math.round(n * 255)), [0, 128, 255]);
-  const portions = dashes(actual);
-  const first = portions[0]!.segments[0]!, last = portions.at(-1)!.segments[1]!;
-  assert.ok(first.kind === "move" && last.kind === "line");
-  assert.ok(solid.segments[0]!.kind === "move" && solid.segments[1]!.kind === "line");
-  assert.ok(Math.abs(first.x - solid.segments[0]!.x) < 0.002);
-  const solidEnd = solids.at(-1)!.segments[1]!;
-  assert.ok(solidEnd.kind === "line");
-  assert.ok(Math.abs(last.x - solidEnd.x) < 0.002);
-  for (const path of portions) {
-    const start = path.segments[0]!;
-    assert.ok(start.kind === "move");
-    // Bold-italic face metrics at the 720dpi reference device, before rounding.
-    const heavy = family === "Arial" ? (size === 12 ? [1.3, 0] : [2.6, 0])
-      : family === "Times New Roman" ? (size === 12 ? [1.3, 0] : [2.6, 0])
-      : family === "Courier New" ? (size === 12 ? [1.7, 0] : [3.3, 0])
-      : size === 12 ? [1.1, -0.1] : [2.2, 0.1];
-    const width = underline.endsWith("Heavy") ? heavy[0]! : solid.strokeWidth!;
-    assert.ok(Math.abs(start.y - solid.segments[0]!.y + (underline.endsWith("Heavy") ? heavy[1]! : 0)) < 0.001);
-    assert.deepEqual(path.dashArray, pattern.map(n => n * width));
-    assert.equal(path.strokeWidth, width);
-    assert.deepEqual(path.strokeColor, solid.strokeColor);
-    assert.equal(path.dashPhase ?? 0, 0);
-    assert.equal(path.lineCap ?? 0, 0);
-  }
-});
 for (const route of ["command", "sync"] as const) {
   for (const [kind, inheritance] of [
     ["body", "character"], ["body", "paragraph"], ["body", "defaults"], ["body", "reset"],

@@ -217,6 +217,8 @@ Mask groups use RGB; non-identity transfer functions and malformed or recursive
 masks fail without replacing output. Image soft masks remain supported.
 Indexed images support packed 1/2/4/8-bit rows, RGB/gray/CMYK palettes,
 resource color spaces, string or stream lookups, Decode, masks and interpolation.
+`pdfimages -list` reports their source bit depth and index component; PNG, TIFF
+and PPM extraction expand the palette to RGB pixels.
 Invalid or unsupported palettes and malformed Decode values fail rendering before
 the page output is replaced. A null Decode value uses the default mapping.
 PDF rasterizers paint visible annotation `/AP /N` Form appearances after page

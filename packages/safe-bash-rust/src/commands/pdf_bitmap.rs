@@ -88,6 +88,7 @@ pub(in crate::commands::archive) struct Image {
     pub(super) has_alpha: bool,
     fax: bool,
     bits: usize,
+    indexed: bool,
     rgb48: Option<[(f64, f64); 3]>,
     pub native: Option<NativeImage>,
     pub width: usize,
@@ -170,9 +171,8 @@ impl Image {
         let number = |k: &[u8]| uint(dict.get(k)?.word()?);
         let (width, height) = (number(b"Width")?, number(b"Height")?);
         let stencil = dict.get(b"ImageMask").and_then(Value::word) == Some(b"true");
-        // Keep pdfimages listing/extraction behavior independent of raster support.
         let rendering = matches!(mode, ImageRead::Raster | ImageRead::Pixels);
-        let mut color = if rendering && !stencil {
+        let mut color = if !stencil {
             Some(color_space(objects, dict.get(b"ColorSpace")?.clone(), colors)?)
         } else { dict.get(b"ColorSpace").cloned() };
         let mut icc = None;
@@ -215,7 +215,8 @@ impl Image {
             Some(b"/DeviceRGB") => 3,
             Some(b"/DeviceGray") => 1,
             Some(b"/DeviceCMYK") => 4,
-            _ if rendering => {
+            _ if rendering || matches!(&color, Some(Value::Array(entries))
+                if matches!(entries.first().and_then(Value::word), Some(b"/Indexed" | b"/I"))) => {
                 let Value::Array(entries) = color? else { return None; };
                 if entries.len() != 4 || !matches!(objects.filter_value(entries[0].clone())?.word(), Some(b"/Indexed" | b"/I")) {
                     return None;
@@ -262,7 +263,7 @@ impl Image {
             return Some(None);
         }
         let mono_extract =
-            bits == 1 && components == 1 && matches!(mode, ImageRead::Extract { .. });
+            bits == 1 && components == 1 && palette.is_none() && matches!(mode, ImageRead::Extract { .. });
         let count = width.checked_mul(height)?;
         if id.is_none() && mode == ImageRead::List && filters.len() == 1
             && matches!(last.as_ref().and_then(Value::word), Some(b"/LZWDecode" | b"/LZW"))
@@ -672,7 +673,8 @@ impl Image {
             mask,
             has_alpha: key.is_some(),
             fax,
-            bits: if indexed { 8 } else { bits },
+            bits,
+            indexed,
             rgb48,
             jpeg,
             jbig2,
@@ -706,9 +708,11 @@ impl Image {
         let (x, y) = (ppi(self.width, a, b), ppi(self.height, c, d));
         let object = parent.or(self.id).map_or_else(|| "[inline]  ".to_owned(), |(id, gen_num)| format!(" {id:6} {gen_num:2}"));
         let kind = if parent.is_some() && self.stencil { "mask" } else if parent.is_some() { "smask" } else if self.stencil { "stencil" } else { "image" };
-        let (w, h, components) = (self.width, self.height, self.components);
+        let (w, h) = (self.width, self.height);
+        let components = if self.indexed { 1 } else { self.components };
         let color = match components {
             _ if self.stencil => "-",
+            _ if self.indexed => "index",
             1 => "gray",
             4 => "cmyk",
             _ => "rgb",

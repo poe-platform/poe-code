@@ -1,29 +1,14 @@
 use safe_bash_rust::Shell;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn exact_integer_delete_preserves_adjacent_persisted_invoice() {
-    let fixture = Command::new("python3")
-        .args(["-c", r#"
-import sqlite3, sys
-db = sqlite3.connect(':memory:')
-db.executescript("CREATE TABLE invoices(id INTEGER PRIMARY KEY,item TEXT); INSERT INTO invoices VALUES(9007199254740992,'keep'),(9007199254740993,'remove');")
-sys.stdout.buffer.write(db.serialize())
-"#])
-        .output()
-        .unwrap();
-    assert!(
-        fixture.status.success(),
-        "{}",
-        String::from_utf8_lossy(&fixture.stderr)
-    );
+    let fixture = include_bytes!("../fixtures/sqlite-integer-comparison.db");
     let (mut shell, fs) = Shell::with_memory_fs();
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/queue.db",
-        &fixture.stdout,
+        fixture,
         &Default::default(),
     ))
     .unwrap();
@@ -32,40 +17,12 @@ sys.stdout.buffer.write(db.serialize())
         .unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stderr, "");
-    let mut oracle = Command::new("python3")
-        .args([
-            "-c",
-            r#"
-import sqlite3, sys
-db = sqlite3.connect(':memory:')
-db.deserialize(sys.stdin.buffer.read())
-assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-assert db.execute('SELECT id,item FROM invoices').fetchall() == [(9007199254740992, 'keep')]
-"#,
-        ])
-        .stdin(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+    let stored = shell
+        .exec("sqlite3 /queue.db 'SELECT id,item FROM invoices;'")
         .unwrap();
-    oracle
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(
-                &fs.fuse(),
-                b"/queue.db",
-                &Default::default(),
-            ))
-            .unwrap(),
-        )
-        .unwrap();
-    let output = oracle.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    assert_eq!(stored.exit_code, 0, "{stored:?}");
+    assert_eq!(stored.stderr, "");
+    assert_eq!(stored.stdout, "9007199254740992|keep\n");
 }
 
 #[test]

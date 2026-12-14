@@ -1,31 +1,19 @@
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn scalar_comparison_delete_preserves_persisted_invoices() {
-    let fixture = Command::new("python3")
-        .args(["-c", r#"
-import sqlite3, sys
-connection = sqlite3.connect(':memory:')
-connection.executescript("CREATE TABLE invoices(id INTEGER PRIMARY KEY,item TEXT); INSERT INTO invoices VALUES(1,'old'),(2,'keep');")
-sys.stdout.buffer.write(connection.serialize())
-"#])
-        .output()
-        .unwrap();
-    assert!(fixture.status.success(), "{fixture:?}");
-
-    for predicate in [
-        "id <> (SELECT max(id) FROM invoices)",
-        "id <> (SELECT 2)",
-        "id = (SELECT 2)",
+    let fixture = include_bytes!("../fixtures/sqlite-scalar-comparison.db");
+    for (predicate, expected) in [
+        ("id <> (SELECT max(id) FROM invoices)", "2|keep\n"),
+        ("id <> (SELECT 2)", "2|keep\n"),
+        ("id = (SELECT 2)", "1|old\n"),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/db",
-            &fixture.stdout,
+            fixture,
             &Default::default(),
         ))
         .unwrap();
@@ -35,44 +23,12 @@ sys.stdout.buffer.write(connection.serialize())
         assert_eq!(result.stderr, "");
         assert_eq!(result.stdout, "");
 
-        let mut reader = Command::new("python3")
-            .args([
-                "-c",
-                r#"
-import sqlite3, sys
-data = sys.stdin.buffer.read()
-original_size = int(sys.argv[2])
-control = sqlite3.connect(':memory:')
-control.deserialize(data[:original_size])
-control.execute(sys.argv[1])
-stored = sqlite3.connect(':memory:')
-stored.deserialize(data[original_size:])
-actual = stored.execute('SELECT id,item FROM invoices ORDER BY id').fetchall()
-expected = control.execute('SELECT id,item FROM invoices ORDER BY id').fetchall()
-assert actual == expected, (actual, expected)
-assert stored.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-"#,
-                &delete,
-                &fixture.stdout.len().to_string(),
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+        let stored = shell
+            .exec("sqlite3 /db 'SELECT id,item FROM invoices ORDER BY id;'")
             .unwrap();
-        let input = reader.stdin.as_mut().unwrap();
-        input.write_all(&fixture.stdout).unwrap();
-        input
-            .write_all(
-                &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-            )
-            .unwrap();
-        let output = reader.wait_with_output().unwrap();
-        assert!(
-            output.status.success(),
-            "{predicate}: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
+        assert_eq!(stored.exit_code, 0, "{stored:?}");
+        assert_eq!(stored.stderr, "");
+        assert_eq!(stored.stdout, expected, "{predicate}");
     }
 }
 

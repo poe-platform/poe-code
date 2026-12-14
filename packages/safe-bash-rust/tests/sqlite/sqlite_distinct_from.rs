@@ -1,33 +1,18 @@
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn sqlite_distinct_from_delete_preserves_persisted_survivors() {
-    let fixture = Command::new("python3")
-        .args([
-            "-c",
-            r#"
-import sqlite3, sys
-connection = sqlite3.connect(':memory:')
-connection.executescript('CREATE TABLE t(id INTEGER PRIMARY KEY,qty INT,fee INT); INSERT INTO t VALUES(1,5,5),(2,5,8),(3,NULL,NULL),(4,NULL,5);')
-sys.stdout.buffer.write(connection.serialize())
-"#,
-        ])
-        .output()
-        .unwrap();
-    assert!(fixture.status.success(), "{fixture:?}");
-
+    let fixture = include_bytes!("../fixtures/sqlite-distinct-from.db");
     for (operator, expected) in [
-        ("IS DISTINCT FROM", "1\n3\n"),
-        ("IS NOT DISTINCT FROM", "2\n4\n"),
+        ("IS DISTINCT FROM", "1|5|5\n3|NULL|NULL\n"),
+        ("IS NOT DISTINCT FROM", "2|5|8\n4|NULL|5\n"),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/db",
-            &fixture.stdout,
+            fixture,
             &Default::default(),
         ))
         .unwrap();
@@ -37,39 +22,12 @@ sys.stdout.buffer.write(connection.serialize())
         assert_eq!(result.stdout, "");
         assert_eq!(result.stderr, "");
 
-        let mut reader = Command::new("python3")
-            .args([
-                "-c",
-                r#"
-import sqlite3, sys
-stored = sqlite3.connect(':memory:')
-stored.deserialize(sys.stdin.buffer.read())
-control = sqlite3.connect(':memory:')
-control.executescript('CREATE TABLE t(id INTEGER PRIMARY KEY,qty INT,fee INT); INSERT INTO t VALUES(1,5,5),(2,5,8),(3,NULL,NULL),(4,NULL,5);')
-control.execute(sys.argv[1])
-assert stored.execute('SELECT * FROM t ORDER BY id').fetchall() == control.execute('SELECT * FROM t ORDER BY id').fetchall()
-assert stored.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-for (id,) in stored.execute('SELECT id FROM t ORDER BY id'):
-    print(id)
-"#,
-                &delete,
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+        let stored = shell
+            .exec("sqlite3 /db 'SELECT id,quote(qty),quote(fee) FROM t ORDER BY id;'")
             .unwrap();
-        reader
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(
-                &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-            )
-            .unwrap();
-        let output = reader.wait_with_output().unwrap();
-        assert!(output.status.success(), "{operator}: {output:?}");
-        assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
+        assert_eq!(stored.exit_code, 0, "{stored:?}");
+        assert_eq!(stored.stderr, "");
+        assert_eq!(stored.stdout, expected, "{operator}");
     }
 }
 

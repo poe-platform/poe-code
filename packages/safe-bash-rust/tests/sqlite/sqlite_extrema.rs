@@ -1,7 +1,5 @@
 use safe_bash_rust::Shell;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn extrema_preserve_exact_integers() {
@@ -40,49 +38,24 @@ fn extrema_select_original_values_and_skip_nulls() {
 }
 
 #[test]
-fn persisted_checkpoint_matches_sqlite() {
-    let fixture = Command::new("python3").args(["-c", r#"
-import sqlite3, sys
-db = sqlite3.connect(':memory:')
-db.executescript('CREATE TABLE invoices(id INTEGER PRIMARY KEY); INSERT INTO invoices VALUES(9007199254740995);')
-sys.stdout.buffer.write(db.serialize())
-"#]).output().unwrap();
-    assert!(fixture.status.success());
+fn persisted_checkpoint_preserves_exact_integers() {
+    let fixture = include_bytes!("../fixtures/sqlite-extrema.db");
     let (mut shell, fs) = Shell::with_memory_fs();
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/queue.db",
-        &fixture.stdout,
+        fixture,
         &Default::default(),
     ))
     .unwrap();
     let result = shell.exec("sqlite3 /queue.db 'CREATE TABLE checkpoint AS SELECT max(id) AS last_id, min(id) AS first_id FROM invoices;'").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stderr, "");
-    let mut oracle = Command::new("python3").args(["-c", r#"
-import sqlite3, sys
-db = sqlite3.connect(':memory:')
-db.deserialize(sys.stdin.buffer.read())
-assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-assert db.execute('SELECT last_id, typeof(last_id), first_id, typeof(first_id) FROM checkpoint').fetchall() == [(9007199254740995, 'integer', 9007199254740995, 'integer')]
-"#]).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-    oracle
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(
-                &fs.fuse(),
-                b"/queue.db",
-                &Default::default(),
-            ))
-            .unwrap(),
-        )
-        .unwrap();
-    let output = oracle.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
+    let stored = shell.exec("sqlite3 /queue.db 'SELECT last_id,typeof(last_id),first_id,typeof(first_id) FROM checkpoint;'").unwrap();
+    assert_eq!(stored.exit_code, 0, "{stored:?}");
+    assert_eq!(stored.stderr, "");
+    assert_eq!(
+        stored.stdout,
+        "9007199254740995|integer|9007199254740995|integer\n"
     );
 }

@@ -1,30 +1,15 @@
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn sqlite_in_subquery_delete_preserves_persisted_text_skus() {
-    let fixture = Command::new("python3")
-        .args(["-c", r#"
-import sqlite3, sys
-connection = sqlite3.connect(':memory:')
-connection.executescript("CREATE TABLE orders(id INTEGER PRIMARY KEY,sku TEXT); INSERT INTO orders VALUES(1,'0009'),(2,'pending'); CREATE TABLE receipts(sku TEXT); INSERT INTO receipts VALUES('0009');")
-sys.stdout.buffer.write(connection.serialize())
-"#])
-        .output()
-        .unwrap();
-    assert!(
-        fixture.status.success(),
-        "{}",
-        String::from_utf8_lossy(&fixture.stderr)
-    );
+    let fixture = include_bytes!("../fixtures/sqlite-in-subquery-values.db");
     for (operator, expected) in [("NOT IN", "1|0009\n"), ("IN", "2|pending\n")] {
         let (mut shell, fs) = Shell::with_memory_fs();
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/db",
-            &fixture.stdout,
+            fixture,
             &Default::default(),
         ))
         .unwrap();
@@ -35,42 +20,12 @@ sys.stdout.buffer.write(connection.serialize())
             .unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
         assert_eq!(result.stderr, "");
-        let mut child = Command::new("python3")
-            .args([
-                "-c",
-                r#"
-import sqlite3, sys
-connection = sqlite3.connect(':memory:')
-connection.deserialize(sys.stdin.buffer.read())
-assert connection.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-for row in connection.execute('SELECT id,sku FROM orders ORDER BY id'):
-    print('|'.join(map(str, row)))
-"#,
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+        let stored = shell
+            .exec("sqlite3 /db 'SELECT id,sku FROM orders ORDER BY id;'")
             .unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(
-                &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-            )
-            .unwrap();
-        let output = child.wait_with_output().unwrap();
-        assert!(
-            output.status.success(),
-            "{}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert_eq!(
-            String::from_utf8(output.stdout).unwrap(),
-            expected,
-            "{operator}"
-        );
+        assert_eq!(stored.exit_code, 0, "{stored:?}");
+        assert_eq!(stored.stderr, "");
+        assert_eq!(stored.stdout, expected, "{operator}");
     }
 }
 

@@ -230,7 +230,9 @@ class CosLexerState {
     if (byte === 13 && (yield* this.byte(this.pos)) === 10) this.pos++;
   }
 
-  *nextTokenSteps(): LexWork<CosToken | undefined> {
+  /** Resident operands return directly; only the grammar needing reads or
+   * decoded output creates resumable work. Both callers share this dispatch. */
+  nextTokenWork(): CosToken | undefined | LexWork<CosToken | undefined> {
     // Ordinary separators are already resident. Only comments and missing
     // windows need the resumable scanner.
     let first = this.window[this.pos - this.windowStart];
@@ -238,11 +240,11 @@ class CosLexerState {
       first = this.window[++this.pos - this.windowStart];
     }
     if (this.pos < this.end && (first === undefined || first === 0x25))
-      yield* this.skipWhitespaceAndCommentsSteps();
+      return this.readTokenWindow();
     if (this.pos >= this.end) return undefined;
 
     const start = this.pos;
-    const b = this.window[start - this.windowStart] ?? (yield* this.byte(start))!;
+    const b = first!;
 
     if (b === 0x5b) {
       this.pos++;
@@ -252,6 +254,25 @@ class CosLexerState {
       this.pos++;
       return { kind: "array-end", span: { start, end: this.pos } };
     }
+    if (b === 0x28) return this.readLiteralString();
+    if (b === 0x2f) return this.readName();
+    if ((b >= 0x30 && b <= 0x39) || b === 0x2b || b === 0x2d || b === 0x2e)
+      return this.readResidentNumber() ?? this.readNumber();
+    if (b === 0x29) {
+      this.pos++;
+      throw new PdfError("E_PARSE", "Unexpected closing parenthesis in PDF token");
+    }
+    return this.readKeywordOrDelimiter(b);
+  }
+
+  private *readTokenWindow(): LexWork<CosToken | undefined> {
+    yield* this.skipWhitespaceAndCommentsSteps();
+    const token = this.nextTokenWork();
+    return token && "next" in token ? yield* token : token;
+  }
+
+  private *readKeywordOrDelimiter(b: number): LexWork<CosToken> {
+    const start = this.pos;
     if (b === 0x3c) {
       if (this.pos + 1 < this.end && (yield* this.byte(this.pos + 1)) === 0x3c) {
         this.pos += 2;
@@ -266,19 +287,6 @@ class CosLexerState {
       }
       this.pos++;
       return { kind: "keyword", value: ">", span: { start, end: this.pos } };
-    }
-    if (b === 0x28) {
-      return yield* this.readLiteralString();
-    }
-    if (b === 0x2f) {
-      return yield* this.readName();
-    }
-    if ((b >= 0x30 && b <= 0x39) || b === 0x2b || b === 0x2d || b === 0x2e) {
-      return this.readResidentNumber() ?? (yield* this.readNumber());
-    }
-    if (b === 0x29) {
-      this.pos++;
-      throw new PdfError("E_PARSE", "Unexpected closing parenthesis in PDF token");
     }
     if (
       b === 0x7b ||
@@ -452,7 +460,7 @@ class CosLexerState {
     };
   }
 
-  private *readName(): LexWork<CosToken> {
+  private readName(): CosToken | LexWork<CosToken> {
     const start = this.pos;
     this.pos++;
     // Resident ASCII names need no numeric accumulation array or UTF-8 decode.
@@ -476,7 +484,10 @@ class CosLexerState {
       return { kind: "name", decoded: ascii, rawBytes, span: { start, end: this.pos } };
     }
     const decodedBytes = Array.from(this.window.subarray(begin, this.pos - this.windowStart));
+    return this.readNameRemainder(start, decodedBytes);
+  }
 
+  private *readNameRemainder(start: number, decodedBytes: number[]): LexWork<CosToken> {
     while (this.pos < this.end) {
       const b = this.window[this.pos - this.windowStart] ?? (yield* this.byte(this.pos))!;
       if (isPdfWhitespace(b) || isPdfDelimiter(b)) break;
@@ -546,7 +557,7 @@ class CosLexerState {
     };
   }
 
-  private *readLiteralString(): LexWork<CosToken> {
+  private readLiteralString(): CosToken | LexWork<CosToken> {
     const start = this.pos;
     this.pos++;
     // Plain resident strings can be copied directly. Bound the lookahead by
@@ -569,6 +580,10 @@ class CosLexerState {
           span: { start, end: this.pos } };
       }
     }
+    return this.readLiteralStringRemainder(start);
+  }
+
+  private *readLiteralStringRemainder(start: number): LexWork<CosToken> {
     let depth = 1;
     let recovery: { offset: number; length: number } | undefined;
     const out = new StringOutput(
@@ -675,7 +690,9 @@ export class CosByteLexer extends CosLexerState {
 
   nextToken(): CosToken | undefined {
     this.admit?.(256);
-    const step = this.nextTokenSteps().next();
+    const token = this.nextTokenWork();
+    if (!token || !("next" in token)) return token;
+    const step = token.next();
     if (!step.done) throw new PdfError("E_PARSE", "PDF lexer requested bytes outside its buffer");
     return step.value;
   }
@@ -806,9 +823,10 @@ export class CosRangeLexer {
     this.state.offset = value;
   }
 
-  private run<T>(work: LexWork<T>, emit?: (bytes: Uint8Array) => Promise<void>): T | Promise<T> {
+  private run<T extends CosToken | void>(work: LexWork<T> | T, emit?: (bytes: Uint8Array) => Promise<void>): T | Promise<T> {
     if (this.closed) throw new PdfError("E_CAPABILITY", "PDF lexer is closed");
     this.signal?.throwIfAborted();
+    if (!work || !("next" in work)) return work;
     const step = work.next();
     // Most tokens fit the current window. Enter the async driver only when
     // grammar work actually requests source bytes or stored-string output.
@@ -865,7 +883,8 @@ export class CosRangeLexer {
     try {
       // Covers the token, AST node/container and edit-copy bookkeeping.
       this.source.retainMemory?.(256);
-      const token = this.run(this.state.nextTokenSteps());
+      this.signal?.throwIfAborted();
+      const token = this.run(this.state.nextTokenWork());
       if (token instanceof Promise) return token.then(value => this.storeToken(value), error => {
         this.active = false;
         throw error;
@@ -912,7 +931,7 @@ export class CosRangeLexer {
       else {
         const replay = this.state.replayString(token.span.start, token.span.end);
         const releaseOriginal = this.source.memoryBudget?.reserve(Math.min(this.source.chunkBytes, this.state.end));
-        try { await this.run(replay.nextTokenSteps(), write); }
+        try { await this.run(replay.nextTokenWork(), write); }
         finally {
           this.releaseWindow?.();
           this.releaseWindow = undefined;

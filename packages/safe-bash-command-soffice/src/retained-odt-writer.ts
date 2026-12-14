@@ -484,6 +484,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   const pageNumberStart = await document.pageNumberStartAt(snapshot, 0);
   const pageNumber = pageNumberStart === undefined || pageNumberStart === 0 ? "" : ` style:page-number="${pageNumberStart}"`;
   let previousPage: DocxPageSize | undefined;
+  let pageNumberFormat = "decimal";
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
     if (await document.endnoteSeparator(snapshot, block) !== undefined) continue;
@@ -503,15 +504,17 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await append(body, `<text:section text:name="BodyColumns" text:style-name="${name}">`);
       columnSection = true;
     }
+    const nextPageNumberFormat = await document.pageNumberFormatAt(snapshot, block) ?? pageNumberFormat;
     page.orientation ??= "portrait";
-    if (!previousPage || !sameDocxPageSize(previousPage, page) || previousPage.orientation !== page.orientation) {
+    if (!previousPage || !sameDocxPageSize(previousPage, page) || previousPage.orientation !== page.orientation || nextPageNumberFormat !== pageNumberFormat) {
+      pageNumberFormat = nextPageNumberFormat;
       previousPage = page;
       pendingMaster = `Page${block}`;
       // Writer imports the gutter separately and subtracts it from this augmented margin.
       const gutter = stories?.gutter ?? 0;
       // The page writing mode encodes the binding side, independently of text direction.
       const rightGutter = !gutterAtTop && stories?.rtlGutter;
-      await append(styles, `<style:page-layout style:name="Layout${block}"${stories?.mirrorMargins ? ' style:page-usage="mirrored"' : ""}><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" style:print-orientation="${page.orientation}" fo:margin-top="${(stories?.header.length ? margins.header : margins.top) + (gutterAtTop ? gutter : 0)}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left + (gutterAtTop || rightGutter ? 0 : gutter)}pt" fo:margin-right="${margins.right + (rightGutter ? gutter : 0)}pt"${gutter ? ` loext:margin-gutter="${gutter}pt"` : ""}${rightGutter ? ' style:writing-mode="lr-tb"' : ""}/>`);
+      await append(styles, `<style:page-layout style:name="Layout${block}"${stories?.mirrorMargins ? ' style:page-usage="mirrored"' : ""}><style:page-layout-properties style:num-format="${pageNumberFormat === "lowerRoman" ? "i" : pageNumberFormat === "upperRoman" ? "I" : "1"}" fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" style:print-orientation="${page.orientation}" fo:margin-top="${(stories?.header.length ? margins.header : margins.top) + (gutterAtTop ? gutter : 0)}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left + (gutterAtTop || rightGutter ? 0 : gutter)}pt" fo:margin-right="${margins.right + (rightGutter ? gutter : 0)}pt"${gutter ? ` loext:margin-gutter="${gutter}pt"` : ""}${rightGutter ? ' style:writing-mode="lr-tb"' : ""}/>`);
       if (stories?.header.length) await append(styles, `<style:header-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.top - margins.header)}pt"/></style:header-style>`);
       if (stories?.footer.length) {
         // DOCX reserves the body-to-footer region, with at least 1mm of footer

@@ -6,13 +6,13 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext } from "./retained-input.js";
 
 /** Retain the rendering family and source-name span per run in caller storage. */
-export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering, tableFonts?: IntegerTable): Promise<{runs: IntegerTable; runsCs: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
+export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering, tableFonts?: IntegerTable): Promise<{runs: IntegerTable; runsCs: IntegerTable; runsAsian: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) if (source) {
     for await (const ignored of source.elements(0, source.count, ["rFonts", "lang"], true, true)) { found = true; break; }
   }
   if (!found && !numbering) return undefined;
-  const markers = new IntegerTable(storage), fonts = new IntegerTable(storage), runsCs = new IntegerTable(storage), paragraphStyles = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
+  const markers = new IntegerTable(storage), fonts = new IntegerTable(storage), runsCs = new IntegerTable(storage), runsAsian = new IntegerTable(storage), paragraphStyles = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const value = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
     if (!range) return undefined;
@@ -33,7 +33,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
   type Font = {family: DocxFontFamily; source: {position: number; size: number}};
   // Direct and inherited slots can belong to different XML parts.
   type Western = {ascii?: {owner: OfficeXml; element: OfficeElement}; hAnsi?: {owner: OfficeXml; element: OfficeElement}};
-  type Properties = {western?: Western; complex?: {position: number; size: number}; language?: string};
+  type Properties = {western?: Western; asian?: {position: number; size: number}; complex?: {position: number; size: number}; language?: string};
   const westernFont = async (selection: Western, asciiOnly = false): Promise<Font | undefined> => {
     const ascii = selection.ascii ? docxThemeFont(await value(selection.ascii.owner, selection.ascii.element, "asciiTheme"), await value(selection.ascii.owner, selection.ascii.element, "ascii"), themeFonts) : undefined;
     const hAnsi = asciiOnly && ascii !== undefined || !selection.hAnsi ? undefined : docxThemeFont(await value(selection.hAnsi.owner, selection.hAnsi.element, "hAnsiTheme"), await value(selection.hAnsi.owner, selection.hAnsi.element, "hAnsi"), themeFonts);
@@ -50,6 +50,8 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
           if (await owner.attribute(font, name) || await owner.attribute(font, name + "Theme"))
             (result.western ??= {})[name] = {owner, element: font};
         }
+        const asian = await value(owner, font, "eastAsia");
+        if (asian !== undefined) result.asian = await key(asian);
         const complex = await value(owner, font, "cs");
         if (complex !== undefined) result.complex = await key(complex);
       }
@@ -167,6 +169,10 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       // Keep CTL family independent of Western rFonts attributes. Only the
       // qualified ar-SA default resolves to the bundled Noto Sans regular face.
       const complex = resolved.complex ?? (resolved.language?.toLowerCase() === "ar-sa" ? fallbackCs ??= await key("Noto Sans") : undefined);
+      if (resolved.asian) {
+        await runsAsian.set(BigInt(run.first * 2), BigInt(resolved.asian.position));
+        await runsAsian.set(BigInt(run.first * 2 + 1), BigInt(resolved.asian.size));
+      }
       if (complex) {
         await runsCs.set(BigInt(run.first * 2), BigInt(complex.position));
         await runsCs.set(BigInt(run.first * 2 + 1), BigInt(complex.size));
@@ -178,5 +184,5 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       }
     }
   }
-  return {runs: fonts, runsCs, paragraphStyles, markers};
+  return {runs: fonts, runsCs, runsAsian, paragraphStyles, markers};
 }

@@ -1,0 +1,50 @@
+import { expect, it, vi } from "vitest";
+import type { PdfDisplayList, PdfPathSegment } from "../ast.js";
+import { renderDisplayListToBitmap } from "./raster.js";
+
+it("keeps vertical coverage until a crossing changes", () => {
+  const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 8, height: 128,
+    paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {
+      segments: [{ kind: "rect", x: 1, y: 0, width: 6, height: 128 }],
+      strokeWidth: 0, fillColor: { r: 1, g: 0, b: 0 }
+    } }] };
+  const fill = vi.spyOn(Uint8Array.prototype, "fill");
+  let pixels: Uint8Array, resets: number;
+  try {
+    pixels = renderDisplayListToBitmap(page, { scale: 1 }).data;
+    resets = fill.mock.calls.filter(([value]) => value === 0).length;
+  } finally { fill.mockRestore(); }
+  const expected = new Uint8Array(8 * 128 * 4).fill(255);
+  for (let y = 0; y < 128; y++) for (let x = 1; x < 7; x++) {
+    expected[(y * 8 + x) * 4 + 1] = expected[(y * 8 + x) * 4 + 2] = 0;
+  }
+  expect(pixels).toEqual(expected);
+  expect(resets).toBe(1);
+});
+
+it.each([0, 0.125, 0.375, 0.625, 0.875])("refreshes coverage when edges enter or leave at sample ties %s", offset => {
+  const rectangles = [
+    { x: 1.125, y: 0, width: 4, height: 40 },
+    { x: 2.375, y: 8 + offset, width: 3, height: 16 },
+    { x: 0.625, y: 30 + offset, width: 6, height: 4 }
+  ];
+  const segments: PdfPathSegment[] = rectangles.map(rect => ({ kind: "rect", ...rect }));
+  // A diagonal entering after a long vertical span must end coverage reuse too.
+  segments.push({ kind: "move", x: 0, y: 36 + offset },
+    { kind: "line", x: 4, y: 44 + offset }, { kind: "line", x: 7, y: 36 + offset },
+    { kind: "close" });
+  for (const fillRule of ["evenodd", "nonzero"] as const) {
+    const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 8, height: 48,
+      paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {
+        segments, fillRule, strokeWidth: 0, fillColor: { r: 1, g: 0, b: 0 }
+      } }] };
+    // Compare against the same geometry broken into single-row windows. This
+    // independently prevents reuse across rows while retaining crossing ties.
+    const expected = new Uint8Array(8 * 48 * 4);
+    for (let y = 0; y < 48; y++) {
+      const rowPage = { ...page, height: 1, origin: [0, 47 - y] as const };
+      expected.set(renderDisplayListToBitmap(rowPage, { scale: 1 }).data, y * 8 * 4);
+    }
+    expect(renderDisplayListToBitmap(page, { scale: 1 }).data).toEqual(expected);
+  }
+});

@@ -1224,29 +1224,33 @@ function *fillEdgesScanline4x4Steps(
   const winding = intersections ? undefined : new Float64Array(columns * 4);
   const active: Edge[] | undefined = intersections ? [] : undefined;
   let band = edges;
-  let verticalBand = false;
+  let verticalBand = false, bandEnd = startRow;
   const reuseCoverage = !degenerateEdges || (Array.isArray(degenerateEdges) && degenerateEdges.length === 0);
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
     if (!Array.isArray(edges) && (py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
-    // Resident paths have at most 128 edges. Reject edges outside four rows
-    // once per band, preserving crossing order and exact per-sample arithmetic below.
-    if (active && (py - startRow) % 4 === 0) {
+    // Resident paths have at most 128 edges. Ordinary bands cover four rows;
+    // vertical crossings stay unchanged until an edge starts or ends.
+    const updateBand = py >= bandEnd;
+    if (active && updateBand) {
       active.length = 0;
       verticalBand = true;
+      bandEnd = py + 4;
+      let stableEnd = Infinity;
       for (const edge of edges as Edge[]) {
-        if ((edge.y0 <= py + 3.875 && edge.y1 > py + 0.125) ||
-            (edge.y1 <= py + 3.875 && edge.y0 > py + 0.125)) {
+        if (edge.y0 === edge.y1) continue;
+        const low = Math.min(edge.y0, edge.y1), high = Math.max(edge.y0, edge.y1);
+        if (low <= py + 3.875 && high > py + 0.125) {
           active.push(edge);
-          if (verticalBand && (edge.x0 !== edge.x1 ||
-              !(Math.min(edge.y0, edge.y1) <= py + 0.125 && Math.max(edge.y0, edge.y1) > py + 3.875))) verticalBand = false;
-        }
+          if (edge.x0 !== edge.x1 || low > py + 0.125 || high <= py + 3.875) verticalBand = false;
+          stableEnd = Math.min(stableEnd, Math.ceil(high - 0.875));
+        } else if (low > py + 3.875) stableEnd = Math.min(stableEnd, Math.ceil(low - 0.875));
       }
+      if (verticalBand) bandEnd = stableEnd;
       band = active;
     }
-    // These crossings also stay fixed across the band's pixel rows. Collapsed
-    // geometry changes coverage below, so it must start from a fresh row.
-    if (!verticalBand || !reuseCoverage || (py - startRow) % 4 === 0) {
+    // Collapsed geometry changes coverage below, so it must start from a fresh row.
+    if (!verticalBand || !reuseCoverage || updateBand) {
       rowCounts.fill(0);
       for (let si = 0; si < (verticalBand ? 1 : 4); si++) {
         if (intersections) computeResidentScanlineCounts(active!, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);

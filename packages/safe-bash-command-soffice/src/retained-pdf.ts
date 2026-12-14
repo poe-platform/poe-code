@@ -1475,7 +1475,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             hasDiscretionaryBreaks = true;
             pendingBreak = measureScript("-", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale;
           }
-          if (bodyPaint && !(text instanceof RetainedPlainText) && !bidi && (zeroWidthBreak || character === "-" || character === "\u2010" || docxTypographicSpaces.has(character))) {
+          if (bodyPaint && !(text instanceof RetainedPlainText) && !bidi && (zeroWidthBreak || character === "-" || character === "\u2010" || docxTypographicSpaces.has(character) && character !== "\u202f")) {
             // These boundaries need no extra glyph when a line wraps here.
             pendingBreak = 0;
           }

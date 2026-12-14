@@ -39,7 +39,7 @@ async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "
 
 for (const route of ["sync", "async", "file", "command"] as const)
 for (const sample of reference)
-if (route === "sync" || route === "async" || ["body-typographic-space-02", "body-typographic-space-06", "body-typographic-space-21"].includes(sample.id))
+if (route === "sync" || route === "async" || ["body-typographic-space-02", "body-typographic-space-06", "body-typographic-space-21", "body-typographic-space-04", "body-typographic-space-24"].includes(sample.id))
 it(`preserves typographic space advances and breaks: ${sample.id} (${route})`, async () => {
   const glyphs = await convert(fixture(sample), route);
   // Courier's reference ActualText can include an inferred ASCII blank. Compare
@@ -51,14 +51,14 @@ it(`preserves typographic space advances and breaks: ${sample.id} (${route})`, a
   const lines = new Map<number, string>();
   for (const glyph of actual) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
   assert.deepEqual([...lines.values()], sample.lines.map(line => [...line].filter(meaningful).join("")));
-  const spaceWidth = sample.mode === "en-space" ? 6 : sample.mode === "em-space" ? 12 : sample.mode === "thin-space" ? 2.4 : undefined;
+  const spaceWidth = sample.mode === "en-space" ? 6 : sample.mode === "em-space" ? 12 : sample.mode === "thin-space" ? 2.4 : sample.mode === "narrow-nbsp" ? sample.family === "Courier New" ? 3.6 : 2.4 : undefined;
   if (spaceWidth !== undefined) {
-    const spaces = glyphs.filter(glyph => ["\u2002", "\u2003", "\u2009"].includes(glyph.unicode));
+    const spaces = glyphs.filter(glyph => ["\u2002", "\u2003", "\u2009", "\u202f"].includes(glyph.unicode));
     assert.equal(spaces.length, 1);
     assert.ok(Math.abs(spaces[0]!.advanceWidth - spaceWidth) < 0.001);
     assert.equal(spaces[0]!.fontName.split("+").at(-1), sample.glyphs[0]![1]);
   }
-  const painted = sample.family === "Courier New" ? actual.filter(glyph => !["\u2002", "\u2003", "\u2009"].includes(glyph.unicode)) : actual;
+  const painted = sample.family === "Courier New" ? actual.filter(glyph => !["\u2002", "\u2003", "\u2009", "\u202f"].includes(glyph.unicode)) : actual;
   assert.equal(painted.length, expected.length);
   for (const [index, glyph] of painted.entries()) {
     const recorded = expected[index]!;
@@ -69,9 +69,10 @@ it(`preserves typographic space advances and breaks: ${sample.id} (${route})`, a
     assert.ok(Math.abs(glyph.matrix[4] - origin[0]!) < 0.1, `glyph ${index}: ${glyph.matrix[4]}, expected ${origin[0]}`);
   }
 });
+for (const mode of ["em-space", "narrow-nbsp"])
 for (const failure of ["none", "input limit", "limit", "cancel", "storage"] as const)
-it(`preserves typographic spaces source and output on ${failure}`, async t => {
-  const sample = reference.find(sample => sample.id === "body-typographic-space-02")!;
+it(`preserves ${mode} source and output on ${failure}`, async t => {
+  const sample = reference.find(sample => sample.family === "Arial" && sample.mode === mode && sample.layout === "wide")!;
   const input = fixture(sample), backing = createMemoryFuseFileSystem();
   const scratch = new Set<unknown>();
   const fs = {...backing,
@@ -124,12 +125,12 @@ it(`preserves consecutive, leading and trailing spaces across runs and UTF-8 chu
   });
   const sample = reference.find(sample => sample.id === "body-typographic-space-17")!;
   const properties = '<w:rPr><w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="24"/></w:rPr>';
-  const content = "\u2002A\u2002\u2003\u2009B\u2009";
+  const content = "\u2002A\u202f\u202fB\u2002\u2003\u2009C\u2009";
   const runs = [...content].join(`</w:t></w:r><w:r>${properties}<w:t>`);
   const glyphs = await convert(fixture({...sample, xml: sample.xml.replace("Keep Alpha&#8194;Beta", runs)}), route);
   assert.equal(glyphs.map(glyph => glyph.unicode).join(""), content);
   assert.equal(new Set(glyphs.map(glyph => glyph.baselineY)).size, 1);
-  const advances = [6, 7.2, 6, 12, 2.4, 7.2];
+  const advances = [6, 7.2, 3.6, 3.6, 7.2, 6, 12, 2.4, 7.2];
   for (let index = 0; index < advances.length; index++) {
     assert.ok(Math.abs(glyphs[index + 1]!.matrix[4] - glyphs[index]!.matrix[4] - advances[index]!) < 0.01);
   }
@@ -138,7 +139,7 @@ it(`preserves consecutive, leading and trailing spaces across runs and UTF-8 chu
 for (const format of ["txt", "odt"])
 it(`preserves authored typographic spaces in ${format} exports`, async () => {
   const sample = reference[0]!;
-  const content = "Keep Alpha\u2002\u2003\u2009Beta";
+  const content = "Keep Alpha\u2002\u2003\u2009\u202fBeta";
   const input = fixture({...sample, xml: sample.xml.replace("Keep Alpha&#8194;Beta", content)}), files = new Map([["/input.docx", input]]);
   const result = await runSofficeCli(["--convert-to", format, "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);

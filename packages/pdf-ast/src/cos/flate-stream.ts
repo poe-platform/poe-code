@@ -287,6 +287,8 @@ export async function* inflatePdfChunks(input: AsyncIterable<Uint8Array>, option
       count += take;
       remainder = step.value.subarray(take);
     }
+    // Native qpdf emits empty FlateDecode streams without a zlib envelope.
+    if (count === 0) { signal?.throwIfAborted(); return; }
     const zlib = count === 2 && (prefix[0]! & 15) === 8 && ((prefix[0]! << 8) | prefix[1]!) % 31 === 0;
     if (zlib && !(prefix[1]! & 32)) {
       const releaseOutput = options.memoryBudget?.reserve(Math.min(32768, maximum) + 2 * Math.min(chunkBytes, maximum));

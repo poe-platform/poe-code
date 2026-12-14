@@ -63,6 +63,8 @@ export function decodeFlate(
   rejectInvalidDistances = false,
   memory?: PdfMemoryArena
 ): Uint8Array {
+  // Native qpdf emits empty FlateDecode streams without a zlib envelope.
+  if (bytes.length === 0) return applyPredictor(bytes, parms, memory);
   memory?.retain(65536); // Huffman tables and the synchronous decoder's working state.
   if (rejectInvalidDistances) validateFlateDistances(bytes, maxDecodedBytes);
   let inflated: Uint8Array;

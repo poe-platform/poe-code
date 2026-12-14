@@ -178,7 +178,7 @@ describe("bounded PDF Flate inflation", () => {
     expect(await collect(inflatePdfChunks(chunks(deflate(new Uint8Array())), { maxDecodedBytes: 0 }))).toEqual(new Uint8Array());
   });
 
-  it.each([new Uint8Array(), new Uint8Array([255, 255, 255]), new Uint8Array([120, 156, 7])])("rejects undecodable bytes", async bytes => {
+  it.each([new Uint8Array([255, 255, 255]), new Uint8Array([120, 156, 7])])("rejects undecodable bytes", async bytes => {
     await expect(collect(inflatePdfChunks(chunks(bytes)))).rejects.toMatchObject({ code: "E_CAPABILITY" });
   });
   it("preserves the upstream truncated Unicode map", async () => {

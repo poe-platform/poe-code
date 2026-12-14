@@ -75,7 +75,7 @@ describe("PDF.js FlateDecode compatibility", () => {
     expect(decodeFlate(encodeFlate(new Uint8Array()), undefined, 0)).toEqual(new Uint8Array());
   });
 
-  it.each([new Uint8Array(), new Uint8Array([255, 255, 255]), new Uint8Array([120, 156, 7])])
+  it.each([new Uint8Array([255, 255, 255]), new Uint8Array([120, 156, 7])])
     ("rejects undecodable bytes", bytes => {
       expect(() => decodeFlate(bytes)).toThrow(PdfError);
     });

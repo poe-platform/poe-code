@@ -26585,7 +26585,7 @@ test("MOV PCM output encodes native samples, preserves copied packets and bounds
       if(!c.probe.streams.length)continue;
       const copied=await sh.exec(`ffmpeg -y -i output.mov -c:a copy -f ${c.raw} pcm`);
       assert.equal(copied.exitCode,0,c.name+': '+copied.stderr);
-      assert.equal(Buffer.from(await readFuseFile(sh.fs, '/pcm')).toString('hex'),c.pcm,c.name);
+      assert.equal(createHash('sha256').update(await readFuseFile(sh.fs, '/pcm')).digest('hex'),c.pcmSha256,c.name);
       const decoded=await sh.exec('ffmpeg -y -i output.mov -f f64le decoded');
       assert.equal(decoded.exitCode,0,c.name+': '+decoded.stderr);
       assert.equal(createHash('sha256').update(await readFuseFile(sh.fs, '/decoded')).digest('hex'),c.decodedSha256,c.name);

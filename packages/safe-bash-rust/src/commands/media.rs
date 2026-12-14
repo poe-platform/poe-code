@@ -35935,7 +35935,7 @@ mod media_unit_tests {
                 "/",
                 &fs, &crate::ExecutionBudget::default(),
             );
-            if result.exit_code != 0 || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap() != hex_dec(text("pcm")) {
+            if result.exit_code != 0 || hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/pcm", &Default::default())).unwrap())) != text("pcmSha256") {
                 failures.push(format!(
                     "{}: payload differs: {}",
                     text("name"),

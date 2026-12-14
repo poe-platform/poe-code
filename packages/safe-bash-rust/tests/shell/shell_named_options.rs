@@ -3,7 +3,7 @@ use safe_bash_rust::Shell;
 
 #[test]
 fn named_shell_options_share_runtime_state() {
-    let Value::Array(cases) = json::parse(include_bytes!("fixtures/named-shell-options.json"), Default::default()).unwrap() else { panic!("cases"); };
+    let Value::Array(cases) = json::parse(include_bytes!("../fixtures/named-shell-options.json"), Default::default()).unwrap() else { panic!("cases"); };
     let mut failures = Vec::new();
     for case in cases {
         let text = |key| {

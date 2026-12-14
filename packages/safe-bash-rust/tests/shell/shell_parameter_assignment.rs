@@ -111,7 +111,7 @@ fn readonly_parameter_assignment_discards_the_current_input_unit() {
 #[test]
 fn readonly_parameter_assignment_matches_bash_input_modes() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/readonly-parameter.json"),
+        include_bytes!("../fixtures/readonly-parameter.json"),
         Default::default(),
     )
     .unwrap() else {

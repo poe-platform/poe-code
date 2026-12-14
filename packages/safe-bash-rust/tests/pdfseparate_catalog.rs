@@ -188,15 +188,8 @@ fn selected_page_catalog_reuses_annotations_without_importing_other_pages() {
         let page_ref = pages[0].get("object").unwrap();
         let tree = resolve(objects, catalog.get("/StructTreeRoot").unwrap());
         let elements = array(tree.get("/K").unwrap());
-        assert_eq!(
-            resolve(objects, &elements[selected - 1]).get("/Pg"),
-            Some(page_ref)
-        );
-        assert!(
-            resolve(objects, &elements[2 - selected])
-                .get("/Pg")
-                .is_none_or(|v| *v == Value::Null)
-        );
+        assert_eq!(elements.len(), 1);
+        assert_eq!(resolve(objects, &elements[0]).get("/Pg"), Some(page_ref));
         let destination = &array(catalog.get("/OpenAction").unwrap())[0];
         assert_eq!(
             destination,
@@ -443,4 +436,127 @@ fn separate_rebases_effective_labels_and_rejoins_valid_number_trees() {
             input
         );
     }
+}
+
+#[test]
+fn separation_prunes_tags_and_indexes_but_keeps_common_ancestors() {
+    let fixture = json::parse(
+        include_bytes!("../../../tests/fixtures/media/tagged-selection.json"),
+        Default::default(),
+    )
+    .unwrap();
+    let mut input = "%PDF-1.7\n".to_string();
+    let mut offsets = Vec::new();
+    for (index, object) in array(&fixture).iter().enumerate() {
+        offsets.push(input.len());
+        writeln!(input, "{} 0 obj\n{}\nendobj", index + 1, text(object)).unwrap();
+    }
+    let xref = input.len();
+    writeln!(input, "xref\n0 {}\n0000000000 65535 f ", offsets.len() + 1).unwrap();
+    for offset in &offsets {
+        writeln!(input, "{offset:010} 00000 n ").unwrap();
+    }
+    write!(
+        input,
+        "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+        offsets.len() + 1
+    )
+    .unwrap();
+    let (fs, mut shell) = shell(input.as_bytes());
+    for selected in [1, 2] {
+        let result = shell
+            .exec(&format!(
+                "pdfseparate -f {selected} -l {selected} in.pdf out.pdf"
+            ))
+            .unwrap();
+        assert_eq!(result.exit_code, 0, "{}", result.stderr);
+        assert!(!result.used_typescript_bridge);
+        let report = report(&mut shell, "qpdf out.pdf --json");
+        let objects = &array(report.get("qpdf").unwrap())[1];
+        let catalog = resolve(
+            objects,
+            objects
+                .get("trailer")
+                .unwrap()
+                .get("value")
+                .unwrap()
+                .get("/Root")
+                .unwrap(),
+        );
+        let root_ref = catalog.get("/StructTreeRoot").unwrap();
+        let root = resolve(objects, root_ref);
+        assert_eq!(
+            text(root.get("/RoleMap").unwrap().get("/Custom").unwrap()),
+            "/P"
+        );
+        assert!(root.get("/ClassMap").is_some());
+        let pages = array(report.get("pages").unwrap());
+        assert_eq!(pages.len(), 1);
+        let page_ref = pages[0].get("object").unwrap();
+        let page = resolve(objects, page_ref);
+        let annots = page.get("/Annots").map(array).unwrap_or(&[]);
+        assert_eq!(annots.len(), if selected == 1 { 2 } else { 0 });
+        let document_ref = &array(root.get("/K").unwrap())[0];
+        let document = resolve(objects, document_ref);
+        assert_eq!(document.get("/P"), Some(root_ref));
+        let section_ref = &array(document.get("/K").unwrap())[0];
+        let section = resolve(objects, section_ref);
+        assert_eq!(section.get("/P"), Some(document_ref));
+        if selected == 2 {
+            assert!(section.get("/Pg").is_none());
+        }
+        let children = array(section.get("/K").unwrap());
+        assert_eq!(children.len(), if selected == 1 { 2 } else { 1 });
+        let paragraph = resolve(objects, &children[0]);
+        assert_eq!(paragraph.get("/Pg"), Some(page_ref));
+        assert_eq!(paragraph.get("/P"), Some(section_ref));
+        let mut parents = Vec::new();
+        fn collect(objects: &Value, reference: &Value, pairs: &mut Vec<(Value, Value)>) {
+            let node = resolve(objects, reference);
+            if let Some(nums) = node.get("/Nums") {
+                for pair in array(nums).as_chunks::<2>().0 {
+                    pairs.push((pair[0].clone(), pair[1].clone()));
+                }
+            }
+            if let Some(kids) = node.get("/Kids") {
+                for child in array(kids) {
+                    collect(objects, child, pairs);
+                }
+            }
+        }
+        collect(objects, root.get("/ParentTree").unwrap(), &mut parents);
+        assert_eq!(
+            parents
+                .iter()
+                .map(|(key, _)| key.clone())
+                .collect::<Vec<_>>(),
+            if selected == 1 {
+                vec![Value::Number(0.), Value::Number(2.)]
+            } else {
+                vec![Value::Number(1.)]
+            }
+        );
+        assert_eq!(&array(&parents[0].1)[0], &children[0]);
+        if selected == 1 {
+            let link = resolve(objects, &children[1]);
+            assert_eq!(link.get("/P"), Some(section_ref));
+            assert_eq!(link.get("/K").unwrap().get("/Obj"), Some(&annots[0]));
+            assert_eq!(parents[1].1, children[1]);
+        }
+        let ids = root.get("/IDTree").unwrap();
+        let ids = if matches!(ids, Value::String(_)) {
+            resolve(objects, ids)
+        } else {
+            ids
+        };
+        let names = array(ids.get("/Names").unwrap());
+        assert_eq!(names.len(), 2);
+        assert_eq!(names[1], children[0]);
+        let content = shell.exec("qpdf out.pdf --show-pages").unwrap();
+        assert_eq!(content.exit_code, 0);
+    }
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+        input.as_bytes()
+    );
 }

@@ -1,3 +1,4 @@
+import { pruneStructureSteps } from "./edit/prune-structure.js";
 import { duplicateStructureSteps } from "./edit/duplicate-structure.js";
 import { mergeFormResourcesSteps, renameFormAppearance } from "./edit/form-defaults.js";
 import { applicationTrailer } from "./cos/application-trailer.js";
@@ -423,6 +424,27 @@ export class PdfDocument {
       } else this.cos.infoRef = undefined;
     }
 
+    const prune = function* (document: PdfDocument, catalog: PdfCosDict): Generator<void, void, void> {
+      const keys = new Set<number>(), repair = pruneStructureSteps(catalog);
+      let step = repair.next();
+      while (!step.done) {
+        yield;
+        const request = step.value;
+        if (request.depth > 128) throw new PdfError("E_LIMIT", "PDF structure depth limit exceeded");
+        if ("read" in request) {
+          const value = document.cos.resolve(request.read);
+          document.cos.memory?.retain(256 + (value?.kind === "dict" ? value.entries.length * 64 : value?.kind === "array" ? value.items.length * 16 : 0));
+          step = repair.next(value);
+        } else if ("key" in request) {
+          if (request.keep && !keys.has(request.key)) { document.cos.memory?.retain(32); keys.add(request.key); }
+          step = repair.next(keys.has(request.key) ? { kind: "boolean", value: true } : undefined);
+        } else {
+          document.cos.setObject(request.reference.objectNumber, request.value, 0);
+          step = repair.next(request.reference);
+        }
+      }
+    };
+
     if (options.copyCatalog) {
       this.cos.trailer ??= cosDict({});
       for (const [key, value] of Object.entries(applicationTrailer(sourceDoc.cos.trailer))) {
@@ -437,6 +459,7 @@ export class PdfDocument {
         dictSet(target, key.decoded, yield* cloneNode(value));
       }
       yield* repairStructure.call(this);
+      yield* prune(this, target);
       return [];
     }
 
@@ -779,6 +802,7 @@ export class PdfDocument {
     }
 
     if (options.preserveCatalog) yield* repairStructure.call(this);
+    if (options.preserveCatalog) yield* prune(this, this.cos.resolveDict(this.cos.rootRef)!);
     this.syncPageTree();
     return copiedPages;
   }

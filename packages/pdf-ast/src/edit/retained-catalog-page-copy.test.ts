@@ -56,7 +56,7 @@ for (const type of ["Page", "Pages"] as const) for (const count of [16, 64]) for
         expect(output.cos.resolve(dictGet(catalog, "StructureAlias"))).toBe(output.cos.resolve(root));
         expect(output.cos.resolve(dictGet(catalog, "PageTreeAlias"))).toBe(output.cos.resolve(dictGet(catalog, "Pages")));
         const children = output.cos.resolveArray(dictGet(output.cos.resolveDict(root)!, "K"))!;
-        expect(children.items).toHaveLength(count);
+        expect(children.items).toHaveLength(type === "Page" && selected === 1 ? count : 0);
         const expected = type === "Page" && selected === 1 ? { kind: "ref", objectNumber: output.getPage(0).ref.objectNumber, generationNumber: 0 } : { kind: "null" };
         for (const child of children.items) {
           const entry = output.cos.resolveDict(child)!;

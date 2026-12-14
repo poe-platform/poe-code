@@ -14,6 +14,8 @@ pub(super) mod pdf_stamp;
 pub(super) mod pdf_content_edit;
 #[path = "pdf_externalize.rs"]
 mod pdf_externalize;
+#[path = "pdf_prune_structure.rs"]
+mod pdf_prune_structure;
 #[path = "pdf_prune_resources.rs"]
 mod pdf_prune_resources;
 #[path = "pdf_duplicate_structure.rs"]
@@ -1277,7 +1279,7 @@ impl PageOutput {
         }
         self.write_attachments(false)?;
         let mut catalog = std::mem::take(&mut self.bodies[0]);
-        if let Some(form) = self.form {
+        if let Some(form) = self.form.take() {
             let mut body = b"<<\n/Fields [ ".to_vec();
             for field in form.fields {
                 write!(body, "{field} 0 R ").ok()?;
@@ -1310,6 +1312,7 @@ impl PageOutput {
         }
         tree.extend_from_slice(b"]\n>>");
         self.bodies[1] = tree;
+        self.prune_structure()?;
         write_objects(&self.version, &self.bodies, self.limit)
     }
 }

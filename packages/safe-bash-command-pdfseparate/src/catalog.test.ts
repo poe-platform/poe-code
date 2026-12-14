@@ -45,11 +45,10 @@ for (const retained of [false, true]) {
       for (const key of ["PageMode", "Lang", "OutputIntents"]) assert.deepEqual(serializeCosNodeBytes(dictGet(copied, key)!), serializeCosNodeBytes(dictGet(catalog, key)!), key);
       const root = dictGet(copied, "StructTreeRoot"), tree = output.cos.resolveDict(root)!;
       const kids = output.cos.resolveArray(dictGet(tree, "K"))!;
-      for (let index = 0; index < 2; index++) {
-        const element = output.cos.resolveDict(kids.items[index])!;
-        assert.deepEqual(serializeCosNodeBytes(dictGet(element, "P")!), serializeCosNodeBytes(root!), "structure cycles retain their identity");
-        assert.deepEqual(serializeCosNodeBytes(dictGet(element, "Pg")!), serializeCosNodeBytes(index === page - 1 ? output.getPage(0).ref : { kind: "null" }));
-      }
+      assert.equal(kids.items.length, 1);
+      const element = output.cos.resolveDict(kids.items[0])!;
+      assert.deepEqual(serializeCosNodeBytes(dictGet(element, "P")!), serializeCosNodeBytes(root!), "structure cycles retain their identity");
+      assert.deepEqual(serializeCosNodeBytes(dictGet(element, "Pg")!), serializeCosNodeBytes(output.getPage(0).ref));
       const names = output.cos.resolveDict(dictGet(copied, "Names"))!;
       const dests = output.cos.resolveDict(dictGet(names, "Dests"))!;
       const destinations = output.cos.resolveArray(dictGet(dests, "Names"))!;

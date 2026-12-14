@@ -69,7 +69,7 @@ test("reports overlapping operations without adding inclusive time to wall time"
   meter.restore();
 });
 
-test("latency injection delays each admitted call and preserves synchronous throws", async () => {
+test("latency injection delays each admitted call and preserves thrown error identity", async () => {
   const sleeps: number[] = [];
   const failure = new Error("sync error");
   const fs = { async getattr() { return 1; }, read() { throw failure; } };
@@ -175,4 +175,25 @@ test("bounds file attribution without losing aggregate transfers", async () => {
   assert.equal(report.operations.read.transferredBytes, 10001);
   assert.equal(report.calls, 10001);
   meter.restore();
+});
+
+test("restores a shadowed nonconfigurable prototype method", async () => {
+  const prototype = {};
+  const original = async () => 7;
+  Object.defineProperty(prototype, "getattr", { value: original, writable: true, configurable: false });
+  const fs = Object.create(prototype) as { getattr(): Promise<number> };
+  const meter = measureFilesystem(fs);
+  assert.equal(await fs.getattr(), 7);
+  assert.equal(meter.snapshot().calls, 1);
+  meter.restore();
+  assert.equal(Object.hasOwn(fs, "getattr"), false);
+  assert.equal(fs.getattr, original);
+});
+
+test("rejects unsupported descriptors before replacing any methods", () => {
+  const fs = { read: async () => new Uint8Array(), getattr: async () => 1 };
+  const original = fs.read;
+  Object.defineProperty(fs, "getattr", { writable: false, configurable: false });
+  assert.throws(() => measureFilesystem(fs), TypeError);
+  assert.equal(fs.read, original);
 });

@@ -92,7 +92,7 @@ export function measureFilesystem(fs: object, options: {
   for (const [name, descriptor] of descriptors) {
     const original: unknown = descriptor.value;
     if (typeof original !== "function") continue;
-    if (!descriptor.configurable && !descriptor.writable) throw new TypeError(`Cannot instrument filesystem method ${name}`);
+    if (Object.hasOwn(fs, name) && !descriptor.configurable && !descriptor.writable) throw new TypeError(`Cannot instrument filesystem method ${name}`);
     if (!Object.hasOwn(fs, name) && !Object.isExtensible(fs)) throw new TypeError(`Cannot instrument inherited filesystem method ${name}`);
   }
   for (const [name, descriptor] of descriptors) {
@@ -202,7 +202,7 @@ export function measureFilesystem(fs: object, options: {
       }
     };
     const own = Object.getOwnPropertyDescriptor(fs, name);
-    Object.defineProperty(fs, name, { ...descriptor, value: measured });
+    Object.defineProperty(fs, name, { ...descriptor, ...(own ? {} : { configurable: true }), value: measured });
     restorations.push(() => {
       if (Object.getOwnPropertyDescriptor(fs, name)?.value !== measured) return;
       if (own) Object.defineProperty(fs, name, own);

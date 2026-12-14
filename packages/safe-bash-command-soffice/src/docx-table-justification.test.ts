@@ -107,8 +107,8 @@ for (const route of ["command", "sync"] as const) {
       const left = cell % 2 ? 192 : 72, cellWidth = cell % 2 ? 180 : 120;
       close(glyphs[0]!.matrix[4], left + (selected.includes(cell) ? (cellWidth - width) / 2 : 5.4), 0.002);
     }
-    close(display.glyphs[0]!.matrix[4], 72, 0.002);
-    close(display.glyphs.at(-5)!.matrix[4], 72, 0.002);
+    close(display.glyphs[0]!.matrix[4], 72.1, 0.002);
+    close(display.glyphs.at(-5)!.matrix[4], 72.1, 0.002);
   });
   it(`keeps conditional resets, other tables and table block placement independent (${route})`, async () => {
     const conditional = `<w:tblStylePr w:type="firstRow">${jc("center")}</w:tblStylePr>`;

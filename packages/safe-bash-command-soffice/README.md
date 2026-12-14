@@ -101,6 +101,7 @@ Decimal lists remain editable lists in DOCX, preserving independent list starts,
 style-defined starting numbers, and explicit item restarts without adding numbers to the text.
 Bullet lists retain editable custom markers, symbol fonts, item order, and nested levels.
 Asynchronous DOCX-to-ODT conversion accepts `--convert-to odt` and `odt:writer8`.
+Document language metadata preserves authored language, script, and region tags; absent or empty values stay absent.
 It preserves authored creation timestamps, including timezone offsets and fractional seconds; absent or empty timestamps stay absent.
 Document-title fields (`TITLE` and `DOCPROPERTY Title`) remain linked to the document title,
 including simple and complex fields with stale cached text. Authored field locks stay fixed.

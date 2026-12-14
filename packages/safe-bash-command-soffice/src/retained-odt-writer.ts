@@ -77,8 +77,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     for (const [field, value] of [image.position, image.size, Number(png)].entries()) await images.set(BigInt(index * 3 + field), BigInt(value));
     const name = `Pictures/image${index + 1}.${png ? "png" : "jpg"}`;
     const position = image.pagePosition;
+    // A half-turn plus horizontal mirroring preserves vertical reflection in Writer.
+    const rotation = ((image.rotation ?? 0) + (image.flipVertical ? 180 : 0)) % 360;
     let graphicProperties = Boolean(image.flipHorizontal) !== Boolean(image.flipVertical) ? ' style:mirror="horizontal"' : "";
-    const margins = odtPictureMargins(image);
+    const margins = rotation ? odtPictureMargins(image) : image.margins;
     for (const side of ["left", "top", "right", "bottom"] as const) {
       const margin = margins && (margins[side] ?? 0);
       if (margin !== undefined) graphicProperties += ` fo:margin-${side}="${margin}pt"`;
@@ -96,8 +98,6 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const [left, top, right, bottom] = image.crop;
       graphicProperties += ` fo:clip="rect(${top * height / 100000}pt, ${right * width / 100000}pt, ${bottom * height / 100000}pt, ${left * width / 100000}pt)"`;
     }
-    // A half-turn plus horizontal mirroring preserves vertical reflection in Writer.
-    const rotation = ((image.rotation ?? 0) + (image.flipVertical ? 180 : 0)) % 360;
     let transform = "";
     if (rotation) {
       // Explicit mirroring makes Writer import this as a rotated graphic, not a

@@ -29,6 +29,7 @@ function inspect(output: Uint8Array, input: Uint8Array, margins: readonly number
   assert.deepEqual(entries.get(attr(image, "href")!), original);
   const text = nodes.flatMap(node => node.content.filter(part => part.kind === "text").map(part => part.text)).join("");
   assert.equal(text, "BeforeAfter");
+  return {frame, style: style!, properties};
 }
 for (const {name, margins} of cases) it(`adjusts rotated inline picture margins to Writer bounds (${name})`, async () => {
   const input = await source(name), original = input.slice(), files = new Map([["/source.docx", input]]);
@@ -37,9 +38,20 @@ for (const {name, margins} of cases) it(`adjusts rotated inline picture margins 
   inspect(files.get("/source.odt")!, input, margins);
   assert.deepEqual(input, original);
 });
-for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage", "publish"] as const) it(`keeps rotated-image-margin ODT IO bounded and publication atomic (${mode})`, async t => {
+it("retains Writer image geometry when a half-turn and vertical reflection cancel", async () => {
+  const input = await source("180-72x36-flip-v"), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {frame, style, properties} = inspect(files.get("/source.odt")!, input, [9.05, 0, 9.05, 0]);
+  assert.equal(attr(frame, "transform"), undefined);
+  assert.equal(attr(frame, "width"), "72pt");
+  assert.equal(attr(frame, "height"), "36pt");
+  assert.equal(attr(style, "parent-style-name"), "Graphics");
+  assert.equal(attr(properties, "mirror"), "horizontal");
+});
+for (const name of ["crop-flip-h-rot90", "180-72x36-flip-v"]) for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage", "publish"] as const) it(`keeps rotated-image-margin ODT IO bounded and publication atomic (${name}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = await source("crop-flip-h-rot90"), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
+  const input = await source(name), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -71,7 +83,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel", 
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      inspect(await readFuseFile(backing, "/source.odt"), input, [9.05, 0.05, 9.05, 0]);
+      inspect(await readFuseFile(backing, "/source.odt"), input, cases.find(item => item.name === name)!.margins);
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
       else await assert.rejects(async () => await pending, error => mode === "cancel" || mode === "cancel storage" || mode === "publish" ? error === failure : error instanceof RangeError);

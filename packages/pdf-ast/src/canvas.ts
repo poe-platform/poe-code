@@ -230,7 +230,7 @@ export class PdfPage {
   scaleContent(xFactor: number, yFactor: number): void {
     const ast = [...this.getContentAst()];
     this.isolatedInitialStream = true;
-    this.setContentAst([
+    this.writeContentAst([
       {
         kind: "graphics-group",
         ops: [
@@ -461,6 +461,12 @@ export class PdfPage {
   }
 
   setContentAst(nodes: PdfContentNode[], compress = true): void {
+    this.isolatedInitialStream = false;
+    this.writeContentAst(nodes, compress);
+  }
+
+  // Drawing and scaling already isolate their content; preserve that state.
+  private writeContentAst(nodes: PdfContentNode[], compress = true): void {
     this.cachedContentAst = [...nodes];
     const bytes = serializeContentAst(this.cachedContentAst, this.cosDoc.memory);
     const streamObj = cosStream(bytes, { compress, memory: this.cosDoc.memory });
@@ -536,7 +542,7 @@ export class PdfPage {
         },
       ],
     });
-    this.setContentAst(ast);
+    this.writeContentAst(ast);
   }
 
   drawRect(options: DrawRectOptions): void {
@@ -578,7 +584,7 @@ export class PdfPage {
       paint,
     });
     ast.push({ kind: "graphics-group", ops });
-    this.setContentAst(ast);
+    this.writeContentAst(ast);
   }
 
   drawLine(options: DrawLineOptions): void {
@@ -634,7 +640,7 @@ export class PdfPage {
       paint,
     });
     ast.push({ kind: "graphics-group", ops });
-    this.setContentAst(ast);
+    this.writeContentAst(ast);
   }
 
   drawImage(
@@ -695,7 +701,7 @@ export class PdfPage {
         { kind: "xobject", name: resKey },
       ],
     });
-    this.setContentAst(ast);
+    this.writeContentAst(ast);
   }
 
   addLinkAnnotation(params: {

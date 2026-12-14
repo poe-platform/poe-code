@@ -67,6 +67,8 @@ interface GraphicsState {
   initialCtm: Matrix6;
   strokeColor: PdfRgbColor;
   fillColor: PdfRgbColor;
+  strokeNonmarking: boolean;
+  fillNonmarking: boolean;
   strokeAlpha: number;
   fillAlpha: number;
   transferMaps?: readonly Uint8Array[] | undefined;
@@ -1206,6 +1208,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     initialCtm: [1, 0, 0, 1, 0, 0],
     strokeColor: { r: 0, g: 0, b: 0 },
     fillColor: { r: 0, g: 0, b: 0 },
+    strokeNonmarking: false,
+    fillNonmarking: false,
       strokeAlpha: 1,
       fillAlpha: 1,
       strokeWidth: 1,
@@ -1318,6 +1322,27 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     return { r: kClamp(r), g: kClamp(g), b: kClamp(b) };
   };
 
+  // ISO 32000-1 8.6.6.4/5: None suppresses painting, not path/text state.
+  // Resolve only the names; alternate spaces and tint transforms are ignored.
+  function* nonmarkingColorSpace(name: string, resources: PdfCosDict | undefined): EvaluationWork<boolean> {
+    if (!resources || ["DeviceGray", "G", "DeviceRGB", "RGB", "DeviceCMYK", "CMYK", "Pattern"].includes(name)) return false;
+    const spaces = yield* resolveEvaluationDict(yield* lookupEvaluationDictionary(resources, "ColorSpace", true), undefined, true);
+    const space = yield* resolveEvaluationArray(yield* lookupEvaluationDictionary(spaces, name, true), true);
+    if (!space) return false;
+    const [familyNode, namesNode] = yield* evaluationArrayPrefix(space, 2);
+    const family = yield* resolveEvaluationNode(familyNode);
+    if (family?.kind !== "name" || (family.decoded !== "Separation" && family.decoded !== "DeviceN")) return false;
+    const names = yield* resolveEvaluationNode(namesNode, true);
+    if (family.decoded === "Separation") return names?.kind === "name" && names.decoded === "None";
+    if (names?.kind !== "array" || (names.storedItems?.length ?? names.items.length) === 0) return false;
+    let allNone = true;
+    yield* visitEvaluationArray(names, function* (item) {
+      const colorant = yield* resolveEvaluationNode(item);
+      if (colorant?.kind !== "name" || colorant.decoded !== "None") allNone = false;
+    });
+    return allNone;
+  }
+
   function* applyStateOperator(
     st: GraphicsState,
     operator: string,
@@ -1395,19 +1420,28 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       }
     } else if (operator === "g") {
       st.fillColorSpaceName = "DeviceGray";
+      st.fillNonmarking = false;
       const v = num(0, 0);
       st.fillColor = { r: v, g: v, b: v };
       st.fillPatternName = undefined;
     } else if (operator === "G") {
       st.strokeColorSpaceName = "DeviceGray";
+      st.strokeNonmarking = false;
       const v = num(0, 0);
       st.strokeColor = { r: v, g: v, b: v };
     } else if (operator === "cs") {
-      if (ops[0]?.kind === "name") st.fillColorSpaceName = ops[0].decoded;
+      if (ops[0]?.kind === "name") {
+        st.fillColorSpaceName = ops[0].decoded;
+        st.fillNonmarking = yield* nonmarkingColorSpace(ops[0].decoded, activeResources);
+      }
     } else if (operator === "CS") {
-      if (ops[0]?.kind === "name") st.strokeColorSpaceName = ops[0].decoded;
+      if (ops[0]?.kind === "name") {
+        st.strokeColorSpaceName = ops[0].decoded;
+        st.strokeNonmarking = yield* nonmarkingColorSpace(ops[0].decoded, activeResources);
+      }
     } else if (operator === "rg" || operator === "sc" || operator === "scn") {
-      if (operator === "rg") st.fillColorSpaceName = "DeviceRGB";
+      if (operator === "rg") { st.fillColorSpaceName = "DeviceRGB"; st.fillNonmarking = false; }
+      if (st.fillNonmarking) return;
       const lastOp = ops[ops.length - 1];
       if (operator === "scn" && lastOp?.kind === "name") {
         st.fillPatternName = lastOp.decoded;
@@ -1419,14 +1453,17 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
         st.fillColor = yield* resolveScColorOperands(operator === "rg" ? "DeviceRGB" : st.fillColorSpaceName, ops, activeResources);
       }
     } else if (operator === "RG" || operator === "SC" || operator === "SCN") {
-      if (operator === "RG") st.strokeColorSpaceName = "DeviceRGB";
+      if (operator === "RG") { st.strokeColorSpaceName = "DeviceRGB"; st.strokeNonmarking = false; }
+      if (st.strokeNonmarking) return;
       st.strokeColor = yield* resolveScColorOperands(operator === "RG" ? "DeviceRGB" : st.strokeColorSpaceName, ops, activeResources);
     } else if (operator === "k") {
       st.fillColorSpaceName = "DeviceCMYK";
+      st.fillNonmarking = false;
       st.fillColor = yield* resolveScColorOperands("DeviceCMYK", ops, activeResources);
       st.fillPatternName = undefined;
     } else if (operator === "K") {
       st.strokeColorSpaceName = "DeviceCMYK";
+      st.strokeNonmarking = false;
       st.strokeColor = yield* resolveScColorOperands("DeviceCMYK", ops, activeResources);
     } else if (operator === "gs" && activeResources && (ops[0]?.kind === "name" || ops[0]?.kind === "dict")) {
       // Synthesized annotations carry their graphics state inline so generated
@@ -1995,11 +2032,11 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
             break;
           }
 
-          const isFill = ["f", "F", "f*", "B", "B*", "b", "b*"].includes(node.paint);
-          const isStroke = ["S", "s", "B", "B*", "b", "b*"].includes(node.paint);
+          const isFill = !st.fillNonmarking && ["f", "F", "f*", "B", "B*", "b", "b*"].includes(node.paint);
+          const isStroke = !st.strokeNonmarking && ["S", "s", "B", "B*", "b", "b*"].includes(node.paint);
           const evaluatedFillPattern = isFill && !!st.fillPatternName && (yield* paintPattern(transformedSegments,
             node.paint.includes("*") ? "evenodd" : "nonzero", activeResources, activeFonts, depth, mcid, actualText, storedSegments));
-          if (evaluatedFillPattern && !isStroke) {
+          if ((!isFill || evaluatedFillPattern) && !isStroke) {
             yield* applyClip();
             break;
           }
@@ -2298,8 +2335,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                       yield {kind:"path-append",writer:pendingStoredTextClip,segments:transformedGlyphSegs,...(transformedStoredGlyph?{storedSegments:transformedStoredGlyph}:{})};
                     } else pendingTextClip.push(...transformedGlyphSegs);
                   }
-                  const isFillGlyph = st.textRenderMode === 0 || st.textRenderMode === 2 || st.textRenderMode === 4 || st.textRenderMode === 6;
-                  const isStrokeGlyph = st.textRenderMode === 1 || st.textRenderMode === 2 || st.textRenderMode === 5 || st.textRenderMode === 6;
+                  const isFillGlyph = !st.fillNonmarking && (st.textRenderMode === 0 || st.textRenderMode === 2 || st.textRenderMode === 4 || st.textRenderMode === 6);
+                  const isStrokeGlyph = !st.strokeNonmarking && (st.textRenderMode === 1 || st.textRenderMode === 2 || st.textRenderMode === 5 || st.textRenderMode === 6);
                   const patterned = isFillGlyph && !!st.fillPatternName && (yield* paintPattern(transformedGlyphSegs, "nonzero",
                     activeResources, activeFonts, depth, mcid, actualText, transformedStoredGlyph));
                   const paint: PdfEvaluatedPath = {

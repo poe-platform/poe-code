@@ -44,6 +44,32 @@ function inspect(output: Uint8Array) {
   });
 }
 
+function bracketed(combine: number, brackets: string) {
+  return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/></w:rPr><w:t xml:space="preserve">Before </w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:eastAsianLayout w:combine="${combine}" w:combineBrackets="${brackets}"/></w:rPr><w:t>AB CD</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Arial"/></w:rPr><w:t xml:space="preserve"> After</w:t></w:r></w:p></w:body></w:document>`)});
+}
+
+// Recorded LibreOffice WASM 2.7.2 prefix/suffix semantics; disabled combine stays disabled.
+for (const combine of [0, 1]) for (const [brackets, pair] of [["none", ""], ["round", "()"], ["square", "[]"], ["angle", "<>"], ["curly", "{}"]])
+it(`preserves separate ${brackets} brackets with combine=${combine} in ODT`, async () => {
+  const input = bracketed(combine, brackets!), original = input.slice(), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(input, original);
+  const runs = inspect(files.get("/source.odt")!);
+  assert.equal(runs.map(run => run.text).join(""), "Before AB CD After");
+  if (pair || combine) {
+    assert.deepEqual(runs.map(run => run.text), ["Before ", "AB CD", " After"]);
+    assert.equal(runs[1]!.combine, combine ? "lines" : "none");
+    assert.equal(attr(runs[1]!.properties, "text-combine-start-char") ?? "", pair![0] ?? "");
+    assert.equal(attr(runs[1]!.properties, "text-combine-end-char") ?? "", pair![1] ?? "");
+  }
+  for (const run of runs.filter(run => run.text !== "AB CD")) {
+    assert.equal(run.combine, "none");
+    assert.equal(attr(run.properties, "text-combine-start-char") ?? "", "");
+    assert.equal(attr(run.properties, "text-combine-end-char") ?? "", "");
+  }
+});
+
 // Recorded LibreOffice WASM 2.7.2 properties for combine=1 and explicit combine=0.
 for (const [kind, combine] of [["combine-0", "none"], ["combine-1", "lines"]] as const)
 it(`preserves ${kind} combined character layout in ODT`, async () => {
@@ -69,12 +95,13 @@ it("keeps inherited combine, explicit resets and surrounding Unicode in streamed
     ["Omitted", '<w:rStyle w:val="Child"/><w:eastAsianLayout/>', "none"],
     ["Between", "", "none"],
     ["Reset", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combine="0"/>', "none"],
-    ["Combined", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combine="1"/>', "lines"],
+    ["No brackets", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combine="1" w:combineBrackets="none"/>', "lines"],
+    ["Combined", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combine="1" w:combineBrackets="square"/>', "lines"],
     [" After", "", "none"]
   ] as const;
   const input = createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:tbl><w:tr><w:tc><w:p>${cases.map(([text, properties]) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:b/><w:i/><w:color w:val="123456"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p></w:tc></w:tr></w:tbl></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Combined"><w:rPr><w:eastAsianLayout w:combine="1"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Combined"/></w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Combined"><w:rPr><w:eastAsianLayout w:combine="1" w:combineBrackets="round"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Combined"/></w:style></w:styles>`)
   });
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
@@ -82,6 +109,8 @@ it("keeps inherited combine, explicit resets and surrounding Unicode in streamed
   const runs = inspect(files.get("/source.odt")!);
   assert.deepEqual(runs.map(run => run.text), cases.map(([text]) => text));
   assert.deepEqual(runs.map(run => run.combine), cases.map(([, , combine]) => combine));
+  assert.deepEqual(runs.map(run => attr(run.properties, "text-combine-start-char") ?? ""), ["", "(", "", "", "", "", "[", ""]);
+  assert.deepEqual(runs.map(run => attr(run.properties, "text-combine-end-char") ?? ""), ["", ")", "", "", "", "", "]", ""]);
   for (const {properties} of runs) {
     for (const [name, value] of [["font-weight", "bold"], ["font-style", "italic"], ["color", "#123456"], ["font-family", "Arial"], ["font-size", "12pt"]]) assert.equal(attr(properties, name!), value);
   }
@@ -101,15 +130,15 @@ it("preserves document combine defaults and inherited character resets", async (
 });
 
 for (const mode of ["file", "command", "storage", "cancel storage", "cancel publication", "input limit", "output limit"] as const)
-it(`keeps combine export bounded and publication atomic (${mode})`, async t => {
+it(`keeps bracketed combine export bounded and publication atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = fixture("combine-1"), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = bracketed(1, "angle"), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "", reached = false;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).includes('style:text-combine="lines"')) {
+    if (decode(bytes).includes('style:text-combine-start-char="&lt;"')) {
       reached = true;
       if (mode === "storage") throw failure;
       if (mode === "cancel storage") controller.abort(failure);
@@ -130,7 +159,10 @@ it(`keeps combine export bounded and publication atomic (${mode})`, async t => {
     const pending = mode === "command" ? createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: controller.signal, stdin: toByteSource(""), ...io}) : runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, limits: mode === "input limit" ? {maxInputBytes: 10} : mode === "output limit" ? {maxOutputBytes: 100} : {}, ...io});
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      assert.deepEqual(inspect(await readFuseFile(backing, "/source.odt")).map(({text, combine}) => ({text, combine})), [
+      const runs = inspect(await readFuseFile(backing, "/source.odt"));
+      assert.equal(attr(runs[1]!.properties, "text-combine-start-char"), "<");
+      assert.equal(attr(runs[1]!.properties, "text-combine-end-char"), ">");
+      assert.deepEqual(runs.map(({text, combine}) => ({text, combine})), [
         {text: "Before ", combine: "none"}, {text: "AB CD", combine: "lines"}, {text: " After", combine: "none"}
       ]);
     } else {

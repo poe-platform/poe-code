@@ -3,6 +3,7 @@ import {createZipCodec, type ZipSealedArchive} from "@poe-code/office-package";
 import {readImageMetadataFromSource} from "@poe-code/image-ast";
 import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {yieldTurn} from "safe-bash-contracts/yield";
+import {docxCombineBrackets} from "./docx-combine-brackets.js";
 import {resolveDocxTableBorder} from "./docx-table-borders.js";
 import {RetainedSpans} from "./retained-spans.js";
 import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
@@ -165,6 +166,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         const nextRepeatedEndnote = active?.endnote ? Boolean(await endnotes.get(BigInt(active.endnote.id))) : false;
         let properties = "";
         if (active && !active.noteLabel) {
+          const brackets = docxCombineBrackets[active.combineBrackets ?? "none"];
           const size = active.footnoteReference || active.endnote ? active.citationSize ?? active.size : active.escapementSize ?? active.size;
           const verticalAlign = active.verticalAlign ?? (active.escapementSize ? (active.baselineRise ?? 0) > 0 ? "superscript" : "subscript" : undefined);
           properties = `fo:font-weight="${(active.sourceBold ?? active.bold) ? "bold" : "normal"}" fo:font-style="${active.italic ? "italic" : "normal"}"` +
@@ -178,6 +180,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (active.horizontalScale ? ` style:text-scale="${active.horizontalScale}%"` : "") +
             (active.rotation !== undefined ? ` style:text-rotation-angle="${active.rotation ? 90 : 0}" style:text-rotation-scale="line-height"` : "") +
             ` style:text-combine="${active.combine ? "lines" : "none"}"` +
+            (brackets ? ` style:text-combine-start-char="${escape(brackets[0]!)}" style:text-combine-end-char="${escape(brackets[1]!)}"` : "") +
             (active.emphasis !== undefined ? ` style:text-emphasize="${["none", "dot above", "circle above", "accent above", "dot below"][active.emphasis]}"` : "") +
             (active.outline ? ' style:text-outline="true"' : "") +
             (active.shadow ? ' fo:text-shadow="1pt 1pt"' : "") +

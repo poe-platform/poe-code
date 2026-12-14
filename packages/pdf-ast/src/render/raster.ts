@@ -1110,10 +1110,15 @@ function* alignStrokeEdgesSteps(edges: Iterable<Edge | undefined>, thinStrokeWid
   }});
 }
 
+interface ScanlineScratch {
+  intersections?: Float64Array;
+}
+
 function *fillEdgesScanline4x4Steps(
   rgba: Uint8Array,
   width: number,
   height: number,
+  scratch: ScanlineScratch,
   edges: Iterable<Edge | undefined>,
   color: PdfRgbColor,
   alpha = 1,
@@ -1172,7 +1177,12 @@ function *fillEdgesScanline4x4Steps(
     ? [color.r, color.g, color.b].map(value => Math.round(Math.min(1, Math.max(0, value)) * 255))
     : undefined;
   const rowCounts = new Uint8Array(columns);
-  const intersections = Array.isArray(edges) && edges.length <= 128 ? new Float64Array(edges.length * 2) : undefined;
+  let intersections: Float64Array | undefined;
+  if (Array.isArray(edges) && edges.length <= 128) {
+    const length = edges.length * 2;
+    if (!scratch.intersections || scratch.intersections.length < length) scratch.intersections = new Float64Array(length);
+    intersections = scratch.intersections;
+  }
   const deltas = intersections ? undefined : new Float64Array(columns * 4);
   const winding = intersections ? undefined : new Float64Array(columns * 4);
   const active: Edge[] | undefined = intersections ? [] : undefined;
@@ -1216,6 +1226,7 @@ function *fillMaskScanline4x4Steps(
   mask: Uint8Array,
   width: number,
   height: number,
+  scratch: ScanlineScratch,
   edges: Iterable<Edge | undefined>,
   fillRule: "nonzero" | "evenodd" = "nonzero",
   intersect = false
@@ -1283,7 +1294,12 @@ function *fillMaskScanline4x4Steps(
   }
   const columns = endColumn - startColumn + 1;
   const rowCounts = new Uint8Array(columns);
-  const intersections = Array.isArray(edges) && edges.length <= 128 ? new Float64Array(edges.length * 2) : undefined;
+  let intersections: Float64Array | undefined;
+  if (Array.isArray(edges) && edges.length <= 128) {
+    const length = edges.length * 2;
+    if (!scratch.intersections || scratch.intersections.length < length) scratch.intersections = new Float64Array(length);
+    intersections = scratch.intersections;
+  }
   const deltas = intersections ? undefined : new Float64Array(columns * 4);
   const winding = intersections ? undefined : new Float64Array(columns * 4);
   const active: Edge[] | undefined = intersections ? [] : undefined;
@@ -1637,6 +1653,9 @@ function *renderDisplayListLayerSteps(
     work += pixels.length;
   }
 
+  // Clips and paints use at most 128 sorted crossings sequentially. Grow only
+  // as needed; each recursive compositor layer owns its scratch.
+  const scanline: ScanlineScratch = {};
   const aaVec = options.antialiasVector !== false;
   const aaTxt = options.antialiasText !== false;
   // Reuse adjacent paints without retaining a page-sized mask for every clip.
@@ -1750,7 +1769,7 @@ function *renderDisplayListLayerSteps(
         if (!clip) { yield; continue; }
         if (++work % 16384 === 0) yield;
         const { segments, fillRule } = "segments" in clip ? clip : { segments: clip, fillRule: "nonzero" as const };
-        (yield* fillMaskScanline4x4Steps(clipMask, width, height, screenFillEdges(segments, scale, originX, pageTop, offsetX, offsetY, "segments" in clip ? clip.storedSegments : undefined, images), fillRule, !firstClip));
+        (yield* fillMaskScanline4x4Steps(clipMask, width, height, scanline, screenFillEdges(segments, scale, originX, pageTop, offsetX, offsetY, "segments" in clip ? clip.storedSegments : undefined, images), fillRule, !firstClip));
         firstClip = false;
       }
       cachedClips = clips;
@@ -1803,7 +1822,7 @@ function *renderDisplayListLayerSteps(
       if (path.fillColor) {
         const edges = fillEdges!;
         const clipScreen: [number, number, number, number] | undefined = path.clipRect ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
-        (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, transferColor(options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.transferMaps), shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (glyphOutline ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha, undefined, undefined,
+        (yield* fillEdgesScanline4x4Steps(rgba, width, height, scanline, edges, transferColor(options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.transferMaps), shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (glyphOutline ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha, undefined, undefined,
           Array.isArray(edges) && collapsed.length <= 128 ? collapsed : screenFillEdges(path.segments, scale, originX, pageTop, offsetX, offsetY, path.storedSegments, images, true), glyphOutline && !aaTxt));
       }
       if (path.strokeColor) {
@@ -1811,7 +1830,7 @@ function *renderDisplayListLayerSteps(
         const edges = outlineEdges!;
         const clipScreen: [number, number, number, number] | undefined = path.clipRect
           ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
-        (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, transferColor(options.cairoSolidColors ? cairoColor(path.strokeColor) : path.strokeColor, path.transferMaps), strokeAlpha, "nonzero", clipScreen,
+        (yield* fillEdgesScanline4x4Steps(rgba, width, height, scanline, edges, transferColor(options.cairoSolidColors ? cairoColor(path.strokeColor) : path.strokeColor, path.transferMaps), strokeAlpha, "nonzero", clipScreen,
           glyphOutline ? aaTxt : aaVec, path.blendMode, clipMask, groupAlpha,
           !glyphOutline && path.strokeWidth > 0 && strokeMode === "none"
             ? [path.strokeWidth * scale * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[0], path.strokeMatrix[2]) : 1),

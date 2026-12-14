@@ -187,6 +187,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const size = active.footnoteReference || active.endnote ? active.citationSize ?? active.size : active.escapementSize ?? active.size;
           const verticalAlign = active.verticalAlign ?? (active.escapementSize ? (active.baselineRise ?? 0) > 0 ? "superscript" : "subscript" : undefined);
           properties = `fo:font-weight="${(active.sourceBold ?? active.bold) ? "bold" : "normal"}" fo:font-style="${active.italic ? "italic" : "normal"}"` +
+            ` style:font-weight-asian="${(active.sourceBold ?? active.bold) ? "bold" : "normal"}"` +
             (active.fontFamily ? ` fo:font-family="${escape(active.sourceFontFamily ?? (active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : active.fontFamily === "Helvetica" ? "Liberation Sans" : active.fontFamily))}"` : "") +
             ` style:font-weight-complex="${active.boldCs ? "bold" : "normal"}"` +
             ` style:font-style-complex="${active.italicCs ? "italic" : "normal"}"` +

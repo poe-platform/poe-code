@@ -13,6 +13,7 @@ flowchart LR
 | Task               | Use                                         |
 | ------------------ | ------------------------------------------- |
 | Resize an image    | `magick /input.png -resize 50% /half.png`   |
+| Rasterize a PDF CropBox | `magick -density 72 -define pdf:use-cropbox=true /input.pdf /crop.png` |
 | Inspect dimensions | `identify /input.png`                       |
 | Create a canvas    | `magick -size 320x200 xc:white /canvas.png` |
 

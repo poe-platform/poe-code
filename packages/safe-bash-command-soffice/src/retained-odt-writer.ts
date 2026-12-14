@@ -931,6 +931,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (hasStories) yield encoder.encode('<config:config-item config:name="HeaderSpacingBelowLastPara" config:type="boolean">true</config:config-item>');
     // Older Word modes allow italic overhang as well as tabs beyond the margin.
     if (document.tabOverMargin !== undefined) yield encoder.encode(`<config:config-item config:name="TabOverMargin" config:type="boolean">${document.tabOverMargin}</config:config-item>`);
+    // Word ignores qualifying blanks when measuring lines around inline pictures.
+    // The Word compatibility marker is set even without a source settings part.
+    if (document.tabOverMargin !== undefined) yield encoder.encode('<config:config-item config:name="IgnoreTabsAndBlanksForLineCalculation" config:type="boolean">true</config:config-item>');
     // Word defaults to the larger adjacent margin, unless its compatibility
     // flag requests addition. Keep spacing at the start of pages unchanged.
     if (document.addParaTableSpacing !== undefined) yield encoder.encode(`<config:config-item config:name="AddParaTableSpacing" config:type="boolean">${document.addParaTableSpacing}</config:config-item><config:config-item config:name="AddParaTableSpacingAtStart" config:type="boolean">true</config:config-item>`);

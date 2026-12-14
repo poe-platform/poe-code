@@ -21,13 +21,13 @@ const table = (rows: string[]) => `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dx
 function source(story: string) {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${paragraph("Body")}<w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),
+    "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${paragraph("Body")}<w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode(`<Relationships>${["header", "footer"].map(kind => `<Relationship Id="${kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}.xml"/>`).join("")}</Relationships>`),
     "word/header.xml": encode(`<w:hdr ${ns}>${story}</w:hdr>`),
     "word/footer.xml": encode(`<w:ftr ${ns}>${story}</w:ftr>`)
   });
 }
-function inspect(output: Uint8Array, expected: string[][], between = false) {
+function inspect(output: Uint8Array, expected: string[][], between = false, widths = expected.map(() => 200)) {
   const parts = readZipArchiveEntries(output);
   const styles = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))];
   const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
@@ -36,7 +36,14 @@ function inspect(output: Uint8Array, expected: string[][], between = false) {
     const story = styles.find(node => node.localName === kind)!;
     const tables = story.children.filter(node => node.localName === "table");
     assert.deepEqual(tables.map(table => table.children.filter(node => node.localName === "table-row").map(text)), expected);
-    for (const table of tables) {
+    for (const [index, table] of tables.entries()) {
+      const styleName = attr(table, "style-name");
+      assert.ok(styleName, `${kind} table must bind its width style`);
+      const style = styles.find(node => node.localName === "style" && attr(node, "name") === styleName)!;
+      assert.equal(attr(style, "family"), "table");
+      const properties = style.children.find(node => node.localName === "table-properties")!;
+      assert.equal(attr(properties, "width"), `${widths[index]}pt`);
+      assert.equal(attr(properties, "align"), "left");
       assert.ok(table.children.every(node => ["table-column", "table-row"].includes(node.localName)));
       for (const row of table.children.filter(node => node.localName === "table-row")) assert.equal(row.children.length, 2);
     }
@@ -58,6 +65,19 @@ for (const shape of ["multi", "single", "separate", "adjacent", "paragraph"] as 
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   inspect(files.get("/source.odt")!, shape === "multi" ? [["A1B1", "A2B2"]] : shape === "single" ? [["A1B1"]] : shape === "paragraph" ? [] : [["A1B1"], ["A2B2"]], shape === "separate");
+  assert.deepEqual(input, original);
+});
+
+// Recorded LibreOffice WASM 2.7.2: 288pt tables retain a 4in width,
+// while the 432pt equal-column control spans the document's text area.
+for (const width of [288, 216, 432]) it(`preserves ${width}pt header/footer tables independently of separate tables`, async () => {
+  const cells = ["A", "B"].map(value => `<w:tc><w:tcPr><w:tcW w:w="${width * 10}" w:type="dxa"/></w:tcPr>${paragraph(value)}</w:tc>`).join("");
+  const narrow = `<w:tbl><w:tblPr><w:tblW w:w="${width * 20}" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width * 10}"/><w:gridCol w:w="${width * 10}"/></w:tblGrid><w:tr>${cells}</w:tr><w:tr>${cells}</w:tr></w:tbl>`;
+  const input = source(narrow + paragraph("Between") + table([row("Separate", "Table")]) + paragraph("After table")), original = input.slice();
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  inspect(files.get("/source.odt")!, [["AB", "AB"], ["SeparateTable"]], true, [width, 200]);
   assert.deepEqual(input, original);
 });
 

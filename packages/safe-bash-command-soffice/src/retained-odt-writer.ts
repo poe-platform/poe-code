@@ -209,7 +209,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height});
       else {
         if (!tableOpen) {
-          await append(masters, `</text:p><table:table table:name="Story${++serial}"><table:table-column table:number-columns-repeated="${part.row.length}"/>`);
+          const width = part.row.reduce((total, cell) => total + cell.width, 0);
+          const name = await style("table", `<style:table-properties table:align="left" style:width="${width}pt"/>`);
+          await append(masters, `</text:p><table:table table:name="Story${++serial}" table:style-name="${name}"><table:table-column table:number-columns-repeated="${part.row.length}"/>`);
           tableOpen = true; paragraphOpen = false;
         }
         await append(masters, "<table:table-row>");

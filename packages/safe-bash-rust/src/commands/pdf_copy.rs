@@ -20,6 +20,8 @@ mod pdf_prune_structure;
 mod pdf_prune_resources;
 #[path = "pdf_pdftk_structure.rs"]
 mod pdf_pdftk_structure;
+#[path = "pdf_duplicate_articles.rs"]
+mod pdf_duplicate_articles;
 #[path = "pdf_duplicate_structure.rs"]
 mod pdf_duplicate_structure;
 #[path = "pdf_merge_structure.rs"]
@@ -936,6 +938,7 @@ impl PageOutput {
             copy.catalog(&source.catalog).ok_or("could not copy primary PDF catalog")?;
         }
         output.duplicate_structure().ok_or("Cannot preserve duplicated PDF structure: unsupported tags or resource limit exceeded")?;
+        output.duplicate_articles().ok_or("Cannot preserve duplicated PDF articles: inconsistent links or resource limit exceeded")?;
         output
             .finish()
             .map(Some)

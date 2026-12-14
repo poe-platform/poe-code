@@ -1,3 +1,4 @@
+import { duplicateArticleSteps } from "./edit/duplicate-articles.js";
 import { mergeStructureSteps } from "./edit/merge-structure.js";
 import { pruneStructureSteps } from "./edit/prune-structure.js";
 import { duplicateStructureSteps } from "./edit/duplicate-structure.js";
@@ -282,6 +283,23 @@ export class PdfDocument {
     }
     function* repairStructure(this: PdfDocument): Generator<void, void, void> {
       const target = this.cos.resolveDict(this.cos.rootRef)!;
+      const articles = duplicateArticleSteps(target), pages = this.pages.values();
+      let article = articles.next();
+      while (!article.done) {
+        yield;
+        const request = article.value;
+        this.cos.memory?.retain(256);
+        if ("page" in request) article = articles.next(pages.next().value?.ref);
+        else if ("read" in request) {
+          const value = this.cos.resolve(request.read);
+          this.cos.memory?.retain(value?.kind === "dict" ? value.entries.length * 64 : value?.kind === "array" ? value.items.length * 16 : 0);
+          article = articles.next(value);
+        } else {
+          const ref = request.reference ?? this.cos.allocateObject(request.value);
+          if (request.reference) this.cos.setObject(ref.objectNumber, request.value, 0);
+          article = articles.next(ref);
+        }
+      }
       const owners = new Map<number, PdfCosRef>();
       for (const page of this.pages) {
         const repair = duplicateStructureSteps(target, page.ref);

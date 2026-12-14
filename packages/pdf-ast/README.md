@@ -56,7 +56,8 @@ font resources or allocation accounting change; use a font that covers your text
 
 When preserving the catalog, repeated tagged pages get separate structure branches,
 ParentTree keys, and annotation references. Unsupported duplicate relationships
-raise `E_CAPABILITY` before output is produced.
+raise `E_CAPABILITY` before output is produced. Repeated pages also get independent
+article beads and threads, retaining source reading order and article metadata.
 
 After `page.redact()`, saving rewrites the file and removes unreachable objects,
 including obsolete content streams and discarded image/Form resources. Affected

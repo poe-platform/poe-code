@@ -1948,7 +1948,9 @@
         "$TURBO_ROOT$/scripts/pdfunite-tags.test.ts",
         "$TURBO_ROOT$/packages/safe-bash-command-pdfunite/src/**",
         "$TURBO_ROOT$/tests/fixtures/media/tagged-duplicates.json",
-        "$TURBO_ROOT$/tests/fixtures/media/tagged-merge.pdf"
+        "$TURBO_ROOT$/tests/fixtures/media/tagged-merge.pdf",
+        "$TURBO_ROOT$/scripts/pdf-duplicate-articles.test.ts",
+        "$TURBO_ROOT$/tests/fixtures/media/article-duplicates.pdf"
       ]
     },
     "@poe-code/safe-fs#test:unit": {

@@ -1,3 +1,4 @@
+import { duplicateArticleSteps } from "./duplicate-articles.js";
 import { mergeStructureSteps } from "./merge-structure.js";
 import { pruneStructureSteps } from "./prune-structure.js";
 import { duplicateStructureSteps } from "./duplicate-structure.js";
@@ -830,6 +831,30 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       await append(source.document, source.indices, source.resourceState, source.pageDestination, source.pageMap, source.copyCatalog, source.formState);
     }
     await closeIndex();
+    const articleMemory = new PdfMemoryArena(storage.memoryBudget);
+    try {
+      const repair = duplicateArticleSteps(catalog), selected = references(pages);
+      let step = repair.next();
+      while (!step.done) {
+        const request = step.value; await checkpoint(); articleMemory.retain(256);
+        if ("page" in request) { const page = await selected.next(); step = repair.next(page.done ? undefined : page.value); }
+        else if ("read" in request) {
+          let value = request.read, depth = 0;
+          const seen = new Set<number>();
+          while (value?.kind === "ref") {
+            await checkpoint(++depth); articleMemory.retain(64);
+            if (seen.has(value.objectNumber)) throw new PdfError("E_CAPABILITY", "Cyclic PDF article reference");
+            seen.add(value.objectNumber); value = (await store.get(value.objectNumber))?.value;
+          }
+          articleMemory.retain(value?.kind === "dict" ? value.entries.length * 64 : value?.kind === "array" ? value.items.length * 16 : 0);
+          step = repair.next(value);
+        } else {
+          const ref = request.reference ?? await store.allocate();
+          await store.set({ objectNumber: ref.objectNumber, generationNumber: 0, value: request.value });
+          step = repair.next(ref);
+        }
+      }
+    } finally { articleMemory.close(); }
     if (!options.includeStructure) {
       const repairMemory = new PdfMemoryArena(storage.memoryBudget), structureOwners = new IntegerTable(lists);
       try {

@@ -57,6 +57,8 @@ on:
       - packages/safe-bash-command-pdfunite/src/**
       - tests/fixtures/media/tagged-duplicates.json
       - tests/fixtures/media/tagged-merge.pdf
+      - scripts/pdf-duplicate-articles.test.ts
+      - tests/fixtures/media/article-duplicates.pdf
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -113,6 +115,8 @@ on:
       - packages/safe-bash-command-pdfunite/src/**
       - tests/fixtures/media/tagged-duplicates.json
       - tests/fixtures/media/tagged-merge.pdf
+      - scripts/pdf-duplicate-articles.test.ts
+      - tests/fixtures/media/article-duplicates.pdf
   workflow_dispatch: {}
 permissions:
   contents: read

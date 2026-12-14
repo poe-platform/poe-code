@@ -9,7 +9,7 @@ import { PdfMergeOutlines } from "./retained-merge-outlines.js";
 import { PdfMergeLabels } from "./retained-merge-labels.js";
 import { PdfMergeAttachments } from "./retained-merge-attachments.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { cosArray, cosDict, cosName, cosNumber, cosRef, cosString, decodePdfString, dictGet, dictSet, type PdfCosNode, type PdfCosDict, type PdfCosArray, type PdfRect } from "../ast.js";
+import { cosArray, cosDict, cosName, cosNumber, cosRef, cosString, decodePdfString, dictGet, dictSet, dictDelete, type PdfCosNode, type PdfCosDict, type PdfCosArray, type PdfRect } from "../ast.js";
 import { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import { PdfNameIndex } from "../cos/name-index.js";
 import { PdfReferenceSet } from "../cos/reference-set.js";
@@ -21,7 +21,7 @@ import { PdfError } from "../errors.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 
 export interface CopyRetainedPageOptions {
-  /** PDF header version for the copied output. Defaults to 1.7. */
+  /** PDF header version for the copied output. Defaults to the highest effective source version, or 1.7 without sources. */
   readonly version?: string;
   /** Linearize the copied output for progressive loading. */
   readonly linearize?: boolean;
@@ -120,6 +120,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
   type ReferenceList = { first: number; last: number; count: number };
   const pages: ReferenceList = { first: 0, last: 0, count: 0 }, formFields: ReferenceList = { first: 0, last: 0, count: 0 };
   let mayLinearize = options.linearize === true;
+  let sourceVersion: string | undefined;
   let work = 0, pageCount = 0, copiedMetadata = options.metadata !== undefined || options.metadataSource !== undefined, formRef: ReturnType<typeof cosRef> | undefined;
   let hasInfo = options.metadata !== null;
   let opened: Promise<PdfRetainedDocument> | undefined, closing: Promise<void> | undefined;
@@ -740,11 +741,24 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     await store.allocate(catalog); await store.allocate(cosDict({ Type: cosName("Pages"), Count: cosNumber(0), Kids: cosArray([]) }));
     await store.allocate(options.metadata === null ? cosDict({}) : information(options.metadata));
     if (options.metadata !== null && options.metadataSource) await saveInformation(options.metadataSource);
-    for await (const source of sources) { await checkpoint(); await attachments?.append(source.document); if (options.includePageLabels) await labels?.append(source.document, pageCount); await outlines?.append(source.document, pageCount); await append(source.document, source.indices, source.resourceState, source.pageDestination, source.pageMap, source.copyCatalog, source.formState); }
+    for await (const source of sources) {
+      await checkpoint();
+      sourceVersion ??= source.document.crossReference.version;
+      const root = await source.document.lookup(source.document.crossReference.rootRef);
+      const override = root?.value.kind === "dict" ? dictGet(root.value, "Version") : undefined;
+      for (const version of [source.document.crossReference.version, override?.kind === "name" ? override.decoded : sourceVersion]) {
+        if (Number(version) > Number(sourceVersion)) sourceVersion = version;
+      }
+      await attachments?.append(source.document);
+      if (options.includePageLabels) await labels?.append(source.document, pageCount);
+      await outlines?.append(source.document, pageCount);
+      await append(source.document, source.indices, source.resourceState, source.pageDestination, source.pageMap, source.copyCatalog, source.formState);
+    }
     await closeIndex();
     await outlines?.finish(store, catalog, pageCount, async index => cosRef(Number(await pageReferences!.get(BigInt(index)))));
     const attachmentNames = await attachments?.finish(store, catalog);
     const pageLabels = await labels?.finish(store, catalog);
+    if (options.version) dictDelete(catalog, "Version");
     await store.set({ objectNumber: 1, generationNumber: 0, value: catalog });
     const pageTree = cosDict({ Type: cosName("Pages"), Count: cosNumber(pageCount), Kids: cosArray([]) });
     if (pageLabels) await store.setSerializedValue(pageLabels);
@@ -758,10 +772,11 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     return {
       openDocument() {
         if (closing) return Promise.reject(new PdfError("E_CAPABILITY", "Retained page copy is closed"));
-        return opened ??= PdfRetainedDocument.openStore(store, storage, { trailer, ...(idArray ? { idArray } : {}), rootRef: cosRef(1), ...(hasInfo ? { infoRef: cosRef(3) } : {}), pageReferences: () => references(pages), maxPages, maxRecursionDepth: maximumDepth, signal });
+        return opened ??= PdfRetainedDocument.openStore(store, storage, { version: options.version ?? sourceVersion ?? "1.7", trailer, ...(idArray ? { idArray } : {}), rootRef: cosRef(1), ...(hasInfo ? { infoRef: cosRef(3) } : {}), pageReferences: () => references(pages), maxPages, maxRecursionDepth: maximumDepth, signal });
       },
       chunks() {
-        const configured = { ...options, trailer, idArray, ...(options.version && options.objectStreams === "generate" && Number(options.version) < 1.5 ? { version: "1.5" } : {}), rootRef: cosRef(1), ...(hasInfo ? { infoRef: cosRef(3) } : {}), signal };
+        const version = options.version ?? sourceVersion ?? "1.7";
+        const configured = { ...options, version: options.objectStreams === "generate" && Number(version) < 1.5 ? "1.5" : version, trailer, idArray, rootRef: cosRef(1), ...(hasInfo ? { infoRef: cosRef(3) } : {}), signal };
         if (!options.qdf && options.objectStreams === "generate" && !options.normalizeContent && !mayLinearize) {
           return serializeRetainedObjectStreams(store, storage, configured, () => store.outputObjects(),
             () => serializeRetainedCosDocumentChunks({ ...configured, objects: store.outputObjects() }, storage));

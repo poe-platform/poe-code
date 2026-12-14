@@ -164,6 +164,7 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
     const catalog = await resolve(document.crossReference.rootRef);
     const catalogObject = await document.lookup(document.crossReference.rootRef);
     if (catalog?.kind === "dict" && !catalogObject?.stream) {
+      if (options.version) dictDelete(catalog, "Version");
       if (options.removeAdobeExtension) {
         const extensions = await resolve(dictGet(catalog, "Extensions"));
         if (extensions?.kind === "dict") {

@@ -32,6 +32,7 @@ for (const inherited of [false, true]) for (const encrypted of [false, true]) fo
   it(`copies exact page bytes with forms, links and inherited resources (${inherited}, ${encrypted}, ${index})`, async () => {
     const bytes = input(inherited, encrypted), sourceDocument = PdfDocument.load(bytes, { password: "reader" }), expected = PdfDocument.create();
     const metadata = sourceDocument.getMetadata(), info = expected.cos.resolveDict(expected.cos.infoRef)!;
+    expected.setVersion(sourceDocument.version);
     for (const [key, name] of [["Title", "title"], ["Author", "author"], ["Subject", "subject"], ["Keywords", "keywords"], ["Creator", "creator"], ["Producer", "producer"]] as const) {
       if (metadata[name]) dictSet(info, key, cosString(metadata[name]!));
     }
@@ -72,6 +73,7 @@ for (const failure of ["cancel", "limit", "return"] as const) {
 for (const indices of [[0, 1], [1, 0], [0, 0, 1], []]) it(`copies streamed page selection ${indices.join(",")}`, async () => {
   const bytes = input(true, true), sourceDocument = PdfDocument.load(bytes, { password: "reader" }), expected = PdfDocument.create();
   const metadata = sourceDocument.getMetadata(), info = expected.cos.resolveDict(expected.cos.infoRef)!;
+  expected.setVersion(sourceDocument.version);
   for (const [key, name] of [["Title", "title"], ["Author", "author"], ["Subject", "subject"], ["Keywords", "keywords"], ["Creator", "creator"], ["Producer", "producer"]] as const) if (metadata[name]) dictSet(info, key, cosString(metadata[name]!));
   expected.copyPagesFrom(sourceDocument, indices);
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
@@ -179,6 +181,7 @@ it("copies sequential retained documents and releases each before requesting the
       const metadata = source.getMetadata();
       for (const [key, name] of [["Title", "title"], ["Author", "author"], ["Subject", "subject"], ["Keywords", "keywords"], ["Creator", "creator"], ["Producer", "producer"]] as const) if (metadata[name]) dictSet(info, key, cosString(metadata[name]!));
     }
+    if (Number(source.version) > Number(expected.version)) expected.setVersion(source.version);
     expected.copyPagesFrom(source, selections[i]!);
   }
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const storage = { fs: fs, directory: "/scratch" }; let live = 0, closed = 0;
@@ -236,6 +239,7 @@ it("composes page copies through an unsaved retained graph", async () => {
   const { createRetainedPageCopy } = await import("./retained-page-copy.js");
   const bytes = new Uint8Array(readFileSync(new URL("../fixtures/qpdf-shared-images.pdf", import.meta.url)));
   const buffered = PdfDocument.load(bytes), first = PdfDocument.create(), expected = PdfDocument.create();
+  first.setVersion(buffered.version); expected.setVersion(buffered.version);
   first.copyPagesFrom(buffered, [2, 0, 2]); expected.copyPagesFrom(first, [2, 0]);
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
   const storage = { fs: fs, directory: "/scratch" }, source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);

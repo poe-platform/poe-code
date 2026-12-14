@@ -26,6 +26,7 @@ it.each([false, true])("merges attachments with exact bytes and first-name prece
       const original = PdfDocument.create(); original.addPage([100, 100]).drawText("Page", { x: 10, y: 10 }); attach(original, rows);
       const bytes = original.save(encrypted ? { encrypt: { userPassword: "reader", ownerPassword: "owner" } } : {}); expected.copyPagesFrom(PdfDocument.load(bytes, { password: "reader" }), [0]); await writeFuseFile(fs, "/input", bytes);
       const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage, { password: "reader" });
+      expected.setVersion(document.crossReference.version);
       try { yield { document, indices: [0] }; } finally { await document.close(); await source.close(); closed++; }
     }
   }

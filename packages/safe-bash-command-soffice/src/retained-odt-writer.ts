@@ -138,14 +138,30 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     if (start < note.text.size || !paragraph) await emit(note.text.size);
   };
-  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], skip = 0, pictures?: {iterator: AsyncIterator<RetainedImage & {textOffset: number}>; next: IteratorResult<RetainedImage & {textOffset: number}>; offset: number}, bookmarks?: AsyncIterable<RetainedBookmark>) => {
+  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], skip = 0, pictures?: {iterator: AsyncIterator<RetainedImage & {textOffset: number}>; next: IteratorResult<RetainedImage & {textOffset: number}>; offset: number}, bookmarks?: AsyncIterable<RetainedBookmark>, bodyRuby = false) => {
     const iterator = runs[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     const marks = bookmarks?.[Symbol.asyncIterator]();
     let mark = await marks?.next();
     const bodies = notes.flatMap(line => typeof line === "string" || !line.content ? [] : [line.content]);
     let noteIndex = 0, repeatedEndnote = false, currentProperties = "";
     let run = await iterator.next(), position = 0, opened = false, current: typeof run.value;
+    let ruby: {id: number; annotation: RetainedSpans; name: string} | undefined;
+    const finishRuby = async () => {
+      if (!ruby) return;
+      await append(output, `</text:ruby-base><text:ruby-text text:style-name="${ruby.name}">`);
+      const annotationDecoder = new TextDecoder();
+      for await (const bytes of read(await ruby.annotation.finish())) {
+        await append(output, annotationDecoder.decode(bytes, {stream: true}));
+        await yieldTurn(signal);
+      }
+      await append(output, annotationDecoder.decode() + "</text:ruby-text></text:ruby>");
+      ruby = undefined;
+    };
     const close = async () => {
+      if (bodyRuby && current?.ruby?.annotation) {
+        await append(ruby!.annotation, escape(decoder.decode()));
+        return;
+      }
       await append(output, text(decoder.decode()));
       if (current?.pageField === "PAGE") await append(output, "</text:page-number>");
       else if (current?.pageField === "NUMPAGES") await append(output, "</text:page-count>");
@@ -205,10 +221,28 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         // Keep adjacent text in one span when its formatting and retained link are identical.
         const coalesced = opened && properties === currentProperties &&
           current?.uri?.position === active?.uri?.position && current?.uri?.size === active?.uri?.size &&
+          (!bodyRuby || current?.ruby?.id === active?.ruby?.id && current?.ruby?.annotation === active?.ruby?.annotation) &&
           !current?.image && !active?.image && !current?.pageField && !active?.pageField &&
           !current?.footnoteReference && !active?.footnoteReference && !current?.endnote && !active?.endnote;
         if (!coalesced) await close();
+        if (bodyRuby && ruby && ruby.id !== active?.ruby?.id) await finishRuby();
         current = active;
+        if (bodyRuby && active?.ruby) {
+          if (!ruby) {
+            const alignment = active.ruby.alignment === "distributeSpace" ? "distribute-space" : active.ruby.alignment === "distributeLetter" ? "distribute-letter" : active.ruby.alignment;
+            const name = await style("ruby", `<style:ruby-properties style:ruby-align="${alignment}" style:ruby-position="above"/>`);
+            ruby = {id: active.ruby.id, annotation: new RetainedSpans(storage, signal), name: ""};
+            await append(output, `<text:ruby text:style-name="${name}"><text:ruby-base>`);
+          }
+          if (active.ruby.annotation) {
+            if (!ruby.name) {
+              ruby.name = `S${++serial}`;
+              // Writer resolves RubyCharStyleName from named, not automatic, styles.
+              await append(labelStyles, `<style:style style:name="${ruby.name}" style:family="text"><style:text-properties ${properties}/></style:style>`);
+            }
+            return;
+          }
+        }
         repeatedEndnote = nextRepeatedEndnote;
         currentProperties = properties;
         if (!coalesced) {
@@ -284,7 +318,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position,
             pictures && !pictures.next.done ? pictures.next.value.textOffset - pictures.offset - position : Infinity,
             mark && !mark.done ? mark.value.offset - position : Infinity);
-          if (!active?.noteLabel && !active?.image) await append(output, text(decoder.decode(bytes.subarray(offset, offset + count), {stream: true})));
+          if (!active?.noteLabel && !active?.image) {
+            const value = decoder.decode(bytes.subarray(offset, offset + count), {stream: true});
+            if (bodyRuby && active?.ruby?.annotation) await append(ruby!.annotation, escape(value));
+            else await append(output, text(value));
+          }
           position += count; offset += count;
         }
         await yieldTurn(signal);
@@ -293,6 +331,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await insertPictures();
       await advanceRuns();
       await close();
+      await finishRuby();
       if (pictures) pictures.offset += position;
     } finally { try { await iterator.return?.(); } finally { await marks?.return?.(); } }
   };
@@ -576,7 +615,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const outline = await document.outline(snapshot, block), tag = outline ? "text:h" : "text:p";
       await append(body, `<${tag} text:style-name="${paragraphStyle}"${outline ? ` text:outline-level="${outline.level}"` : ""}>`);
       if (image) await picture(body, image);
-      else await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), list?.prefixBytes, undefined, document.bookmarkRanges?.(snapshot, block));
+      else await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), list?.prefixBytes, undefined, document.bookmarkRanges?.(snapshot, block), true);
       await append(body, `</${tag}>`);
     }
     breakBefore = undefined; bodyStarted = true; pendingMaster = "";

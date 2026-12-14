@@ -2,14 +2,17 @@ use mcp_protocol_rust::json::{self, Value};
 use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
-fn sqlite_unbound_parameters_are_null() {
-    let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-sqlite3/src/parameter-unbound-cases.json"),
-        Default::default(),
-    )
-    .unwrap() else {
-        panic!("array")
-    };
+fn sqlite_parameter_substitution_preserves_sql_tokens() {
+    let mut cases = Vec::new();
+    for source in [
+        include_bytes!("../../../safe-bash-command-sqlite3/src/parameter-token-cases.json").as_slice(),
+        include_bytes!("../../../safe-bash-command-sqlite3/src/parameter-name-cases.json").as_slice(),
+    ] {
+        let Value::Array(items) = json::parse(source, Default::default()).unwrap() else {
+            panic!("array")
+        };
+        cases.extend(items);
+    }
     let string = |value: &Value| {
         let Value::String(value) = value else {
             panic!("string")

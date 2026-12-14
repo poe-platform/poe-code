@@ -2,9 +2,9 @@ use mcp_protocol_rust::json::{self, Value};
 use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
-fn sqlite_statement_parameter_slots_match_native() {
+fn sqlite_unbound_parameters_are_null() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-sqlite3/src/parameter-slot-cases.json"),
+        include_bytes!("../../../safe-bash-command-sqlite3/src/parameter-unbound-cases.json"),
         Default::default(),
     )
     .unwrap() else {

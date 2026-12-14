@@ -2,9 +2,9 @@ use mcp_protocol_rust::json::{self, Value};
 use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
-fn sqlite_parameter_usage_preserves_bindings() {
+fn sqlite_parameter_table_shares_sql_and_transaction_state() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-sqlite3/src/parameter-usage-cases.json"),
+        include_bytes!("../../../safe-bash-command-sqlite3/src/parameter-table-cases.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -29,9 +29,9 @@ fn sqlite_parameter_usage_preserves_bindings() {
                 },
             )
             .unwrap();
-        if result.exit_code != 0
+        if item.get("exitCode") != Some(&Value::Number(f64::from(result.exit_code)))
             || result.stdout != string(item.get("stdout").unwrap())
-            || !result.stderr.is_empty()
+            || result.stderr != string(item.get("stderr").unwrap())
         {
             failures.push(format!(
                 "{sql:?}: {result:?}, expected {:?}",

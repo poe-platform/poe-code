@@ -2,9 +2,9 @@ use mcp_protocol_rust::json::{self, Value};
 use safe_bash_rust::{ExecOptions, Shell};
 
 #[test]
-fn sqlite_parameter_unset_removes_selected_binding() {
+fn sqlite_parameter_headers_preserve_source() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-sqlite3/src/parameter-unset-cases.json"),
+        include_bytes!("../../../safe-bash-command-sqlite3/src/parameter-headers-cases.json"),
         Default::default(),
     )
     .unwrap() else {

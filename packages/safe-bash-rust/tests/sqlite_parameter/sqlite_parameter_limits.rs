@@ -4,7 +4,7 @@ use safe_bash_rust::{ExecOptions, Shell};
 #[test]
 fn sqlite_parameter_limits_validate_before_execution() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-sqlite3/src/parameter-limit-cases.json"),
+        include_bytes!("../../../safe-bash-command-sqlite3/src/parameter-limit-cases.json"),
         Default::default(),
     )
     .unwrap() else {

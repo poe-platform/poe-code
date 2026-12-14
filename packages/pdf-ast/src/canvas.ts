@@ -259,6 +259,18 @@ export class PdfPage {
   scaleAnnotations(xFactor: number, yFactor: number): void {
     const annotsArr = this.cosDoc.resolveArray(dictGet(this.pageDict, "Annots"));
     if (!annotsArr) return;
+    const coordinates = (node: PdfCosNode, group = 2): PdfCosNode => {
+      const array = this.cosDoc.resolveArray(node);
+      if (!array || array.items.length % group) return node;
+      for (const item of array.items) {
+        if (this.cosDoc.resolve(item)?.kind !== "number") return node;
+      }
+      this.cosDoc.memory?.retain(64 + array.items.length * 192);
+      return cosArray(array.items.map((item, index) => {
+        const value = this.cosDoc.resolve(item)!;
+        return value.kind === "number" ? cosNumber(value.value * (index % 2 ? yFactor : xFactor)) : item;
+      }));
+    };
     for (const item of annotsArr.items) {
       const annotDict = this.cosDoc.resolveDict(item);
       if (!annotDict) continue;
@@ -285,6 +297,15 @@ export class PdfPage {
             ])
           );
         }
+      }
+      for (const key of ["QuadPoints", "L", "Vertices"]) {
+        const node = dictGet(annotDict, key);
+        if (node) dictSet(annotDict, key, coordinates(node, key === "QuadPoints" ? 8 : key === "L" ? 4 : 2));
+      }
+      const ink = this.cosDoc.resolveArray(dictGet(annotDict, "InkList"));
+      if (ink) {
+        this.cosDoc.memory?.retain(64 + ink.items.length * 16);
+        dictSet(annotDict, "InkList", cosArray(ink.items.map(stroke => coordinates(stroke))));
       }
     }
   }

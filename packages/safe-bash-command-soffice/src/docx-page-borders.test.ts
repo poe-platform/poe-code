@@ -1,10 +1,15 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+
+const fixtures = new URL("./fixtures/docx-page-border-single/", import.meta.url);
+// Exact strokes, including direction and paint order, recorded from LibreOffice WASM 2.7.2.
+const reference: {glyphs: [string, number, number][][]; cases: {input: string; lines: {segments: {kind: string; x: number; y: number}[]; width: number}[]}[]} = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
 
 function document(bordered: boolean, pages = 1) {
   const borders = ["top", "left", "bottom", "right"].map(edge => `<w:${edge} w:val="single" w:sz="24" w:space="24" w:color="FF0000"/>`).join("");
@@ -28,6 +33,45 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
     await fs.destroy();
     return {output, exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr};
   }
+
+  // The streaming and synchronous renderers each run the matrix once.
+  const cases = mode === "sync" || mode === "soffice" ? reference.cases : reference.cases.filter(fixture => fixture.input === "all-page-sz8.docx");
+  for (const fixture of cases) it(`matches inclusive solid border bounds and clockwise corners (${mode}, ${fixture.input})`, async () => {
+    const result = await convert(new Uint8Array(await readFile(new URL(fixture.input, fixtures))));
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output);
+    assert.equal(pdf.pageCount, 2);
+    for (let i = 0; i < pdf.pageCount; i++) {
+      const page = pdf.getPage(i), display = page.evaluateDisplayList();
+      assert.deepEqual([page.width, page.height], [612, 792]);
+      assert.equal(display.paths.length, fixture.lines.length);
+      for (const [index, path] of display.paths.entries()) {
+        const expected = fixture.lines[index]!;
+        assert.equal(path.strokeWidth, expected.width);
+        assert.equal(path.lineCap ?? 0, 0);
+        assert.deepEqual(path.dashArray ?? [], []);
+        assert.deepEqual([path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b].map(channel => Math.round(channel * 255)), [208, 32, 48]);
+        assert.equal(path.segments.length, expected.segments.length);
+        for (const [j, segment] of path.segments.entries()) {
+          const recorded = expected.segments[j]!;
+          assert.equal(segment.kind, recorded.kind);
+          assert.ok("x" in segment && "y" in segment);
+          assert.ok(Math.abs(segment.x - recorded.x) < 0.001, `stroke ${index} endpoint ${j} x`);
+          assert.ok(Math.abs(segment.y - recorded.y) < 0.001, `stroke ${index} endpoint ${j} y`);
+        }
+      }
+      assert.equal(display.glyphs.length, reference.glyphs[i]!.length);
+      for (const [j, [char, x, y]] of reference.glyphs[i]!.entries()) {
+        const glyph = display.glyphs[j]!;
+        assert.equal(glyph.unicode, char);
+        assert.ok(Math.abs(glyph.matrix[4] - x) < 0.11);
+        assert.ok(Math.abs(page.height - glyph.baselineY - y) < 0.11);
+        assert.ok(glyph.fontName.includes("LiberationSans"));
+        assert.equal(glyph.fontSize, 12);
+        assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
+      }
+    }
+  });
 
   it(`preserves the native Word page-border fixture (${mode})`, async () => {
     for (const variant of ["red", "none"]) {
@@ -63,10 +107,10 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
           assert.deepEqual([path.strokeColor!.r, path.strokeColor!.g, path.strokeColor!.b], [1, 0, 0]);
         }
         assert.deepEqual(paths.map(p => p.segments.slice(-2)), [
-          [{kind: "move", x: 24, y: 766.5}, {kind: "line", x: 588, y: 766.5}],
-          [{kind: "move", x: 25.5, y: 27}, {kind: "line", x: 25.5, y: 765}],
-          [{kind: "move", x: 24, y: 25.5}, {kind: "line", x: 588, y: 25.5}],
-          [{kind: "move", x: 586.5, y: 27}, {kind: "line", x: 586.5, y: 765}]
+          [{kind: "move", x: 24, y: 766.5}, {kind: "line", x: 587.95, y: 766.5}],
+          [{kind: "move", x: 586.45, y: 768}, {kind: "line", x: 586.45, y: 24.05}],
+          [{kind: "move", x: 587.95, y: 25.55}, {kind: "line", x: 24, y: 25.55}],
+          [{kind: "move", x: 25.5, y: 24.05}, {kind: "line", x: 25.5, y: 768}]
         ]);
       }
     }

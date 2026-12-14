@@ -58,6 +58,12 @@ jobs:
             format('packages/{0}/package.json', inputs.package)) }}
           restore-keys: |
             ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/${{ inputs.package }}/
+      - name: Restore resolved Bash dependencies
+        if: inputs.package == 'safe-bash'
+        uses: actions/cache@v6.1.0
+        with:
+          path: out/npm-resolution/package-lock.json
+          key: ${{ runner.os }}-${{ runner.arch }}-npm-resolution-safe-bash-node${{ steps.node.outputs.node-version }}/${{ hashFiles('package.json', 'package-lock.json', 'packages/*/package.json', '.npmrc', '.github/workflows/package-npm.yml', 'scripts/isolated-package.mjs') }}
       - name: Set the release version and published SafeFS dependency
         id: version
         if: inputs.publish
@@ -151,7 +157,7 @@ jobs:
           runtime=(node --input-type=module)
           if [ "$PACKAGE" = safe-bash ]; then runtime=(bun run -); fi
           "${runtime[@]}" <<'NODE'
-          import {existsSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
+          import {copyFileSync,existsSync,mkdirSync,readdirSync,readFileSync,writeFileSync} from 'node:fs';
           import {pruneSharedRuntimeLock} from './packages/safe-bash/scripts/shared-runtime-lock.mjs';
           import {execFileSync} from 'node:child_process';
           const location='packages/'+process.env.PACKAGE;
@@ -160,6 +166,8 @@ jobs:
           const declared=JSON.parse(original);
           const originalRoot=readFileSync('package.json','utf8');
           const originalNpmrc=readFileSync('.npmrc','utf8');
+          const resolution='out/npm-resolution/package-lock.json';
+          if(process.env.PACKAGE==='safe-bash' && existsSync(resolution)) copyFileSync(resolution,'package-lock.json');
           if(process.env.SAFE_FS_TARBALL){
            const manifest=JSON.parse(original);
            const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
@@ -175,6 +183,8 @@ jobs:
            const resolve=process.env.PACKAGE==='safe-bash' ? [...args,'--package-lock-only'] : args;
            execFileSync('npm',resolve,{stdio:'inherit'});
            if(process.env.PACKAGE==='safe-bash'){
+            mkdirSync('out/npm-resolution',{recursive:true});
+            copyFileSync('package-lock.json',resolution);
             const read=filename=>JSON.parse(readFileSync(filename,'utf8'));
             const packages=new Map(readdirSync('packages').filter(directory=>existsSync(`packages/${directory}/package.json`))
              .map(directory=>{const manifest=read(`packages/${directory}/package.json`);return [manifest.name,{directory,manifest}];}));

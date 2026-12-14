@@ -1,11 +1,13 @@
 # yes
 
-Feed repeated lines to a virtual pipeline until its consumer stops. Use the default affirmative response or supply a custom space-joined string.
+Supply a repeated response or text pattern without writing a loop. `yes` feeds lines until the consumer stops, which is useful for commands expecting repeated input or for generating a bounded sample through a downstream limiter.
+
+Use the default affirmative line or choose a custom string; let the consuming step determine how much it needs.
 
 ```mermaid
 flowchart LR
-    Input["Repeated value"] --> Command["yes"]
-    Command --> Output["Continuous line stream"]
+    Need["Consumer waiting for repeated lines"] --> Action["yes: emit the chosen text"]
+    Action --> Result["Input until the consumer has enough"]
 ```
 
 | Task                        | Command     |

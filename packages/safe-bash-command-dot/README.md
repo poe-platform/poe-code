@@ -1,11 +1,13 @@
 # dot
 
-Turn DOT graph descriptions into diagrams and layout data. Draw dependency trees, process graphs, and other directed structures entirely through virtual files and streams.
+Turn a list of dependencies or process steps into a diagram a reader can follow. `dot` lays out directed relationships from DOT source, so a workflow can generate an architecture or dependency image without manually positioning every node.
+
+Export an image for documentation or geometry for an application that will display the graph itself.
 
 ```mermaid
 flowchart LR
-    Input["DOT graph"] --> Command["dot"]
-    Command --> Output["SVG, raster image, PDF or layout"]
+    Input["Dependencies or process relationships in DOT"] --> Action["Arrange directed nodes and connections"]
+    Action --> Result["A diagram that explains the structure"]
 ```
 
 | Task            | Use                                  |

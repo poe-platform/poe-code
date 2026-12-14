@@ -1,11 +1,13 @@
 # sort
 
-Order text records, remove duplicate keys, or merge sorted inputs. Use numeric, version, locale, and keyed sorting in virtual shell pipelines.
+Put unordered records into a form the next step can compare or scan. `sort` orders text by whole lines or selected keys, making it useful for ranked reports, duplicate removal, and preparing inputs for ordered processing.
+
+Choose numeric or version comparisons when ordinary character ordering would put the records in the wrong sequence.
 
 ```mermaid
 flowchart LR
-    Input["Unsorted or sorted records"] --> Command["sort"]
-    Command --> Output["Ordered records"]
+    Need["Unordered records or duplicate entries"] --> Action["sort: choose keys and comparison rules"]
+    Action --> Result["An ordered list for review or processing"]
 ```
 
 | Task                   | Command               |

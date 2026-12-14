@@ -1,11 +1,13 @@
 # split
 
-Break large virtual files or streams into manageable pieces. Split by lines, bytes, or chunks and choose the output naming scheme.
+Divide a large input into pieces that can be reviewed or processed separately. `split` creates numbered or otherwise named chunks by line count, byte count, or supported chunk rules, saving a script from tracking boundaries and filenames itself.
+
+Use line-based splitting for record batches and byte-based splitting when exact chunk sizes matter.
 
 ```mermaid
 flowchart LR
-    Input["File or input stream"] --> Command["split"]
-    Command --> Output["Numbered file pieces"]
+    Need["Input too large for one work item"] --> Action["split: choose boundaries and names"]
+    Action --> Result["Separate batches for downstream work"]
 ```
 
 | Task                    | Command                           |

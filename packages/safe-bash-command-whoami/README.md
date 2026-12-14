@@ -1,11 +1,13 @@
 # whoami
 
-Print the effective user name visible to a virtual command. Give scripts a small, predictable identity query without inspecting host account state.
+Let a script report the user identity exposed by its virtual session. `whoami` provides a single name for diagnostic messages and environment checks, without requiring the script to inspect account records itself.
+
+The result reflects the virtual command’s effective user context, not an ambient host-account lookup.
 
 ```mermaid
 flowchart LR
-    Input["Virtual user identity"] --> Command["whoami"]
-    Command --> Output["Effective user name"]
+    Need["Script needs its session identity"] --> Action["whoami: read the effective virtual user"]
+    Action --> Result["A name for diagnostics or checks"]
 ```
 
 | Task                  | Command  |

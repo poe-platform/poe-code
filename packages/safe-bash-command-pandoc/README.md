@@ -1,11 +1,13 @@
 # Document conversion with pandoc
 
-Convert documents between supported markup, office, and publication formats. Use a familiar shell command or a byte-oriented SDK to produce reports and move structured content between tools.
+Turn a draft into the format its next reader needs. `pandoc` can take Markdown notes to a Word document for editing or a PDF for distribution, so a reporting workflow can reuse its source instead of maintaining separate copies by hand.
+
+Use the shell command in a document pipeline or call the byte-oriented SDK from an application. Supported readers and writers share a document model; check format capabilities when the result must preserve tables, notes, images, or equations.
 
 ```mermaid
 flowchart LR
-    Input["Document bytes and resources"] --> Command["Document conversion with pandoc"]
-    Command --> Output["Converted document"]
+    Need["Markdown report draft"] --> Action["pandoc: choose a supported output format"]
+    Action --> Result["Editable document or PDF to share"]
 ```
 
 | Task                     | Use                                       |

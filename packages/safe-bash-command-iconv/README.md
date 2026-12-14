@@ -1,11 +1,13 @@
 # iconv
 
-Convert text between supported character encodings. Normalize legacy files to UTF-8 or produce the encoding a downstream system expects.
+Make a legacy text export readable by the tools that expect UTF-8. `iconv` converts between supported encodings, so a pipeline can normalize received data before searching or parsing it instead of treating misdecoded characters as content errors.
+
+It can also produce the encoding required by a downstream system when preparing an outbound file.
 
 ```mermaid
 flowchart LR
-    Input["Encoded text"] --> Command["iconv"]
-    Command --> Output["Text in a target encoding"]
+    Input["Text encoded differently from its destination"] --> Action["Decode the source and encode for the receiver"]
+    Action --> Result["Text ready for the next parser or system"]
 ```
 
 | Task                          | Use                                            |

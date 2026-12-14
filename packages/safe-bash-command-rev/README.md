@@ -1,11 +1,13 @@
 # rev
 
-Reverse the characters in each line while keeping line order. Use it as a small text transformation in virtual shell pipelines.
+Make the end of each line accessible to tools that work from the start. `rev` reverses characters within each record, which is useful when a text pipeline needs to select or rearrange suffixes without writing a custom parser.
+
+Reverse the transformed records again when you need normal reading order. The command leaves the order of the lines themselves unchanged.
 
 ```mermaid
 flowchart LR
-    Input["Lines of text"] --> Command["rev"]
-    Command --> Output["Each line reversed"]
+    Need["Records with useful suffixes"] --> Action["rev: bring suffixes to the front"]
+    Action --> Result["Reversed records for the next text operation"]
 ```
 
 | Task           | Command         |

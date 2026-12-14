@@ -1,11 +1,13 @@
 # gpg
 
-Sign and verify data using the virtual shell's OpenPGP keyring. Generate Ed25519 signing keys, export public certificates, and use the separate Safe Bash symmetric-encryption profile.
+Attach a verifiable signature to a file produced in the virtual workspace, or check a received file against a public key already in its keyring. `gpg` provides supported OpenPGP signing operations so artifact exchange can include a signer check as well as the bytes.
+
+The separate symmetric-encryption mode uses a Safe Bash-specific envelope; choose it only when both ends use that profile.
 
 ```mermaid
 flowchart LR
-    Input["Data and virtual keyring"] --> Command["gpg"]
-    Command --> Output["Signatures, verification or encrypted data"]
+    Input["An artifact and a signing or verification key"] --> Action["Create or verify a detached signature"]
+    Action --> Result["Signature data or a verification result"]
 ```
 
 | Task               | Use                                        |

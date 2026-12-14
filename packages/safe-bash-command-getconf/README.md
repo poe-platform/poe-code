@@ -1,11 +1,13 @@
 # getconf
 
-Query the system and path limits exposed by the virtual shell. Let scripts inspect supported configuration values without reading host machine settings.
+Let a ported shell script query the limits its virtual environment advertises instead of hard-coding assumptions. `getconf` exposes system and path values such as argument and name limits, giving the script a consistent place to ask for configuration.
+
+The values describe the virtual profile, which is useful when host machine settings should not determine the script's configuration view.
 
 ```mermaid
 flowchart LR
-    Input["Configuration name or path"] --> Command["getconf"]
-    Command --> Output["Configuration value"]
+    Input["A script needing a system or path setting"] --> Action["Query the configured virtual profile"]
+    Action --> Result["A value for the script to use"]
 ```
 
 | Task                 | Use                  |

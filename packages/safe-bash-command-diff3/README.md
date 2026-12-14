@@ -1,11 +1,13 @@
 # diff3
 
-Compare two edited versions against their common base. Produce a three-way difference report or merged text with conflict markers for review.
+Reconcile two edits that started from the same document. `diff3` uses the shared base to produce a three-way report or merged text, so a workflow can bring independent changes together and identify conflicts that still need a decision.
+
+This is useful when an agent's edited copy must be compared with changes made elsewhere during its run.
 
 ```mermaid
 flowchart LR
-    Input["Left, base and right files"] --> Command["diff3"]
-    Command --> Output["Report or merged text"]
+    Input["Two edited copies and their common base"] --> Action["Compare each edit against the base"]
+    Action --> Result["Merged text with conflicts to resolve"]
 ```
 
 | Task                        | Use                                                     |

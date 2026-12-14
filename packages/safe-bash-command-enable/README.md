@@ -1,11 +1,13 @@
 # enable
 
-Control which shell builtins a Safe Bash session can use. Inspect the current builtin set, disable a name, or restore it for subsequent commands.
+Control how a script resolves a builtin name inside its Safe Bash session. `enable` can inspect, disable, or restore builtins, which helps when exercising command-lookup behavior or letting a registered executable handle a name instead.
+
+The change belongs to the shell's builtin state, so the workflow can inspect and adjust its own resolution behavior.
 
 ```mermaid
 flowchart LR
-    Input["Builtin inventory and policy"] --> Command["enable"]
-    Command --> Output["Updated shell lookup"]
+    Input["A builtin name involved in command lookup"] --> Action["Inspect, disable, or restore that builtin"]
+    Action --> Result["Subsequent calls use the chosen resolution"]
 ```
 
 | Task              | Use              |

@@ -1,11 +1,13 @@
 # expr
 
-Evaluate a small expression directly from shell arguments. Do integer arithmetic, compare values, or extract a substring without starting another language runtime.
+Handle a small calculation or string decision without turning a shell script into a larger program. `expr` can increment a counter, compare values, or extract part of a string directly from arguments.
+
+Its result and exit status can feed the next assignment or branch in the workflow.
 
 ```mermaid
 flowchart LR
-    Input["Expression arguments"] --> Command["expr"]
-    Command --> Output["Value and truth exit status"]
+    Input["A counter, string, or comparison to evaluate"] --> Action["Evaluate the argument expression"]
+    Action --> Result["A value or status for the next shell step"]
 ```
 
 | Task                | Use                     |

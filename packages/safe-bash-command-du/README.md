@@ -1,11 +1,13 @@
 # du
 
-Measure the size of files and directory trees. Report apparent bytes, allocated space, or inode counts so agents can inspect the storage they have been given.
+Find which parts of a virtual workspace account for its size before deciding what to keep or remove. `du` summarizes files and directory trees, giving an agent or report a way to compare storage costs without opening file contents.
+
+Choose apparent bytes for content size, or allocated space when the filesystem provides that metadata.
 
 ```mermaid
 flowchart LR
-    Input["Virtual filesystem tree"] --> Command["du"]
-    Command --> Output["Usage totals"]
+    Input["A workspace whose storage needs explaining"] --> Action["Measure files and aggregate directory totals"]
+    Action --> Result["The largest areas to inspect next"]
 ```
 
 | Task                  | Use              |

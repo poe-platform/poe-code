@@ -1,11 +1,13 @@
 # comm
 
-Find records shared by two sorted files, or records unique to either one. Use it for comparing inventories and producing additions or removals.
+Work out what was added, removed, or kept between two inventories. Given sorted lists of paths, identifiers, or records, `comm` separates shared entries from entries found on only one side.
+
+Choose the columns you want to produce a change list directly, without writing set-comparison code around the two exports.
 
 ```mermaid
 flowchart LR
-    Input["Two sorted line sets"] --> Command["comm"]
-    Command --> Output["Unique and shared records"]
+    Input["Two sorted inventories"] --> Action["Separate shared and unique records"]
+    Action --> Result["An additions, removals, or overlap list"]
 ```
 
 | Task                      | Use                             |

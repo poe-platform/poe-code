@@ -1,11 +1,13 @@
 # unexpand
 
-Replace runs of spaces with tab characters. Normalize aligned text while controlling tab stops and whether conversion applies beyond the start of each line.
+Normalize space-aligned text to the tab stops a downstream consumer expects. `unexpand` converts eligible space runs into tabs, avoiding a manual rewrite of indentation or column spacing.
+
+Choose the stops and whether conversion should extend beyond leading whitespace to match the text format you are preparing.
 
 ```mermaid
 flowchart LR
-    Input["Space-aligned text"] --> Command["unexpand"]
-    Command --> Output["Tab-aligned text"]
+    Need["Space-aligned text needing tab formatting"] --> Action["unexpand: apply chosen tab stops"]
+    Action --> Result["Tab-aligned text for the next consumer"]
 ```
 
 | Task                        | Command                    |

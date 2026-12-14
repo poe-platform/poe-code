@@ -1,11 +1,13 @@
 # touch
 
-Create empty virtual files or update their timestamps. Use touch to mark workflow completion, prepare output files, or align timestamps with a reference file.
+Leave a simple file marker when a workflow reaches a milestone. `touch` creates an empty file or updates a timestamp, so later steps can recognize an output’s presence without writing a document just to record it.
+
+It can also align timestamps with a reference file when preparing a set of virtual files for comparison or delivery.
 
 ```mermaid
 flowchart LR
-    Input["File paths and timestamps"] --> Command["touch"]
-    Command --> Output["Created files or updated times"]
+    Need["Workflow reaches a milestone"] --> Action["touch: create or timestamp a marker"]
+    Action --> Result["A file later steps can check"]
 ```
 
 | Task                       | Command                          |

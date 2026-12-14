@@ -1,11 +1,13 @@
 # xq
 
-Query XML with jq-style filters. Convert elements, attributes, repeated children, and text into JSON so existing data-selection expressions can work with XML files.
+Reuse jq-style data selection when an input arrives as XML. `xq` maps elements, attributes, and text into JSON-shaped values, so a pipeline can pick out the fields it needs without a separate XML-processing script.
+
+Use raw output for a single text value or JSON for a structured handoff to another command.
 
 ```mermaid
 flowchart LR
-    Input["XML document and jq filter"] --> Command["xq"]
-    Command --> Output["Filtered JSON or raw values"]
+    Need["XML input to a JSON-oriented workflow"] --> Action["xq: map XML and apply a filter"]
+    Action --> Result["Selected values for existing data tools"]
 ```
 
 | Task                  | Command                           |

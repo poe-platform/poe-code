@@ -1,11 +1,13 @@
 # ffmpeg
 
-Transform supported media inside the virtual filesystem. Use familiar ffmpeg-style inputs, filters, and output options for the portable image, audio, and video profiles.
+Prepare media for a downstream step without exporting files from the virtual workspace. `ffmpeg` applies supported input, filter, and output combinations for tasks such as PCM audio processing, image operations, or stream copying.
+
+A script can inspect its input, choose an admitted conversion, and pass the resulting file on to the next command. Supported profiles are explicit; this portable engine does not include every native codec or filter.
 
 ```mermaid
 flowchart LR
-    Input["Media files and operations"] --> Command["ffmpeg"]
-    Command --> Output["Transformed media"]
+    Input["Media that needs a different supported form"] --> Action["Apply an admitted conversion or filter"]
+    Action --> Result["A file ready for the downstream step"]
 ```
 
 | Task                      | Use                                                     |

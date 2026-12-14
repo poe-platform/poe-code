@@ -1,11 +1,13 @@
 # csvcut
 
-Select, reorder, or repeat CSV columns without losing CSV quoting. Extract the fields a downstream command needs, or inspect a file's headers first.
+Give the next step only the CSV fields it needs. Select or reorder named columns to prepare an import, reduce a wide export for review, or build a smaller input for an agent without manually counting commas.
+
+`csvcut` parses CSV quoting, so a comma inside a cell stays part of that cell while the surrounding columns are selected.
 
 ```mermaid
 flowchart LR
-    Input["CSV and column selection"] --> Command["csvcut"]
-    Command --> Output["Projected CSV"]
+    Input["A wide CSV export"] --> Action["Select and order the required columns"]
+    Action --> Result["A focused table for review or import"]
 ```
 
 | Task                       | Use                             |

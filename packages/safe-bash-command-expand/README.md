@@ -1,11 +1,13 @@
 # expand
 
-Replace tabs with spaces at predictable tab stops. Make indented text and fixed-width reports display consistently across tools.
+Keep indented text aligned when it moves between tools with different tab widths. `expand` replaces tabs at chosen stops, so a report excerpt or fixed-width input can be displayed with the spacing you intended.
+
+Use leading-tab expansion when indentation should change but tabs inside the content should remain.
 
 ```mermaid
 flowchart LR
-    Input["Tab-separated text"] --> Command["expand"]
-    Command --> Output["Space-expanded text"]
+    Input["Text whose alignment depends on tab width"] --> Action["Expand tabs at the chosen stops"]
+    Action --> Result["Spacing that survives the next display step"]
 ```
 
 | Task                     | Use                      |

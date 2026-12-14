@@ -1,11 +1,13 @@
 # id
 
-Report the user and group identities available to virtual shell scripts. Inspect numeric IDs, account names, and supplementary groups from the configured virtual account data.
+Give scripts a consistent answer when they ask which account and groups they are running as. `id` reads configured virtual account data, letting a workspace explain its identity without tying that answer to the host process's user.
+
+Select numeric IDs or names for diagnostics and identity-dependent script behavior.
 
 ```mermaid
 flowchart LR
-    Input["Virtual account data"] --> Command["id"]
-    Command --> Output["User and group identity"]
+    Input["A script asking about its account"] --> Action["Resolve virtual user and group information"]
+    Action --> Result["IDs or names for the script to use"]
 ```
 
 | Task              | Use      |

@@ -1,11 +1,13 @@
 # zcmp
 
-Compare compressed files byte for byte without unpacking them into the workspace. Accept gzip-compressed or plain inputs through the same command.
+Check whether two gzip archives represent the same bytes even when their compressed files differ. `zcmp` compares decoded contents, saving a verification script from creating and managing temporary extracted copies.
+
+Plain inputs work too, so the same check can compare an archive against its uncompressed counterpart.
 
 ```mermaid
 flowchart LR
-    Input["Gzip or plain files"] --> Command["zcmp"]
-    Command --> Output["Byte comparison result"]
+    Need["Compressed or plain versions of a file"] --> Action["zcmp: compare decoded bytes"]
+    Action --> Result["Equality result for the actual content"]
 ```
 
 | Task              | Command              |

@@ -1,11 +1,13 @@
 # diff
 
-Compare virtual files or directory trees and explain what changed. Produce patches, readable side-by-side output, or machine-oriented line formats.
+Show a reviewer what an edit changed without making them reread both versions. `diff` compares files or directory trees and produces contextual patches, side-by-side text, or a simple difference status for automation.
+
+Use it after an agent edit or document generation step to turn the resulting workspace changes into something a person can assess.
 
 ```mermaid
 flowchart LR
-    Input["Old and new content"] --> Command["diff"]
-    Command --> Output["Difference report or patch"]
+    Input["Workspace content before and after an edit"] --> Action["Compare files or directory trees"]
+    Action --> Result["A change report for review or automation"]
 ```
 
 | Task                  | Use                           |

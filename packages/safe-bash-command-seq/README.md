@@ -1,11 +1,13 @@
 # seq
 
-Generate numeric sequences for loops, labels, and pipeline input. Choose a starting value, step, separator, or numeric format.
+Generate the numbers a batch job needs instead of writing them out. `seq` supplies loop iterations, numbered labels, or test input with a chosen start, step, and end.
+
+Separators and numeric formats let the sequence fit directly into the next command’s input.
 
 ```mermaid
 flowchart LR
-    Input["Range and increment"] --> Command["seq"]
-    Command --> Output["Sequence of numbers"]
+    Need["Batch range and numbering rule"] --> Action["seq: generate the sequence"]
+    Action --> Result["Numbers ready for a loop or pipeline"]
 ```
 
 | Task                  | Command          |

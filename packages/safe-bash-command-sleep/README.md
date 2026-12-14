@@ -1,11 +1,13 @@
 # sleep
 
-Pause a virtual shell script between operations. Use familiar duration suffixes for polling intervals and paced workflows.
+Leave time between repeated operations in a script. `sleep` supplies a simple pause for polling and paced workflows, so the script can express its timing without implementing its own waiting loop.
+
+Choose familiar duration suffixes to keep the intended interval visible beside the work it controls.
 
 ```mermaid
 flowchart LR
-    Input["Duration"] --> Command["sleep"]
-    Command --> Output["Delayed completion"]
+    Need["One polling attempt finishes"] --> Action["sleep: wait for the chosen interval"]
+    Action --> Result["The next attempt can begin"]
 ```
 
 | Task               | Command     |

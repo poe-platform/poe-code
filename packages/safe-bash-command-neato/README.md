@@ -1,11 +1,13 @@
 # neato
 
-Lay out DOT graphs with a deterministic spring layout. Draw network-like relationships and export an image or geometry using the same virtual-file interface as dot.
+Make a network of relationships visible when a top-to-bottom dependency chart is not the natural view. `neato` uses a deterministic spring layout for DOT graphs, helping readers see how entities connect without manually assigning their positions.
+
+Export an image for a report or geometry for a graph display in your application.
 
 ```mermaid
 flowchart LR
-    Input["DOT relationship graph"] --> Command["neato"]
-    Command --> Output["Spring-layout diagram"]
+    Input["A network of related entities in DOT"] --> Action["Arrange connected nodes with spring layout"]
+    Action --> Result["A relationship map readers can explore"]
 ```
 
 | Task            | Use                                    |

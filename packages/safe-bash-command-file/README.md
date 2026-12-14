@@ -1,11 +1,13 @@
 # file
 
-Identify virtual-file contents instead of relying on filename extensions. Report a readable type or MIME value for inspection and routing.
+Choose a parser or conversion route from a file's contents, even when its name is missing or misleading. `file` recognizes supported signatures and returns a readable type or MIME value, giving an upload workflow a useful first inspection step.
+
+Unknown contents stay unknown rather than being treated as a recognized format just because of their extension.
 
 ```mermaid
 flowchart LR
-    Input["Virtual file bytes"] --> Command["file"]
-    Command --> Output["Type or MIME description"]
+    Input["An upload with an uncertain file type"] --> Action["Inspect supported content signatures"]
+    Action --> Result["A type hint for selecting the next tool"]
 ```
 
 | Task              | Use                           |

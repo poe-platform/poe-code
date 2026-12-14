@@ -1,11 +1,13 @@
 # which
 
-Find executable paths visible to the virtual shell. Check a command location before constructing a script or diagnosing a missing executable.
+Check which executable path a script can find before relying on its name. `which` searches the virtual environment’s PATH and filesystem, helping diagnose a missing command file or an unexpected lookup result.
+
+Use the resolved path in a diagnostic report or when the next operation needs an explicit executable location.
 
 ```mermaid
 flowchart LR
-    Input["Command name and virtual PATH"] --> Command["which"]
-    Command --> Output["Executable path"]
+    Need["Command name with an uncertain location"] --> Action["which: search the virtual PATH"]
+    Action --> Result["Executable path or a missing-file result"]
 ```
 
 | Task                     | Command           |

@@ -1,11 +1,13 @@
 # pdfimages
 
-Extract the original images embedded in a PDF, or inspect their sizes and color spaces before exporting. Use it to recover figures without rasterizing whole pages.
+Recover a chart, photograph, or other embedded figure from a PDF without taking a screenshot of the page. `pdfimages` lists the images first, then exports selected image data for reuse in a report or further processing.
+
+Native JPEG and JPX output can retain the encoded payload. Use decoded formats when the next tool needs PNG, TIFF, or PNM.
 
 ```mermaid
 flowchart LR
-    Input["PDF document"] --> Command["pdfimages"]
-    Command --> Output["Image inventory or extracted images"]
+    Need["PDF containing figures you need"] --> Action["pdfimages: inspect and extract images"]
+    Action --> Result["Image assets for another document"]
 ```
 
 | Task                  | Command                           |

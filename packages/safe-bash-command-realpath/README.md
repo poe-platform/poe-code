@@ -1,11 +1,13 @@
 # realpath
 
-Resolve virtual paths to their canonical absolute form. Normalize dot segments and symbolic links for scripts that need stable file locations.
+Give later steps one unambiguous path to a file. `realpath` resolves dot segments and symbolic links into a canonical absolute form, helping a script avoid treating different path spellings as different locations.
+
+Use it when paths arrive from several working directories or when an output needs to record where a file lives in the virtual filesystem.
 
 ```mermaid
 flowchart LR
-    Input["Relative or symbolic path"] --> Command["realpath"]
-    Command --> Output["Canonical absolute path"]
+    Need["Different spellings of a file path"] --> Action["realpath: resolve the virtual location"]
+    Action --> Result["Canonical path for later steps"]
 ```
 
 | Task                       | Command                                            |

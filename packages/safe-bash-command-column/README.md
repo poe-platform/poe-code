@@ -1,11 +1,13 @@
 # column
 
-Turn whitespace-separated records into readable columns. Format small reports and command output for people without changing the source data.
+Make a script's tabular output readable at a glance. `column` aligns fields so people can compare names, statuses, and values without mentally following uneven whitespace across each row.
+
+Use it at the end of a reporting pipeline to turn machine-oriented records into a terminal summary or a text attachment.
 
 ```mermaid
 flowchart LR
-    Input["Text records"] --> Command["column"]
-    Command --> Output["Aligned columns"]
+    Input["Report rows with uneven field widths"] --> Action["Measure and align displayed columns"]
+    Action --> Result["A table readers can scan and compare"]
 ```
 
 | Task               | Use                       |

@@ -1,11 +1,13 @@
 # MCP commands
 
-Turn remote MCP tools into shell commands with arguments derived from their schemas. Discover a server once, inspect tool help, then call tools through the host's HTTP and authentication policy.
+Make a remote tool service usable from shell workflows without hand-writing a command adapter for each tool. The MCP command package discovers tool schemas, turns them into arguments and help, and validates calls before sending them to the server.
+
+This lets an agent inspect a tool, invoke it, and process its result through the shell while the host owns authentication and HTTP policy.
 
 ```mermaid
 flowchart LR
-    Input["Remote MCP schemas and arguments"] --> Command["MCP commands"]
-    Command --> Output["Validated tool calls and results"]
+    Input["A remote service exposing MCP tool schemas"] --> Action["Generate command help and validate arguments"]
+    Action --> Result["Tool calls that fit into shell workflows"]
 ```
 
 | Task                  | Use                                    |

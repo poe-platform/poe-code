@@ -1,11 +1,13 @@
 # date
 
-Parse, adjust, and format dates in shell scripts. Produce timestamps for reports or convert a known date using the virtual invocation's timezone.
+Give reports and filenames the timestamp format they need, or translate a known date into the timezone used by a workflow. `date` handles parsing, relative adjustments, and formatting in one shell operation instead of scattering date calculations across scripts.
+
+Use an explicit timezone when results will be compared across runs or shared with readers in different locations.
 
 ```mermaid
 flowchart LR
-    Input["Date, epoch or file timestamp"] --> Command["date"]
-    Command --> Output["Formatted date"]
+    Input["A timestamp or human date expression"] --> Action["Interpret the timezone and requested format"]
+    Action --> Result["A date ready for a report or comparison"]
 ```
 
 | Task                     | Use                                |

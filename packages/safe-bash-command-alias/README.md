@@ -1,11 +1,13 @@
 # alias
 
-Name the shell commands you repeat. Define shortcuts, inspect their expansion, and keep aliases local to a Safe Bash session.
+Give a repeated command a short, memorable name so an agent or script does not have to reproduce the same flags every time. For example, keep a preferred directory listing behind `ll` and inspect its expansion when you need to understand what will run.
+
+Aliases stay with the Safe Bash session, so each workspace can have its own shortcuts without changing the host shell.
 
 ```mermaid
 flowchart LR
-    Input["Alias definitions"] --> Command["alias"]
-    Command --> Output["Shell shortcuts"]
+    Input["A command and its usual flags"] --> Action["alias: name the repeated invocation"]
+    Action --> Result["A shortcut for later session commands"]
 ```
 
 | Task               | Use                |

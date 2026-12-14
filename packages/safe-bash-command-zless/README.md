@@ -1,11 +1,13 @@
 # zless
 
-Read compressed logs through the virtual pager interface. Accept gzip or plain input without a separate unpacking command.
+Read a rotated log without first extracting it into the workspace. `zless` accepts gzip or plain files through the virtual pager interface, so a diagnostic workflow can keep the same reading command for either form.
+
+The source stays unchanged while its decoded text becomes available for inspection.
 
 ```mermaid
 flowchart LR
-    Input["Gzip or plain file"] --> Command["zless"]
-    Command --> Output["Readable text"]
+    Need["Rotated gzip log needing inspection"] --> Action["zless: decode for the virtual pager"]
+    Action --> Result["Readable log text without an extracted copy"]
 ```
 
 | Task                  | Command            |

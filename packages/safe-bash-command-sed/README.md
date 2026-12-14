@@ -1,11 +1,13 @@
 # sed
 
-Transform text streams and virtual files with sed programs. Replace text, select records, rearrange lines, or edit files in place with optional backups.
+Apply a repeatable text edit wherever a workflow needs it. `sed` turns substitutions, line selection, and record rearrangement into a compact program, saving an agent from opening and rewriting each file by hand.
+
+Use it in a pipeline to transform incoming text, or edit virtual files in place with optional backups when the result should replace the source.
 
 ```mermaid
 flowchart LR
-    Input["Text and sed program"] --> Command["sed"]
-    Command --> Output["Transformed text or files"]
+    Need["Text needing the same edit repeatedly"] --> Action["sed: apply a text transformation"]
+    Action --> Result["Updated stream or edited files"]
 ```
 
 | Task                 | Command                                  |

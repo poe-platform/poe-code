@@ -1,11 +1,13 @@
 # ast-grep
 
-Find code by its syntax and rewrite matched expressions. Use structural patterns when ordinary text search cannot distinguish a call from a comment or string.
+Find the code construct you want to change without manually sorting through every occurrence of its name. A structural pattern can select calls such as `console.log(...)` and capture their arguments, making API migrations and repeated refactors easier to express.
+
+Inspect matches first, then apply the same rewrite to each selected expression. The pattern follows supported syntax rather than treating comments, strings, and calls as interchangeable text.
 
 ```mermaid
 flowchart LR
-    Input["Code and structural pattern"] --> Command["ast-grep"]
-    Command --> Output["Matches or edited code"]
+    Input["An API pattern to migrate"] --> Action["Match syntax and capture arguments"]
+    Action --> Result["Inspect matches or rewrite selected code"]
 ```
 
 | Task          | Use                                                                        |

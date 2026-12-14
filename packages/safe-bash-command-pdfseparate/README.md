@@ -1,11 +1,13 @@
 # pdfseparate
 
-Turn a PDF into individual page files. Extract a selected range for review, delivery, or downstream processing while retaining each page’s document metadata and references.
+Give a reviewer just the pages they need. `pdfseparate` turns a multipage PDF into individual page files, making it easier to distribute selected pages or send each page to a separate processing step.
+
+Choose a range and a filename pattern; the command handles page numbering and extraction without requiring you to reopen and save each page manually.
 
 ```mermaid
 flowchart LR
-    Input["Multi-page PDF"] --> Command["pdfseparate"]
-    Command --> Output["One PDF per selected page"]
+    Need["Long PDF and selected page range"] --> Action["pdfseparate: write numbered page files"]
+    Action --> Result["Individual pages for review or processing"]
 ```
 
 | Task                 | Command                                            |

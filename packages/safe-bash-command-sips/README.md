@@ -1,11 +1,13 @@
 # sips
 
-Inspect, resize, crop, rotate, and convert images with familiar sips syntax. Work directly on virtual files when preparing thumbnails, previews, and document assets.
+Prepare image assets to fit their next use. `sips` inspects dimensions and applies supported resize, crop, rotation, and conversion operations, so a workflow can produce thumbnails or document images without opening an image editor.
+
+Run the same transformation against virtual files that earlier steps already created or downloaded.
 
 ```mermaid
 flowchart LR
-    Input["Image files"] --> Command["sips"]
-    Command --> Output["Image properties or transformed images"]
+    Need["Images needing a delivery size or format"] --> Action["sips: inspect and transform"]
+    Action --> Result["Assets ready for a preview or document"]
 ```
 
 | Task                  | Command                                         |

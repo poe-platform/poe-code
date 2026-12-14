@@ -1,11 +1,13 @@
 # md5sum
 
-Create and check MD5 checksums for virtual files and byte streams. Use it for compatibility with existing checksum manifests and accidental-change detection.
+Check a received file against an existing MD5 manifest before passing it to the next stage. `md5sum` is useful for legacy data feeds and detecting accidental changes, giving a pipeline a clear match result without opening the content manually.
+
+It also generates compatible manifests for workflows whose receiving side already expects MD5.
 
 ```mermaid
 flowchart LR
-    Input["File bytes or checksum manifest"] --> Command["md5sum"]
-    Command --> Output["MD5 digest or verification status"]
+    Input["Received files and an existing checksum manifest"] --> Action["Hash bytes and compare recorded digests"]
+    Action --> Result["A match result before further processing"]
 ```
 
 | Task                | Use                        |

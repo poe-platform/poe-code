@@ -1,11 +1,13 @@
 # dd
 
-Copy a precise range of bytes, transform blocks, or write at an offset in a virtual file. Useful for binary slicing and constructing test or application data.
+Extract the part of a binary file you need to inspect, or place bytes at a known offset when constructing an artifact. `dd` gives scripts explicit block sizes and ranges, avoiding a bespoke program for routine header removal, payload slicing, or padded output.
+
+Inputs and outputs can be virtual files or pipeline streams.
 
 ```mermaid
 flowchart LR
-    Input["Byte stream and block settings"] --> Command["dd"]
-    Command --> Output["Copied or transformed bytes"]
+    Input["A binary file with a known byte layout"] --> Action["Choose blocks, offsets, and conversions"]
+    Action --> Result["A selected payload or constructed artifact"]
 ```
 
 | Task                      | Use                                            |

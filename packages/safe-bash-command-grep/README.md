@@ -1,11 +1,13 @@
 # grep
 
-Find relevant lines in virtual files and pipelines. Use literal or regular-expression matching, context lines, and recursive selection to narrow large text inputs.
+Bring the relevant lines into an agent's context instead of sending it an entire log or source file. `grep` selects matching text and can include nearby context, making it easier to investigate an error or locate where an identifier is used.
+
+Literal, regex, and recursive searches cover different ways of narrowing the workspace before deeper inspection.
 
 ```mermaid
 flowchart LR
-    Input["Text and search pattern"] --> Command["grep"]
-    Command --> Output["Matching lines"]
+    Input["Logs or source files too large to read in full"] --> Action["Select matches and useful nearby context"]
+    Action --> Result["An excerpt for the next investigation step"]
 ```
 
 | Task                  | Use                           |

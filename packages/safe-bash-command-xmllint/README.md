@@ -1,11 +1,13 @@
 # xmllint
 
-Validate, format, and query XML documents inside a virtual shell. Use XPath to extract nodes or scalar values, or canonicalize XML for consistent output.
+Catch malformed XML before another step tries to consume it. `xmllint` validates document structure and can format or query the content, giving a workflow a way to diagnose a failed import or extract the value it needs.
+
+Use XPath for targeted questions and canonicalization when you need a consistent XML representation for comparison.
 
 ```mermaid
 flowchart LR
-    Input["XML document"] --> Command["xmllint"]
-    Command --> Output["Validation, formatted XML or XPath result"]
+    Need["XML awaiting import or inspection"] --> Action["xmllint: validate, format, or query"]
+    Action --> Result["Diagnostics or selected content to use"]
 ```
 
 | Task                    | Command                                            |

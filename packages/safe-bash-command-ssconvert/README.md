@@ -1,11 +1,13 @@
 # ssconvert
 
-Convert and recalculate spreadsheet workbooks from scripts. Import and export supported formats, update workbooks, and produce chart or print output using the spreadsheet engine.
+Make spreadsheet data usable by the next tool without manually opening and saving each workbook. `ssconvert` converts supported formats and can recalculate or update workbooks, letting a scripted workflow prepare CSV data, an editable workbook, or print output.
+
+Use explicit recalculation when the handoff depends on derived values, and choose the output format according to which workbook features the recipient needs.
 
 ```mermaid
 flowchart LR
-    Input["Spreadsheet workbook"] --> Command["ssconvert"]
-    Command --> Output["Converted or recalculated workbook"]
+    Need["Workbook awaiting an update or handoff"] --> Action["ssconvert: recalculate and convert"]
+    Action --> Result["Data or workbook ready for its consumer"]
 ```
 
 | Task                | Command                            |

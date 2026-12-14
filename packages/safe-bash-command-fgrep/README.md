@@ -1,11 +1,13 @@
 # fgrep
 
-Find literal text without treating punctuation as a regular expression. Search logs, source fragments, or identifiers containing characters such as brackets and dots.
+Search for the exact fragment you copied from a log or source file without escaping its punctuation as regex syntax. `fgrep` is useful for identifiers, paths, and expressions containing dots or brackets that must keep their literal meaning.
+
+Add line numbers to turn the matching text into locations an agent or reader can investigate.
 
 ```mermaid
 flowchart LR
-    Input["Text and literal pattern"] --> Command["fgrep"]
-    Command --> Output["Matching lines"]
+    Input["A copied fragment such as a.b[0]"] --> Action["Find literal occurrences without regex escaping"]
+    Action --> Result["Matching lines to investigate"]
 ```
 
 | Task                    | Use                             |

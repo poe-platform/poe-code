@@ -1,11 +1,13 @@
 # base64
 
-Move binary data through JSON, configuration, and other text channels with Base64 encoding. Decode received payloads directly into virtual files.
+Turn a binary attachment into text that can be placed in a JSON field or configuration value. Decode a received Base64 payload back into a virtual file for image inspection, document conversion, or another shell command.
+
+Use one-line output when the receiving format expects a single value; the pipeline handles the bytes without manual copying and encoding in application code.
 
 ```mermaid
 flowchart LR
-    Input["Bytes or Base64 text"] --> Command["base64"]
-    Command --> Output["Base64 text or bytes"]
+    Input["A binary attachment or encoded API payload"] --> Action["base64: encode or decode the byte stream"]
+    Action --> Result["Text for a request or a file for processing"]
 ```
 
 | Task             | Use                      |

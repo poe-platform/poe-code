@@ -1,11 +1,13 @@
 # timeout
 
-Give a virtual command a deadline. Forward its output while requesting cancellation when the allotted duration expires.
+Put an explicit waiting policy around a command that may take too long. `timeout` forwards the child’s output and requests cancellation when its deadline expires, letting a script distinguish a timed-out operation from ordinary completion.
+
+Use it when a workflow should give a cooperative command a fixed interval before moving into its failure handling. It does not forcibly terminate native processes.
 
 ```mermaid
 flowchart LR
-    Input["Duration and child command"] --> Command["timeout"]
-    Command --> Output["Output with a deadline"]
+    Need["Command with an allotted duration"] --> Action["timeout: run and request cancellation on expiry"]
+    Action --> Result["Completion or a timeout status to handle"]
 ```
 
 | Task                            | Command                                 |

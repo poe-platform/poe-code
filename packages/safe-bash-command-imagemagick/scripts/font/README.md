@@ -1,13 +1,13 @@
 # Portable font rendering
 
-Render image text with a bundled FreeType runtime instead of a system font
-service. The synchronous JavaScript artifact includes TrueType, CFF, SFNT,
-autofit, and grayscale rasterization without host file I/O.
+Put text into generated images without depending on a host font-rendering service. This bundled FreeType runtime supplies the glyph rasterization used by the ImageMagick command package, helping labels and captions remain part of the same portable image workflow.
+
+Normal package builds reuse the committed JavaScript artifact, so consuming the renderer does not require a C compiler or a source download.
 
 ```mermaid
 flowchart LR
-    Source["FreeType 2.14.1 sources"] --> Build["Emscripten 4.0.13"]
-    Build --> Runtime["Synchronous JavaScript font runtime"]
+    Input["Font data and text for an image label"] --> Action["Rasterize glyphs with bundled FreeType"]
+    Action --> Result["Text pixels for the generated image"]
 ```
 
 ## Runtime behavior

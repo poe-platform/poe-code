@@ -1,11 +1,13 @@
 # col
 
-Clean text containing backspaces and terminal overstrikes. Convert formatted command output into readable forward-order lines for files, search, and reports.
+Make terminal-formatted text usable as ordinary document content. Backspaces and overstrikes can leave captured output hard to search or quote; `col -b` keeps the final visible text and puts lines back into forward order.
+
+Use it before saving a formatted report, searching its words, or including an excerpt in an agent prompt.
 
 ```mermaid
 flowchart LR
-    Input["Overstruck terminal text"] --> Command["col"]
-    Command --> Output["Clean text lines"]
+    Input["Captured text with backspaces and overstrikes"] --> Action["Resolve overstrikes and line movement"]
+    Action --> Result["Readable text to save, search, or quote"]
 ```
 
 | Task                      | Use       |

@@ -1,11 +1,13 @@
 # truncate
 
-Resize virtual files without rewriting their entire contents. Empty a file, set an exact size, or adjust its length for binary-data workflows.
+Set a file to the length a binary workflow expects. `truncate` can empty a scratch file, remove trailing bytes, or extend its logical size, saving a script from rewriting the whole file just to adjust its length.
+
+Use exact sizes or supported relative adjustments when preparing virtual files for the next operation.
 
 ```mermaid
 flowchart LR
-    Input["File and requested size"] --> Command["truncate"]
-    Command --> Output["Resized file"]
+    Need["File with an unwanted length"] --> Action["truncate: set or adjust size"]
+    Action --> Result["File ready at the required length"]
 ```
 
 | Task              | Command                     |

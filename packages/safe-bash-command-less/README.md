@@ -1,11 +1,13 @@
 # less
 
-Read virtual files and piped text with familiar less-style selection. Add line numbers, skip to a line, or start at a matching pattern in noninteractive output.
+Start reading a virtual file at the part that matters instead of always printing it from the beginning. `less` provides familiar line and pattern selection with optional numbering, useful for examining a log after a known marker or preparing a referenced excerpt.
+
+Output is noninteractive, so the result can go directly into a pipeline or agent response without waiting for terminal keystrokes.
 
 ```mermaid
 flowchart LR
-    Input["Files or piped bytes"] --> Command["less"]
-    Command --> Output["Selected text"]
+    Input["A file with a relevant line or pattern"] --> Action["Choose a starting point and display options"]
+    Action --> Result["Text ready for pipeline or agent inspection"]
 ```
 
 | Task             | Use                      |

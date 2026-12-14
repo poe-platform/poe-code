@@ -1,11 +1,13 @@
 # cp
 
-Copy files and directory trees inside the configured virtual filesystem. Preserve the layout and metadata you need, and choose how existing destinations are handled.
+Prepare a working copy before editing a file or assembling a set of deliverables. `cp` copies files and directory trees within the supplied filesystem, so a workflow can keep its inputs and outputs in the same virtual workspace.
+
+Select the metadata and directory layout you need to preserve, and choose how existing destinations should be handled.
 
 ```mermaid
 flowchart LR
-    Input["Source files and directories"] --> Command["cp"]
-    Command --> Output["Copied files and directories"]
+    Input["Source files or a template directory"] --> Action["Copy the selected layout and metadata"]
+    Action --> Result["A working copy or assembled deliverable"]
 ```
 
 | Task                       | Use                              |

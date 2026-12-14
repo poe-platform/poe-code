@@ -1,11 +1,13 @@
 # shuf
 
-Shuffle records or choose a random sample without rewriting your input. Sample lines, explicit arguments, or inclusive integer ranges.
+Review a sample instead of reading an entire dataset. `shuf` selects random lines, arguments, or integers, giving a script a compact way to choose examples or randomize processing order.
+
+The source remains unchanged, so sampling can be added to a diagnostic pipeline without rewriting the data under investigation.
 
 ```mermaid
 flowchart LR
-    Input["Records, arguments or range"] --> Command["shuf"]
-    Command --> Output["Randomized selection"]
+    Need["More records than you want to review"] --> Action["shuf: sample or randomize"]
+    Action --> Result["A sample or shuffled processing order"]
 ```
 
 | Task                  | Command                  |

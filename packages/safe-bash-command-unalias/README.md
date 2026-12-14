@@ -1,11 +1,13 @@
 # unalias
 
-Remove shell aliases when a script needs the underlying command name. Clear selected aliases or reset the current alias table.
+Remove an alias that changes how a command name is interpreted. `unalias` lets a script clear selected aliases or reset the current alias table before continuing, helping explain and correct surprising command expansion.
+
+Use it when a session has accumulated shortcuts that should no longer affect the next commands.
 
 ```mermaid
 flowchart LR
-    Input["Alias names"] --> Command["unalias"]
-    Command --> Output["Updated shell alias table"]
+    Need["Command name affected by an alias"] --> Action["unalias: remove the selected mapping"]
+    Action --> Result["Subsequent commands without that alias expansion"]
 ```
 
 | Task               | Command      |

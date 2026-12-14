@@ -1,11 +1,13 @@
 # pdfunite
 
-Combine PDF documents in the order you choose. Keep page dimensions, rotation, text, images, fonts, and annotations when building a single deliverable.
+Deliver a cover, report, and appendices as one PDF. `pdfunite` combines documents in the order you specify, removing the need for recipients to open several files and reconstruct the intended reading order.
+
+Use it when the pages are already complete and only need assembly. Page dimensions, rotation, text, images, fonts, and annotations remain part of the combined document.
 
 ```mermaid
 flowchart LR
-    Input["Ordered PDF files"] --> Command["pdfunite"]
-    Command --> Output["Combined PDF"]
+    Need["Cover, report, and appendices"] --> Action["pdfunite: combine in delivery order"]
+    Action --> Result["One PDF for the recipient"]
 ```
 
 | Task              | Command                                                  |

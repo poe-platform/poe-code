@@ -1,11 +1,13 @@
 # diffpdf
 
-Find PDF pages whose text or layout changed. Compare extracted document content instead of serialization details such as object numbering.
+Find which pages deserve review after a PDF is regenerated. `diffpdf` compares extracted text and optional layout geometry, so changes in internal PDF serialization do not send a reviewer searching through an otherwise unchanged document.
+
+Use text mode for wording checks and layout mode when page bounds or text placement also matter.
 
 ```mermaid
 flowchart LR
-    Input["Two PDF documents"] --> Command["diffpdf"]
-    Command --> Output["Changed-page report"]
+    Input["Previous and regenerated PDFs"] --> Action["Compare page text and selected geometry"]
+    Action --> Result["Changed pages to focus review on"]
 ```
 
 | Task                      | Use                                  |

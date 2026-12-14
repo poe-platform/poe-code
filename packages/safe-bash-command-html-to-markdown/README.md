@@ -1,11 +1,13 @@
 # html-to-markdown
 
-Turn HTML into Markdown for agents, notes, and document pipelines. Preserve supported document structure while dropping markup that does not belong in the text output.
+Make saved HTML useful as reading material for an agent or a document pipeline. `html-to-markdown` turns supported page structure into Markdown, so headings, text, and links can be reviewed without carrying all the HTML markup into the next step.
+
+Use it after fetching a page or receiving an HTML export to produce notes, searchable text, or input for another document tool.
 
 ```mermaid
 flowchart LR
-    Input["HTML bytes"] --> Command["html-to-markdown"]
-    Command --> Output["Markdown text"]
+    Input["A saved page or HTML export"] --> Action["Convert supported structure into Markdown"]
+    Action --> Result["Readable material for notes or an agent prompt"]
 ```
 
 | Task                   | Use                                        |

@@ -1,11 +1,13 @@
 # ssh
 
-Manage SSH keys and signatures in a virtual workspace. Generate Ed25519 keys, inspect fingerprints and known hosts, and sign or verify SSHSIG payloads.
+Handle SSH key material as part of a file workflow. This package generates Ed25519 keys, inspects fingerprints and known-host entries, and signs or verifies SSHSIG payloads, so scripts can prepare identities and check signatures within the virtual workspace.
+
+Use it for key and signature operations. It does not establish remote SSH connections.
 
 ```mermaid
 flowchart LR
-    Input["Keys, signer rules and payloads"] --> Command["ssh"]
-    Command --> Output["Fingerprints, keys or signatures"]
+    Need["Key material or a payload to verify"] --> Action["Inspect keys or create and check signatures"]
+    Action --> Result["Fingerprints, keys, or a verification result"]
 ```
 
 | Task                    | Command                                                           |

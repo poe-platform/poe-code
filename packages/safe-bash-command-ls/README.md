@@ -1,11 +1,13 @@
 # ls
 
-Explore files and directories with familiar ls output. Inspect names, permissions, sizes, timestamps, and symlink targets in the filesystem supplied to the shell.
+Help an agent choose what to open next in its virtual workspace. `ls` shows the files available and, when requested, their sizes, permissions, timestamps, and link targets, so a directory can be assessed before reading its contents.
+
+Use a short listing for navigation or a detailed listing when investigating an unexpected file or output artifact.
 
 ```mermaid
 flowchart LR
-    Input["Virtual directory entries"] --> Command["ls"]
-    Command --> Output["File listing"]
+    Input["A directory the agent needs to explore"] --> Action["List names and selected file metadata"]
+    Action --> Result["Enough context to choose the next file"]
 ```
 
 | Task                 | Use           |

@@ -1,11 +1,13 @@
 # strings
 
-Find readable text embedded in binary files. Pull out printable runs to inspect unknown payloads, compiled data, or mixed binary and text records.
+Get a first clue about a binary file without writing a decoder. `strings` extracts printable runs, which can reveal embedded labels, messages, or identifiers worth investigating.
+
+Use it to narrow a search in an unknown payload before choosing a format-specific inspection tool.
 
 ```mermaid
 flowchart LR
-    Input["Binary files or stdin"] --> Command["strings"]
-    Command --> Output["Printable text runs"]
+    Need["Binary payload needing investigation"] --> Action["strings: extract printable runs"]
+    Action --> Result["Labels and messages that offer clues"]
 ```
 
 | Task                   | Command                 |

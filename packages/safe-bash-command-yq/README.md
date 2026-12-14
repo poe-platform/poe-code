@@ -1,11 +1,13 @@
 # yq
 
-Read and edit structured documents with the Mike-yq expression profile. Select values, transform collections, merge documents, and update YAML while retaining comments and styles where supported.
+Make a repeatable configuration change without hand-editing each YAML file. `yq` selects and transforms structured values, so a script can update a setting, combine configuration layers, or extract fields while preserving supported YAML comments and styles.
+
+Use JSON output for a consumer that needs it, or edit the source in place when the configuration itself is the deliverable.
 
 ```mermaid
 flowchart LR
-    Input["Structured document and expression"] --> Command["yq"]
-    Command --> Output["Selected values or edited document"]
+    Need["Configuration and a required change"] --> Action["yq: select, merge, or update values"]
+    Action --> Result["Updated configuration or extracted data"]
 ```
 
 | Task                    | Command                                                           |

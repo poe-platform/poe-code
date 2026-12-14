@@ -1,11 +1,13 @@
 # getopt
 
-Normalize short and long command-line options for a shell script. Parse arguments into a quoted representation that the script can consume consistently.
+Give a shell script consistent option handling without writing a custom parser for every flag. `getopt` turns supported short and long arguments into a normalized, quoted representation, so the script can concentrate on what each option means.
+
+Declare which options require values and where operands begin to make the input contract explicit.
 
 ```mermaid
 flowchart LR
-    Input["Option specification and arguments"] --> Command["getopt"]
-    Command --> Output["Normalized arguments"]
+    Input["User arguments and a declared option set"] --> Action["Parse and normalize flags and values"]
+    Action --> Result["Arguments the script can consume consistently"]
 ```
 
 | Task                | Use                                         |

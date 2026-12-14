@@ -1,11 +1,13 @@
 # fold
 
-Wrap long lines at a chosen width without paragraph reflow. Use display columns or raw bytes and optionally break at spaces.
+Fit long lines into a narrow text display while keeping each original line separate. `fold` is useful for wrapping record-oriented output or long values where joining adjacent lines into paragraphs would change the presentation.
+
+Choose display-column or byte counting, and prefer spaces when the wrapped content should remain easy to read.
 
 ```mermaid
 flowchart LR
-    Input["Long lines"] --> Command["fold"]
-    Command --> Output["Wrapped lines"]
+    Input["Long records that exceed the display width"] --> Action["Wrap each original line independently"]
+    Action --> Result["Output that fits the available width"]
 ```
 
 | Task                   | Use                        |

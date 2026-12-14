@@ -1,12 +1,13 @@
 # Portable ICC color conversion
 
-Convert image colors through ICC profiles using a bundled LittleCMS runtime.
-The synchronous JavaScript artifact needs no host I/O or WebAssembly compilation.
+Convert image samples using the color profiles supplied with the workflow. The bundled LittleCMS runtime gives the ImageMagick command package a way to translate between ICC color spaces, useful when images from different sources need a chosen output profile.
+
+Consumers use the committed JavaScript artifact without compiling WebAssembly or depending on a host color-management service.
 
 ```mermaid
 flowchart LR
-    Source["LittleCMS 2.17 and boundary patch"] --> Build["Emscripten 4.0.13"]
-    Build --> Runtime["Synchronous JavaScript ICC runtime"]
+    Input["Image samples and source/destination profiles"] --> Action["Apply the ICC color transform"]
+    Action --> Result["Samples in the chosen output color space"]
 ```
 
 ## Runtime behavior

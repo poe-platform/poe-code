@@ -1,11 +1,13 @@
 # git
 
-Version files directly in the virtual filesystem. Create repositories, inspect changes, and work with branches and commits through a Rust engine compiled to WebAssembly.
+Keep revision history alongside the files in an agent's virtual workspace. `git` lets a workflow record an edit, inspect its diff, and work with branches and commits without first copying that workspace into a host repository.
+
+This is useful when users need a reviewable record of how a generated or edited project changed during a run.
 
 ```mermaid
 flowchart LR
-    Input["Virtual working tree and repository"] --> Command["git"]
-    Command --> Output["Git history and working changes"]
+    Input["Files changed during an agent run"] --> Action["Inspect differences and record commits"]
+    Action --> Result["A revision history the user can review"]
 ```
 
 | Task                | Use                |

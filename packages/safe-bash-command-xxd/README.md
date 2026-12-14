@@ -1,11 +1,13 @@
 # xxd
 
-Inspect bytes as hexadecimal, binary, or C data, and turn hex dumps back into bytes. Use xxd for binary debugging and small payload transformations.
+See the exact bytes behind a puzzling file. `xxd` renders hexadecimal or binary views that help locate an unexpected header, encoding marker, or control byte when a text view is not enough.
+
+It can also turn a hex dump back into bytes, making small binary payloads easier to inspect and prepare in a shell workflow.
 
 ```mermaid
 flowchart LR
-    Input["Bytes or hex dump"] --> Command["xxd"]
-    Command --> Output["Readable dump or reconstructed bytes"]
+    Need["File with a byte-level question"] --> Action["xxd: show or reconstruct byte values"]
+    Action --> Result["Readable evidence or a prepared binary payload"]
 ```
 
 | Task                    | Command                        |

@@ -1,11 +1,13 @@
 # htmlq
 
-Select elements from HTML using CSS selectors. Extract their markup, descendant text, or attributes without running scripts or opening a browser.
+Pull the part of a saved HTML page your workflow actually needs. `htmlq` uses CSS selectors to extract article text, link destinations, or selected markup, avoiding manual traversal of the entire document in application code.
+
+It works on the provided HTML without opening a browser, making it useful for processing fetched pages and static exports.
 
 ```mermaid
 flowchart LR
-    Input["HTML and CSS selector"] --> Command["htmlq"]
-    Command --> Output["Selected markup, text or attributes"]
+    Input["A saved HTML page with relevant elements"] --> Action["Select elements and extract text or attributes"]
+    Action --> Result["Focused content or links for the next step"]
 ```
 
 | Task                   | Use                              |

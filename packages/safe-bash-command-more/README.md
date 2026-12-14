@@ -1,11 +1,13 @@
 # more
 
-Read virtual files and piped text with a compact pager-style command. Select a starting line or pattern and produce noninteractive text output for a shell pipeline.
+Reuse pager-style reading commands in a workflow that has no interactive terminal. `more` can start at a chosen line and add numbering, letting a script send the relevant remainder of a file to an agent or another command.
+
+It returns text directly, so the workflow does not stop waiting for page-navigation input.
 
 ```mermaid
 flowchart LR
-    Input["Files or piped bytes"] --> Command["more"]
-    Command --> Output["Selected text"]
+    Input["A file to inspect from a chosen position"] --> Action["Select the starting line and text formatting"]
+    Action --> Result["Noninteractive output for the workflow"]
 ```
 
 | Task            | Use                   |

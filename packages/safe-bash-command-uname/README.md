@@ -1,11 +1,13 @@
 # uname
 
-Report predictable platform information inside a virtual shell. Let scripts inspect the virtual environment’s kernel name, architecture, and operating-system identifiers.
+Give a script a standard way to ask which virtual platform it is running in. `uname` reports the configured kernel, architecture, and system identifiers, so environment checks can stay in the script instead of becoming application-specific calls.
+
+These values describe the virtual shell; they are not evidence about the host kernel or hardware.
 
 ```mermaid
 flowchart LR
-    Input["Virtual platform settings"] --> Command["uname"]
-    Command --> Output["System identification"]
+    Need["Script asks about its environment"] --> Action["uname: report virtual platform identifiers"]
+    Action --> Result["Values for the script’s environment check"]
 ```
 
 | Task                 | Command    |

@@ -1,11 +1,13 @@
 # xan
 
-Explore and transform CSV data with concise shell commands. Select columns, filter rows, join tables, calculate summaries, and export JSON without writing a data-processing script.
+Answer a question about a CSV without starting a separate analysis program. `xan` selects columns, filters rows, joins tables, and computes summaries, so an agent can turn a raw export into the few records or totals that matter.
+
+Use JSON output when the next tool needs structured results, or keep the work in CSV for another table-processing step.
 
 ```mermaid
 flowchart LR
-    Input["CSV or JSON data"] --> Command["xan"]
-    Command --> Output["Selected, transformed or summarized rows"]
+    Need["CSV export and a question about it"] --> Action["xan: select, join, or summarize"]
+    Action --> Result["Relevant rows or totals for the next decision"]
 ```
 
 | Task                | Command                                                             |

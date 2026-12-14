@@ -1,11 +1,13 @@
 # rgrep
 
-Search a virtual directory tree with grep syntax. Use recursive, case-insensitive, or filename-filtered searches to find relevant text across a workspace.
+Find a setting or message across a directory without naming every file. `rgrep` applies grep-style searches recursively, so a script can investigate a whole virtual workspace with one search expression.
+
+Use case and filename filters to focus the result before inspecting the matching files.
 
 ```mermaid
 flowchart LR
-    Input["Pattern and directory tree"] --> Command["rgrep"]
-    Command --> Output["Matching lines"]
+    Need["Setting or message to locate"] --> Action["rgrep: search the directory tree"]
+    Action --> Result["Matching files and lines"]
 ```
 
 | Task                    | Command                           |

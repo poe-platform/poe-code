@@ -1,11 +1,13 @@
 # gzip
 
-Compress and decompress virtual files or streams with gzip, gunzip, and zcat. Inspect compressed sizes or verify integrity before extracting data.
+Consume compressed exports and package generated text without leaving the shell pipeline. `zcat` sends `.gz` contents directly to analysis commands, while `gzip` prepares files or streams for a receiver that expects compressed data.
+
+Use the integrity check when you need to establish that an archive can be decoded before processing its contents.
 
 ```mermaid
 flowchart LR
-    Input["Files or compressed streams"] --> Command["gzip"]
-    Command --> Output["Gzip data or original bytes"]
+    Input["A compressed export or generated report"] --> Action["Decode, compress, or check gzip data"]
+    Action --> Result["Analysis input or a compressed deliverable"]
 ```
 
 | Task                    | Use                      |

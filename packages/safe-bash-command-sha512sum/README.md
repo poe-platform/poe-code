@@ -1,11 +1,13 @@
 # sha512sum
 
-Create and verify SHA-512 checksums for virtual files. Produce standard manifests or BSD-style tagged output for artifact integrity workflows.
+Verify a delivery against its SHA-512 checksums. `sha512sum` produces and checks manifests for virtual files, letting a release or archival workflow identify changed bytes before it consumes them.
+
+Standard and BSD-style tagged output let the result fit the checksum convention used by the next system.
 
 ```mermaid
 flowchart LR
-    Input["Files or byte stream"] --> Command["sha512sum"]
-    Command --> Output["SHA-512 digest or verification result"]
+    Need["Files with a SHA-512 delivery manifest"] --> Action["sha512sum: check the recorded bytes"]
+    Action --> Result["Per-file integrity results"]
 ```
 
 | Task              | Command                       |

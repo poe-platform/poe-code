@@ -1,11 +1,13 @@
 # zmore
 
-Read gzip-compressed or plain files through the virtual more command. Use familiar pager syntax when examining archived text.
+Keep a `more`-based reading workflow usable when a text file has been compressed. `zmore` handles gzip and plain input, removing the separate decompression command from a script that presents archived text for inspection.
+
+It passes supported pager options through while leaving the source file unchanged.
 
 ```mermaid
 flowchart LR
-    Input["Gzip or plain file"] --> Command["zmore"]
-    Command --> Output["Readable text"]
+    Need["Archived text used by a more workflow"] --> Action["zmore: decode and pass pager options"]
+    Action --> Result["Text available through the same reading workflow"]
 ```
 
 | Task                  | Command            |

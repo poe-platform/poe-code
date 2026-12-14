@@ -1,11 +1,13 @@
 # unrtf
 
-Extract readable text or HTML from RTF documents. Process byte streams while leaving links, field instructions, pictures, and embedded objects inactive.
+Make the text in an RTF document available to a search or reporting pipeline. `unrtf` extracts plain text or HTML, letting an agent work with the wording without first opening the file in a document editor.
+
+Links, field instructions, pictures, and embedded objects stay inactive during extraction; the supported text becomes input for the next step.
 
 ```mermaid
 flowchart LR
-    Input["RTF document"] --> Command["unrtf"]
-    Command --> Output["Text or HTML"]
+    Need["RTF document needing text review"] --> Action["unrtf: extract supported text or HTML"]
+    Action --> Result["Content ready for search or a report"]
 ```
 
 | Task               | Command                     |

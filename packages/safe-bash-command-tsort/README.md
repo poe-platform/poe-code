@@ -1,11 +1,13 @@
 # tsort
 
-Turn dependency pairs into an order that respects them. Use topological sorting to plan build steps, tasks, or other directed dependencies.
+Turn “this must happen before that” relationships into a usable order. `tsort` reads dependency pairs and produces a topological sequence, saving a build or task script from maintaining that ordering manually.
+
+Use it to arrange steps from declared dependencies and expose cycles that prevent a valid ordering.
 
 ```mermaid
 flowchart LR
-    Input["Pairs of dependent names"] --> Command["tsort"]
-    Command --> Output["Topological order or cycle diagnostic"]
+    Need["Declared prerequisite pairs"] --> Action["tsort: order dependencies"]
+    Action --> Result["A valid sequence or a cycle to resolve"]
 ```
 
 | Task                    | Command                  |

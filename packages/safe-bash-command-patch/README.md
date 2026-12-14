@@ -1,11 +1,13 @@
 # patch
 
-Apply reviewed text changes to virtual files. Use unified, normal, or context patches to update documents and source files while preserving the untouched bytes.
+Turn a reviewed diff into the actual file changes. `patch` lets a workflow carry a small set of edits from review to application, instead of copying replacement files or retyping changes across a virtual workspace.
+
+Apply unified, normal, or context patches, or reverse an earlier patch. The unchanged parts stay in place, and rejected changes remain visible for follow-up.
 
 ```mermaid
 flowchart LR
-    Input["Patch and target files"] --> Command["patch"]
-    Command --> Output["Updated files and rejects"]
+    Need["Reviewed diff and existing files"] --> Action["patch: apply the selected edits"]
+    Action --> Result["Updated files and changes needing attention"]
 ```
 
 | Task                    | Command                       |

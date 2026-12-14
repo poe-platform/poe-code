@@ -1,11 +1,13 @@
 # Audio commands
 
-Inspect audio tracks and transform WAV audio from one Safe Bash plugin. Generate tones, apply effects, and read stream metadata without installing audio executables.
+Give a media workflow the tools to inspect recordings and prepare WAV audio in the same virtual workspace. Generate a sample tone, examine its channels and sample rate, then apply supported effects without moving files into a separate audio application.
+
+The plugin combines `ffprobe`, `sox`, and `soxi`, so inspection and PCM processing are available from one registration.
 
 ```mermaid
 flowchart LR
-    Input["Audio files"] --> Command["Audio commands"]
-    Command --> Output["Metadata or WAV audio"]
+    Input["A recording or a tone to generate"] --> Action["Inspect properties and apply PCM effects"]
+    Action --> Result["Audio ready for the next processing step"]
 ```
 
 | Task                     | Use                                           |

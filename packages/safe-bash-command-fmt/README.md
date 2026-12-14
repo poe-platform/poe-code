@@ -1,11 +1,13 @@
 # fmt
 
-Reflow paragraphs into readable lines. Clean up prose from files or pipelines while preserving paragraph boundaries and configurable indentation behavior.
+Make paragraphs readable again after text has been copied from awkwardly wrapped output. `fmt` joins and reflows prose to a chosen width, so a generated note or report can fit its destination without manual line editing.
+
+Paragraph boundaries and indentation options give the script control over which parts of the text belong together.
 
 ```mermaid
 flowchart LR
-    Input["Paragraphs"] --> Command["fmt"]
-    Command --> Output["Wrapped prose"]
+    Input["Prose with awkward or inconsistent wrapping"] --> Action["Reflow each paragraph to the chosen width"]
+    Action --> Result["Readable notes or report text"]
 ```
 
 | Task                  | Use                       |

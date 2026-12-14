@@ -1,11 +1,13 @@
 # sponge
 
-Read a complete pipeline before opening its destination for output. Use sponge when a transformation needs to read and then replace the same virtual file.
+Transform a file through a pipeline and write the result back to that same file. `sponge` waits until it has read the pipeline before opening the destination, avoiding the early truncation caused by ordinary redirection to an input file.
+
+Use it for cleanup commands that should replace their source, such as sorting a list and keeping the result under the original name.
 
 ```mermaid
 flowchart LR
-    Input["Pipeline output"] --> Command["sponge"]
-    Command --> Output["Replacement file"]
+    Need["File being read by a transformation"] --> Action["sponge: collect output before opening destination"]
+    Action --> Result["Transformed content written back"]
 ```
 
 | Task                      | Command               |

@@ -1,11 +1,13 @@
 # curl
 
-Fetch remote data into virtual files and send HTTP requests from shell pipelines. The application decides which destinations are authorized and which transport performs the requests.
+Let a shell workflow fetch an API response or download an input file, then pass it straight to the next command. `curl` connects remote data to the virtual workspace, avoiding a separate application-side download and file-copy step.
+
+The application supplies destination authorization and can choose the transport, so the workflow's HTTP access follows the host's integration policy.
 
 ```mermaid
 flowchart LR
-    Input["Authorized HTTP request"] --> Command["curl"]
-    Command --> Output["Response stream or virtual file"]
+    Input["An authorized API request or download"] --> Action["Send HTTP through the selected transport"]
+    Action --> Result["Response data ready for shell processing"]
 ```
 
 | Task                       | Use                                       |

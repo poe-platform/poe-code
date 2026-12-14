@@ -1,11 +1,13 @@
 # paste
 
-Combine corresponding lines from several files into tabular rows. Join columns side by side or collapse a file into one delimited line.
+Put separately generated columns back into one table. When one step emits names and another emits corresponding values, `paste` combines their lines so you can inspect or export the pairs without writing a row-by-row script.
+
+Use it for positionally aligned records, or join a list into one delimited line with `-s`. It pairs rows by their position; it does not look up matching keys.
 
 ```mermaid
 flowchart LR
-    Input["Line-oriented files"] --> Command["paste"]
-    Command --> Output["Combined rows"]
+    Need["Names and values in matching row order"] --> Action["paste: combine corresponding lines"]
+    Action --> Result["One table ready for review"]
 ```
 
 | Task                | Use                                |

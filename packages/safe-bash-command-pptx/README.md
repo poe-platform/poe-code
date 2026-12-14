@@ -1,11 +1,13 @@
 # pptx
 
-Inspect and edit PowerPoint presentations from a virtual shell. Read slide text and notes, inspect document structure, and work with presentation objects through the built-in document engine.
+Review a presentation without stepping through every slide in a graphical editor. `pptx` exposes slide text, speaker notes, and document structure so an agent can find the material it needs before making supported edits.
+
+Use it to audit a deck’s wording, collect notes, or update presentation objects from a script. Inspection and validation help distinguish the slide content from the package details that contain it.
 
 ```mermaid
 flowchart LR
-    Input["PowerPoint presentation"] --> Command["pptx"]
-    Command --> Output["Text, structure or edited presentation"]
+    Need["Presentation needing review"] --> Action["pptx: inspect text, notes, and objects"]
+    Action --> Result["Material to review and targeted edits"]
 ```
 
 | Task                    | Command                     |

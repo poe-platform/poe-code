@@ -1,11 +1,13 @@
 # qpdf
 
-Inspect and transform PDF structure without rendering pages. Check documents, change encryption, select pages, and control how objects and streams are written.
+Check a PDF before handing it to another tool, or rewrite its structure for the next stage of a workflow. `qpdf` inspects objects, pages, and encryption without rendering the document, giving scripts a way to diagnose problems or prepare a usable copy.
+
+Use it to validate an incoming file, decrypt a document with its password, or select and reorganize pages while controlling the output structure.
 
 ```mermaid
 flowchart LR
-    Input["PDF and transformation options"] --> Command["qpdf"]
-    Command --> Output["Diagnostics or rewritten PDF"]
+    Need["PDF needing inspection or preparation"] --> Action["qpdf: check or rewrite structure"]
+    Action --> Result["Diagnostics or a prepared document"]
 ```
 
 | Task               | Command                                                     |

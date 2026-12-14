@@ -1,11 +1,13 @@
 # qrencode
 
-Turn text or binary payloads into QR codes without network access. Produce images for documents, vector assets for print, or compact terminal output.
+Put a link or identifier where a reader can scan it. `qrencode` turns a payload into a QR image for a document, label, or printed handoff, without sending that payload to an online generator.
+
+Choose raster, vector, or terminal output to fit the destination. The encoding happens within the command’s execution environment.
 
 ```mermaid
 flowchart LR
-    Input["Text or bytes"] --> Command["qrencode"]
-    Command --> Output["QR image or terminal symbol"]
+    Need["Link or identifier to share"] --> Action["qrencode: encode the payload"]
+    Action --> Result["Scannable code for a document or label"]
 ```
 
 | Task                    | Command                                             |

@@ -1,12 +1,13 @@
 # python
 
-Run Python scripts against the same virtual files used by your shell. The default plugin bundles CPython 3.12 as WebAssembly with its standard library, so Node.js and Bun applications can run scripts without installing host Python or downloading a runtime.
+Use a short Python script when a shell pipeline becomes awkward. The default `python` plugin runs standard-library code against the same virtual files as the rest of the session, so an agent can parse JSON, inspect source syntax, or calculate a result without exporting its workspace.
+
+CPython 3.12 and its standard library are bundled as WebAssembly. Node.js and Bun applications can offer these workflows without installing host Python or downloading a runtime.
 
 ```mermaid
 flowchart LR
-    Input["Python script and virtual files"] --> Runtime["Embedded Python worker"]
-    Runtime --> Output["Python output and file changes"]
-    Runtime --> Files["Mounted SafeFS filesystem"]
+    Need["Virtual data needing a small program"] --> Action["Embedded Python: parse or calculate"]
+    Action --> Result["Results available to the same shell session"]
 ```
 
 | Task                       | Command                                |

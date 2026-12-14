@@ -1,11 +1,13 @@
 # printenv
 
-Read the environment visible to a shell command. Inspect selected variables or emit the whole environment for scripts and diagnostics.
+See the configuration a command actually receives. `printenv` reads the virtual shell’s environment, helping you diagnose a missing setting or pass a selected value to the next pipeline step without inspecting application internals.
+
+Ask for individual variables when checking a specific configuration, or print the whole environment when reviewing the session setup.
 
 ```mermaid
 flowchart LR
-    Input["Shell environment"] --> Command["printenv"]
-    Command --> Output["Variable values"]
+    Need["Question about a shell setting"] --> Action["printenv: read visible variables"]
+    Action --> Result["The value available to the command"]
 ```
 
 | Task                      | Command                 |

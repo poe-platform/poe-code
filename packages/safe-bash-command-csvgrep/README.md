@@ -1,11 +1,13 @@
 # csvgrep
 
-Keep CSV rows whose selected cells match text, a value list, or a supported regular expression. Match parsed cells rather than searching commas and quotes as plain text.
+Pull the relevant records out of a CSV export while respecting its columns. For example, select rows whose status cell matches a value without also matching that word in an unrelated notes field.
+
+Text, value-list, and supported regex matching operate on parsed cells, giving downstream analysis a filtered table with its CSV structure intact.
 
 ```mermaid
 flowchart LR
-    Input["CSV and cell match"] --> Command["csvgrep"]
-    Command --> Output["Filtered CSV rows"]
+    Input["CSV records with several different fields"] --> Action["Match values in selected cells"]
+    Action --> Result["The rows relevant to the investigation"]
 ```
 
 | Task                    | Use                                          |

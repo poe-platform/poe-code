@@ -1,11 +1,13 @@
 # mmdc
 
-Render Mermaid diagrams to SVG, PNG, or PDF without a headless browser. Turn architecture descriptions, sequence interactions, and schedules into images from a virtual shell or TypeScript.
+Turn an agent's written explanation of a process into a diagram people can share. `mmdc` renders supported Mermaid source to SVG, PNG, or PDF, so architecture notes, sequence descriptions, and schedules can become images without a headless browser setup.
+
+Keep the diagram as text in the workflow and regenerate the image when the explanation changes.
 
 ```mermaid
 flowchart LR
-    Input["Mermaid source"] --> Command["mmdc"]
-    Command --> Output["SVG, PNG or PDF diagram"]
+    Input["A process or architecture described in Mermaid"] --> Action["Render the supported diagram structure"]
+    Action --> Result["An image to include in documentation or a report"]
 ```
 
 | Task           | Use                                            |

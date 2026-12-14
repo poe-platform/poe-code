@@ -1,11 +1,13 @@
 # zip
 
-Package virtual files into ZIP archives for storage or delivery. Create archives while retaining supported timestamps and Unix metadata.
+Give a recipient one file containing the assets they need. `zip` packages virtual files into an archive, making a generated report, its images, and related documents easier to deliver together.
+
+Use recursive selection for a directory tree and choose whether to include supported timestamps and Unix metadata.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files"] --> Command["zip"]
-    Command --> Output["ZIP archive"]
+    Need["Report and assets for one recipient"] --> Action["zip: package the selected files"]
+    Action --> Result["One archive ready to deliver"]
 ```
 
 | Task                     | Command                       |

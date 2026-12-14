@@ -1,11 +1,13 @@
 # MCP files
 
-Browse remote MCP resources as files and invoke tools by their mounted paths. Give an agent one filesystem view for local content, remote resources, and tool descriptions.
+Give an agent one place to browse its workspace files and the resources available from remote tools. MCP files mounts resource content, tool descriptions, and invocable tool paths into the virtual filesystem, so discovery can start with familiar directory navigation.
+
+The agent can inspect a tool before invoking it and pass resource contents to the same shell commands it uses for local documents.
 
 ```mermaid
 flowchart LR
-    Input["Remote MCP server"] --> Command["MCP files"]
-    Command --> Output["Mounted resources and executable tool paths"]
+    Input["Remote resources and tool descriptions"] --> Action["Mount a browsable virtual filesystem view"]
+    Action --> Result["Read resources or discover and invoke tools"]
 ```
 
 | Task             | Use                                            |

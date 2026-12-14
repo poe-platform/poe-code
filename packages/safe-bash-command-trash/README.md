@@ -1,11 +1,13 @@
 # trash
 
-Remove files with an explicit recovery path. Move entries into the provider’s trash, list saved items, and restore them when needed.
+Clear unwanted files while keeping a way to recover them. `trash` moves entries into the filesystem provider’s trash and exposes listing and restoration, which is useful when an agent is tidying a workspace and the user may need an item back.
+
+Recovery depends on the provider’s trash support and the saved entries it retains.
 
 ```mermaid
 flowchart LR
-    Input["Virtual file"] --> Command["trash"]
-    Command --> Output["Recoverable trash item"]
+    Need["Files selected during workspace cleanup"] --> Action["trash: move to provider recovery storage"]
+    Action --> Result["A cleaner workspace with restoreable entries"]
 ```
 
 | Task                  | Command               |

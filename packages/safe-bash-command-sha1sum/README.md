@@ -1,11 +1,13 @@
 # sha1sum
 
-Compute SHA-1 digests of virtual files or streams. Use the command to read and verify existing SHA-1 checksum manifests.
+Check files against an existing SHA-1 manifest without translating its format. `sha1sum` computes and verifies the expected digests, making it useful when a legacy archive or upstream process already supplies SHA-1 checksums.
+
+Use the check result to identify files whose bytes differ from that manifest. Keep the algorithm’s security limitations in mind when choosing a format for new integrity workflows.
 
 ```mermaid
 flowchart LR
-    Input["Files or byte stream"] --> Command["sha1sum"]
-    Command --> Output["SHA-1 digest or verification result"]
+    Need["Files and an existing SHA-1 manifest"] --> Action["sha1sum: recompute and compare"]
+    Action --> Result["Matches and byte changes to investigate"]
 ```
 
 | Task              | Command               |

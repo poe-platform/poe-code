@@ -1,11 +1,13 @@
 # find
 
-Select virtual files by path, name, or type and pass the results to another command. Use it to inspect a directory tree or apply a supported action to matching entries.
+Select the files a workflow should act on without opening every directory by hand. `find` combines path, name, type, and other supported predicates to build a file list or invoke a registered virtual command on matching entries.
+
+Use it to locate source files for analysis, inspect a subset of a workspace, or apply the same operation across a directory tree.
 
 ```mermaid
 flowchart LR
-    Input["Directory tree and predicates"] --> Command["find"]
-    Command --> Output["Matching paths or actions"]
+    Input["A directory tree and selection criteria"] --> Action["Traverse entries and test predicates"]
+    Action --> Result["Matching paths or per-file operations"]
 ```
 
 | Task                  | Use                       |

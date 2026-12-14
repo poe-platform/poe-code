@@ -1,12 +1,13 @@
 # Ruby for Safe Bash
 
-Run Ruby scripts over your shell's virtual files, stdin, and pipes. The command includes Ruby 4.0.0 compiled to WASI by [ruby.wasm](https://github.com/ruby/ruby.wasm), so it needs no host Ruby installation or runtime download.
+Keep a Ruby data-processing script inside the same workflow as your shell commands. This plugin gives it access to virtual files, stdin, and pipes, so it can transform records or generate a report without moving inputs onto the host filesystem.
+
+Ruby 4.0.0 is bundled as WASI through [ruby.wasm](https://github.com/ruby/ruby.wasm). A Node or Bun application can provide the interpreter without requiring a host Ruby installation or runtime download.
 
 ```mermaid
 flowchart LR
-    Script["Ruby script and selected gems"] --> Runtime["Fresh Ruby WASI interpreter"]
-    Files["Virtual files and shell streams"] --> Runtime
-    Runtime --> Result["Output and virtual file changes"]
+    Need["Virtual records and a Ruby script"] --> Action["Bundled Ruby with selected libraries"]
+    Action --> Result["Transformed records or a generated report"]
 ```
 
 | Task                   | Command                                                          |

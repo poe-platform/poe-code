@@ -1,11 +1,13 @@
 # hexdump
 
-Inspect the exact bytes in a virtual file or stream. Use canonical hexadecimal and ASCII output, numeric formats, or a custom byte layout.
+See the bytes behind a file that looks wrong in a text viewer. `hexdump` places offsets, hexadecimal values, and readable characters together, helping locate a byte-order mark, unexpected delimiter, or binary header.
+
+Limit the inspected range to produce a small diagnostic excerpt instead of printing the whole artifact.
 
 ```mermaid
 flowchart LR
-    Input["Binary bytes"] --> Command["hexdump"]
-    Command --> Output["Readable byte dump"]
+    Input["A file with an unexplained byte-level issue"] --> Action["Display offsets, hex values, and characters"]
+    Action --> Result["A diagnostic excerpt showing the actual bytes"]
 ```
 
 | Task                    | Use                           |

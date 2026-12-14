@@ -1,13 +1,13 @@
 # gh
 
-Run GitHub workflows inside the virtual shell. Connect a trusted HTTP transport for real repositories, pull requests, issues, releases, and Actions, or use the built-in in-memory backend for offline simulation.
+Bring repository work into the same shell workflow that inspects files and produces changes. With a trusted HTTP transport, `gh` lets an agent read issues, work with pull requests, inspect Actions, and manage supported release operations without a separate tool adapter for each API call.
+
+Use the built-in in-memory backend to exercise offline workflows. Real GitHub access is an explicit host integration, with credentials kept outside the agent's shell.
 
 ```mermaid
 flowchart LR
-    Input["GitHub-style command"] --> Command["gh"]
-    Command --> Offline["Offline repository simulation"]
-    Command --> Transport["Trusted HTTP transport"]
-    Transport --> GitHub["GitHub API"]
+    Input["A repository task from an agent workflow"] --> Action["Choose offline state or trusted HTTP"]
+    Action --> Result["Issue, pull-request, or release work"]
 ```
 
 | Task               | Use                                        |

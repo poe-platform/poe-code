@@ -1,11 +1,13 @@
 # exiftool
 
-Inspect image dimensions and document metadata, then edit supported tags in virtual files. Use JSON or CSV output to feed a metadata catalog or cleanup pipeline.
+Build a useful catalog from image and document metadata before deciding which files to process. `exiftool` reports supported tags as JSON or CSV and can edit selected tags, so a pipeline can inspect dimensions, organize assets, and apply supported metadata corrections in place.
+
+The read and write capabilities depend on the file format; a tag being visible does not automatically make it editable.
 
 ```mermaid
 flowchart LR
-    Input["Media or document files"] --> Command["exiftool"]
-    Command --> Output["Metadata or updated tags"]
+    Input["Images or documents needing identification"] --> Action["Read tags and apply supported edits"]
+    Action --> Result["A metadata catalog or corrected files"]
 ```
 
 | Task                | Use                                      |

@@ -1,11 +1,13 @@
 # wkhtmltopdf
 
-Create PDFs from static HTML in a virtual shell. Render reports with text, tables, images, and the supported CSS layout profile, or inject your own trusted renderer.
+Turn a generated HTML report into a PDF the recipient can keep. `wkhtmltopdf` renders supported static text, tables, images, and CSS layout, removing a manual print-to-PDF step from a reporting workflow.
+
+Use the built-in renderer for its supported document profile or supply a trusted renderer when the report needs other fonts or layout capabilities.
 
 ```mermaid
 flowchart LR
-    Input["Static HTML"] --> Command["wkhtmltopdf"]
-    Command --> Output["PDF document"]
+    Need["Generated static HTML report"] --> Action["wkhtmltopdf: render the supported layout"]
+    Action --> Result["PDF ready to distribute"]
 ```
 
 | Task                 | Command                                             |

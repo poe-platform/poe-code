@@ -1,11 +1,13 @@
 # soxi
 
-Inspect audio files before processing them. Read duration, sample rate, channel count, bit depth, bitrate, or comments as a summary or a single script-friendly value.
+Check an audio file’s properties before choosing how to process it. `soxi` reports duration, sample rate, channels, and other metadata, giving a workflow the facts needed to select an excerpt or decide whether conversion is needed.
+
+Request a single value when another command needs it, or a summary when a person is investigating the file.
 
 ```mermaid
 flowchart LR
-    Input["Audio file"] --> Command["soxi"]
-    Command --> Output["Audio properties"]
+    Need["Audio file with unknown properties"] --> Action["soxi: inspect duration and format"]
+    Action --> Result["Values for planning the next audio step"]
 ```
 
 | Task                     | Command                 |

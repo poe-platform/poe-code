@@ -1,11 +1,13 @@
 # nl
 
-Add configurable line numbers to text. Number every line, only nonempty lines, or lines matching a pattern, and choose the number format for readable excerpts.
+Give readers a precise way to refer to lines in an excerpt. `nl` adds configurable numbering to text, useful when an agent quotes source, a reviewer discusses a report, or a later instruction must point to a particular line.
+
+Choose whether blank lines count and set the starting number to match the context in which the excerpt will be used.
 
 ```mermaid
 flowchart LR
-    Input["Text lines"] --> Command["nl"]
-    Command --> Output["Numbered text"]
+    Input["Text to quote or discuss in a review"] --> Action["Add the chosen line-numbering scheme"]
+    Action --> Result["An excerpt with precise line references"]
 ```
 
 | Task                  | Use                   |

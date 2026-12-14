@@ -1,11 +1,13 @@
 # printf
 
-Build predictable shell output from text, numbers, quoted values, and dates. Format reports and pipeline input with Bash-style conversion specifications.
+Produce exactly the text format the next step expects. `printf` combines values with explicit separators, numeric formats, quoting, and line endings, saving scripts from piecing together fragile output with several commands.
+
+Use it to build aligned reports, generate records for a pipeline, or emit a value without an unwanted newline.
 
 ```mermaid
 flowchart LR
-    Input["Format and arguments"] --> Command["printf"]
-    Command --> Output["Formatted text or bytes"]
+    Need["Values and a required output format"] --> Action["printf: format each value"]
+    Action --> Result["Records ready for the next command"]
 ```
 
 | Task                     | Command                              |

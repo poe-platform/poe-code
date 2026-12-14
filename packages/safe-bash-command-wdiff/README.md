@@ -1,11 +1,13 @@
 # wdiff
 
-See which words changed between two documents. Compare prose without turning every changed line into a full-line replacement.
+Review the wording that changed between two drafts. `wdiff` highlights word-level differences, making a small edit easier to find when a whole paragraph occupies one long line.
+
+Use it for prose, generated reports, or other text where a line-level replacement hides the size of the actual change.
 
 ```mermaid
 flowchart LR
-    Input["Old and new text"] --> Command["wdiff"]
-    Command --> Output["Word-level changes"]
+    Need["Two drafts of the same text"] --> Action["wdiff: compare their words"]
+    Action --> Result["Focused changes for editorial review"]
 ```
 
 | Task                      | Command                 |

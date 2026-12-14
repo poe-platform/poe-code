@@ -1,11 +1,13 @@
 # zegrep
 
-Search gzip-compressed or plain files with extended regular expressions. Inspect archived logs without creating decompressed copies in the workspace.
+Look for several related patterns across archived logs in one search. `zegrep` applies extended regular expressions to gzip or plain input, so an investigation can match alternatives without first creating decompressed files.
+
+Use it when the event you need has several spellings or a pattern more expressive than a literal message.
 
 ```mermaid
 flowchart LR
-    Input["Gzip or plain text plus expression"] --> Command["zegrep"]
-    Command --> Output["Matching lines"]
+    Need["Archived logs and related search patterns"] --> Action["zegrep: decode and match extended expressions"]
+    Action --> Result["Relevant events for investigation"]
 ```
 
 | Task                | Command                              |

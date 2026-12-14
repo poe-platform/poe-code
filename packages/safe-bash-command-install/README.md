@@ -1,11 +1,13 @@
 # install
 
-Copy a file into place with the required permissions and parent directories. Useful for preparing virtual application layouts and script inputs in one operation.
+Put a generated file where the next workflow step expects it, with its permissions and parent directories prepared. `install` combines these setup operations for virtual application layouts, saving the caller from coordinating separate copy, directory, and mode commands.
+
+Use it when staging an executable script or configuration file whose destination layout is part of the result.
 
 ```mermaid
 flowchart LR
-    Input["Source file, destination and mode"] --> Command["install"]
-    Command --> Output["Installed virtual file"]
+    Input["A generated script or configuration file"] --> Action["Create parents, copy, and set the chosen mode"]
+    Action --> Result["A prepared file at its destination"]
 ```
 
 | Task                        | Use                                     |

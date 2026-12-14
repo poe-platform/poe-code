@@ -1,11 +1,13 @@
 # tac
 
-Read text records from last to first. Reverse log or report order without reversing the characters within each record.
+Start reviewing a log at its newest records. `tac` reverses record order while leaving the text inside each record intact, so a pipeline can inspect recent entries without manually walking backward through the file.
+
+Use it for logs and append-only reports whose newest information sits at the end.
 
 ```mermaid
 flowchart LR
-    Input["Records in input order"] --> Command["tac"]
-    Command --> Output["Records in reverse order"]
+    Need["Log with newest records at the end"] --> Action["tac: reverse record order"]
+    Action --> Result["Recent entries first for review"]
 ```
 
 | Task                   | Command                  |

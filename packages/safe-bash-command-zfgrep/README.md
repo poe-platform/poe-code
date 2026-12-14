@@ -1,11 +1,13 @@
 # zfgrep
 
-Search compressed or plain files for literal strings. Use fixed-string matching to find punctuation-heavy identifiers or exact log messages.
+Find an exact message or identifier inside archived logs without treating its punctuation as pattern syntax. `zfgrep` searches literal strings in gzip or plain files, saving both an extraction step and the work of escaping a copied message.
+
+Use it for request IDs, paths, and diagnostic text taken directly from another system.
 
 ```mermaid
 flowchart LR
-    Input["Gzip or plain text plus literal"] --> Command["zfgrep"]
-    Command --> Output["Matching lines"]
+    Need["Copied identifier and archived logs"] --> Action["zfgrep: match the literal text"]
+    Action --> Result["Occurrences of the exact message"]
 ```
 
 | Task              | Command                                 |

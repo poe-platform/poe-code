@@ -1,11 +1,13 @@
 # apply_patch
 
-Turn an agent's structured patch into edits to virtual files. Add, update, rename, and delete files while preserving unchanged context.
+Let an agent describe the few lines it wants to change instead of sending a replacement for every file. `apply_patch` applies those contextual edits to the virtual workspace, making focused code fixes and document updates practical in a shell workflow.
+
+One patch can add, update, rename, or delete files. Unchanged context retains its bytes, so the result can be reviewed as the intended edit rather than a regenerated document.
 
 ```mermaid
 flowchart LR
-    Input["Patch and virtual files"] --> Command["apply_patch"]
-    Command --> Output["Updated files"]
+    Input["Agent proposes a contextual edit"] --> Action["Match context and apply file operations"]
+    Action --> Result["Review the changed workspace files"]
 ```
 
 | Task          | Patch directive               |

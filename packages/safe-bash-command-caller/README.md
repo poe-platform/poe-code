@@ -1,11 +1,13 @@
 # caller
 
-Locate the function or sourced script that called the current shell code. Add useful call-site diagnostics to virtual shell functions.
+Make a shell helper's diagnostic point back to the code that invoked it. `caller` reports the active call site, so a failure in a shared function or sourced script can include a useful line and filename instead of only the helper's own error message.
+
+Inspect outer frames when you need to trace how the workflow reached that function.
 
 ```mermaid
 flowchart LR
-    Input["Active call stack"] --> Command["caller"]
-    Command --> Output["Line, function and filename"]
+    Input["A diagnostic inside a shared shell helper"] --> Action["Read the selected invocation frame"]
+    Action --> Result["A line and file to investigate"]
 ```
 
 | Task                      | Use        |

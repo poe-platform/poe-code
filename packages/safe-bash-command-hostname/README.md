@@ -1,11 +1,13 @@
 # hostname
 
-Read or set the hostname associated with the virtual filesystem. Provide predictable host identity to scripts without changing the operating system's hostname.
+Give scripts a predictable machine name to put in prompts, logs, or generated reports. `hostname` reads and updates the identity associated with the virtual filesystem, so a workspace can present its own name without changing the operating system's hostname.
+
+This keeps identity-dependent script behavior attached to the workspace being used.
 
 ```mermaid
 flowchart LR
-    Input["Virtual host identity"] --> Command["hostname"]
-    Command --> Output["Hostname, domain or address"]
+    Input["A workspace that needs a recognizable identity"] --> Action["Read or set its virtual hostname"]
+    Action --> Result["A consistent name for scripts and reports"]
 ```
 
 | Task               | Use           |

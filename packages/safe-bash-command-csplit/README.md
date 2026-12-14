@@ -1,11 +1,13 @@
 # csplit
 
-Split one document into several files at line numbers or regular-expression boundaries. Use it to break logs, reports, or generated text into named sections.
+Break a combined log or generated report into separate files that can be processed independently. `csplit` uses line numbers or recognizable section markers, saving a script from manually tracking boundaries and writing each output.
+
+Choose the filename pattern once and repeat the split rule across all matching sections.
 
 ```mermaid
 flowchart LR
-    Input["Text and split boundaries"] --> Command["csplit"]
-    Command --> Output["Numbered output files"]
+    Input["One report containing repeated sections"] --> Action["Split at line or pattern boundaries"]
+    Action --> Result["Separate files for per-section processing"]
 ```
 
 | Task                 | Use                                    |

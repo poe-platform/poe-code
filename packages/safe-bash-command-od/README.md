@@ -1,11 +1,13 @@
 # od
 
-Interpret binary bytes as octal, hexadecimal, integers, floating-point values, or characters. Inspect file layouts and offsets without changing the original data.
+Interpret binary data in the form needed to investigate it. `od` can display bytes as characters, integers, or floating-point values, so a script can inspect a known record layout without building a parser just to view a sample.
+
+Choose the offset and byte count to keep the diagnostic output focused on the field in question.
 
 ```mermaid
 flowchart LR
-    Input["Binary bytes and display format"] --> Command["od"]
-    Command --> Output["Numeric or character dump"]
+    Input["A binary record with fields to investigate"] --> Action["Select a range and numeric or character format"]
+    Action --> Result["A readable view of the stored values"]
 ```
 
 | Task                    | Use                        |

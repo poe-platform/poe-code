@@ -1,11 +1,13 @@
 # openssl
 
-Compute digests, generate keys, encrypt files, and inspect certificates in the virtual filesystem. Use cryptographic primitives without launching a host OpenSSL executable.
+Handle common cryptographic file tasks where the rest of the workflow already runs. `openssl` can inspect a certificate, compute a digest, generate supported keys, or sign data in the virtual workspace, avoiding a separate host-process integration for each operation.
+
+Use the supported primitives and formats explicitly when preparing or checking artifacts for another system.
 
 ```mermaid
 flowchart LR
-    Input["Data, keys or certificates"] --> Command["openssl"]
-    Command --> Output["Digests, signatures or cryptographic files"]
+    Input["An artifact, certificate, or key task"] --> Action["Apply a supported cryptographic operation"]
+    Action --> Result["Inspection results or cryptographic files"]
 ```
 
 | Task                  | Use                                                |

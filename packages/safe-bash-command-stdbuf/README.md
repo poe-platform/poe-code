@@ -1,11 +1,13 @@
 # stdbuf
 
-Keep scripts that use stdbuf syntax working with Safe Bash command streams. Validate buffering options and forward arguments, streams, and exit status to another virtual command.
+Keep an existing command line usable when it includes `stdbuf`. This compatibility command validates the buffering arguments and invokes the selected virtual command with its arguments, streams, and exit status preserved.
+
+It helps reuse scripts written around that syntax; it does not change the virtual streams’ buffering behavior.
 
 ```mermaid
 flowchart LR
-    Input["Buffering flags and command"] --> Command["stdbuf"]
-    Command --> Output["Child command output and status"]
+    Need["Script containing stdbuf options"] --> Action["Validate options and invoke the child"]
+    Action --> Result["Child output and status in the same workflow"]
 ```
 
 | Task                      | Command                           |

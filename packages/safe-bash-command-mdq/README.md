@@ -1,11 +1,13 @@
 # mdq
 
-Extract the relevant section, table, link, or list item from Markdown. Query document structure and return Markdown, JSON, or plain text for the next step in an agent workflow.
+Give an agent the relevant part of a Markdown document instead of filling its context with the whole file. `mdq` selects sections, tables, links, and other structures, making it useful for answering a question from a long specification or extracting a checklist for a later step.
+
+Return Markdown for reading, JSON for application logic, or plain text for another pipeline command.
 
 ```mermaid
 flowchart LR
-    Input["Markdown and structural query"] --> Command["mdq"]
-    Command --> Output["Selected document content"]
+    Input["A long specification or Markdown report"] --> Action["Query the relevant document structures"]
+    Action --> Result["Selected material for an answer or next action"]
 ```
 
 | Task              | Use                                       |

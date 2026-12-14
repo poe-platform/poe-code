@@ -1,11 +1,13 @@
 # cmp
 
-Check whether two byte streams are identical. Use the exit status for validation or print the offsets and byte values that differ.
+Check that a copy, conversion round trip, or generated artifact has exactly the bytes you expected. `cmp` gives a script an equality status and can locate differing bytes when a text diff would be unhelpful.
+
+Compare the whole file or a selected region to investigate a header or payload without interpreting its format.
 
 ```mermaid
 flowchart LR
-    Input["Two files or streams"] --> Command["cmp"]
-    Command --> Output["Equality status or byte differences"]
+    Input["Expected bytes and the produced artifact"] --> Action["Compare whole streams or selected ranges"]
+    Action --> Result["Pass the check or locate differing bytes"]
 ```
 
 | Task               | Use                                  |

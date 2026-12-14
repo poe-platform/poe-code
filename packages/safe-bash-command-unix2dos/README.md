@@ -1,11 +1,13 @@
 # unix2dos
 
-Convert Unix line endings into DOS/Windows CRLF endings. Prepare text files for consumers that require Windows-style records.
+Prepare a text export for a consumer that requires CRLF line endings. `unix2dos` converts Unix-style records into that representation, so an otherwise valid file does not need a manual save step before the recipient can use it.
+
+Use it at the boundary of a workflow that generates text with LF endings.
 
 ```mermaid
 flowchart LR
-    Input["LF text"] --> Command["unix2dos"]
-    Command --> Output["CRLF text"]
+    Need["Text export with LF line endings"] --> Action["unix2dos: convert record endings"]
+    Action --> Result["CRLF text for the recipient"]
 ```
 
 | Task             | Command                             |

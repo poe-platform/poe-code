@@ -1,11 +1,13 @@
 # df
 
-Report capacity and usage for the virtual filesystem's mounts. Give scripts a view of available blocks and inodes with human-readable or selected columns.
+Show a workflow how much space its configured virtual mounts report before it produces more files. `df` turns mount capacity and usage into a compact table, useful for workspace dashboards and scripts that need to explain a storage constraint.
+
+Select byte or inode fields and human-readable output according to the decision the report needs to support.
 
 ```mermaid
 flowchart LR
-    Input["Virtual mount metadata"] --> Command["df"]
-    Command --> Output["Space and inode report"]
+    Input["The virtual mounts assigned to a workflow"] --> Action["Read configured capacity and usage"]
+    Action --> Result["A storage summary for planning output"]
 ```
 
 | Task                  | Use       |

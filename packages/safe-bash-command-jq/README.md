@@ -1,11 +1,13 @@
 # jq
 
-Query and reshape JSON in virtual files or pipelines. Select fields, filter arrays, calculate values, and emit compact JSON or plain strings for downstream commands.
+Turn a large JSON response into the values the next command can use. `jq` selects fields, filters arrays, and reshapes objects, so API results and generated metadata do not need a custom parsing script for every workflow.
+
+Emit plain strings for shell arguments or keep structured JSON when passing the result to another application step.
 
 ```mermaid
 flowchart LR
-    Input["JSON and filter"] --> Command["jq"]
-    Command --> Output["Transformed JSON or text"]
+    Input["An API response or JSON metadata document"] --> Action["Select, filter, and reshape its values"]
+    Action --> Result["Focused JSON or strings for downstream use"]
 ```
 
 | Task                   | Use                            |

@@ -1,11 +1,13 @@
 # pr
 
-Format plain text into readable pages and columns. Use page headers, line numbering, or side-by-side files to prepare reports from shell output.
+Turn raw command output into a report people can scan. `pr` adds pages, headers, numbering, or columns, making long text listings easier to review without first moving them into a document editor.
+
+Use side-by-side files for a compact comparison, or paginate a single stream for a plain-text handoff.
 
 ```mermaid
 flowchart LR
-    Input["Text files or stdin"] --> Command["pr"]
-    Command --> Output["Paginated or columnar text"]
+    Need["Long plain-text listing"] --> Action["pr: arrange pages and columns"]
+    Action --> Result["Readable text report"]
 ```
 
 | Task                       | Command            |

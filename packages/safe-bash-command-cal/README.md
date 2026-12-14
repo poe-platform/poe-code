@@ -1,11 +1,13 @@
 # cal
 
-Print a calendar in scripts and text reports. Show a month, neighboring months, or a full year with configurable week starts and historical calendar reform.
+Put dates in context when a script or agent is planning work. `cal` supplies a text calendar for a month, nearby months, or a year, so a schedule can show which weekday each date falls on without a browser or calendar attachment.
+
+Choose the week start and rendered span to suit the report you are preparing.
 
 ```mermaid
 flowchart LR
-    Input["Month and year"] --> Command["cal"]
-    Command --> Output["Text calendar"]
+    Input["Dates being considered for a schedule"] --> Action["Arrange days into calendar weeks"]
+    Action --> Result["A calendar to include in the plan"]
 ```
 
 | Task                  | Use              |

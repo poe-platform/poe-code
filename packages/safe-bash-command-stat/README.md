@@ -1,11 +1,13 @@
 # stat
 
-Inspect virtual file metadata in readable or script-friendly form. Report sizes, timestamps, permissions, identities, and available filesystem information.
+Find out what changed about a file without opening its contents. `stat` reports sizes, timestamps, permissions, and identities, helping scripts diagnose unexpected output or collect a metadata inventory.
+
+Use a readable summary for investigation or a chosen output format when another command needs the values.
 
 ```mermaid
 flowchart LR
-    Input["Files or filesystem paths"] --> Command["stat"]
-    Command --> Output["Metadata report"]
+    Need["File needing a metadata check"] --> Action["stat: inspect the virtual filesystem entry"]
+    Action --> Result["Size, identity, and timestamps to compare"]
 ```
 
 | Task                | Command                      |

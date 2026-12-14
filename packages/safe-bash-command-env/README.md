@@ -1,11 +1,13 @@
 # env
 
-Inspect or replace the environment passed to a virtual command. Keep configuration scoped to one invocation instead of changing the host process.
+Run one command with the configuration it needs without leaving those settings behind for later steps. `env` can add or remove variables, or start from an empty environment when a workflow should make every input explicit.
+
+It also prints the virtual invocation's environment to help explain why a command behaved differently between runs.
 
 ```mermaid
 flowchart LR
-    Input["Environment and command"] --> Command["env"]
-    Command --> Output["Configured command invocation"]
+    Input["A command needing specific configuration"] --> Action["Build its invocation environment"]
+    Action --> Result["A run with scoped settings"]
 ```
 
 | Task                            | Use                 |

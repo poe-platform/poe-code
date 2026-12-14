@@ -1,11 +1,13 @@
 # factor
 
-Print the prime factors of integers in a shell pipeline. Inspect numeric inputs from arguments or standard input with explicit resource controls.
+Explain an integer by its prime components without implementing factorization in the surrounding script. `factor` is useful for inspecting numeric data, preparing number-theory examples, or checking how a count can be decomposed into factors.
+
+Read values from arguments or a stream and receive a factor listing for each accepted input.
 
 ```mermaid
 flowchart LR
-    Input["Integers"] --> Command["factor"]
-    Command --> Output["Prime factorization"]
+    Input["An integer whose factors are needed"] --> Action["Decompose it into prime factors"]
+    Action --> Result["A factor listing for inspection or calculation"]
 ```
 
 | Task                   | Use               |

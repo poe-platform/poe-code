@@ -1,11 +1,13 @@
 # sha256sum
 
-Compute SHA-256 digests of virtual files and streams. Create portable integrity manifests and verify downloaded or generated artifacts.
+Detect whether a downloaded or generated file still has the expected bytes. `sha256sum` creates a checksum manifest that a later step can verify, so a handoff can check file integrity without comparing every file manually.
+
+Use the same command for individual streams and collections of virtual files. Verification reports which entries match the recorded digests.
 
 ```mermaid
 flowchart LR
-    Input["Files or byte stream"] --> Command["sha256sum"]
-    Command --> Output["SHA-256 digest or verification result"]
+    Need["Artifacts prepared for a handoff"] --> Action["sha256sum: record or verify digests"]
+    Action --> Result["An integrity check for the received bytes"]
 ```
 
 | Task              | Command                   |

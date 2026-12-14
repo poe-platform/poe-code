@@ -1,11 +1,13 @@
 # sox
 
-Edit WAV audio and generate simple tones in your virtual workspace. Trim clips, resample, mix channels, adjust gain, or concatenate recordings.
+Prepare a WAV recording for the next audio step. `sox` can trim an excerpt, resample it, change gain, or combine recordings, so a script can produce the required clip without a manual audio-editing session.
+
+Use it for sample preparation, channel adjustments, or simple generated tones within the virtual workspace.
 
 ```mermaid
 flowchart LR
-    Input["WAV audio or tone settings"] --> Command["sox"]
-    Command --> Output["Edited WAV audio"]
+    Need["WAV recording needing an edit"] --> Action["sox: trim, resample, or combine"]
+    Action --> Result["Audio prepared for the next step"]
 ```
 
 | Task               | Command                                      |

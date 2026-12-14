@@ -1,11 +1,13 @@
 # zgrep
 
-Search gzip-compressed and plain logs through one interface. Print matching lines or counts without first extracting the files.
+Search current and rotated logs with the same command. `zgrep` accepts plain and gzip-compressed files, so an investigation can find messages or count matches without first deciding which files need extraction.
+
+The results go straight into the shell pipeline for further filtering or reporting.
 
 ```mermaid
 flowchart LR
-    Input["Gzip or plain text plus pattern"] --> Command["zgrep"]
-    Command --> Output["Matching lines or counts"]
+    Need["Current logs and compressed rotations"] --> Action["zgrep: search their text"]
+    Action --> Result["Matches or counts for the investigation"]
 ```
 
 | Task                 | Command                     |

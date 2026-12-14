@@ -1,11 +1,13 @@
 # ocrmypdf
 
-Make scanned PDFs searchable by adding an OCR text layer. Preserve existing text when requested, write a text sidecar, and use supplied language models for non-English scans.
+Make the words in a scanned PDF available to search and text-processing tools. `ocrmypdf` adds an OCR text layer, allowing a document workflow to work with pages that previously contained only pictures of text.
+
+Keep existing text when appropriate, or write a text sidecar to feed a search index or agent alongside the searchable PDF.
 
 ```mermaid
 flowchart LR
-    Input["Scanned PDF pages"] --> Command["ocrmypdf"]
-    Command --> Output["Searchable PDF and optional text"]
+    Input["A PDF whose pages are scanned images"] --> Action["Recognize text and add a searchable layer"]
+    Action --> Result["A searchable document and optional text input"]
 ```
 
 | Task                    | Use                                                      |

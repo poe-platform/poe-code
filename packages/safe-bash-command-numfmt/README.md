@@ -1,11 +1,13 @@
 # numfmt
 
-Turn large numbers into readable SI or IEC sizes, or convert scaled values back to numbers. Apply formatting to arguments or selected columns in a stream.
+Make a storage or throughput report readable without losing the machine-oriented values upstream. `numfmt` turns selected numbers into SI or IEC units at the display step, so readers can compare sizes without counting digits.
+
+It also converts scaled inputs back to numeric values when a later calculation expects raw quantities.
 
 ```mermaid
 flowchart LR
-    Input["Numbers or tabular records"] --> Command["numfmt"]
-    Command --> Output["Scaled and formatted values"]
+    Input["Raw sizes or user-supplied scaled values"] --> Action["Convert units and format selected fields"]
+    Action --> Result["Readable reports or numbers for calculation"]
 ```
 
 | Task                           | Use                           |

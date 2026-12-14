@@ -1,11 +1,13 @@
 # op
 
-Use 1Password-style commands with an explicitly supplied secret backend. Read items, resolve secret references, and inject values into virtual commands while the host controls authorization.
+Connect commands that expect secret references to the backend your application explicitly provides. `op` can resolve an item field or supply values to a virtual command, so workflows can name the configuration they need rather than embedding it in every script.
+
+The host owns authorization and storage. The default empty object store is for supplied data; it is not an encrypted vault or an automatic connection to a real account.
 
 ```mermaid
 flowchart LR
-    Input["Secret references and host policy"] --> Command["op"]
-    Command --> Output["Authorized values or configured command"]
+    Input["A workflow naming the secret values it needs"] --> Action["Resolve references through the supplied backend"]
+    Action --> Result["Authorized values for the virtual command"]
 ```
 
 | Task                    | Use                                     |

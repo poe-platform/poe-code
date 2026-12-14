@@ -1,11 +1,13 @@
 # CSV tools
 
-Clean, reshape, inspect, and query tabular data with a family of CSV commands. Use the same engine through Safe Bash or a typed SDK with caller-owned I/O.
+Turn a collection of spreadsheet exports into data you can inspect and use. These CSV tools select fields, clean rows, join related tables, calculate statistics, and prepare JSON or SQL output without requiring a custom import script for every step.
+
+Build the workflow as shell commands, or call the same engine through the typed SDK when your application already owns the input and output streams.
 
 ```mermaid
 flowchart LR
-    Input["CSV, JSON or spreadsheets"] --> Command["CSV tools"]
-    Command --> Output["Cleaned tables, reports or SQL"]
+    Input["CSV exports needing cleanup or combination"] --> Action["Clean, join, query, and summarize tables"]
+    Action --> Result["Data ready for analysis or another system"]
 ```
 
 | Task               | Use                         |

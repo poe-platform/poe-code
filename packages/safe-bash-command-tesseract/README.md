@@ -1,11 +1,13 @@
 # tesseract
 
-Extract text and word positions from scanned images. Add OCR to document workflows using virtual input files and the bundled English recognition model.
+Recover words from a scan when there is no embedded text to extract. `tesseract` adds OCR to a virtual-file workflow, giving an agent text it can search or summarize instead of only an image.
+
+The bundled English recognition model also returns supported word-position output, which can help connect a recognized phrase to its place on the source image.
 
 ```mermaid
 flowchart LR
-    Input["Scanned image"] --> Command["tesseract"]
-    Command --> Output["Recognized text or TSV layout"]
+    Need["Scan containing only image pixels"] --> Action["tesseract: recognize English text"]
+    Action --> Result["Words and positions for search or review"]
 ```
 
 | Task                       | Command                            |

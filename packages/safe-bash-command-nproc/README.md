@@ -1,11 +1,13 @@
 # nproc
 
-Choose a worker count for virtual shell scripts. Report the configured processor count and account for OpenMP limits or processors the caller wants to reserve.
+Give a ported script a processor-count value it can use when choosing how many workers to request. `nproc` reports the configured virtual profile and supports reserving units, so the script does not have to hard-code the same count for every run.
+
+The result is a scheduling input supplied by the environment, not a promise of available host CPU capacity.
 
 ```mermaid
 flowchart LR
-    Input["Processor configuration"] --> Command["nproc"]
-    Command --> Output["Usable processor count"]
+    Input["A script choosing its requested worker count"] --> Action["Apply the virtual count and configured limits"]
+    Action --> Result["A count for the script scheduling decision"]
 ```
 
 | Task                 | Use                |

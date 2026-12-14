@@ -1,11 +1,13 @@
 # tar
 
-Bundle virtual files into tar archives and restore them later. List, create, and extract archives with supported compression codecs and metadata handling.
+Carry a directory’s files together through an export or handoff. `tar` creates an archive from virtual files and can list or restore its contents, letting a workflow move a collection without managing every entry separately.
+
+Choose supported compression and metadata options for the receiving workflow; listing the archive lets you inspect what it contains before extraction.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files or tar archive"] --> Command["tar"]
-    Command --> Output["Archive, inventory or extracted files"]
+    Need["Files belonging to one handoff"] --> Action["tar: bundle the directory entries"]
+    Action --> Result["An archive to transfer or restore"]
 ```
 
 | Task               | Command                         |

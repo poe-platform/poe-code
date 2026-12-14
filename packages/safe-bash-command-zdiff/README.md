@@ -1,11 +1,13 @@
 # zdiff
 
-Review line differences between compressed or plain files. Decode gzip inputs as needed and produce a text diff without a separate extraction step.
+Review what changed in an archived text file without unpacking both versions first. `zdiff` decodes gzip inputs as needed and produces line differences, making archived configuration or log comparisons a single step.
+
+Mix compressed and plain inputs when one version has already been extracted.
 
 ```mermaid
 flowchart LR
-    Input["Gzip or plain text files"] --> Command["zdiff"]
-    Command --> Output["Text differences"]
+    Need["Two archived or plain text versions"] --> Action["zdiff: decode and compare lines"]
+    Action --> Result["Changes ready for review"]
 ```
 
 | Task                   | Command                  |

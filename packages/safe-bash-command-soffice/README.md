@@ -1,13 +1,13 @@
 # soffice
 
-DOCX-to-ODT conversion preserves editable outer shadows on unrotated inline pictures, including RGB color, opacity, offsets, blur radius, and foreground paint order. Original image bytes, dimensions, and margins stay intact.
+Turn a working office document into something its recipients can use. `soffice` converts supported documents, spreadsheets, and presentations to PDFs and other formats, saving a batch workflow from opening and exporting each file manually.
 
-Convert office documents into shareable PDFs and other supported formats. Process text documents, spreadsheets, and presentations inside the virtual filesystem using built-in document engines.
+Use it to publish a report, extract spreadsheet data, or prepare a presentation handoff. Built-in document engines operate on the virtual files already available to the shell.
 
 ```mermaid
 flowchart LR
-    Input["Office, text or spreadsheet file"] --> Command["soffice"]
-    Command --> Output["PDF or converted document"]
+    Need["Office files awaiting distribution"] --> Action["soffice: convert the supported content"]
+    Action --> Result["PDFs or data files for recipients"]
 ```
 
 | Task                             | Command                                                            |
@@ -36,5 +36,7 @@ The plugin registers `soffice` and `libreoffice` command names. Conversion imple
 Supported inputs include DOCX, ODT, ODS, ODP, XLSX, PPTX, CSV, HTML, Markdown, plain text, and PDF. Legacy Word97–2003 `.doc` supports body-text import to TXT and PDF, without its original formatting or macro execution. Spreadsheet output includes XLSX, CSV, text and HTML; document output includes text, HTML and Markdown. Supported formatting and formula behavior is format-specific; this command does not provide LibreOffice’s full application or plugin environment.
 
 PDF export supports selected page ranges, watermarks, tagged Writer documents, and PDF/A-1b, PDF/A-2b, and PDF/A-3b filters. Presentation export supports selected charts, hidden-slide selection, and notes pages. DOCX charts fail PDF export explicitly. Ordinary PDF password encryption is unsupported; use a PDF encryption command after conversion.
+
+DOCX-to-ODT conversion preserves editable outer shadows on unrotated inline pictures, including RGB color, opacity, offsets, blur radius, and foreground paint order. Original image bytes, dimensions, and margins stay intact.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

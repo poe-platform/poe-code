@@ -1,11 +1,13 @@
 # colrm
 
-Remove a range of display columns from every line. Trim fixed-width output while accounting for tabs, backspaces, and wide Unicode characters.
+Remove an unwanted column range from a fixed-width report without editing every row. `colrm` is useful for dropping a printed margin, row-number area, or trailing display field before passing the remaining text to another command.
+
+It counts display columns, including tabs and wide characters, so the selected range corresponds to the report's visible layout.
 
 ```mermaid
 flowchart LR
-    Input["Text and column range"] --> Command["colrm"]
-    Command --> Output["Text with columns removed"]
+    Input["A fixed-width report with unwanted columns"] --> Action["Remove the selected display-column range"]
+    Action --> Result["The report fields needed downstream"]
 ```
 
 | Task                       | Use         |

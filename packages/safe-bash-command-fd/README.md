@@ -1,11 +1,13 @@
 # fd
 
-Find virtual files by name with a concise search command. Filter the tree by file type and extension for scripts or agent navigation.
+Find the files worth opening before an agent starts reading a workspace. `fd` combines a concise name search with type and extension filters, so common tasks such as locating source files or documents do not need a full tree listing.
+
+Its default hidden-file and ignore handling helps focus the search, with explicit switches when those entries are relevant too.
 
 ```mermaid
 flowchart LR
-    Input["Directory tree and pattern"] --> Command["fd"]
-    Command --> Output["Matching paths"]
+    Input["A workspace and the kind of file needed"] --> Action["Search names, extensions, and types"]
+    Action --> Result["A focused set of paths to inspect"]
 ```
 
 | Task                | Use                    |

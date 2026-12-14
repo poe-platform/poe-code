@@ -1,11 +1,13 @@
 # egrep
 
-Search text with extended regular expressions using the familiar egrep name. Match alternatives and grouped patterns in virtual files or pipelines.
+Collect several related kinds of log entry in one search. `egrep` enables extended patterns such as alternatives and grouped expressions, so a script can select error families without running a separate search for each term.
+
+It also provides the expected command name for workflows that already express their pattern searches with `egrep`.
 
 ```mermaid
 flowchart LR
-    Input["Text and extended pattern"] --> Command["egrep"]
-    Command --> Output["Matching lines"]
+    Input["Logs and a pattern covering related events"] --> Action["Match extended alternatives and groups"]
+    Action --> Result["Relevant lines for the next diagnostic step"]
 ```
 
 | Task               | Use                                  |

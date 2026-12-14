@@ -1,11 +1,13 @@
 # unzip
 
-Inspect and extract ZIP archives into the virtual filesystem. Read archive contents, validate entries, or recover selected files without a host unzip executable.
+Get the files you need out of a ZIP delivery. `unzip` can list and validate entries before extracting selected contents, so a workflow can inspect a bundle and recover its inputs without a separate desktop archive tool.
+
+Extraction places the files directly into the virtual workspace for subsequent commands.
 
 ```mermaid
 flowchart LR
-    Input["ZIP archive"] --> Command["unzip"]
-    Command --> Output["Entry inventory or extracted files"]
+    Need["ZIP bundle received by the workflow"] --> Action["unzip: inspect and extract selected entries"]
+    Action --> Result["Files ready in the virtual workspace"]
 ```
 
 | Task                     | Command                          |

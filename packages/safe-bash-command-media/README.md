@@ -1,11 +1,13 @@
 # Media commands
 
-Connect virtual media commands to an application-supplied execution engine. Keep shell arguments, files, streams, and cancellation attached to the invocation while a configured provider performs the media work.
+Let a virtual media workflow use the execution service your application already provides. The media command bindings carry shell arguments, files, streams, and cancellation to a supplied engine, so the caller can keep its command workflow while the host chooses where the processing happens.
+
+Use them when an explicit external media engine is the appropriate backend for the job.
 
 ```mermaid
 flowchart LR
-    Input["Virtual media invocation"] --> Command["Media commands"]
-    Command --> Output["Explicit media engine and result"]
+    Input["A media job expressed as shell arguments"] --> Action["Forward invocation context to the supplied engine"]
+    Action --> Result["Media results returned to the same workflow"]
 ```
 
 | Task                | Use                                        |

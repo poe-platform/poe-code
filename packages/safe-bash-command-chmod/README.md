@@ -1,11 +1,13 @@
 # chmod
 
-Set permissions on virtual files and directories. Use symbolic modes for incremental changes, octal modes for exact permissions, or copy a reference file's mode.
+Prepare virtual files with the permissions their next consumer expects. Mark a generated script executable, apply an exact configuration-file mode, or copy the permissions of a template without rewriting its contents.
+
+Symbolic changes are useful when just one permission should change; octal modes make the intended final permissions explicit.
 
 ```mermaid
 flowchart LR
-    Input["Virtual paths and mode"] --> Command["chmod"]
-    Command --> Output["Updated permissions"]
+    Input["A generated file and required access mode"] --> Action["Apply symbolic, octal, or reference permissions"]
+    Action --> Result["A file with the intended permission metadata"]
 ```
 
 | Task                      | Use                                   |

@@ -1,11 +1,13 @@
 # pathchk
 
-Catch unsuitable filenames before creating or moving files. Check path lengths, portable characters, empty names, and leading hyphens inside the shell filesystem.
+Catch naming problems before a job creates its output files. `pathchk` can check generated names for length, portable characters, empty paths, and leading hyphens, helping you spot a bad naming rule before it spreads through an export.
+
+Use it when filenames come from user input, document titles, or another program. Checks run against the shell’s filesystem and the selected portability rules.
 
 ```mermaid
 flowchart LR
-    Input["Candidate paths"] --> Command["pathchk"]
-    Command --> Output["Validity and portability diagnostics"]
+    Need["Names proposed for an export"] --> Action["pathchk: check path constraints"]
+    Action --> Result["Naming problems to fix before writing"]
 ```
 
 | Task                        | Command                              |

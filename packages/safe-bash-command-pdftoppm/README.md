@@ -1,11 +1,13 @@
 # pdftoppm
 
-Make previews and page images from PDF files. Render selected pages to PNG, JPEG, TIFF, or portable bitmap formats without installing a Poppler executable.
+Show users a PDF preview or give an image-processing step the pages it needs. `pdftoppm` renders selected pages into image files, so a workflow can create cover thumbnails, visual checks, or OCR inputs without opening a desktop PDF viewer.
+
+Choose page ranges, output dimensions, and PNG, JPEG, TIFF, or portable bitmap output. The related `pdftocairo` command covers additional supported output routes.
 
 ```mermaid
 flowchart LR
-    Input["PDF pages"] --> Command["pdftoppm"]
-    Command --> Output["Raster previews or SVG via pdftocairo"]
+    Need["PDF awaiting preview or image analysis"] --> Action["pdftoppm: render the selected pages"]
+    Action --> Result["Page images for viewing or OCR"]
 ```
 
 | Task                       | Command                                                |

@@ -1,11 +1,13 @@
 # node
 
-Run JavaScript with the same files, pipes, and commands as the virtual shell. Use CommonJS or ES modules for document generation and data processing through QuickJS-NG.
+Use JavaScript when a shell workflow needs more involved data processing or document assembly. The virtual `node` command runs supported CommonJS and ES modules against the same files and pipes, so an agent can move from shell commands to a script without moving its inputs into a separate workspace.
+
+Supply the libraries the task needs, then keep generated documents and script output in the existing workflow.
 
 ```mermaid
 flowchart LR
-    Input["JavaScript and virtual files"] --> Command["node"]
-    Command --> Output["Script output and generated files"]
+    Input["A task needing JavaScript and workspace files"] --> Action["Run a script with the supplied libraries"]
+    Action --> Result["Processed data or generated documents"]
 ```
 
 | Task                   | Use                            |

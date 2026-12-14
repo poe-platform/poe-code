@@ -1,11 +1,13 @@
 # pdftotext
 
-Turn PDF text into material an agent can search, summarize, or quote. Choose reading-order text, preserved layout, raw runs, or text with bounding boxes.
+Make text inside a PDF available to search and summarization workflows. `pdftotext` extracts it into a stream or file, saving an agent from reading page images when the document already contains text.
+
+Keep layout when columns matter, or include word coordinates when the next step must connect a quotation to its position on a page. Image-only scans still need OCR.
 
 ```mermaid
 flowchart LR
-    Input["PDF document"] --> Command["pdftotext"]
-    Command --> Output["Text, layout or word coordinates"]
+    Need["PDF with embedded text"] --> Action["pdftotext: choose text or coordinates"]
+    Action --> Result["Searchable material for a summary or citation"]
 ```
 
 | Task                  | Command                                   |

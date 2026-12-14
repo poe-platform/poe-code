@@ -1,11 +1,13 @@
 # awk
 
-Extract fields, summarize records, and write small text-processing programs inside the virtual shell. Use awk for reports and transformations that need more than a line filter.
+Turn a text export into the few values or totals your workflow needs. `awk` lets a script extract fields, filter records, and accumulate a report in one small program, so routine log summaries do not need a separate application.
+
+Use it for whitespace-separated measurements, fixed-width records, or simple delimiter-separated data when line filtering alone cannot calculate the answer.
 
 ```mermaid
 flowchart LR
-    Input["Text records and program"] --> Command["awk"]
-    Command --> Output["Selected or computed records"]
+    Input["Records containing fields and measurements"] --> Action["Select fields and calculate across records"]
+    Action --> Result["A focused report or computed total"]
 ```
 
 | Task              | Use                                              |

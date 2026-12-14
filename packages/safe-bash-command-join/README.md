@@ -1,11 +1,13 @@
 # join
 
-Combine two sorted text tables by a shared field. Build a joined report without converting simple whitespace- or delimiter-separated data into a database.
+Enrich one text export with fields from another when both share an identifier. `join` combines sorted records on a selected key, which is useful for attaching names to IDs or merging related reports without loading a database.
+
+Choose how unmatched rows should appear so the result can also reveal entries missing from either input.
 
 ```mermaid
 flowchart LR
-    Input["Two sorted tables"] --> Command["join"]
-    Command --> Output["Rows joined by key"]
+    Input["Two sorted exports sharing a key"] --> Action["Match keys and combine selected fields"]
+    Action --> Result["An enriched report or unmatched-entry list"]
 ```
 
 | Task                     | Use                                   |

@@ -1,11 +1,13 @@
 # readlink
 
-Read a symbolic link’s stored destination or resolve its canonical path. Use it to inspect virtual filesystem links before following them.
+Find out where a symbolic link points before relying on it. `readlink` exposes the stored destination or resolves a canonical path, helping scripts diagnose stale links and understand indirection in a virtual workspace.
+
+Use the stored value when reviewing the link itself, or resolve it when the next step needs the final location.
 
 ```mermaid
 flowchart LR
-    Input["Symlink or path"] --> Command["readlink"]
-    Command --> Output["Stored target or canonical path"]
+    Need["Symbolic link with an unclear target"] --> Action["readlink: inspect or resolve"]
+    Action --> Result["Target path for diagnosis or follow-up"]
 ```
 
 | Task                     | Command               |

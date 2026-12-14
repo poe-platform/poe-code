@@ -1,11 +1,13 @@
 # ffprobe
 
-Inspect media containers and streams without decoding an entire playback session. Extract metadata as JSON or other structured reports for indexing and validation.
+Learn what is inside a media file before choosing how to process it. `ffprobe` reports streams, durations, container details, and other supported metadata, letting a script select tracks or check input properties without treating the extension as the whole description.
+
+Request JSON for a media catalog, or narrow the report to the fields needed for a conversion decision.
 
 ```mermaid
 flowchart LR
-    Input["Audio or video file"] --> Command["ffprobe"]
-    Command --> Output["Container and stream metadata"]
+    Input["An incoming media file"] --> Action["Inspect streams and selected metadata fields"]
+    Action --> Result["Information to choose the next processing step"]
 ```
 
 | Task           | Use                                                         |

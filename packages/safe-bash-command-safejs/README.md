@@ -1,11 +1,13 @@
 # safejs
 
-Connect an explicit JavaScript runtime to Safe Bash’s Node command. Run scripts over virtual files while keeping interpreter budgets, host operations, and byte streams under application control.
+Let a shell workflow use JavaScript for transformations that need more than text filters. This package connects the `node` command to an application-supplied runtime, so scripts can work with virtual files and shell streams through the runtime you already control.
+
+The bridge carries interpreter budgets and declared host operations into execution. Your application supplies those hooks once instead of rebuilding the shell integration for each script.
 
 ```mermaid
 flowchart LR
-    Input["JavaScript and virtual files"] --> Command["SafeJS runtime bridge"]
-    Command --> Output["Runtime output and file changes"]
+    Need["Shell task needing JavaScript"] --> Action["node command and supplied runtime hooks"]
+    Action --> Result["Script results in the existing workflow"]
 ```
 
 | Task                | Command                     |

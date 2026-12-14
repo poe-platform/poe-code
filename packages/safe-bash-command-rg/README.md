@@ -1,11 +1,13 @@
 # rg
 
-Search virtual files quickly with familiar ripgrep-style patterns. Find matching lines, constrain traversal, or print capture replacements for agent code and document searches.
+Help an agent find the relevant lines before opening whole files. `rg` searches a virtual workspace with patterns and traversal filters, reducing a code or document investigation to matching locations and excerpts.
+
+Use it to locate a configuration key, trace references to a symbol, or narrow a search to selected file types. Capture replacements can shape the reported matches for another pipeline step.
 
 ```mermaid
 flowchart LR
-    Input["Pattern and virtual files"] --> Command["rg"]
-    Command --> Output["Matches and locations"]
+    Need["Workspace and a question about its contents"] --> Action["rg: search selected files and patterns"]
+    Action --> Result["Locations and excerpts to investigate"]
 ```
 
 | Task                       | Command                                |

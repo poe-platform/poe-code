@@ -1,11 +1,13 @@
 # envsubst
 
-Fill text templates from shell environment variables. Replace every placeholder or allow only a selected set, leaving the rest of the template intact.
+Reuse a text template across environments without maintaining a separate copy for each one. `envsubst` fills variable placeholders from the shell invocation, making it useful for generated configuration, URLs, and report headers.
+
+Select an allowed set of variables when other dollar-prefixed text must remain unchanged for a later processing step.
 
 ```mermaid
 flowchart LR
-    Input["Template and environment"] --> Command["envsubst"]
-    Command --> Output["Expanded text"]
+    Input["A reusable template and environment values"] --> Action["Fill all or selected variable placeholders"]
+    Action --> Result["Configuration or text for this run"]
 ```
 
 | Task                      | Use                         |

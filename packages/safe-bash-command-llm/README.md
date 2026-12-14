@@ -1,11 +1,13 @@
 # LLM commands
 
-Bring language-model prompts and embeddings into shell pipelines. Your application supplies the provider, credentials, model catalog, and optional history or tool bindings.
+Add a language-model step where ordinary text processing runs out: summarize an extracted report, transform selected text, or obtain embeddings from a registered model. The LLM commands let those operations participate in shell pipelines instead of requiring each workflow to call a provider API itself.
+
+Your application supplies the models, credentials, and optional history or tool bindings, so the command uses the integration you have chosen.
 
 ```mermaid
 flowchart LR
-    Input["Prompt and registered model"] --> Command["LLM commands"]
-    Command --> Output["Streamed response or embedding"]
+    Input["Text selected by the shell workflow"] --> Action["Prompt a registered host-provided model"]
+    Action --> Result["A response or embedding for the next step"]
 ```
 
 | Task                   | Use                                 |

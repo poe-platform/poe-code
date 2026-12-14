@@ -1,11 +1,13 @@
 # locale
 
-Inspect the language and character-encoding settings of a virtual invocation. Show effective locale categories or query the keywords a text-processing script needs.
+Explain the language and encoding settings a virtual text command sees. `locale` is useful when sorting, character handling, or formatted output differs from what a script expected: it shows the effective categories and selected keywords in one place.
+
+The report comes from the invocation's virtual profile and environment, helping you diagnose that workflow rather than the host's installed locales.
 
 ```mermaid
 flowchart LR
-    Input["Virtual locale environment"] --> Command["locale"]
-    Command --> Output["Locale values and available names"]
+    Input["A text workflow with unexpected locale behavior"] --> Action["Resolve the effective virtual locale settings"]
+    Action --> Result["Settings to explain or adjust the result"]
 ```
 
 | Task                    | Use              |

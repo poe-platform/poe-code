@@ -1,11 +1,13 @@
 # base32
 
-Encode binary data as Base32 text and decode it back into bytes. Useful for moving virtual-file contents through text-only channels.
+Carry binary contents through a system that accepts Base32 text, then recover the original bytes for the next command. This is useful when an interface expects a Base32 value and the payload starts as a binary file.
+
+Encoding and decoding operate on virtual files or stdin, so the text representation can fit into an existing pipeline.
 
 ```mermaid
 flowchart LR
-    Input["Bytes or Base32 text"] --> Command["base32"]
-    Command --> Output["Base32 text or bytes"]
+    Input["Binary payload for a Base32 interface"] --> Action["Encode bytes or decode received text"]
+    Action --> Result["A transferable payload or recovered file"]
 ```
 
 | Task             | Use                      |

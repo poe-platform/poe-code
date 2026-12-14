@@ -1,11 +1,13 @@
 # rsvg-convert
 
-Convert vector diagrams into files you can display or share. Produce PDF or PNG from supported SVG shapes, paths, groups, transforms, and text.
+Make an SVG diagram usable in a destination that expects a PDF or image. `rsvg-convert` renders supported vector content into PDF or PNG, saving a report workflow from a manual export step.
+
+Use it for diagrams, generated charts, or other SVG assets that need to become document attachments or previews.
 
 ```mermaid
 flowchart LR
-    Input["SVG document"] --> Command["rsvg-convert"]
-    Command --> Output["PNG or vector PDF"]
+    Need["SVG diagram ready to share"] --> Action["rsvg-convert: render PDF or PNG"]
+    Action --> Result["Asset accepted by the destination"]
 ```
 
 | Task                | Command                                          |

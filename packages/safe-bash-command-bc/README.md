@@ -1,11 +1,13 @@
 # bc
 
-Calculate with decimal precision in shell scripts. Evaluate expressions, define functions, and use a math library without converting numbers through JavaScript floating point.
+Calculate ratios, percentages, and decimal totals in a shell pipeline while choosing the precision explicitly. `bc` keeps those calculations in decimal arithmetic, which is useful when a report needs a chosen number of fractional digits rather than the host language's floating-point representation.
+
+For repeated calculations, put formulas and functions in a virtual file and feed each workflow's inputs into the same program.
 
 ```mermaid
 flowchart LR
-    Input["Decimal expressions"] --> Command["bc"]
-    Command --> Output["Calculated values"]
+    Input["Decimal inputs and a chosen scale"] --> Action["Evaluate formulas or a reusable program"]
+    Action --> Result["Calculated values for a report"]
 ```
 
 | Task                  | Use                   |

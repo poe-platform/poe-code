@@ -1,11 +1,13 @@
 # playwright-cli
 
-Let shell scripts and agents operate a browser through an explicitly supplied adapter. The command and controller share sessions, tab identities, snapshots, and checkpoints.
+Give an agent a shell interface to the browser your application provides. `playwright-cli` connects navigation and tab commands to an explicit adapter, so browser work can sit alongside file and data commands in the same workflow.
+
+The command and controller share session state, tab identities, snapshots, and checkpoints. Your application does not need to translate a separate browser state model for each shell call.
 
 ```mermaid
 flowchart LR
-    Input["Shell browser commands"] --> Command["playwright-cli"]
-    Command --> Output["Authorized browser operations"]
+    Need["Agent requests a page or tab"] --> Action["playwright-cli and the supplied browser adapter"]
+    Action --> Result["Browser work in the same shell workflow"]
 ```
 
 | Task        | Command                                   |

@@ -1,11 +1,13 @@
 # wget
 
-Download authorized URLs into a virtual workspace or pipeline. Control network access in the host application while scripts use familiar wget output and retry options.
+Bring an authorized remote file into the workspace where it will be used. `wget` writes downloads to virtual files or a pipeline, so scripts can fetch an input and immediately pass it to their next command.
+
+The application supplies network authority and transport behavior. Familiar output and retry options let the script express how it wants to receive the data.
 
 ```mermaid
 flowchart LR
-    Input["Authorized URL"] --> Command["wget"]
-    Command --> Output["Virtual file or stdout bytes"]
+    Need["Authorized URL needed by a script"] --> Action["wget: download through the supplied transport"]
+    Action --> Result["Input ready for a file or pipeline step"]
 ```
 
 | Task              | Command                                 |

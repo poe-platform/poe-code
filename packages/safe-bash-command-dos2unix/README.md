@@ -1,11 +1,13 @@
 # dos2unix
 
-Normalize line endings in virtual files and streams. Convert Windows CRLF, Unix LF, or classic Mac CR while controlling encoding and byte-order marks.
+Resolve line-ending mismatches before they disrupt a script, import, or text comparison. `dos2unix` converts files from Windows CRLF, Unix LF, or classic Mac CR into the convention the next tool expects.
+
+Write to a separate output when you need to keep the received file, or normalize the virtual file in place when it is the working copy.
 
 ```mermaid
 flowchart LR
-    Input["Text in mixed line endings"] --> Command["dos2unix"]
-    Command --> Output["Normalized text"]
+    Input["Text received with a different line convention"] --> Action["Normalize line endings and selected encoding"]
+    Action --> Result["Text compatible with the next tool"]
 ```
 
 | Task                 | Use                                  |

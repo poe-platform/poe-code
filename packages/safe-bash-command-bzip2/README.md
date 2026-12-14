@@ -1,11 +1,13 @@
 # bzip2
 
-Compress virtual files and byte streams with bzip2, or unpack existing .bz2 data. The plugin supplies bzip2, bunzip2, and bzcat together.
+Work with `.bz2` exports without unpacking them outside the agent's workspace. Use `bzcat` to send a compressed report straight into text processing, or compress a generated file for storage and transfer.
+
+The same plugin includes an integrity check, so a pipeline can distinguish damaged compressed data from a later parsing failure.
 
 ```mermaid
 flowchart LR
-    Input["Files or compressed streams"] --> Command["bzip2"]
-    Command --> Output["Bzip2 data or original bytes"]
+    Input["A report to compress or a bz2 export"] --> Action["Compress, decode, or check the stream"]
+    Action --> Result["Stored data or text ready for analysis"]
 ```
 
 | Task                    | Use                        |

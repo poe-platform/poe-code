@@ -1,11 +1,13 @@
 # pdftk
 
-Assemble, fill, and annotate PDF documents in your virtual workspace. Combine page ranges, populate forms, add backgrounds or stamps, and extract document information through one command.
+Build a finished PDF from documents and form data you already have. `pdftk` can assemble selected pages, fill a form, and add a stamp or background, so a document workflow does not need a separate manual editing step for each deliverable.
+
+Use it for completed application forms, combined review packets, or stamped copies. Inspection and extraction commands also expose fields, attachments, and document information for the next step.
 
 ```mermaid
 flowchart LR
-    Input["PDFs, forms and page selections"] --> Command["pdftk"]
-    Command --> Output["Assembled or edited PDF"]
+    Need["Source PDFs and completed form answers"] --> Action["pdftk: assemble, fill, or stamp"]
+    Action --> Result["A finished PDF for delivery"]
 ```
 
 | Task                    | Command                                                             |

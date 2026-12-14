@@ -1,11 +1,13 @@
 # pdfinfo
 
-Find out what is inside a PDF before processing it. Inspect metadata, page geometry, encryption, fonts, attachments, links, and structure without rendering the pages.
+Find out whether a PDF is ready for the next step before rendering or converting it. `pdfinfo` exposes page geometry, encryption, metadata, fonts, and attachments, giving an ingestion workflow facts it can use to choose how to handle the document.
+
+Use the accompanying font and attachment commands to investigate missing text, inventory embedded files, or identify pages with unexpected dimensions.
 
 ```mermaid
 flowchart LR
-    Input["PDF document"] --> Command["pdfinfo"]
-    Command --> Output["Metadata, geometry and document inventory"]
+    Need["Incoming PDF with unknown properties"] --> Action["Inspect pages, fonts, and attachments"]
+    Action --> Result["Facts for routing or diagnosing the document"]
 ```
 
 | Task                   | Command                             |

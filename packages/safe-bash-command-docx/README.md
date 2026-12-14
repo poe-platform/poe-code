@@ -1,11 +1,13 @@
 # docx
 
-Inspect and edit Word documents through shell commands. Work with text ranges, bookmarks, comments, and tracked revisions while keeping document operations in the virtual filesystem.
+Let a document workflow work on an existing Word file instead of rebuilding it from extracted plain text. `docx` exposes selections, bookmarks, comments, tables, form fields, and revisions as shell operations, giving an agent concrete targets for inspection and edits.
+
+Use it to fill a supported form, replace text in a selected cell, or accept tracked changes and return an edited DOCX for the next reviewer.
 
 ```mermaid
 flowchart LR
-    Input["Word document and edit selection"] --> Command["docx"]
-    Command --> Output["Inspected content or edited DOCX"]
+    Input["A Word document that needs a focused update"] --> Action["Inspect a selection and apply an operation"]
+    Action --> Result["An edited document for the next reviewer"]
 ```
 
 | Task                     | Use                                                                   |

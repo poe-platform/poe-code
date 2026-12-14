@@ -1,11 +1,13 @@
 # ImageMagick commands
 
-Create, resize, crop, combine, and inspect images in the virtual filesystem. Use ImageMagick-style commands to produce thumbnails, document graphics, and image comparisons.
+Prepare images for the document, report, or interface a workflow is building. The ImageMagick command family can resize oversized inputs, create canvases, combine images, and inspect properties directly in the virtual filesystem.
+
+An agent can produce a thumbnail or composed graphic with shell operations, while the application keeps the same file and stream interface it uses for other artifacts.
 
 ```mermaid
 flowchart LR
-    Input["Images and image operations"] --> Command["ImageMagick commands"]
-    Command --> Output["Edited images or image metadata"]
+    Input["Images to include in a report or interface"] --> Action["Resize, compose, draw, or inspect"]
+    Action --> Result["Prepared graphics in the virtual workspace"]
 ```
 
 | Task               | Use                                         |

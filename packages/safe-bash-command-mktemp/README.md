@@ -1,11 +1,13 @@
 # mktemp
 
-Create a uniquely named temporary file or directory in the virtual filesystem. Reserve a path atomically before another command writes to it.
+Give each processing step its own scratch path before it starts writing. `mktemp` creates a uniquely named file or directory in the virtual filesystem, avoiding hand-built names that can collide when a workflow runs more than once.
+
+Choose a template under the working area to keep intermediate outputs grouped with the task that owns them.
 
 ```mermaid
 flowchart LR
-    Input["Template and virtual directory"] --> Command["mktemp"]
-    Command --> Output["New temporary path"]
+    Input["A processing step needing scratch storage"] --> Action["Reserve a unique file or directory"]
+    Action --> Result["A path ready for that step to write"]
 ```
 
 | Task               | Use                           |

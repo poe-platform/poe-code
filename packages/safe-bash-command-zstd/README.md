@@ -1,11 +1,13 @@
 # zstd
 
-Compress and decode Zstandard files in virtual shell pipelines. Inspect frames, check integrity, or write compressed artifacts without a native codec executable.
+Prepare Zstandard artifacts or read ones supplied to your workflow. `zstd` compresses and decodes bytes within virtual shell pipelines, avoiding a separate host codec installation for these file-processing steps.
+
+Use frame inspection and integrity checks when diagnosing a compressed input before handing its contents to another tool.
 
 ```mermaid
 flowchart LR
-    Input["Bytes or Zstandard file"] --> Command["zstd"]
-    Command --> Output["Compressed or decoded bytes"]
+    Need["Artifact to compress or verify"] --> Action["zstd: encode, decode, or inspect frames"]
+    Action --> Result["Stored artifact or checked input for processing"]
 ```
 
 | Task               | Command                |

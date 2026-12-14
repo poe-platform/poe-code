@@ -1,11 +1,13 @@
 # basenc
 
-Choose the binary-to-text encoding your protocol needs from one command. Encode and decode Base64, URL-safe Base64, Base32, hexadecimal, binary digits, and Z85.
+Adapt a binary payload to the alphabet a receiving interface requires. `basenc` puts URL-safe Base64, Base32, hexadecimal, binary digits, and Z85 behind one command, so scripts can choose the representation without implementing an encoder for each format.
+
+Decode through the same interface when a response or exported value needs to become file bytes again.
 
 ```mermaid
 flowchart LR
-    Input["Bytes and encoding choice"] --> Command["basenc"]
-    Command --> Output["Encoded text or decoded bytes"]
+    Input["A payload and the required text alphabet"] --> Action["Select an encoding and direction"]
+    Action --> Result["Protocol-ready text or recovered bytes"]
 ```
 
 | Task                | Use                               |

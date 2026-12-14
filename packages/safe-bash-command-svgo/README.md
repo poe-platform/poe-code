@@ -1,11 +1,13 @@
 # svgo
 
-Reduce SVG size before storing or sharing it. Remove metadata, compact paths, simplify groups, and round geometry within the supported optimizer profile.
+Remove unnecessary SVG content before publishing an asset. `svgo` can discard metadata, simplify supported structures, and compact geometry, helping generated diagrams take less space in a document or delivery bundle.
+
+Choose the optimizer settings for the result you need; geometry rounding and supported transformations remain part of the output tradeoff.
 
 ```mermaid
 flowchart LR
-    Input["SVG source"] --> Command["svgo"]
-    Command --> Output["Optimized SVG"]
+    Need["Generated SVG with redundant content"] --> Action["svgo: apply selected optimizations"]
+    Action --> Result["A more compact asset for delivery"]
 ```
 
 | Task                 | Command                                          |

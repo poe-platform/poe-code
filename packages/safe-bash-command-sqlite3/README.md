@@ -1,11 +1,13 @@
 # sqlite3
 
-Query and update SQLite databases inside a virtual filesystem. Combine SQL, tables, JSON, imports, and formatted output for local data analysis and agent workflows.
+Answer questions about a dataset with SQL inside the shell. `sqlite3` combines queries, imports, and formatted output over a virtual database, so an agent can join records or compute summaries without writing a separate data-analysis program.
+
+Use JSON or CSV output to pass the result to another tool, and transactions when several database edits belong together.
 
 ```mermaid
 flowchart LR
-    Input["SQL and SQLite database"] --> Command["sqlite3"]
-    Command --> Output["Query results or updated database"]
+    Need["Dataset and a question to answer"] --> Action["sqlite3: query, join, or summarize"]
+    Action --> Result["Results for a report or next tool"]
 ```
 
 | Task        | Command                                        |

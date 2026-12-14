@@ -2090,7 +2090,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const metadata = await literal(JSON.stringify({
                     id: list.id, level: list.level, number: list.number, initialStarts: list.initialStarts,
                     format: list.format, template: list.format === "bullet" ? marker : list.template,
-                    suffix: list.suffix, alignment: list.alignment, bold: list.bold, prefixBytes: 0,
+                    suffix: list.suffix, alignment: list.alignment, bold: list.bold, italic: list.italic, prefixBytes: 0,
                     indent: {left: view.getFloat64(176), firstLine: view.getFloat64(184), right: view.getFloat64(168)},
                     markerStyle: {bold: list.bold ?? Boolean(markRun & 2n), italic: list.italic ?? Boolean(markRun & 4n),
                       // Implicit bullet sizes inherit from the item text in ODF.
@@ -2314,7 +2314,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (documentBlocks) {
                 if (list && (list.ordered || list.format === "bullet")) await documentBlocks.setDocxList({
                   id: list.id, level: list.level, number: list.number, initialStarts: list.initialStarts, format: list.format, template: list.format === "bullet" ? marker! : list.template,
-                  suffix: list.suffix, alignment: list.alignment, bold: list.bold, prefixBytes: prefix.length, indent
+                  suffix: list.suffix, alignment: list.alignment, bold: list.bold, italic: list.italic, prefixBytes: prefix.length, indent
                 });
                 if (list?.marker) {
                   const label = new Uint8Array(120), view = new DataView(label.buffer);

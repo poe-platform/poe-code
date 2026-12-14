@@ -1873,13 +1873,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         link = undefined;
       };
       let background: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; bottom: number; height: number; extend: (width: number) => Promise<void>} | undefined;
-      const fillBackground = async (left: number, bottom: number, width: number, height: number, active: NonNullable<typeof paragraphStyle>, portionSize: number) => {
+      const fillBackground = async (left: number, bottom: number, width: number, height: number, active: NonNullable<typeof paragraphStyle>, portionSize: number, terminalItalic = false) => {
+        const snap = bodyPaint && !frame && active.position === undefined && !active.verticalAlign && active.escapementSize === undefined && !active.rotation;
+        // Writer reserves one twelfth of the formatted height at a terminal italic portion.
+        if (snap && terminalItalic) width += Math.floor(Math.round(docxFontHeight(portionSize, active.bold ?? heading, true, active.fontFamily) * 20) / 12) / 20;
         const right = left + width;
-        const snap = bodyPaint && !frame && !active.italic && active.position === undefined && !active.verticalAlign && active.escapementSize === undefined && !active.rotation;
         if (snap) {
           // Keep the portion top and text baseline; only its background uses
           // the formatted font height and inward-aligned inclusive paint edges.
-          const band = docxHighlightBounds(currentSize.height - bottom - height, docxFontHeight(portionSize, active.bold ?? heading, false, active.fontFamily));
+          const band = docxHighlightBounds(currentSize.height - bottom - height, docxFontHeight(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily));
           height = band.width;
           bottom = currentSize.height - band.left - height;
         }
@@ -1893,7 +1895,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           background = {active, left, right, bottom, height, extend};
         }
       };
-      const highlight = async (width: number, active: NonNullable<typeof paragraphStyle>, paintSize: number, rise: number) => {
+      const highlight = async (width: number, active: NonNullable<typeof paragraphStyle>, paintSize: number, rise: number, terminalItalic = false) => {
         // Automatic scripts retain the original font band; explicit positions expand
         // the portion around the baseline. Inclusive paint bounds omit the last twip.
         const portionSize = active.escapementSize ?? (active.verticalAlign ? active.size ?? size : paintSize);
@@ -1902,7 +1904,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           : docxPosition(active.position, portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
         const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
         await pdf.append("ET\n");
-        await fillBackground(x + layoutLoss, y + rise - descent, width, ascent + descent, active, portionSize);
+        await fillBackground(x + layoutLoss, y + rise - descent, width, ascent + descent, active, portionSize, terminalItalic);
         await pdf.append(`BT\n${(active.horizontalScale ?? 100) / 100} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
       };
       let patternUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; rise: number; paint: string} | undefined;
@@ -1991,6 +1993,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       let paintedCharacter = "", paintedStyle: typeof paragraphStyle, paintedSize = size;
       for (let word = first; !shaped && word < end; word++) {
+        const terminalWord = word === end - 1 && (manualBreak || end === count);
         const lastWord = word === end - 1 && (manualBreak || end < count);
         if (await words.get(BigInt(word * 9 + 7)) === 1n) {
           background = undefined;
@@ -2267,11 +2270,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   layoutLoss += (docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - painted) * scale;
                 return rotation ? docxRotationAdvance(value, {...active, size: fontSize, horizontalScale: 100, characterSpacing: 0}) : painted;
               };
-              let firstCharacter = true;
+              let firstCharacter = true, drawnOffset = offset;
               const draw = async (value: string) => {
                 if (!value) return;
                 hardBlank ||= value.includes("\u00a0");
-                for (const part of active?.smallCaps ? docxSmallCaps(value, paintSize, active.turkishCase) : [{text: value, size: paintSize}]) {
+                if (active?.highlight && active.italic) drawnOffset += new TextEncoder().encode(value).length;
+                const parts = active?.smallCaps ? [...docxSmallCaps(value, paintSize, active.turkishCase)] : [{text: value, size: paintSize}];
+                for (const part of parts) {
                   signal.throwIfAborted();
                   // A small-caps size change starts a new layout portion.
                   if (layoutLoss && active?.smallCaps && paintedSize !== part.size) {
@@ -2298,7 +2303,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     // A line-ending portion excludes the advance to a following glyph.
                     if (lastWord && offset + new TextEncoder().encode(value).length === limit && tracking > 0
                       && (manualBreak || x + width + docxRunWidth(" ", part.size, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint) * scale > columnLeft() + lineIndent(firstLine) + lineWidth(firstLine))) width -= tracking;
-                    await highlight(width, active, part.size, rise);
+                    await highlight(width, active, part.size, rise, !!active.italic && terminalWord && drawnOffset === limit && part === parts.at(-1) && part.text.trim().length > 0);
                   }
                   if (active && (rotation || active.emphasis || tracking || quantizedTracking || active.autoKerning || kernEnabled)) {
                     let run = "";

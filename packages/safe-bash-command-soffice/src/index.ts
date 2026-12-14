@@ -2099,13 +2099,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
           let previousStyle: typeof styles[number] | undefined;
           let background: {active: typeof styles[number]; left: number; right: number; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
-          const fillBackground = (x: number, y: number, width: number, height: number, active: typeof styles[number], portionSize: number) => {
+          const fillBackground = (x: number, y: number, width: number, height: number, active: typeof styles[number], portionSize: number, terminalItalic = false) => {
+            const snap = bodyPaint && active.position === undefined && !active.verticalAlign && active.escapementSize === undefined && !active.rotation;
+            // Writer reserves one twelfth of the formatted height at a terminal italic portion.
+            if (snap && terminalItalic) width += Math.floor(Math.round(docxFontHeight(portionSize, active.bold ?? heading, true, active.fontFamily) * 20) / 12) / 20;
             const right = x + width;
-            const snap = bodyPaint && !active.italic && active.position === undefined && !active.verticalAlign && active.escapementSize === undefined && !active.rotation;
             if (snap) {
               // Keep the portion top and text baseline; only its background uses
               // the formatted font height and inward-aligned inclusive paint edges.
-              const band = docxHighlightBounds(page.height - y - height, docxFontHeight(portionSize, active.bold ?? heading, false, active.fontFamily));
+              const band = docxHighlightBounds(page.height - y - height, docxFontHeight(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily));
               height = band.width;
               y = page.height - band.left - height;
             }
@@ -2414,7 +2416,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               } else {
                 const {size: paintSize, layoutSize} = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
                 const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
-                for (const segment of active?.smallCaps ? docxSmallCaps(part, paintSize, active.turkishCase) : [{text: part, size: paintSize}]) {
+                const segments = active?.smallCaps ? [...docxSmallCaps(part, paintSize, active.turkishCase)] : [{text: part, size: paintSize}];
+                for (const segment of segments) {
                   // A small-caps size change starts a new layout portion.
                   if (layoutLoss && active?.smallCaps && paintedSize !== segment.size) { x += layoutLoss; layoutLoss = 0; }
                   paintedSize = segment.size;
@@ -2435,7 +2438,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                       + Math.max(0, tracking) + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", segment.text[0]!, tracking) : 0);
                     if (!lastLine && index === words.length - 1 && end === limit && tracking > 0
                       && (manualBreaks.has(lineIndex) || x + width + docxRunWidth(" ", segment.size, bold, !!italic, active.fontFamily, false, 0, bodyPaint) * (active.horizontalScale ?? 100) / 100 > left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0))) width -= tracking;
-                    fillBackground(x + layoutLoss, y + portionRise - descent, width + segmentLayoutLoss, ascent + descent, active, portionSize);
+                    fillBackground(x + layoutLoss, y + portionRise - descent, width + segmentLayoutLoss, ascent + descent, active, portionSize, !!active.italic && end === limit && segment === segments.at(-1) && index === words.length - 1 && (lastLine || manualBreaks.has(lineIndex)) && segment.text.trim().length > 0);
                   }
                   if (tracking < 0 && sameDocxRunProperties(previousStyle, active)) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
                   previousStyle = active;

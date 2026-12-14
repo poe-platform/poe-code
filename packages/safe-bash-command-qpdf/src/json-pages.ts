@@ -8,11 +8,11 @@ export function* qpdfJsonPage(page: PdfCosDict, reference: PdfCosRef, index: num
     if (!node || node.kind === "null") return null;
     switch (node.kind) {
       case "string": return jsonString(node, version);
-      case "name": return jsonName(node.decoded, version);
+      case "name": return jsonName(node, version);
       case "ref": return referenceText(node);
       case "number": case "boolean": return node.value;
       case "array": return { kind: "array", values: node.items.map(json) };
-      case "dict": return jsonRecord(Object.fromEntries(node.entries.map(entry => [jsonName(entry.key.decoded, version), json(entry.value)])));
+      case "dict": return jsonRecord(Object.fromEntries(node.entries.map(entry => [jsonName(entry.key, version), json(entry.value)])));
       case "stream": return json(node.dict);
     }
   }

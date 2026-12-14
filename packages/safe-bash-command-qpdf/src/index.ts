@@ -175,7 +175,7 @@ function cosNodeToJson(node: PdfCosNode | undefined, version = 2): unknown {
     case "number":
       return node.value;
     case "name":
-      return jsonName(node.decoded, version);
+      return jsonName(node, version);
     case "string":
       return jsonString(node, version);
     case "ref":
@@ -185,7 +185,7 @@ function cosNodeToJson(node: PdfCosNode | undefined, version = 2): unknown {
     case "dict": {
       const obj: Record<string, unknown> = {};
       for (const entry of node.entries) {
-        obj[jsonName(entry.key.decoded, version)] = cosNodeToJson(entry.value, version);
+        obj[jsonName(entry.key, version)] = cosNodeToJson(entry.value, version);
       }
       return obj;
     }
@@ -282,14 +282,21 @@ function parseJsonRefToken(raw: string): PdfCosRef | undefined {
   return { kind: "ref", objectNumber: sel.objNum, generationNumber: sel.genNum };
 }
 
+function jsonToCosName(value: string) {
+  if (value.startsWith("n:/")) {
+    const token = new CosByteLexer(new TextEncoder().encode(value.slice(2))).nextToken();
+    if (token?.kind !== "name") throw new Error("Invalid JSON PDF name");
+    return cosName(token.decoded, token.rawBytes);
+  }
+  return cosName(value.slice(value.startsWith("/") ? 1 : value.startsWith("n:") ? 2 : 0));
+}
+
 function jsonToCosNode(val: unknown): PdfCosNode {
   if (val === null || val === undefined) return { kind: "null" };
   if (typeof val === "boolean") return { kind: "boolean", value: val };
   if (typeof val === "number") return cosNumber(val);
   if (typeof val === "string") {
-    if (val.startsWith("n:/")) return cosName(val.slice(3));
-    if (val.startsWith("n:")) return cosName(val.slice(2));
-    if (val.startsWith("/")) return cosName(val.slice(1));
+    if (val.startsWith("n:") || val.startsWith("/")) return jsonToCosName(val);
     if (val.startsWith("u:")) return cosString(val.slice(2));
     if (val.startsWith("b:")) return cosHexString(hexStrToBytes(val.slice(2)));
     const maybeRef = parseJsonRefToken(val);
@@ -300,12 +307,12 @@ function jsonToCosNode(val: unknown): PdfCosNode {
     return cosArray(val.map(jsonToCosNode));
   }
   if (typeof val === "object") {
-    const d = cosDict({});
+    const entries = new Map<string, PdfDictEntry>();
     for (const [k, v] of Object.entries(val as Record<string, unknown>)) {
-      const keyName = k.startsWith("n:/") ? k.slice(3) : k.startsWith("/") ? k.slice(1) : k;
-      dictSet(d, keyName, jsonToCosNode(v));
+      const key = k.startsWith("n:/") ? jsonToCosName(k) : cosName(k.startsWith("/") ? k.slice(1) : k);
+      entries.set(jsonName(key), { key, value: jsonToCosNode(v) });
     }
-    return d;
+    return cosDict([...entries.values()]);
   }
   return { kind: "null" };
 }
@@ -1787,7 +1794,7 @@ function* executeQpdfCli(
       ]);
       objectsMap.trailer = jsonVersion === 1 ? cosNodeToJson(trailer, 1) : {
         value: Object.fromEntries(trailer.entries.map(({ key, value }) => [
-          `/${key.decoded}`,
+          jsonName(key),
           key.decoded === "ID" && value.kind === "array"
             ? value.items.map(item => item.kind === "string" ? `b:${Array.from(item.bytes, byte => byte.toString(16).padStart(2, "0")).join("")}` : cosNodeToJson(item))
             : cosNodeToJson(value)

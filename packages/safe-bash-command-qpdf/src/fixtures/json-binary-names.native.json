@@ -1,0 +1,74 @@
+{
+  "version": 2,
+  "parameters": {
+    "decodelevel": "generalized"
+  },
+  "qpdf": [
+    {
+      "jsonversion": 2,
+      "pdfversion": "1.7",
+      "pushedinheritedpageresources": false,
+      "calledgetallpages": false,
+      "maxobjectid": 4
+    },
+    {
+      "obj:1 0 R": {
+        "value": {
+          "/Pages": "2 0 R",
+          "/QA keys": {
+            "n:/bytes#80#81#fe#ff": "/validé",
+            "/control": "n:/legacy#e9",
+            "/hash# space": "/plain",
+            "n:/legacy#e9": "/control",
+            "/plain": "/hash# space",
+            "/validé": "n:/bytes#80#81#fe#ff"
+          },
+          "/QA names": [
+            "/plain",
+            "n:/legacy#e9",
+            "n:/bytes#80#81#fe#ff",
+            "/validé",
+            "/control",
+            "/hash# space"
+          ],
+          "/Type": "/Catalog"
+        }
+      },
+      "obj:2 0 R": {
+        "value": {
+          "/Count": 1,
+          "/Kids": [
+            "3 0 R"
+          ],
+          "/Type": "/Pages"
+        }
+      },
+      "obj:3 0 R": {
+        "value": {
+          "/Contents": "4 0 R",
+          "/MediaBox": [
+            0,
+            0,
+            32,
+            32
+          ],
+          "/Parent": "2 0 R",
+          "/Resources": {},
+          "/Type": "/Page"
+        }
+      },
+      "obj:4 0 R": {
+        "stream": {
+          "data": "MSAwIDAgcmcgMCAwIDggOCByZSBm",
+          "dict": {}
+        }
+      },
+      "trailer": {
+        "value": {
+          "/Root": "1 0 R",
+          "/Size": 5
+        }
+      }
+    }
+  ]
+}

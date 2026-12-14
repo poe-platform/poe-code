@@ -39,11 +39,11 @@ export function* qpdfJsonField(annotation: PdfCosNode, page: number, form: PdfCo
     if (!node || node.kind === "null") return null;
     switch (node.kind) {
       case "string": return `${version === 1 ? "" : "u:"}${decodePdfString(node)}`;
-      case "name": return jsonName(node.decoded, version);
+      case "name": return jsonName(node, version);
       case "ref": return `${node.objectNumber} ${node.generationNumber} R`;
       case "number": case "boolean": return node.value;
       case "array": return { kind: "array", values: node.items.map(json) };
-      case "dict": return jsonRecord(Object.fromEntries(node.entries.map(entry => [jsonName(entry.key.decoded, version), json(entry.value)])));
+      case "dict": return jsonRecord(Object.fromEntries(node.entries.map(entry => [jsonName(entry.key, version), json(entry.value)])));
       case "stream": return json(node.dict);
     }
   }

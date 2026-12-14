@@ -9,10 +9,10 @@ export function* qpdfJsonOutlines(root: PdfCosDict | undefined, pagePositions: R
     switch (node.kind) {
       case "ref": return reference(node)!;
       case "string": return `${version === 1 ? "" : "u:"}${decodePdfString(node)}`;
-      case "name": return jsonName(node.decoded, version);
+      case "name": return jsonName(node, version);
       case "number": case "boolean": return node.value;
       case "array": return { kind: "array", values: node.items.map(json) };
-      case "dict": return jsonRecord(Object.fromEntries(node.entries.map(entry => [jsonName(entry.key.decoded, version), json(entry.value)])));
+      case "dict": return jsonRecord(Object.fromEntries(node.entries.map(entry => [jsonName(entry.key, version), json(entry.value)])));
       case "stream": return json(node.dict);
     }
   }

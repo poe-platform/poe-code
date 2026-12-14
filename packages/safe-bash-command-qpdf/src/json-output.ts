@@ -1,15 +1,20 @@
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { PdfNameIndex, decodePdfString, type PdfCosNode, type PdfCosString, type PdfIndexStorage } from "@poe-code/pdf-ast";
+import { PdfNameIndex, decodePdfString, type PdfCosNode, type PdfCosName, type PdfCosString, type PdfIndexStorage } from "@poe-code/pdf-ast";
 
 type Sequence<T> = Iterable<T> | AsyncIterable<T>;
 export type JsonValue = { kind: "formatted"; chunks: AsyncIterable<Uint8Array> } | null | boolean | number | string | { kind: "object"; entries: Sequence<readonly [string, JsonValue]> } | { kind: "array"; values: Sequence<JsonValue> } | { kind: "text"; parts: Sequence<string> };
 export function jsonRecord(record: Readonly<Record<string, JsonValue>>): JsonValue { return { kind: "object", entries: Object.entries(record) }; }
 
-/** JSON v1 uses canonical PDF name syntax; v2 uses decoded names. */
-export function jsonName(decoded: string, version = 2): string {
-  if (version !== 1) return `/${decoded}`;
-  let name = "/";
-  for (const code of new TextEncoder().encode(decoded)) {
+const nameDecoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+
+/** JSON v2 uses UTF-8 names when valid, otherwise lossless n:/ PDF syntax. */
+export function jsonName(node: PdfCosName, version = 2): string {
+  if (version !== 1) {
+    try { return `/${nameDecoder.decode(node.rawBytes)}`; }
+    catch { /* Binary names require PDF byte escapes. */ }
+  }
+  let name = version === 1 ? "/" : "n:/";
+  for (const code of node.rawBytes) {
     const char = String.fromCharCode(code);
     name += code < 33 || code > 126 || "#%()/<>[]{}".includes(char)
       ? `#${code.toString(16).padStart(2, "0")}` : char;
@@ -44,7 +49,7 @@ export function cosJson(node: PdfCosNode | undefined, storage: PdfIndexStorage, 
   switch (node.kind) {
     case "null": return null;
     case "boolean": case "number": return node.value;
-    case "name": return jsonName(node.decoded, version);
+    case "name": return jsonName(node, version);
     case "string": return jsonString(node, version);
     case "ref": return `${node.objectNumber} ${node.generationNumber} R`;
     case "array": return { kind: "array", values: (function* () { for (const item of node.items) yield cosJson(item, storage, signal, version); })() };
@@ -54,10 +59,10 @@ export function cosJson(node: PdfCosNode | undefined, storage: PdfIndexStorage, 
         let failed = false;
         try {
           for (let index = 0; index < node.entries.length; index++) {
-            signal.throwIfAborted(); const name = await names.intern(node.entries[index]!.key.decoded);
+            signal.throwIfAborted(); const name = await names.intern(jsonName(node.entries[index]!.key, version));
             await latest.set(BigInt(name.index), BigInt(index));
           }
-          for await (const [, index] of latest.entries()) { const entry = node.entries[Number(index)]!; yield [jsonName(entry.key.decoded, version), cosJson(entry.value, storage, signal, version)] as const; }
+          for await (const [, index] of latest.entries()) { const entry = node.entries[Number(index)]!; yield [jsonName(entry.key, version), cosJson(entry.value, storage, signal, version)] as const; }
         } catch (error) { failed = true; throw error; }
         finally { const results = await Promise.allSettled([names.close(), backing.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
         return;
@@ -65,11 +70,12 @@ export function cosJson(node: PdfCosNode | undefined, storage: PdfIndexStorage, 
       // Repeated keys overwrite their values without changing first position.
       // The already admitted COS dictionary is the index; no second tree/map.
       for (let i = 0; i < node.entries.length; i++) {
-        const entry = node.entries[i]!, key = entry.key.decoded;
-        if (node.entries.findIndex(pair => pair.key.decoded === key) !== i) continue;
+        const entry = node.entries[i]!, bytes = entry.key.rawBytes;
+        const sameKey = (pair: typeof entry) => pair.key.rawBytes.length === bytes.length && bytes.every((byte, index) => pair.key.rawBytes[index] === byte);
+        if (node.entries.findIndex(sameKey) !== i) continue;
         let value = entry.value;
-        for (let j = node.entries.length - 1; j > i; j--) if (node.entries[j]!.key.decoded === key) { value = node.entries[j]!.value; break; }
-        yield [jsonName(key, version), cosJson(value, storage, signal, version)] as const;
+        for (let j = node.entries.length - 1; j > i; j--) if (sameKey(node.entries[j]!)) { value = node.entries[j]!.value; break; }
+        yield [jsonName(entry.key, version), cosJson(value, storage, signal, version)] as const;
       }
     })() };
     case "stream": return jsonRecord({ dict: cosJson(node.dict, storage, signal, version), length: node.rawBytes.length });

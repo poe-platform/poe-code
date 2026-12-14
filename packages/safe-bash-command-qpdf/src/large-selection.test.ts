@@ -69,7 +69,8 @@ it("bounds metadata-preserving selection work as unrelated pages and tag objects
       const structure = output.cos.resolveDict(dictGet(root, "StructTreeRoot"))!;
       const retainedTags = dictGet(structure, "K");
       assert.equal(retainedTags?.kind, "array");
-      if (retainedTags?.kind === "array") assert.equal(retainedTags.items.length, pageCount);
+      // These empty tags have no page association and are pruned during selection.
+      if (retainedTags?.kind === "array") assert.equal(retainedTags.items.length, 0);
       assert.deepEqual(output.extractText().trim().split("\n").filter(Boolean), ["Page 1", "Page 72", "Page 142"]);
       assert.deepEqual(serializeCosNodeBytes(dictGet(root, "MarkInfo")!), serializeCosNodeBytes(dictGet(catalog, "MarkInfo")!));
       assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);

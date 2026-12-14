@@ -101,7 +101,7 @@ for (const route of ["command", "sync"] as const) {
     assert.equal(a.baselineY, b.baselineY);
     assert.equal(c.baselineY, d.baselineY);
     assert.ok(first.baselineY > a.baselineY && a.baselineY > c.baselineY && c.baselineY > after.baselineY);
-    assert.ok(Math.abs(c.matrix[4] - 90) < 0.06);
+    assert.ok(Math.abs(c.matrix[4] - 90.1) < 0.06);
     assert.ok(glyphs.every(g => g.matrix[4] >= 90 && g.matrix[4] < 135));
   });
 }

@@ -111,7 +111,7 @@ it("streams long UTF-8 targets and labels through table cells and final runs", a
 
 for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds hyperlink ODT I/O and cleans up on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), saved = encode("previous");
-  const input = document('<w:p><w:hyperlink r:id="link" w:anchor="" w:tooltip="Open the reference section"><w:r><w:t>Open target</w:t></w:r></w:hyperlink></w:p>', "https://example.test/reference");
+  const input = document('<w:p><w:hyperlink r:id="link" w:anchor="" w:tgtFrame="_blank" w:tooltip="Open the reference section"><w:r><w:t>Open target</w:t></w:r></w:hyperlink></w:p>', "https://example.test/reference");
   const source = mode === "storage" || mode === "success" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(input)), "word/padding.bin": new Uint8Array(9 * 1024 * 1024)}) : input;
   await writeFuseFile(fs, "/source.docx", source); await writeFuseFile(fs, "/source.odt", saved);
   const handles = new Set<unknown>();
@@ -264,4 +264,50 @@ it(`retains hyperlink screen tips and their boundaries: ${name} (${route})`, asy
     assert.equal(link.attributes.find(attribute => attribute.localName === "name")?.namespace, "urn:oasis:names:tc:opendocument:xmlns:office:1.0");
   assert.deepEqual(route === "async" ? files.get("/source.docx") : await readFuseFile(fs, "/source.docx"), original);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+});
+
+// Target-frame values recorded from @matbee/libreoffice-converter 2.7.2 WASM.
+for (const [name, frames] of [
+  ["blank", ["_blank"]],
+  ["self", ["_self"]],
+  ["named", ["ReviewPane"]],
+  ["absent", [undefined]],
+  ["forward", ["_blank", "ReviewPane", undefined]],
+  ["reverse", [undefined, "ReviewPane", "_blank"]],
+  ["identical", ["ReviewPane", "ReviewPane"]],
+  ["escaped", ['Résumé 中文 & "<>']],
+  ["long", ["目é".repeat(17000) + '&"<>']]
+] as const) for (const route of name === "forward" ? ["async", "file", "command"] as const : ["async"] as const)
+it(`retains hyperlink target frames and their boundaries: ${name} (${route})`, async () => {
+  const input = document("<w:p>" + frames.map((frame, index) =>
+    `<w:hyperlink r:id="link" w:tooltip="Reference details"${name === "identical" ? "" : ' w:anchor="Section"'}${frame === undefined ? "" : ` w:tgtFrame="${escape(frame)}"`}><w:r><w:t>Label${index}</w:t></w:r></w:hyperlink>`
+  ).join("") + "</w:p>");
+  const original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/source.docx", input]]);
+  await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", encode("previous"));
+  const args = ["--headless", "--convert-to", "odt", "/source.docx"];
+  const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
+  const result = route === "async" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr
+  });
+  assert.equal(result.exitCode, 0);
+  const content = inspect(route === "async" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt"));
+  const links = content.filter(node => node.localName === "a");
+  assert.deepEqual(links.map(link => [text(link), attr(link, "href"), attr(link, "target-frame-name")]),
+    name === "identical" ? [["Label0Label1", target, "ReviewPane"]] : frames.map((frame, index) => [`Label${index}`, target + "#Section", frame?.replaceAll("\n", " ")]));
+  for (const link of links) assert.equal(attr(link, "name"), "Reference details");
+  for (const link of links) assert.equal(attr(link, "show"), attr(link, "target-frame-name") === undefined ? undefined : attr(link, "target-frame-name") === "_blank" ? "new" : "replace");
+  for (const link of links) if (attr(link, "target-frame-name") !== undefined)
+    assert.equal(link.attributes.find(attribute => attribute.localName === "target-frame-name")?.namespace, "urn:oasis:names:tc:opendocument:xmlns:office:1.0");
+  assert.deepEqual(route === "async" ? files.get("/source.docx") : await readFuseFile(fs, "/source.docx"), original);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+});
+
+const frameReferences = JSON.parse(readFileSync(new URL("./fixtures/docx-odt-hyperlink-frame/reference.json", import.meta.url), "utf8")) as Record<string, {text: string; href: string; frame: string | null; show: string | null}[]>;
+for (const [name, expected] of Object.entries(frameReferences)) it(`matches recorded WASM hyperlink frames: ${name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-hyperlink-frame/${name}.docx`, import.meta.url)));
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const links = inspect(files.get("/source.odt")!).filter(node => node.localName === "a");
+  assert.deepEqual(links.map(link => ({text: text(link), href: attr(link, "href"), frame: attr(link, "target-frame-name") ?? null, show: attr(link, "show") ?? null})), expected);
 });

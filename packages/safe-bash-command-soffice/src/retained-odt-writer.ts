@@ -300,6 +300,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         }
         // Keep adjacent text in one span when its formatting and retained link are identical.
         const coalesced = opened && properties === currentProperties && current?.characterStyle === active?.characterStyle &&
+          current?.targetFrame?.position === active?.targetFrame?.position && current?.targetFrame?.size === active?.targetFrame?.size &&
           current?.tooltip?.position === active?.tooltip?.position && current?.tooltip?.size === active?.tooltip?.size &&
           current?.uri?.position === active?.uri?.position && current?.uri?.size === active?.uri?.size &&
           (!bodyRuby || current?.ruby?.id === active?.ruby?.id && current?.ruby?.annotation === active?.ruby?.annotation) &&
@@ -341,6 +342,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               await yieldTurn(signal);
             }
             await append(output, `${escape(uriDecoder.decode())}"`);
+            if (active.targetFrame) {
+              await append(output, ' office:target-frame-name="');
+              const frameDecoder = new TextDecoder("utf-8", {ignoreBOM: true});
+              for await (const bytes of read(active.targetFrame)) {
+                await append(output, escape(frameDecoder.decode(bytes, {stream: true})));
+                await yieldTurn(signal);
+              }
+              const blank = active.targetFrame.size === 6 && new TextDecoder().decode(await storage.read(active.targetFrame.position, 6)) === "_blank";
+              await append(output, `${escape(frameDecoder.decode())}" xlink:show="${blank ? "new" : "replace"}"`);
+            }
             if (active.tooltip) {
               await append(output, ' office:name="');
               const tipDecoder = new TextDecoder("utf-8", {ignoreBOM: true});

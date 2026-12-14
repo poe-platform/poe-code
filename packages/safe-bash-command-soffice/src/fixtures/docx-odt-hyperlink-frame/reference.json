@@ -1,0 +1,74 @@
+{
+  "hyperlink-properties-frame-blank": [
+    {
+      "text": "Open target",
+      "href": "https://example.test/reference",
+      "frame": "_blank",
+      "show": "new"
+    }
+  ],
+  "hyperlink-properties-frame-self": [
+    {
+      "text": "Open target",
+      "href": "https://example.test/reference",
+      "frame": "_self",
+      "show": "replace"
+    }
+  ],
+  "hyperlink-properties-frame-named": [
+    {
+      "text": "Open target",
+      "href": "https://example.test/reference",
+      "frame": "ReviewPane",
+      "show": "replace"
+    }
+  ],
+  "hyperlink-properties-absent": [
+    {
+      "text": "Open target",
+      "href": "https://example.test/reference",
+      "frame": null,
+      "show": null
+    }
+  ],
+  "adjacent-hyperlink-tgtFrame-forward": [
+    {
+      "text": "First",
+      "href": "https://example.test/reference",
+      "frame": "_blank",
+      "show": "new"
+    },
+    {
+      "text": "Second",
+      "href": "https://example.test/reference",
+      "frame": "ReviewPane",
+      "show": "replace"
+    },
+    {
+      "text": "Third",
+      "href": "https://example.test/reference",
+      "frame": null,
+      "show": null
+    }
+  ],
+  "adjacent-hyperlink-tgtFrame-reverse": [
+    {
+      "text": "First",
+      "href": "https://example.test/reference",
+      "frame": null,
+      "show": null
+    },
+    {
+      "text": "Second",
+      "href": "https://example.test/reference",
+      "frame": "ReviewPane",
+      "show": "replace"
+    },
+    {
+      "text": "Third",
+      "href": "https://example.test/reference",
+      "frame": "_blank",
+      "show": "new"
+    }
+  ]
+}

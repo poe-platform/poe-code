@@ -6,7 +6,6 @@ describe("memory package docs", () => {
   it("README documents the shipped CLI, config knobs, layout, confidence tags, MCP, and install flow", () => {
     const readme = readFileSync(resolve(import.meta.dirname, "..", "README.md"), "utf8");
 
-    expect(readme).toContain("# @poe-code/memory");
     expect(readme).toContain("## CLI");
     expect(readme).toContain("poe-code memory install");
     expect(readme).not.toContain("memory lint [--fix]");

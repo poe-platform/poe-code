@@ -1164,7 +1164,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     content.addImage(media, width, height, title, description);
                     index = drawing.end; break;
                   }
-                } else if (["pPr", "rPr", "t", "fldSimple", "fldChar", "instrText"].includes(name)) {
+                } else if (["pPr", "rPr", "t", "noBreakHyphen", "fldSimple", "fldChar", "instrText"].includes(name)) {
                   for await (const element of story.elements(index, story.count, [name], true)) {
                     if (name === "rPr") for await (const property of story.elements(element.open + 1, element.end, ["b", "i", "u", "strike", "color", "sz", "position", "vanish", "rPrChange"], true, true)) {
                       const propertyName = await story.name(property.name);
@@ -1194,7 +1194,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       index = element.open;
                       break;
                     }
-                    if (name === "t" || name === "instrText" || name === "fldChar") {
+                    if (name === "t" || name === "noBreakHyphen" || name === "instrText" || name === "fldChar") {
                       let painted = style;
                       if (name !== "instrText") {
                         const inherited = await storyRuns?.runs.get(BigInt(element.name.start));
@@ -1244,6 +1244,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       }
                       if (name === "fldChar") {
                         content.marker(await value(story, element, "fldCharType"), painted);
+                        index = element.end; break;
+                      }
+                      if (name === "noBreakHyphen") {
+                        content.add("\u2011", painted);
                         index = element.end; break;
                       }
                       const add = (text: string) => name === "t" ? content.add(text, painted) : content.instruction(text);

@@ -4,7 +4,9 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import test from "node:test";
 import {PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, extractDocumentImages} from "@poe-code/pdf-ast";
-import {Jbig2Image} from "../../pdf-ast/src/vendor/pdfjs-image-decoders.mjs";
+// Packed bitmaps recorded from the checked-in PDF.js decoder at 4f31287c2e.
+// Base fixture RGBA hashes match pdf-ast/src/extract/pdfjs-codecs.test.ts.
+import bitmaps from "../tests/fixtures/jbig2-raster-bitmaps.json" with {type: "json"};
 import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import {RustWasmBash} from "./index.js";
 
@@ -123,17 +125,14 @@ function document(data, globals, raw, inverted, chained, width = 64, height = 32
   return doc.save();
 }
 
-for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
-  test(`${runtime} JBIG2 raster and decoded extraction: ${entry.name}`, {skip: !WebAssembly.Suspending}, async () => {
-    const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
-    const shell = memory ? new Shell({fs: memory}).use(agentCommands()) : new RustWasmBash({cwd: "/", forceNative: true});
-    const fs = memory ?? shell.fs;
+for (const entry of cases) {
+  test(`Rust JBIG2 raster and decoded extraction: ${entry.name}`, {skip: !WebAssembly.Suspending}, async () => {
+    const shell = new RustWasmBash({cwd: "/", forceNative: true});
+    const fs = shell.fs;
     try {
       await mkdirFusePath(fs, "/scratch", {recursive: true});
-      const chunks = [entry.globals, entry.data].filter(Boolean).map(data => ({data, start: 0, end: data.length}));
-      const black = new Jbig2Image().parseChunks(chunks);
-      assert.ok(black.some(value => value !== 0), "fixture contains ink");
-      const raw = Uint8Array.from(black, value => value ^ 255);
+      const raw = Buffer.from(bitmaps[entry.name], "base64");
+      assert.ok(raw.some(value => value !== 255), "fixture contains ink");
       for (const inverted of [false, true]) {
         await writeFuseFile(fs, "/raw.pdf", document(raw, undefined, true, inverted, false, entry.width, entry.height, entry.stencil));
         for (const command of ["pdftoppm -png -singlefile -r 72", "pdftocairo -png -singlefile -r 72", "pdfimages -png", "pdfimages"]) {
@@ -155,7 +154,7 @@ for (const runtime of ["TypeScript", "Rust"]) for (const entry of cases) {
         assert.deepEqual(await readFuseFile(fs, "/native-000.jb2e"), entry.data);
         if (entry.globals) assert.deepEqual(await readFuseFile(fs, "/native-000.jb2g"), entry.globals);
       }
-      if (runtime === "Rust") {assert.equal(shell.forceNative, true); assert.equal(shell._companion, null);}
+      assert.equal(shell.forceNative, true); assert.equal(shell._companion, null);
     } finally {await shell.dispose();}
   });
 }

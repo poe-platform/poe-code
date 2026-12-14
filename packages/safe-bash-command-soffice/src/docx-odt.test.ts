@@ -63,7 +63,7 @@ for (const mode of modes) it(`preserves authored table-cell paragraphs in ODT ($
     assert.deepEqual(cell.children.map(node => node.localName), ["p", "p"]);
     assert.deepEqual(cell.children.map(paragraphText), [label, `${label} SECOND`]);
   }
-  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "120pt"]);
+  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "119.95pt"]);
   assert.ok(content.some(node => node.localName === "table-properties" && attr(node, "width") === "240pt" && attr(node, "align") === "left"));
   for (const style of content.filter(node => node.localName === "style")) {
     const properties = style.children.find(node => node.localName === "text-properties");
@@ -126,7 +126,7 @@ for (const name of ["merged-table", "docx-odt-merged-wide"]) it(`preserves the s
   ]);
   assert.equal(attr(rows[0]!.children[0]!, "number-columns-spanned"), "2");
   assert.deepEqual(rows[1]!.children.map(cell => [...elements(cell)].map(node => node.text).join("")), ["LEFT", "RIGHT"]);
-  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["216pt", "216pt"]);
+  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["216pt", "215.95pt"]);
   assert.ok(content.some(node => node.localName === "table-properties" && attr(node, "width") === "432pt"));
 });
 
@@ -195,7 +195,7 @@ it("preserves basic paragraph, run and table controls with the writer8 filter", 
   assert.equal(content.filter(node => node.localName === "table-header-rows").length, 1);
   assert.ok(content.some(node => attr(node, "font-weight") === "bold" && attr(node, "font-size") === "14pt" && attr(node, "color") === "#123456"));
   assert.ok(content.some(node => attr(node, "text-align") === "center" && attr(node, "margin-left") === "36pt" && attr(node, "text-indent") === "12pt"));
-  assert.ok(content.some(node => attr(node, "column-width") === "72pt"));
+  assert.ok(content.some(node => attr(node, "column-width") === "71.95pt"));
   assert.ok(content.some(node => attr(node, "column-width") === "144pt"));
   assert.ok(content.some(node => node.localName === "table-properties" && attr(node, "width") === "216pt"));
   assert.ok(content.some(node => attr(node, "background-color")?.toUpperCase() === "#FFFF00"));
@@ -326,7 +326,7 @@ for (const [mode, name, alignment] of [
   assert.equal(attr(properties, "align"), alignment);
   assert.equal(attr(properties, "width"), "240pt");
   assert.equal(attr(properties, "border-model"), "collapsing");
-  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "120pt"]);
+  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "119.95pt"]);
   assert.deepEqual(content.filter(node => node.localName === "table-row").map(row => row.children.map(cell => [...elements(cell)].map(node => node.text).join(""))), [
     ["R1C1", "R1C2"], ["R2C1", "R2C2"], ["R3C1", "R3C2"], ["R4C1", "R4C2"]
   ]);
@@ -363,7 +363,7 @@ for (const [mode, name, alignment] of [
     assert.equal(attr(style.children.find(node => node.localName === "paragraph-properties")!, "text-align"), alignment);
   }
   assert.ok(content.some(node => node.localName === "table-properties" && attr(node, "align") === "left" && attr(node, "width") === "240pt"));
-  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "120pt"]);
+  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "119.95pt"]);
   for (const properties of content.filter(node => node.localName === "table-cell-properties")) {
     for (const side of ["top", "right", "bottom", "left"]) assert.equal(attr(properties, `padding-${side}`), "0pt");
   }
@@ -410,7 +410,7 @@ for (const [mode, name] of [["async", "merged"], ["async", "plain"], ["file", "m
   ]);
   if (merged) assert.equal(rows[1]!.children[0]!.children.length, 0);
   assert.ok(content.some(node => node.localName === "table-properties" && attr(node, "width") === "240pt" && attr(node, "align") === "left"));
-  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "120pt"]);
+  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "119.95pt"]);
   for (const properties of content.filter(node => node.localName === "table-cell-properties")) {
     for (const side of ["top", "right", "bottom", "left"]) assert.equal(attr(properties, `padding-${side}`), "0pt");
   }

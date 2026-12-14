@@ -44,7 +44,7 @@ it("preserves supplied exact row heights, table geometry and text in ODT", async
     ["R1C1", "R1C2"], ["R2C1", "R2C2"], ["R3C1", "R3C2"], ["R4C1", "R4C2"]
   ]);
   assert.equal(attr(content.find(node => node.localName === "table-properties")!, "width"), "240pt");
-  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "120pt"]);
+  assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "119.95pt"]);
   for (const properties of content.filter(node => node.localName === "table-cell-properties")) {
     for (const side of ["top", "right", "bottom", "left"]) assert.equal(attr(properties, `padding-${side}`), "0pt");
   }

@@ -44,7 +44,7 @@ for (const bidi of [undefined, 0, 1]) for (const alignment of ["left", "center",
     assert.equal(actual.alignment, alignment);
     assert.deepEqual(actual.text, ["R1C1", "R1C2", "R2C1", "R2C2"]);
     assert.deepEqual(actual.directions, [undefined, "tb-rl", undefined, "tb-rl"]);
-    assert.deepEqual(actual.widths, widths.map(width => `${width / 20}pt`));
+    assert.deepEqual(actual.widths, widths[0] === 2400 ? ["120pt", "119.95pt"] : ["79.95pt", "160pt"]);
     assert.deepEqual(input, original);
   });
 }

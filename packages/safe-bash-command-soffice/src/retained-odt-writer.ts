@@ -19,6 +19,26 @@ const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const text = (value: string) => escape(value).replaceAll(" ", "<text:s/>").replaceAll("\t", "<text:tab/>").replaceAll("\n", "<text:line-break/>");
 
+// Writer starts TextToTable with 65535 twips and equal integer cell widths.
+// Resizing preserves their truncated sum; separators then move independently:
+// round cumulative grid / total to 10000 units, truncate back to table twips.
+// See ndtbl.cxx lcl_SetTableBoxWidth and swtable.cxx NewSetTabCols.
+function odtColumnWidths(widths: number[]): number[] {
+  const total = widths.reduce((sum, width) => sum + width, 0);
+  if (!total) return widths;
+  const twips = Math.round(total * 20);
+  let cumulative = 0, previous = 0;
+  return widths.map((width, index) => {
+    cumulative += width;
+    const boundary = index + 1 === widths.length
+      ? Math.trunc(Math.trunc(65535 / widths.length) * widths.length * twips / 65535)
+      : Math.trunc(Math.round(cumulative * 10000 / total) * twips / 10000);
+    const result = (boundary - previous) / 20;
+    previous = boundary;
+    return result;
+  });
+}
+
 /** Reuse the retained Word reader and ZIP codec: media, XML and indexes stay in caller storage. */
 export async function retainTextOdt(storage: PagedStorage, document: RetainedOfficeBlocks, signal: AbortSignal): Promise<ZipSealedArchive> {
   const body = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), masters = new RetainedSpans(storage, signal);
@@ -377,8 +397,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const width = part.row.reduce((total, cell) => total + cell.width, 0);
           const name = await style("table", `<style:table-properties table:align="left" style:width="${width}pt"/>`);
           await append(masters, `</text:p><table:table table:name="Story${++serial}" table:style-name="${name}">`);
-          for (const cell of part.row) {
-            const column = await style("table-column", `<style:table-column-properties style:column-width="${cell.width}pt"/>`);
+          for (const width of odtColumnWidths(part.row.map(cell => cell.width))) {
+            const column = await style("table-column", `<style:table-column-properties style:column-width="${width}pt"/>`);
             await append(masters, `<table:table-column table:style-name="${column}"/>`);
           }
           tableOpen = true; paragraphOpen = false;
@@ -526,13 +546,14 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     else await closeLists(0);
     if (table) {
       hasTables = true;
+      const columns = table.columnWidths ? odtColumnWidths(table.columnWidths) : table.columnWidths;
       const width = table.columnWidths?.reduce((total, width) => total + width, 0);
       const leftBorder = resolveDocxTableBorder(table.borders?.left, table.rows ? (await table.cellBorders?.(0, 0))?.left : undefined);
       const left = table.alignment === "left" ? table.indent : (leftBorder?.width ?? 0) / 2;
       const tableStyle = await style("table", `<style:table-properties table:align="${table.alignment ?? "left"}"${table.bidiVisual ? ' style:writing-mode="rl-tb"' : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}${left ? ` fo:margin-left="${left}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
       await append(body, `<table:table table:name="Table${block}" table:style-name="${tableStyle}">`);
       for (let column = 0; column < table.columns; column++) {
-        const width = table.columnWidths?.[column];
+        const width = columns?.[column];
         const name = await style("table-column", `<style:table-column-properties ${width === undefined ? 'style:rel-column-width="1*"' : `style:column-width="${width}pt"`}/>`);
         await append(body, `<table:table-column table:style-name="${name}"/>`);
       }

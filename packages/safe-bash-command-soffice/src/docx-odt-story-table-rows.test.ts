@@ -27,7 +27,7 @@ function source(story: string) {
     "word/footer.xml": encode(`<w:ftr ${ns}>${story}</w:ftr>`)
   });
 }
-function inspect(output: Uint8Array, expected: string[][], between = false, widths = expected.map(() => 200), columns = expected.map(() => [60, 140])) {
+function inspect(output: Uint8Array, expected: string[][], between = false, widths = expected.map(() => 200), columns = expected.map(() => [60, 139.95])) {
   const parts = readZipArchiveEntries(output);
   const styles = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))];
   const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
@@ -84,7 +84,7 @@ for (const [left, right] of [[96, 192], [144, 288], [144, 144], [108, 108], [216
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  inspect(files.get("/source.odt")!, [["AB", "AB"], ["SeparateTable"]], true, [width, 200], [[left, right], [60, 140]]);
+  inspect(files.get("/source.odt")!, [["AB", "AB"], ["SeparateTable"]], true, [width, 200], [[left === right ? left : left - 0.05, left === right ? right - 0.05 : right], [60, 139.95]]);
   assert.deepEqual(input, original);
 });
 

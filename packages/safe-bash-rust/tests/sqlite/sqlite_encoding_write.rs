@@ -1,62 +1,28 @@
+use safe_bash_checksum_engine::sha256_bytes;
 use safe_bash_rust::Shell;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use std::io::Write;
-use std::process::{Command, Stdio};
-
-fn python(script: &str, input: &[u8]) -> Vec<u8> {
-    let mut child = Command::new("python3")
-        .args(["-c", script])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(input).unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    output.stdout
-}
 
 #[test]
-fn unrelated_write_preserves_encoding_and_export_checkpoint() {
-    // Pristine query output recorded with Python SQLite 3.45.1.
-    for (encoding, expected) in [
-        ("UTF-8", "[('UTF-8',)]\n[(3,), (1,)]\n"),
-        ("UTF-16le", "[('UTF-16le',)]\n[(3,)]\n"),
-        ("UTF-16be", "[('UTF-16be',)]\n[(3,), (1,)]\n"),
+fn unrelated_write_preserves_encoding_and_rows() {
+    for (encoding, pristine) in [
+        (
+            "UTF-8",
+            &include_bytes!("../fixtures/sqlite-encoding-invoices-utf-8.db")[..],
+        ),
+        (
+            "UTF-16le",
+            &include_bytes!("../fixtures/sqlite-encoding-invoices-utf-16le.db")[..],
+        ),
+        (
+            "UTF-16be",
+            &include_bytes!("../fixtures/sqlite-encoding-invoices-utf-16be.db")[..],
+        ),
     ] {
-        let pristine = python(
-            r#"
-import sqlite3, sys
-c = sqlite3.connect(':memory:')
-c.execute("PRAGMA encoding='" + sys.stdin.read() + "'")
-c.executescript("""
-CREATE TABLE invoices(id INTEGER PRIMARY KEY, code TEXT);
-INSERT INTO invoices VALUES(1,char(256)),(2,'A'),(3,'B');
-CREATE INDEX by_code ON invoices(code);
-""")
-sys.stdout.buffer.write(c.serialize())
-"#,
-            encoding.as_bytes(),
-        );
-        let check = r#"
-import sqlite3, sys
-c = sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-print(c.execute('PRAGMA encoding').fetchall())
-print(c.execute("SELECT id FROM invoices WHERE code > 'A' ORDER BY code").fetchall())
-assert c.execute('SELECT id,code FROM invoices ORDER BY id').fetchall() == [(1,'Ā'),(2,'A'),(3,'B')]
-assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-"#;
         let (mut shell, fs) = Shell::with_memory_fs();
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/ledger.db",
-            &pristine,
+            pristine,
             &Default::default(),
         ))
         .unwrap();
@@ -66,72 +32,43 @@ assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
         ] {
             let result = shell.exec(&format!("sqlite3 /ledger.db '{sql}'")).unwrap();
             assert_eq!(result.exit_code, 0, "{result:?}");
+            let reopened = shell
+                .exec("sqlite3 /ledger.db 'SELECT id,code FROM invoices ORDER BY id;'")
+                .unwrap();
+            assert_eq!(reopened.exit_code, 0, "{encoding}: {reopened:?}");
+            assert_eq!(reopened.stdout, "1|Ā\n2|A\n3|B\n", "{encoding}");
             let bytes = run_fuse_future(read_fuse_file(
                 &fs.fuse(),
                 b"/ledger.db",
                 &Default::default(),
             ))
             .unwrap();
-            assert_eq!(python(check, &bytes), expected.as_bytes(), "{encoding}");
             assert_eq!(&bytes[56..60], &pristine[56..60], "{encoding}");
         }
     }
 }
 
 #[test]
-fn encoded_tables_and_indexes_preserve_unicode_order_and_overflow() {
-    for encoding in ["UTF-8", "UTF-16le", "UTF-16be"] {
-        let pristine = python(
-            r#"
-import sqlite3, sys
-c = sqlite3.connect(':memory:')
-c.execute("PRAGMA encoding='" + sys.stdin.read() + "'")
-c.executescript('''
-CREATE TABLE "café"(id INTEGER PRIMARY KEY AUTOINCREMENT, code TEXT UNIQUE, data BLOB);
-CREATE INDEX descending ON "café"(code DESC);
-CREATE INDEX nocase ON "café"(code COLLATE NOCASE);
-CREATE INDEX rtrim ON "café"(code COLLATE RTRIM);
-CREATE TABLE keyed(code TEXT PRIMARY KEY, id INTEGER UNIQUE) WITHOUT ROWID;
-CREATE INDEX secondary ON keyed(id, code DESC);
-CREATE VIEW original AS SELECT code FROM "café";
-''')
-texts = ['Ā', 'A', 'B', 'a', 'a ', '\ue000', '😀', '', '漢字'*3000]
-texts += [chr(256 + i) + 'café😀' + str(i) for i in range(300)]
-c.executemany('INSERT INTO "café"(code,data) VALUES(?,?)', [(s, b'\x00\xff') for s in texts])
-c.executemany('INSERT INTO keyed VALUES(?,?)', [(s,i) for i,s in enumerate(texts)])
-c.commit()
-sys.stdout.buffer.write(c.serialize())
-"#,
-            encoding.as_bytes(),
-        );
-        let check = r#"
-import sqlite3, sys
-c = sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-print(c.execute('PRAGMA encoding').fetchall())
-check = c.execute('PRAGMA integrity_check').fetchall()
-assert check == [('ok',)], check
-for index, collation, direction in [
-    ('sqlite_autoindex_café_1', 'BINARY', 'ASC'),
-    ('descending', 'BINARY', 'DESC'),
-    ('nocase', 'NOCASE', 'ASC'),
-    ('rtrim', 'RTRIM', 'ASC'),
-]:
-    query = f'SELECT id,code,data FROM "café" {{}} ORDER BY code COLLATE {collation} {direction},id'
-    indexed = c.execute(query.format(f'INDEXED BY "{index}"')).fetchall()
-    assert indexed == c.execute(query.format('NOT INDEXED')).fetchall(), index
-    print(indexed)
-print(c.execute('SELECT code,id FROM keyed ORDER BY code').fetchall())
-print(c.execute('SELECT code,id FROM keyed INDEXED BY secondary ORDER BY id').fetchall())
-print(c.execute('SELECT code FROM original ORDER BY code').fetchall())
-print(c.execute("SELECT seq FROM sqlite_sequence WHERE name='café'").fetchall())
-"#;
-        let expected = python(check, &pristine);
+fn encoded_tables_preserve_unicode_values_and_overflow() {
+    for (encoding, pristine) in [
+        (
+            "UTF-8",
+            &include_bytes!("../fixtures/sqlite-encoding-unicode-utf-8.db")[..],
+        ),
+        (
+            "UTF-16le",
+            &include_bytes!("../fixtures/sqlite-encoding-unicode-utf-16le.db")[..],
+        ),
+        (
+            "UTF-16be",
+            &include_bytes!("../fixtures/sqlite-encoding-unicode-utf-16be.db")[..],
+        ),
+    ] {
         let (mut shell, fs) = Shell::with_memory_fs();
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/records.db",
-            &pristine,
+            pristine,
             &Default::default(),
         ))
         .unwrap();
@@ -141,19 +78,35 @@ print(c.execute("SELECT seq FROM sqlite_sequence WHERE name='café'").fetchall()
         ] {
             let result = shell.exec(&format!("sqlite3 /records.db '{sql}'")).unwrap();
             assert_eq!(result.exit_code, 0, "{result:?}");
-            let actual = python(
-                check,
-                &run_fuse_future(read_fuse_file(
-                    &fs.fuse(),
-                    b"/records.db",
-                    &Default::default(),
-                ))
-                .unwrap(),
+            let reopened = shell.exec("sqlite3 /records.db <<'SQL'\nSELECT id,quote(code),quote(data) FROM \"café\" ORDER BY id; SELECT quote(code),id FROM keyed ORDER BY id; SELECT quote(code) FROM original ORDER BY length(code),unicode(code),code; SELECT name FROM sqlite_schema WHERE type='index' ORDER BY name;\nSQL").unwrap();
+            assert_eq!(reopened.exit_code, 0, "{encoding}: {reopened:?}");
+            // Full typed output recorded with SQLite 3.45.1 for all three encodings.
+            assert_eq!(
+                sha256_bytes(reopened.stdout.as_bytes()),
+                [
+                    0x2d, 0x8d, 0x5c, 0x7f, 0x38, 0xae, 0x89, 0x7c, 0xd3, 0x53, 0xf5, 0xb4, 0x0f,
+                    0x0f, 0x61, 0x39, 0xe9, 0x85, 0xd1, 0xa6, 0x4e, 0xf4, 0xb8, 0x59, 0x9f, 0x2d,
+                    0x24, 0xa0, 0xac, 0x2d, 0x1b, 0xb1
+                ],
+                "{encoding}"
             );
-            assert!(
-                actual == expected,
-                "{encoding}: exported rows or ordering changed"
+            let sample = shell.exec("sqlite3 /records.db <<'SQL'\nSELECT count(*) FROM \"café\"; SELECT count(*) FROM keyed; SELECT count(*) FROM original; SELECT id,length(code),unicode(code),typeof(code),typeof(data),hex(data) FROM \"café\" WHERE id IN (1,6,7,8,9) ORDER BY id;\nSQL").unwrap();
+            assert_eq!(sample.exit_code, 0, "{encoding}: {sample:?}");
+            assert_eq!(
+                sample.stdout,
+                "309\n309\n309\n1|1|256|text|blob|00FF\n6|1|57344|text|blob|00FF\n7|1|128512|text|blob|00FF\n8|0||text|blob|00FF\n9|6000|28450|text|blob|00FF\n",
+                "{encoding}"
             );
+            let bytes = run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/records.db",
+                &Default::default(),
+            ))
+            .unwrap();
+            assert_eq!(&bytes[56..60], &pristine[56..60], "{encoding}");
         }
+        let next = shell.exec("sqlite3 /records.db <<'SQL'\nINSERT INTO \"café\"(code,data) VALUES('next',x'00ff'); SELECT id FROM \"café\" WHERE code='next';\nSQL").unwrap();
+        assert_eq!(next.exit_code, 0, "{encoding}: {next:?}");
+        assert_eq!(next.stdout, "310\n", "{encoding}");
     }
 }

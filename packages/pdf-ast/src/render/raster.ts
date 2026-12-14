@@ -972,10 +972,10 @@ function* cacheScanlineBandSteps(edges: Iterable<Edge | undefined>, y: number): 
 
 /** Resident paths have at most 128 edges and never need to suspend. */
 function computeResidentScanlineCounts(edges: readonly Edge[], scanY: number,
-  fillRule: "nonzero" | "evenodd", rowCounts: Uint8Array, intersections: Float64Array, sampleOffset = 0, rows = 1): void {
+  fillRule: "nonzero" | "evenodd", rowCounts: Uint8Array, columns: number, intersections: Float64Array, sampleOffset = 0, rows = 1): void {
   // Vertical bands share crossings at all four sample heights. Accumulate
   // their weight here instead of traversing the coverage buffer a second time.
-  const samples = rowCounts.length * 4;
+  const samples = columns * 4;
   // Preserve the original small-path threshold and crossing order even when
   // larger outlines are cached. Stable sorting keeps coincident crossings
   // in path order, including inclusive interval ends.
@@ -1058,11 +1058,10 @@ function* computeSubScanlineCountsSteps(edges: Iterable<Edge | undefined>, scanY
 }
 
 /** Composite one bounded row outside the resumable geometry traversal. */
-function blendScanline(rgba: Uint8Array, width: number, height: number, py: number, startColumn: number,
+function blendScanline(rgba: Uint8Array, width: number, height: number, py: number, startColumn: number, endColumn: number,
   rowCounts: Uint8Array, color: PdfRgbColor, alpha: number, antialias: boolean,
   blendMode: string | undefined, clipMask: Uint8Array | undefined, groupAlpha: Float32Array | undefined,
   solid: number[] | undefined, whiteCoverage: number[], normal: boolean): void {
-  const endColumn = startColumn + rowCounts.length - 1;
   const red = color.r;
   const green = color.g;
   const blue = color.b;
@@ -1254,7 +1253,7 @@ function *fillEdgesScanline4x4Steps(
   const normal = !groupAlpha && Number.isFinite(alpha) &&
     (!blendMode || blendMode === "Normal" || blendMode === "Compatible");
   if (!scratch.rowCounts || scratch.rowCounts.length < columns) scratch.rowCounts = new Uint8Array(columns);
-  const rowCounts = scratch.rowCounts.length === columns ? scratch.rowCounts : scratch.rowCounts.subarray(0, columns);
+  const rowCounts = scratch.rowCounts;
   const whiteCoverage = scratch.whiteCoverage ??= [];
   whiteCoverage.length = 0;
   let intersections: Float64Array | undefined;
@@ -1308,9 +1307,9 @@ function *fillEdgesScanline4x4Steps(
     if (active?.length === 0 && reuseCoverage) continue;
     // Collapsed geometry changes coverage below, so it must start from a fresh row.
     if (!verticalBand || !reuseCoverage || updateBand) {
-      rowCounts.fill(0);
+      rowCounts.fill(0, 0, columns);
       for (let si = 0; si < (verticalBand ? 1 : 4); si++) {
-        if (intersections) computeResidentScanlineCounts(active!, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4, verticalBand ? 4 : 1);
+        if (intersections) computeResidentScanlineCounts(active!, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, columns, intersections, startColumn * 4, verticalBand ? 4 : 1);
         else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas!, winding!, rowCounts, startColumn * 4);
       }
     }
@@ -1327,7 +1326,7 @@ function *fillEdgesScanline4x4Steps(
         rowCounts[px - startColumn] = Math.max(rowCounts[px - startColumn]!, antialias ? 2 : 16);
       }
     }
-    blendScanline(rgba, width, height, py, startColumn, rowCounts, color, alpha, antialias, blendMode, clipMask, groupAlpha, solid, whiteCoverage, normal);
+    blendScanline(rgba, width, height, py, startColumn, endColumn, rowCounts, color, alpha, antialias, blendMode, clipMask, groupAlpha, solid, whiteCoverage, normal);
   }
 }
 
@@ -1403,7 +1402,7 @@ function *fillMaskScanline4x4Steps(
   }
   const columns = endColumn - startColumn + 1;
   if (!scratch.rowCounts || scratch.rowCounts.length < columns) scratch.rowCounts = new Uint8Array(columns);
-  const rowCounts = scratch.rowCounts.length === columns ? scratch.rowCounts : scratch.rowCounts.subarray(0, columns);
+  const rowCounts = scratch.rowCounts;
   let intersections: Float64Array | undefined;
   if (Array.isArray(edges) && edges.length <= 128) {
     const length = edges.length * 2;
@@ -1429,9 +1428,9 @@ function *fillMaskScanline4x4Steps(
       active.length = activeCount;
       band = active;
     }
-    rowCounts.fill(0);
+    rowCounts.fill(0, 0, columns);
     for (let si = 0; si < 4; si++) {
-      if (intersections) computeResidentScanlineCounts(active!, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
+      if (intersections) computeResidentScanlineCounts(active!, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, columns, intersections, startColumn * 4);
       else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas!, winding!, rowCounts, startColumn * 4);
     }
     const rowBase = py * width;

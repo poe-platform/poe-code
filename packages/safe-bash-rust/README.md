@@ -106,6 +106,10 @@ Native `sqlite3` supports connection-local `PRAGMA recursive_triggers` (off by d
 Native `awk getline` preserves its target value at EOF. Array indexes and field
 targets are evaluated once before reading, including when no record remains.
 
+Native `pdfinfo -dests` lists named destinations from name trees and legacy catalogs,
+sorted by target page and name. `-f` and `-l` filter target pages; empty results retain
+the table header, and invalid destinations fail without a partial report.
+
 Native `seq` rejects trailing numeric whitespace while accepting leading whitespace.
 Invalid-number diagnostics quote the operand; format errors identify missing,
 incomplete, unknown, and repeated conversions.

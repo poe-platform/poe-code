@@ -24,6 +24,8 @@ mod pdf_flatten_annotations;
 mod pdf_flatten_rotation;
 #[path = "pdf_annots.rs"]
 mod pdf_annots;
+#[path = "pdf_destinations.rs"]
+mod pdf_destinations;
 #[path = "pdf_inspect.rs"]
 mod pdf_inspect;
 #[path = "pdf_text_layout.rs"]

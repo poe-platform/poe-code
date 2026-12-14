@@ -10290,6 +10290,16 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
             None => err_out("shell: line 1: internal error\n", 1),
         };
     }
+    if show_dests {
+        let last = if last_p.is_none() { page_count } else { lp };
+        return match pdf_reader::PageSource::open(&b, supplied, false, None)
+            .ok()
+            .and_then(|mut source| source.destination_report(fp, last, budget.limits.max_output_bytes))
+        {
+            Some(out) => ok_out(&out),
+            None => err_out("Unable to read PDF named destinations within output limit\n", 1),
+        };
+    }
     if show_url {
         let mut u_out = String::from("Page  Type          URL\n");
         let last = if last_p.is_none() { page_count } else { lp };
@@ -10461,7 +10471,6 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
         show_js,
         show_struct,
         show_struct_text,
-        show_dests,
     );
     if show_url {
         out.push_str("\nPage  Type          URL\n");

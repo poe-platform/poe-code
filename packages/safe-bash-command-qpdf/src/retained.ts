@@ -497,7 +497,9 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     if (!destination) return await diagnostic("qpdf: an output file is required\n");
     if (!options.replaceInput && inputName !== "-" && destination === inputName) return await diagnostic("qpdf: output file may not be the same as the input file (use --replace-input)\n");
     const normalizeContent = options.normalizeContentFlag ?? options.qdf;
-    const inputVersion = document.crossReference.version;
+    const root = await document.lookup(document.crossReference.rootRef);
+    const override = root?.value.kind === "dict" ? dictGet(root.value, "Version") : undefined;
+    const inputVersion = override?.kind === "name" && Number(override.decoded) > Number(document.crossReference.version) ? override.decoded : document.crossReference.version;
     const outputVersion = options.forceVersion ?? (options.minVersion && Number(options.minVersion) > Number(inputVersion) ? options.minVersion : inputVersion);
     for await (const object of retainedCosObjects(editedGraph?.document ?? document, storage, { signal })) {
       if (!object.stream) continue;
@@ -514,7 +516,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       if (!editedGraph) for await (const object of retainedCosObjects(document, storage, { signal })) {
         if (object.stream) for await (const ignored of object.stream.chunks) void ignored;
       }
-      const parts = splitPageOutputs(editedGraph?.document ?? document, storage, destination, options.splitPagesGroup, editedGraph ? [] : options.rotateSpecs, signal, options.decodeLevel, normalizeContent, options.linearize, options.objectStreamsMode, options.qdf, options.streamDataMode, options.minVersion || options.forceVersion ? outputVersion : undefined);
+      const parts = splitPageOutputs(editedGraph?.document ?? document, storage, destination, options.splitPagesGroup, editedGraph ? [] : options.rotateSpecs, signal, options.decodeLevel, normalizeContent, options.linearize, options.objectStreamsMode, options.qdf, options.streamDataMode, outputVersion);
       async function* entries() {
         // Preserve original Map insertion order when a split filename replaces
         // an input. Empty seed entries are discarded after staging.

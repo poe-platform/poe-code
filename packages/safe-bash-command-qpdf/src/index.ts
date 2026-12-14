@@ -1878,6 +1878,12 @@ function* executeQpdfCli(
   }
 
   // Page selection / merging (--pages ... --)
+  function effectiveVersion(doc: PdfDocument): string {
+    const catalog = doc.cos.resolveDict(doc.cos.rootRef);
+    const override = catalog && dictGet(catalog, "Version");
+    return override?.kind === "name" && Number(override.decoded) > Number(doc.version) ? override.decoded : doc.version;
+  }
+  let inputVersion = effectiveVersion(baseDoc);
   let workingDoc = baseDoc;
   if (pageSpecs.length > 0) {
     const mergedDoc = PdfDocument.create({ memoryBudget });
@@ -1934,6 +1940,8 @@ function* executeQpdfCli(
       const documentError = qpdfDocumentError(srcDoc);
       if (documentError) return { exitCode: 2, stdout: "", stderr: `qpdf: ${spec.file === "." ? inputFile : spec.file}: ${documentError}\n` };
       const pageNumbers = parseQpdfPageRange(spec.range, srcDoc.getPageCount(), spec.file === "." ? inputFile : spec.file);
+      const version = effectiveVersion(srcDoc);
+      if (Number(version) > Number(inputVersion)) inputVersion = version;
       loadedSpecs.push({ doc: srcDoc, indices: pageNumbers.map((p) => p - 1), primary: spec.file === "." || spec.file === inputFile });
     }
     if (collateCounts !== undefined && loadedSpecs.length > 1) {
@@ -2995,9 +3003,9 @@ function* executeQpdfCli(
     }
   }
 
-  const inputVersion = workingDoc.version;
   const outputVersion = forceVersion ?? (minVersion && Number(minVersion) > Number(inputVersion) ? minVersion : inputVersion);
   workingDoc.setVersion(outputVersion);
+  dictDelete(workingDoc.cos.resolveDict(workingDoc.cos.rootRef)!, "Version");
   if (forceVersion || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion)) {
     const catalog = workingDoc.cos.resolveDict(workingDoc.cos.rootRef);
     const extensions = workingDoc.cos.resolveDict(catalog && dictGet(catalog, "Extensions"));
@@ -3015,7 +3023,7 @@ function* executeQpdfCli(
       yield;
       const endIdx = Math.min(total - 1, startIdx + splitPagesGroup - 1);
       const subDoc = PdfDocument.create({ memoryBudget });
-      if (minVersion || forceVersion) subDoc.setVersion(outputVersion);
+      subDoc.setVersion(outputVersion);
       if (wMeta.title) subDoc.setTitle(wMeta.title);
       if (wMeta.author) subDoc.setAuthor(wMeta.author);
       if (wMeta.subject) subDoc.setSubject(wMeta.subject);

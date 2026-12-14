@@ -105,10 +105,11 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
         const page = doc.getPage(p - 1);
         const displayList = page.evaluateDisplayList({ hideAnnotations });
         const box = useCropBox ? getDisplayListCropBox(displayList) : [0, 0, displayList.width, displayList.height];
-        const rawSize = { width: box[2]! - box[0]!, height: box[3]! - box[1]! };
         const rot = page.getRotation();
-        const ptW = rawSize.width;
-        const ptH = rawSize.height;
+        // Pixel targets need physical points; the renderer applies UserUnit to DPI.
+        const userUnit = displayList.userUnit ?? 1;
+        const ptW = (box[2]! - box[0]!) * userUnit;
+        const ptH = (box[3]! - box[1]!) * userUnit;
         // The renderer scales the PDF axes, then rotates the bitmap.
         const swapTargets = scaleDimensionBeforeRotation && (rot === 90 || rot === 270);
         const scaleToX = swapTargets ? requestedY : requestedX;

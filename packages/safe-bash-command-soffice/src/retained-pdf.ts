@@ -1292,12 +1292,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // Spacing belongs between glyphs. A line's final positive tracking must
         // not force the last word to wrap; the next gap owns that advance.
         const trackingAdvance = previousCharacter && !bidi ? Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
-          + (tracking < 0 && previousStyle?.characterSpacing === active?.characterSpacing ? docxPortionTracking(previousCharacter, character, tracking) : 0) : 0;
+          + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(previousCharacter, character, tracking) : 0) : 0;
         const markerAdvance = active && position + bytes === active.start + active.length ? active.markerAdvance ?? 0 : 0;
         const kernUnits = markerAdvance * unitScale + (bodyFit ? (kern + trackingAdvance) * unitScale : Math.round((kern + trackingAdvance) * unitScale));
         const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
         const trackingAdjustment = bodyFit && alignment && previousCharacter && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
-          + (paintTracking < 0 && previousStyle?.characterSpacing === active?.characterSpacing ? docxPortionTracking(previousCharacter, character, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
+          + (paintTracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(previousCharacter, character, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
         const glyphAdjustment = bodyFit && alignment && !bidi && !active?.verticalAlign && !active?.image && !active?.math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint)
           - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
         previousStyle = active;
@@ -2064,14 +2064,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const spaceLayoutLoss = preciseLayout
                 ? (docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
                   - docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint)) * scale : 0;
-              if ((typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && tracking < 0 && previousPaintedStyle?.characterSpacing === active.characterSpacing) runLeft += tracking;
+              if ((typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && tracking < 0 && sameDocxRunProperties(previousPaintedStyle, active)) runLeft += tracking;
               if (tracking) {
                 let previous = previousPaintedStyle;
                 const drawSpaces = async (value: string) => {
                   for (const character of value) {
-                    const before = tracking < 0 && previous?.characterSpacing === active?.characterSpacing ? tracking : 0;
+                    const before = tracking < 0 && sameDocxRunProperties(previous, active) ? tracking : 0;
                     const trackingLoss = Math.max(0, layoutTracking) - Math.max(0, tracking)
-                      + (tracking < 0 && previous?.characterSpacing === active?.characterSpacing ? layoutTracking - tracking : 0);
+                      + (tracking < 0 && sameDocxRunProperties(previous, active) ? layoutTracking - tracking : 0);
                     if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : (preciseLayout ? docxFitWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint))) * scale + before + Math.max(0, tracking) + trackingLoss, active, paintSize, rise);
                     x += before;
                     await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
@@ -2209,7 +2209,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       if (enabled) width += runKerning(previous, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousSize * (previousStyle?.horizontalScale ?? 100) / 100;
                       // Match the painted advance: contraction precedes a continued glyph;
                       // expansion follows every glyph, including the run's final one.
-                      width += Math.max(0, layoutTracking) + (tracking < 0 && previous && previousStyle?.characterSpacing === active.characterSpacing ? docxPortionTracking(previous, character, layoutTracking) : 0);
+                      width += Math.max(0, layoutTracking) + (tracking < 0 && previous && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(previous, character, layoutTracking) : 0);
                       previous = character; enabled = !!active.autoKerning; previousStyle = active; previousSize = part.size;
                     }
                     // A line-ending portion excludes the advance to a following glyph.
@@ -2222,9 +2222,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     for (const character of part.text) {
                       const previousStyle = firstCharacter ? previousPaintedStyle : active;
                       const kern = (kernEnabled ? runKerning(paintedCharacter, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * paintedSize * (previousStyle?.horizontalScale ?? 100) / 100 : 0)
-                        + (tracking < 0 && paintedCharacter && previousStyle?.characterSpacing === active.characterSpacing ? docxPortionTracking(paintedCharacter, character, tracking) : 0);
+                        + (tracking < 0 && paintedCharacter && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(paintedCharacter, character, tracking) : 0);
                       layoutLoss += Math.max(0, layoutTracking) - Math.max(0, tracking)
-                        + (tracking < 0 && paintedCharacter && previousStyle?.characterSpacing === active.characterSpacing
+                        + (tracking < 0 && paintedCharacter && sameDocxRunProperties(previousStyle, active)
                           ? docxPortionTracking(paintedCharacter, character, layoutTracking) - docxPortionTracking(paintedCharacter, character, tracking) : 0);
                       kernEnabled = !!active.autoKerning;
                       if (firstCharacter && active.underline === 3) runLeft += kern;

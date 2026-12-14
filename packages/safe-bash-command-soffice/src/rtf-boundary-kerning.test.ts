@@ -40,11 +40,14 @@ function document(content: string, story: string, width = 468) {
 }
 
 for (const story of ["body", "header", "footer"]) {
-  for (const alignment of ["ql", "qc", "qr"]) it(`${story} aligns color scopes using the same advances`, async () => {
+  for (const alignment of ["ql", "qc", "qr"]) it(`${story} preserves alignment and kerning across color scopes`, async () => {
     const plain = await convert(document(`\\${alignment} H A`, story));
     const colored = await convert(document(`\\${alignment} H {\\cf1 A}`, story));
     assert.equal(plain.length, colored.length);
-    plain.forEach((g, i) => assert.ok(Math.abs(g.matrix[4] - colored[i]!.matrix[4]) < 0.01));
+    // Arial hmtx H + space = (1479 + 569) / 2048 em. A new body
+    // portion restores the precision lost by its integer PDF glyph widths.
+    const boundaryAdvance = story === "body" ? (1 - (722 + 277) / 1000) * 18 : 0;
+    plain.forEach((g, i) => assert.ok(Math.abs(g.matrix[4] + (i === 2 ? boundaryAdvance : 0) - colored[i]!.matrix[4]) < 0.01));
   });
   for (const [name, content, width] of [
     ["explicit break", String.raw`T\line {\cf1 a}`, 468],
@@ -94,7 +97,10 @@ for (const story of ["body", "header", "footer"]) {
     const plain = (await convert(document(`${control} Ta`, story))).filter(g => g.unicode === "T" || g.unicode === "a");
     const mixed = (await convert(document(`${control} T{\\b0\\i0\\f0\\fs48\\cf1 a}`, story))).filter(g => g.unicode === "T" || g.unicode === "a");
     assert.equal(mixed.length, 2);
-    assert.ok(Math.abs((mixed[1]!.matrix[4] - mixed[0]!.matrix[4]) - (plain[1]!.matrix[4] - plain[0]!.matrix[4])) < 0.01);
+    // T has a 1251/2048 em hmtx advance in each selected face, truncated
+    // to 610 PDF units in body text. The font boundary restores that loss.
+    const boundaryAdvance = story === "body" ? (1251 / 2048 - 610 / 1000) * 18 : 0;
+    assert.ok(Math.abs((mixed[1]!.matrix[4] - mixed[0]!.matrix[4]) - (plain[1]!.matrix[4] - plain[0]!.matrix[4]) - boundaryAdvance) < 0.01);
     assert.equal(mixed[0]!.fontName, plain[0]!.fontName);
     assert.deepEqual([mixed[1]!.fontName, mixed[1]!.fontSize, mixed[1]!.color.b], ["LiberationSans", 24, 1]);
   });

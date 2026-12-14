@@ -1699,7 +1699,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false, gap = " ";
         let paintAdjustment = 0, wordPaintAdjustment = 0, gapPaintAdjustment = 0;
         let shrinkAllowance: number | undefined, shrinkLine = -1;
-        let previousSpacing: number | undefined, previousPaintSize = size, previousFitSize = size;
+        let previousStyle: typeof styles[number] | undefined, previousPaintSize = size, previousFitSize = size;
         let wordBorder: DocxRunBorder | undefined, firstBorder: DocxRunBorder | undefined, lastBorder: DocxRunBorder | undefined, gapBorder: DocxRunBorder | undefined;
         const finishWord = function* () {
           if (!word) return;
@@ -1738,15 +1738,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const fitSize = (!block.pagePosition && !active?.math ? script.layoutSize : script.size) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           const tracking = measureSpacing(active?.characterSpacing, fitSize);
           const markerAdvance = active && offset + char.length === active.end ? active.markerAdvance ?? 0 : 0;
-          const trackingAdvance = bidi ? 0 : Math.max(0, measureSpacing(previousSpacing, previousFitSize))
-            + (tracking < 0 && previousSpacing === active?.characterSpacing ? docxPortionTracking(text[offset - 1] ?? "", char, tracking) : 0);
+          const trackingAdvance = bidi ? 0 : Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
+            + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", char, tracking) : 0);
           const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
-          const trackingAdjustment = bodyFit && alignment && !bidi ? (Math.max(0, docxCharacterSpacing(previousSpacing, previousPaintSize))
-            + (paintTracking < 0 && previousSpacing === active?.characterSpacing ? docxPortionTracking(text[offset - 1] ?? "", char, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
+          const trackingAdjustment = bodyFit && alignment && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
+            + (paintTracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", char, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
           const glyphAdjustment = bodyFit && alignment && !bidi && !active?.verticalAlign && !active?.image && !math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint)
             - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
           previousPaintSize = paintSize; previousFitSize = fitSize;
-          previousSpacing = char === "\n" || char === "\t" ? undefined : active?.characterSpacing;
+          previousStyle = char === "\n" || char === "\t" ? undefined : active;
           if (!rotation && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
             yield* finishWord();
             if (char === "\t" && tabStops) {
@@ -2061,7 +2061,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           // PDF glyph widths are truncated; the next styled portion and its
           // background still use the font's full layout advances.
           let layoutLoss = 0, spacingLoss = 0, paintStyleIndex = styleIndex, afterTab = false;
-          let previousSpacing: number | undefined;
+          let previousStyle: typeof styles[number] | undefined;
           let background: {active: typeof styles[number]; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
           const fillBackground = (x: number, y: number, width: number, height: number, active: typeof styles[number]) => {
             if (background && background.active === active && background.rect.y === y && background.rect.height === height
@@ -2199,11 +2199,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 - docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) / spaceSize * 1000 : 0;
               const afterSpace = roundSpace ? -Math.trunc(spaceRounding - (spacingTwips - beforeTwips) / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000 : wordSpacing;
               const trackingLoss = preciseLayout ? docxFitSpacing(active?.characterSpacing, spaceSize) - tracking : 0;
-              if (tracking < 0 && previousSpacing === active?.characterSpacing) {
+              if (tracking < 0 && sameDocxRunProperties(previousStyle, active)) {
                 x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
                 layoutLoss += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, trackingLoss);
               }
-              previousSpacing = active?.characterSpacing;
+              previousStyle = active;
               const rotation = active?.rotation ? rotations.get(active.start) : undefined;
               const rotationContent = rotation ? page.getContentAst().length : 0;
               if (rotation) {
@@ -2332,7 +2332,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const trackingLoss = preciseLayout ? docxFitSpacing(active?.characterSpacing, segment.size) - tracking : 0;
                   const segmentLayoutLoss = (preciseLayout
                     ? (docxFitWidth(segment.text, segment.size, bold, !!italic, active?.fontFamily) - font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 : 0)
-                    + Math.max(0, trackingLoss) + (tracking < 0 && previousSpacing === active?.characterSpacing ? docxPortionTracking(text[offset - 1] ?? "", segment.text[0]!, trackingLoss) : 0);
+                    + Math.max(0, trackingLoss) + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", segment.text[0]!, trackingLoss) : 0);
                   if (active?.highlight) {
                     const portionSize = active.escapementSize ?? (active.verticalAlign ? runSize : segment.size);
                     const portionRise = active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
@@ -2340,13 +2340,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                       : docxPosition(active.position, portionSize, active.bold, !!active.italic, active.fontFamily);
                     const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
                     let width = (!block.pagePosition && active.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active.horizontalScale ?? 100) / 100
-                      + Math.max(0, tracking) + (tracking < 0 && previousSpacing === active.characterSpacing ? docxPortionTracking(text[offset - 1] ?? "", segment.text[0]!, tracking) : 0);
+                      + Math.max(0, tracking) + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", segment.text[0]!, tracking) : 0);
                     if (!lastLine && index === words.length - 1 && end === limit && tracking > 0
                       && (manualBreaks.has(lineIndex) || x + width + docxRunWidth(" ", segment.size, bold, !!italic, active.fontFamily, false, 0, bodyPaint) * (active.horizontalScale ?? 100) / 100 > left() + lineIndent(lineIndex === 0) + lineWidth(lineIndex === 0))) width -= tracking;
                     fillBackground(x + layoutLoss, y + portionRise - descent, width + segmentLayoutLoss, ascent + descent, active);
                   }
-                  if (tracking < 0 && previousSpacing === active?.characterSpacing) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
-                  previousSpacing = active?.characterSpacing;
+                  if (tracking < 0 && sameDocxRunProperties(previousStyle, active)) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
+                  previousStyle = active;
                   const paint = active?.color;
                   if (active?.shadow && !active.emboss && !active.imprint) {
                     const content = page.getContentAst();

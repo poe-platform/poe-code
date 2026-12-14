@@ -395,7 +395,15 @@ it(`matches visible ${story} tracking ${spacing}`, async () => {
   for (const sample of measurements.filter(sample => sample.story === story && sample.spacing === spacing)) {
     const actual = await convert(await referenceInput(sample.story, sample.style, sample.spacing), "command");
     plain ??= await convert(await referenceInput(sample.story, "none", sample.spacing), "command");
-    assert.deepEqual(layout(actual), layout(plain));
+    const painted = layout(actual), control = layout(plain);
+    assert.equal(painted.length, control.length);
+    // Underline boundaries restore full font advances; permit only sub-twip
+    // x rounding here. The recorded glyph origins below remain the oracle.
+    painted.forEach((glyph, index) => {
+      assert.ok(Math.abs(glyph.matrix[4]! - control[index]!.matrix[4]!) < 0.05);
+      control[index]!.matrix[4] = glyph.matrix[4]!;
+    });
+    assert.deepEqual(painted, control);
     const strokes = actual.paths.filter(p => p.strokeWidth === (sample.style === "single" ? 0.6 : 0.4));
     assert.equal(strokes.length, sample.style === "single" ? 1 : 2);
     for (const [index, path] of strokes.entries()) {

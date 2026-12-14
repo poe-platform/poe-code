@@ -64,8 +64,11 @@ it(`preserves hard-blank portion advances: ${sample.id} (${route})`, async () =>
   assert.equal(actual.glyphs.map(g => g.unicode).join(""), space === "ordinary" ? "Before HH HH after" : "Before HH\u00a0HH after");
   assert.equal(glyphs.map(g => g.unicode).join(""), "BeforeHHHHafter");
   assert.equal(glyphs.length, sample.x.length);
+  // Isolate spacing from the reference page origin's separate 0.1pt rounding.
+  assert.ok(Math.abs(glyphs[0]!.matrix[4] - sample.x[0]!) < 0.21);
   for (const [index, glyph] of glyphs.entries()) {
-    assert.ok(Math.abs(glyph.matrix[4] - sample.x[index]!) < 0.21, `${glyph.unicode} at ${glyph.matrix[4]}, expected ${sample.x[index]}`);
+    const relative = glyph.matrix[4] - glyphs[0]!.matrix[4], expected = sample.x[index]! - sample.x[0]!;
+    assert.ok(Math.abs(relative - expected) < 0.15, `${glyph.unicode} relative x ${relative}, expected ${expected}`);
     assert.ok(Math.abs(792 - glyph.baselineY - sample.y) < 0.001);
     assert.equal(glyph.fontName.split("+").at(-1), "LiberationSans");
     assert.equal(glyph.fontSize, 12);

@@ -83,13 +83,15 @@ it(`18pt positioned text retains wrapped glyphs and full backgrounds (${route}, 
 
 for (const properties of ["", '<w:spacing w:val="40"/><w:w w:val="80"/>', '<w:vertAlign w:val="superscript"/>'])
 it(`keeps background and style changes separate without moving glyphs (${properties || "ordinary"})`, async () => {
+  // Keep formatting boundaries in the unshaded control too: each new portion
+  // starts at the full layout advance, independent of its PDF glyph rounding.
   const runs = [
     {text: "HH  HH", color: "FFFF00", style: ""},
-    {text: " JJ JJ", color: "00FFFF", style: ""},
+    {text: " JJ JJ", color: "00FFFF", style: "<w:i/>"},
     {text: " BB BB", color: "FFFF00", style: "<w:b/>"},
     {text: " CC CC", color: "FFFF00", style: "<w:i/>"},
     {text: " plain", color: "", style: ""},
-    {text: " YY YY", color: "FFFF00", style: ""}
+    {text: " YY YY", color: "FFFF00", style: "<w:i/>"}
   ];
   const document = (background: boolean) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
     `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${runs.map(run =>

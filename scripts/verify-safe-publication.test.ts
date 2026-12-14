@@ -143,7 +143,8 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
   });
   const run = vi.fn(async (command: string, args: string[], options: { cwd: string; env: Record<string, string>; timeout: number }) => {
     if (command !== "npm" && !(command === "bun" && args[0] === "install")) return;
-    const packages: Record<string, unknown> = { "": { dependencies: Object.fromEntries(metadata.map(({ name, version }) => [name, version])) } };
+    const manifest = JSON.parse(await files.readFile(join(options.cwd, "package.json"), "utf8") as string);
+    const packages: Record<string, unknown> = { "": { dependencies: manifest.dependencies } };
     for (const item of metadata) {
       packages[`node_modules/${item.name}`] = { version: item.version, resolved: item.dist.tarball, integrity: item.dist.integrity };
     }
@@ -183,6 +184,30 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
 }
 
 describe("public safe-package verification", () => {
+  it.each(["npm", "bun"].flatMap(installer => ["missing", "wrong version"].map(defect => ({ installer, defect }))))(
+    "rejects $installer resolving a $defect SafeFS dependency instead of supplying it", async ({ installer, defect }) => {
+      const context = fixture();
+      const install = context.run.getMockImplementation()!;
+      context.run.mockImplementation(async (command, args, options) => {
+        const output = await install(command, args, options);
+        if (command !== installer || args[0] !== "install") return output;
+        const manifest = JSON.parse(await context.files.readFile(join(options.cwd, "package.json"), "utf8") as string);
+        // A broken Bash manifest cannot resolve the matching filesystem on its
+        // own. An explicitly injected SafeFS dependency would conceal this.
+        if (!manifest.dependencies["@poe-platform/safe-fs"]) {
+          const directory = join(options.cwd, "node_modules/@poe-platform/safe-fs");
+          if (defect === "missing") await context.files.rm(directory, { recursive: true });
+          else await context.files.writeFile(join(directory, "package.json"),
+            JSON.stringify({ name: "@poe-platform/safe-fs", version: "0.0.1" }));
+        }
+        return output;
+      });
+      await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow(defect === "missing" ? "ENOENT" : "installed identity differs");
+      expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+      expect(await context.files.readdir("/out")).toEqual([]);
+    }
+  );
+
   it.each([
     ["valid", ""],
     ["rm /remove-file", "Ordinary rm must remove"],
@@ -338,7 +363,7 @@ describe("public safe-package verification", () => {
         if (state === "manifest") {
           const manifest = JSON.parse(await context.files.readFile(filename, "utf8") as string);
           expect(manifest).not.toHaveProperty("imports");
-          expect(manifest.dependencies).toEqual(Object.fromEntries(context.metadata.map(({ name, version }) => [name, version])));
+          expect(manifest.dependencies).toEqual({ "@poe-platform/safe-bash": version });
         } else {
           await expect(context.files.stat(filename)).rejects.toMatchObject({ code: "ENOENT" });
         }
@@ -1065,7 +1090,8 @@ describe("public safe-package verification", () => {
       expect(args).not.toContain(`${name}@${version}`);
       expect(smoke).not.toContain(`from "${name}"`);
     }
-    expect(args).toEqual(expect.arrayContaining(context.metadata.map(item => `${item.name}@${item.version}`)));
+    expect(args).toContain(`@poe-platform/${selectedPackage}@${version}`);
+    expect(args).not.toContain(`@poe-platform/safe-fs@${version}`);
     expect(context.run.mock.calls[1][1]).toEqual(expect.arrayContaining([
       "--permission", "--allow-fs-read=" + context.run.mock.calls[1][2].cwd
     ]));
@@ -1145,7 +1171,8 @@ describe("public safe-package verification", () => {
     for (const metadata of context.metadata) expect(context.fetch).toHaveBeenCalledWith(metadata.dist.tarball, expect.objectContaining({ redirect: "error" }));
     const [command, args, options] = context.run.mock.calls[0];
     expect(command).toBe("npm");
-    expect(args).toEqual(expect.arrayContaining(names.map(name => `${name}@${version}`)));
+    expect(args).toContain(`@poe-platform/safe-bash@${version}`);
+    expect(args).not.toContain(`@poe-platform/safe-fs@${version}`);
     expect(args).toEqual(expect.arrayContaining(["--prefer-online", "--offline=false", "--prefer-offline=false", "--ignore-scripts", "--workspaces=false", "--fetch-retries=0", `--registry=${registry}`]));
     expect(args.some(arg => arg.endsWith(".tgz"))).toBe(false);
     expect(options).toMatchObject({ env: { HOME: expect.stringContaining("/out/"), npm_config_userconfig: expect.stringContaining("/out/") }, timeout: 120_000 });

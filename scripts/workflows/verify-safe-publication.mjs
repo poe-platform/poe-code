@@ -208,10 +208,11 @@ async function verifyInstalled(files, consumer, identities, installer) {
         }
       }
     }
+    const directVersion = identity.name === "@poe-platform/safe-fs" ? undefined : identity.version;
     const matchesLock = installer === "npm"
-      ? lock.packages?.[""]?.dependencies?.[identity.name] === identity.version &&
+      ? lock.packages?.[""]?.dependencies?.[identity.name] === directVersion &&
         entry?.version === identity.version && entry.resolved === identity.tarball && entry.integrity === identity.integrity && !entry.link
-      : lock.workspaces[""].dependencies?.[identity.name] === identity.version &&
+      : lock.workspaces[""].dependencies?.[identity.name] === directVersion &&
         entry?.[0] === `${identity.name}@${identity.version}` && entry.length === 4 &&
         (entry[1] || `${registry}/${identity.name}/-/${identity.name.split("/").at(-1)}-${identity.version}.tgz`) === identity.tarball &&
         entry[3] === identity.integrity;
@@ -440,6 +441,11 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
     if (versionParts.length !== 3 || versionParts.some(part => !Number.isSafeInteger(Number(part)) || Number(part) < 0 || String(Number(part)) !== part)) throw new Error("An exact stable version is required");
     if (typeof source !== "string" || source.length !== 40 || [...source].some(character => !"0123456789abcdef".includes(character))) throw new Error("An exact source commit is required");
   }
+  // Let the published consumers resolve SafeFS themselves. Supplying it here
+  // hides missing dependencies and peer ranges that select the wrong runtime.
+  const dependencies = Object.fromEntries(releases
+    .filter(({ name }) => name !== "@poe-platform/safe-fs")
+    .map(({ name, version }) => [name, version]));
   const description = releases.map(({ name, version, source }) => `${name}@${version} from ${source}`).join(" + ");
   if (typeof sourceRef !== "string" ||
       !(sourceRef.startsWith("refs/heads/") || sourceRef.startsWith("refs/tags/")) ||
@@ -492,7 +498,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         await files.writeFile(globalconfig, "");
         await files.writeFile(path.join(consumer, "package.json"), JSON.stringify({
           name: "safe-publication-consumer", version: "0.0.0", private: true, type: "module",
-          dependencies: Object.fromEntries(releases.map(({ name, version }) => [name, version])),
+          dependencies,
           devDependencies: {
             typescript: "https://registry.npmjs.org/@typescript/typescript6/-/typescript6-6.0.2.tgz",
             "@types/node": "https://registry.npmjs.org/@types/node/-/node-25.9.4.tgz"
@@ -503,7 +509,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         if (installer === "npm") {
           try {
             await run("npm", ["install", "--json", "--save-exact", ...args.filter(arg => !withTerminalPilot || arg !== "--ignore-scripts"),
-              `--cache=${path.join(installRoot, "install-cache")}`, ...releases.map(({ name, version }) => `${name}@${version}`)],
+              `--cache=${path.join(installRoot, "install-cache")}`, ...Object.entries(dependencies).map(([name, version]) => `${name}@${version}`)],
               { cwd: consumer, env, signal, timeout: 120_000 });
           } catch (error) {
             // npm can still reach a stale registry replica after our receipts

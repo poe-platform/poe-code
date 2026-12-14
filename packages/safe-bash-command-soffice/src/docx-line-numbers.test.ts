@@ -13,6 +13,7 @@ type Glyph = [string, number, number, string, number, number[]];
 const reference: {cases: {input: string; distance?: number; pages: {wasmBody: Glyph[]; numbers: Glyph[]}[]}[]} = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
 reference.cases.push(...JSON.parse(readFileSync(new URL("default-start.json", fixtures), "utf8")).cases);
 reference.cases.push(...JSON.parse(readFileSync(new URL("suppression.json", fixtures), "utf8")).cases);
+reference.cases.push(...JSON.parse(readFileSync(new URL("section-restart.json", fixtures), "utf8")).cases);
 // Recorded WASM glyphs are identical with an explicit newPage restart or none.
 for (const interval of [1, 2]) reference.cases.push({
   ...reference.cases.find(fixture => fixture.input === `line-number-boundary-c${interval}-plain.docx`)!,
@@ -55,11 +56,13 @@ function checkGlyphs(actual: readonly PdfPlacedGlyph[], expected: Glyph[], heigh
 for (const route of ["command", "sync"] as const) for (const fixture of reference.cases)
 it(`preserves body geometry and matches recorded WASM line numbers (${route}, ${fixture.input})`, async () => {
   const input = readFileSync(new URL(fixture.input, fixtures)), pdf = await convert(input, route);
-  const entries = Object.fromEntries(readZipArchiveEntries(input)), xml = new TextDecoder().decode(entries["word/document.xml"]);
-  // These fixtures use one self-closing section declaration. Remove only its line numbering.
-  const start = xml.indexOf("<w:lnNumType ");
-  if (start >= 0) entries["word/document.xml"] = new TextEncoder().encode(xml.slice(0, start) + xml.slice(xml.indexOf("/>", start) + 2));
-  const plain = start < 0 ? pdf : await convert(createStoredZipArchive(entries), route);
+  const entries = Object.fromEntries(readZipArchiveEntries(input));
+  let xml = new TextDecoder().decode(entries["word/document.xml"]);
+  // Remove line numbering from every section, preserving its body and page layout.
+  for (let start = xml.indexOf("<w:lnNumType "); start >= 0; start = xml.indexOf("<w:lnNumType "))
+    xml = xml.slice(0, start) + xml.slice(xml.indexOf("/>", start) + 2);
+  entries["word/document.xml"] = new TextEncoder().encode(xml);
+  const plain = await convert(createStoredZipArchive(entries), route);
   assert.equal(pdf.pageCount, fixture.pages.length);
   assert.equal(pdf.pageCount, plain.pageCount);
   for (const [index, expected] of fixture.pages.entries()) {
@@ -79,7 +82,7 @@ function repeatedLines(count: number, interval = 1, restart = "newPage") {
   entries["word/document.xml"] = new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${`<w:p>${properties}${run}</w:p>`.repeat(count)}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/><w:lnNumType w:countBy="${interval}" w:start="0" w:restart="${restart}" w:distance="180"/></w:sectPr></w:body></w:document>`);
   return createStoredZipArchive(entries);
 }
-for (const route of ["command", "sync"] as const) for (const [count, interval, restart] of [[12, 1, "newPage"], [40, 1, "newPage"], [12, 2, "newPage"], [40, 5, "newPage"], [12, 0, "newPage"], [40, 1, "continuous"], [80, 5, "continuous"]] as const)
+for (const route of ["command", "sync"] as const) for (const [count, interval, restart] of [[12, 1, "newPage"], [40, 1, "newPage"], [12, 2, "newPage"], [40, 5, "newPage"], [12, 0, "newPage"], [40, 1, "continuous"], [80, 5, "continuous"], [40, 2, "newSection"]] as const)
 it(`right-aligns labels across natural overflow (${route}, ${count} lines, interval ${interval}, ${restart})`, async () => {
   const pdf = await convert(repeatedLines(count, interval, restart), route), plain = await convert(repeatedLines(count, 0), route);
   assert.equal(pdf.pageCount, Math.ceil(count / 36));
@@ -89,7 +92,7 @@ it(`right-aligns labels across natural overflow (${route}, ${count} lines, inter
     const glyphs = pdf.getPage(index).evaluateDisplayList().glyphs, body = glyphs.filter(glyph => glyph.matrix[4] >= 89), numbers = glyphs.filter(glyph => glyph.matrix[4] < 89);
     assert.deepEqual(body.map(geometry), plain.getPage(index).evaluateDisplayList().glyphs.map(geometry));
     const baselines = [...new Set(body.map(glyph => glyph.baselineY))];
-    const offset = restart === "continuous" ? total : 0;
+    const offset = restart === "newPage" ? 0 : total;
     assert.equal(numbers.map(glyph => glyph.unicode).join(""), baselines.flatMap((_, line) => interval && (offset + line + 1) % interval === 0 ? [String(offset + line + 1)] : []).join(""));
     for (const [line, baseline] of baselines.entries()) {
       const label = numbers.filter(glyph => glyph.baselineY === baseline);
@@ -102,6 +105,39 @@ it(`right-aligns labels across natural overflow (${route}, ${count} lines, inter
     total += baselines.length;
   }
   assert.equal(total, count);
+});
+for (const route of ["command", "sync"] as const) for (const modes of [
+  ["newSection", "newSection"], ["continuous", "newSection"], ["newSection", "continuous"], ["newPage", "newSection"]
+]) it(`composes section restarts, authored starts and natural overflow (${route}, ${modes.join(" → ")})`, async () => {
+  const entries = Object.fromEntries(readZipArchiveEntries(repeatedLines(1)));
+  const starts = [9, 23], interval = 2, count = 12;
+  const document = (numbered: boolean) => {
+    const sections = modes.map((mode, section) => {
+      const properties = `<w:sectPr><w:pgSz w:w="12240" w:h="5040"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/><w:type w:val="nextPage"/>${numbered ? `<w:lnNumType w:countBy="${interval}" w:start="${starts[section]}" w:restart="${mode}" w:distance="180"/>` : ""}</w:sectPr>`;
+      const paragraphs = Array.from({length: count}, (_, line) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/><w:widowControl w:val="0"/>${line === 0 ? "<w:keepNext/>" : ""}${line === count - 1 && section < modes.length - 1 ? properties : ""}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr><w:t>Alpha</w:t></w:r></w:p>`).join("");
+      return paragraphs + (section === modes.length - 1 ? properties : "");
+    }).join("");
+    return createStoredZipArchive({...entries, "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${sections}</w:body></w:document>`)});
+  };
+  const pdf = await convert(document(true), route), plain = await convert(document(false), route);
+  assert.equal(pdf.pageCount, modes.length * 2);
+  assert.equal(pdf.pageCount, plain.pageCount);
+  let number = starts[0]!;
+  for (const [section, mode] of modes.entries()) {
+    if (section && mode === "newSection") number = starts[section]!;
+    for (let part = 0; part < 2; part++) {
+      if (part && mode === "newPage") number = 0;
+      const pageIndex = section * 2 + part, glyphs = pdf.getPage(pageIndex).evaluateDisplayList().glyphs;
+      const body = glyphs.filter(glyph => glyph.matrix[4] >= 89), labels = glyphs.filter(glyph => glyph.matrix[4] < 89);
+      assert.deepEqual(body.map(geometry), plain.getPage(pageIndex).evaluateDisplayList().glyphs.map(geometry));
+      const baselines = [...new Set(body.map(glyph => glyph.baselineY))];
+      assert.equal(baselines.length, 6);
+      for (const baseline of baselines) {
+        number++;
+        assert.equal(labels.filter(glyph => glyph.baselineY === baseline).map(glyph => glyph.unicode).join(""), number % interval ? "" : String(number));
+      }
+    }
+  }
 });
 for (const route of ["command", "sync"] as const) it(`composes line-number suppression defaults, style resets and boolean values (${route})`, async () => {
   const entries = Object.fromEntries(readZipArchiveEntries(repeatedLines(1)));
@@ -126,7 +162,7 @@ for (const route of ["command", "sync"] as const) it(`composes line-number suppr
   assert.deepEqual(lines.map(y => glyphs.filter(glyph => glyph.matrix[4] < 89 && glyph.baselineY === y).map(glyph => glyph.unicode).join("")),
     ["", "", "1", "2", "3", "4", "", "", "", "5"]);
 });
-for (const route of ["file", "async"] as const) for (const input of ["line-number-options-next-count2-start0-newPage.docx", "line-number-options-next-count1-start9-continuous.docx", "line-number-returned-twelve-distanceNone.docx", "line-number-boundary-c2-start-omitted.docx", "line-number-boundary-c2-restart-omitted.docx", "line-number-composition-c2-suppressed-hardbreak.docx", "line-number-boundary-c1-style-reset.docx"]) it(`paints authored line numbers through ${route}: ${input}`, async () => {
+for (const route of ["file", "async"] as const) for (const input of ["line-number-options-next-count2-start0-newPage.docx", "line-number-options-next-count1-start9-continuous.docx", "line-number-returned-twelve-distanceNone.docx", "line-number-boundary-c2-start-omitted.docx", "line-number-boundary-c2-restart-omitted.docx", "line-number-composition-c2-suppressed-hardbreak.docx", "line-number-boundary-c1-style-reset.docx", "line-number-boundary-c2-restart-newSection.docx", "line-number-section-clean-c2-newSection.docx"]) it(`paints authored line numbers through ${route}: ${input}`, async () => {
   const pdf = await convert(readFileSync(new URL(input, fixtures)), route);
   const expected = reference.cases.find(fixture => fixture.input === input)!;
   assert.equal(pdf.pageCount, expected.pages.length);
@@ -135,7 +171,7 @@ for (const route of ["file", "async"] as const) for (const input of ["line-numbe
 
 for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
 it(`retains bounded I/O and atomic line-number publication (${route}, ${failure})`, async () => {
-  const source = readFileSync(new URL("line-number-boundary-c1-style-suppress.docx", fixtures));
+  const source = readFileSync(new URL("line-number-section-clean-c1-newSection.docx", fixtures));
   // Spill enough pages to reach the injected eighth-write failure; reject small inputs before spilling.
   const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(failure === "input limit" ? 0 : defaultStorageCacheBytes + 256 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
@@ -177,7 +213,7 @@ it(`retains bounded I/O and atomic line-number publication (${route}, ${failure}
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/output/input.pdf"), saved);
     else {
       const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")), page = pdf.getPage(0);
-      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-boundary-c1-style-suppress.docx")!.pages[0]!.numbers, page.height, 0.11);
+      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-section-clean-c1-newSection.docx")!.pages[0]!.numbers, page.height, 0.11);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "output"]);
@@ -209,9 +245,9 @@ it("defaults only absent line-number starts and preserves authored values and di
 it("defaults only absent line-number restarts and preserves authored values and disabling", () => {
   const attributes = {countBy: "1", start: "0", distance: "180"};
   assert.deepEqual(docxLineNumbering(attributes), {distance: 9, interval: 1, start: 0, restart: "newPage"});
-  for (const restart of ["", " ", "invalid", "newSection", "newPage "])
+  for (const restart of ["", " ", "invalid", "newPage "])
     assert.equal(docxLineNumbering({...attributes, restart}), undefined, JSON.stringify(restart));
-  for (const restart of ["newPage", "continuous"])
+  for (const restart of ["newPage", "continuous", "newSection"])
     assert.equal(docxLineNumbering({...attributes, restart})?.restart, restart);
   assert.equal(docxLineNumbering({...attributes, countBy: "0"}), undefined);
   assert.equal(docxLineNumbering({...attributes, countBy: "2"})?.interval, 2);

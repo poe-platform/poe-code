@@ -279,7 +279,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
     ({contentWidth, left} = layout);
     y = layout.top; columnTop = layout.top; columnBottom = layout.top; column = 0; previousAfter = 0; previousLeading = 0; pageFootnoteCount = 0;
-    if (currentSize.lineNumbering?.restart !== "continuous") lineNumber = 0;
+    if (currentSize.lineNumbering?.restart === "newPage") lineNumber = 0;
   };
   const nextColumn = async () => {
     columnBottom = Math.min(columnBottom, y);
@@ -355,6 +355,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const previousColumns = stories?.columnGap;
       if (!measuring && !atTop) { await finishColumnNotes(); await finishColumnSeparators(); }
       sectionIndex = dimensions.sectionIndex ?? 0; sectionStart = page;
+      currentSize = dimensions;
+      if (!measuring && dimensions.lineNumbering?.restart === "newSection") lineNumber = dimensions.lineNumbering.start;
       stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
       pageBorders = await text.sectionPageBorders?.(sectionIndex) ?? text.pageBorders;
       layout = docxStoryLayout(width, height, stories, page, storyPageCount, pageNumber, currentSize.margins, 1, pageNumberFormat, signal);

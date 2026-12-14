@@ -741,7 +741,10 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const orientation = await this.pageSizes.get(BigInt(key + 10));
     if (orientation) size.orientation = orientation === 2n ? "landscape" : "portrait";
     const lineNumberDistance = await this.pageSizes.get(BigInt(key + 12));
-    if (lineNumberDistance) size.lineNumbering = {distance: Number(lineNumberDistance - 1n) / 20, interval: Number(await this.pageSizes.get(BigInt(key + 13))), start: Number(await this.pageSizes.get(BigInt(key + 14))), restart: await this.pageSizes.get(BigInt(key + 15)) ? "continuous" : "newPage"};
+    if (lineNumberDistance) {
+      const restart = await this.pageSizes.get(BigInt(key + 15));
+      size.lineNumbering = {distance: Number(lineNumberDistance - 1n) / 20, interval: Number(await this.pageSizes.get(BigInt(key + 13))), start: Number(await this.pageSizes.get(BigInt(key + 14))), restart: restart === 2n ? "newSection" : restart ? "continuous" : "newPage"};
+    }
     return size;
   }
   async pageNumberStartAt(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined> {
@@ -783,7 +786,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       await this.pageSizes.set(BigInt(this.count * 16 + 12), BigInt(Math.round(this.pageSize.lineNumbering.distance * 20)) + 1n);
       await this.pageSizes.set(BigInt(this.count * 16 + 13), BigInt(this.pageSize.lineNumbering.interval));
       await this.pageSizes.set(BigInt(this.count * 16 + 14), BigInt(this.pageSize.lineNumbering.start));
-      if (this.pageSize.lineNumbering.restart === "continuous") await this.pageSizes.set(BigInt(this.count * 16 + 15), 1n);
+      if (this.pageSize.lineNumbering.restart !== "newPage") await this.pageSizes.set(BigInt(this.count * 16 + 15), this.pageSize.lineNumbering.restart === "newSection" ? 2n : 1n);
     }
     this.count++;
   }

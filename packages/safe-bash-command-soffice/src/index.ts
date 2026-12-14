@@ -1333,7 +1333,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   const storyImages = new Map<Uint8Array, ReturnType<typeof doc.embedPng>>();
   let columnTop = layout.top, columnBottom = layout.top, lineNumber = currentSize.lineNumbering?.start ?? 0;
   const addPage = () => {
-    if (doc.pageCount && currentSize.lineNumbering?.restart !== "continuous") lineNumber = 0;
+    if (doc.pageCount && currentSize.lineNumbering?.restart === "newPage") lineNumber = 0;
     const number = doc.pageCount + 1 + pageNumberOffset;
     pageNumbers[doc.pageCount] = number;
     pageNumberFormats[doc.pageCount] = pageNumberFormat;
@@ -1569,6 +1569,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const previousColumns = stories?.columnGap;
       if (!measuring && !atTop) { finishNotes(); finishColumnSeparators(); }
       sectionIndex = size.sectionIndex ?? 0; sectionStart = doc.pageCount;
+      currentSize = size;
+      if (!measuring && size.lineNumbering?.restart === "newSection") lineNumber = size.lineNumbering.start;
       stories = storySections?.[sectionIndex];
       layout = docxStoryLayout(width, height, stories, doc.pageCount, storyPageCount, doc.pageCount + pageNumberOffset, currentSize.margins, 1, pageNumberFormat);
       y = atTop || measuring ? layout.top : bottom;

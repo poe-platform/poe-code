@@ -74,7 +74,9 @@ counting, including wrapped lines and hard breaks. Paragraph styles inherit the
 setting; an explicit false value restores numbering.
 `restart="newPage"` resets to 1 after
 the first page; `restart="continuous"` carries the count across explicit page breaks
-and automatic overflow in a single section. Labels use black 12pt Liberation Sans
+and automatic overflow. `restart="newSection"` continues across pages within a
+section and restarts from that section’s zero-based `start` at each section boundary.
+Labels use black 12pt Liberation Sans
 and remain right-aligned for multiple digits.
 DOCX HTML exports preserve
 inline bold and italic text in paragraphs, headings, lists, and tables.

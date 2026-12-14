@@ -64,6 +64,7 @@ export class PdfFileSource {
   private readonly cache = new Map<number, { bytes: Uint8Array; release?: (() => void) | undefined }>();
   private pending: Promise<unknown> = Promise.resolve();
   private closing: Promise<void> | undefined;
+  private readSignal: { caller: AbortSignal; combined: AbortSignal } | undefined;
 
   private constructor(
     private readonly fs: FuseFileSystem,
@@ -200,9 +201,14 @@ export class PdfFileSource {
     const operation = this.pending.then(async () => {
       this.signal?.throwIfAborted();
       signal?.throwIfAborted();
-      // Traversals pass the lifetime signal through every read. Reuse it rather
-      // than accumulating thousands of redundant dependent signals.
-      const activeSignal = this.signal && signal && this.signal !== signal ? AbortSignal.any([this.signal, signal]) : signal ?? this.signal;
+      // A document traversal has its own close signal. Reuse its combination
+      // with the source lifetime, retaining only the most recent caller.
+      let activeSignal = signal ?? this.signal;
+      if (this.signal && signal && this.signal !== signal) {
+        if (this.readSignal?.caller !== signal)
+          this.readSignal = { caller: signal, combined: AbortSignal.any([this.signal, signal]) };
+        activeSignal = this.readSignal.combined;
+      }
       const io = activeSignal === undefined ? {} : { signal: activeSignal };
       if (this.expected) {
         await verifyReceipt(this.fs, this.ino!, this.fh!, this.expected, activeSignal);
@@ -305,6 +311,7 @@ export class PdfFileSource {
       for (const page of this.cache.values()) page.release?.();
       this.cache.clear();
       this.resident = undefined;
+      this.readSignal = undefined;
       this.releaseResident?.();
       this.parserMemory.close();
       await this.fs.destroy();

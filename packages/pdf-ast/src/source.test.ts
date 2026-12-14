@@ -41,16 +41,43 @@ describe("retained PDF ranges", () => {
     } finally { await source.close(); }
   });
 
+  it("reuses the combined signal for repeated reads by the same traversal", async () => {
+    const backend = generatedFile(), lifetime = new AbortController(), caller = new AbortController();
+    const source = await PdfFileSource.open(backend.fs, "/large.pdf", { ...options, signal: lifetime.signal });
+    const any = vi.spyOn(AbortSignal, "any");
+    try {
+      for (let at = 0; at < 128; at += 16) await source.read(at, 16, caller.signal);
+      expect(any.mock.calls.length).toBe(1);
+      expect(backend.read).toHaveBeenCalledTimes(8);
+    } finally { any.mockRestore(); await source.close(); }
+  });
+
+  it("replaces the combined signal when callers change without inheriting their cancellation", async () => {
+    const backend = generatedFile(), lifetime = new AbortController(), first = new AbortController(), second = new AbortController();
+    const source = await PdfFileSource.open(backend.fs, "/large.pdf", { ...options, signal: lifetime.signal });
+    try {
+      await source.read(0, 16, first.signal);
+      await source.read(16, 16, second.signal);
+      const cancelled = new Error("first caller stopped"); first.abort(cancelled);
+      expect(await source.read(32, 1, second.signal)).toEqual(Uint8Array.of(32));
+      await expect(source.read(0, 1, first.signal)).rejects.toBe(cancelled);
+      expect(await source.read(48, 1)).toEqual(Uint8Array.of(48));
+      const stopped = new Error("source stopped"); lifetime.abort(stopped);
+      await expect(source.read(64, 1, second.signal)).rejects.toBe(stopped);
+    } finally { await source.close(); }
+  });
+
   it.each(["source", "caller"])("keeps distinct %s cancellation active during a read", async origin => {
     const backend = generatedFile(), lifetime = new AbortController(), caller = new AbortController();
     const failure = new Error(`cancel ${origin}`);
-    backend.read.mockImplementationOnce(async () => {
-      (origin === "source" ? lifetime : caller).abort(failure);
-      return new Uint8Array(16);
-    });
     const source = await PdfFileSource.open(backend.fs, "/large.pdf", { ...options, signal: lifetime.signal });
     try {
-      await expect(source.read(0, 16, caller.signal)).rejects.toBe(failure);
+      await source.read(0, 16, caller.signal);
+      backend.read.mockImplementationOnce(async () => {
+        (origin === "source" ? lifetime : caller).abort(failure);
+        return new Uint8Array(16);
+      });
+      await expect(source.read(16, 16, caller.signal)).rejects.toBe(failure);
     } finally { await source.close(); }
   });
 

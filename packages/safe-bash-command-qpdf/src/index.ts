@@ -2131,13 +2131,18 @@ function* executeQpdfCli(
           if (rot === 180) return [xSum - x, ySum - y];
           return [ySum - y, x];
         };
-        const mapRectNode = (arrNode: PdfCosNode | undefined): PdfCosNode | undefined => {
+        const mapRectNode = (arrNode: PdfCosNode | undefined, noRotate = false): PdfCosNode | undefined => {
           const arr = asArray(workingDoc.cos.resolve(arrNode));
           if (!arr || arr.items.length < 4) return undefined;
           const nums = arr.items.slice(0, 4).map(it => {
             const r = workingDoc.cos.resolve(it);
             return r?.kind === "number" ? r.value : 0;
           });
+          if (noRotate) {
+            // NoRotate fixes the upper-left anchor while keeping the appearance upright.
+            const [x, y] = mapPt(Math.min(nums[0]!, nums[2]!), Math.max(nums[1]!, nums[3]!));
+            return cosArray([x, y - Math.abs(nums[3]! - nums[1]!), x + Math.abs(nums[2]! - nums[0]!), y].map(value => cosNumber(value)));
+          }
           const [p0x, p0y] = mapPt(nums[0]!, nums[1]!);
           const [p1x, p1y] = mapPt(nums[2]!, nums[3]!);
           return cosArray([
@@ -2191,11 +2196,13 @@ function* executeQpdfCli(
           for (const item of annotsArr.items) {
             const aDict = asDict(workingDoc.cos.resolve(item));
             if (!aDict) continue;
-            const mappedRect = mapRectNode(dictGet(aDict, "Rect"));
+            const flags = workingDoc.cos.resolve(dictGet(aDict, "F"));
+            const noRotate = flags?.kind === "number" && (flags.value & 16) !== 0;
+            const mappedRect = mapRectNode(dictGet(aDict, "Rect"), noRotate);
             if (mappedRect) {
               dictSet(aDict, "Rect", mappedRect);
               const ap = dictGet(aDict, "AP");
-              if (ap) dictSet(aDict, "AP", appearance(ap));
+              if (ap && !noRotate) dictSet(aDict, "AP", appearance(ap));
             }
           }
         }
@@ -2870,6 +2877,34 @@ function* executeQpdfCli(
           namesArr.items[existingIdx + 1] = fsRef;
         } else {
           namesArr.items.push(cosString(addSpec.key), fsRef);
+        }
+      }
+    }
+  }
+
+  if (copyAttachmentsSpecs.length || removeAttachmentKeys.length || addAttachmentSpecs.length) {
+    const root = asDict(workingDoc.cos.resolve(workingDoc.cos.rootRef));
+    const names = root && asDict(workingDoc.cos.resolve(dictGet(root, "Names")));
+    const tree = names && asDict(workingDoc.cos.resolve(dictGet(names, "EmbeddedFiles")));
+    const array = tree && asArray(workingDoc.cos.resolve(dictGet(tree, "Names")));
+    if (array && array.items.length % 2 === 0) {
+      const pairs = [];
+      for (let i = 0; i < array.items.length; i += 2) {
+        const key = workingDoc.cos.resolve(array.items[i]);
+        if (key?.kind !== "string") break;
+        pairs.push({ key: key.bytes, items: array.items.slice(i, i + 2) });
+      }
+      // PDF name trees use unsigned string bytes; malformed arrays keep their token order.
+      if (pairs.length * 2 === array.items.length) {
+        pairs.sort((a, b) => {
+          for (let i = 0; i < Math.min(a.key.length, b.key.length); i++) {
+            if (a.key[i] !== b.key[i]) return a.key[i]! - b.key[i]!;
+          }
+          return a.key.length - b.key.length;
+        });
+        for (const [i, pair] of pairs.entries()) {
+          array.items[i * 2] = pair.items[0]!;
+          array.items[i * 2 + 1] = pair.items[1]!;
         }
       }
     }

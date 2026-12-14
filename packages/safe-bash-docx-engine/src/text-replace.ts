@@ -6,6 +6,7 @@ import { xmlValue } from "./create-content.js";
 import { openDocumentLocations } from "./locations.js";
 import { closedRecord, encodeGeneratedLocation as encodeLocation, SelectionError, type Location } from "./location-token.js";
 import { pathContains } from "./location-index.js";
+import { TextSelectionIndex } from "./text-selection.js";
 import { resolveDocxSelection } from "./simple-selection.js";
 import { stageTrackedText, type TrackedTextEdit } from "./tracked-text.js";
 import { DocumentArchiveEditor } from "./package-write.js";
@@ -83,7 +84,7 @@ async function mutateDocumentText(input: Uint8Array, identity: PublicationInput 
   const opts = invocation.options as DocxOperationArguments<"text.replace"> & Partial<DocxOperationArguments<"lorem.set">>;
   const budget = settings.budget.lower(Object.fromEntries((opts.limit ?? []).map(item => [item.name, item.value])));
   const document = await openDocumentLocations(input, { ...settings, budget }, "inventory");
-  const selected = resolveDocxSelection(document, invocation);
+  const selected = new TextSelectionIndex(resolveDocxSelection(document, invocation), budget);
   const archive = document.snapshot();
   assertDocumentEditable(archive, { ...settings, budget }, archive);
   const editor = new DocumentArchiveEditor(archive, {}, undefined, budget);
@@ -92,9 +93,8 @@ async function mutateDocumentText(input: Uint8Array, identity: PublicationInput 
   const reviewRanges = new Map<string, Set<string>>();
   const partLocks = new Map<XmlElement, ReadonlySet<XmlElement>>();
   for (const paragraph of document.list("paragraph", { scope: "all-stories" })) {
-    budget.charge("work", selected.length + paragraph.value.path.length);
-    const targets = selected.filter(target => target.value.story === paragraph.value.story &&
-      (pathContains(target.value.path, paragraph.value.path) || pathContains(paragraph.value.path, target.value.path)));
+    budget.charge("work", paragraph.value.path.length);
+    const targets = selected.overlapping(paragraph);
     const xml = editor.xml(paragraph.value.part.slice(1));
     const containers = new Set(xml.compatibility[compatibilityContainers]);
     const branches = new Map(xml.compatibility.branches.map(branch => [branch.alternateContent, branch.selected]));

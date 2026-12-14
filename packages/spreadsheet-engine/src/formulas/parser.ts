@@ -68,7 +68,10 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
     }
     fail("Unterminated string");
   }
-  function qualifier(): { sheet?: string; endSheet?: string; workbook?: string; sheetRelative?: boolean } {
+  function qualifier(bracket: boolean): { sheet?: string; endSheet?: string; workbook?: string; sheetRelative?: boolean } {
+    // OpenFormula qualifies names and references inside brackets. Bare dots
+    // belong to identifiers, including persisted Excel lexical parameters.
+    if (grammar.bracketReferences && grammar.sheetSeparator === "." && !bracket) return {};
     const start = offset;
     let workbook: string | undefined;
     let bookEnd: number | undefined;
@@ -198,7 +201,7 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       else offset = save;
     }
     const scopeStart = offset;
-    const scope = qualifier();
+    const scope = qualifier(bracket);
     if (external !== undefined) { scope.workbook = external; scope.sheetRelative = false; }
     let first = scope.workbook !== undefined && !scope.sheet ? undefined : endpoint(scope);
     if (first) {
@@ -211,7 +214,7 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       let last: ReferenceEndpoint | undefined;
       if ((!labelAnchor || bracket) && source.startsWith(rangeSeparator, offset)) {
         const colon = offset; offset += rangeSeparator.length;
-        const secondScope = qualifier();
+        const secondScope = qualifier(bracket);
         last = endpoint({ ...scope, ...(scope.endSheet ? { sheet: scope.endSheet } : {}), ...secondScope });
         if (!last) offset = colon;
       }
@@ -226,7 +229,7 @@ export function parseExpression(source: string, options: FormulaParseOptions): F
       }
     }
     offset = scopeStart;
-    const nameScope = qualifier();
+    const nameScope = qualifier(bracket);
     if (external !== undefined) nameScope.workbook = external;
     if (nameScope.sheet !== undefined || nameScope.workbook !== undefined) {
       if (grammar.qualifiedNames === false) { offset = start; return undefined; }

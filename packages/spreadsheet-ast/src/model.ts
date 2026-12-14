@@ -387,6 +387,9 @@ export function validateAxis(record: AxisMetadata, maximum: number, admitIndex?:
     invalid("Invalid axis outline");
 }
 
+// Weak keys retain validation only while the owned workbook is still in use.
+const validatedWorkbooks = new WeakMap<Workbook, number>();
+
 export function snapshotWorkbook(book: Workbook, limits: WorkbookLimits, onWork?: (amount: number) => void): Workbook {
   const budgets = ownershipBudgets(limits);
   // Count populated storage before copying, never enumerate the sheet grid.
@@ -406,7 +409,16 @@ export function snapshotWorkbook(book: Workbook, limits: WorkbookLimits, onWork?
     }
   }
   const owned = snapshotRecords(book, limits);
-  const validation = createCellValidator(limits, onWork), tick = validation.charge;
+  const previousWork = validatedWorkbooks.get(owned);
+  // Ownership still charges this call's node/text/depth budgets. With a work
+  // callback, retain the original charge sequence (and cancellation points).
+  if (previousWork !== undefined && (!onWork || previousWork === 0)) {
+    if (previousWork > budgets.workLimit)
+      throw new SsconvertError("resource-limit", "ssconvert workbook work limit exceeded");
+    return owned;
+  }
+  let work = 0;
+  const validation = createCellValidator(limits, amount => { work += amount; onWork?.(amount); }), tick = validation.charge;
   checkRecord(
     owned,
     ["names", "dependencies", "unsupportedRecords"],
@@ -585,7 +597,10 @@ export function snapshotWorkbook(book: Workbook, limits: WorkbookLimits, onWork?
   }
   const sheets = normalizeSheets(owned.sheets);
   const detachedSheets = owned.detachedSheets && normalizeSheets(owned.detachedSheets);
-  if (sheets === owned.sheets && detachedSheets === owned.detachedSheets) return owned;
+  if (sheets === owned.sheets && detachedSheets === owned.detachedSheets) {
+    validatedWorkbooks.set(owned, work);
+    return owned;
+  }
   return Object.freeze({ ...owned, sheets, ...(detachedSheets ? { detachedSheets } : {}) });
 }
 export function updateWorkbook(

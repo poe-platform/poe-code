@@ -4,7 +4,7 @@ Work with spreadsheet data independently of Excel, OpenDocument or text files.
 The model contains sheets, typed cells, formulas, names, styles, rich text and
 retained metadata. It has no runtime dependencies, file access or format readers.
 
-- Own immutable workbook snapshots with explicit storage budgets.
+- Own immutable workbook snapshots and reuse their validation while enforcing each call’s storage and work budgets.
 - Apply ordered cell updates without changing the original workbook.
 - Parse and format A1 addresses and inspect populated cell ranges.
 - Preserve raw byte-string cells, cached formulas and value-owned number formats.

@@ -140,3 +140,20 @@ test("sink failure during padding leaves the exact written prefix and no later r
   assert.equal(Buffer.concat(chunks).toString(), `x${" ".repeat(8192)}`);
   assert.match(result.stderr, /padding sink closed/);
 });
+
+for (const [name, input, separator, width, expected] of [
+  ["empty following cell", "|1|1234\n", "|", "6", "C |A|B\n1234\n  | |1\n"],
+  ["nonempty following cell", "x|1|1234\n", "|", "6", "C |A|B\n1234\n  |x|1\n"],
+  ["two-character separator", "|1|1234\n", "::", "8", "C ::A::B\n1234\n  :: ::1\n"],
+  ["two-character separator before text", "x|1|1234\n", "::", "8", "C ::A::B\n1234\n  ::x::1\n"],
+  ["short cell", "|1|12\n", "|", "6", "C |A|B\n12| |1\n"],
+  ["sufficient width", "|1|1234\n", "|", "8", "C   |A|B\n1234| |1\n"],
+  ["space-only separator", "|1|1234\n", " ", "6", "C  A B\n1234\n     1\n"],
+] as const) {
+  test(`reordered table overflow preserves separators: ${name}`, async () => {
+    const result = await run(["-t", "-s", "|", "-o", separator, "-N", "A,B,C", "-O", "C,A,B", "-c", width], input);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.equal(result.stdout, expected);
+  });
+}

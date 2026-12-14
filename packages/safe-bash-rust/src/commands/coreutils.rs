@@ -17830,11 +17830,12 @@ fn col_configured_table(
                     if !right && entry_w > width {
                         out.push('\n');
                         *lines += 1;
-                        let pad = indent + width + if last { 0 } else { sep_w };
+                        let pad = indent + width;
                         if pad > 0 {
                             out.push_str(&" ".repeat(pad));
                         }
-                    } else if !last {
+                    }
+                    if !last {
                         out.push_str(&opts.output_separator);
                     }
                 }

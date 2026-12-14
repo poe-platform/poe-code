@@ -197,8 +197,9 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
           if (!right || !entry?.text) await budget.padding(gap);
           if (!right && (entry?.width ?? 0) > width) {
             await budget.text("\n"); lines++;
-            await budget.padding(indent + width + (last ? 0 : separatorWidth));
-          } else if (!last) await budget.text(options.outputSeparator);
+            await budget.padding(indent + width);
+          }
+          if (!last) await budget.text(options.outputSeparator);
         }
         indent += width + separatorWidth;
       }

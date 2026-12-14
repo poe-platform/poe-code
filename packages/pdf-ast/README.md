@@ -158,19 +158,30 @@ accepted reads while keeping the same retained identity, so inactive inputs need
 not retain their range buffers. The caller chooses and owns the backend;
 memory-backed safe-fs still stores its files in RAM.
 
-Sources accept a shared `memoryBudget: new PdfMemoryBudget(maxMemoryBytes)`.
-It reserves source-owned cache pages, resident decoded windows, staging buffers
-and transient read/write copies before allocation. Cache eviction, `releaseCache()`
-and `close()` release their reservations; failed reads and staging release their
-temporary reservations. Pass the same instance to concurrent sources. Omission
-or `Infinity` leaves admission unlimited; zero permits no nonempty allocation.
-Negative, fractional, unsafe and NaN limits are rejected.
-`new PdfMemoryBudget(maxMemoryBytes, hostBudget)` also reserves against the
-host's allowance, so separate PDF operations cannot reset a shared host budget.
-Returned read buffers transfer to the caller and no longer count against the
-source's reservation.
-Producer buffers, decoder/parser/edit state, backend storage and runtime overhead
-are separate: this source budget alone is not an editing or process RSS cap.
+Sources and buffered `PdfDocument.load`/`create` accept a shared
+`memoryBudget: new PdfMemoryBudget(maxMemoryBytes)`. Pass the same budget on
+retained storage options. Source pages, decoded windows, caches, parser nodes,
+edit tables, codec scratch and serialization buffers reserve before allocation.
+Paged edit data spills through the supplied filesystem when its resident pages
+cannot fit. Buffered documents also charge retained input buffers, cloned nodes,
+decoded arrays and output copies. Their parser/edit arenas conservatively retain
+admissions until the owner closes the budget; repeated parses and saves can
+therefore require more allowance than the current live JavaScript objects.
+
+Cache eviction, `releaseCache()` and source/storage `close()` release their
+reservations. Call `memoryBudget.close()` in `finally` after a buffered operation
+to release its arenas on success, failure or cancellation. A closed budget cannot
+be reused. `new PdfMemoryBudget(maxMemoryBytes, hostBudget)` also reserves against
+the host's allowance, so composed operations cannot reset a shared host budget.
+Omission preserves existing behavior; `Infinity` admits without a configured
+ceiling, zero permits no nonempty allocation, and negative, fractional, unsafe,
+NaN and nonnumeric limits are rejected.
+
+Returned source-read buffers transfer to the caller. Caller-owned producer and
+result buffers outside the operation, filesystem backing, JavaScript engine/GC,
+Wasm heaps and unrelated host allocations are outside this cooperative accounting.
+It does not measure or cap process RSS. Memory-backed filesystems still retain
+spilled files in RAM; use external storage when spill must leave the process.
 
 `new PdfStagingStorage({ fs, directory }, maxBytes)` provides one aggregate
 scratch-storage allowance. Pass that same storage instance to document/index,

@@ -104,37 +104,37 @@ fn text_spans_and_their_decorations_keep_transparent_paint() {
 fn original_resvg_fill_and_stroke_opacity_cases_match_expected_pixels() {
     for (source, expected) in [
         (
-            include_str!("fixtures/resvg-paint-opacity/fill-opacity-50percent.svg"),
-            include_bytes!("fixtures/resvg-paint-opacity/fill-opacity-50percent.png").as_slice(),
+            include_str!("../fixtures/resvg-paint-opacity/fill-opacity-50percent.svg"),
+            include_bytes!("../fixtures/resvg-paint-opacity/fill-opacity-50percent.png").as_slice(),
         ),
         (
-            include_str!("fixtures/resvg-paint-opacity/fill-opacity-half-opacity.svg"),
-            include_bytes!("fixtures/resvg-paint-opacity/fill-opacity-half-opacity.png").as_slice(),
+            include_str!("../fixtures/resvg-paint-opacity/fill-opacity-half-opacity.svg"),
+            include_bytes!("../fixtures/resvg-paint-opacity/fill-opacity-half-opacity.png").as_slice(),
         ),
         (
-            include_str!("fixtures/resvg-paint-opacity/fill-opacity-nested.svg"),
-            include_bytes!("fixtures/resvg-paint-opacity/fill-opacity-nested.png").as_slice(),
+            include_str!("../fixtures/resvg-paint-opacity/fill-opacity-nested.svg"),
+            include_bytes!("../fixtures/resvg-paint-opacity/fill-opacity-nested.png").as_slice(),
         ),
         (
-            include_str!("fixtures/resvg-paint-opacity/fill-opacity-on-parent.svg"),
-            include_bytes!("fixtures/resvg-paint-opacity/fill-opacity-on-parent.png").as_slice(),
+            include_str!("../fixtures/resvg-paint-opacity/fill-opacity-on-parent.svg"),
+            include_bytes!("../fixtures/resvg-paint-opacity/fill-opacity-on-parent.png").as_slice(),
         ),
         (
-            include_str!("fixtures/resvg-paint-opacity/stroke-opacity-50percent.svg"),
-            include_bytes!("fixtures/resvg-paint-opacity/stroke-opacity-50percent.png").as_slice(),
+            include_str!("../fixtures/resvg-paint-opacity/stroke-opacity-50percent.svg"),
+            include_bytes!("../fixtures/resvg-paint-opacity/stroke-opacity-50percent.png").as_slice(),
         ),
         (
-            include_str!("fixtures/resvg-paint-opacity/stroke-opacity-half-opacity.svg"),
-            include_bytes!("fixtures/resvg-paint-opacity/stroke-opacity-half-opacity.png")
+            include_str!("../fixtures/resvg-paint-opacity/stroke-opacity-half-opacity.svg"),
+            include_bytes!("../fixtures/resvg-paint-opacity/stroke-opacity-half-opacity.png")
                 .as_slice(),
         ),
         (
-            include_str!("fixtures/resvg-paint-opacity/stroke-opacity-nested.svg"),
-            include_bytes!("fixtures/resvg-paint-opacity/stroke-opacity-nested.png").as_slice(),
+            include_str!("../fixtures/resvg-paint-opacity/stroke-opacity-nested.svg"),
+            include_bytes!("../fixtures/resvg-paint-opacity/stroke-opacity-nested.png").as_slice(),
         ),
         (
-            include_str!("fixtures/resvg-paint-opacity/stroke-opacity-on-parent.svg"),
-            include_bytes!("fixtures/resvg-paint-opacity/stroke-opacity-on-parent.png").as_slice(),
+            include_str!("../fixtures/resvg-paint-opacity/stroke-opacity-on-parent.svg"),
+            include_bytes!("../fixtures/resvg-paint-opacity/stroke-opacity-on-parent.png").as_slice(),
         ),
     ] {
         let expected = terminal_png_rust::png::decode(expected, 1024 * 1024).unwrap();

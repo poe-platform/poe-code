@@ -116,23 +116,23 @@ fn same(actual: &str, expected: &str) {
 fn original_resvg_spans_coordinate_lists_and_single_character_fitting() {
     for (source, rectangles) in [
         (
-            include_str!("fixtures/resvg-decorations/outside-the-text-element.svg"),
+            include_str!("../fixtures/resvg-decorations/outside-the-text-element.svg"),
             r#"<rect x="50" y="106.24" width="115.2" height="2.4"/>"#,
         ),
         (
-            include_str!("fixtures/resvg-decorations/style-resolving-4.svg"),
+            include_str!("../fixtures/resvg-decorations/style-resolving-4.svg"),
             r#"<rect x="50" y="106" width="115.2" height="10"/><rect x="50" y="166.24" width="115.2" height="2.4"/>"#,
         ),
         (
-            include_str!("fixtures/resvg-decorations/with-textLength-on-a-single-character.svg"),
+            include_str!("../fixtures/resvg-decorations/with-textLength-on-a-single-character.svg"),
             r#"<rect x="80" y="108.32" width="38.4" height="3.2" fill="green"/>"#,
         ),
         (
-            include_str!("fixtures/resvg-decorations/underline-with-dy-list-1.svg"),
+            include_str!("../fixtures/resvg-decorations/underline-with-dy-list-1.svg"),
             r#"<rect x="49" y="86.24" width="28.8" height="2.4"/><rect x="77.8" y="96.24" width="28.8" height="2.4"/><rect x="106.6" y="106.24" width="28.8" height="2.4"/><rect x="135.4" y="116.24" width="28.8" height="2.4"/>"#,
         ),
         (
-            include_str!("fixtures/resvg-decorations/underline-with-y-list.svg"),
+            include_str!("../fixtures/resvg-decorations/underline-with-y-list.svg"),
             r#"<rect x="49" y="86.24" width="28.8" height="2.4"/><rect x="77.8" y="96.24" width="28.8" height="2.4"/><rect x="106.6" y="116.24" width="28.8" height="2.4"/><rect x="135.4" y="126.24" width="28.8" height="2.4"/>"#,
         ),
     ] {
@@ -192,7 +192,7 @@ fn unsupported_decoration_effects_preserve_existing_outputs() {
 
 #[test]
 fn captured_spreadsheet_decorations_keep_the_text_and_overflow_masks() {
-    let source = include_str!("fixtures/spreadsheet-print-decorations.svg");
+    let source = include_str!("../fixtures/spreadsheet-print-decorations.svg");
     let fs = Arc::new(MemoryVfs::new());
     run_fuse_future(write_fuse_file(
         &fs.fuse(),

@@ -103,7 +103,7 @@ fn hidden_spans_keep_advances_and_explicit_visible_children_paint() {
 }
 #[test]
 fn captured_multiline_spreadsheet_print_page_keeps_both_lines() {
-    let svg = include_str!("fixtures/spreadsheet-print-multiline.svg");
+    let svg = include_str!("../fixtures/spreadsheet-print-multiline.svg");
     let fs = Arc::new(MemoryVfs::new());
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
@@ -130,23 +130,23 @@ fn captured_multiline_spreadsheet_print_page_keeps_both_lines() {
 fn original_resvg_span_positions_and_whitespace_match_flat_reference_text() {
     for (source, replacement) in [
         (
-            include_str!("fixtures/resvg-text-spans/nested-whitespaces.svg"),
+            include_str!("../fixtures/resvg-text-spans/nested-whitespaces.svg"),
             r#"<text x="32" y="100">Text</text>"#,
         ),
         (
-            include_str!("fixtures/resvg-text-spans/only-with-y.svg"),
+            include_str!("../fixtures/resvg-text-spans/only-with-y.svg"),
             r#"<text x="33" y="100">Text</text>"#,
         ),
         (
-            include_str!("fixtures/resvg-text-spans/multiple-coordinates.svg"),
+            include_str!("../fixtures/resvg-text-spans/multiple-coordinates.svg"),
             r#"<text x="33" y="100">T</text><text x="71.4" y="50">e</text><text x="109.8" y="120">xt</text>"#,
         ),
         (
-            include_str!("fixtures/resvg-text-spans/pseudo-multi-line.svg"),
+            include_str!("../fixtures/resvg-text-spans/pseudo-multi-line.svg"),
             r#"<text x="40" y="60">Line 1</text><text x="40" y="100">Line 2</text><text x="40" y="140">Line 3</text>"#,
         ),
         (
-            include_str!("fixtures/resvg-text-spans/with-dy.svg"),
+            include_str!("../fixtures/resvg-text-spans/with-dy.svg"),
             r#"<text x="37" y="100">Text</text><text x="133" y="123">Text</text>"#,
         ),
     ] {

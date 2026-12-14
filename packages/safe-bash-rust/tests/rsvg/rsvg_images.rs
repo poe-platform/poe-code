@@ -92,61 +92,61 @@ fn upstream_svg_image_fitting_uses_the_image_ratio_and_keeps_documents_independe
         (
             "image-preserveaspectratio-ignores-svg-root-viewbox",
             include_str!(
-                "fixtures/wpt-svg-images/image-preserveaspectratio-ignores-svg-root-viewbox.html"
+                "../fixtures/wpt-svg-images/image-preserveaspectratio-ignores-svg-root-viewbox.html"
             ),
             include_str!(
-                "fixtures/wpt-svg-images/image-preserveaspectratio-ignores-svg-root-viewbox-ref.html"
+                "../fixtures/wpt-svg-images/image-preserveaspectratio-ignores-svg-root-viewbox-ref.html"
             ),
         ),
         (
             "image-preserveaspectratio-meet-svg-viewbox-only",
             include_str!(
-                "fixtures/wpt-svg-images/image-preserveaspectratio-meet-svg-viewbox-only.html"
+                "../fixtures/wpt-svg-images/image-preserveaspectratio-meet-svg-viewbox-only.html"
             ),
             include_str!(
-                "fixtures/wpt-svg-images/image-preserveaspectratio-meet-svg-viewbox-only-ref.html"
+                "../fixtures/wpt-svg-images/image-preserveaspectratio-meet-svg-viewbox-only-ref.html"
             ),
         ),
         (
             "image-preserveaspectratio-meet-svg-with-size",
             include_str!(
-                "fixtures/wpt-svg-images/image-preserveaspectratio-meet-svg-with-size.html"
+                "../fixtures/wpt-svg-images/image-preserveaspectratio-meet-svg-with-size.html"
             ),
             include_str!(
-                "fixtures/wpt-svg-images/image-preserveaspectratio-meet-svg-with-size-ref.html"
+                "../fixtures/wpt-svg-images/image-preserveaspectratio-meet-svg-with-size-ref.html"
             ),
         ),
         (
             "image-preserveaspectratio-none-shared-document",
             include_str!(
-                "fixtures/wpt-svg-images/image-preserveaspectratio-none-shared-document.html"
+                "../fixtures/wpt-svg-images/image-preserveaspectratio-none-shared-document.html"
             ),
             include_str!(
-                "fixtures/wpt-svg-images/image-preserveaspectratio-none-shared-document-ref.html"
+                "../fixtures/wpt-svg-images/image-preserveaspectratio-none-shared-document-ref.html"
             ),
         ),
         (
             "image-preserveaspectratio-none-svg-viewbox-only",
             include_str!(
-                "fixtures/wpt-svg-images/image-preserveaspectratio-none-svg-viewbox-only.html"
+                "../fixtures/wpt-svg-images/image-preserveaspectratio-none-svg-viewbox-only.html"
             ),
             include_str!(
-                "fixtures/wpt-svg-images/image-preserveaspectratio-none-svg-viewbox-only-ref.html"
+                "../fixtures/wpt-svg-images/image-preserveaspectratio-none-svg-viewbox-only-ref.html"
             ),
         ),
         (
             "image-preserveaspectratio-overrides-svg-root",
             include_str!(
-                "fixtures/wpt-svg-images/image-preserveaspectratio-overrides-svg-root.html"
+                "../fixtures/wpt-svg-images/image-preserveaspectratio-overrides-svg-root.html"
             ),
             include_str!(
-                "fixtures/wpt-svg-images/image-preserveaspectratio-overrides-svg-root-ref.html"
+                "../fixtures/wpt-svg-images/image-preserveaspectratio-overrides-svg-root-ref.html"
             ),
         ),
         (
             "image-preserveaspectratio-slice-svg",
-            include_str!("fixtures/wpt-svg-images/image-preserveaspectratio-slice-svg.html"),
-            include_str!("fixtures/wpt-svg-images/image-preserveaspectratio-slice-svg-ref.html"),
+            include_str!("../fixtures/wpt-svg-images/image-preserveaspectratio-slice-svg.html"),
+            include_str!("../fixtures/wpt-svg-images/image-preserveaspectratio-slice-svg-ref.html"),
         ),
     ] {
         assert!(render(&svg(source)) == render(&svg(reference)), "{name}");
@@ -314,14 +314,14 @@ fn image_auto_dimensions_use_the_embedded_intrinsic_ratio() {
 #[test]
 fn upstream_image_auto_height_follows_its_intrinsic_ratio() {
     // Give the reference the source canvas; its asserted 100x100 rectangle is unchanged.
-    let reference = include_str!("fixtures/wpt-svg-images/green-rect-100x100.svg").replacen(
+    let reference = include_str!("../fixtures/wpt-svg-images/green-rect-100x100.svg").replacen(
         "<svg",
         "<svg width=\"200\" height=\"200\"",
         1,
     );
     assert!(
         render(include_str!(
-            "fixtures/wpt-svg-images/image-embedding-svg-with-auto-height.svg"
+            "../fixtures/wpt-svg-images/image-embedding-svg-with-auto-height.svg"
         )) == render(&reference)
     );
 }

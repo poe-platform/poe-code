@@ -31,25 +31,25 @@ fn render(svg: &str) -> Vec<u8> {
 fn upstream_clips_preserve_shapes_target_transforms_and_use_transforms() {
     for (source, reference) in [
         (
-            include_str!("fixtures/rsvg-clips/clip-path-simple.svg"),
-            include_str!("fixtures/rsvg-clips/clip-path-simple-ref.svg"),
+            include_str!("../fixtures/rsvg-clips/clip-path-simple.svg"),
+            include_str!("../fixtures/rsvg-clips/clip-path-simple-ref.svg"),
         ),
         (
-            include_str!("fixtures/rsvg-clips/clip-path-transformed-elt.svg"),
-            include_str!("fixtures/rsvg-clips/clip-path-transformed-elt-ref.svg"),
+            include_str!("../fixtures/rsvg-clips/clip-path-transformed-elt.svg"),
+            include_str!("../fixtures/rsvg-clips/clip-path-transformed-elt-ref.svg"),
         ),
         (
-            include_str!("fixtures/rsvg-clips/clip-path-use-element-transform.svg"),
-            include_str!("fixtures/rsvg-clips/clip-path-use-element-transform-ref.svg"),
+            include_str!("../fixtures/rsvg-clips/clip-path-use-element-transform.svg"),
+            include_str!("../fixtures/rsvg-clips/clip-path-use-element-transform-ref.svg"),
         ),
         (
-            include_str!("fixtures/rsvg-clips/clip-path-use-transform-element-transform.svg"),
-            include_str!("fixtures/rsvg-clips/clip-path-use-transform-element-transform-ref.svg"),
+            include_str!("../fixtures/rsvg-clips/clip-path-use-transform-element-transform.svg"),
+            include_str!("../fixtures/rsvg-clips/clip-path-use-transform-element-transform-ref.svg"),
         ),
         (
-            include_str!("fixtures/rsvg-clips/clip-path-use-x-y-transform-element-transform.svg"),
+            include_str!("../fixtures/rsvg-clips/clip-path-use-x-y-transform-element-transform.svg"),
             include_str!(
-                "fixtures/rsvg-clips/clip-path-use-x-y-transform-element-transform-ref.svg"
+                "../fixtures/rsvg-clips/clip-path-use-x-y-transform-element-transform-ref.svg"
             ),
         ),
     ] {

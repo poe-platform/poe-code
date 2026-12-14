@@ -87,14 +87,14 @@ fn captured_spreadsheet_gridlines_disappear_only_beneath_spilled_text() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/region.svg",
-        include_bytes!("fixtures/spreadsheet-print-mask-region.svg"),
+        include_bytes!("../fixtures/spreadsheet-print-mask-region.svg"),
         &Default::default(),
     ))
     .unwrap();
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/page.svg",
-        include_bytes!("fixtures/spreadsheet-print-masks.svg"),
+        include_bytes!("../fixtures/spreadsheet-print-masks.svg"),
         &Default::default(),
     ))
     .unwrap();
@@ -142,22 +142,22 @@ fn captured_spreadsheet_gridlines_disappear_only_beneath_spilled_text() {
 fn original_resvg_mask_units_clipping_empty_targets_and_transforms() {
     for (source, inside, outside) in [
         (
-            include_str!("fixtures/resvg-masks/maskContentUnits=objectBoundingBox.svg"),
+            include_str!("../fixtures/resvg-masks/maskContentUnits=objectBoundingBox.svg"),
             Some((50, 40, [0, 128, 0, 128])),
             (15, 40),
         ),
         (
-            include_str!("fixtures/resvg-masks/with-clip-path.svg"),
+            include_str!("../fixtures/resvg-masks/with-clip-path.svg"),
             Some((50, 40, [0, 128, 0, 128])),
             (20, 40),
         ),
         (
-            include_str!("fixtures/resvg-masks/no-children.svg"),
+            include_str!("../fixtures/resvg-masks/no-children.svg"),
             None,
             (50, 40),
         ),
         (
-            include_str!("fixtures/resvg-masks/on-a-horizontal-line.svg"),
+            include_str!("../fixtures/resvg-masks/on-a-horizontal-line.svg"),
             None,
             (50, 40),
         ),
@@ -168,7 +168,7 @@ fn original_resvg_mask_units_clipping_empty_targets_and_transforms() {
         }
         assert_eq!(p[outside.1 * 100 + outside.0][3], 0, "{source}");
     }
-    let source = include_str!("fixtures/resvg-masks/on-group-with-transform.svg");
+    let source = include_str!("../fixtures/resvg-masks/on-group-with-transform.svg");
     let reference = source
         .replace("mask=\"url(#mask1)\"", "")
         .replace("width=\"50\" height=\"100\"", "width=\"50\" height=\"50\"");

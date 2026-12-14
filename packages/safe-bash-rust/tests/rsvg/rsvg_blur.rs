@@ -31,8 +31,8 @@ fn fixtures() -> [(&'static str, &'static [u8]); 6] {
     macro_rules! fixture {
         ($name:literal) => {
             (
-                include_str!(concat!("fixtures/resvg-blur/", $name, ".svg")),
-                include_bytes!(concat!("fixtures/resvg-blur/", $name, ".png")).as_slice(),
+                include_str!(concat!("../fixtures/resvg-blur/", $name, ".svg")),
+                include_bytes!(concat!("../fixtures/resvg-blur/", $name, ".png")).as_slice(),
             )
         };
     }

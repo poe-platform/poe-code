@@ -121,23 +121,23 @@ fn unsupported_css_and_excessive_variable_expansion_preserve_destination() {
 fn original_wpt_variable_lengths_defaults_and_missing_values() {
     for (source, color) in [
         (
-            include_str!("fixtures/wpt-svg-styles/css-var-on-length-attributes-02.svg"),
+            include_str!("../fixtures/wpt-svg-styles/css-var-on-length-attributes-02.svg"),
             [0, 0, 0, 0],
         ),
         (
-            include_str!("fixtures/wpt-svg-styles/css-var-on-length-attributes-04.svg"),
+            include_str!("../fixtures/wpt-svg-styles/css-var-on-length-attributes-04.svg"),
             [0, 0, 0, 0],
         ),
         (
-            include_str!("fixtures/wpt-svg-styles/css-var-on-length-attributes-01.svg"),
+            include_str!("../fixtures/wpt-svg-styles/css-var-on-length-attributes-01.svg"),
             [0, 128, 0, 255],
         ),
         (
-            include_str!("fixtures/wpt-svg-styles/css-var-on-length-attributes-03.svg"),
+            include_str!("../fixtures/wpt-svg-styles/css-var-on-length-attributes-03.svg"),
             [0, 128, 0, 255],
         ),
         (
-            include_str!("fixtures/wpt-svg-styles/css-var-on-length-attributes-05.svg"),
+            include_str!("../fixtures/wpt-svg-styles/css-var-on-length-attributes-05.svg"),
             [0, 0, 0, 0],
         ),
     ] {
@@ -204,7 +204,7 @@ fn captured_spreadsheet_print_page_retains_styles_and_searchable_values() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in.svg",
-        include_bytes!("fixtures/spreadsheet-print-styles.svg"),
+        include_bytes!("../fixtures/spreadsheet-print-styles.svg"),
         &Default::default(),
     ))
     .unwrap();

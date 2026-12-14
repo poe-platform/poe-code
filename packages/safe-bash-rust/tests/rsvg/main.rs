@@ -1,0 +1,16 @@
+mod rsvg_arcs;
+mod rsvg_blur;
+mod rsvg_clips;
+mod rsvg_decorations;
+mod rsvg_fitting;
+mod rsvg_gradients;
+mod rsvg_group_opacity;
+mod rsvg_images;
+mod rsvg_masks;
+mod rsvg_opacity;
+mod rsvg_patterns;
+mod rsvg_rasters;
+mod rsvg_spans;
+mod rsvg_styles;
+mod rsvg_text;
+mod rsvg_viewports;

@@ -115,207 +115,207 @@ fn pngsuite_keeps_every_color_type_depth_interlace_and_transparency_sample() {
     for (name, bytes) in [
         (
             "basn0g01.png",
-            include_bytes!("fixtures/pngsuite/basn0g01.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn0g01.png").as_slice(),
         ),
         (
             "basn0g02.png",
-            include_bytes!("fixtures/pngsuite/basn0g02.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn0g02.png").as_slice(),
         ),
         (
             "basn0g04.png",
-            include_bytes!("fixtures/pngsuite/basn0g04.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn0g04.png").as_slice(),
         ),
         (
             "basn0g08.png",
-            include_bytes!("fixtures/pngsuite/basn0g08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn0g08.png").as_slice(),
         ),
         (
             "basn0g16.png",
-            include_bytes!("fixtures/pngsuite/basn0g16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn0g16.png").as_slice(),
         ),
         (
             "basn2c08.png",
-            include_bytes!("fixtures/pngsuite/basn2c08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn2c08.png").as_slice(),
         ),
         (
             "basn2c16.png",
-            include_bytes!("fixtures/pngsuite/basn2c16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn2c16.png").as_slice(),
         ),
         (
             "basn3p01.png",
-            include_bytes!("fixtures/pngsuite/basn3p01.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn3p01.png").as_slice(),
         ),
         (
             "basn3p02.png",
-            include_bytes!("fixtures/pngsuite/basn3p02.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn3p02.png").as_slice(),
         ),
         (
             "basn3p04.png",
-            include_bytes!("fixtures/pngsuite/basn3p04.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn3p04.png").as_slice(),
         ),
         (
             "basn3p08.png",
-            include_bytes!("fixtures/pngsuite/basn3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn3p08.png").as_slice(),
         ),
         (
             "basn4a08.png",
-            include_bytes!("fixtures/pngsuite/basn4a08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn4a08.png").as_slice(),
         ),
         (
             "basn4a16.png",
-            include_bytes!("fixtures/pngsuite/basn4a16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn4a16.png").as_slice(),
         ),
         (
             "basn6a08.png",
-            include_bytes!("fixtures/pngsuite/basn6a08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn6a08.png").as_slice(),
         ),
         (
             "basn6a16.png",
-            include_bytes!("fixtures/pngsuite/basn6a16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/basn6a16.png").as_slice(),
         ),
         (
             "ftbbn0g01.png",
-            include_bytes!("fixtures/pngsuite/ftbbn0g01.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftbbn0g01.png").as_slice(),
         ),
         (
             "ftbbn0g02.png",
-            include_bytes!("fixtures/pngsuite/ftbbn0g02.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftbbn0g02.png").as_slice(),
         ),
         (
             "ftbbn0g04.png",
-            include_bytes!("fixtures/pngsuite/ftbbn0g04.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftbbn0g04.png").as_slice(),
         ),
         (
             "ftbbn2c16.png",
-            include_bytes!("fixtures/pngsuite/ftbbn2c16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftbbn2c16.png").as_slice(),
         ),
         (
             "ftbbn3p08.png",
-            include_bytes!("fixtures/pngsuite/ftbbn3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftbbn3p08.png").as_slice(),
         ),
         (
             "ftbgn2c16.png",
-            include_bytes!("fixtures/pngsuite/ftbgn2c16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftbgn2c16.png").as_slice(),
         ),
         (
             "ftbgn3p08.png",
-            include_bytes!("fixtures/pngsuite/ftbgn3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftbgn3p08.png").as_slice(),
         ),
         (
             "ftbrn2c08.png",
-            include_bytes!("fixtures/pngsuite/ftbrn2c08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftbrn2c08.png").as_slice(),
         ),
         (
             "ftbwn0g16.png",
-            include_bytes!("fixtures/pngsuite/ftbwn0g16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftbwn0g16.png").as_slice(),
         ),
         (
             "ftbwn3p08.png",
-            include_bytes!("fixtures/pngsuite/ftbwn3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftbwn3p08.png").as_slice(),
         ),
         (
             "ftbyn3p08.png",
-            include_bytes!("fixtures/pngsuite/ftbyn3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftbyn3p08.png").as_slice(),
         ),
         (
             "ftp0n0g08.png",
-            include_bytes!("fixtures/pngsuite/ftp0n0g08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftp0n0g08.png").as_slice(),
         ),
         (
             "ftp0n2c08.png",
-            include_bytes!("fixtures/pngsuite/ftp0n2c08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftp0n2c08.png").as_slice(),
         ),
         (
             "ftp0n3p08.png",
-            include_bytes!("fixtures/pngsuite/ftp0n3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftp0n3p08.png").as_slice(),
         ),
         (
             "ftp1n3p08.png",
-            include_bytes!("fixtures/pngsuite/ftp1n3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ftp1n3p08.png").as_slice(),
         ),
         (
             "ibasn0g08.png",
-            include_bytes!("fixtures/pngsuite/ibasn0g08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ibasn0g08.png").as_slice(),
         ),
         (
             "ibasn0g16.png",
-            include_bytes!("fixtures/pngsuite/ibasn0g16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ibasn0g16.png").as_slice(),
         ),
         (
             "ibasn2c08.png",
-            include_bytes!("fixtures/pngsuite/ibasn2c08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ibasn2c08.png").as_slice(),
         ),
         (
             "ibasn2c16.png",
-            include_bytes!("fixtures/pngsuite/ibasn2c16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ibasn2c16.png").as_slice(),
         ),
         (
             "ibasn3p08.png",
-            include_bytes!("fixtures/pngsuite/ibasn3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ibasn3p08.png").as_slice(),
         ),
         (
             "ibasn4a08.png",
-            include_bytes!("fixtures/pngsuite/ibasn4a08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ibasn4a08.png").as_slice(),
         ),
         (
             "ibasn4a16.png",
-            include_bytes!("fixtures/pngsuite/ibasn4a16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ibasn4a16.png").as_slice(),
         ),
         (
             "ibasn6a08.png",
-            include_bytes!("fixtures/pngsuite/ibasn6a08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ibasn6a08.png").as_slice(),
         ),
         (
             "ibasn6a16.png",
-            include_bytes!("fixtures/pngsuite/ibasn6a16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/ibasn6a16.png").as_slice(),
         ),
         (
             "iftbbn2c16.png",
-            include_bytes!("fixtures/pngsuite/iftbbn2c16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/iftbbn2c16.png").as_slice(),
         ),
         (
             "iftbbn3p08.png",
-            include_bytes!("fixtures/pngsuite/iftbbn3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/iftbbn3p08.png").as_slice(),
         ),
         (
             "iftbgn2c16.png",
-            include_bytes!("fixtures/pngsuite/iftbgn2c16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/iftbgn2c16.png").as_slice(),
         ),
         (
             "iftbgn3p08.png",
-            include_bytes!("fixtures/pngsuite/iftbgn3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/iftbgn3p08.png").as_slice(),
         ),
         (
             "iftbrn2c08.png",
-            include_bytes!("fixtures/pngsuite/iftbrn2c08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/iftbrn2c08.png").as_slice(),
         ),
         (
             "iftbwn0g16.png",
-            include_bytes!("fixtures/pngsuite/iftbwn0g16.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/iftbwn0g16.png").as_slice(),
         ),
         (
             "iftbwn3p08.png",
-            include_bytes!("fixtures/pngsuite/iftbwn3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/iftbwn3p08.png").as_slice(),
         ),
         (
             "iftbyn3p08.png",
-            include_bytes!("fixtures/pngsuite/iftbyn3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/iftbyn3p08.png").as_slice(),
         ),
         (
             "iftp0n0g08.png",
-            include_bytes!("fixtures/pngsuite/iftp0n0g08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/iftp0n0g08.png").as_slice(),
         ),
         (
             "iftp0n2c08.png",
-            include_bytes!("fixtures/pngsuite/iftp0n2c08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/iftp0n2c08.png").as_slice(),
         ),
         (
             "iftp0n3p08.png",
-            include_bytes!("fixtures/pngsuite/iftp0n3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/iftp0n3p08.png").as_slice(),
         ),
         (
             "iftp1n3p08.png",
-            include_bytes!("fixtures/pngsuite/iftp1n3p08.png").as_slice(),
+            include_bytes!("../fixtures/pngsuite/iftp1n3p08.png").as_slice(),
         ),
     ] {
         let original = terminal_png_rust::png::decode_srgb(bytes, 1024 * 1024).unwrap();
@@ -410,50 +410,50 @@ fn exif_jpeg_rotations_and_mirrors_match_the_upstream_pre_rotated_images() {
     for (name, source, reference) in [
         (
             "exif-orientation-1-ul.jpg",
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-1-ul.jpg").as_slice(),
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-1-ul-pre-rotated.jpg")
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-1-ul.jpg").as_slice(),
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-1-ul-pre-rotated.jpg")
                 .as_slice(),
         ),
         (
             "exif-orientation-2-ur.jpg",
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-2-ur.jpg").as_slice(),
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-2-ur-pre-rotated.jpg")
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-2-ur.jpg").as_slice(),
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-2-ur-pre-rotated.jpg")
                 .as_slice(),
         ),
         (
             "exif-orientation-3-lr.jpg",
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-3-lr.jpg").as_slice(),
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-3-lr-pre-rotated.jpg")
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-3-lr.jpg").as_slice(),
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-3-lr-pre-rotated.jpg")
                 .as_slice(),
         ),
         (
             "exif-orientation-4-lol.jpg",
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-4-lol.jpg").as_slice(),
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-4-lol-pre-rotated.jpg")
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-4-lol.jpg").as_slice(),
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-4-lol-pre-rotated.jpg")
                 .as_slice(),
         ),
         (
             "exif-orientation-5-lu.jpg",
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-5-lu.jpg").as_slice(),
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-5-lu-pre-rotated.jpg")
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-5-lu.jpg").as_slice(),
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-5-lu-pre-rotated.jpg")
                 .as_slice(),
         ),
         (
             "exif-orientation-6-ru.jpg",
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-6-ru.jpg").as_slice(),
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-6-ru-pre-rotated.jpg")
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-6-ru.jpg").as_slice(),
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-6-ru-pre-rotated.jpg")
                 .as_slice(),
         ),
         (
             "exif-orientation-7-rl.jpg",
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-7-rl.jpg").as_slice(),
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-7-rl-pre-rotated.jpg")
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-7-rl.jpg").as_slice(),
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-7-rl-pre-rotated.jpg")
                 .as_slice(),
         ),
         (
             "exif-orientation-8-llo.jpg",
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-8-llo.jpg").as_slice(),
-            include_bytes!("fixtures/wpt-image-orientation/exif-orientation-8-llo-pre-rotated.jpg")
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-8-llo.jpg").as_slice(),
+            include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-8-llo-pre-rotated.jpg")
                 .as_slice(),
         ),
     ] {
@@ -539,22 +539,22 @@ fn embedded_gif_bmp_and_tiff_preserve_visible_pixels() {
     for (mime, bytes, png) in [
         (
             "image/gif",
-            include_bytes!("../../terminal-png-rust/tests/fixtures/gif/animation-first.gif")
+            include_bytes!("../../../terminal-png-rust/tests/fixtures/gif/animation-first.gif")
                 .as_slice(),
-            include_bytes!("../../terminal-png-rust/tests/fixtures/gif/animation-first.png")
+            include_bytes!("../../../terminal-png-rust/tests/fixtures/gif/animation-first.png")
                 .as_slice(),
         ),
         (
             "image/bmp",
-            include_bytes!("fixtures/html-images/pixel.bmp").as_slice(),
-            include_bytes!("fixtures/html-images/pixel.bmp").as_slice(),
+            include_bytes!("../fixtures/html-images/pixel.bmp").as_slice(),
+            include_bytes!("../fixtures/html-images/pixel.bmp").as_slice(),
         ),
         (
             "image/tiff",
-            include_bytes!("../../terminal-png-rust/tests/fixtures/tiff/tiff-rgb-tiff_lzw.tiff")
+            include_bytes!("../../../terminal-png-rust/tests/fixtures/tiff/tiff-rgb-tiff_lzw.tiff")
                 .as_slice(),
             include_bytes!(
-                "../../terminal-png-rust/tests/fixtures/tiff/tiff-rgb-tiff_lzw-reference.png"
+                "../../../terminal-png-rust/tests/fixtures/tiff/tiff-rgb-tiff_lzw-reference.png"
             )
             .as_slice(),
         ),

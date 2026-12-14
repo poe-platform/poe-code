@@ -108,30 +108,30 @@ fn absolute_positions_are_applied_after_fitting_the_text() {
 #[test]
 fn original_resvg_lengths_units_and_invalid_values_match_positioned_references() {
     for (source, target) in [
-        (include_str!("fixtures/resvg-text-fitting/150.svg"), 150.),
+        (include_str!("../fixtures/resvg-text-fitting/150.svg"), 150.),
         (
-            include_str!("fixtures/resvg-text-fitting/150-on-tspan.svg"),
+            include_str!("../fixtures/resvg-text-fitting/150-on-tspan.svg"),
             150.,
         ),
         (
-            include_str!("fixtures/resvg-text-fitting/75percent.svg"),
+            include_str!("../fixtures/resvg-text-fitting/75percent.svg"),
             150.,
         ),
         (
-            include_str!("fixtures/resvg-text-fitting/40mm.svg"),
+            include_str!("../fixtures/resvg-text-fitting/40mm.svg"),
             40. * 96. / 25.4,
         ),
         (
-            include_str!("fixtures/resvg-text-fitting/negative.svg"),
+            include_str!("../fixtures/resvg-text-fitting/negative.svg"),
             115.2,
         ),
-        (include_str!("fixtures/resvg-text-fitting/zero.svg"), 115.2),
+        (include_str!("../fixtures/resvg-text-fitting/zero.svg"), 115.2),
         (
-            include_str!("fixtures/resvg-text-fitting/inherit.svg"),
+            include_str!("../fixtures/resvg-text-fitting/inherit.svg"),
             115.2,
         ),
         (
-            include_str!("fixtures/resvg-text-fitting/150-on-parent.svg"),
+            include_str!("../fixtures/resvg-text-fitting/150-on-parent.svg"),
             115.2,
         ),
     ] {
@@ -185,11 +185,11 @@ fn negative_spacing_and_font_relative_spacing_keep_visible_glyphs() {
 fn upstream_fitted_span_and_nested_lines_keep_their_text_origins() {
     for (source, replacement) in [
         (
-            include_str!("fixtures/resvg-text-fitting/on-a-single-tspan.svg"),
+            include_str!("../fixtures/resvg-text-fitting/on-a-single-tspan.svg"),
             r#"<text x="20" y="100" xml:space="preserve">Some </text><text x="56 80.266666667 104.533333333 128.8" y="100">long</text><text x="136" y="100" xml:space="preserve"> text</text>"#,
         ),
         (
-            include_str!("fixtures/resvg-text-fitting/on-text-and-tspan.svg"),
+            include_str!("../fixtures/resvg-text-fitting/on-text-and-tspan.svg"),
             r#"<text x="20 25.3 30.6 35.9 41.2" y="100">Text1</text><text x="20 50.3 80.6 110.9 141.2" y="140">Text2</text>"#,
         ),
     ] {
@@ -219,7 +219,7 @@ fn captured_spreadsheet_fitted_numbers_and_justified_text_remain_searchable() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in.svg",
-        include_bytes!("fixtures/spreadsheet-print-fitting.svg"),
+        include_bytes!("../fixtures/spreadsheet-print-fitting.svg"),
         &Default::default(),
     ))
     .unwrap();

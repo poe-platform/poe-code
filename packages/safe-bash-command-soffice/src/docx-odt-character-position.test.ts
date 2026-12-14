@@ -124,14 +124,14 @@ for (const table of [false, true]) it(`keeps explicit offsets, resets and nomina
 
 // The WASM reference renders inherited downward paragraph positions exactly like
 // direct positions, preserving the nominal size (including in table cells).
-for (const table of [false, true]) for (const size of [12, 24, 36]) for (const position of [-6, -12])
-it(`inherits paragraph baseline ${position} at ${size}pt (table=${table})`, async () => {
+for (const table of [false, true]) for (const size of [12, 24, 36]) for (const position of [-6, -12]) for (const childZero of [false, true])
+it(`inherits paragraph baseline ${position} at ${size}pt (table=${table}, childZero=${childZero})`, async () => {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
   const paragraph = `<w:p><w:pPr><w:pStyle w:val="Child"/></w:pPr>${run("A", '<w:position w:val="6"/>')}${run("B")}${run("C", '<w:position w:val="6"/>')}${run("Zero", '<w:position w:val="0"/>')}${run("Direct", '<w:position w:val="-2"/>')}</w:p>`;
   const input = createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body>${table ? `<w:tbl><w:tr><w:tc>${paragraph}</w:tc></w:tr></w:tbl>` : paragraph}</w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="paragraph" w:styleId="Parent"><w:rPr><w:sz w:val="${size * 2}"/><w:position w:val="${position}"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Parent"/></w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="paragraph" w:styleId="Parent"><w:rPr><w:sz w:val="${size * 2}"/><w:position w:val="${position}"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Parent"/>${childZero ? '<w:rPr><w:position w:val="0"/></w:rPr>' : ""}</w:style></w:styles>`)
   });
   const original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
@@ -140,7 +140,7 @@ it(`inherits paragraph baseline ${position} at ${size}pt (table=${table})`, asyn
   const runs = inspect(files.get("/source.odt")!);
   assert.deepEqual(runs.map(run => run.text), ["A", "B", "C", "Zero", "Direct"]);
   const percent = (halfPoints: number) => `${halfPoints * 50 / size}% 100%`;
-  assert.deepEqual(runs.map(run => run.position), [percent(6), percent(position), percent(6), undefined, percent(-2)]);
+  assert.deepEqual(runs.map(run => run.position), [percent(6), percent(position), percent(6), percent(position), percent(-2)]);
   assert.deepEqual(runs.map(run => attr(run.properties, "font-size")), Array(5).fill(`${size}pt`));
 });
 
@@ -178,9 +178,9 @@ for (const route of ["file", "command"] as const) it(`resolves paragraph positio
     const output = await readFuseFile(fs, "/source.odt"), runs = inspect(output);
     const content = parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true});
     assert.deepEqual([...elements(content)].filter(node => node.localName === "p").map(text), ["Inherited", "Reset", "Positive", "Nearest", "Plain"]);
-    // Unformatted paragraphs need no span; only the two downward offsets do.
-    assert.deepEqual(runs.map(run => run.text), ["Inherited", "Nearest"]);
-    assert.deepEqual(runs.map(run => run.position), [`${-300 / 11}% 100%`, `${-600 / 11}% 100%`]);
+    // Zero leaves the inherited downward offset intact; unformatted paragraphs need no span.
+    assert.deepEqual(runs.map(run => run.text), ["Inherited", "Reset", "Nearest"]);
+    assert.deepEqual(runs.map(run => run.position), [`${-300 / 11}% 100%`, `${-300 / 11}% 100%`, `${-600 / 11}% 100%`]);
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), inheritedPositionInput);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   } finally {await fs.destroy();}

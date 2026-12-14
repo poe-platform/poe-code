@@ -141,7 +141,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const property = pdf && await child(owner, properties, "position");
       if (!property) return undefined;
       const value = await attribute(owner, property, "val");
-      return docxRunPosition(value ? await small(owner.text(value)) : "");
+      return docxRunPosition(value ? await small(owner.text(value)) : "") || undefined;
     };
     const tracking = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = pdf && await child(owner, properties, "spacing");
@@ -476,7 +476,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         await runProperties.set(BigInt(node.name.start), markSize === undefined ? paragraphFont : (paragraphFont & ~(2047n << 5n)) | (markSize << 5n));
       } else if (await word(document, node, "r")) {
         const properties = await child(document, node, "rPr");
-        // Direct formatting (including zero) suppresses the paragraph fallback.
+        // Only nonzero direct positions suppress the paragraph fallback.
         if (await baseline(document, properties) !== undefined) activePosition = 0n;
         ({activeRotation, boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs, inheritedDoubleStrike} = await inherit(await lookup(document, await child(document, properties, "rStyle")), active, false, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs, activeUnderline, activeBrackets, activeRotation));
         if (!boldDefined && tableBold) active = tableBold === 2n ? active | 2n : active & ~2n;

@@ -1,0 +1,308 @@
+{
+  "sheets": [
+    {
+      "id": "Wildcards",
+      "name": "Wildcards",
+      "cells": [
+        {
+          "row": 12,
+          "column": 0,
+          "value": {
+            "kind": "string",
+            "value": "Abra"
+          }
+        },
+        {
+          "row": 12,
+          "column": 1,
+          "value": {
+            "kind": "number",
+            "value": 1
+          }
+        },
+        {
+          "row": 13,
+          "column": 0,
+          "value": {
+            "kind": "string",
+            "value": "Bra"
+          }
+        },
+        {
+          "row": 13,
+          "column": 1,
+          "value": {
+            "kind": "number",
+            "value": 2
+          }
+        },
+        {
+          "row": 14,
+          "column": 0,
+          "value": {
+            "kind": "string",
+            "value": "Cada"
+          }
+        },
+        {
+          "row": 14,
+          "column": 1,
+          "value": {
+            "kind": "number",
+            "value": 3
+          }
+        },
+        {
+          "row": 15,
+          "column": 0,
+          "value": {
+            "kind": "string",
+            "value": "Fun"
+          }
+        },
+        {
+          "row": 15,
+          "column": 1,
+          "value": {
+            "kind": "number",
+            "value": 4
+          }
+        },
+        {
+          "row": 16,
+          "column": 0,
+          "value": {
+            "kind": "string",
+            "value": "Dan"
+          }
+        },
+        {
+          "row": 16,
+          "column": 1,
+          "value": {
+            "kind": "number",
+            "value": 5
+          }
+        },
+        {
+          "row": 19,
+          "column": 0,
+          "value": {
+            "kind": "string",
+            "value": "Dan"
+          }
+        },
+        {
+          "row": 19,
+          "column": 1,
+          "value": {
+            "kind": "number",
+            "value": 1
+          }
+        },
+        {
+          "row": 20,
+          "column": 0,
+          "value": {
+            "kind": "string",
+            "value": "Fun"
+          }
+        },
+        {
+          "row": 20,
+          "column": 1,
+          "value": {
+            "kind": "number",
+            "value": 2
+          }
+        },
+        {
+          "row": 12,
+          "column": 3,
+          "value": {
+            "kind": "string",
+            "value": "Abra"
+          }
+        },
+        {
+          "row": 19,
+          "column": 3,
+          "value": {
+            "kind": "string",
+            "value": "Dan"
+          }
+        },
+        {
+          "row": 12,
+          "column": 4,
+          "value": {
+            "kind": "error",
+            "value": "#VALUE!"
+          },
+          "formula": "=XLOOKUP(D13,A13:A20,B13:B20,,2,2)"
+        },
+        {
+          "row": 19,
+          "column": 4,
+          "value": {
+            "kind": "error",
+            "value": "#VALUE!"
+          },
+          "formula": "=XLOOKUP(D20,A20:A21,B20:B21,,2,-2)"
+        }
+      ]
+    },
+    {
+      "id": "WilcardRows",
+      "name": "WilcardRows",
+      "cells": [
+        {
+          "row": 0,
+          "column": 12,
+          "value": {
+            "kind": "string",
+            "value": "Abra"
+          }
+        },
+        {
+          "row": 0,
+          "column": 13,
+          "value": {
+            "kind": "string",
+            "value": "Bra"
+          }
+        },
+        {
+          "row": 0,
+          "column": 14,
+          "value": {
+            "kind": "string",
+            "value": "Cada"
+          }
+        },
+        {
+          "row": 0,
+          "column": 15,
+          "value": {
+            "kind": "string",
+            "value": "Fun"
+          }
+        },
+        {
+          "row": 0,
+          "column": 16,
+          "value": {
+            "kind": "string",
+            "value": "Dan"
+          }
+        },
+        {
+          "row": 0,
+          "column": 19,
+          "value": {
+            "kind": "string",
+            "value": "Dan"
+          }
+        },
+        {
+          "row": 0,
+          "column": 20,
+          "value": {
+            "kind": "string",
+            "value": "Fun"
+          }
+        },
+        {
+          "row": 1,
+          "column": 12,
+          "value": {
+            "kind": "number",
+            "value": 1
+          }
+        },
+        {
+          "row": 1,
+          "column": 13,
+          "value": {
+            "kind": "number",
+            "value": 2
+          }
+        },
+        {
+          "row": 1,
+          "column": 14,
+          "value": {
+            "kind": "number",
+            "value": 3
+          }
+        },
+        {
+          "row": 1,
+          "column": 15,
+          "value": {
+            "kind": "number",
+            "value": 4
+          }
+        },
+        {
+          "row": 1,
+          "column": 16,
+          "value": {
+            "kind": "number",
+            "value": 5
+          }
+        },
+        {
+          "row": 1,
+          "column": 19,
+          "value": {
+            "kind": "number",
+            "value": 1
+          }
+        },
+        {
+          "row": 1,
+          "column": 20,
+          "value": {
+            "kind": "number",
+            "value": 2
+          }
+        },
+        {
+          "row": 3,
+          "column": 12,
+          "value": {
+            "kind": "string",
+            "value": "Abra"
+          }
+        },
+        {
+          "row": 3,
+          "column": 19,
+          "value": {
+            "kind": "string",
+            "value": "Dan"
+          }
+        },
+        {
+          "row": 4,
+          "column": 12,
+          "value": {
+            "kind": "error",
+            "value": "#VALUE!"
+          },
+          "formula": "=XLOOKUP(M4,M1:T1,M2:T2,,2,2)"
+        },
+        {
+          "row": 4,
+          "column": 19,
+          "value": {
+            "kind": "error",
+            "value": "#VALUE!"
+          },
+          "formula": "=XLOOKUP(T4,T1:U1,T2:U2,,2,-2)"
+        }
+      ]
+    }
+  ]
+}

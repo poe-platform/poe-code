@@ -1,0 +1,9 @@
+mod xan_cat_rows;
+mod xan_dedup;
+mod xan_empty_records;
+mod xan_integer_sum;
+mod xan_numeric_sort;
+mod xan_output;
+mod xan_slice_output;
+mod xan_split_output;
+mod xan_sum;

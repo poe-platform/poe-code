@@ -3,7 +3,7 @@ import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
 import { docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
 import {docxColumnBalance} from "./docx-column-balance.js";
 import { docxRotationAdvance, docxRotationMetrics } from "./docx-character-rotation.js";
-import { docxFitWidth } from "./docx-pdf-font.js";
+import { docxFitWidth, docxTypographicSpaces } from "./docx-pdf-font.js";
 import { docxFitSpacing, sameDocxRunProperties } from "./docx-run-size.js";
 import { packRunBorder, unpackRunBorder, sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
@@ -1348,7 +1348,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousPaintSize = paintSize; previousFitSize = fitSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
         if (character === "\t" || character === "\u00ad") shrinkLines = false;
-        if (!rotation && !invisible && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
+        if (!rotation && !invisible && !docxTypographicSpaces.has(character) && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
           if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
           await finishWord();
           if (character === "\t" && tabLayout) {
@@ -1475,7 +1475,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             hasDiscretionaryBreaks = true;
             pendingBreak = measureScript("-", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale;
           }
-          if (bodyPaint && !(text instanceof RetainedPlainText) && !bidi && (zeroWidthBreak || character === "-" || character === "\u2010")) {
+          if (bodyPaint && !(text instanceof RetainedPlainText) && !bidi && (zeroWidthBreak || character === "-" || character === "\u2010" || docxTypographicSpaces.has(character))) {
             // These boundaries need no extra glyph when a line wraps here.
             pendingBreak = 0;
           }

@@ -6,7 +6,7 @@ import { docxRubyAlignment, docxRubyNoteRuns, type DocxRuby } from "./docx-ruby.
 import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx-character-rotation.js";
 import {docxBidiText} from "./docx-bidi.js";
 import {drawDocxBidiLine} from "./docx-bidi-pdf.js";
-import { docxFitWidth } from "./docx-pdf-font.js";
+import { docxFitWidth, docxTypographicSpaces } from "./docx-pdf-font.js";
 import { docxFitSpacing, sameDocxRunProperties } from "./docx-run-size.js";
 import { sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
@@ -1705,7 +1705,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const digit = char >= "0" && char <= "9";
           if (decimal === undefined && (char === "." || number && !digit && char !== "," && char !== "'")) decimal = width + gap;
           if (digit) number = true;
-          if (!char.trim() && !active?.preserveSpace) {
+          if (!docxTypographicSpaces.has(char) && !char.trim() && !active?.preserveSpace) {
             if (width && !whitespace) gap = bidi ? bidi.widthAt(byteOffsets[offset]!) : measureScript(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * (active?.horizontalScale ?? 100) / 100;
             whitespace = true;
           } else {
@@ -1799,7 +1799,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
           previousPaintSize = paintSize; previousFitSize = fitSize;
           previousStyle = char === "\n" || char === "\t" ? undefined : active;
-          if (!rotation && !invisible && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
+          if (!rotation && !invisible && !docxTypographicSpaces.has(char) && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
             yield* finishWord();
             if (char === "\t" && tabStops) {
               const span = measureTab(offset + 1, styleIndex);
@@ -1841,7 +1841,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             wordBorder = measuredBorder;
             word += char; wordUnits += next;
             wordPaintAdjustment += glyphAdjustment + (afterSpace ? 0 : trackingAdjustment);
-            if (bodyPaint && !bidi && (zeroWidthBreak || char === "-" || char === "\u2010") && text[offset + char.length] !== "\u2060" && text[offset + char.length] !== "\ufeff") {
+            if (bodyPaint && !bidi && (zeroWidthBreak || char === "-" || char === "\u2010" || docxTypographicSpaces.has(char)) && text[offset + char.length] !== "\u2060" && text[offset + char.length] !== "\ufeff") {
               yield* finishWord();
               gap = ""; space = 0; gapPaintAdjustment = 0;
             }

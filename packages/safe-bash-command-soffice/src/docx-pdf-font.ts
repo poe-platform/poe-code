@@ -20,6 +20,9 @@ const fonts = new Map<string, ParsedTrueTypeFont>();
 const layoutFonts = new WeakMap<ParsedTrueTypeFont, ParsedTrueTypeFont>();
 let japanese: ResolvedPageFont | undefined;
 
+// Unicode breaking spaces retain their em-based advances when a face has no glyph.
+export const docxTypographicSpaces = new Map([["\u2002", 0.5], ["\u2003", 1], ["\u2009", 0.2]]);
+
 export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold" | keyof typeof docxItalicUnicodeFontData, family?: DocxFontFamily, bodyPaint = false): ParsedTrueTypeFont {
   if (family === "Symbol" || family === "Wingdings") return docxListSymbolFont(family);
   if (family === "OpenSymbol") return docxNoteSymbolFont();
@@ -81,7 +84,7 @@ export function isDocxSimpleScript(cp: number): boolean {
   // need shaping, even when a font happens to contain an isolated glyph.
   return cp >= 32 && cp <= 126 || cp >= 160 && cp <= 0x2af || cp === 0x2c6 ||
     cp >= 0x370 && cp <= 0x52f && !(cp >= 0x483 && cp <= 0x489) ||
-    cp >= 0x1e00 && cp <= 0x1fff || cp >= 0x2010 && cp <= 0x2027 || cp >= 0x2030 && cp <= 0x2bff;
+    cp >= 0x1e00 && cp <= 0x1fff || cp === 0x2002 || cp === 0x2003 || cp === 0x2009 || cp >= 0x2010 && cp <= 0x2027 || cp >= 0x2030 && cp <= 0x2bff;
 }
 
 /** Standard text, an embedded simple-script font, or the checked Japanese CMap. */
@@ -102,6 +105,27 @@ export function docxPdfFont(character: string, bold: boolean, italic: boolean, f
     if (family !== "Noto Sans" && family !== "DejaVu Sans" && family !== "Times New Roman" && family !== "Arial" && family !== "NotoSerif" && family !== "Caladea" && family !== "Carlito" && (encodeWinAnsiChar(character) !== 63 || character === "?")) return "standard";
     const style = bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular";
     let font = docxEmbeddedFont(style, family, bodyPaint);
+    if (!font.getGlyphId(cp) && docxTypographicSpaces.has(character)) {
+      // Use the selected face's blank outline with a distinct PDF width and
+      // ToUnicode mapping. Unicode painting already isolates these characters.
+      const key = `${family}${style}Space${cp}`;
+      let space = fonts.get(key);
+      if (!space) {
+        const base = font, gid = base.getGlyphId(32), advance = docxTypographicSpaces.get(character)! * 1000;
+        space = {...base,
+          getGlyphId(value) {return value === cp ? gid : base.getGlyphId(value);},
+          getAdvanceWidth1000(value) {return value === cp ? advance : base.getAdvanceWidth1000(value);},
+          getAdvanceWidthUnits(value) {return value === gid ? advance * base.unitsPerEm / 1000 : base.getAdvanceWidthUnits(value);},
+          encodeTextToCidHex(value) {
+            const encoded = base.encodeTextToCidHex(value.replaceAll(character, " "));
+            if (value.includes(character)) encoded.usedGlyphs.set(gid, character);
+            return encoded;
+          }
+        };
+        fonts.set(key, space);
+      }
+      return space;
+    }
     if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) {
       font = docxEmbeddedFont("Unicode", family);
       if (!font.getGlyphId(cp) || font.getAdvanceWidth1000(cp) <= 0) unsupported();

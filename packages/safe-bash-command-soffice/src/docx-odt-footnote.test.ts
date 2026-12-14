@@ -85,6 +85,48 @@ for (const route of ["async", "file", "command"] as const) it(`preserves the sup
   assert.equal([...elements(body.children[1]!)].map(node => node.text).join(""), "Secondbodyparagraph.");
 });
 
+for (const size of [8, 12, 18]) for (const mode of ["plain", "break", "mixed"] as const) it(`retains the ${size}pt ${kind} paragraph font independently of ${mode} runs`, async () => {
+  const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const family = size === 8 ? "Arial" : size === 12 ? "Times New Roman" : "Courier New";
+  const source = createStoredZipArchive({
+    "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:${kind}Reference w:id="7"/></w:r></w:p></w:body></w:document>`),
+    "word/styles.xml": encode(`<w:styles xmlns:w="${w}"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:line="276" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/></w:rPr></w:style></w:styles>`),
+    "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/><Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
+    [`word/${kind}s.xml`]: encode(`<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="7"><w:p><w:r><w:${kind}Ref/></w:r><w:r>${mode === "mixed" ? '<w:rPr><w:sz w:val="48"/><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/></w:rPr>' : ""}<w:t>First</w:t>${mode === "plain" ? "" : "<w:br/>"}</w:r><w:r>${mode === "mixed" ? '<w:rPr><w:sz w:val="12"/></w:rPr>' : ""}<w:t>Last</w:t></w:r></w:p></w:${kind}></w:${kind}s>`)
+  });
+  const original = source.slice(), files = new Map([["/source.docx", source]]);
+  const fs = createMemoryFuseFileSystem();
+  await writeFuseFile(fs, "/source.docx", source);
+  const args = ["--headless", "--convert-to", "odt", "/source.docx"];
+  const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
+  const result = mode === "plain" ? await runSofficeCli(args, files) : mode === "mixed" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr
+  });
+  assert.equal(result.exitCode, 0);
+  assert.deepEqual(mode === "plain" ? files.get("/source.docx") : await readFuseFile(fs, "/source.docx"), original);
+  const content = inspect(mode === "plain" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt"));
+  const note = content.find(node => node.localName === "note")!;
+  assert.equal(attr(note, "note-class"), kind);
+  assert.equal(note.children[0]!.text, kind === "footnote" ? "1" : "i");
+  const paragraph = note.children[1]!.children[0]!;
+  const paragraphStyle = content.find(node => attr(node, "name") === attr(paragraph, "style-name"))!;
+  const font = paragraphStyle.children.find(node => node.localName === "text-properties");
+  assert.ok(font, "the generated note number inherits its paragraph font");
+  assert.equal(attr(font, "font-size"), `${size}pt`);
+  assert.equal(attr(font, "font-family"), family);
+  assert.equal(attr(paragraphStyle.children[0]!, "line-height"), "115%");
+  assert.equal([...elements(paragraph)].map(node => node.text).join(""), "FirstLast");
+  assert.equal([...elements(paragraph)].filter(node => node.localName === "line-break").length, mode === "plain" ? 0 : 1);
+  for (const [text, runSize] of mode === "mixed" ? [["First", 24], ["Last", 6]] as const : [["FirstLast", size]] as const) {
+    const span = [...elements(paragraph)].find(node => node.localName === "span" && node.text === text)!;
+    const runStyle = content.find(node => attr(node, "name") === attr(span, "style-name"))!;
+    assert.equal(attr(runStyle.children[0]!, "font-size"), `${runSize}pt`);
+  }
+  const anchor = content.find(node => node.children.includes(note))!;
+  const anchorStyle = content.find(node => attr(node, "name") === attr(anchor, "style-name"))!;
+  assert.equal(attr(anchorStyle.children[0]!, "font-size"), `${size}pt`);
+});
+
 it(`keeps distinct notes, wrapped text, authored breaks and styled note paragraphs (${kind})`, async () => {
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   const phrase = "café &amp; words ".repeat(35);

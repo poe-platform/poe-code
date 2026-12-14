@@ -78,8 +78,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         {position: note.styles.position + firstStyle, size: styleOffset - firstStyle}, -start);
       const bytes = await storage.read(note.paragraphs.position + paragraph * 104, 104), view = new DataView(bytes.buffer, bytes.byteOffset, 104);
       const before = view.getFloat64(0), after = view.getFloat64(8), line = view.getFloat64(16), rule = view.getFloat64(24), alignment = view.getFloat64(32);
+      const fontSize = Number((view.getBigUint64(72) >> 5n) & 2047n) / 2, fontLength = view.getFloat64(96);
+      const fontFamily = fontLength ? new TextDecoder().decode(await storage.read(view.getFloat64(88), fontLength)) : undefined;
       const name = await style("paragraph", `<style:paragraph-properties fo:margin-top="${before ? (before - 1) / 20 : 0}pt" fo:margin-bottom="${after ? (after - 1) / 20 : 0}pt" fo:margin-left="${view.getFloat64(40)}pt" fo:text-indent="${view.getFloat64(48)}pt" fo:text-align="${alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "justify" : "left"}"${pageBreak ? ' fo:break-before="page"' : ""}` +
-        (line && rule === 2 ? ` style:line-height-at-least="${line / 20}pt"` : ` fo:line-height="${!line ? "normal" : rule === 1 ? `${line / 20}pt` : `${Math.trunc(line * 100 / 240)}%`}"`) + "/>");
+        (line && rule === 2 ? ` style:line-height-at-least="${line / 20}pt"` : ` fo:line-height="${!line ? "normal" : rule === 1 ? `${line / 20}pt` : `${Math.trunc(line * 100 / 240)}%`}"`) + "/>" +
+        (fontSize || fontFamily ? `<style:text-properties${fontSize ? ` fo:font-size="${fontSize}pt"` : ""}${fontFamily ? ` fo:font-family="${escape(fontFamily)}"` : ""}/>` : ""));
       await append(output, `<text:p text:style-name="${name}">`);
       await styledText(output, blocks.streamBlock(blocks.snapshot(), block), blocks.styles(blocks.snapshot(), block));
       await append(output, "</text:p>");

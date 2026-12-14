@@ -1,3 +1,4 @@
+import { pruneArticleSteps } from "./prune-articles.js";
 import { duplicateArticleSteps } from "./duplicate-articles.js";
 import { mergeStructureSteps } from "./merge-structure.js";
 import { pruneStructureSteps } from "./prune-structure.js";
@@ -881,27 +882,29 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           }
         }
       } finally { repairMemory.close(); }
-      const keys = new IntegerTable(lists), pruning = pruneStructureSteps(catalog);
-      const pruningMemory = new PdfMemoryArena(storage.memoryBudget);
-      try {
-        let pruned = pruning.next();
-        while (!pruned.done) {
-          const request = pruned.value;
-          await checkpoint(request.depth);
-          if ("read" in request) {
-            let value = request.read, depth = request.depth;
-            while (value?.kind === "ref") { await checkpoint(++depth); value = (await store.get(value.objectNumber))?.value; }
-            pruningMemory.retain(256 + (value?.kind === "dict" ? value.entries.length * 64 : value?.kind === "array" ? value.items.length * 16 : 0));
-            pruned = pruning.next(value);
-          } else if ("key" in request) {
-            if (request.keep) await keys.set(BigInt(request.key), 1n);
-            pruned = pruning.next(await keys.get(BigInt(request.key)) ? { kind: "boolean", value: true } : undefined);
-          } else {
-            await store.set({ objectNumber: request.reference.objectNumber, generationNumber: 0, value: request.value });
-            pruned = pruning.next(request.reference);
+      const keys = new IntegerTable(lists);
+      for (const pruning of [pruneStructureSteps(catalog), pruneArticleSteps(catalog)]) {
+        const pruningMemory = new PdfMemoryArena(storage.memoryBudget);
+        try {
+          let pruned = pruning.next();
+          while (!pruned.done) {
+            const request = pruned.value;
+            await checkpoint(request.depth);
+            if ("read" in request) {
+              let value = request.read, depth = request.depth;
+              while (value?.kind === "ref") { await checkpoint(++depth); value = (await store.get(value.objectNumber))?.value; }
+              pruningMemory.retain(256 + (value?.kind === "dict" ? value.entries.length * 64 : value?.kind === "array" ? value.items.length * 16 : 0));
+              pruned = pruning.next(value);
+            } else if ("key" in request) {
+              if (request.keep) await keys.set(BigInt(request.key), 1n);
+              pruned = pruning.next(await keys.get(BigInt(request.key)) ? { kind: "boolean", value: true } : undefined);
+            } else {
+              await store.set({ objectNumber: request.reference.objectNumber, generationNumber: 0, value: request.value });
+              pruned = pruning.next(request.reference);
+            }
           }
-        }
-      } finally { pruningMemory.close(); }
+        } finally { pruningMemory.close(); }
+      }
     }
     await outlines?.finish(store, catalog, pageCount, async index => cosRef(Number(await pageReferences!.get(BigInt(index)))));
     const attachmentNames = await attachments?.finish(store, catalog);

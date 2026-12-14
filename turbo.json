@@ -1950,7 +1950,8 @@
         "$TURBO_ROOT$/tests/fixtures/media/tagged-duplicates.json",
         "$TURBO_ROOT$/tests/fixtures/media/tagged-merge.pdf",
         "$TURBO_ROOT$/scripts/pdf-duplicate-articles.test.ts",
-        "$TURBO_ROOT$/tests/fixtures/media/article-duplicates.pdf"
+        "$TURBO_ROOT$/tests/fixtures/media/article-duplicates.pdf",
+        "$TURBO_ROOT$/scripts/pdf-article-threads.test.ts"
       ]
     },
     "@poe-code/safe-fs#test:unit": {

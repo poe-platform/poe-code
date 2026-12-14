@@ -14,6 +14,8 @@ pub(super) mod pdf_stamp;
 pub(super) mod pdf_content_edit;
 #[path = "pdf_externalize.rs"]
 mod pdf_externalize;
+#[path = "pdf_prune_articles.rs"]
+mod pdf_prune_articles;
 #[path = "pdf_prune_structure.rs"]
 mod pdf_prune_structure;
 #[path = "pdf_prune_resources.rs"]
@@ -1450,6 +1452,7 @@ impl PageOutput {
         tree.extend_from_slice(b"]\n>>");
         self.bodies[1] = tree;
         if self.structure.is_none() { self.prune_structure()?; }
+        self.prune_articles()?;
         write_objects(&self.version, &self.bodies, self.limit)
     }
 }

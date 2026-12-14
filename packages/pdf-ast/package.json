@@ -74,7 +74,8 @@
       "scripts/qpdf-split-destinations.test.ts",
       "scripts/pdf-xfa-assembly.test.ts",
       "scripts/pdfunite-tags.test.ts",
-      "scripts/pdf-duplicate-articles.test.ts"
+      "scripts/pdf-duplicate-articles.test.ts",
+      "scripts/pdf-article-threads.test.ts"
     ]
   },
   "devDependencies": {

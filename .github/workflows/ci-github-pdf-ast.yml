@@ -59,6 +59,7 @@ on:
       - tests/fixtures/media/tagged-merge.pdf
       - scripts/pdf-duplicate-articles.test.ts
       - tests/fixtures/media/article-duplicates.pdf
+      - scripts/pdf-article-threads.test.ts
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -117,6 +118,7 @@ on:
       - tests/fixtures/media/tagged-merge.pdf
       - scripts/pdf-duplicate-articles.test.ts
       - tests/fixtures/media/article-duplicates.pdf
+      - scripts/pdf-article-threads.test.ts
   workflow_dispatch: {}
 permissions:
   contents: read

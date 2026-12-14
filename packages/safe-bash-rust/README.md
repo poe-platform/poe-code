@@ -192,6 +192,12 @@ process black (`0 0 0 1`) is RGB `(44,46,53)`. Device-dependent profiles can dif
 red (`0 1 1 0`) is `(255,46,23)` here and `(238,29,35)` in the PDFium reference.
 See [the PDF.js license](./LICENSE.PDFJS).
 
+`pdfinfo -enc` applies UTF-8 (default), Latin1, ASCII7, UCS-2, Symbol or
+ZapfDingbats to standard and custom metadata values, including redirected output.
+UCS-2 emits big-endian BMP characters; unrepresentable characters are omitted.
+URL bytes and raw XMP remain independent of the selected encoding. Legacy
+encoding mappings use [Poppler tables](./LICENSE.POPPLER).
+
 PDF form filling resolves font resource keys through widget and field ancestors
 and AcroForm defaults, keeping the original font, embedded program, metrics and
 encoding, including Symbol and custom Encoding Differences. Fill and flatten

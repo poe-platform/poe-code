@@ -18,7 +18,8 @@
     "LICENSE.GNUMERIC",
     "LICENSE.PDFJS",
     "LICENSE.UNICODE",
-    "LICENSE.WAVPACK"
+    "LICENSE.WAVPACK",
+    "LICENSE.POPPLER"
   ],
   "exports": {
     ".": {

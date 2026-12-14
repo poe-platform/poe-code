@@ -620,6 +620,8 @@ pub(super) mod office_xml;
 
 #[path = "pdf_reader.rs"]
 mod pdf_reader;
+#[path = "pdf_output_encoding.rs"]
+mod pdf_output_encoding;
 pub(super) use pdf_reader::image_pdf;
 
 fn exiftool_shift_error(key: &str, value: &str) -> Option<&'static str> {
@@ -10161,6 +10163,7 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
     let mut show_dests = false;
     let mut show_custom = false;
     let mut date_mode = "normal";
+    let mut encoding = "UTF-8";
     let mut first_p: Option<f64> = None;
     let mut last_p: Option<f64> = None;
     let mut pw_opt: Option<String> = None;
@@ -10220,6 +10223,7 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
                         99,
                     );
                 }
+                encoding = enc;
                 i += 1;
             }
             a if a == "-" || !a.starts_with('-') => files.push(a.to_string()),
@@ -10348,9 +10352,14 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
             | '\u{1b}' | '\u{7f}' => '?',
             _ => ch,
         }).collect();
-        let label = format!("{key}:");
-        let width = 17.max(label.chars().count() + 1);
-        out.push_str(&format!("{label:<width$}{value}\n"));
+        let padding = " ".repeat(16usize.saturating_sub(key.chars().count()).max(1));
+        let key = if show_custom {
+            crate::vfs::bytes_to_stream_string(&pdf_output_encoding::encode(key, encoding))
+        } else {
+            key.to_string()
+        };
+        let value = crate::vfs::bytes_to_stream_string(&pdf_output_encoding::encode(&value, encoding));
+        out.push_str(&format!("{key}:{padding}{value}\n"));
     };
     if show_custom {
         let mut entries: Vec<_> = doc.info.iter().map(|(k, v)| (k.as_str(), v.as_str()))

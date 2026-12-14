@@ -38,6 +38,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   documentSubject?: SofficeSnapshot | undefined;
   documentDescription?: SofficeSnapshot | undefined;
   documentAuthor?: SofficeSnapshot | undefined;
+  documentLastEditor?: SofficeSnapshot | undefined;
   documentTitle?: SofficeSnapshot | undefined;
   documentLanguage?: SofficeSnapshot | undefined;
   documentCreated?: SofficeSnapshot | undefined;

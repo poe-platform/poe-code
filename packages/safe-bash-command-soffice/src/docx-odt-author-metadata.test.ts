@@ -73,7 +73,7 @@ it("retains DOCX authors with the recorded ODT semantics and unchanged body/styl
 
 it("keeps the original author independent of the last editor and other metadata", async () => {
   const entries = new Map(base);
-  const other: [string, string][] = [["dc:title", "Original Title"], ["dc:subject", "Original Subject"], ["dc:description", "Original Description"], ["meta:editing-cycles", "7"], ["meta:creation-date", "2024-02-29T12:34:56Z"], ["dc:date", "2025-01-02T03:04:05Z"], ["dc:language", "en-US"]];
+  const other: [string, string][] = [["dc:title", "Original Title"], ["dc:subject", "Original Subject"], ["dc:description", "Original Description"], ["dc:creator", "Last Editor"], ["meta:editing-cycles", "7"], ["meta:creation-date", "2024-02-29T12:34:56Z"], ["dc:date", "2025-01-02T03:04:05Z"], ["dc:language", "en-US"]];
   for (const author of [null, "", "Original Writer"]) {
     entries.set("docProps/core.xml", encode(`<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/"><dc:title>Original Title</dc:title><dc:subject>Original Subject</dc:subject><dc:description>Original Description</dc:description><dc:language>en-US</dc:language><dcterms:modified>2025-01-02T03:04:05Z</dcterms:modified><cp:revision>7</cp:revision><dcterms:created>2024-02-29T12:34:56Z</dcterms:created><cp:creator>Wrong namespace</cp:creator><cp:lastModifiedBy>Last Editor</cp:lastModifiedBy>${author === null ? "" : `<alternate:creator xmlns:alternate="http://purl.org/dc/elements/1.1/">${author}</alternate:creator>`}</cp:coreProperties>`));
     inspect(await convert(createStoredZipArchive(Object.fromEntries(entries))), author || null, other);

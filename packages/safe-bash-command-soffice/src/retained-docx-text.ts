@@ -132,6 +132,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       documentBlocks.documentSubject = await retainDocumentProperty(storage, core, context, "subject");
       documentBlocks.documentDescription = await retainDocumentProperty(storage, core, context, "description");
       documentBlocks.documentAuthor = await retainDocumentProperty(storage, core, context, "creator");
+      documentBlocks.documentLastEditor = await retainDocumentProperty(storage, core, context, "lastModifiedBy", "http://schemas.openxmlformats.org/package/2006/metadata/core-properties");
     }
   }
   if (!document) throw new Error("Invalid Word package: missing word/document.xml");

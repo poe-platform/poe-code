@@ -15,7 +15,7 @@ function text(node: XmlElement): string {
   if (node.localName === "tab") return "\t";
   return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
 }
-const tab = (position: number, alignment: string) => `<w:tab w:pos="${position}" w:val="${alignment}"/>`;
+const tab = (position: number, alignment: string, leader?: string) => `<w:tab w:pos="${position}" w:val="${alignment}"${leader ? ` w:leader="${leader}"` : ""}/>`;
 const run = (value: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t>${value.split("\t").join("</w:t><w:tab/><w:t>")}</w:t></w:r>`;
 const paragraph = (runs: string, stops = "", style = "") => `<w:p><w:pPr>${style ? `<w:pStyle w:val="${style}"/>` : ""}<w:jc w:val="right"/><w:spacing w:before="120" w:after="240" w:line="360" w:lineRule="auto"/><w:tabs>${stops}</w:tabs></w:pPr>${runs}</w:p>`;
 function source(story: string, styles = "", interval?: number) {
@@ -48,7 +48,7 @@ function inspect(output: Uint8Array, interval = 36) {
     const tabs = properties.children.find(node => node.localName === "tab-stops");
     assert.ok(tabs, "Reset reader-provided header/footer stops when source stops are absent");
     const stops = tabs.children;
-    return {text: text(p), stops: stops.map(stop => [attr(stop, "position"), attr(stop, "type") ?? "left", attr(stop, "char")]),
+    return {text: text(p), stops: stops.map(stop => [attr(stop, "position"), attr(stop, "type") ?? "left", attr(stop, "char"), attr(stop, "leader-style"), attr(stop, "leader-text")]),
       fields: [...elements(p)].filter(node => node.localName === "page-number" || node.localName === "page-count").map(node => node.localName)};
   }));
 }
@@ -62,7 +62,7 @@ for (const alignment of ["left", "center", "right", "decimal"]) for (const split
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   for (const story of inspect(files.get("/source.odt")!)) assert.deepEqual(story, [
-    {text: "A\t12.34", stops: [["144pt", alignment === "decimal" ? "char" : alignment, alignment === "decimal" ? "." : undefined]], fields: []},
+    {text: "A\t12.34", stops: [["144pt", alignment === "decimal" ? "char" : alignment, alignment === "decimal" ? "." : undefined, undefined, undefined]], fields: []},
     {text: "A    12.34", stops: [], fields: []}, {text: "A\t12.34", stops: [], fields: []}
   ]);
   assert.deepEqual(input, original);
@@ -76,15 +76,38 @@ it("merges inherited and direct stops, clears individual stops, and preserves pa
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   for (const story of inspect(files.get("/source.odt")!)) assert.deepEqual(story, [
-    {text: "A\t1\t1", stops: [["72pt", "left", undefined], ["144pt", "char", "."], ["216pt", "right", undefined]], fields: ["page-number", "page-count"]},
-    {text: "B\t12.34\tC", stops: [["144pt", "center", undefined], ["180pt", "left", undefined], ["216pt", "right", undefined]], fields: []},
+    {text: "A\t1\t1", stops: [["72pt", "left", undefined, undefined, undefined], ["144pt", "char", ".", undefined, undefined], ["216pt", "right", undefined, undefined, undefined]], fields: ["page-number", "page-count"]},
+    {text: "B\t12.34\tC", stops: [["144pt", "center", undefined, undefined, undefined], ["180pt", "left", undefined, undefined, undefined], ["216pt", "right", undefined, undefined, undefined]], fields: []},
     {text: "D\tE", stops: [], fields: []}
   ]);
 });
 
+// Recorded LibreOffice WASM 2.7.2 exports use dotted/"." and solid/"-".
+it("retains direct and inherited story tab leaders without leaking into unfilled stops or paragraphs", async () => {
+  const styles = `<w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:tabs>${tab(2880, "right", "dot")}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>`;
+  const leaders = [["dot", "dotted", "."], ["hyphen", "solid", "-"], ["underscore", "solid", "_"], ["middleDot", "solid", "·"]] as const;
+  const runs = run("A\t12.34\tB", '<w:rFonts w:ascii="Arial"/><w:sz w:val="22"/>');
+  const input = source(leaders.map(([leader]) => paragraph(runs, tab(2880, "right", leader) + tab(4320, "left"))).join("") +
+    paragraph(run("A\t12.34"), "", "Child") +
+    paragraph(run("A\t12.34"), tab(2880, "right", "none"), "Child") +
+    paragraph(run("A\t12.34"), tab(2880, "right"), "Child") +
+    paragraph(run("A\t12.34")), styles);
+  const original = input.slice(), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  for (const story of inspect(files.get("/source.odt")!)) assert.deepEqual(story, [
+    ...leaders.map(([, style, character]) => ({text: "A\t12.34\tB", stops: [["144pt", "right", undefined, style, character], ["216pt", "left", undefined, undefined, undefined]], fields: []})),
+    {text: "A\t12.34", stops: [["144pt", "right", undefined, "dotted", "."]], fields: []},
+    {text: "A\t12.34", stops: [["144pt", "right", undefined, undefined, undefined]], fields: []},
+    {text: "A\t12.34", stops: [["144pt", "right", undefined, undefined, undefined]], fields: []},
+    {text: "A\t12.34", stops: [], fields: []}
+  ]);
+  assert.deepEqual(input, original);
+});
+
 for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage", "too many stops"] as const) it(`retains story tabs with bounded IO and atomic output (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = source(paragraph(run("A\t12.34"), mode === "too many stops" ? Array.from({length: 65}, (_, index) => tab(2880 + index, "decimal")).join("") : tab(2880, "decimal")) + paragraph(run("B\t\tC")));
+  const input = source(paragraph(run("A\t12.34"), mode === "too many stops" ? Array.from({length: 65}, (_, index) => tab(2880 + index, "decimal")).join("") : tab(2880, "decimal", "dot")) + paragraph(run("B\t\tC")));
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "";
   const write = PagedStorage.prototype.write;
@@ -118,7 +141,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel", 
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      for (const story of inspect(await readFuseFile(backing, "/source.odt"))) assert.deepEqual(story, [{text: "A\t12.34", stops: [["144pt", "char", "."]], fields: []}, {text: "B\t\tC", stops: [], fields: []}]);
+      for (const story of inspect(await readFuseFile(backing, "/source.odt"))) assert.deepEqual(story, [{text: "A\t12.34", stops: [["144pt", "char", ".", "dotted", "."]], fields: []}, {text: "B\t\tC", stops: [], fields: []}]);
     } else {
       if (mode === "too many stops" || mode === "storage") {
         assert.equal((await pending).exitCode, 1);
@@ -143,7 +166,7 @@ for (const interval of [undefined, 360, 720, 1440]) it(`preserves the document d
   for (const story of inspect(files.get("/source.odt")!, (interval ?? 720) / 20)) assert.deepEqual(story, [
     {text: "A\t\t12.34", stops: [], fields: []},
     {text: "B\tC", stops: [], fields: []},
-    {text: "D\tE", stops: [["144pt", "right", undefined]], fields: []}
+    {text: "D\tE", stops: [["144pt", "right", undefined, undefined, undefined]], fields: []}
   ]);
   assert.deepEqual(input, original);
 });

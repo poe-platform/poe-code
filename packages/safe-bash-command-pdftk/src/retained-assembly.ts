@@ -91,7 +91,7 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
       if (await pages.get(index) === undefined) await pages.set(index, BigInt(position));
       position++;
     }
-    copy = await createRetainedPageCopy(sources(), storage, { signal, metadataSource: key => primary.streamInfoValue(key) });
+    copy = await createRetainedPageCopy(sources(), storage, { signal, selectPageLabels: true, metadataSource: key => primary.streamInfoValue(key) });
     // Page attachments already travel with the copied pages; merge only catalog files.
     for (const input of used) {
       await checkpoint(); const source = await document(input);

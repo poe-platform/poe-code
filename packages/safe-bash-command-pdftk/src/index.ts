@@ -1537,6 +1537,14 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             if (!map) { map = new Map(); destinations.set(source, map); }
             if (!map.has(sel.pageNumber - 1)) map.set(sel.pageNumber - 1, position);
         }
+        const labelsByDoc = new Map<PdfDocument, Array<{ num: number; value: PdfCosNode }>>();
+        const pageLabels: PdfCosNode[] = [];
+        for (const source of destinations.keys()) {
+            const labels: Array<{ num: number; value: PdfCosNode }> = [];
+            collectNumberTreePairs(source, dictGet(source.cos.resolveDict(source.cos.rootRef)!, "PageLabels"), labels);
+            labels.sort((a, b) => a.num - b.num);
+            labelsByDoc.set(source, labels);
+        }
         const pageReferences = new Map<number, ReturnType<typeof cosRef>>();
         const pageReference = (position: number) => {
             let reference = pageReferences.get(position);
@@ -1551,6 +1559,29 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
                 yield;
             const sel = selections[sIdx]!;
             const srcDoc = handles.get(sel.handle) ?? primaryDoc;
+            const labels = labelsByDoc.get(srcDoc)!;
+            if (labels.length || pageLabels.length) {
+                if (!pageLabels.length && sIdx) pageLabels.push(cosNumber(0), cosDict({ S: cosName("D") }));
+                const index = sel.pageNumber - 1;
+                let low = 0, high = labels.length;
+                while (low < high) {
+                    const middle = Math.floor((low + high) / 2);
+                    if (labels[middle]!.num <= index) low = middle + 1; else high = middle;
+                }
+                const range = labels[low - 1];
+                const original = range ? srcDoc.cos.resolveDict(range.value) : undefined;
+                const label = cosDict({});
+                for (const key of ["S", "P"]) {
+                    const value = srcDoc.cos.resolve(original && dictGet(original, key));
+                    if (value) dictSet(label, key, value);
+                }
+                if (!range) dictSet(label, "S", cosName("D"));
+                if (dictGet(label, "S")) {
+                    const start = srcDoc.cos.resolve(original && dictGet(original, "St"));
+                    dictSet(label, "St", cosNumber((start?.kind === "number" ? start.value : 1) + index - (range?.num ?? 0)));
+                }
+                pageLabels.push(cosNumber(sIdx), label);
+            }
             let state = fieldCopies.get(srcDoc);
             if (!state) { state = { occurrences: new Map(), forms: new Map() }; fieldCopies.set(srcDoc, state); }
             const occurrence = state.occurrences.get(sel.pageNumber) ?? 0;
@@ -1578,6 +1609,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
                 if (pageNumber !== undefined) remappedBookmarks.push({ title: bm.title, level, pageNumber });
             }
         }
+        if (pageLabels.length) dictSet(resultDoc.cos.resolveDict(resultDoc.cos.rootRef)!, "PageLabels", resultDoc.cos.allocateObject(cosDict({ Nums: cosArray(pageLabels) })));
         setDocumentBookmarks(resultDoc, remappedBookmarks);
         const usedDocs = new Set<PdfDocument>();
         for (const sel of selections) {

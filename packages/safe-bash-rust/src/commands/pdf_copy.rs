@@ -970,6 +970,7 @@ impl PageOutput {
             *occurrence += 1;
             output.pdftk_destinations = destinations.remove(handle.as_str()).ok_or(INVALID)?;
             output.pdftk_fields = Some(field_copies.remove(&key).unwrap_or_default());
+            output.copy_selected_labels(source, std::iter::once(index)).ok_or(INVALID)?;
             output
                 .copy_pages(
                     source,

@@ -193,7 +193,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (active.fontFamilyAsian ? ` style:font-family-asian="${escape(active.fontFamilyAsian)}"` : "") +
             (active.fontFamilyCs ? ` style:font-family-complex="${escape(active.fontFamilyCs)}"` : "") +
             (active.sizeCs ? ` style:font-size-complex="${active.sizeCs}pt"` : "") +
-            (size ? ` fo:font-size="${size}pt"` : "") + (active.color ? ` fo:color="#${active.color}"` : "") +
+            (size ? ` fo:font-size="${size}pt" style:font-size-asian="${size}pt"` : "") + (active.color ? ` fo:color="#${active.color}"` : "") +
             (active.characterSpacing ? ` fo:letter-spacing="${active.characterSpacing / 20}pt"` : "") +
             (active.horizontalScale ? ` style:text-scale="${active.horizontalScale}%"` : "") +
             (active.rotation !== undefined ? ` style:text-rotation-angle="${active.rotation ? 90 : 0}" style:text-rotation-scale="line-height"` : "") +

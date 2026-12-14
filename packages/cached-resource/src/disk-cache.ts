@@ -1,6 +1,6 @@
 import { openDefaultFileSystem } from "#cached-resource-filesystem";
-import { readFuseFile, writeFuseFile, mkdirFusePath, realpathFusePath, renameFusePath, removeFusePath } from "@poe-code/safe-fs/runtime-core";
-import { posixPath, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { readFuseFile, writeFuseFile, mkdirFusePath, realpathFusePath, renameFusePath, removeFusePath } from "@poe-platform/safe-fs/runtime-core";
+import { posixPath, type FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import type { CachedData, CacheConfig } from "./types.js";
 
 const { isAbsolute, join, relative, resolve } = posixPath;

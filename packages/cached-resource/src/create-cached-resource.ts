@@ -1,5 +1,5 @@
 import type { CachedData, CacheConfig, FetchOptions } from "./types.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { removeFromDisk } from "./disk-cache.js";
 import { createMemoryCache } from "./memory-cache.js";
 import { createRevalidator } from "./background-revalidator.js";

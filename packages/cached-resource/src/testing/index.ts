@@ -1,9 +1,9 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { dirname, mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { dirname, mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { vi, onTestFinished } from "vitest";
 import type { CachedData } from "../types.js";
 import type { CachedResource, CacheStats } from "../create-cached-resource.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 
 export type MockCachedResource<T> = {
   [K in keyof CachedResource<T>]: CachedResource<T>[K] extends (...args: infer A) => infer R

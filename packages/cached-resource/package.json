@@ -23,8 +23,7 @@
     "dist"
   ],
   "dependencies": {
-    "lru-cache": "^10.4.3",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+    "lru-cache": "^10.4.3"
   },
   "imports": {
     "#cached-resource-filesystem": {
@@ -34,5 +33,11 @@
       "worker": "./dist/default-filesystem.workerd.js",
       "default": "./dist/default-filesystem.js"
     }
+  },
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "^1.0.43"
+  },
+  "devDependencies": {
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   }
 }

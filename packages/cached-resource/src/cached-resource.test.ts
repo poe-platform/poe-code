@@ -1,4 +1,4 @@
-import { readFuseFile, writeFuseFile, mkdirFusePath, removeFusePath, readFuseDirectory, statFusePath, symlinkFusePath } from '@poe-code/safe-fs/runtime-core';
+import { readFuseFile, writeFuseFile, mkdirFusePath, removeFusePath, readFuseDirectory, statFusePath, symlinkFusePath } from '@poe-platform/safe-fs/runtime-core';
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fetchFromApi } from "./api-fetch.js";
 import { createRevalidator } from "./background-revalidator.js";

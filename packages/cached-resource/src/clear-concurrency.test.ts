@@ -1,8 +1,8 @@
-import { readFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { readFuseFile } from '@poe-platform/safe-fs/runtime-core';
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCachedResource } from "./create-cached-resource.js";
 import type { CachedResource } from "./create-cached-resource.js";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import type { FuseFileSystem } from "@poe-platform/safe-fs/contracts";
 import { createMemFs } from "./testing/index.js";
 import type { CacheConfig } from "./types.js";
 

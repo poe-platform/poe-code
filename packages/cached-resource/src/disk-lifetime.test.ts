@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { readFuseFile, writeFuseFile, mkdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { readFuseFile, writeFuseFile, mkdirFusePath, statFusePath } from "@poe-platform/safe-fs/runtime-core";
 import { loadFromDisk, persist, removeFromDisk } from "./disk-cache.js";
 import { createCachedResource } from "./create-cached-resource.js";
 const { open } = vi.hoisted(() => ({ open: vi.fn() }));

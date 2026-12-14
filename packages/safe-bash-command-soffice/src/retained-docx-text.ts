@@ -538,6 +538,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           sourceFontPosition = current && fonts ? Number(await fonts.runs.get(BigInt(current.first * 3 + 1)) ?? 0n) : 0;
           sourceFontSize = current && fonts ? Number(await fonts.runs.get(BigInt(current.first * 3 + 2)) ?? 0n) : 0;
           if (current) ({bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position} = await runStyle(current));
+          position ??= -Number(await runProperties?.positions.get(BigInt(run.name.start)) ?? 0n) || undefined;
           if (current && fonts) {
             const position = Number(await fonts.runsCs.get(BigInt(current.first * 2)) ?? 0n);
             const size = Number(await fonts.runsCs.get(BigInt(current.first * 2 + 1)) ?? 0n);

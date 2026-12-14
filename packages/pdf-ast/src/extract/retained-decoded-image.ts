@@ -12,6 +12,7 @@ import type { ResolvedColorSpace } from "./images.js";
 import { openRetainedImageColor } from "./retained-color.js";
 import type { PdfRetainedImage } from "./retained-images.js";
 import { PdfRetainedJpeg } from "./retained-jpeg.js";
+import { readJpegHeader } from "./jpeg-header.js";
 import { readJpxHeader } from "./jpx-header.js";
 import { PdfRetainedJpx } from "./retained-jpx.js";
 import { PdfRetainedJbig2 } from "./retained-jbig2.js";
@@ -46,6 +47,7 @@ function maximum(value: number | undefined, name: string) {
 }
 interface Budget { working: number; staged: number }
 /** One owned image: admitted metadata and caller-backed sample/mask storage.
+ * JPEG coefficients without masks wait for rows after bounded header validation.
  * External Flate samples without masks can wait for rows unless a finite staging
  * limit requires eager validation. Consume rows once and close; no whole RGBA
  * plane is collected. */
@@ -278,136 +280,160 @@ export class PdfRetainedDecodedImage {
           }
           return new PdfRetainedDecodedImage(metadata.width, metadata.height, metadata.bitsPerComponent, color, encoding, rows, cleanup, nativeSource, globals);
         }
-        if (encoding === "jpeg" || encoding === "jpx" || encoding === "jbig2") {
-          charge(defaultStorageCacheBytes); charge(32768);
-          codecBacking=new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),fs:storage.fs,cwd:storage.directory,env:{},signal:signal??new AbortController().signal});
-          const backing=codecBacking;
-          const storedOptions={...codecOptions,maxWorkingBytes:workingLimit-budget.working,
-            coefficientStorage:{allocate(length:number){if(length>stagingLimit-budget.staged)throw new PdfError("E_LIMIT","PDF image staging byte limit exceeded");const position=backing.allocate(length);budget.staged+=length;codecStaged+=length;return position;},read:backing.read.bind(backing),write:backing.write.bind(backing)}};
-          if (encoding === "jbig2") {
-            const globalsValue = parameter?.kind === "dict" ? await document.lookup(dictGet(parameter, "JBIG2Globals"), undefined, undefined, true) : undefined;
-            if (globalsValue?.stream && globalsValue.reference) globals = await stage(document.objects.decodeStream(globalsValue.reference.objectNumber, globalsValue.reference.generationNumber));
-            codec = await PdfRetainedJbig2.open(samples, width, height, { ...codecOptions, bitmapStorage: storedOptions.coefficientStorage, maxWorkingBytes: workingLimit - budget.working, ...(globals ? { globals } : {}) });
-          } else codec=encoding==="jpeg"
-            ?await PdfRetainedJpeg.open(samples,{...storedOptions,...(color.isSeparation||color.isDeviceN?{color}:{}),isSourcePdf:true,decode,colorTransform:colorTransform?.kind==="number"?colorTransform.value:undefined})
-            :await PdfRetainedJpx.open(samples,{...storedOptions,alpha,...(colorNode?{color}:{})});
+        if (encoding === "jpeg" && options.applyMasks === false) {
+          // Metadata/native export owns only the encoded source. Keep the same
+          // staged source and color owner when rows later request full decoding.
+          charge(256);
+          const header = readJpegHeader(samples.size, outputLimit);
+          let step = header.next(), requests = 0;
+          while (!step.done) {
+            if (++requests % 4096 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+            signal?.throwIfAborted();
+            step = header.next(await samples.read(step.value.offset, step.value.length, signal));
+          }
+          if (step.value) {
+            if ((color.isSeparation || color.isDeviceN) && color.components !== step.value.components)
+              throw new PdfError("E_PARSE", "JPEG color component mismatch");
+            async function* rows(): AsyncGenerator<Uint8Array> {
+              const decoded = await decodePixels();
+              yield* decoded.produce();
+            }
+            return new PdfRetainedDecodedImage(width, height, 8, color, encoding, rows, cleanup, nativeSource, globals);
+          }
         }
-        if (codec) { if (encoding !== "jpeg") { width = codec.width; height = codec.height; } bitsPerComponent = encoding === "jbig2" ? bitsPerComponent : 8;
-          if (codec instanceof PdfRetainedJpx) color = codec.color; }
-        admitOutput();
-        // Compose at the largest resolution on each axis; shrinking the mask first
-        // can erase an entire text-shaped mask over a constant-color image.
-        const outputWidth = options.preserveCmyk && color.colorSpace === "cmyk" ? width : masks.reduce((size, mask) => Math.max(size, mask.width), width);
-        const outputHeight = options.preserveCmyk && color.colorSpace === "cmyk" ? height : masks.reduce((size, mask) => Math.max(size, mask.height), height);
-        if (!Number.isSafeInteger(outputWidth * outputHeight) || outputWidth * outputHeight > Math.floor(outputLimit / 4)) throw new PdfError("E_LIMIT", "PDF image output byte limit exceeded");
-        if (outputWidth !== width || outputHeight !== height) charge(outputWidth * 4 + width * 4);
-        const maskScratch = masks.reduce((sum, mask) => sum + outputWidth * 8 + mask.width * 4 + Math.min(chunkBytes, mask.width * 4), 0);
-        const pixelScratch = codec ? width * 12 + 32 : width * (color.components * 2 + 4) + chunkBytes + color.components * 8;
-        charge(maskScratch + pixelScratch + (color.colorSpace === "index" ? width : 0));
-        let bounds: number[] | undefined; const key = options.applyMasks === false ? undefined : await prefix(await readPdfDictionaryValue(dict, "Mask", signal, {preserveDeferred:true}), 6);
-        if (!native && !(stencil && options.fillColor) && key && key.length >= 2) { bounds = []; charge(48); for (const node of key) bounds.push(await number(node, 0)); }
-        const currentCodec = codec;
-        async function* jpegRows(): AsyncGenerator<Uint8Array> {
-          const rows = currentCodec!.rows();
-          let source: Uint8Array = new Uint8Array(0);
-          let offset = 0, done = false;
-          try {
-            for (let y = 0; y < height; y++) {
-              signal?.throwIfAborted();
-              const row = new Uint8Array(width * 4).fill(255);
-              let written = 0;
-              while (written < row.length && !done) {
-                if (offset === source.length) {
-                  const next = await rows.next();
-                  if (next.done) { done = true; break; }
-                  source = next.value; offset = 0;
+        return decodePixels();
+        async function decodePixels(): Promise<PdfRetainedDecodedImage> {
+          if (encoding === "jpeg" || encoding === "jpx" || encoding === "jbig2") {
+            charge(defaultStorageCacheBytes); charge(32768);
+            codecBacking=new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),fs:storage.fs,cwd:storage.directory,env:{},signal:signal??new AbortController().signal});
+            const backing=codecBacking;
+            const storedOptions={...codecOptions,maxWorkingBytes:workingLimit-budget.working,
+              coefficientStorage:{allocate(length:number){if(length>stagingLimit-budget.staged)throw new PdfError("E_LIMIT","PDF image staging byte limit exceeded");const position=backing.allocate(length);budget.staged+=length;codecStaged+=length;return position;},read:backing.read.bind(backing),write:backing.write.bind(backing)}};
+            if (encoding === "jbig2") {
+              const globalsValue = parameter?.kind === "dict" ? await document.lookup(dictGet(parameter, "JBIG2Globals"), undefined, undefined, true) : undefined;
+              if (globalsValue?.stream && globalsValue.reference) globals = await stage(document.objects.decodeStream(globalsValue.reference.objectNumber, globalsValue.reference.generationNumber));
+              codec = await PdfRetainedJbig2.open(samples, width, height, { ...codecOptions, bitmapStorage: storedOptions.coefficientStorage, maxWorkingBytes: workingLimit - budget.working, ...(globals ? { globals } : {}) });
+            } else codec=encoding==="jpeg"
+              ?await PdfRetainedJpeg.open(samples,{...storedOptions,...(color.isSeparation||color.isDeviceN?{color}:{}),isSourcePdf:true,decode,colorTransform:colorTransform?.kind==="number"?colorTransform.value:undefined})
+              :await PdfRetainedJpx.open(samples,{...storedOptions,alpha,...(colorNode?{color}:{})});
+          }
+          if (codec) { if (encoding !== "jpeg") { width = codec.width; height = codec.height; } bitsPerComponent = encoding === "jbig2" ? bitsPerComponent : 8;
+            if (codec instanceof PdfRetainedJpx) color = codec.color; }
+          admitOutput();
+          // Compose at the largest resolution on each axis; shrinking the mask first
+          // can erase an entire text-shaped mask over a constant-color image.
+          const outputWidth = options.preserveCmyk && color.colorSpace === "cmyk" ? width : masks.reduce((size, mask) => Math.max(size, mask.width), width);
+          const outputHeight = options.preserveCmyk && color.colorSpace === "cmyk" ? height : masks.reduce((size, mask) => Math.max(size, mask.height), height);
+          if (!Number.isSafeInteger(outputWidth * outputHeight) || outputWidth * outputHeight > Math.floor(outputLimit / 4)) throw new PdfError("E_LIMIT", "PDF image output byte limit exceeded");
+          if (outputWidth !== width || outputHeight !== height) charge(outputWidth * 4 + width * 4);
+          const maskScratch = masks.reduce((sum, mask) => sum + outputWidth * 8 + mask.width * 4 + Math.min(chunkBytes, mask.width * 4), 0);
+          const pixelScratch = codec ? width * 12 + 32 : width * (color.components * 2 + 4) + chunkBytes + color.components * 8;
+          charge(maskScratch + pixelScratch + (color.colorSpace === "index" ? width : 0));
+          let bounds: number[] | undefined; const key = options.applyMasks === false ? undefined : await prefix(await readPdfDictionaryValue(dict, "Mask", signal, {preserveDeferred:true}), 6);
+          if (!native && !(stencil && options.fillColor) && key && key.length >= 2) { bounds = []; charge(48); for (const node of key) bounds.push(await number(node, 0)); }
+          const currentCodec = codec;
+          async function* jpegRows(): AsyncGenerator<Uint8Array> {
+            const rows = currentCodec!.rows();
+            let source: Uint8Array = new Uint8Array(0);
+            let offset = 0, done = false;
+            try {
+              for (let y = 0; y < height; y++) {
+                signal?.throwIfAborted();
+                const row = new Uint8Array(width * 4).fill(255);
+                let written = 0;
+                while (written < row.length && !done) {
+                  if (offset === source.length) {
+                    const next = await rows.next();
+                    if (next.done) { done = true; break; }
+                    source = next.value; offset = 0;
+                  }
+                  const length = Math.min(row.length - written, source.length - offset);
+                  row.set(source.subarray(offset, offset + length), written);
+                  offset += length; written += length;
                 }
-                const length = Math.min(row.length - written, source.length - offset);
-                row.set(source.subarray(offset, offset + length), written);
-                offset += length; written += length;
+                yield row;
+              }
+            } finally { await rows.return(); }
+          }
+          async function* jbig2Rows(): AsyncGenerator<Uint8Array> {
+            const [low, high] = decode![0]!;
+            for await (const row of currentCodec!.rows()) {
+              signal?.throwIfAborted();
+              for (let at = 0; at < row.length; at += 4) {
+                if (at > 0 && at % 65536 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
+                const gray = Math.round(255 * Math.max(0, Math.min(1, low + row[at]! / 255 * (high - low))));
+                row[at] = row[at + 1] = row[at + 2] = gray;
               }
               yield row;
             }
-          } finally { await rows.return(); }
-        }
-        async function* jbig2Rows(): AsyncGenerator<Uint8Array> {
-          const [low, high] = decode![0]!;
-          for await (const row of currentCodec!.rows()) {
-            signal?.throwIfAborted();
-            for (let at = 0; at < row.length; at += 4) {
-              if (at > 0 && at % 65536 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
-              const gray = Math.round(255 * Math.max(0, Math.min(1, low + row[at]! / 255 * (high - low))));
-              row[at] = row[at + 1] = row[at + 2] = gray;
-            }
-            yield row;
           }
-        }
-        async function* produce(): AsyncGenerator<Uint8Array> {
-          const rows: AsyncIterable<Uint8Array> = currentCodec ? encoding === "jbig2" && decode ? jbig2Rows() : encoding === "jpeg" && (width !== currentCodec.width || height !== currentCodec.height) ? jpegRows() : currentCodec instanceof PdfRetainedJpx ? currentCodec.rows(options.preserveCmyk) : currentCodec.rows() : decodeRetainedSampleRows(replayed ?? samples, width, height, bitsPerComponent, color, { preserveCmyk: options.preserveCmyk ?? false, maxWorkingBytes: pixelScratch, maxOutputBytes: outputLimit, ...(decode ? { decode } : {}), ...(signal ? { signal } : {}) });
-          if (options.preserveCmyk && color.colorSpace === "cmyk") { yield* rows; return; }
+          async function* produce(): AsyncGenerator<Uint8Array> {
+            const rows: AsyncIterable<Uint8Array> = currentCodec ? encoding === "jbig2" && decode ? jbig2Rows() : encoding === "jpeg" && (width !== currentCodec.width || height !== currentCodec.height) ? jpegRows() : currentCodec instanceof PdfRetainedJpx ? currentCodec.rows(options.preserveCmyk) : currentCodec.rows() : decodeRetainedSampleRows(replayed ?? samples, width, height, bitsPerComponent, color, { preserveCmyk: options.preserveCmyk ?? false, maxWorkingBytes: pixelScratch, maxOutputBytes: outputLimit, ...(decode ? { decode } : {}), ...(signal ? { signal } : {}) });
+            if (options.preserveCmyk && color.colorSpace === "cmyk") { yield* rows; return; }
 
-          let y = 0;
-          for await (const row of rows) {
-            signal?.throwIfAborted();
-            let indices: Uint8Array | undefined;
-            if (bounds && color.colorSpace === "index") {
-              const rowBytes = Math.ceil(width * bitsPerComponent / 8);
-              indices = new Uint8Array(rowBytes);
-              const length = Math.min(rowBytes, Math.max(0, samples.size - y * rowBytes));
-              for (let offset = 0; offset < length; offset += chunkBytes) indices.set(await samples.read(y * rowBytes + offset, Math.min(chunkBytes, length - offset), signal), offset);
-            }
-            for (let x = 0; x < width; x++) {
-              if (x > 0 && x % 16384 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
-              const at = x * 4, fill = options.fillColor;
-              if (stencil && fill) {
-                if (row[at] === 0) { row[at] = Math.max(0, Math.min(255, Math.round(fill.r * 255))); row[at + 1] = Math.max(0, Math.min(255, Math.round(fill.g * 255))); row[at + 2] = Math.max(0, Math.min(255, Math.round(fill.b * 255))); row[at + 3] = Math.max(0, Math.min(255, Math.round(fill.alpha * 255))); } else row[at + 3] = 0;
-              } else {
-                if (bounds) {
-                  const bit = x * bitsPerComponent;
-                  const sample = color.colorSpace === "index" ? ((indices?.[bit >> 3] ?? 0) >> (8 - bitsPerComponent - (bit % 8))) & ((1 << bitsPerComponent) - 1) : row[at]!;
-                  const match = color.colorSpace === "rgb" && bounds.length >= 6 ? row[at]! >= bounds[0]! && row[at]! <= bounds[1]! && row[at + 1]! >= bounds[2]! && row[at + 1]! <= bounds[3]! && row[at + 2]! >= bounds[4]! && row[at + 2]! <= bounds[5]! : sample >= bounds[0]! && sample <= bounds[1]!;
-                  if (match) row[at + 3] = 0;
+            let y = 0;
+            for await (const row of rows) {
+              signal?.throwIfAborted();
+              let indices: Uint8Array | undefined;
+              if (bounds && color.colorSpace === "index") {
+                const rowBytes = Math.ceil(width * bitsPerComponent / 8);
+                indices = new Uint8Array(rowBytes);
+                const length = Math.min(rowBytes, Math.max(0, samples.size - y * rowBytes));
+                for (let offset = 0; offset < length; offset += chunkBytes) indices.set(await samples.read(y * rowBytes + offset, Math.min(chunkBytes, length - offset), signal), offset);
+              }
+              for (let x = 0; x < width; x++) {
+                if (x > 0 && x % 16384 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
+                const at = x * 4, fill = options.fillColor;
+                if (stencil && fill) {
+                  if (row[at] === 0) { row[at] = Math.max(0, Math.min(255, Math.round(fill.r * 255))); row[at + 1] = Math.max(0, Math.min(255, Math.round(fill.g * 255))); row[at + 2] = Math.max(0, Math.min(255, Math.round(fill.b * 255))); row[at + 3] = Math.max(0, Math.min(255, Math.round(fill.alpha * 255))); } else row[at + 3] = 0;
+                } else {
+                  if (bounds) {
+                    const bit = x * bitsPerComponent;
+                    const sample = color.colorSpace === "index" ? ((indices?.[bit >> 3] ?? 0) >> (8 - bitsPerComponent - (bit % 8))) & ((1 << bitsPerComponent) - 1) : row[at]!;
+                    const match = color.colorSpace === "rgb" && bounds.length >= 6 ? row[at]! >= bounds[0]! && row[at]! <= bounds[1]! && row[at + 1]! >= bounds[2]! && row[at + 1]! <= bounds[3]! && row[at + 2]! >= bounds[4]! && row[at + 2]! <= bounds[5]! : sample >= bounds[0]! && sample <= bounds[1]!;
+                    if (match) row[at + 3] = 0;
+                  }
                 }
               }
+              y++; yield row;
             }
-            y++; yield row;
           }
-        }
-        async function* expandedRows(): AsyncGenerator<Uint8Array> {
-          let sourceY = 0, outputY = 0;
-          for await (const row of produce()) {
-            signal?.throwIfAborted();
-            while (outputY < outputHeight && Math.floor(outputY * height / outputHeight) === sourceY) {
-              const output = new Uint8Array(outputWidth * 4);
-              for (let x = 0; x < outputWidth; x++) {
-                if (x > 0 && x % 16384 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
-                const at = Math.floor(x * width / outputWidth) * 4;
-                output.set(row.subarray(at, at + 4), x * 4);
+          async function* expandedRows(): AsyncGenerator<Uint8Array> {
+            let sourceY = 0, outputY = 0;
+            for await (const row of produce()) {
+              signal?.throwIfAborted();
+              while (outputY < outputHeight && Math.floor(outputY * height / outputHeight) === sourceY) {
+                const output = new Uint8Array(outputWidth * 4);
+                for (let x = 0; x < outputWidth; x++) {
+                  if (x > 0 && x % 16384 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
+                  const at = Math.floor(x * width / outputWidth) * 4;
+                  output.set(row.subarray(at, at + 4), x * 4);
+                }
+                outputY++; yield output;
               }
-              outputY++; yield output;
+              sourceY++;
             }
-            sourceY++;
           }
-        }
-        async function* maskedRows(): AsyncGenerator<Uint8Array> {
-          let rows: AsyncIterable<Uint8Array> = outputWidth === width && outputHeight === height ? produce() : expandedRows();
-          if (!(options.preserveCmyk && color.colorSpace === "cmyk")) {
-            for (const mask of masks) rows = applyRetainedImageMask(rows, outputWidth, outputHeight, mask, { mode: mask.mode, ...(mask.matte ? { matte: mask.matte } : {}), maxWorkingBytes: maskScratch, maxOutputBytes: outputLimit, ...(signal ? { signal } : {}) });
-          }
-          for await (const row of rows) {
-            const fill = options.fillColor;
-            if (!(options.preserveCmyk && color.colorSpace === "cmyk") && !stencil && fill && fill.alpha < 1) {
-              for (let at = 3; at < row.length; at += 4) {
-                if (at > 3 && (at - 3) % 65536 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
-                row[at] = Math.round(row[at]! * fill.alpha);
+          async function* maskedRows(): AsyncGenerator<Uint8Array> {
+            let rows: AsyncIterable<Uint8Array> = outputWidth === width && outputHeight === height ? produce() : expandedRows();
+            if (!(options.preserveCmyk && color.colorSpace === "cmyk")) {
+              for (const mask of masks) rows = applyRetainedImageMask(rows, outputWidth, outputHeight, mask, { mode: mask.mode, ...(mask.matte ? { matte: mask.matte } : {}), maxWorkingBytes: maskScratch, maxOutputBytes: outputLimit, ...(signal ? { signal } : {}) });
+            }
+            for await (const row of rows) {
+              const fill = options.fillColor;
+              if (!(options.preserveCmyk && color.colorSpace === "cmyk") && !stencil && fill && fill.alpha < 1) {
+                for (let at = 3; at < row.length; at += 4) {
+                  if (at > 3 && (at - 3) % 65536 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
+                  row[at] = Math.round(row[at]! * fill.alpha);
+                }
               }
+              yield row;
             }
-            yield row;
           }
+          const bilevel = bitsPerComponent === 1 && color.components === 1 && masks.length === 0
+            && (encoding === "image" || encoding === "ccitt" || encoding === "jbig2");
+          return new PdfRetainedDecodedImage(outputWidth, outputHeight, bitsPerComponent, color, encoding, maskedRows, cleanup, nativeSource, globals, bilevel);
         }
-        const bilevel = bitsPerComponent === 1 && color.components === 1 && masks.length === 0
-          && (encoding === "image" || encoding === "ccitt" || encoding === "jbig2");
-        return new PdfRetainedDecodedImage(outputWidth, outputHeight, bitsPerComponent, color, encoding, maskedRows, cleanup, nativeSource, globals, bilevel);
       }
       return await decodeSamples();
     } catch (error) { try { await cleanup(); } catch { /* Preserve the primary failure. */ } throw error; }

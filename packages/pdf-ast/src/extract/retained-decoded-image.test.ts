@@ -551,3 +551,106 @@ it("lists malformed Flate payload metadata and retains pixel recovery", async ()
     } finally { await image.close(); }
   } finally { await f.close(); }
 });
+
+it.each(["RGB-0-0-17", "RGB-1-0-17", "L-0-0-17", "L-1-0-17", "CMYK-0-0-17", "CMYK-1-0-17", "rgb-direct"])("defers JPEG %s coefficients and reuses its staged source for exact rows", async name => {
+  const { PdfRetainedJpeg } = await import("./retained-jpeg.js");
+  const bytes = fixture(`jpeg-${name}.jpg`);
+  const f = await open(bytes, cosDict({ Filter: cosName("DCTDecode"), Width: cosNumber(17), Height: cosNumber(13),
+    ColorSpace: cosName(name.startsWith("CMYK") ? "DeviceCMYK" : name.startsWith("L") ? "DeviceGray" : "DeviceRGB") }));
+  const decoder = vi.spyOn(PdfRetainedJpeg, "open"), contents = vi.spyOn(f.image, "contents");
+  try {
+    const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false, chunkBytes: 31 });
+    try {
+      expect(decoder).not.toHaveBeenCalled();
+      expect(await collect(image.nativeContents())).toEqual(bytes);
+      expect(await collect(image.rows())).toEqual(f.expected.rgba);
+      expect(decoder).toHaveBeenCalledTimes(1); expect(contents).toHaveBeenCalledTimes(1);
+    } finally { await image.close(); }
+  } finally { decoder.mockRestore(); contents.mockRestore(); await f.close(); }
+});
+
+it("defers encrypted wrapped JPEGs with PDF dimensions, Decode and ColorTransform intact", async () => {
+  const { encodeAsciiHex } = await import("../cos/filters.js");
+  const bytes = fixture("jpeg-RGB-0-0-17.jpg");
+  const f = await open(encodeAsciiHex(bytes), cosDict({
+    Filter: cosArray([cosName("ASCIIHexDecode"), cosName("DCTDecode")]),
+    DecodeParms: cosArray([cosDict(), cosDict({ ColorTransform: cosNumber(0) })]),
+    Decode: cosArray([1, 0, 1, 0, 1, 0].map(value => cosNumber(value))),
+  }), undefined, "secret");
+  try {
+    const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false });
+    try {
+      expect([image.width, image.height]).toEqual([2, 2]);
+      expect(await collect(image.nativeContents())).toEqual(bytes);
+      expect(await collect(image.rows())).toEqual(f.expected.rgba);
+    } finally { await image.close(); }
+  } finally { await f.close(); }
+});
+
+it("admits JPEG headers and retains working, staging and output limits for deferred rows", async () => {
+  const bytes = fixture("jpeg-RGB-0-0-17.jpg"), f = await open(bytes, cosDict({ Filter: cosName("DCTDecode") }));
+  const baseline = await readFuseDirectory(f.storage.fs, "/scratch");
+  try {
+    for (const limits of [{ maxOutputBytes: 17 * 13 * 4 - 1 }, { maxWorkingBytes: 1024 }, { maxStagingBytes: bytes.length - 1 }]) {
+      await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false, ...limits })).rejects.toMatchObject({ code: "E_LIMIT" });
+      expect(await readFuseDirectory(f.storage.fs, "/scratch")).toEqual(baseline);
+    }
+    for (const limits of [{ maxWorkingBytes: defaultStorageCacheBytes + 65536 }, { maxStagingBytes: bytes.length }]) {
+      const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false, ...limits });
+      try {
+        expect(await collect(image.nativeContents())).toEqual(bytes);
+        await expect(collect(image.rows())).rejects.toMatchObject({ code: "E_LIMIT" });
+      } finally { await image.close(); }
+      expect(await readFuseDirectory(f.storage.fs, "/scratch")).toEqual(baseline);
+    }
+  } finally { await f.close(); }
+});
+
+it.each(["header", "native", "pixels"])("cleans deferred JPEG %s read faults and cancellation", async phase => {
+  const f = await open(fixture("jpeg-RGB-0-0-17.jpg"), cosDict({ Filter: cosName("DCTDecode") }));
+  const baseline = await readFuseDirectory(f.storage.fs, "/scratch");
+  const failure = new Error("JPEG source failed");
+  try {
+    for (const mode of ["read", "abort"]) {
+      const controller = new AbortController();
+      const image = phase === "header" ? undefined : await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false, signal: controller.signal });
+      const read = vi.spyOn(PdfFileSource.prototype, "read");
+      try {
+        if (mode === "read") read.mockRejectedValue(failure);
+        else controller.abort(failure);
+        await expect(phase === "header"
+          ? PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false, signal: controller.signal })
+          : collect(phase === "native" ? image!.nativeContents() : image!.rows())).rejects.toBe(failure);
+      } finally { read.mockRestore(); await image?.close(); }
+      expect(await readFuseDirectory(f.storage.fs, "/scratch")).toEqual(baseline);
+    }
+  } finally { await f.close(); }
+});
+
+it("keeps full JPEG table validation on the deferred pixel path", async () => {
+  const bytes = fixture("jpeg-RGB-0-0-17.jpg");
+  const table = Buffer.from(bytes).indexOf(Uint8Array.of(0xff, 0xdb));
+  expect(table).toBeGreaterThan(0); bytes[table + 4] = 0xf0;
+  const f = await open(bytes, cosDict({ Filter: cosName("DCTDecode") }), undefined, "", false);
+  try {
+    const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false });
+    try {
+      expect(await collect(image.nativeContents())).toEqual(bytes);
+      await expect(collect(image.rows())).rejects.toThrow("DQT");
+    } finally { await image.close(); }
+  } finally { await f.close(); }
+});
+
+it("preserves JPEG malformed-comment recovery and rejects truncated frames without leaking staging", async () => {
+  const original = fixture("jpeg-RGB-0-0-17.jpg"), bytes = new Uint8Array(original.length + 100);
+  bytes.set([255, 216, 255, 254, 0, 4]); bytes.set(original.subarray(2), 102);
+  const recovered = await open(bytes, cosDict({ Filter: cosName("DCTDecode") }));
+  try {
+    const image = await PdfRetainedDecodedImage.open(recovered.document, recovered.image, recovered.storage, { applyMasks: false });
+    try { expect(await collect(image.rows())).toEqual(recovered.expected.rgba); }
+    finally { await image.close(); }
+  } finally { await recovered.close(); }
+  const truncated = await open(original.subarray(0, 20), cosDict({ Filter: cosName("DCTDecode") }), undefined, "", false);
+  try { await expect(PdfRetainedDecodedImage.open(truncated.document, truncated.image, truncated.storage, { applyMasks: false })).rejects.toThrow(); }
+  finally { await truncated.close(); }
+});

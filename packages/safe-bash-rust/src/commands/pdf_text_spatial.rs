@@ -41,6 +41,7 @@ pub(in crate::commands::archive) struct TextOptions {
     pub nodiag: bool,
     pub limit: usize,
 }
+#[derive(PartialEq)]
 struct Glyph {
     text: String,
     bounds: Rect,
@@ -450,13 +451,28 @@ impl PageSource<'_> {
         if !options.raw {
             // Sort strict coordinates first. Pairwise baseline tolerances can
             // cycle; apply them only when forming anchored groups below.
+            // Full geometry and text break ties so exact duplicate paint runs
+            // are adjacent. Coalescing then needs one pass, no duplicate index
+            // or pairwise searches, and keeps distinct overlapping content.
             glyphs.sort_by(|a, b| {
                 b.axis[0].total_cmp(&a.axis[0])
                     .then(b.axis[1].total_cmp(&a.axis[1]))
                     .then(a.diagonal.cmp(&b.diagonal))
                     .then(b.normal.total_cmp(&a.normal))
                     .then(a.along.total_cmp(&b.along))
+                    .then_with(|| {
+                        a.size.total_cmp(&b.size)
+                            .then(a.baseline.total_cmp(&b.baseline))
+                            .then(a.projected_normal.total_cmp(&b.projected_normal))
+                            .then(a.advance.total_cmp(&b.advance))
+                            .then(a.bounds[0].total_cmp(&b.bounds[0]))
+                            .then(a.bounds[1].total_cmp(&b.bounds[1]))
+                            .then(a.bounds[2].total_cmp(&b.bounds[2]))
+                            .then(a.bounds[3].total_cmp(&b.bounds[3]))
+                            .then_with(|| a.text.cmp(&b.text))
+                    })
             });
+            glyphs.dedup();
         }
         let mut groups: Vec<Vec<Glyph>> = vec![];
         for glyph in glyphs {
@@ -951,6 +967,25 @@ mod tests {
         let expected = format!("{}\nx{}y", "A".repeat(50), " ".repeat(52));
         assert_eq!(page.plain(false, true, "none", expected.len()).unwrap(), expected);
         assert!(page.plain(false, true, "none", expected.len() - 1).is_none());
+    }
+
+    #[test]
+    fn coincident_text_keeps_distinct_geometry_and_unicode() {
+        let mut options = options();
+        for (content, expected) in [
+            ("BT /F1 12 Tf 10 100 Td (A) Tj ET BT /F1 12 Tf 10 100 Td (B) Tj ET BT /F1 12 Tf 10 100 Td (A) Tj ET".to_owned(), "AB"),
+            ("BT /F1 12 Tf 10 100 Td (A) Tj ET BT /F1 14 Tf 10 100 Td (A) Tj ET".to_owned(), "AA"),
+            ("BT /F1 12 Tf 1 0 0 1 100 100 Tm (A) Tj -1 0 0 -1 100 100 Tm (A) Tj ET".to_owned(), "AA"),
+            ("BT /F1 12 Tf 10 100 Td (A) Tj ET ".repeat(2_048), "A"),
+        ] {
+            let text = extract(&content, "/MediaBox [0 0 200 200]", &options)
+                .plain(false, false, "none", options.limit).unwrap();
+            assert_eq!(text.replace(char::is_whitespace, ""), expected);
+        }
+        options.raw = true;
+        let text = extract("BT /F1 12 Tf 10 100 Td (A) Tj ET BT /F1 12 Tf 10 100 Td (B) Tj ET BT /F1 12 Tf 10 100 Td (A) Tj ET",
+            "/MediaBox [0 0 200 200]", &options).plain(true, false, "none", options.limit).unwrap();
+        assert_eq!(text, "ABA");
     }
 
     #[test]

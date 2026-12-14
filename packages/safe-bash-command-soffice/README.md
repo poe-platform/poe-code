@@ -104,8 +104,9 @@ Asynchronous DOCX-to-ODT conversion accepts `--convert-to odt` and `odt:writer8`
 Original-author metadata preserves Unicode, XML-special characters, and significant spaces; absent or empty authors stay absent.
 Document language metadata preserves authored language, script, and region tags; absent or empty values stay absent.
 It preserves authored creation timestamps, including timezone offsets and fractional seconds; absent or empty timestamps stay absent.
-Document-title fields (`TITLE` and `DOCPROPERTY Title`) and subject fields (`SUBJECT` and
-`DOCPROPERTY Subject`) remain linked to their document metadata, including simple and
+Document-title fields (`TITLE` and `DOCPROPERTY Title`), subject fields (`SUBJECT` and
+`DOCPROPERTY Subject`), and description fields (`COMMENTS` and `DOCPROPERTY Comments`)
+remain linked to their document metadata, including simple and
 complex fields with stale cached text. Authored title-field locks stay fixed.
 It preserves body text, page headers and footers, embedded PNG/JPEG bytes and sizes,
 basic tables with ordinary solid borders (including widths, colors, and cleared cell sides),

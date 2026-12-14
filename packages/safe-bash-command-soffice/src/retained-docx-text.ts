@@ -435,14 +435,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (await xml.name(run.name) === "fldSimple") {
           const field = docxBodyField(await fieldValue(await xml.attribute(run, "instr")));
-          if ((field === "TITLE" || field === "SUBJECT") && documentBlocks) {
+          if ((field === "TITLE" || field === "SUBJECT" || field === "COMMENTS") && documentBlocks) {
             const previous = simpleDocument;
-            simpleDocument = {name: field === "TITLE" ? "title" : "subject", id: run.first, fixed: ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock")))};
+            simpleDocument = {name: field === "TITLE" ? "title" : field === "SUBJECT" ? "subject" : "description", id: run.first, fixed: ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock")))};
             yield* content(run);
             simpleDocument = previous;
             continue;
           }
-          if (!field || field === "TITLE" || field === "SUBJECT" || !documentBlocks && field !== "PAGE") { yield* content(run); continue; }
+          if (!field || field === "TITLE" || field === "SUBJECT" || field === "COMMENTS" || !documentBlocks && field !== "PAGE") { yield* content(run); continue; }
         }
         yield run;
       }

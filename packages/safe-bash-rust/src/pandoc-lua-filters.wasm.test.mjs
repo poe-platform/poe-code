@@ -7,7 +7,8 @@ import {createRustWasmBash} from "./index.js";
 const {default: lua} = await import(new URL("./fengari.generated.js", import.meta.resolve("safe-bash-command-pandoc")));
 
 const cases = JSON.parse(readFileSync(new URL("../tests/fixtures/pandoc-lua-filters.json", import.meta.url), "utf8"));
-for (const fixture of cases) {
+// Native tests cover semantics; Wasm keeps bytecode execution against Fengari.
+for (const fixture of cases.filter(fixture => Object.hasOwn(fixture, "dumpResult"))) {
   test(`Pandoc Lua filters match JavaScript: ${fixture.id}`, async () => {
     const path = fixture.path ?? "/upper.lua", cwd = fixture.cwd ?? "/";
     const bash = await createRustWasmBash({forceNative: true, cwd});

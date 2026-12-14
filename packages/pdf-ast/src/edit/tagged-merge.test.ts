@@ -88,3 +88,29 @@ for (const mode of ["buffered", "retained"]) for (const names of [["A"], ["A", "
     expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); await fs.destroy();
   });
 }
+
+it("merges a densely tagged page within a bounded working-memory allowance", async () => {
+  const { PdfMemoryBudget, cosStream } = await import("../index.js");
+  const source = PdfDocument.create(), page = source.addPage([100, 100]), root = source.cos.allocateObject(cosDict({}));
+  const tags = Array.from({ length: 512 }, (_, index) => source.cos.allocateObject(cosDict({ Type: cosName("StructElem"), S: cosName("P"), P: root, Pg: page.ref, K: cosNumber(index) })));
+  source.cos.setObject(root.objectNumber, cosDict({ Type: cosName("StructTreeRoot"), K: cosArray(tags), ParentTree: source.cos.allocateObject(cosDict({ Nums: cosArray([cosNumber(0), source.cos.allocateObject(cosArray(tags))]) })), ParentTreeNextKey: cosNumber(1) }));
+  dictSet(source.cos.resolveDict(source.cos.rootRef)!, "StructTreeRoot", root);
+  dictSet(page.dict, "StructParents", cosNumber(0));
+  dictSet(page.dict, "Contents", source.cos.allocateObject(cosStream(new TextEncoder().encode(tags.map((_, index) => `/P <</MCID ${index}>> BDC EMC`).join("\n")))));
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", source.save());
+  const file = await PdfFileSource.open(fs, "/in.pdf"), document = await PdfRetainedDocument.open(file, { fs, directory: "/scratch" });
+  const memoryBudget = new PdfMemoryBudget(16 * 1024 * 1024);
+  try {
+    const copy = await createRetainedPageCopy(document, [0], { fs, directory: "/scratch", memoryBudget }, { includeStructure: true });
+    try {
+      const output = await copy.openDocument(), catalog = (await output.lookup(output.crossReference.rootRef))!.value;
+      expect(catalog.kind).toBe("dict");
+      if (catalog.kind === "dict") {
+        const root = (await output.lookup(dictGet(catalog, "StructTreeRoot")))!.value;
+        expect(root.kind).toBe("dict");
+        if (root.kind === "dict") { const kids = (await output.lookup(dictGet(root, "K")))!.value; expect(kids.kind).toBe("array"); if (kids.kind === "array") expect(kids.items).toHaveLength(512); }
+      }
+    } finally { await copy.close(); }
+    expect(memoryBudget.liveBytes).toBe(0);
+  } finally { await document.close(); await file.close(); memoryBudget.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); await fs.destroy(); }
+});

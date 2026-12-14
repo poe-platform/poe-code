@@ -23,15 +23,17 @@ export function* mergeStructureSteps(catalog: PdfCosDict, source: PdfCosDict): S
     if (result?.kind !== "ref") unsupported("invalid structure reference"); return result;
   }
   const rootRef = dictGet(source, "StructTreeRoot");
-  type Owner = { ref: PdfCosRef; dict: PdfCosDict; page: PdfCosRef; field: string; used: Set<number> };
-  const owners = new Map<number, Owner>(), pages = new Map<number, PdfCosRef>();
+  type Owner = { ref: PdfCosRef; dict: PdfCosDict; page: PdfCosRef; field: string; used: Set<number>; content?: readonly PdfCosNode[] };
+  const owners = new Map<number, Owner>(), pages = new Map<number, PdfCosRef>(), pageOwners = new Map<number, Owner>();
   function* owner(ref: PdfCosNode, value: PdfCosDict, field: string, page: PdfCosRef): Steps<void> {
     const key = dictGet(value, field); if (key === undefined) return;
     if (!rootRef) unsupported(`${field} without StructTreeRoot`);
     if (ref.kind !== "ref") unsupported("direct tagged annotation");
     const index = integer(yield* read(key));
     if (owners.has(index)) unsupported("duplicate structural index within an input");
-    owners.set(index, { ref, dict: value, page, field, used: new Set() });
+    const item = { ref, dict: value, page, field, used: new Set<number>() };
+    owners.set(index, item);
+    if (field === "StructParents") pageOwners.set(page.objectNumber, item);
   }
   while (true) {
     const ref = yield { page: true, depth: 0 }; if (!ref) break;
@@ -80,6 +82,13 @@ export function* mergeStructureSteps(catalog: PdfCosDict, source: PdfCosDict): S
   }
   yield* numberTree(dictGet(root, "ParentTree"));
   if (parents.size !== owners.size) unsupported("missing ParentTree mapping");
+  for (const key of owners.keys()) {
+    const owner = owners.get(key)!;
+    if (owner.field !== "StructParents") continue;
+    const entries = yield* read(parents.get(key));
+    if (entries?.kind !== "array") unsupported("page ParentTree mapping is not an array");
+    owner.content = entries.items;
+  }
   const visited = new Set<number>();
   function* walk(node: PdfCosNode | undefined, parent: PdfCosRef, inheritedPage?: PdfCosNode, depth = 0): Steps<void> {
     if (!node) return;
@@ -91,9 +100,8 @@ export function* mergeStructureSteps(catalog: PdfCosDict, source: PdfCosDict): S
     if (value?.kind === "number" || value?.kind === "dict" && dictGet(value, "MCID") !== undefined) {
       if (!page || page.kind !== "ref") unsupported("marked content has no copied page");
       if (value.kind === "dict" && (dictGet(value, "Stm") || dictGet(value, "StmOwn"))) unsupported("marked content in a separate stream");
-      const pageDict = yield* dict(page, depth), key = integer(yield* read(dictGet(pageDict, "StructParents"), depth)), mcid = integer(value.kind === "number" ? value : yield* read(dictGet(value, "MCID"), depth));
-      const owner = owners.get(key), entries = yield* read(parents.get(key), depth);
-      if (!owner || entries?.kind !== "array" || !same(entries.items[mcid], parent) || owner.used.has(mcid)) unsupported("marked content disagrees with ParentTree");
+      const owner = pageOwners.get(page.objectNumber), mcid = integer(value.kind === "number" ? value : yield* read(dictGet(value, "MCID"), depth));
+      if (!owner || !same(owner.content?.[mcid], parent) || owner.used.has(mcid)) unsupported("marked content disagrees with ParentTree");
       owner.used.add(mcid); return;
     }
     if (value?.kind !== "dict") unsupported("invalid structure child");
@@ -115,9 +123,7 @@ export function* mergeStructureSteps(catalog: PdfCosDict, source: PdfCosDict): S
   for (const [key, owner] of owners) {
     const mapping = parents.get(key)!;
     if (owner.field === "StructParents") {
-      const entries = yield* read(mapping);
-      if (entries?.kind !== "array") unsupported("page ParentTree mapping is not an array");
-      for (const [mcid, entry] of entries.items.entries()) if (entry.kind !== "null" && !owner.used.has(mcid)) unsupported("ParentTree points to unreachable marked content");
+      for (const [mcid, entry] of owner.content!.entries()) if (entry.kind !== "null" && !owner.used.has(mcid)) unsupported("ParentTree points to unreachable marked content");
     } else if (!owner.used.size) unsupported("ParentTree points to an unreachable annotation tag");
     if (!Number.isSafeInteger(next + 1)) unsupported("structural index overflow");
     dictSet(owner.dict, owner.field, cosNumber(next)); yield* save(owner.dict, owner.ref);

@@ -607,10 +607,37 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
         }
         if (block.kind === "paragraph") {
             const lines = yield* layoutTextLines(block.runs ?? [], contentWidth, "Helvetica", 11, signal);
-            const height = (size: number) => size * 15 / 11;
-            ensureHeight(lines.reduce((total, line) => total + height(line.size), 6));
-            const blockTopY = cursorY;
+            let fragmentTopY = cursorY;
+            const addFragmentLinks = function* (rectBottom: number): Generator<void> {
+                if (!settings.useExternalLinks || fragmentTopY === rectBottom) return;
+                const rectTop = fragmentTopY;
+                for (const link of block.links ?? []) {
+                    signal.throwIfAborted();
+                    if (++cooperativeWork % 64 === 0) yield;
+                    currentActions.push((page) => {
+                        page.addLinkAnnotation({
+                            rect: [contentLeft, rectBottom, contentLeft + Math.min(contentWidth, 220), rectTop],
+                            uri: link.href,
+                        });
+                    });
+                }
+            };
             for (const line of lines) {
+                signal.throwIfAborted();
+                if (++cooperativeWork % 64 === 0) yield;
+                const lineHeight = line.size * 15 / 11;
+                if (cursorY - lineHeight < bottomY) {
+                    if (boxes.some(entry => entry.css.position !== "static" || entry.css.height !== undefined)) {
+                        throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "CSS positioned or fixed-height boxes must fit on one page");
+                    }
+                    if (lineHeight > topY - bottomY) {
+                        throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Paragraph lines must fit on one page");
+                    }
+                    yield* addFragmentLinks(cursorY);
+                    // Empty hard-break lines consume space even before any drawing actions.
+                    flushPage();
+                    fragmentTopY = cursorY;
+                }
                 const drawY = cursorY - line.size;
                 let x = contentLeft;
                 const hasLink = (block.links?.length ?? 0) > 0;
@@ -628,21 +655,9 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     });
                     x += run.width;
                 }
-                cursorY -= height(line.size);
+                cursorY -= lineHeight;
             }
-            if (block.links && block.links.length > 0 && settings.useExternalLinks) {
-                const rectBottom = cursorY;
-                const rectTop = blockTopY;
-                for (const link of block.links) {
-                    if (++cooperativeWork % 64 === 0) yield;
-                    currentActions.push((page) => {
-                        page.addLinkAnnotation({
-                            rect: [contentLeft, rectBottom, contentLeft + Math.min(contentWidth, 220), rectTop],
-                            uri: link.href,
-                        });
-                    });
-                }
-            }
+            yield* addFragmentLinks(cursorY);
             cursorY -= 6;
             continue;
         }

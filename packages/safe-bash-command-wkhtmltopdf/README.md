@@ -28,6 +28,8 @@ Text supports inherited `font-size` in those units and `color` as `#rgb`,
 `orange`, `rebeccapurple`, `cyan`, `magenta` and `grey`). `rgb()` accepts comma
 or space separators. Paragraphs can mix sizes and colors in inline spans; text
 remains selectable and wraps using the selected font size and glyph widths.
+Flowing paragraphs continue across pages at line boundaries, retaining inline
+styles, hard breaks and links while respecting page margins and header/footer space.
 For example, `<div style="position:absolute;top:120pt;left:56pt;font-size:10pt;color:#b00020">REVIEWED</div>`
 places the stamp's box 120 points below and 56 points right of the page's content
 origin, without advancing normal text flow. CLI margins establish that origin;

@@ -92,7 +92,7 @@ for (const mode of ["overlay", "underlay"]) {
       assert.partialDeepStrictEqual(dictGet(output.getPage(0).dict, "UserUnit"), { kind: "number", value: 3 });
       // Recorded native placement: physical stamp size is one third of target units.
       const target = `q\n${targetContent}\nQ\n`;
-      const placed = `q\n0.333333 0 0 0.333333 133.333333 86.666667 cm\n${stampContent}\nQ\n`;
+      const placed = `q\n0.333333 0 0 0.333333 133.333333 86.666667 cm\n0 0 100 80 re W n\n${stampContent}\nQ\n`;
       assert.equal(Buffer.from(output.getPage(0).getRawContentStream()).toString(), mode === "overlay" ? target + placed : placed + target);
     } finally {
       await shell.dispose();

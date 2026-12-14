@@ -424,7 +424,9 @@ export function setDocumentFormField(
       const targetState = cosName(state);
       dictSet(existing.dict, "FT", cosName("Btn"));
       dictSet(existing.dict, "V", targetState);
-      dictSet(existing.dict, "AS", targetState);
+      const ap = doc.resolveDict(dictGet(existing.dict, "AP"));
+      const normal = ap ? doc.resolveDict(dictGet(ap, "N")) : undefined;
+      dictSet(existing.dict, "AS", normal && dictGet(normal, state) === undefined ? cosName("Off") : targetState);
       const kidsArr = doc.resolveArray(dictGet(existing.dict, "Kids"));
       if (kidsArr) {
         for (const [index, kid] of kidsArr.items.entries()) {
@@ -619,7 +621,8 @@ export function* generateDocumentFormAppearancesSteps(doc: ParsedCosDocument): G
             : state?.kind === "name" && state.decoded === stateStr);
           dictSet(widget, "AS", cosName(selected ? stateStr : "Off"));
         }
-        dictSet(entry.dict, "AS", cosName(stateStr));
+        const normal = existingAp ? doc.resolveDict(dictGet(existingAp, "N")) : undefined;
+        dictSet(entry.dict, "AS", cosName(normal && dictGet(normal, stateStr) === undefined ? "Off" : stateStr));
         if (!hasApN) {
           const onVal = resolveCheckboxOnValue(doc, entry.dict);
           const onStream = doc.allocateObject(

@@ -5,17 +5,23 @@ import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
 import { cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet } from "../ast.js";
-import { flattenDocumentFormFields, setDocumentFormField } from "./forms.js";
+import { flattenDocumentFormFields, generateDocumentFormAppearances, setDocumentFormField } from "./forms.js";
 import { editRetainedDocument } from "./retained-graph.js";
 import { saveRetainedDocumentChunks } from "./retained-save.js";
 
 for (const retained of [false, true]) {
   for (const radio of [false, true]) {
-    it.each(["0", "false", "true", "Yes", "Custom", "", "Off", true, false])(
-      `preserves literal button states (retained=${retained}, radio=${radio}): %j`, async value => {
+    it.each([
+      ...["0", "1", "false", "true", "Yes", "Custom", "", "Off", true, false].map(value => ({
+        value, on: typeof value === "string" && value !== "Off" ? value : "false",
+      })),
+      // PDFtk-java 3.3.3 preserves unsupported exports in /V and uses /AS /Off.
+      { value: "1", on: "No" }, { value: "1", on: "male" }, { value: "yes", on: "self" },
+      { value: "no", on: "No" }, { value: "FALSE", on: "false" },
+    ])(
+      `preserves literal button states (retained=${retained}, radio=${radio}): %j`, async ({ value, on }) => {
         const doc = PdfDocument.create(), page = doc.addPage([100, 60]);
         doc.addPage([100, 60]).drawRect({ x: 0, y: 0, width: 100, height: 60, fill: { r: 0, g: 0, b: 1 } });
-        const on = typeof value === "string" && value !== "Off" ? value : "false";
         const appearances = ["0 1 0", "1 0 0"].map(color => doc.cos.allocateObject(cosStream(
           new TextEncoder().encode(`${color} rg 0 0 20 20 re f`),
           { dict: cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"), BBox: cosArray([0, 0, 20, 20].map(v => cosNumber(v))) }) },
@@ -34,10 +40,11 @@ for (const retained of [false, true]) {
         dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm", cosDict({ Fields: cosArray([fieldRef]) }));
         const input = doc.save(), control = doc.getPage(1).renderToBitmap({ scale: 1 }).data;
         const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
-        async function edit(bytes: Uint8Array, update?: string | boolean, flatten = false) {
+        async function edit(bytes: Uint8Array, update?: string | boolean, flatten = false, regenerate = false) {
           if (!retained) {
             const result = PdfDocument.load(bytes);
             if (update !== undefined) setDocumentFormField(result.cos, "field", update);
+            if (regenerate) generateDocumentFormAppearances(result.cos);
             if (flatten) flattenDocumentFormFields(result.cos);
             return PdfDocument.load(result.save());
           }
@@ -46,7 +53,7 @@ for (const retained of [false, true]) {
           const document = await PdfRetainedDocument.open(source, storage);
           try {
             const edited = await editRetainedDocument(document, storage, {
-              formUpdates: update === undefined ? [] : [{ name: "field", value: update }], flattenForms: flatten,
+              formUpdates: update === undefined ? [] : [{ name: "field", value: update }], flattenForms: flatten, generateAppearances: regenerate,
             });
             try {
               const chunks = []; for await (const chunk of saveRetainedDocumentChunks(edited.document, storage)) chunks.push(chunk);
@@ -57,12 +64,22 @@ for (const retained of [false, true]) {
         const selected = value === false || value === "Off" ? "Off" : value === true ? radio ? "Other" : on : value;
         const states = (radio ? ["Other", on] : [on]).map(state => state === selected ? selected : "Off");
         const filled = await edit(input, value);
-        const catalog = filled.cos.resolveDict(filled.cos.rootRef)!;
-        const form = filled.cos.resolveDict(dictGet(catalog, "AcroForm"))!;
-        const fields = filled.cos.resolveArray(dictGet(form, "Fields"))!;
-        expect(dictGet(filled.cos.resolveDict(fields.items[0])!, "V")).toMatchObject({ kind: "name", decoded: selected });
-        const annotations = filled.cos.resolveArray(dictGet(filled.getPage(0).pageDict, "Annots"))!;
-        expect(annotations.items.map(ref => dictGet(filled.cos.resolveDict(ref)!, "AS"))).toMatchObject(states.map(state => ({ kind: "name", decoded: state })));
+        for (const result of [filled, await edit(filled.save(), undefined, false, true)]) {
+          const catalog = result.cos.resolveDict(result.cos.rootRef)!;
+          const form = result.cos.resolveDict(dictGet(catalog, "AcroForm"))!;
+          const fields = result.cos.resolveArray(dictGet(form, "Fields"))!;
+          expect(dictGet(result.cos.resolveDict(fields.items[0])!, "V")).toMatchObject({ kind: "name", decoded: selected });
+          const annotations = result.cos.resolveArray(dictGet(result.getPage(0).pageDict, "Annots"))!;
+          expect(annotations.items.map(ref => dictGet(result.cos.resolveDict(ref)!, "AS"))).toMatchObject(states.map(state => ({ kind: "name", decoded: state })));
+          for (const [i, ref] of annotations.items.entries()) {
+            const widget = result.cos.resolveDict(ref)!;
+            const ap = result.cos.resolveDict(dictGet(widget, "AP"))!;
+            const normal = result.cos.resolveDict(dictGet(ap, "N"))!;
+            expect(normal.entries.map(entry => entry.key.decoded).sort()).toEqual(["Off", (radio ? ["Other", on] : [on])[i]!].sort());
+            expect(dictGet(normal, states[i]!)).toBeDefined();
+            expect(result.cos.resolveDict(radio ? dictGet(widget, "Parent") : ref)).toBe(result.cos.resolveDict(fields.items[0]));
+          }
+        }
         const together = await edit(input, value, true), separate = await edit(filled.save(), undefined, true);
         for (const [stage, result] of [together, separate].entries()) {
           const bitmap = result.getPage(0).renderToBitmap({ scale: 1 });

@@ -172,7 +172,9 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
             chosen = selection?.state ?? chosen;
           }
           const state = cosName(chosen);
-          dictSet(field.value, "FT", cosName("Btn")); dictSet(field.value, "V", state); dictSet(field.value, "AS", state); await store.set(field.owner);
+          const normal = await locate(child(child(field.location, "AP"), "N"));
+          dictSet(field.value, "FT", cosName("Btn")); dictSet(field.value, "V", state);
+          dictSet(field.value, "AS", normal?.value.kind === "dict" && dictGet(normal.value, chosen) === undefined ? cosName("Off") : state); await store.set(field.owner);
           if (kids?.value.kind === "array") for (let i = 0; i < kids.value.items.length; i++) {
             await checkpoint(); const kid = await locate(itemLocation(kids.location, i, kids.value.items[i]!)); if (kid?.value.kind !== "dict") continue;
             const normal = await locate(child(child(kid.location, "AP"), "N"));
@@ -238,7 +240,8 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
             : saved?.kind === "name" && saved.decoded === state);
           dictSet(kid.value, "AS", cosName(selected ? state : "Off")); await store.set(kid.owner);
         }
-        dictSet(field.value, "AS", cosName(state));
+        const normal = await locate(child(child(field.location, "AP"), "N"));
+        dictSet(field.value, "AS", cosName(normal?.value.kind === "dict" && dictGet(normal.value, state) === undefined ? "Off" : state));
         if (!hasNormal) {
           const name = await onValue(field.location), dict = cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"), BBox: cosArray([0, 0, 12, 12].map(v => cosNumber(v))) });
           const on = await stream(dict, [new TextEncoder().encode("q 0 0 0 rg 2 2 8 8 re f Q\n")]);

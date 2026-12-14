@@ -12,10 +12,14 @@ vi.mock("@poe-code/pdf-ast", () => vi.importActual("../../pdf-ast/src/index.js")
 const fixture = (name: string) => readFileSync(new URL(`../../pdf-ast/src/fixtures/ss5/${name}`, import.meta.url));
 const expectedValues: Record<string, string> = JSON.parse(fixture("expected.json").toString());
 
-for (const name of ["ss-5.pdf", "clear-linear.pdf", "encrypted-flat.pdf", "decrypted.pdf"]) it.each([false, true])(`bounds SS-5 metadata operations and preserves its form (${name}, fill=%s)`, async fill => {
+for (const name of ["ss-5.pdf", "clear-linear.pdf", "encrypted-flat.pdf", "decrypted.pdf"]) it.each([false, true, "unsupported"])(`bounds SS-5 metadata operations and preserves its form (${name}, fill=%s)`, async fill => {
   const input = fixture(name), original = PdfDocument.load(input), fs = createMemoryFuseFileSystem();
+  // PDFtk-java 3.3.3 keeps these literal /V names but selects /AS /Off.
+  const unsupported = fill === "unsupported" ? { P5_hispanicorlatinoN_CB6: "1", P5_GenderM_CB14: "1", P5_Self_CB21: "yes" } : {};
+  const values: Record<string, string> = { ...expectedValues, ...unsupported };
+  const xfdf = fill === "unsupported" ? new TextEncoder().encode(`<xfdf xmlns="http://ns.adobe.com/xfdf/"><fields>${Object.entries(values).map(([field, value]) => `<field name="topmostSubform[0].Page5[0].${field}[0]"><value>${value}</value></field>`).join("")}</fields></xfdf>`) : fixture("values.xfdf");
   await mkdirFusePath(fs, "/scratch");
-  await writeFuseFile(fs, "/input.pdf", input); await writeFuseFile(fs, "/values.xfdf", fixture("values.xfdf"));
+  await writeFuseFile(fs, "/input.pdf", input); await writeFuseFile(fs, "/values.xfdf", xfdf);
   const created = vi.spyOn(fs, "createAnonymous"), released = vi.spyOn(fs, "release");
   const getattr = vi.spyOn(fs, "getattr");
   const args = createCommandArguments(["/input.pdf", ...(fill ? ["fill_form", "/values.xfdf"] : []), "output", "/output.pdf"]);
@@ -56,13 +60,15 @@ for (const name of ["ss-5.pdf", "clear-linear.pdf", "encrypted-flat.pdf", "decry
         if (object.value.kind !== "dict") continue;
         const field = object.value, title = dictGet(field, "T");
         if (title?.kind !== "string") continue;
-        const expected = expectedValues[decodePdfString(title).replace(/\[0\]$/, "")];
+        const fieldName = decodePdfString(title).replace(/\[0\]$/, "");
+        const expected = values[fieldName];
         if (expected === undefined) continue;
         matched++;
         const value = dictGet(field, "V");
         expect(value?.kind === "name" ? value.decoded : value?.kind === "string" ? decodePdfString(value) : undefined).toBe(expected);
         if (value?.kind === "name") {
-          expect(dictGet(field, "AS")).toMatchObject({ kind: "name", decoded: expected });
+          const state = Object.hasOwn(unsupported, fieldName) ? "Off" : expected;
+          expect(dictGet(field, "AS")).toMatchObject({ kind: "name", decoded: state });
           const appearances = (doc: PdfDocument) => {
             const object = [...doc.cos.objects.values()].find(object => {
               const name = object.value.kind === "dict" ? dictGet(object.value, "T") : undefined;
@@ -78,13 +84,15 @@ for (const name of ["ss-5.pdf", "clear-linear.pdf", "encrypted-flat.pdf", "decry
           };
           const states = appearances(output);
           expect(states).toEqual(appearances(original));
-          expect(states.map(([name]) => name)).toContain(expected); selected++;
+          if (state === "Off") expect(states.map(([name]) => name)).not.toContain(expected);
+          else expect(states.map(([name]) => name)).toContain(state);
+          selected++;
         }
       }
       expect(matched).toBe(44);
       expect(selected).toBe(6);
       const fields = output.getFormFields();
-      for (const [name, value] of Object.entries(expectedValues)) {
+      for (const [name, value] of Object.entries(values)) {
         const field = fields.find(field => field.name.endsWith(`.${name}[0]`));
         expect(field?.stateValue ?? field?.value).toBe(value);
       }

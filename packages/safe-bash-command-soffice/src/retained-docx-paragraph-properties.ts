@@ -1,6 +1,6 @@
 import type { DocxNumbering } from "./retained-docx-numbering.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
-import { docxParagraphBeforeLines, docxParagraphSpacing } from "./docx-paragraph-spacing.js";
+import { docxParagraphLineCount, docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 import { docxIndent } from "./docx-indent.js";
@@ -57,7 +57,10 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"], true))
       for await (const spacing of owner.elements(properties.open + 1, properties.end, ["spacing"], true)) {
         const values = [await value(owner, spacing, "before"), await value(owner, spacing, "after"), await value(owner, spacing, "line"), await value(owner, spacing, "lineRule")];
-        if (owner === xml) values[0] ??= docxParagraphBeforeLines(await value(owner, spacing, "beforeLines"));
+        if (owner === xml) {
+          values[0] ??= docxParagraphLineCount(await value(owner, spacing, "beforeLines"));
+          values[1] ??= docxParagraphLineCount(await value(owner, spacing, "afterLines"));
+        }
         // An explicit auto rule without a value resets inherited spacing to single.
         if (values[3] === "auto") values[2] ??= "240";
         return values;

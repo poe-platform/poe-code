@@ -9,8 +9,8 @@ export function docxParagraphSpacing(value: string | undefined): number | undefi
   return twips / 20;
 }
 
-/** Direct beforeLines uses hundredths of a fixed 240-twip line, independent of font size. */
-export function docxParagraphBeforeLines(value: string | undefined): string | undefined {
+/** Direct beforeLines/afterLines use hundredths of a fixed 240-twip line, independent of font size. */
+export function docxParagraphLineCount(value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   value = value.trim();
   if (!value || value.length > 64 || [...value].some(character => character < "0" || character > "9"))

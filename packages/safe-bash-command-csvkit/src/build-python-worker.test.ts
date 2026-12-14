@@ -3,20 +3,47 @@ import { Volume, createFsFromVolume } from "memfs";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { readFileSync } from "node:fs";
+import { unzipSync } from "fflate";
 
-it("generates the Python worker without debug sections or an existing dist directory", async () => {
+it("generates the Python worker without debug sections, pytimeparse tests or an existing dist directory", async () => {
   const root = new URL("../", import.meta.url);
   const output = fileURLToPath(new URL("dist/python-worker-source.js", root));
   const wasm = createRequire(import.meta.url).resolve("@antonz/python-wasi/dist/python.wasm");
   const header = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]);
   const debugName = Buffer.from(".debug_info");
+  const manifestPath = new URL("vendor/python/manifest.json", root);
+  const manifest = readFileSync(manifestPath, "utf8");
+  const entries = JSON.parse(manifest) as { file: string }[];
+  const wheels = entries.map(entry => readFileSync(new URL("vendor/python/" + entry.file, root)));
   const volume = Volume.fromJSON({
-    [fileURLToPath(new URL("vendor/python/manifest.json", root))]: "[]",
+    ...Object.fromEntries(entries.map((entry, index) => [fileURLToPath(new URL("vendor/python/" + entry.file, root)), wheels[index]!])),
+    [fileURLToPath(manifestPath)]: manifest,
     [wasm]: Buffer.concat([header, Buffer.from([0, debugName.length + 2, debugName.length]), debugName, Buffer.from([0])])
   });
   vi.doMock("node:fs/promises", () => createFsFromVolume(volume).promises);
-  vi.doMock("esbuild", () => ({ build: async (options: { define: { PYTHON_WASM: string } }) => {
+  vi.doMock("esbuild", () => ({ build: async (options: { define: { PYTHON_WASM: string; PYTHON_WHEELS: string } }) => {
     expect(gunzipSync(Buffer.from(JSON.parse(options.define.PYTHON_WASM), "base64"))).toEqual(header);
+    const embedded = JSON.parse(options.define.PYTHON_WHEELS) as string[];
+    expect(embedded).toHaveLength(wheels.length);
+    for (const [index, wheel] of wheels.entries()) {
+      const original = unzipSync(wheel);
+      const retained = unzipSync(Buffer.from(embedded[index]!, "base64"));
+      const removed = ["pytimeparse/tests/testtimeparse.py", "pytimeparse/tests/__init__.py"];
+      expect(Object.keys(retained)).toEqual(Object.keys(original).filter(path => !removed.includes(path)));
+      for (const [path, bytes] of Object.entries(retained)) {
+        if (path === "pytimeparse-1.1.8.dist-info/RECORD") {
+          const rows = Buffer.from(bytes).toString().trimEnd().split("\n");
+          expect(rows.map(row => row.split(",")[0]).sort()).toEqual(Object.keys(retained).sort());
+          expect(Buffer.from(bytes).toString()).toBe(Buffer.from(original[path]!).toString()
+            .split("\n").filter(row => !removed.some(name => row.startsWith(name + ","))).join("\n"));
+        } else {
+          // Preserve every runtime module, data file, locale, license and other wheel's metadata.
+          expect(Buffer.from(bytes).equals(original[path]!)).toBe(true);
+        }
+      }
+      expect(Buffer.from(volume.readFileSync(fileURLToPath(new URL("vendor/python/" + entries[index]!.file, root)))).equals(wheel)).toBe(true);
+    }
     return { outputFiles: [{ text: "worker fixture" }] };
   } }));
   vi.doMock("../scripts/meter-python.mjs", () => ({ meterPythonWasm: (bytes: Uint8Array) => bytes }));

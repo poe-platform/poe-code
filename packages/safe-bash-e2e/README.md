@@ -1,4 +1,4 @@
-# `@poe-platform/safe-bash-e2e`
+# `safe-bash-e2e`
 
 End-to-end integration, chaos, and performance benchmark suite for `@poe-platform/safe-bash` and its upcoming zero-dependency Rust engine (`safe-bash-rs`).
 
@@ -52,10 +52,10 @@ End-to-end integration, chaos, and performance benchmark suite for `@poe-platfor
    - `sponge-htmlq-exiftool-jq-yq-rg-structured-media-pipeline-matrix.test.ts` — Zero-dependency `sponge`, `htmlq`, `exiftool`, `jq`, `yq`, `rg`, `xmllint`, `convert`, `sips`, `mmdc`, and `wkhtmltopdf` structured/media pipelines.
    - `git-diff-patch-sed-awk-grep-find-xargs-end-to-end-repo-refactoring.test.ts` — 36-scenario repository refactoring, 3-way merge (`diff3 -m`), `diff -ru`, `patch -R`, `apply_patch`, `sed -i`, `awk`, `rg`, `fd`, and `xargs` release workflows.
 
-2. **Performance Benchmarking & Multi-Run Comparison (`benchmarks/`)**:
+2. **Performance Benchmarking & Multi-Run Comparison**:
    - High-resolution per-exec metrics (`durationMs`, `cpuUserUs`, `cpuSystemUs`, `heapDeltaBytes`, `stdoutBytes`).
    - 26 multi-iteration E2E benchmark workloads (`p50`, `p95`, `p99`, `mean`, `stddev`, `opsPerSec`, geometric mean).
-   - Stored baselines across optimization profiles (`ts-baseline-warm-memory-fastpath`, `ts-baseline-overlay-cow-fs`, `ts-baseline-strict-budgets-mount-dev`) and side-by-side comparison tables in `benchmarks/COMPARISON_REPORT.md`.
+   - Generate local measurements across optimization profiles and compare your own runs. Generated reports stay out of version control.
 
 ## Commands
 
@@ -63,16 +63,16 @@ Use `SAFE_BASH_E2E_BACKEND=rust` to run the harness with the Rust/Wasm shell, in
 
 ```bash
 # Run all E2E and benchmark verification tests
-npm --workspace=@poe-platform/safe-bash-e2e test
+npm --workspace=safe-bash-e2e test
 
-# Run the multi-profile benchmark suite and regenerate benchmarks/COMPARISON_REPORT.md
-npm --workspace=@poe-platform/safe-bash-e2e run bench
+# Generate local reports under the repository’s out/ directory
+npm --workspace=safe-bash-e2e run bench -- --out-dir ../../out/safe-bash-benchmarks
 
 # Use the real command as the reference for both TypeScript and Rust.
 # Check exit status, output, and file effects before comparing timings.
 # Put Pandoc 3.11 on PATH; use Node 24+ with Wasm JSPI to include the Git plugin.
-npm --workspace=safe-bash-e2e run bench -- --linux-commands --iterations 10 --warmup 2
+npm --workspace=safe-bash-e2e run bench -- --linux-commands --iterations 10 --warmup 2 --out-dir ../../out/safe-bash-benchmarks
 
 # Compare any two stored benchmark JSON runs
-npm --workspace=@poe-platform/safe-bash-e2e run bench -- --compare benchmarks/ts-baseline-overlay-cow-fs.json benchmarks/ts-baseline-warm-memory-fastpath.json
+npm --workspace=safe-bash-e2e run bench -- --compare ../../out/safe-bash-benchmarks/ts-baseline-overlay-cow-fs.json ../../out/safe-bash-benchmarks/ts-baseline-warm-memory-fastpath.json
 ```

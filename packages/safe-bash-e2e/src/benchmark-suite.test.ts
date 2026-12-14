@@ -1,20 +1,11 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
 import {
   BenchmarkRecorder,
-  compareBenchmarkRuns,
   formatBenchmarkRunMarkdown,
-  formatComparisonMarkdown,
-  type BenchmarkRunRecord,
 } from "./benchmark.js";
 import { runStandardBenchmarkSuite } from "./benchmark-workloads.js";
 import { withE2EHarness } from "./harness.js";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BENCHMARKS_DIR = path.resolve(__dirname, "../benchmarks");
 
 test("every harness.exec call records high-resolution durationMs, cpuUsage, and byte counts", async () => {
   await withE2EHarness(async (h) => {
@@ -94,34 +85,4 @@ test("runStandardBenchmarkSuite executes all 26 E2E workloads and produces compl
     assert.ok(s.p50Ms >= 0, `Rust scenario ${s.name} should have non-negative p50Ms`);
     assert.ok(s.opsPerSec > 0, `Rust scenario ${s.name} should have positive opsPerSec`);
   }
-});
-
-test("stored baseline benchmark runs in benchmarks/ load cleanly and compare without missing scenarios", () => {
-  const files = [
-    "ts-baseline-warm-memory-fastpath.json",
-    "ts-baseline-overlay-cow-fs.json",
-    "ts-baseline-strict-budgets-mount-dev.json",
-    "rust-wasm-warm-memory-fastpath.json",
-    "rust-wasm-overlay-cow-fs.json",
-    "rust-wasm-strict-budgets-mount-dev.json",
-  ];
-
-  const loaded: BenchmarkRunRecord[] = files.map((file) => {
-    const fullPath = path.join(BENCHMARKS_DIR, file);
-    assert.ok(fs.existsSync(fullPath), `Missing stored benchmark baseline: ${fullPath}`);
-    return JSON.parse(fs.readFileSync(fullPath, "utf8")) as BenchmarkRunRecord;
-  });
-
-  for (const run of loaded) {
-    assert.equal(run.scenarios.length, 26);
-    assert.ok(run.summary.geometricMeanMs > 0);
-  }
-
-  const comparison = compareBenchmarkRuns(loaded[1]!, loaded[0]!);
-  assert.equal(comparison.scenarios.length, 26);
-  assert.ok(comparison.overallGeometricMeanSpeedup > 0);
-
-  const md = formatComparisonMarkdown(comparison);
-  assert.match(md, /Geometric Mean Speedup \(p50\)/);
-  assert.match(md, /vfs-tree-clone-chmod-stat/);
 });

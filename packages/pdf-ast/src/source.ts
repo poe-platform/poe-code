@@ -198,6 +198,16 @@ export class PdfFileSource {
     nonnegativeInteger(maxBytes, "maxBytes");
     if (maxBytes > this.chunkBytes) throw new PdfError("E_LIMIT", "PDF range exceeds chunk byte limit");
     if (this.closing) throw new PdfError("E_CAPABILITY", "PDF source is closed");
+    // Decoded windows are private immutable copies. Reading one has no cache
+    // mutation or backend I/O to serialize, and finishes before close can run.
+    if (this.resident) {
+      this.signal?.throwIfAborted();
+      signal?.throwIfAborted();
+      const length = Math.min(maxBytes, Math.max(0, this.size - position));
+      const releaseResult = this.memoryBudget?.reserve(length);
+      try { return this.resident.slice(position, position + length); }
+      finally { releaseResult?.(); }
+    }
     const operation = this.pending.then(async () => {
       this.signal?.throwIfAborted();
       signal?.throwIfAborted();
@@ -217,7 +227,6 @@ export class PdfFileSource {
       const length = Math.min(maxBytes, Math.max(0, this.size - position));
       const releaseResult = this.memoryBudget?.reserve(length);
       try {
-        if (this.resident) return this.resident.slice(position, position + length);
         const result = new Uint8Array(length);
         let copied = 0;
         while (copied < length) {

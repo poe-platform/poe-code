@@ -88,7 +88,7 @@ export function* extractPageAnnotationSteps(pageDict: PdfCosDict, root: PdfCosRe
       r3?.kind === "number" ? r3.value : 0,
     ];
     const aDict = (yield* resolveDict(dictGet(dict, "A")));
-    let uri: string | undefined;
+    let uri: string | undefined, destinationPage: number | undefined;
     if (aDict) {
       const uNode = (yield* resolveNode(dictGet(aDict, "URI")));
       if (uNode?.kind === "string") uri = decodePdfString(uNode);
@@ -96,17 +96,17 @@ export function* extractPageAnnotationSteps(pageDict: PdfCosDict, root: PdfCosRe
         const sNode = (yield* resolveNode(dictGet(aDict, "S")));
         if (!sNode || (sNode.kind === "name" && sNode.decoded === "GoTo")) {
           const targetPage = (yield* resolveDestToPageNum(dictGet(aDict, "D")));
-          if (targetPage !== undefined) uri = `#page${targetPage}`;
+          if (targetPage !== undefined) { destinationPage = targetPage; uri = `#page${targetPage}`; }
         }
       }
     }
     if (!uri) {
       const targetPage = (yield* resolveDestToPageNum(dictGet(dict, "Dest")));
-      if (targetPage !== undefined) uri = `#page${targetPage}`;
+      if (targetPage !== undefined) { destinationPage = targetPage; uri = `#page${targetPage}`; }
     }
     const contentsNode = (yield* resolveNode(dictGet(dict, "Contents")));
     const contents = contentsNode?.kind === "string" ? decodePdfString(contentsNode) : undefined;
-    yield { kind: "annotation", annotation: { rect, uri, contents } };
+    yield { kind: "annotation", annotation: { rect, uri, contents, ...(destinationPage === undefined ? {} : { destinationPage }) } };
   }
 }
 

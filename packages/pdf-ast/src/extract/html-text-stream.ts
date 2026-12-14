@@ -25,6 +25,8 @@ export interface PdfHtmlPageTextOptions {
   readonly signal?: AbortSignal;
   /** Image markup belongs after XML font definitions and before page text. */
   readonly images?: () => AsyncIterable<string>;
+  /** Resolve internal page destinations; undefined leaves the linked text unwrapped. */
+  readonly pageHref?: (pageNumber: number) => string | undefined;
 }
 export function escapeHtmlXml(text: string): string {
   let valid = "";
@@ -138,20 +140,22 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
       const bytes = new Uint8Array(4096), view = new DataView(bytes.buffer);
       for await (const annotation of page.annotations()) {
         signal?.throwIfAborted();
-        if (!annotation.uri) continue;
+        const uri = annotation.destinationPage !== undefined && options.pageHref
+          ? options.pageHref(annotation.destinationPage) : annotation.uri;
+        if (!uri) continue;
         let rect = annotation.rect;
         if (options.textTransform) {
           const [a, b, c, d, e, f] = options.textTransform, [x0, y0, x1, y1] = rect;
           rect = [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f];
         }
-        [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3]), annotation.uri.length]
+        [Math.min(rect[0], rect[2]), Math.min(rect[1], rect[3]), Math.max(rect[0], rect[2]), Math.max(rect[1], rect[3]), uri.length]
           .forEach((value, i) => view.setFloat64(i * 8, value));
         await links.append(bytes.subarray(0, 40));
-        for (let at = 0; at < annotation.uri.length; at += 2048) {
+        for (let at = 0; at < uri.length; at += 2048) {
           if (at && at % 131072 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
           signal?.throwIfAborted();
-          const count = Math.min(2048, annotation.uri.length - at);
-          for (let i = 0; i < count; i++) view.setUint16(i * 2, annotation.uri.charCodeAt(at + i));
+          const count = Math.min(2048, uri.length - at);
+          for (let i = 0; i < count; i++) view.setUint16(i * 2, uri.charCodeAt(at + i));
           await links.append(bytes.subarray(0, count * 2));
         }
       }

@@ -44,7 +44,7 @@ it.each([false, true])("preserves font styles, zoom, first overlapping link and 
       const index = await page.indexText(storage, { mode: "layout", retainFontNames: true });
       try {
         let result = "";
-        for await (const part of streamHtmlPageText(document, page, index, storage, { xml, zoom: 2, height: 200, images: async function* () { yield "IMAGE\n"; } })) result += part;
+        for await (const part of streamHtmlPageText(document, page, index, storage, { xml, zoom: 2, height: 200, pageHref: () => { throw new Error("External URI must not be rewritten"); }, images: async function* () { yield "IMAGE\n"; } })) result += part;
         expect(result).toContain('<a href="https://example.test/?a=1&amp;b=2"><b><i>Styled</i></b></a>');
         expect(result).not.toContain("ignored");
         if (xml) {
@@ -185,7 +185,7 @@ it.each([0, 1, 80])("enumerates %s page links once for many text fragments and c
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
-it.each([false, true])("preserves direct and named internal link destinations (named=%s)", async named => {
+it.each([false, true].flatMap(named => [undefined, "chapter & 2.html", null].map(href => ({ named, href }))))("resolves direct and named internal link destinations ($named, $href)", async ({ named, href }) => {
   const original = PdfDocument.create(), p = original.addPage([200, 200]), target = original.addPage([200, 200]);
   p.drawText("Jump", { x: 10, y: 100, size: 12 });
   const destination = cosArray([target.ref, cosName("Fit")]);
@@ -203,8 +203,10 @@ it.each([false, true])("preserves direct and named internal link destinations (n
       const index = await page.indexText(storage, { retainFontNames: true });
       try {
         let output = "";
-        for await (const part of streamHtmlPageText(document, page, index, storage, { xml: true, height: 200 })) output += part;
-        expect(output).toContain('<a href="#page2">Jump</a>');
+        for await (const part of streamHtmlPageText(document, page, index, storage, { xml: true, height: 200,
+          ...(href === undefined ? {} : { pageHref: (number: number) => { expect(number).toBe(2); return href ?? undefined; } }) })) output += part;
+        if (href === null) { expect(output).toContain(">Jump</text>"); expect(output).not.toContain("<a href="); }
+        else expect(output).toContain(`<a href="${href?.replaceAll("&", "&amp;") ?? "#page2"}">Jump</a>`);
       } finally { await index.close(); }
     }
   } finally { await document.close(); await source.close(); }

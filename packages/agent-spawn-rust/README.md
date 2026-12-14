@@ -1,6 +1,6 @@
 # Agent Spawn Rust
 
-Plan coding-agent launches with Rust and no npm runtime dependencies. Launch arguments, permission modes, models, resume tokens, stdin fallback and MCP configuration come from the declarative Rust agent catalog.
+Plan coding-agent launches with Rust. Launch arguments, permission modes, models, resume tokens, stdin fallback and MCP configuration come from the declarative Rust agent catalog.
 
 - Build execution arguments alongside prompt-redacted display arguments.
 - Look up immutable CLI and ACP configurations and agent aliases.
@@ -132,7 +132,10 @@ await environment.close();
 Runtime resolution merges user and workspace policies, applies per-call overrides,
 and rejects unsupported detach or workspace-transfer requests. Host
 policies come from the owned Rust packages; Node performs filesystem and process
-effects. The package ships one addon and local hosts, using SafeFS for filesystem operations.
+effects. The package ships one addon and local hosts. Filesystem operations use
+the application's `@poe-platform/safe-fs` peer (`^1.0.43`), sharing its handles,
+error classes and types. A filesystem supplied to `resolveSpawnExecution`
+remains owned by the caller.
 
 ```typescript
 import { bridgeResourcesForRun, cleanupResourcesForRun } from '@poe-code/agent-spawn-rust';

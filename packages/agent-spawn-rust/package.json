@@ -40,7 +40,8 @@
     "@poe-code/agent-skill-config-rust": "*",
     "@poe-code/agent-hook-config-rust": "*",
     "toolcraft-design-rust": "*",
-    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz"
+    "@typescript/native": "https://registry.npmjs.org/typescript/-/typescript-7.0.2.tgz",
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "files": [
     "dist",
@@ -60,8 +61,7 @@
   "imports": {
     "#config-extends-filesystem": "./dist/harness/config/extends/default-filesystem.js"
   },
-  "dependencies": {
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+  "peerDependencies": {
+    "@poe-platform/safe-fs": "^1.0.43"
   }
 }

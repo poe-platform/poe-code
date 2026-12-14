@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { test, beforeEach, afterEach } from "node:test";
 import { findPackageJSON } from "node:module";
 import { pathToFileURL } from "node:url";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/fs/memory";
+import { mkdirFusePath, writeFuseFile } from "@poe-platform/safe-fs/runtime-core";
 
 const own = await import("../dist/index.js");
 const oracle = import.meta.resolve("@poe-code/agent-spawn");

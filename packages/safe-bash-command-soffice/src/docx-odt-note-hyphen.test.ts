@@ -40,19 +40,19 @@ function check(output: Uint8Array, formatting = "", character = "\u2011") {
     assert.equal(attr(properties, "color"), "#123456");
   }
 }
-// LibreOffice WASM maps the empty run element to U+2011, retaining the active style.
+// Empty hyphen elements retain the same editable text and style as Unicode input.
 for (const kind of ["footnote", "endnote"] as const) for (const formatting of ["", "<w:b/>", '<w:i/><w:color w:val="123456"/>']) {
-  for (const character of ["<w:noBreakHyphen/>", "<w:t>\u2011</w:t>", "<w:t>-</w:t>"]) it(`retains ${kind} nonbreaking hyphen ${formatting} ${character}`, async () => {
+  for (const [character, expected] of [["<w:softHyphen/>", "\u00ad"], ["<w:t>\u00ad</w:t>", "\u00ad"], ["<w:noBreakHyphen/>", "\u2011"], ["<w:t>\u2011</w:t>", "\u2011"], ["<w:t>-</w:t>", "-"], ["", ""]]) it(`retains ${kind} hyphen ${formatting} ${character}`, async () => {
     const input = fixture(kind, formatting, character), original = input.slice(), files = new Map([["/source.docx", input]]);
     const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);
-    check(files.get("/source.odt")!, formatting, character === "<w:t>-</w:t>" ? "-" : "\u2011");
+    check(files.get("/source.odt")!, formatting, expected);
     assert.deepEqual(input, original);
   });
 }
 for (const mode of ["success", "command", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds note hyphen ODT I/O and cleans up on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), saved = encode("previous");
-  const input = fixture("footnote");
+  const input = fixture("footnote", "", "<w:softHyphen/>");
   const source = mode === "storage" || mode === "success" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(input)), "word/padding.bin": new Uint8Array(9 * 1024 * 1024)}) : input;
   await writeFuseFile(fs, "/source.docx", source); await writeFuseFile(fs, "/source.odt", saved);
   const handles = new Set<unknown>();
@@ -88,7 +88,7 @@ for (const mode of ["success", "command", "input limit", "output limit", "storag
   if (mode === "success" || mode === "command") {
     assert.equal((await operation).exitCode, 0);
     assert.ok(chunks > 0);
-    check(await readFuseFile(fs, "/source.odt"));
+    check(await readFuseFile(fs, "/source.odt"), "", "\u00ad");
   } else {
     await assert.rejects(async () => await operation, error => mode === "input limit" || mode === "output limit" ? error instanceof RangeError : error === failure);
     assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);

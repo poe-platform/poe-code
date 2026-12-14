@@ -1517,9 +1517,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     boldCs: Boolean(await noteRuns?.boldsCs.get(BigInt(element.name.start))),
                     italicCs: Boolean(await noteRuns?.italicsCs.get(BigInt(element.name.start)))};
                 }
-                if (name === "t" || name === "noBreakHyphen" || name === "tab" || name === "cr" || name === "br" && setting !== "page") {
+                if (name === "t" || name === "noBreakHyphen" || name === "softHyphen" || name === "tab" || name === "cr" || name === "br" && setting !== "page") {
                   const turkishCase = Boolean(await noteRuns?.turkishCase.get(BigInt(element.name.start)));
-                  let span = name === "t" ? await runText(noteXml, element) : name === "noBreakHyphen" ? await literal("\u2011") : name === "tab" ? tab : newline;
+                  let span = name === "t" ? await runText(noteXml, element) : name === "noBreakHyphen" ? await literal("\u2011") : name === "softHyphen" ? await literal("\u00ad") : name === "tab" ? tab : newline;
                   if (name === "t") {
                     const property = await noteRuns?.italicsCs.get(BigInt(element.name.start)) ? "iCs"
                       : await noteRuns?.boldsCs.get(BigInt(element.name.start)) ? "bCs"

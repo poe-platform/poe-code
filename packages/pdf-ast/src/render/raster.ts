@@ -1054,9 +1054,9 @@ function blendScanline(rgba: Uint8Array, width: number, height: number, py: numb
   const endColumn = startColumn + rowCounts.length - 1;
   const normal = !groupAlpha && Number.isFinite(alpha) &&
     (!blendMode || blendMode === "Normal" || blendMode === "Compatible");
-  const red = Math.min(1, Math.max(0, color.r));
-  const green = Math.min(1, Math.max(0, color.g));
-  const blue = Math.min(1, Math.max(0, color.b));
+  const red = color.r;
+  const green = color.g;
+  const blue = color.b;
   for (let px = startColumn; px <= endColumn; px++) {
     const count = rowCounts[px - startColumn]!;
     if (count > 0) {
@@ -1205,12 +1205,15 @@ function *fillEdgesScanline4x4Steps(
   // Keep absolute subpixel arithmetic (including inclusive crossing ties), but
   // allocate and scan only columns the outline can paint.
   const columns = endColumn - startColumn + 1;
+  // Normalize once for the entire paint, including partially covered rows.
+  color = { r: Math.min(1, Math.max(0, color.r)),
+    g: Math.min(1, Math.max(0, color.g)), b: Math.min(1, Math.max(0, color.b)) };
   // Full coverage over an opaque destination replaces its RGB directly.
   // Convert the fixed paint once; partial coverage and compositing retain the
   // exact blend arithmetic below.
   const solid = alpha >= 1 && !groupAlpha &&
     (!blendMode || blendMode === "Normal" || blendMode === "Compatible")
-    ? [color.r, color.g, color.b].map(value => Math.round(Math.min(1, Math.max(0, value)) * 255))
+    ? [Math.round(color.r * 255), Math.round(color.g * 255), Math.round(color.b * 255)]
     : undefined;
   if (!scratch.rowCounts || scratch.rowCounts.length < columns) scratch.rowCounts = new Uint8Array(columns);
   const rowCounts = scratch.rowCounts.length === columns ? scratch.rowCounts : scratch.rowCounts.subarray(0, columns);

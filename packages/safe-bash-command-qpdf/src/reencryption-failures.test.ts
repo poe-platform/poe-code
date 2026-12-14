@@ -39,9 +39,14 @@ for (const mode of ["read", "metadata", "mutation", "quota", "cancel", "memory"]
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   const carrier = createCommandArguments(["--password=reader", "/input.pdf", "/output.pdf"]);
+  const errors: Uint8Array[] = [];
   try {
-    await assert.rejects(async () => createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, memoryBudget, signal: controller.signal,
-      stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } }), error => mode === "mutation" || mode === "memory" ? error instanceof Error && error.message.includes(mode === "mutation" ? "changed after sealing" : "working-memory") : error === reason);
+    const execute = async () => createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, memoryBudget, signal: controller.signal,
+      stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write(bytes) { errors.push(bytes.slice()); } } });
+    if (mode === "mutation") {
+      assert.equal((await execute()).exitCode, 2);
+      assert.equal(Buffer.concat(errors).toString(), "qpdf: Retained PDF source changed after sealing\n");
+    } else await assert.rejects(execute, error => mode === "memory" ? error instanceof Error && error.message.includes("working-memory") : error === reason);
   } finally { held?.(); }
   assert.equal(injected, true); assert.equal(handles, 0); assert.equal(memoryBudget.liveBytes, 0);
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), input);

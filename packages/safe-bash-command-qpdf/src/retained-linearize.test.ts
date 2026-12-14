@@ -28,11 +28,11 @@ for (const layout of [["--set-page-labels", "1:r/2/前", "3://Appendix", "--"], 
   if (mode === "rotations") args.push("--rotate=+90:1-z");
   if (mode === "removals") args.push("--remove-info", "--remove-metadata", "--remove-structure", "--remove-page-labels");
   const files = new Map([["in.pdf", input]]);
-  let expected;
+  const expected = await runQpdfCli(args, files);
   if (mode === "empty" && layout.includes("--linearize")) {
-    await assert.rejects(runQpdfCli(args, files), /Cannot linearize a PDF with no pages/);
-    expected = { exitCode: 2, stdout: "", stderr: "qpdf: Cannot linearize a PDF with no pages\n" };
-  } else expected = await runQpdfCli(args, files);
+    assert.deepEqual(expected, { exitCode: 2, stdout: "", stderr: "qpdf: Cannot linearize a PDF with no pages\n" });
+    assert.equal(files.has("out.pdf"), false);
+  }
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
   const guarded = new Proxy(fs, { get(owner, key) {
     if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file linearization I/O forbidden"); };
@@ -41,13 +41,12 @@ for (const layout of [["--set-page-labels", "1:r/2/前", "3://Appendix", "--"], 
   const carrier = createCommandArguments(args), stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const execution = createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal,
     stdin: (async function* () {})(), stdout: { async write(bytes: Uint8Array) { assert.ok(bytes.buffer.byteLength <= 65536); stdout.push(bytes.slice()); await Promise.resolve(); } }, stderr: { async write(bytes: Uint8Array) { stderr.push(bytes.slice()); } } });
-  if (expected.exitCode === 2 && mode === "empty") {
-    await assert.rejects(async () => execution, /Cannot linearize a PDF with no pages/);
-    assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
-    return;
-  }
   const result = await execution;
   assert.equal(result.exitCode, expected.exitCode); assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
+  if (expected.exitCode === 2) {
+    assert.equal(Buffer.concat(stdout).length, 0);
+    await assert.rejects(readFuseFile(fs, "/out.pdf"), { code: "ENOENT" });
+  }
   for (const [name, bytes] of files) {
     if (name === "in.pdf" && mode !== "replace") continue;
     const actualBytes = name === "-" ? new Uint8Array(Buffer.concat(stdout)) : await readFuseFile(fs, "/" + name);

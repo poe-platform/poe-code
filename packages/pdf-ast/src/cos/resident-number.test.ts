@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { CosByteLexer, CosRangeLexer } from "./lexer.js";
 
 it("reads short resident numbers without entering a number generator", () => {
@@ -42,4 +42,29 @@ it.each([false, true])("preserves numeric admission and token limits (compact=%s
   const rejected = new CosRangeLexer(source, { compactNumbers, onTokenAllocation() { throw failure; } });
   await expect(rejected.nextToken()).rejects.toBe(failure);
   expect(rejected.offset).toBe(0);
+});
+
+it("reads ASCII numeric spellings without allocating UTF-8 decoder views", () => {
+  const raw = ["12", "-1.25", "+0.5", ".75", "-0", "1."];
+  const lexer = new CosByteLexer(new TextEncoder().encode(raw.join(" ")));
+  const decode = vi.spyOn(TextDecoder.prototype, "decode");
+  try {
+    for (const spelling of raw) expect(lexer.nextToken()).toMatchObject({ kind: "number", raw: spelling });
+    expect(decode).not.toHaveBeenCalled();
+  } finally { decode.mockRestore(); }
+});
+
+it.each([false, true])("matches ranged numeric parsing for signs, fractions and recovery (compact=%s)", async compactNumbers => {
+  for (const sign of ["", "+", "-"]) for (const spelling of ["0", "007", ".125", "1.", "0001.25", "12345678901234567890", "1e-3", "1E+2", "1-2", "."]) {
+    const bytes = new TextEncoder().encode(sign + spelling + " ET");
+    const resident = new CosRangeLexer({ size: bytes.length, chunkBytes: bytes.length,
+      async read(at, length) { return bytes.subarray(at, at + length); } }, { compactNumbers });
+    const ranged = new CosRangeLexer({ size: bytes.length, chunkBytes: 1,
+      async read(at, length) { return bytes.subarray(at, at + length); } }, { compactNumbers });
+    for (;;) {
+      const token = await resident.nextToken();
+      expect(await ranged.nextToken()).toEqual(token);
+      if (!token) break;
+    }
+  }
 });

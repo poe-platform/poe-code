@@ -340,13 +340,14 @@ class CosLexerState {
     }
     if (!digits || (at === end && at !== this.end)) return undefined;
     if (this.compactNumbers) this.onScratchAllocation?.(16384);
+    let raw = "";
     while (this.pos < at) {
       if (!this.compactNumbers) this.onTokenAllocation?.(32);
+      raw += String.fromCharCode(this.window[this.pos - this.windowStart]!);
       if (++this.pos - start > this.maxTokenBytes)
         throw new PdfError("E_LIMIT", "PDF token exceeds maximum byte length");
     }
     if (this.compactNumbers) this.onTokenAllocation?.(2 * (at - start));
-    const raw = nameDecoder.decode(this.window.subarray(start - this.windowStart, at - this.windowStart));
     const value = Number(raw);
     return { kind: "number", value, raw, isInteger: Number.isInteger(value) && !decimal, span: { start, end: at } };
   }

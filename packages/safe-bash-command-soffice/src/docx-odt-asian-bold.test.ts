@@ -27,7 +27,7 @@ function run(value: string, bold: boolean | undefined, properties = ""): string 
 }
 function inspect(output: Uint8Array) {
   const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true}))];
-  return nodes.filter(node => node.localName === "span").map(span => {
+  return nodes.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
     assert.equal(attr(properties, "font-family"), "Arial");
@@ -62,7 +62,8 @@ it("preserves inherited weight, direct resets, defaults and independent complex 
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(inspect(files.get("/source.odt")!), [
     {text: "Inherited 中文 ", weight: "bold", complex: "bold"},
-    {text: "Reset 中文 Default ABC", weight: "normal", complex: "bold"}
+    {text: "Reset 中文 ", weight: "normal", complex: "bold"},
+    {text: "Default ABC", weight: "normal", complex: "bold"}
   ]);
 });
 for (const styles of [

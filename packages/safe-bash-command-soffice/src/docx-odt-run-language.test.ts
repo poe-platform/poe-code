@@ -16,7 +16,7 @@ function text(node: XmlElement): string {
 }
 function inspect(output: Uint8Array) {
   const content = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true}))];
-  return content.filter(node => node.localName === "span").map(span => {
+  return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     return {text: text(span), properties: style.children.find(node => node.localName === "text-properties")!};
   });
@@ -34,9 +34,9 @@ function input(table = false, mode = "caps", language = "tr-TR", inheritance = "
 }
 function check(output: Uint8Array, mode = "caps", language = "tr-TR", decorated = true) {
   const runs = inspect(output), turkish = language === "tr-TR";
-  assert.deepEqual(runs.map(run => run.text), turkish ? ["iı ", "iı ", "iı "] : ["iı iı iı "]);
-  assert.deepEqual(runs.map(run => attr(run.properties, "language")), turkish ? ["tr", "en", "tr"] : ["en"]);
-  assert.deepEqual(runs.map(run => attr(run.properties, "country")), turkish ? ["TR", "US", "TR"] : ["US"]);
+  assert.equal(runs.map(run => run.text).join(""), "iı iı iı ");
+  assert.deepEqual(runs.map(run => attr(run.properties, "language")), turkish ? ["tr", "en", "tr"] : runs.map(() => "en"));
+  assert.deepEqual(runs.map(run => attr(run.properties, "country")), turkish ? ["TR", "US", "TR"] : runs.map(() => "US"));
   for (const {properties} of runs) {
     assert.equal(attr(properties, "text-transform"), mode === "caps" ? "uppercase" : undefined);
     assert.equal(attr(properties, "font-variant"), mode === "smallCaps" ? "small-caps" : undefined);

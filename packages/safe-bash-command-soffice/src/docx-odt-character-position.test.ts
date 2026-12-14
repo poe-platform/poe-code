@@ -34,7 +34,7 @@ function inspect(output: Uint8Array) {
     const name = attr(node, "style-name");
     if (name) assert.ok([...content, ...styles].some(style => attr(style, "name") === name), name);
   }
-  return content.filter(node => node.localName === "span").map(span => {
+  return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
     return {text: text(span), position: attr(properties, "text-position"), properties};
@@ -178,9 +178,9 @@ for (const route of ["file", "command"] as const) it(`resolves paragraph positio
     const output = await readFuseFile(fs, "/source.odt"), runs = inspect(output);
     const content = parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true});
     assert.deepEqual([...elements(content)].filter(node => node.localName === "p").map(text), ["Inherited", "Reset", "Positive", "Nearest", "Plain"]);
-    // Zero leaves the inherited downward offset intact; unformatted paragraphs need no span.
-    assert.deepEqual(runs.map(run => run.text), ["Inherited", "Reset", "Nearest"]);
-    assert.deepEqual(runs.map(run => run.position), [`${-300 / 11}% 100%`, `${-300 / 11}% 100%`, `${-600 / 11}% 100%`]);
+    // Zero leaves the inherited downward offset intact; named styles retain their own spans.
+    assert.deepEqual(runs.map(run => run.text), ["Inherited", "Reset", "Positive", "Nearest", "Plain"]);
+    assert.deepEqual(runs.map(run => run.position), [`${-300 / 11}% 100%`, `${-300 / 11}% 100%`, undefined, `${-600 / 11}% 100%`, undefined]);
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), inheritedPositionInput);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   } finally {await fs.destroy();}

@@ -36,7 +36,7 @@ function inspect(output: Uint8Array) {
     const name = attr(node, "style-name");
     if (name) assert.ok([...content, ...styles].some(style => attr(style, "name") === name), name);
   }
-  return content.filter(node => node.localName === "span").map(span => {
+  return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
     return {text: text(span), emphasis: attr(properties, "text-emphasize"), properties};

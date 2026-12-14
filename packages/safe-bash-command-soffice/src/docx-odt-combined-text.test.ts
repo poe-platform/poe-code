@@ -37,7 +37,7 @@ function inspect(output: Uint8Array) {
   }
   assert.equal(content.filter(node => node.localName === "p").length, 1);
   assert.equal(content.filter(node => node.localName === "line-break").length, 0);
-  return content.filter(node => node.localName === "span").map(span => {
+  return content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
     return {text: text(span), combine: attr(properties, "text-combine"), properties};

@@ -16,7 +16,7 @@ function text(node: XmlElement): string {
 }
 function inspect(output: Uint8Array) {
   const nodes = [...elements(parseXml(decode(readZipArchiveEntries(output).get("content.xml")), {retainContent: true}))];
-  return nodes.filter(node => node.localName === "span").map(span => {
+  return nodes.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(span => {
     const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
     const properties = style.children.find(node => node.localName === "text-properties")!;
     return {text: text(span), kerning: attr(properties, "letter-kerning"), font: attr(properties, "font-family"), size: attr(properties, "font-size")};

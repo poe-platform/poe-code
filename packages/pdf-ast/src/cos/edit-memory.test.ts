@@ -48,7 +48,9 @@ it("spills edits larger than the budget and cleans up after cancellation", async
 });
 
 it("keeps simultaneous edit stores within the same allowance", async () => {
-  const fs = createMemoryFuseFileSystem(), memoryBudget = new PdfMemoryBudget(98304);
+  // Each store admits 32 KiB of scratch plus bookkeeping. Two empty stores can
+  // fit in 96 KiB after paging improvements, so use an allowance only one fits.
+  const fs = createMemoryFuseFileSystem(), memoryBudget = new PdfMemoryBudget(65536);
   const first = new PdfMutableObjectStore({ fs, directory: "/", memoryBudget });
   const second = new PdfMutableObjectStore({ fs, directory: "/", memoryBudget });
   const object = { objectNumber: 1, generationNumber: 0, value: cosDict({}) };

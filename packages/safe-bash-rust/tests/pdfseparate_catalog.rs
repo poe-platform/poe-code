@@ -1,0 +1,240 @@
+use mcp_protocol_rust::json::{self, Value};
+use safe_bash_rust::vfs::fuse_runtime::*;
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
+use std::{fmt::Write, sync::Arc};
+
+fn array(value: &Value) -> &[Value] {
+    let Value::Array(items) = value else {
+        panic!("expected array: {value:?}")
+    };
+    items
+}
+fn text(value: &Value) -> String {
+    let Value::String(value) = value else {
+        panic!("expected string: {value:?}")
+    };
+    String::from_utf16(value).unwrap()
+}
+fn resolve<'a>(objects: &'a Value, reference: &Value) -> &'a Value {
+    objects
+        .get(&format!("obj:{}", text(reference)))
+        .unwrap()
+        .get("value")
+        .unwrap()
+}
+fn shell(input: &[u8]) -> (Arc<MemoryVfs>, Shell) {
+    let fs = Arc::new(MemoryVfs::new());
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in.pdf",
+        input,
+        &Default::default(),
+    ))
+    .unwrap();
+    let shell = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            cwd: Some("/".into()),
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    (fs, shell)
+}
+fn report(shell: &mut Shell, command: &str) -> Value {
+    let result = shell.exec(command).unwrap();
+    assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
+    assert!(!result.used_typescript_bridge);
+    json::parse(result.stdout.as_bytes(), Default::default()).unwrap()
+}
+
+#[test]
+fn supplied_catalog_and_exact_xmp_survive() {
+    let input = include_bytes!("fixtures/pdfseparate-catalog.pdf");
+    let (fs, mut shell) = shell(input);
+    let result = shell.exec("pdfseparate in.pdf out.pdf").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert!(!result.used_typescript_bridge);
+    let report = report(&mut shell, "qpdf out.pdf --json");
+    let objects = &array(report.get("qpdf").unwrap())[1];
+    let catalog = resolve(
+        objects,
+        objects
+            .get("trailer")
+            .unwrap()
+            .get("value")
+            .unwrap()
+            .get("/Root")
+            .unwrap(),
+    );
+    assert_eq!(
+        catalog.get("/MarkInfo").unwrap().get("/Marked"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(
+        catalog
+            .get("/ViewerPreferences")
+            .unwrap()
+            .get("/DisplayDocTitle"),
+        Some(&Value::Bool(true))
+    );
+    assert_eq!(text(catalog.get("/PageMode").unwrap()), "/UseOutlines");
+    let metadata = text(catalog.get("/Metadata").unwrap());
+    let xmp = shell
+        .exec(&format!(
+            "qpdf out.pdf --show-object={} --filtered-stream-data",
+            metadata.split(' ').next().unwrap()
+        ))
+        .unwrap();
+    assert_eq!(xmp.exit_code, 0);
+    let original = shell
+        .exec("qpdf in.pdf --show-object=8 --filtered-stream-data")
+        .unwrap();
+    assert_eq!(original.stdout.len(), 258);
+    assert_eq!(xmp.stdout, original.stdout);
+    let pages = array(report.get("pages").unwrap());
+    assert_eq!(pages.len(), 1);
+    let page_ref = pages[0].get("object").unwrap();
+    let page = resolve(objects, page_ref);
+    let annotation = &array(page.get("/Annots").unwrap())[0];
+    assert_eq!(resolve(objects, annotation).get("/P"), Some(page_ref));
+    let tree = resolve(objects, catalog.get("/StructTreeRoot").unwrap());
+    let element = resolve(objects, &array(tree.get("/K").unwrap())[0]);
+    assert_eq!(element.get("/Pg"), Some(page_ref));
+    assert_eq!(element.get("/K").unwrap().get("/Obj"), Some(annotation));
+    assert_eq!(element.get("/K").unwrap().get("/Pg"), Some(page_ref));
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+        input
+    );
+}
+
+#[test]
+fn selected_page_catalog_reuses_annotations_without_importing_other_pages() {
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R /PageLabels << /Nums [0 << /S /D /St 7 >>] >> /StructTreeRoot 7 0 R /OpenAction [4 0 R /Fit] /AcroForm << /Fields [5 0 R] >> >>",
+        "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> /Annots [5 0 R] >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Resources << >> >>",
+        "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /V (value) /Rect [0 0 20 20] /P 3 0 R /AP << /N 6 0 R >> >>",
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 24 >>\nstream\n1 0 0 rg 0 0 20 20 re f\nendstream",
+        "<< /Type /StructTreeRoot /K [8 0 R 9 0 R] >>",
+        "<< /Type /StructElem /S /Form /P 7 0 R /Pg 3 0 R /K << /Type /OBJR /Obj 5 0 R /Pg 3 0 R >> >>",
+        "<< /Type /StructElem /S /P /P 7 0 R /Pg 4 0 R >>",
+    ];
+    let mut input = "%PDF-1.7\n".to_string();
+    let mut offsets = Vec::new();
+    for (index, object) in objects.iter().enumerate() {
+        offsets.push(input.len());
+        writeln!(input, "{} 0 obj\n{object}\nendobj", index + 1).unwrap();
+    }
+    let xref = input.len();
+    writeln!(input, "xref\n0 10\n0000000000 65535 f ").unwrap();
+    for offset in offsets {
+        writeln!(input, "{offset:010} 00000 n ").unwrap();
+    }
+    write!(
+        input,
+        "trailer\n<< /Size 10 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n"
+    )
+    .unwrap();
+    let (_, mut shell) = shell(input.as_bytes());
+    let result = shell.exec("pdfseparate in.pdf page-%d.pdf").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert!(!result.used_typescript_bridge);
+    for selected in [1, 2] {
+        let report = report(&mut shell, &format!("qpdf page-{selected}.pdf --json"));
+        let objects = &array(report.get("qpdf").unwrap())[1];
+        let catalog = resolve(
+            objects,
+            objects
+                .get("trailer")
+                .unwrap()
+                .get("value")
+                .unwrap()
+                .get("/Root")
+                .unwrap(),
+        );
+        let pages = array(report.get("pages").unwrap());
+        assert_eq!(pages.len(), 1);
+        assert_eq!(
+            pages[0].get("label").unwrap().get("/St"),
+            Some(&Value::Number((selected + 6) as f64))
+        );
+        let Value::Object(entries) = objects else {
+            panic!("objects")
+        };
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|(_, entry)| entry
+                    .get("value")
+                    .and_then(|v| v.get("/Type"))
+                    .is_some_and(|v| text(v) == "/Page"))
+                .count(),
+            1
+        );
+        let page_ref = pages[0].get("object").unwrap();
+        let tree = resolve(objects, catalog.get("/StructTreeRoot").unwrap());
+        let elements = array(tree.get("/K").unwrap());
+        assert_eq!(
+            resolve(objects, &elements[selected - 1]).get("/Pg"),
+            Some(page_ref)
+        );
+        assert!(
+            resolve(objects, &elements[2 - selected])
+                .get("/Pg")
+                .is_none_or(|v| *v == Value::Null)
+        );
+        let destination = &array(catalog.get("/OpenAction").unwrap())[0];
+        assert_eq!(
+            destination,
+            if selected == 2 {
+                page_ref
+            } else {
+                &Value::Null
+            }
+        );
+        if selected == 1 {
+            let page = resolve(objects, page_ref);
+            let annotation = &array(page.get("/Annots").unwrap())[0];
+            let element = resolve(objects, &elements[0]);
+            assert_eq!(element.get("/K").unwrap().get("/Obj"), Some(annotation));
+            let widget = resolve(objects, annotation);
+            assert_eq!(widget.get("/P"), Some(page_ref));
+            assert_eq!(text(widget.get("/V").unwrap()), "u:value");
+            let appearance = text(widget.get("/AP").unwrap().get("/N").unwrap());
+            let result = shell
+                .exec(&format!(
+                    "qpdf page-1.pdf --show-object={} --filtered-stream-data",
+                    appearance.split(' ').next().unwrap()
+                ))
+                .unwrap();
+            assert_eq!(result.stdout, "1 0 0 rg 0 0 20 20 re f\n");
+        }
+    }
+}
+
+#[test]
+fn failed_selection_preserves_existing_output() {
+    let (fs, mut shell) = shell(include_bytes!("fixtures/pdfseparate-catalog.pdf"));
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/out.pdf",
+        b"existing",
+        &Default::default(),
+    ))
+    .unwrap();
+    let result = shell.exec("pdfseparate -f 2 in.pdf out.pdf").unwrap();
+    assert_eq!(result.exit_code, 99);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+        b"existing"
+    );
+    let result = shell.exec("pdfseparate in.pdf /in.pdf/out.pdf").unwrap();
+    assert_eq!(result.exit_code, 99);
+    assert_eq!(
+        run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+        include_bytes!("fixtures/pdfseparate-catalog.pdf")
+    );
+}

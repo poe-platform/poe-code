@@ -609,6 +609,32 @@ impl PageOutput {
         Some(())
     }
 
+    pub(in super::super) fn separate(
+        source: &mut PageSource<'_>,
+        page: usize,
+        limit: usize,
+    ) -> Option<Vec<u8>> {
+        let mut output = Self::new(limit);
+        output.copy_selected_labels(source, std::iter::once(page))?;
+        let mut ids = output.copy_pages(source, std::iter::once(page), false, |_| None, None, None)?;
+        // Catalog aliases must share the copied page and annotation identities.
+        // Unselected page references remain null through Copy's page-tree guard.
+        if let Some(root) = source.trailer.get(b"Root").and_then(Value::reference) { ids.insert(root, 1); }
+        if let Some(root) = source.catalog.get(b"Pages").and_then(Value::reference) { ids.insert(root, 2); }
+        let mut copy = Copy {
+            objects: &mut source.objects,
+            tree: &source.tree,
+            ids,
+            output: &mut output,
+            cairo: None,
+            selected_fields: BTreeMap::new(),
+            reused_fields: BTreeSet::new(),
+            destinations: BTreeMap::new(),
+        };
+        copy.catalog(&source.catalog)?;
+        output.finish()
+    }
+
     // Office's PageRange creates a new document, with fresh metadata.
     pub(super) fn selected(
         source: &mut PageSource<'_>,
@@ -792,22 +818,7 @@ impl PageOutput {
                     .ok_or("PDF output byte limit exceeded")?;
                 copy.output.bodies[2] = body;
             }
-            if let Value::Dict(entries) = &source.catalog {
-                for (key, value) in entries {
-                    // These entries are rebuilt while copying pages and fields.
-                    if matches!(key.as_ref(), b"Type" | b"Pages" | b"PageLabels" | b"AcroForm" | b"OCProperties") {
-                        continue;
-                    }
-                    let mut body = vec![b'/'];
-                    body.extend_from_slice(key);
-                    body.push(b' ');
-                    copy.value(value, &mut body, 0).ok_or("could not copy primary PDF catalog")?;
-                    body.push(b'\n');
-                    copy.output.remaining = copy.output.remaining.checked_sub(body.len())
-                        .ok_or("PDF output byte limit exceeded")?;
-                    copy.output.bodies[0].extend(body);
-                }
-            }
+            copy.catalog(&source.catalog).ok_or("could not copy primary PDF catalog")?;
         }
         output
             .finish()
@@ -1291,6 +1302,25 @@ struct Copy<'c, 'a> {
 }
 
 impl<'a> Copy<'_, 'a> {
+    fn catalog(&mut self, catalog: &Value<'a>) -> Option<()> {
+        if let Value::Dict(entries) = catalog {
+            for (key, value) in entries {
+                // These entries are rebuilt while copying pages and fields.
+                if matches!(key.as_ref(), b"Type" | b"Pages" | b"PageLabels" | b"AcroForm" | b"OCProperties") {
+                    continue;
+                }
+                let mut body = vec![b'/'];
+                body.extend_from_slice(key);
+                body.push(b' ');
+                self.value(value, &mut body, 0)?;
+                body.push(b'\n');
+                self.output.remaining = self.output.remaining.checked_sub(body.len())?;
+                self.output.bodies[0].extend(body);
+            }
+        }
+        Some(())
+    }
+
     fn duplicate_page(&mut self, id: ObjectId, number: usize, mut page: Value<'a>) -> Option<()> {
         let mut fields = BTreeMap::new();
         let mut owned_annotations = BTreeMap::new();

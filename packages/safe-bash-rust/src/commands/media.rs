@@ -6985,10 +6985,7 @@ fn cmd_pdfseparate(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFi
     let mut remaining = crate::budget::ShellLimits::default().max_output_bytes;
     for pno in first_p..=end_p {
         let bytes = if let Some(s) = &mut source {
-            let mut output = pdf_reader::PageOutput::new(remaining);
-            let Some(bytes) = output
-                .append(s, Some(pno - 1))
-                .and_then(|()| output.finish())
+            let Some(bytes) = pdf_reader::PageOutput::separate(s, pno - 1, remaining)
             else {
                 return damaged();
             };

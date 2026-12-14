@@ -601,8 +601,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     page.orientation ??= "portrait";
     if (!previousPage || !sameDocxPageSize(previousPage, page) || previousPage.orientation !== page.orientation || nextPageNumberFormat !== pageNumberFormat) {
       pageNumberFormat = nextPageNumberFormat;
+      // Replace Writer's built-in default so deleting the first block keeps its layout.
+      pendingMaster = previousPage ? `Page${block}` : "Standard";
       previousPage = page;
-      pendingMaster = `Page${block}`;
       // Writer imports the gutter separately and subtracts it from this augmented margin.
       const gutter = stories?.gutter ?? 0;
       // The page writing mode encodes the binding side, independently of text direction.

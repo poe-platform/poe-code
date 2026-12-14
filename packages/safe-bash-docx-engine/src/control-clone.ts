@@ -320,7 +320,7 @@ export class ControlClonePlanner {
   finish(editor: DocumentArchiveEditor): DocumentArchive {
     for (const [owner, additions] of this.#relationships) {
       const slash = owner.lastIndexOf("/"), name = owner.slice(1, slash + 1) + "_rels/" + owner.slice(slash + 1) + ".rels"; const xml = editor.xml(name); const prefix = xml.root.name.includes(":") ? xml.root.name.slice(0, xml.root.name.indexOf(":") + 1) : "";
-      xml.insertChildren(xml.root, additions.map(item => `<${prefix}Relationship Id="${item.id}" Type="${xmlValue(item.edge.reltype)}" Target="${xmlValue(item.edge.target_ref)}"${item.edge.is_external ? ' TargetMode="External"' : ""}/>`).join(""));
+      xml.insertChildren(xml.root, additions.map(item => `<${prefix}Relationship ${prefix ? "xmlns:" + prefix.slice(0, -1) : "xmlns"}="${xmlValue(xml.root.namespace)}" Id="${item.id}" Type="${xmlValue(item.edge.reltype)}" Target="${xmlValue(item.edge.target_ref)}"${item.edge.is_external ? ' TargetMode="External"' : ""}/>`).join(""));
     }
     const comments = new Map<string, string[]>(); for (const item of this.#comments) { const items = comments.get(item.part) ?? []; items.push(item.xml); comments.set(item.part, items); }
     for (const [part, items] of comments) { const xml = editor.xml(part.slice(1)); xml.insertChildren(xml.root, items.join("")); }

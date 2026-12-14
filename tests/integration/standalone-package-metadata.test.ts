@@ -123,7 +123,7 @@ describe("standalone package publish metadata", () => {
     );
   });
 
-  it("bundles private workspace packages behind toolcraft exports", () => {
+  it("bundles workspace packages behind toolcraft exports while keeping tiny-mcp-client public", () => {
     const designPackage = readPackageJson("packages/toolcraft-design/package.json");
     const toolcraftPackage = readPackageJson("packages/toolcraft/package.json");
 
@@ -150,7 +150,7 @@ describe("standalone package publish metadata", () => {
     ] as const;
 
     for (const [packageDir, exportName] of bundledExports) {
-      expect(readPackageJson(`packages/${packageDir}/package.json`).private).toBe(true);
+      expect(readPackageJson(`packages/${packageDir}/package.json`).private ?? false).toBe(packageDir !== "tiny-mcp-client");
       expect(toolcraftPackage.exports?.[`./${exportName}`]).toEqual({
         types: `./dist/${exportName}.d.ts`,
         import: `./dist/${exportName}.js`

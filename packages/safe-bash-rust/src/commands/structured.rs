@@ -6675,7 +6675,8 @@ fn parse_yq_input_docs_with_meta(
     let mut current_doc = String::new();
     let mut started = false;
     let mut document_start = false;
-    let finish = |doc: &mut String, docs: &mut Vec<_>, document_start: bool| {
+    let mut directives = false;
+    let finish = |doc: &mut String, docs: &mut Vec<_>, document_start: bool, directives: bool| {
         let unicode_breaks = doc.contains(['\u{85}', '\u{2028}', '\u{2029}']);
         let syntax = config_mutations_rust::yaml::document::scan_yq(
             &doc.encode_utf16().collect::<Vec<_>>(),
@@ -6697,7 +6698,7 @@ fn parse_yq_input_docs_with_meta(
         // Use the parser's decoded keys and scalar text for these documents.
         use config_mutations_rust::yaml::document::Kind;
         let value = if let Ok(doc) = &syntax
-            && (unicode_breaks || doc.nodes.iter().any(|node| node.kind == Kind::Mapping
+            && (directives || unicode_breaks || doc.nodes.iter().any(|node| node.kind == Kind::Mapping
                 && node.children.as_chunks::<2>().0.iter().any(|pair|
                     doc.nodes[pair[0]].kind != Kind::Scalar || doc.nodes[pair[0]].text.iter().any(|c| matches!(*c, 10 | 13 | 133 | 0x2028 | 0x2029)))))
         {
@@ -6725,31 +6726,37 @@ fn parse_yq_input_docs_with_meta(
         };
         let content = if let Some(rest) = marker_tail("---") {
             if started {
-                finish(&mut current_doc, &mut docs, document_start)?;
+                finish(&mut current_doc, &mut docs, document_start, directives)?;
+                directives = false;
             }
             started = true;
             document_start = true;
-            rest.trim_start()
+            // Directive declarations and their marker must reach the YAML parser together.
+            if directives { line } else { rest.trim_start() }
         } else if marker_tail("...").is_some_and(|rest| {
             let rest = rest.trim_start();
             rest.is_empty() || rest.starts_with('#')
         }) {
-            finish(&mut current_doc, &mut docs, document_start)?;
+            finish(&mut current_doc, &mut docs, document_start, directives)?;
             started = false;
             document_start = false;
+            directives = false;
             continue;
         } else {
             line
         };
+        let directive = !started
+            && (marker_tail("%YAML").is_some() || marker_tail("%TAG").is_some());
+        directives |= directive;
         let trimmed = content.trim();
-        started |= !trimmed.is_empty() && !trimmed.starts_with('#');
+        started |= !directive && !trimmed.is_empty() && !trimmed.starts_with('#');
         current_doc.push_str(content);
         if let Some(line_break) = raw_line.chars().next_back().filter(|c| matches!(c, '\n' | '\u{85}' | '\u{2028}' | '\u{2029}')) {
             current_doc.push(line_break);
         }
     }
     if started || docs.is_empty() {
-        finish(&mut current_doc, &mut docs, document_start)?;
+        finish(&mut current_doc, &mut docs, document_start, directives)?;
     }
     Ok(docs)
 }

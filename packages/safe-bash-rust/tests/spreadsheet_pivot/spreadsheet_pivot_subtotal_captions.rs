@@ -6,7 +6,7 @@ fn parse(source: &str) -> Json {
 }
 fn fixture() -> Spreadsheet {
     Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-subtotals.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-subtotals.xlsx"),
         LIMIT,
     )
     .unwrap()
@@ -242,7 +242,7 @@ fn old_caption_json_has_no_subtotal_override_and_explicit_empty_captions_are_pre
 fn explicit_ooxml_subtotal_caption_imports_and_exports_as_a_standard_attribute() {
     use safe_bash_rust::commands::codecs::{parse_zip_archive, serialize_zip_archive};
     let mut parts =
-        parse_zip_archive(include_bytes!("fixtures/closedxml-pivot-subtotals.xlsx")).unwrap();
+        parse_zip_archive(include_bytes!("../fixtures/closedxml-pivot-subtotals.xlsx")).unwrap();
     let part = parts
         .iter_mut()
         .find(|p| p.name == "xl/pivotTables/pivotTable1.xml")

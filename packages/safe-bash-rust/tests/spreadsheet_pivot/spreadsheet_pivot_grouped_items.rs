@@ -7,7 +7,7 @@ use safe_bash_rust::commands::spreadsheet::{
 const LIMIT: usize = 128 * 1024 * 1024;
 fn setup() -> Spreadsheet {
     let mut book =
-        Spreadsheet::import_xlsx(include_bytes!("fixtures/pivot-calculated-item.xlsx"), LIMIT)
+        Spreadsheet::import_xlsx(include_bytes!("../fixtures/pivot-calculated-item.xlsx"), LIMIT)
             .unwrap();
     let source = "Region\tProduct\tAmt\tQty\nNorth\tA\t120\t4\nNorth\tB\t90\t3\nSouth\tA\t300\t5\nSouth\tB\t50\t2\nEast\tA\t70\t6";
     let edits: Vec<_> = source

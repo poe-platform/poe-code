@@ -6,7 +6,7 @@ const LIMIT: usize = 128 * 1024 * 1024;
 #[test]
 fn original_libreoffice_calculated_fields_use_group_sums_and_recalculate_after_edits() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-calculated.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-calculated.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -39,7 +39,7 @@ fn original_libreoffice_calculated_fields_use_group_sums_and_recalculate_after_e
 #[test]
 fn original_calculated_dependencies_use_hidden_sums_and_recompute_the_grand_total() {
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-only-calculated.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-only-calculated.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -63,7 +63,7 @@ fn original_calculated_dependencies_use_hidden_sums_and_recompute_the_grand_tota
 #[test]
 fn original_manual_groups_and_calculated_fields_share_the_derived_cache_namespace() {
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-grouped-calculated.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-grouped-calculated.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -83,7 +83,7 @@ fn libreoffice_hidden_dependencies_and_visible_counts_do_not_change_formula_sums
     // pivottable_filters_test.cxx testCalcFieldSingleDataDimXLSX and
     // testCalcFieldDiffAggregationXLSX: retain the upstream numeric assertions.
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-hidden-calculated.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-hidden-calculated.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -91,7 +91,7 @@ fn libreoffice_hidden_dependencies_and_visible_counts_do_not_change_formula_sums
         assert_eq!(book.display(0, row, 1, LIMIT).unwrap(), expected);
     }
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-calculated-aggregates.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-calculated-aggregates.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -117,7 +117,7 @@ fn libreoffice_hidden_dependencies_and_visible_counts_do_not_change_formula_sums
 fn stale_excel_cache_names_follow_bound_source_fields_when_exported() {
     // LibreOffice testCalcFieldNameErrorXLSX / tdf#78486. The cache says Werte2,
     // while the source header is Werte; retain the cache field identity.
-    let input = include_bytes!("fixtures/libreoffice-pivot-calculated-missing.xlsx");
+    let input = include_bytes!("../fixtures/libreoffice-pivot-calculated-missing.xlsx");
     let mut book = Spreadsheet::import_xlsx(input, LIMIT).unwrap();
     // An untouched download preserves Excel's original package and formulas.
     assert_eq!(book.export_xlsx(LIMIT).unwrap(), input);
@@ -137,7 +137,7 @@ fn stale_excel_cache_names_follow_bound_source_fields_when_exported() {
 #[test]
 fn calculated_bindings_follow_source_renames_insertions_and_deletion() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-calculated.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-calculated.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -180,7 +180,7 @@ fn calculated_bindings_follow_source_renames_insertions_and_deletion() {
 fn formula_ast_keeps_strings_functions_quoted_names_and_errors_distinct() {
     use safe_bash_rust::commands::spreadsheet::PivotCalculatedField;
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-only-calculated.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-only-calculated.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -225,7 +225,7 @@ fn formula_ast_keeps_strings_functions_quoted_names_and_errors_distinct() {
 fn ratio_totals_recalculate_and_division_errors_propagate_or_can_be_caught() {
     use safe_bash_rust::commands::spreadsheet::PivotCalculatedField;
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-only-calculated.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-only-calculated.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -278,7 +278,7 @@ fn ratio_totals_recalculate_and_division_errors_propagate_or_can_be_caught() {
 fn circular_dependencies_and_work_limits_do_not_overflow_or_mutate_the_workbook() {
     use safe_bash_rust::commands::spreadsheet::PivotCalculatedField;
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-only-calculated.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-only-calculated.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -334,7 +334,7 @@ fn circular_dependencies_and_work_limits_do_not_overflow_or_mutate_the_workbook(
 fn hidden_dependencies_outside_a_shrinking_named_source_do_not_read_adjacent_cells() {
     use safe_bash_rust::commands::spreadsheet::{NamedExpression, PivotSource};
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-only-calculated.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-only-calculated.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -369,7 +369,7 @@ fn hidden_dependencies_outside_a_shrinking_named_source_do_not_read_adjacent_cel
 fn calculated_value_filters_use_original_results_before_percentages() {
     use safe_bash_rust::commands::spreadsheet::{PivotCalculation, PivotFilter, PivotValueFilter};
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-only-calculated.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-only-calculated.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -418,7 +418,7 @@ fn field_names_and_lexical_bindings_survive_export_without_rewriting_function_na
         ("'SUM'", "'''SUM''' * 2", "48"),
     ] {
         let mut book = Spreadsheet::import_xlsx(
-            include_bytes!("fixtures/libreoffice-pivot-only-calculated.xlsx"),
+            include_bytes!("../fixtures/libreoffice-pivot-only-calculated.xlsx"),
             LIMIT,
         )
         .unwrap();
@@ -484,7 +484,7 @@ fn calculated_field_json_preserves_bound_and_deleted_dependencies() {
 fn calculated_fields_import_headers_from_named_dynamic_spills() {
     use safe_bash_rust::commands::spreadsheet::{NamedExpression, PivotSource};
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-only-calculated.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-only-calculated.xlsx"),
         LIMIT,
     )
     .unwrap();

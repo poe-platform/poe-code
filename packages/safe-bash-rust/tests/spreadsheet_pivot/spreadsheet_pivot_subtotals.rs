@@ -84,7 +84,7 @@ fn original_closedxml_subtotals_fixture_keeps_nested_subtotals() {
     // ClosedXML 057f5976c788d97e8eac86d1a528bd5411d9386e, MIT.
     // XLPivotTableTests.PivotSubtotalsLoadingTest: original input.xlsx, unmodified.
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-subtotals.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-subtotals.xlsx"),
         LIMIT,
     )
     .unwrap();

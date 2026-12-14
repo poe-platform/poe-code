@@ -247,14 +247,14 @@ fn existing_upstream_grouping_and_calculated_item_fixtures_allow_sparse_sources(
     // workbooks. An extra absent row and a million absent rows must have the
     // same category/aggregate output, including automatic bounds and formulas.
     for bytes in [
-        &include_bytes!("fixtures/closedxml-pivot-dategroup.xlsx")[..],
-        &include_bytes!("fixtures/closedxml-pivot-numgroup.xlsx")[..],
-        &include_bytes!("fixtures/closedxml-pivot-nested-dategroup.xlsx")[..],
-        &include_bytes!("fixtures/libreoffice-pivot-grouped-calculated.xlsx")[..],
-        &include_bytes!("fixtures/libreoffice-pivot-calculated.xlsx")[..],
-        &include_bytes!("fixtures/libreoffice-pivot-only-calculated.xlsx")[..],
-        &include_bytes!("fixtures/formulon-pivot-item-intersections.xlsx")[..],
-        &include_bytes!("fixtures/pivot-calculated-item.xlsx")[..],
+        &include_bytes!("../fixtures/closedxml-pivot-dategroup.xlsx")[..],
+        &include_bytes!("../fixtures/closedxml-pivot-numgroup.xlsx")[..],
+        &include_bytes!("../fixtures/closedxml-pivot-nested-dategroup.xlsx")[..],
+        &include_bytes!("../fixtures/libreoffice-pivot-grouped-calculated.xlsx")[..],
+        &include_bytes!("../fixtures/libreoffice-pivot-calculated.xlsx")[..],
+        &include_bytes!("../fixtures/libreoffice-pivot-only-calculated.xlsx")[..],
+        &include_bytes!("../fixtures/formulon-pivot-item-intersections.xlsx")[..],
+        &include_bytes!("../fixtures/pivot-calculated-item.xlsx")[..],
     ] {
         let mut reference = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
         let pivots: Vec<_> = reference

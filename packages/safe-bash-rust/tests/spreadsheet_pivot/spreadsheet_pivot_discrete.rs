@@ -6,7 +6,7 @@ fn closedxml_original_discrete_groups_keep_numbers_and_named_groups() {
     // Unmodified ClosedXML 057f5976c788d97e8eac86d1a528bd5411d9386e (MIT),
     // Resource/TryToLoad/LO/xlsx/pivot-table/shared-group-field.xlsx.
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-discrete.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-discrete.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -311,7 +311,7 @@ fn malformed_discrete_mappings_are_rejected_without_partial_import() {
         ("<s v=\"Csoport2\"/>", "<s v=\"Csoport1\"/>"),
     ] {
         let mut parts =
-            parse_zip_archive(include_bytes!("fixtures/closedxml-pivot-discrete.xlsx")).unwrap();
+            parse_zip_archive(include_bytes!("../fixtures/closedxml-pivot-discrete.xlsx")).unwrap();
         for part in &mut parts {
             if part.name.contains("pivotCacheDefinition") && part.name.ends_with(".xml") {
                 let xml = std::str::from_utf8(&part.content).unwrap();
@@ -547,7 +547,7 @@ fn regrouping_keeps_number_text_blank_boolean_and_error_selections_distinct() {
 #[test]
 fn original_closedxml_groups_can_be_combined_without_losing_absent_cache_items() {
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-discrete.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-discrete.xlsx"),
         LIMIT,
     )
     .unwrap();

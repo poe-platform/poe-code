@@ -11,7 +11,7 @@ fn recordless_parents_are_leaves_across_layout_subtotals_spacing_and_collapse() 
                 for collapsed in [false, true] {
                     let mut book = Spreadsheet::import_xlsx(
                         include_bytes!(
-                            "fixtures/formulon-pivot-calculated/op_emptyrow_show_all.xlsx"
+                            "../fixtures/formulon-pivot-calculated/op_emptyrow_show_all.xlsx"
                         ),
                         LIMIT,
                     )
@@ -113,7 +113,7 @@ fn recordless_parents_are_leaves_across_layout_subtotals_spacing_and_collapse() 
 #[test]
 fn recordless_column_categories_do_not_gain_subtotals() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/formulon-pivot-calculated/op_emptyrow_show_all.xlsx"),
+        include_bytes!("../fixtures/formulon-pivot-calculated/op_emptyrow_show_all.xlsx"),
         LIMIT,
     )
     .unwrap();

@@ -149,7 +149,7 @@ fn date_filter_inputs_keep_excel_leap_day_and_fractional_times() {
 #[test]
 fn date_cache_selections_import_recalculate_and_survive_json_and_excel() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/pivot-cache-date-selection.xlsx"),
+        include_bytes!("../fixtures/pivot-cache-date-selection.xlsx"),
         LIMIT,
     )
     .unwrap();

@@ -6,7 +6,7 @@ use safe_bash_rust::commands::{
 const LIMIT: usize = 128 * 1024 * 1024;
 // ClosedXML 057f5976, MIT: the original workbook has two pivots sharing
 // fourteen source fields and one derived grouping field.
-const ORIGINAL: &[u8] = include_bytes!("fixtures/closedxml-pivot-discrete.xlsx");
+const ORIGINAL: &[u8] = include_bytes!("../fixtures/closedxml-pivot-discrete.xlsx");
 
 #[test]
 fn resized_sources_keep_cached_results_and_the_original_package() {

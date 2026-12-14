@@ -1,7 +1,7 @@
 use safe_bash_rust::commands::spreadsheet::Spreadsheet;
 
 const LIMIT: usize = 128 * 1024 * 1024;
-const EXAMPLE: &[u8] = include_bytes!("fixtures/closedxml-pivot-collapsed-fields.xlsx");
+const EXAMPLE: &[u8] = include_bytes!("../fixtures/closedxml-pivot-collapsed-fields.xlsx");
 
 #[test]
 fn closedxml_names_are_scoped_to_the_destination_worksheet() {

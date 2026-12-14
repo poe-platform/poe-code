@@ -12,11 +12,11 @@ fn libreoffice_excel_formats_keep_style_order_and_total_selectors() {
     // sc/qa/unit/data/xlsx/pivot-table/PivotTableFormats{GrandTotal,SubTotals}.xlsx.
     for (input, count) in [
         (
-            include_bytes!("fixtures/libreoffice-pivot-total-scopes.xlsx").as_slice(),
+            include_bytes!("../fixtures/libreoffice-pivot-total-scopes.xlsx").as_slice(),
             7,
         ),
         (
-            include_bytes!("fixtures/libreoffice-pivot-subtotal-scopes.xlsx").as_slice(),
+            include_bytes!("../fixtures/libreoffice-pivot-subtotal-scopes.xlsx").as_slice(),
             17,
         ),
     ] {

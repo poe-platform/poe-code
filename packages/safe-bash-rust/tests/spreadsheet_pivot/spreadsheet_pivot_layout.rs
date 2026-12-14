@@ -9,7 +9,7 @@ fn original_outline_fixture_matches_its_excel_cached_output() {
     // Resource/TryToLoad/LO/xlsx/pivottable_outline_mode.xlsx.
     // Expected cells are the original cached F1:H8, not engine-generated data.
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-outline.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-outline.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -43,17 +43,17 @@ fn closedxml_global_layout_updates_every_field_including_unused_fields() {
     // XLPivotTableTests.Property_layout_sets_layout_of_pivot_table_and_all_fields.
     for (bytes, compact, outline) in [
         (
-            include_bytes!("fixtures/closedxml-pivot-layout-compact.xlsx").as_slice(),
+            include_bytes!("../fixtures/closedxml-pivot-layout-compact.xlsx").as_slice(),
             true,
             true,
         ),
         (
-            include_bytes!("fixtures/closedxml-pivot-layout-outline.xlsx").as_slice(),
+            include_bytes!("../fixtures/closedxml-pivot-layout-outline.xlsx").as_slice(),
             false,
             true,
         ),
         (
-            include_bytes!("fixtures/closedxml-pivot-layout-tabular.xlsx").as_slice(),
+            include_bytes!("../fixtures/closedxml-pivot-layout-tabular.xlsx").as_slice(),
             false,
             false,
         ),
@@ -87,7 +87,7 @@ fn closedxml_global_layout_updates_every_field_including_unused_fields() {
 
 fn outline_book() -> Spreadsheet {
     Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-outline.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-outline.xlsx"),
         LIMIT,
     )
     .unwrap()
@@ -281,29 +281,29 @@ fn libreoffice_original_compact_and_outline_workbooks_match_cached_excel_cells()
     // are extracted from their saved worksheet caches, without recalculation.
     for (bytes, expected, sheet, top, left) in [
         (
-            include_bytes!("fixtures/libreoffice-pivot-compact.xlsx").as_slice(),
-            include_str!("fixtures/libreoffice-pivot-compact.tsv"),
+            include_bytes!("../fixtures/libreoffice-pivot-compact.xlsx").as_slice(),
+            include_str!("../fixtures/libreoffice-pivot-compact.tsv"),
             0,
             0,
             10,
         ),
         (
-            include_bytes!("fixtures/libreoffice-pivot-compact-groups.xlsx").as_slice(),
-            include_str!("fixtures/libreoffice-pivot-compact-groups.tsv"),
+            include_bytes!("../fixtures/libreoffice-pivot-compact-groups.xlsx").as_slice(),
+            include_str!("../fixtures/libreoffice-pivot-compact-groups.tsv"),
             1,
             2,
             0,
         ),
         (
-            include_bytes!("fixtures/libreoffice-pivot-two-column-fields.xlsx").as_slice(),
-            include_str!("fixtures/libreoffice-pivot-two-column-fields.tsv"),
+            include_bytes!("../fixtures/libreoffice-pivot-two-column-fields.xlsx").as_slice(),
+            include_str!("../fixtures/libreoffice-pivot-two-column-fields.tsv"),
             0,
             3,
             6,
         ),
         (
-            include_bytes!("fixtures/libreoffice-pivot-values-rows.xlsx").as_slice(),
-            include_str!("fixtures/libreoffice-pivot-values-rows.tsv"),
+            include_bytes!("../fixtures/libreoffice-pivot-values-rows.xlsx").as_slice(),
+            include_str!("../fixtures/libreoffice-pivot-values-rows.tsv"),
             0,
             3,
             6,
@@ -358,7 +358,7 @@ fn layout_validation_and_failed_recalculation_leave_the_workbook_unchanged() {
 #[test]
 fn compact_repeat_flags_do_not_repeat_column_labels_and_generated_styles_do_not_enter_json() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-compact.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-compact.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -394,7 +394,7 @@ fn compact_repeat_flags_do_not_repeat_column_labels_and_generated_styles_do_not_
             .contains(&("Indent", "2".into()))
     );
     let mut columns = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-two-column-fields.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-two-column-fields.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -417,7 +417,7 @@ fn compact_repeat_flags_do_not_repeat_column_labels_and_generated_styles_do_not_
 #[test]
 fn excel_location_distinguishes_caption_row_from_axis_headers() {
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/libreoffice-pivot-compact.xlsx"),
+        include_bytes!("../fixtures/libreoffice-pivot-compact.xlsx"),
         LIMIT,
     )
     .unwrap();

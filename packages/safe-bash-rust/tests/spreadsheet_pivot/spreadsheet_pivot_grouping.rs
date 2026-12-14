@@ -6,7 +6,7 @@ fn closedxml_original_year_groups_recalculate_and_survive_json_and_excel() {
     // Unmodified ClosedXML 057f5976c788d97e8eac86d1a528bd5411d9386e,
     // Resource/TryToLoad/LO/xlsx/pivot-table/shared-dategroup.xlsx (MIT).
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-dategroup.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-dategroup.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -43,7 +43,7 @@ fn closedxml_original_nested_date_groups_keep_localized_labels_and_calendar_orde
     // Unmodified sibling shared-nested-dategroup.xlsx, including the two
     // synthetic cache fields, Hungarian quarter captions, and shared cache.
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-nested-dategroup.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-nested-dategroup.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -216,7 +216,7 @@ use safe_bash_rust::commands::spreadsheet::{PivotCalculation, PivotFilter, Pivot
 #[test]
 fn grouped_checklists_filter_labels_and_keep_standard_excel_item_indexes() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-nested-dategroup.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-nested-dategroup.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -482,7 +482,7 @@ fn interleaved_derived_cache_fields_map_to_original_worksheet_columns() {
 fn closedxml_original_numeric_groups_keep_interval_captions_and_totals() {
     // Same pinned ClosedXML TryToLoad corpus: shared-numgroup.xlsx, unmodified.
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-numgroup.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-numgroup.xlsx"),
         LIMIT,
     )
     .unwrap();

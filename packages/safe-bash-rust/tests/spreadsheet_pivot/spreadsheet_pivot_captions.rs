@@ -6,7 +6,7 @@ fn fixture() -> Spreadsheet {
     // Unmodified ClosedXML 057f5976 (MIT):
     // Resource/Other/PivotTableReferenceFiles/RenamedFieldIsRemovedFromPivotTable-output.xlsx.
     Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-renamed-field.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-renamed-field.xlsx"),
         LIMIT,
     )
     .unwrap()
@@ -60,7 +60,7 @@ fn closedxml_custom_name_can_be_changed_without_changing_source_headers() {
 #[test]
 fn report_captions_roundtrip_and_reject_invalid_edits_atomically() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-layout-compact.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-layout-compact.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -169,7 +169,7 @@ fn caption_text_and_values_heading_keep_unicode_line_breaks_and_literal_xstring_
 #[test]
 fn captions_follow_inserted_and_deleted_fields_including_unused_fields() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-layout-compact.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-layout-compact.xlsx"),
         LIMIT,
     )
     .unwrap();

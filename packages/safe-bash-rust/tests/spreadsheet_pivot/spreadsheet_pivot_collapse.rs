@@ -6,7 +6,7 @@ fn closedxml_collapsed_fields_show_group_aggregates_without_child_items() {
     // PivotTables.cs sets Name and Month collapsed. Preserve its pastries,
     // case-variant Scone records and blank Month when summing whole groups.
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/closedxml-pivot-collapsed-fields.xlsx"),
+        include_bytes!("../fixtures/closedxml-pivot-collapsed-fields.xlsx"),
         LIMIT,
     )
     .unwrap();

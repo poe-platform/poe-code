@@ -68,7 +68,7 @@ macro_rules! case {
         fn $name() {
             check(
                 include_bytes!(concat!(
-                    "fixtures/formulon-pivot-calculated/",
+                    "../fixtures/formulon-pivot-calculated/",
                     stringify!($name),
                     ".xlsx"
                 )),
@@ -80,7 +80,7 @@ macro_rules! case {
 #[test]
 fn cf3_formula_shapes_all_twelve_reports() {
     check(
-        include_bytes!("fixtures/formulon-pivot-calculated/cf3_formula_shapes.xlsx"),
+        include_bytes!("../fixtures/formulon-pivot-calculated/cf3_formula_shapes.xlsx"),
         12,
     );
 }
@@ -105,7 +105,7 @@ case!(op_showall_only);
 #[test]
 fn error_captions_can_be_cleared_or_empty_and_do_not_change_other_aggregates() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/formulon-pivot-calculated/cf2_div_zero_error_caption.xlsx"),
+        include_bytes!("../fixtures/formulon-pivot-calculated/cf2_div_zero_error_caption.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -147,7 +147,7 @@ fn error_captions_can_be_cleared_or_empty_and_do_not_change_other_aggregates() {
 #[test]
 fn localized_measure_totals_follow_measure_names_and_source_edits() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/formulon-pivot-calculated/ci4_items_row_and_column.xlsx"),
+        include_bytes!("../fixtures/formulon-pivot-calculated/ci4_items_row_and_column.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -191,7 +191,7 @@ fn localized_measure_totals_follow_measure_names_and_source_edits() {
 fn nested_empty_categories_keep_partial_paths_and_obey_their_own_filters() {
     use safe_bash_rust::commands::spreadsheet::{PivotFilter, PivotLabelFilter, PivotValueFilter};
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/formulon-pivot-calculated/op_emptyrow_show_all.xlsx"),
+        include_bytes!("../fixtures/formulon-pivot-calculated/op_emptyrow_show_all.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -317,7 +317,7 @@ fn nested_empty_categories_keep_partial_paths_and_obey_their_own_filters() {
 #[test]
 fn show_all_and_calculated_items_keep_recordless_nested_parents() {
     use safe_bash_rust::commands::spreadsheet::PivotCalculatedItem;
-    let mut book = Spreadsheet::import_xlsx(include_bytes!("fixtures/formulon-pivot-calculated/op_emptyrow_show_all.xlsx"), LIMIT).unwrap();
+    let mut book = Spreadsheet::import_xlsx(include_bytes!("../fixtures/formulon-pivot-calculated/op_emptyrow_show_all.xlsx"), LIMIT).unwrap();
     let (id, mut pivot) = book.options.pivots.iter().next().map(|(id,p)| (id.clone(),p.clone())).unwrap();
     pivot.rows = vec![0, 1];
     pivot.columns.clear();

@@ -74,15 +74,15 @@ fn resolved(pivot: &[u8], styles: &[u8]) -> Vec<(String, String)> {
 fn closedxml_subtotal_styles_keep_their_area_selectors_and_appearances() {
     for (input, count) in [
         (
-            include_bytes!("fixtures/closedxml-pivot-subtotals.xlsx").as_slice(),
+            include_bytes!("../fixtures/closedxml-pivot-subtotals.xlsx").as_slice(),
             4,
         ),
         (
-            include_bytes!("fixtures/libreoffice-pivot-two-column-fields.xlsx").as_slice(),
+            include_bytes!("../fixtures/libreoffice-pivot-two-column-fields.xlsx").as_slice(),
             6,
         ),
         (
-            include_bytes!("fixtures/libreoffice-pivot-values-rows.xlsx").as_slice(),
+            include_bytes!("../fixtures/libreoffice-pivot-values-rows.xlsx").as_slice(),
             2,
         ),
     ] {

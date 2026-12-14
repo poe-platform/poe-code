@@ -9,7 +9,7 @@ const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 fn closedxml_conditional_area_resolves_display_indexes_to_typed_categories() {
     // ClosedXML 057f5976 (MIT), Pivot_table_conditional_format.xlsx, unchanged.
     let parts =
-        parse_zip_archive(include_bytes!("fixtures/closedxml-pivot-conditional.xlsx")).unwrap();
+        parse_zip_archive(include_bytes!("../fixtures/closedxml-pivot-conditional.xlsx")).unwrap();
     let part = |name| {
         parts
             .iter()

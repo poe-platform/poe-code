@@ -9,7 +9,7 @@ fn excel_positional_pivot_reference_corpus() {
     let cases: &[(_, &[u8], _)] = &[
         (
             "ctl",
-            include_bytes!("fixtures/formulon-pivot-position/ctl.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/ctl.xlsx"),
             [
                 ["East", "220", "10"],
                 ["North", "300", "10"],
@@ -20,7 +20,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "d_desc_abs1",
-            include_bytes!("fixtures/formulon-pivot-position/d_desc_abs1.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/d_desc_abs1.xlsx"),
             [
                 ["West", "260", "10"],
                 ["North", "300", "10"],
@@ -31,7 +31,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "d_desc_prev",
-            include_bytes!("fixtures/formulon-pivot-position/d_desc_prev.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/d_desc_prev.xlsx"),
             [
                 ["West", "260", "10"],
                 ["North", "300", "10"],
@@ -42,7 +42,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "d_move_abs1",
-            include_bytes!("fixtures/formulon-pivot-position/d_move_abs1.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/d_move_abs1.xlsx"),
             [
                 ["West", "260", "10"],
                 ["East", "220", "10"],
@@ -53,7 +53,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "d_move_late",
-            include_bytes!("fixtures/formulon-pivot-position/d_move_late.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/d_move_late.xlsx"),
             [
                 ["West", "260", "10"],
                 ["East", "220", "10"],
@@ -64,7 +64,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "p_abs1",
-            include_bytes!("fixtures/formulon-pivot-position/p_abs1.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/p_abs1.xlsx"),
             [
                 ["East", "220", "10"],
                 ["North", "300", "10"],
@@ -75,7 +75,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "p_abs2",
-            include_bytes!("fixtures/formulon-pivot-position/p_abs2.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/p_abs2.xlsx"),
             [
                 ["East", "220", "10"],
                 ["North", "300", "10"],
@@ -86,7 +86,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "p_bare",
-            include_bytes!("fixtures/formulon-pivot-position/p_bare.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/p_bare.xlsx"),
             [
                 ["East", "220", "10"],
                 ["North", "300", "10"],
@@ -97,7 +97,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "p_big",
-            include_bytes!("fixtures/formulon-pivot-position/p_big.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/p_big.xlsx"),
             [
                 ["East", "220", "10"],
                 ["North", "300", "10"],
@@ -108,7 +108,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "p_mix",
-            include_bytes!("fixtures/formulon-pivot-position/p_mix.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/p_mix.xlsx"),
             [
                 ["East", "220", "10"],
                 ["North", "300", "10"],
@@ -119,7 +119,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "p_next",
-            include_bytes!("fixtures/formulon-pivot-position/p_next.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/p_next.xlsx"),
             [
                 ["East", "220", "10"],
                 ["North", "300", "10"],
@@ -130,7 +130,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "p_prev",
-            include_bytes!("fixtures/formulon-pivot-position/p_prev.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/p_prev.xlsx"),
             [
                 ["East", "220", "10"],
                 ["North", "300", "10"],
@@ -141,7 +141,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "p_prod",
-            include_bytes!("fixtures/formulon-pivot-position/p_prod.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/p_prod.xlsx"),
             [
                 ["East", "220", "10"],
                 ["North", "300", "10"],
@@ -152,7 +152,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "p_zero",
-            include_bytes!("fixtures/formulon-pivot-position/p_zero.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/p_zero.xlsx"),
             [
                 ["East", "220", "10"],
                 ["North", "300", "10"],
@@ -163,7 +163,7 @@ fn excel_positional_pivot_reference_corpus() {
         ),
         (
             "p_zero_bare",
-            include_bytes!("fixtures/formulon-pivot-position/p_zero_bare.xlsx"),
+            include_bytes!("../fixtures/formulon-pivot-position/p_zero_bare.xlsx"),
             [
                 ["East", "220", "10"],
                 ["North", "300", "10"],
@@ -214,7 +214,7 @@ fn excel_positional_pivot_reference_corpus() {
 #[test]
 fn positional_pivot_recalculates_after_source_edits() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/formulon-pivot-position/p_abs1.xlsx"),
+        include_bytes!("../fixtures/formulon-pivot-position/p_abs1.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -241,7 +241,7 @@ fn values_row_flags_and_older_json_preserve_their_layout_contract() {
         mcp_protocol_rust::json::Limits::default(),
     ).unwrap();
     assert!(!PivotLayout::from_json(&json).unwrap().hide_values_row);
-    let bytes = include_bytes!("fixtures/formulon-pivot-position/ctl.xlsx");
+    let bytes = include_bytes!("../fixtures/formulon-pivot-position/ctl.xlsx");
     for flag in ["true", "false", "0", "invalid"] {
         let mut parts = parse_zip_archive(bytes).unwrap();
         let part = parts

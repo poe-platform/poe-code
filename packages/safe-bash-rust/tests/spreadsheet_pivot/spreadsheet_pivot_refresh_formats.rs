@@ -60,7 +60,7 @@ fn reference(pivot: &[u8]) -> Element {
 fn original_closedxml_subtotal_scopes_survive_a_rebuilt_pivot() {
     // ClosedXML 057f5976, MIT. The source workbook is unchanged upstream data.
     let parts =
-        parse_zip_archive(include_bytes!("fixtures/closedxml-pivot-subtotals.xlsx")).unwrap();
+        parse_zip_archive(include_bytes!("../fixtures/closedxml-pivot-subtotals.xlsx")).unwrap();
     let part = |name| {
         parts
             .iter()
@@ -380,7 +380,7 @@ fn already_formatted_targets_are_not_overwritten() {
 fn original_closedxml_conditional_areas_survive_a_cache_refresh() {
     // ClosedXML 057f5976, MIT, unchanged Pivot_table_conditional_format.xlsx.
     let parts =
-        parse_zip_archive(include_bytes!("fixtures/closedxml-pivot-conditional.xlsx")).unwrap();
+        parse_zip_archive(include_bytes!("../fixtures/closedxml-pivot-conditional.xlsx")).unwrap();
     let part = |name| {
         parts
             .iter()
@@ -720,7 +720,7 @@ fn chart_formats_reject_malformed_areas_and_existing_targets() {
 fn original_formulon_chart_formats_follow_reordered_values() {
     // Unchanged Formulon e49de9e5 (Apache-2.0), xlsb_parity/pivot/chart_formats.xlsx.
     let parts =
-        parse_zip_archive(include_bytes!("fixtures/formulon-pivot-chart-formats.xlsx")).unwrap();
+        parse_zip_archive(include_bytes!("../fixtures/formulon-pivot-chart-formats.xlsx")).unwrap();
     let part = |name| {
         parts
             .iter()

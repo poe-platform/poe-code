@@ -6,7 +6,7 @@ const LIMIT: usize = 16 * 1024 * 1024;
 const NS: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 // ClosedXML 057f5976, MIT (LICENSE.ClosedXML):
 // Resource/Other/PivotTable/Save/Pivot_table_conditional_format.xlsx.
-const INPUT: &[u8] = include_bytes!("fixtures/closedxml-pivot-conditional.xlsx");
+const INPUT: &[u8] = include_bytes!("../fixtures/closedxml-pivot-conditional.xlsx");
 fn part(name: &str) -> Vec<u8> {
     parse_zip_archive(INPUT)
         .unwrap()

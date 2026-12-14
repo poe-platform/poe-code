@@ -8,7 +8,7 @@ const LIMIT: usize = 16 * 1024 * 1024;
 fn original_excel_pivot_source_is_available_without_becoming_a_cell_formula() {
     // Formulon e49de9e5 (Apache-2.0), original chart_formats.xlsx.
     let parts =
-        parse_zip_archive(include_bytes!("fixtures/formulon-pivot-chart-formats.xlsx")).unwrap();
+        parse_zip_archive(include_bytes!("../fixtures/formulon-pivot-chart-formats.xlsx")).unwrap();
     let source = std::str::from_utf8(
         &parts
             .iter()

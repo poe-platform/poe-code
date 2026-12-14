@@ -6,6 +6,44 @@ afterEach(() => {
   vi.resetModules();
 });
 
+it.each(["over-forget", "premature forget", "lost open pin", "leaked lookup"] as const)(
+  "rejects installed lookup lifetime failure: %s", async failure => {
+    vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {
+      const original = await importOriginal<typeof import("@poe-platform/safe-fs/core")>();
+      return {
+        ...original,
+        createMemoryFuseFileSystem() {
+          const fs = original.createMemoryFuseFileSystem();
+          const forget = fs.forget.bind(fs);
+          const read = fs.read.bind(fs);
+          let tracked: Parameters<typeof fs.forget>[0] | undefined;
+          let forgotten = 0;
+          fs.forget = async (ino, count) => {
+            if (count === 3) {
+              tracked = ino;
+              if (failure === "over-forget") return;
+            }
+            if (ino === tracked && count === 1) {
+              forgotten++;
+              if (failure === "premature forget" && forgotten === 1) return forget(ino, 2);
+              if (failure === "leaked lookup" && forgotten === 2) return;
+            }
+            return forget(ino, count);
+          };
+          fs.read = async (ino, ...args) => {
+            if (failure === "lost open pin" && ino === tracked && forgotten >= 2) {
+              throw new original.FsError("EBADF", "Lost open pin after forget");
+            }
+            return read(ino, ...args);
+          };
+          return fs;
+        }
+      };
+    });
+    await expect(import("./fixtures/safe-fuse-consumer.mjs")).rejects.toThrow();
+  }
+);
+
 it.each([
   ["@poe-platform/safe-fs", "MemoryFileSystem"],
   ["@poe-platform/safe-fs/core", "scopeFileSystem"],

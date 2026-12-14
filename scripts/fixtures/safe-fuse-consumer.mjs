@@ -305,6 +305,27 @@ try {
     await assert.rejects(readFuseFile(fs, filename), error => error instanceof FsError && error.code === "ENOENT",
       "Removed FUSE path still exists: " + filename);
   }
+
+  await writeFuseFile(fs, "/lookup-lifetime", encoder.encode("retained by open"));
+  const firstLookup = await fs.lookup(fs.root, encoder.encode("lookup-lifetime"));
+  const secondLookup = await fs.lookup(fs.root, encoder.encode("lookup-lifetime"));
+  assert.equal(firstLookup.ino, secondLookup.ino, "Repeated FUSE lookups changed inode identity");
+  await assert.rejects(fs.forget(firstLookup.ino, 3),
+    error => error instanceof FsError && error.code === "EINVAL", "FUSE over-forget must reject");
+  await fs.forget(firstLookup.ino, 1);
+  assert.equal((await fs.getattr(secondLookup.ino)).size, 16n,
+    "Forgetting one FUSE lookup invalidated another");
+  const pinned = await fs.open(secondLookup.ino, { access: "read" });
+  try {
+    await fs.forget(secondLookup.ino, 1);
+    await removeFusePath(fs, "/lookup-lifetime");
+    assert.equal(decoder.decode(await fs.read(secondLookup.ino, pinned, 0n, 64)), "retained by open",
+      "FUSE open handle lost its inode after forget and unlink");
+  } finally {
+    await fs.release(secondLookup.ino, pinned);
+  }
+  await assert.rejects(fs.getattr(secondLookup.ino),
+    error => error instanceof FsError && error.code === "EBADF", "FUSE final release leaked its inode");
 } finally {
   await fs.destroy();
 }

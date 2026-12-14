@@ -22,6 +22,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   const labelStyles = new RetainedSpans(storage, signal);
   const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
   let serial = 0, imageCount = 0, endnoteCount = 0, hasFootnotes = false;
+  const gutterAtTop = document.stories?.gutterAtTop;
   const append = async (spans: RetainedSpans, value: string) => {
     for (let offset = 0; offset < value.length;) {
       signal.throwIfAborted();
@@ -376,10 +377,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       previousPage = page;
       pendingMaster = `Page${block}`;
       // Writer imports the gutter separately and subtracts it from this augmented margin.
-      const gutter = stories?.gutterAtTop ? 0 : stories?.gutter ?? 0;
+      const gutter = stories?.gutter ?? 0;
       // The page writing mode encodes the binding side, independently of text direction.
-      const rightGutter = stories?.rtlGutter;
-      await append(styles, `<style:page-layout style:name="Layout${block}"><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" style:print-orientation="${page.orientation}" fo:margin-top="${stories?.header.length ? margins.header : margins.top}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left + (rightGutter ? 0 : gutter)}pt" fo:margin-right="${margins.right + (rightGutter ? gutter : 0)}pt"${gutter ? ` loext:margin-gutter="${gutter}pt"` : ""}${rightGutter ? ' style:writing-mode="lr-tb"' : ""}/>`);
+      const rightGutter = !gutterAtTop && stories?.rtlGutter;
+      await append(styles, `<style:page-layout style:name="Layout${block}"><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" style:print-orientation="${page.orientation}" fo:margin-top="${(stories?.header.length ? margins.header : margins.top) + (gutterAtTop ? gutter : 0)}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left + (gutterAtTop || rightGutter ? 0 : gutter)}pt" fo:margin-right="${margins.right + (rightGutter ? gutter : 0)}pt"${gutter ? ` loext:margin-gutter="${gutter}pt"` : ""}${rightGutter ? ' style:writing-mode="lr-tb"' : ""}/>`);
       if (stories?.header.length) await append(styles, `<style:header-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.top - margins.header)}pt"/></style:header-style>`);
       if (stories?.footer.length) {
         // DOCX reserves the body-to-footer region, with at least 1mm of footer
@@ -552,11 +553,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode("</office:automatic-styles><office:master-styles>"); yield* read(masterSpan);
     yield encoder.encode("</office:master-styles></office:document-styles>");
   })(), attributes);
-  if (hasFootnotes || endnoteCount) await writer.addSource("settings.xml", (async function* () {
+  if (hasFootnotes || endnoteCount || gutterAtTop) await writer.addSource("settings.xml", (async function* () {
     // Word notes use a two-inch separator, clamped to the print width, at 60%
     // of the Normal font height. Preserve external leading so this compatibility
     // setting does not move body or note glyphs. Endnotes also stay below the body.
     yield encoder.encode('<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3"><office:settings><config:config-item-set config:name="ooo:configuration-settings" xmlns:ooo="http://openoffice.org/2004/office">');
+    if (gutterAtTop) yield encoder.encode('<config:config-item config:name="GutterAtTop" config:type="boolean">true</config:config-item>');
     // With a settings part, omitted compatibility flags use legacy import
     // defaults. Preserve the modern defaults used by our settings-free ODTs.
     for (const [name, value] of Object.entries({
@@ -581,7 +583,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   }
   await writer.addSource("META-INF/manifest.xml", (async function* () {
     yield encoder.encode(`<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>`);
-    if (hasFootnotes || endnoteCount) yield encoder.encode('<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>');
+    if (hasFootnotes || endnoteCount || gutterAtTop) yield encoder.encode('<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>');
     for (let index = 0; index < imageCount; index++) {
       const png = await images.get(BigInt(index * 3 + 2));
       yield encoder.encode(`<manifest:file-entry manifest:full-path="Pictures/image${index + 1}.${png ? "png" : "jpg"}" manifest:media-type="image/${png ? "png" : "jpeg"}"/>`);

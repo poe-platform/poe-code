@@ -484,20 +484,16 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
       signal.throwIfAborted();
       log(`Verifying ${description}, attempt ${attempt}/${maxAttempts}`);
       const pending = [...releases];
-      for (const { name, version, source: expectedSource, workflow, sourceRef: dependencyRef } of pending) {
+      for (const release of pending) {
+        const { name, version } = release;
         const metadata = JSON.parse((await readRegistry(`${registry}/${encodeURIComponent(name)}/${version}`, { maxBytes: 1_048_576, signal }, fetch)).toString("utf8"));
-        const source = expectedSource ?? metadata.gitHead;
+        const source = release.source ?? metadata.gitHead;
         validateRelease(version, source);
         if (metadata.gitHead !== source) throw new Error(`${name}@${version}: registry source does not match ${source}`);
+        release.source = source;
         const identity = metadataIdentity(metadata, name, version);
         if (identities.has(name) && JSON.stringify(identities.get(name)) !== JSON.stringify(identity)) throw new Error(`${name}: public archive identity changed during propagation`);
         identities.set(name, identity);
-        const hash = createHash("sha512");
-        const bytes = await readRegistry(identity.tarball, { maxBytes: 268_435_456, signal, onChunk: chunk => hash.update(chunk) }, fetch);
-        if (`sha512-${hash.digest("base64")}` !== identity.integrity) throw new Error(`${name}: downloaded archive integrity mismatch`);
-        const attestations = JSON.parse((await readRegistry(identity.attestations, { maxBytes: 4_194_304, signal }, fetch)).toString("utf8"));
-        verifySource(attestations, identity, source, dependencyRef ?? sourceRef, workflow);
-        log(`Downloaded ${name}@${version}: ${bytes} bytes, ${identity.integrity}, source ${source}`);
         if (selectedPackage === "safe-js" && name === "@poe-platform/safe-js") {
           const version = metadata.dependencies?.["@poe-platform/safe-fs"];
           validateRelease(version, source);
@@ -548,6 +544,17 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions"]) checkPins(manifest[field], field);
         if (!directPackages) throw new Error("Consumer manifest has no direct packages from the verification selection");
         log("Consumer manifest package pins match the verified cohort; unrelated dependencies are outside this check");
+      }
+      // Reject incompatible consumers before large downloads or archive outages
+      // can delay the actionable pin mismatch.
+      for (const { name, version, source, workflow, sourceRef: dependencyRef } of pending) {
+        const identity = identities.get(name);
+        const hash = createHash("sha512");
+        const bytes = await readRegistry(identity.tarball, { maxBytes: 268_435_456, signal, onChunk: chunk => hash.update(chunk) }, fetch);
+        if (`sha512-${hash.digest("base64")}` !== identity.integrity) throw new Error(`${name}: downloaded archive integrity mismatch`);
+        const attestations = JSON.parse((await readRegistry(identity.attestations, { maxBytes: 4_194_304, signal }, fetch)).toString("utf8"));
+        verifySource(attestations, identity, source, dependencyRef ?? sourceRef, workflow);
+        log(`Downloaded ${name}@${version}: ${bytes} bytes, ${identity.integrity}, source ${source}`);
       }
       signal.throwIfAborted();
       directory = await files.mkdtemp(path.join(root, "attempt-"));

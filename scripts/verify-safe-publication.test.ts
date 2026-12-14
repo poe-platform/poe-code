@@ -210,8 +210,24 @@ describe("public safe-package verification", () => {
       await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
         .rejects.toThrow("Consumer @poe-platform/safe-bash: 1.0.29 does not match");
       expect(context.run).not.toHaveBeenCalled();
+      expect(context.fetch.mock.calls.map(([url]) => url)).toEqual(context.metadata.map(item =>
+        `${registry}/${encodeURIComponent(item.name)}/${item.version}`));
     }
   );
+
+  it("reports incompatible consumer pins before an archive outage can mask them", async () => {
+    const context = fixture();
+    await context.files.writeFile("/consumer.json", JSON.stringify({
+      dependencies: { "@poe-platform/safe-bash": "1.0.29" }
+    }));
+    const fetch = context.fetch.getMockImplementation()!;
+    context.fetch.mockImplementation(async (url, options) => context.metadata.some(item => item.dist.tarball === url)
+      ? new Response(null, { status: 503 }) : fetch(url, options));
+    await expect(context.verify({ consumerManifest: "/consumer.json" }))
+      .rejects.toThrow("Consumer @poe-platform/safe-bash: 1.0.29 does not match");
+    expect(context.sleep).not.toHaveBeenCalled();
+    expect(context.run).not.toHaveBeenCalled();
+  });
 
   it.each(["1.0.29", "^1.0.0", "file:target/safe-fs.tgz"])(
     "rejects an incompatible filesystem peer %s in a consumer adapter", async peer => {

@@ -89,28 +89,37 @@ export async function statFusePath(fs: FuseFileSystem, path: FusePath, options: 
   finally { await entry.forget(); }
 }
 
-/** Observe children of a retained directory in batches, without following
- * symlinks. undefined marks a name the caller must observe with statFusePath,
- * which also reports its error. */
-export async function statFuseChildren(fs: FuseFileSystem, parent: FuseInode, names: readonly Uint8Array[], options: { readonly signal?: AbortSignal } = {}): Promise<(FuseStat | undefined)[]> {
+/** Observe children of a directory in batches, without following them.
+ * undefined marks a name the caller must observe with statFusePath, which
+ * also reports its error. Directories reached through symlinks are not
+ * batched: their children keep per-path follow confirmation. */
+export async function statFuseChildren(fs: FuseFileSystem, directory: string, names: readonly string[], options: { readonly signal?: AbortSignal } = {}): Promise<(FuseStat | undefined)[]> {
   const stats: (FuseStat | undefined)[] = [];
   const statChildren = fs.statChildren;
-  for (let start = 0; start < names.length; start += 1000) {
-    const batch = names.slice(start, start + 1000);
-    let page: readonly (FuseStat | FsError)[] | undefined;
-    if (statChildren) {
-      try { page = await statChildren.call(fs, parent, batch, options); }
+  if (!statChildren || !names.length) return names.map(() => undefined);
+  let parent: ResolvedFusePath;
+  try { parent = await resolveFusePath(fs, directory, options); }
+  catch (error) { options.signal?.throwIfAborted(); if (!isFsError(error)) throw error; return names.map(() => undefined); }
+  let failed = false;
+  try {
+    if (new TextDecoder().decode(parent.canonicalPath.bytes()) !== directory) return names.map(() => undefined);
+    const encoder = new TextEncoder();
+    for (let start = 0; start < names.length; start += 1000) {
+      const batch = names.slice(start, start + 1000).map(name => encoder.encode(name));
+      let page: readonly (FuseStat | FsError)[] | undefined;
+      try { page = await statChildren.call(fs, parent.ino, batch, options); }
       catch (error) { options.signal?.throwIfAborted(); if (!isFsError(error, "ENOTSUP")) throw error; }
+      options.signal?.throwIfAborted();
+      if (page?.length !== batch.length) page = undefined;
+      for (let index = 0; index < batch.length; index++) {
+        const stat = page?.[index];
+        stats.push(!stat || stat instanceof FsError || !["file", "directory", "symlink", "character", "fifo", "socket"].includes(stat.type)
+          || typeof stat.size !== "bigint" || stat.size < 0n ? undefined : copyFuseStat(stat));
+      }
     }
-    options.signal?.throwIfAborted();
-    if (page?.length !== batch.length) page = undefined;
-    for (let index = 0; index < batch.length; index++) {
-      const stat = page?.[index];
-      stats.push(!stat || stat instanceof FsError || !["file", "directory", "symlink", "character", "fifo", "socket"].includes(stat.type)
-        || typeof stat.size !== "bigint" || stat.size < 0n ? undefined : copyFuseStat(stat));
-    }
-  }
-  return stats;
+    return stats;
+  } catch (error) { failed = true; throw error; }
+  finally { await finishCleanup(parent.forget, failed); }
 }
 
 export async function realpathFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions = {}): Promise<string> {

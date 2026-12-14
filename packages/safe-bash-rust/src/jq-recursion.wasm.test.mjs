@@ -13,7 +13,7 @@ test("jq recursion stays bounded with optimized Wasm frames", () => {
   assert.match(child.stdout, /# pass 2\n/);
 });
 
-test("exhausted jq function and path recursion reports a limit and leaves the shell usable", () => {
+test("exhausted jq function and path recursion reports a limit and leaves the shell usable", async () => {
   const bash = new RustWasmBash();
   try {
     for (const program of [
@@ -26,14 +26,14 @@ test("exhausted jq function and path recursion reports a limit and leaves the sh
       assert.deepEqual([r.exitCode, r.stdout, r.stderr], [5, "", "jq: maxDepth limit exceeded\n"]);
       assert.equal(bash.execSync("echo ok").stdout, "ok\n");
     }
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });
 
-test("jq handles two hundred nested user calls without losing the shell", () => {
+test("jq handles two hundred nested user calls without losing the shell", async () => {
   const bash = new RustWasmBash();
   try {
     const result = bash.execSync("jq -n 'def countdown: if . > 0 then .-1 | countdown else . end; 200 | countdown'");
     assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "0\n", ""]);
     assert.equal(bash.execSync("echo still-running").stdout, "still-running\n");
-  } finally { bash.dispose(); }
+  } finally { await bash.dispose(); }
 });

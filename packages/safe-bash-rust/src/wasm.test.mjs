@@ -20409,31 +20409,6 @@ test("unzip honors signed extended timestamps when listing and updating files",a
 });
 
 
-test("exhausted jq function and path recursion reports a limit and leaves the shell usable", async () => {
-  const bash = new RustWasmBash();
-  try {
-    for (const program of [
-      "def f: f; f",
-      "def f: . |= f; try f catch 0",
-      "def f: f; path(f)",
-      "def f: if . > 0 then .-1 | f else . end; 10000 | f",
-    ]) {
-      const r = bash.execSync("jq -n '" + program + "'");
-      assert.deepEqual([r.exitCode, r.stdout, r.stderr], [5, "", "jq: maxDepth limit exceeded\n"]);
-      assert.equal(bash.execSync("echo ok").stdout, "ok\n");
-    }
-  } finally { await bash.dispose(); }
-});
-
-
-test("jq handles two hundred nested user calls without losing the shell", async () => {
-  const bash = new RustWasmBash();
-  try {
-    const result = bash.execSync("jq -n 'def countdown: if . > 0 then .-1 | countdown else . end; 200 | countdown'");
-    assert.deepEqual([result.exitCode, result.stdout, result.stderr], [0, "0\n", ""]);
-    assert.equal(bash.execSync("echo still-running").stdout, "still-running\n");
-  } finally { await bash.dispose(); }
-});
 
 
 test("patsub_replacement toggles literal and expanded ampersands and restores sessions", async () => {

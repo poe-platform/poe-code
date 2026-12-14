@@ -274,6 +274,22 @@ describe("public safe-package verification", () => {
     expect(context.run).not.toHaveBeenCalled();
   });
 
+  it.each(["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions"])(
+    "rejects a consumer tarball alias in %s outside the canonical imports", async field => {
+      const context = fixture();
+      await context.files.writeFile("/consumer.json", JSON.stringify({
+        dependencies: { "@poe-platform/safe-bash": version },
+        [field]: {
+          "@poe-platform/safe-bash": version,
+          "other-fs": context.metadata[0].dist.tarball
+        }
+      }));
+      await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+        .rejects.toThrow("Consumer other-fs: use the canonical @poe-platform/safe-fs package name");
+      expect(context.run).not.toHaveBeenCalled();
+    }
+  );
+
   it.each([null, [], true, "manifest"])("rejects invalid consumer manifest %j", async manifest => {
     const context = fixture();
     await context.files.writeFile("/consumer.json", JSON.stringify(manifest));
@@ -311,10 +327,12 @@ describe("public safe-package verification", () => {
     expect(context.run).not.toHaveBeenCalled();
   });
 
-  it("binds exact consumer versions and public tarball pins without injecting SafeFS", async () => {
+  it.each(["version", "tarball", "alias"])("binds canonical consumer %s pins without injecting SafeFS", async pin => {
     const context = fixture(false, "safe-bash", true, true, true, true);
     await context.files.writeFile("/consumer.json", JSON.stringify({
-      dependencies: Object.fromEntries(context.metadata.map(item => [item.name, item.version])),
+      dependencies: Object.fromEntries(context.metadata.map(item => [item.name,
+        pin === "tarball" ? item.dist.tarball : pin === "alias" ? `npm:${item.name}@${item.version}` : item.version
+      ])),
       overrides: Object.fromEntries(context.metadata.map(item => [item.name, item.dist.tarball]))
     }));
     await context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 });

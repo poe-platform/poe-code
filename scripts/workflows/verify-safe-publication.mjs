@@ -515,12 +515,13 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
               checkPins(specifier, field, name);
               continue;
             }
+            let alias = [...identities.values()].find(identity => identity.tarball === specifier)?.name;
             if (typeof specifier === "string" && specifier.startsWith("npm:")) {
               const separator = specifier.indexOf("@", 5);
-              const alias = separator === -1 ? specifier.slice(4) : specifier.slice(4, separator);
-              if (packageNames.includes(alias) && alias !== name) {
-                throw new Error(`Consumer ${name}: use the canonical ${alias} package name`);
-              }
+              alias = separator === -1 ? specifier.slice(4) : specifier.slice(4, separator);
+            }
+            if (packageNames.includes(alias) && alias !== name) {
+              throw new Error(`Consumer ${name}: use the canonical ${alias} package name`);
             }
             if (!packageNames.includes(name)) continue;
             const identity = identities.get(name);

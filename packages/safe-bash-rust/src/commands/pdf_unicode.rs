@@ -1,6 +1,6 @@
 //! ToUnicode character and range mappings for simple and Identity-H fonts.
-use crate::commands::archive::pdf_reader::Tokens;
 use super::super::super::{Cursor, Value};
+use crate::commands::archive::pdf_reader::Tokens;
 use std::collections::BTreeMap;
 
 pub(super) fn read(
@@ -9,8 +9,9 @@ pub(super) fn read(
     remaining_bytes: &mut usize,
 ) -> Option<BTreeMap<u16, String>> {
     let mut cursor = Cursor(bytes);
-    let mut count = None;
+    let mut count: Option<usize> = None;
     let (mut started, mut codespace) = (false, 0usize);
+    let mut ranges = Vec::new();
     let mut map = BTreeMap::new();
     loop {
         cursor.skip();
@@ -20,21 +21,39 @@ pub(super) fn read(
         let value = cursor.value(0, tokens, false)?;
         match value.word() {
             Some(b"begincmap") if !started => started = true,
-            Some(b"begincodespacerange") if started && codespace == 0 && count == Some(1) => {
-                let Value::String { bytes: low, .. } = cursor.value(0, tokens, false)? else {
-                    return None;
-                };
-                let Value::String { bytes: high, .. } = cursor.value(0, tokens, false)? else {
-                    return None;
-                };
-                if !matches!(low.as_slice(), [0] | [0, 0])
-                    || high.len() != low.len()
-                    || high.iter().any(|&byte| byte != 255)
+            Some(b"begincodespacerange") if started && codespace == 0 => {
+                let count = count.filter(|&n| n > 0 && n <= 65536)?;
+                *remaining_bytes = remaining_bytes
+                    .checked_sub(count.checked_mul(std::mem::size_of::<(u16, u16)>())?)?;
+                ranges.reserve_exact(count);
+                for _ in 0..count {
+                    let Value::String { bytes: low, .. } = cursor.value(0, tokens, false)? else {
+                        return None;
+                    };
+                    let Value::String { bytes: high, .. } = cursor.value(0, tokens, false)? else {
+                        return None;
+                    };
+                    if !matches!(low.len(), 1 | 2)
+                        || high.len() != low.len()
+                        || low > high
+                        || codespace != 0 && codespace != low.len()
+                    {
+                        return None;
+                    }
+                    codespace = low.len();
+                    let [low, high] = [low, high].map(|bytes| {
+                        bytes
+                            .iter()
+                            .fold(0u16, |n, &byte| (n << 8) | u16::from(byte))
+                    });
+                    ranges.push((low, high));
+                }
+                ranges.sort_unstable();
+                if ranges.windows(2).any(|pair| pair[0].1 >= pair[1].0)
                     || cursor.value(0, tokens, false)?.word() != Some(b"endcodespacerange")
                 {
                     return None;
                 }
-                codespace = low.len();
             }
             Some(kind @ (b"beginbfchar" | b"beginbfrange")) if started && codespace != 0 => {
                 let count = count.filter(|&n| n > 0 && n <= 65536)?;
@@ -67,6 +86,10 @@ pub(super) fn read(
                         }
                     }
                     for (index, source) in (first..=last).enumerate() {
+                        let range = ranges.partition_point(|&(low, _)| low <= source);
+                        if source > ranges[range.checked_sub(1)?].1 {
+                            return None;
+                        }
                         let destination = match &target {
                             Value::Array(items) => &items[index],
                             value => value,
@@ -165,6 +188,107 @@ mod tests {
         );
     }
     #[test]
+    fn codespaces_admit_bounded_nonzero_and_disjoint_ranges() {
+        for (ranges, mapping) in [
+            (
+                "1 begincodespacerange <20> <7F>",
+                "1 beginbfrange <41> <43> <0058> endbfrange",
+            ),
+            (
+                "2 begincodespacerange <43> <7F> <20> <42>",
+                "1 beginbfrange <41> <43> [<0058> <0059> <005A>] endbfrange",
+            ),
+            (
+                "2 begincodespacerange <20> <41> <43> <7F>",
+                "2 beginbfchar <41> <0058> <43> <005A> endbfchar",
+            ),
+            (
+                "1 begincodespacerange <0020> <0689>",
+                "1 beginbfrange <0041> <0043> <0058> endbfrange",
+            ),
+            (
+                "2 begincodespacerange <0020> <0041> <0043> <0689>",
+                "2 beginbfchar <0041> <0058> <0043> <005A> endbfchar",
+            ),
+        ] {
+            let source = format!("begincmap {ranges} endcodespacerange {mapping} endcmap");
+            let map = read(source.as_bytes(), &mut Tokens::new(1000), &mut 4096).unwrap();
+            assert_eq!(map[&0x41], "X");
+            assert_eq!(map[&0x43], "Z");
+        }
+    }
+    #[test]
+    fn malformed_codespaces_and_mappings_outside_them_are_rejected() {
+        for (ranges, mapping) in [
+            (
+                "0 begincodespacerange",
+                "1 beginbfchar <41> <0058> endbfchar",
+            ),
+            (
+                "65537 begincodespacerange <00> <FF>",
+                "1 beginbfchar <41> <0058> endbfchar",
+            ),
+            (
+                "1 begincodespacerange <> <>",
+                "1 beginbfchar <41> <0058> endbfchar",
+            ),
+            (
+                "1 begincodespacerange <80> <20>",
+                "1 beginbfchar <41> <0058> endbfchar",
+            ),
+            (
+                "1 begincodespacerange <00> <FFFF>",
+                "1 beginbfchar <41> <0058> endbfchar",
+            ),
+            (
+                "1 begincodespacerange <000000> <FFFFFF>",
+                "1 beginbfchar <000041> <0058> endbfchar",
+            ),
+            (
+                "2 begincodespacerange <00> <7F> <8000> <FFFF>",
+                "1 beginbfchar <41> <0058> endbfchar",
+            ),
+            (
+                "2 begincodespacerange <00> <7F> <40> <FF>",
+                "1 beginbfchar <41> <0058> endbfchar",
+            ),
+            (
+                "2 begincodespacerange <00> <7F>",
+                "1 beginbfchar <41> <0058> endbfchar",
+            ),
+            (
+                "1 begincodespacerange <00> <7F> <80> <FF>",
+                "1 beginbfchar <41> <0058> endbfchar",
+            ),
+            (
+                "1 begincodespacerange <42> <7F>",
+                "1 beginbfchar <41> <0058> endbfchar",
+            ),
+            (
+                "1 begincodespacerange <20> <40>",
+                "1 beginbfchar <41> <0058> endbfchar",
+            ),
+            (
+                "1 begincodespacerange <20> <7F>",
+                "1 beginbfchar <0041> <0058> endbfchar",
+            ),
+            (
+                "2 begincodespacerange <20> <41> <43> <7F>",
+                "1 beginbfrange <41> <43> <0058> endbfrange",
+            ),
+            (
+                "2 begincodespacerange <0020> <0041> <0043> <007F>",
+                "1 beginbfrange <0041> <0043> [<0058> <0059> <005A>] endbfrange",
+            ),
+        ] {
+            let source = format!("begincmap {ranges} endcodespacerange {mapping} endcmap");
+            assert!(
+                read(source.as_bytes(), &mut Tokens::new(1000), &mut 4096).is_none(),
+                "{source}"
+            );
+        }
+    }
+    #[test]
     fn malformed_maps_are_not_partially_decoded() {
         for body in [
             "1 beginbfchar <01> <0041> endbfchar",
@@ -179,7 +303,10 @@ mod tests {
             "1 beginbfrange <0001> <0002> [<0041>] endbfrange",
             "1 beginbfchar <0001> <0041> endbfchar /Other usecmap",
         ] {
-            assert!(read(&cmap(body), &mut Tokens::new(1000), &mut 4096).is_none(), "{body}");
+            assert!(
+                read(&cmap(body), &mut Tokens::new(1000), &mut 4096).is_none(),
+                "{body}"
+            );
         }
         assert!(
             read(
@@ -194,8 +321,16 @@ mod tests {
     fn cmap_tokens_and_retained_unicode_are_bounded() {
         let source = cmap("1 beginbfchar <0001> <0041> endbfchar");
         assert!(read(&source, &mut Tokens::new(5), &mut 4096).is_none());
-        assert!(read(&source, &mut Tokens::new(1000), &mut 99).is_none());
-        assert!(read(&source, &mut Tokens::new(1000), &mut 100).is_some());
-        assert!(read(&source[..source.len() - 1], &mut Tokens::new(1000), &mut 4096).is_none());
+        assert!(read(&source, &mut Tokens::new(1000), &mut 3).is_none());
+        assert!(read(&source, &mut Tokens::new(1000), &mut 103).is_none());
+        assert!(read(&source, &mut Tokens::new(1000), &mut 104).is_some());
+        assert!(
+            read(
+                &source[..source.len() - 1],
+                &mut Tokens::new(1000),
+                &mut 4096
+            )
+            .is_none()
+        );
     }
 }

@@ -2092,7 +2092,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const fontLength = await fonts?.markers.get(BigInt(paragraph.first * 3 + 2));
                   const metadata = await literal(JSON.stringify({
                     fontFamily: fontLength ? new TextDecoder().decode(await storage.read(Number(fontPosition), Number(fontLength))) : undefined,
-                    id: list.id, level: list.level, number: list.number, initialStarts: list.initialStarts, isLegal: list.isLegal,
+                    id: list.id, level: list.level, number: list.number, initialStarts: list.initialStarts, levelFormats: list.levelFormats, isLegal: list.isLegal,
                     format: list.format, template: list.format === "bullet" ? marker : list.template,
                     suffix: list.suffix, alignment: list.alignment, bold: list.bold, italic: list.italic, size: list.size, prefixBytes: 0,
                     indent: {left: view.getFloat64(176), firstLine: view.getFloat64(184), right: view.getFloat64(168)},
@@ -2321,7 +2321,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const fontLength = await fonts?.markers.get(BigInt(block.first * 3 + 2));
                   await documentBlocks.setDocxList({
                     fontFamily: fontLength ? new TextDecoder().decode(await storage.read(Number(fontPosition), Number(fontLength))) : undefined,
-                    id: list.id, level: list.level, number: list.number, initialStarts: list.initialStarts, isLegal: list.isLegal, format: list.format, template: list.format === "bullet" ? marker! : list.template,
+                    id: list.id, level: list.level, number: list.number, initialStarts: list.initialStarts, levelFormats: list.levelFormats, isLegal: list.isLegal, format: list.format, template: list.format === "bullet" ? marker! : list.template,
                     suffix: list.suffix, alignment: list.alignment, bold: list.bold, italic: list.italic, size: list.size, prefixBytes: prefix.length, indent
                   });
                 }

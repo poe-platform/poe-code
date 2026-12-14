@@ -145,7 +145,7 @@ export class DocxNumbering {
     if (!definition) return;
     return {id: (abstract ?? instance).position, instance, level, definitions, starts, definition, abstractDefinition, xml: this.xml};
   }
-  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; initialStarts: number[]; isLegal: boolean | undefined; format: string; template: string; marker: string; border: DocxRunBorder | false | undefined; emphasis: number | undefined; imprint: boolean | undefined; emboss: boolean | undefined; shadow: boolean | undefined; outline: boolean | undefined; verticalAlign: string | undefined; autoKerning: boolean | undefined; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; underlineColor: string | undefined; highlight: string | false | undefined; shading: string | false | undefined; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
+  async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; initialStarts: number[]; levelFormats: string[]; isLegal: boolean | undefined; format: string; template: string; marker: string; border: DocxRunBorder | false | undefined; emphasis: number | undefined; imprint: boolean | undefined; emboss: boolean | undefined; shadow: boolean | undefined; outline: boolean | undefined; verticalAlign: string | undefined; autoKerning: boolean | undefined; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; underlineColor: string | undefined; highlight: string | false | undefined; shading: string | false | undefined; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
     const {id, instance, level, definitions, starts, definition} = resolved;
@@ -153,12 +153,13 @@ export class DocxNumbering {
     const template = await this.value(this.xml, await this.property(this.xml, definition, "lvlText"));
     const legal = await this.child(this.xml, definition, "isLgl");
     const isLegal = legal && ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(legal, "val")));
-    const initialStarts: number[] = [];
+    const initialStarts: number[] = [], levelFormats: string[] = [];
     for (let index = 0; index <= level; index++) {
       const ancestor = definitions[index];
       const start = Number(starts[index] ?? (ancestor && await this.value(this.xml, await this.property(this.xml, ancestor, "start")) || "1"));
       if (!Number.isSafeInteger(start)) return;
       initialStarts.push(start);
+      levelFormats.push(index === level ? format : ancestor ? await this.value(this.xml, await this.property(this.xml, ancestor, "numFmt")) : "");
     }
     const start = initialStarts[level]!;
     // Instances share their abstract list's stream; identical definitions with
@@ -232,7 +233,7 @@ export class DocxNumbering {
     const bold = properties && await this.child(this.xml, properties, "b");
     const suffix = await this.value(this.xml, await this.property(this.xml, definition, "suff"));
     const alignment = await this.value(this.xml, await this.property(this.xml, definition, "lvlJc"));
-    return { id, level, ordered, number: counts[level]!, initialStarts, isLegal, format, template: template || `%${level + 1}.`, marker, alignment, strike: strike ? docxRunStrike("strike", strikeValue ? await this.value(this.xml, strikeValue) : undefined) === true : undefined, italic: italic ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(italic, "val"))) : undefined, color, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t",
+    return { id, level, ordered, number: counts[level]!, initialStarts, levelFormats, isLegal, format, template: template || `%${level + 1}.`, marker, alignment, strike: strike ? docxRunStrike("strike", strikeValue ? await this.value(this.xml, strikeValue) : undefined) === true : undefined, italic: italic ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(italic, "val"))) : undefined, color, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t",
       border: border ? docxRunBorder(borderValues[0], borderValues[1], borderValues[2], borderValues[3]) ?? false : undefined,
       shading: shading ? (!shadingKind || shadingKind === "clear") && shadingFill && shadingFill !== "auto" ? docxRunColor(shadingFill, false) : false : undefined,
       highlight: highlight ? docxNoteHighlight(await this.value(this.xml, await this.xml.attribute(highlight, "val"))) ?? false : undefined,

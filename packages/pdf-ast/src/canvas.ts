@@ -169,7 +169,9 @@ export class PdfPage {
   }
 
   private resolveBox(key: string): [number, number, number, number] {
-    const arr = this.resolveInheritedArray(key) ?? this.resolveInheritedArray("MediaBox");
+    const arr = key === "MediaBox" || key === "CropBox"
+      ? this.resolveInheritedArray(key)
+      : this.cosDoc.resolveArray(dictGet(this.pageDict, key));
     if (arr && arr.items.length >= 4) {
       const n0 = this.cosDoc.resolve(arr.items[0]);
       const n1 = this.cosDoc.resolve(arr.items[1]);
@@ -184,7 +186,8 @@ export class PdfPage {
         return [n0.value, n1.value, n2.value, n3.value];
       }
     }
-    return key === "MediaBox" ? [0, 0, 612, 792] : this.resolveBox("MediaBox");
+    if (key === "MediaBox") return [0, 0, 612, 792];
+    return key === "CropBox" ? this.getMediaBox() : this.getCropBox();
   }
 
   getMediaBox(): [number, number, number, number] {
@@ -208,7 +211,7 @@ export class PdfPage {
   }
 
   getTrimBox(): [number, number, number, number] {
-    return this.resolveInheritedArray("TrimBox") ? this.resolveBox("TrimBox") : this.getCropBox();
+    return this.resolveBox("TrimBox");
   }
 
   getArtBox(): [number, number, number, number] {

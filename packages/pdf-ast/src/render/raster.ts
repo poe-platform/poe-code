@@ -1471,6 +1471,116 @@ function cairoColor(color: PdfRgbColor): PdfRgbColor {
   return { r: cairoComponent(color.r), g: cairoComponent(color.g), b: cairoComponent(color.b) };
 }
 
+/** Image sampling has its own resumable loop so path-only pages do not compile
+ * the per-pixel image branches in the frequently resumed layer renderer. */
+function* paintImageSteps(bitmap: RgbaBitmap, img: PdfEvaluatedImage,
+  page: Pick<PdfDisplayList, "height" | "origin">, scale: number, window: PdfCropRect | undefined,
+  images: RasterImageInput | undefined, clipMask: Uint8Array | undefined,
+  groupAlpha: Float32Array | undefined, splashImageSampling: boolean, work: number): Generator<void, number, void> {
+  const { data: rgba, width, height } = bitmap;
+  const [originX, originY] = page.origin ?? [0, 0], pageTop = originY + page.height;
+  const offsetX = window?.x ?? 0, offsetY = window?.y ?? 0;
+  if (!img.decodedRgba && !img.storedRgba) return work;
+  if (img.storedRgba && !images) throw new Error("Stored PDF pixels require the asynchronous raster driver");
+  const [a, b, c, d, e, f] = img.matrix;
+  const det = a * d - b * c;
+  if (Math.abs(det) <= 1e-8) return work;
+  const cornersPdfX = [e, a + e, a + c + e, c + e];
+  const cornersPdfY = [f, b + f, b + d + f, d + f];
+  const cornersPx = cornersPdfX.map(cx => (cx - originX) * scale - offsetX);
+  const cornersPy = cornersPdfY.map(cy => (pageTop - cy) * scale - offsetY);
+  // Poppler paints both endpoint pixels of axis-aligned images, including
+  // fractional edges whose pixel centers lie outside the image rectangle.
+  const axisAligned = (b === 0 && c === 0) || (a === 0 && d === 0);
+  const clipMinPx = img.clipRect ? Math.floor((img.clipRect[0] - originX) * scale) - offsetX : 0;
+  const clipMaxPx = img.clipRect ? Math.ceil((img.clipRect[2] - originX) * scale) - offsetX - 1 : width - 1;
+  const clipMinPy = img.clipRect ? Math.floor((pageTop - img.clipRect[3]) * scale) - offsetY : 0;
+  const clipMaxPy = img.clipRect ? Math.ceil((pageTop - img.clipRect[1]) * scale) - offsetY - 1 : height - 1;
+  const left = Math.floor(cornersPx[0]!), top = Math.floor(cornersPy[3]!);
+  const right = Math.floor(cornersPx[1]!), bottom = Math.floor(cornersPy[0]!);
+  const dx = img.width / (right - left + 1), dy = img.height / (bottom - top + 1);
+  const splashAxis = splashImageSampling && a > 0 && d > 0 && b === 0 && c === 0;
+  const splash = splashAxis && dx <= 1 && dy <= 1 && dx > 0.25 && dy > 0.25;
+  const splashDown = splashAxis && (dx > 1 || dy > 1);
+  const minPx = Math.max(0, clipMinPx, Math.floor(Math.min(...cornersPx)));
+  const maxPx = Math.min(width - 1, clipMaxPx, axisAligned ? Math.floor(Math.max(...cornersPx)) : Math.ceil(Math.max(...cornersPx)) - 1);
+  const minPy = Math.max(0, clipMinPy, Math.floor(Math.min(...cornersPy)));
+  const maxPy = Math.min(height - 1, clipMaxPy, axisAligned ? Math.floor(Math.max(...cornersPy)) : Math.ceil(Math.max(...cornersPy)) - 1);
+  if (minPx > maxPx || minPy > maxPy) return work;
+
+  // Measure source-pixel footprints through the inverse transform so that
+  // rotations/reflections reduce the appropriate source axis.
+  const widthScale = Math.hypot(d, c) * img.width / Math.abs(det * scale), heightScale = Math.hypot(b, a) * img.height / Math.abs(det * scale);
+  let sampler: RetainedImageSampler | undefined;
+  if (img.storedRgba) {
+    images!.request = {kind:"prepare",image:img,widthScale:splashDown ? 1 : widthScale,heightScale:splashDown ? 1 : heightScale}; yield;
+    sampler = images!.sampler; images!.sampler = undefined;
+  }
+  const source = sampler ? undefined : downscaleImage({width:img.width,height:img.height,data:img.decodedRgba!},splashDown ? 1 : widthScale,splashDown ? 1 : heightScale);
+  // As in PDF.js getImageSmoothingEnabled, smooth downscaling even when
+  // Interpolate is absent. The largest singular value detects enlargement
+  // under skew as well as ordinary axis-aligned scaling.
+  const ax = a * scale / img.width, ay = b * scale / img.width;
+  const bx = c * scale / img.height, by = d * scale / img.height;
+  const s1 = ax * ax + ay * ay, s2 = bx * bx + by * by, cross = ax * bx + ay * by;
+  const smooth = Math.fround((s1 + s2 + Math.hypot(s1 - s2, 2 * cross)) / 2) <= 1;
+  const sample = new Float64Array(4);
+
+  for (let py = minPy, sy = (minPy - top) * dy; py <= maxPy; py++, sy += dy) {
+    if (++work % 16384 === 0) yield;
+    const yPdf = pageTop - (py + offsetY + 0.5) / scale;
+    if (img.clipRect && (yPdf < img.clipRect[1] || yPdf > img.clipRect[3])) continue;
+    const dyPdf = yPdf - f;
+    for (let px = minPx, sx = (minPx - left) * dx; px <= maxPx; px++, sx += dx) {
+      if (++work % 16384 === 0) yield;
+      const xPdf = originX + (px + offsetX + 0.5) / scale;
+      if (img.clipRect && (xPdf < img.clipRect[0] || xPdf > img.clipRect[2])) continue;
+      const dxPdf = xPdf - e;
+      let u = (d * dxPdf - c * dyPdf) / det;
+      let v = (-b * dxPdf + a * dyPdf) / det;
+      if (axisAligned) {
+        u = Math.max(0, Math.min(1, u));
+        v = Math.max(0, Math.min(1, v));
+      } else if (u < 0 || u > 1 || v < 0 || v > 1) continue;
+      let area: SplashImageArea | undefined;
+      if (splashDown) {
+        const [x0, x1] = splashImageRange(px - left, img.width, right - left + 1);
+        const [y0, y1] = splashImageRange(py - top, img.height, bottom - top + 1);
+        area = [x0, y0, x1, y1];
+      }
+      if (sampler) {
+        images!.request = {kind:"sample",sampler,u:splash ? sx : u,v:splash ? sy : v,smooth:area ?? (splash ? "splash" : smooth),out:sample}; yield;
+      } else if (area) {
+        yield* sampleSplashAreaSteps(source!, area, sample);
+      } else if (splash) {
+        sampleSplashImage(source!, sx, sy, sample);
+      } else if (smooth) {
+        sampleImageLinear(source!, u * source!.width - 0.5, (1 - v) * source!.height - 0.5, sample);
+      } else {
+        const sx = Math.min(source!.width - 1, Math.max(0, Math.floor(u * source!.width)));
+        const sy = Math.min(source!.height - 1, Math.max(0, Math.floor((1 - v) * source!.height)));
+        const sIdx = (sy * source!.width + sx) * 4;
+        for (let c = 0; c < 4; c++) { if (++work % 16384 === 0) yield; sample[c] = source!.data[sIdx + c]!; }
+      }
+      blendPixel(
+        rgba,
+        width,
+        height,
+        px,
+        py,
+        {
+          r: (img.transferMaps?.[0]?.[Math.round(sample[0]!)] ?? sample[0]!) / 255,
+          g: (img.transferMaps?.[1]?.[Math.round(sample[1]!)] ?? sample[1]!) / 255,
+          b: (img.transferMaps?.[2]?.[Math.round(sample[2]!)] ?? sample[2]!) / 255,
+        },
+        sample[3]! / 255,
+        img.blendMode, clipMask, groupAlpha
+      );
+    }
+  }
+  return work;
+}
+
 function *renderDisplayListLayerSteps(
   displayList: PdfDisplayList,
   options: RenderToPngOptions,
@@ -1709,105 +1819,8 @@ function *renderDisplayListLayerSteps(
             : undefined));
       }
     } else if (operation.kind === "image") {
-      const img = operation.value;
-      if (!img.decodedRgba && !img.storedRgba) continue;
-      if (img.storedRgba && !images) throw new Error("Stored PDF pixels require the asynchronous raster driver");
-      const [a, b, c, d, e, f] = img.matrix;
-      const det = a * d - b * c;
-      if (Math.abs(det) <= 1e-8) continue;
-      const cornersPdfX = [e, a + e, a + c + e, c + e];
-      const cornersPdfY = [f, b + f, b + d + f, d + f];
-      const cornersPx = cornersPdfX.map(cx => (cx - originX) * scale - offsetX);
-      const cornersPy = cornersPdfY.map(cy => (pageTop - cy) * scale - offsetY);
-      // Poppler paints both endpoint pixels of axis-aligned images, including
-      // fractional edges whose pixel centers lie outside the image rectangle.
-      const axisAligned = (b === 0 && c === 0) || (a === 0 && d === 0);
-      const clipMinPx = img.clipRect ? Math.floor((img.clipRect[0] - originX) * scale) - offsetX : 0;
-      const clipMaxPx = img.clipRect ? Math.ceil((img.clipRect[2] - originX) * scale) - offsetX - 1 : width - 1;
-      const clipMinPy = img.clipRect ? Math.floor((pageTop - img.clipRect[3]) * scale) - offsetY : 0;
-      const clipMaxPy = img.clipRect ? Math.ceil((pageTop - img.clipRect[1]) * scale) - offsetY - 1 : height - 1;
-      const left = Math.floor(cornersPx[0]!), top = Math.floor(cornersPy[3]!);
-      const right = Math.floor(cornersPx[1]!), bottom = Math.floor(cornersPy[0]!);
-      const dx = img.width / (right - left + 1), dy = img.height / (bottom - top + 1);
-      const splashAxis = options.splashImageSampling && original.kind === "image" && a > 0 && d > 0 && b === 0 && c === 0;
-      const splash = splashAxis && dx <= 1 && dy <= 1 && dx > 0.25 && dy > 0.25;
-      const splashDown = splashAxis && (dx > 1 || dy > 1);
-      const minPx = Math.max(0, clipMinPx, Math.floor(Math.min(...cornersPx)));
-      const maxPx = Math.min(width - 1, clipMaxPx, axisAligned ? Math.floor(Math.max(...cornersPx)) : Math.ceil(Math.max(...cornersPx)) - 1);
-      const minPy = Math.max(0, clipMinPy, Math.floor(Math.min(...cornersPy)));
-      const maxPy = Math.min(height - 1, clipMaxPy, axisAligned ? Math.floor(Math.max(...cornersPy)) : Math.ceil(Math.max(...cornersPy)) - 1);
-      if (minPx > maxPx || minPy > maxPy) continue;
-
-      // Measure source-pixel footprints through the inverse transform so that
-      // rotations/reflections reduce the appropriate source axis.
-      const widthScale = Math.hypot(d, c) * img.width / Math.abs(det * scale), heightScale = Math.hypot(b, a) * img.height / Math.abs(det * scale);
-      let sampler: RetainedImageSampler | undefined;
-      if (img.storedRgba) {
-        images!.request = {kind:"prepare",image:img,widthScale:splashDown ? 1 : widthScale,heightScale:splashDown ? 1 : heightScale}; yield;
-        sampler = images!.sampler; images!.sampler = undefined;
-      }
-      const source = sampler ? undefined : downscaleImage({width:img.width,height:img.height,data:img.decodedRgba!},splashDown ? 1 : widthScale,splashDown ? 1 : heightScale);
-      // As in PDF.js getImageSmoothingEnabled, smooth downscaling even when
-      // Interpolate is absent. The largest singular value detects enlargement
-      // under skew as well as ordinary axis-aligned scaling.
-      const ax = a * scale / img.width, ay = b * scale / img.width;
-      const bx = c * scale / img.height, by = d * scale / img.height;
-      const s1 = ax * ax + ay * ay, s2 = bx * bx + by * by, cross = ax * bx + ay * by;
-      const smooth = Math.fround((s1 + s2 + Math.hypot(s1 - s2, 2 * cross)) / 2) <= 1;
-      const sample = new Float64Array(4);
-
-      for (let py = minPy, sy = (minPy - top) * dy; py <= maxPy; py++, sy += dy) {
-    if (++work % 16384 === 0) yield;
-        const yPdf = pageTop - (py + offsetY + 0.5) / scale;
-        if (img.clipRect && (yPdf < img.clipRect[1] || yPdf > img.clipRect[3])) continue;
-        const dyPdf = yPdf - f;
-        for (let px = minPx, sx = (minPx - left) * dx; px <= maxPx; px++, sx += dx) {
-    if (++work % 16384 === 0) yield;
-          const xPdf = originX + (px + offsetX + 0.5) / scale;
-          if (img.clipRect && (xPdf < img.clipRect[0] || xPdf > img.clipRect[2])) continue;
-          const dxPdf = xPdf - e;
-          let u = (d * dxPdf - c * dyPdf) / det;
-          let v = (-b * dxPdf + a * dyPdf) / det;
-          if (axisAligned) {
-            u = Math.max(0, Math.min(1, u));
-            v = Math.max(0, Math.min(1, v));
-          } else if (u < 0 || u > 1 || v < 0 || v > 1) continue;
-          let area: SplashImageArea | undefined;
-          if (splashDown) {
-            const [x0, x1] = splashImageRange(px - left, img.width, right - left + 1);
-            const [y0, y1] = splashImageRange(py - top, img.height, bottom - top + 1);
-            area = [x0, y0, x1, y1];
-          }
-          if (sampler) {
-            images!.request = {kind:"sample",sampler,u:splash ? sx : u,v:splash ? sy : v,smooth:area ?? (splash ? "splash" : smooth),out:sample}; yield;
-          } else if (area) {
-            yield* sampleSplashAreaSteps(source!, area, sample);
-          } else if (splash) {
-            sampleSplashImage(source!, sx, sy, sample);
-          } else if (smooth) {
-            sampleImageLinear(source!, u * source!.width - 0.5, (1 - v) * source!.height - 0.5, sample);
-          } else {
-            const sx = Math.min(source!.width - 1, Math.max(0, Math.floor(u * source!.width)));
-            const sy = Math.min(source!.height - 1, Math.max(0, Math.floor((1 - v) * source!.height)));
-            const sIdx = (sy * source!.width + sx) * 4;
-            for (let c = 0; c < 4; c++) { if (++work % 16384 === 0) yield; sample[c] = source!.data[sIdx + c]!; }
-          }
-          blendPixel(
-            rgba,
-            width,
-            height,
-            px,
-            py,
-            {
-              r: (img.transferMaps?.[0]?.[Math.round(sample[0]!)] ?? sample[0]!) / 255,
-              g: (img.transferMaps?.[1]?.[Math.round(sample[1]!)] ?? sample[1]!) / 255,
-              b: (img.transferMaps?.[2]?.[Math.round(sample[2]!)] ?? sample[2]!) / 255,
-            },
-            sample[3]! / 255,
-            img.blendMode, clipMask, groupAlpha
-          );
-        }
-      }
+      work = yield* paintImageSteps({ data: rgba, width, height }, operation.value, displayList, scale, window,
+        images, clipMask, groupAlpha, !!options.splashImageSampling && original.kind === "image", work);
     }
   }
 

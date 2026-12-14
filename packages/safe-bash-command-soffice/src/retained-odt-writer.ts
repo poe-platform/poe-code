@@ -707,12 +707,34 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode("</office:automatic-styles><office:master-styles>"); yield* read(masterSpan);
     yield encoder.encode("</office:master-styles></office:document-styles>");
   })(), attributes);
-  const properties = [["dc:title", document.documentTitle], ["dc:subject", document.documentSubject], ["dc:description", document.documentDescription], ["meta:initial-creator", document.documentAuthor], ["dc:creator", document.documentLastEditor], ["meta:editing-cycles", document.documentRevision], ["meta:creation-date", document.documentCreated], ["dc:date", document.documentModified], ["meta:print-date", document.documentLastPrinted], ["dc:language", document.documentLanguage]] as const;
+  const properties = [["dc:title", document.documentTitle], ["dc:subject", document.documentSubject], ["dc:description", document.documentDescription], ["meta:initial-creator", document.documentAuthor], ["dc:creator", document.documentLastEditor], ["meta:editing-cycles", document.documentRevision], ["meta:creation-date", document.documentCreated], ["dc:date", document.documentModified], ["meta:print-date", document.documentLastPrinted], ["dc:language", document.documentLanguage], ["meta:keyword", document.documentKeywords]] as const;
   const hasMetadata = properties.some(([, value]) => value?.size);
   if (hasMetadata) await writer.addSource("meta.xml", (async function* () {
     yield encoder.encode('<?xml version="1.0" encoding="UTF-8"?><office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.3"><office:meta>');
     for (const [name, value] of properties) {
       if (!value?.size) continue;
+      if (name === "meta:keyword") {
+        // The DOCX reader retains the compressed keyword list with comma-space
+        // separators. Stream each entry without buffering even a long keyword.
+        const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        let open = false;
+        for await (const bytes of read(value)) {
+          let start = 0;
+          for (let end = 0; end <= bytes.length; end++) {
+            if (end < bytes.length && bytes[end] !== 44 && bytes[end] !== 32) continue;
+            if (end > start) {
+              if (!open) { yield encoder.encode("<meta:keyword>"); open = true; }
+              yield encoder.encode(escape(decoder.decode(bytes.subarray(start, end), {stream: true})));
+            }
+            if (end < bytes.length && open) {
+              yield encoder.encode(escape(decoder.decode()) + "</meta:keyword>"); open = false;
+            }
+            start = end + 1;
+          }
+        }
+        if (open) yield encoder.encode(escape(decoder.decode()) + "</meta:keyword>");
+        continue;
+      }
       yield encoder.encode(`<${name}>`);
       const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
       for await (const bytes of read(value)) yield encoder.encode(escape(decoder.decode(bytes, {stream: true})));

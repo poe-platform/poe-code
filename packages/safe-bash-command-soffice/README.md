@@ -102,6 +102,7 @@ style-defined starting numbers, and explicit item restarts without adding number
 Bullet lists retain editable custom markers, symbol fonts, item order, and nested levels.
 Asynchronous DOCX-to-ODT conversion accepts `--convert-to odt` and `odt:writer8`.
 Original-author and last-editor metadata remain independent and preserve Unicode, XML-special characters, and significant spaces; absent or empty values stay absent.
+Document keywords become separate ODT entries in their original order, splitting spaces, commas, semicolons, colons, and tabs; repeated separators do not create blank entries. Unicode and literal nonseparator whitespace are preserved.
 Document language metadata preserves authored language, script, and region tags; absent or empty values stay absent.
 It preserves authored creation timestamps, including timezone offsets and fractional seconds; absent or empty timestamps stay absent.
 Document-title fields (`TITLE` and `DOCPROPERTY Title`), subject fields (`SUBJECT` and

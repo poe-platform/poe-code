@@ -551,6 +551,10 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
             if (reference.kind === "ref") await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value: target });
           }
         }
+        if (!formState) for (const field of fields.items) {
+          const dict = await sourceValue(field), name = dict?.kind === "dict" && await sourceValue(dictGet(dict, "T"));
+          if (name && name.kind === "string") await fieldNames.intern(decodePdfString(name));
+        }
         let addedFields = false; const rootNumbers = new IntegerTable(backing);
         for (const field of fields.items) {
           if (formState && (field.kind !== "ref" || !selectedFields.has(field.objectNumber) || reusedFields.has(field.objectNumber))) continue;
@@ -563,6 +567,18 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           }
           if (await rootNumbers.get(BigInt(cloned.objectNumber)) === undefined) {
             await rootNumbers.set(BigInt(cloned.objectNumber), 1n);
+            if (!formState && dict) {
+              const name = await targetValue(dictGet(dict, "T"));
+              if (name?.kind === "string") {
+                const base = decodePdfString(name);
+                if (!(await formNames.intern(base)).added) {
+                  let suffix = 1;
+                  while (!(await fieldNames.intern(`${base}+${suffix}`)).added || !(await formNames.intern(`${base}+${suffix}`)).added) { await checkpoint(); suffix++; }
+                  dictSet(dict, "T", cosString(`${base}+${suffix}`));
+                  await store.set({ objectNumber: cloned.objectNumber, generationNumber: 0, value: dict });
+                }
+              }
+            }
             const parent = Number(await formState?.get(0n) ?? 0n);
             if (parent && dict) {
               const namespace = (await store.get(parent))!.value as PdfCosDict, children = dictGet(namespace, "Kids")!;

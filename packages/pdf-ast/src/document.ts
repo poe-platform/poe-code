@@ -548,7 +548,7 @@ export class PdfDocument {
               }
             }
           }
-          clonedRootFieldRefs.push(cloned);
+          if (!clonedRootFieldRefs.some(root => root.objectNumber === cloned.objectNumber)) clonedRootFieldRefs.push(cloned);
         }
       }
 

@@ -58,9 +58,13 @@ try {
       error => error === canceled, "Installed native FUSE directory read must preserve cancellation identity");
     const names = [];
     let offset = 0n;
+    let firstPage;
     // The host listing bounds the loop even if native pagination never ends.
     for (let index = 0; index <= expectedNames.length; index++) {
+      assert.deepEqual(await fs.readdir(fs.root, directory, offset, 0), { entries: [], eof: false },
+        "Installed native FUSE zero-entry page changed contents or EOF");
       const page = await fs.readdir(fs.root, directory, offset, 1);
+      firstPage ??= page;
       assert.ok(page.entries.length <= 1, "Installed native FUSE directory exceeded its page size");
       assert.deepEqual(await fs.readdir(fs.root, directory, offset, 1), page,
         "Installed native FUSE directory cookie replay");
@@ -73,8 +77,12 @@ try {
       assert.equal(page.entries.length, 1, "Installed native FUSE directory made no progress");
     }
     assert.deepEqual(names.sort(), expectedNames.sort(), "Installed native FUSE directory lost or repeated entries");
+    assert.deepEqual(await fs.readdir(fs.root, directory, offset, 0), { entries: [], eof: false },
+      "Installed native FUSE zero-entry page changed contents or EOF");
     assert.deepEqual(await fs.readdir(fs.root, directory, offset, 1), { entries: [], eof: true },
       "Installed native FUSE directory EOF");
+    assert.deepEqual(await fs.readdir(fs.root, directory, 0n, 1), firstPage,
+      "Installed native FUSE directory failed to rewind after EOF");
   } finally {
     await fs.releasedir(fs.root, directory);
   }

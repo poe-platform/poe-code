@@ -23,6 +23,9 @@ it.each([
   ["directory-cookie", "Installed native FUSE directory cookie must advance"],
   ["directory-replay", "Installed native FUSE directory cookie replay"],
   ["directory-release", "Installed native FUSE directory handle survived release"],
+  ["directory-rewind", "Installed native FUSE directory failed to rewind after EOF"],
+  ["directory-zero-entries", "Installed native FUSE zero-entry page changed contents or EOF"],
+  ["directory-zero-eof", "Installed native FUSE zero-entry page changed contents or EOF"],
   ["mutation-rename", "Installed native FUSE rename left the old path"],
   ["mutation-unlink", "Installed native FUSE unlink left the renamed path"],
   ["mutation-retained-read", "Installed native FUSE retained handle lost bytes"],
@@ -108,7 +111,8 @@ it.each([
       return result;
     };
   }
-  if (defect === "directory-entries") fs.readdir = async (_ino, _fh, _offset, _size, controls) => {
+  if (defect === "directory-entries") fs.readdir = async (ino, fh, offset, size, controls) => {
+    if (size === 0) return readdir(ino, fh, offset, size, controls);
     controls?.signal?.throwIfAborted();
     return { entries: [], eof: true };
   };
@@ -123,12 +127,35 @@ it.each([
     const readdir = fs.readdir.bind(fs);
     const seen = new Set<bigint>();
     fs.readdir = async (...args) => {
+      if (args[3] === 0) return readdir(...args);
       if (args[2] !== 0n && seen.has(args[2])) return { entries: [], eof: true };
       seen.add(args[2]);
       return readdir(...args);
     };
   }
   if (defect === "directory-release") releasedir.mockResolvedValue();
+  if (defect === "directory-rewind") {
+    const readdir = fs.readdir.bind(fs);
+    let ended = false;
+    fs.readdir = async (...args) => {
+      const page = await readdir(...args);
+      if (args[0] === fs.root) {
+        if (ended && args[2] === 0n) return { entries: [], eof: true };
+        ended ||= page.eof;
+      }
+      return page;
+    };
+  }
+  if (defect === "directory-zero-entries" || defect === "directory-zero-eof") {
+    const readdir = fs.readdir.bind(fs);
+    fs.readdir = async (...args) => {
+      if (args[3] !== 0) return readdir(...args);
+      const page = await readdir(...args);
+      return defect === "directory-zero-eof"
+        ? { ...page, eof: !page.eof }
+        : readdir(args[0], args[1], args[2], 1, args[4]);
+    };
+  }
   if (defect.startsWith("replacement-")) {
     const rename = fs.rename!.bind(fs);
     fs.rename = async (...args) => {

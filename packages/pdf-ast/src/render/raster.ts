@@ -134,6 +134,8 @@ export interface PdfCropRect {
 }
 
 export interface RenderToPngOptions {
+  /** Maximum content nesting at a Form invocation (default 100); independent of COS parser depth. */
+  readonly maxFormDepth?: number | undefined;
   /** Suppress glyph painting while retaining text clipping for nontext backgrounds. */
   readonly hideText?: boolean | undefined;
   readonly cairoSolidColors?: boolean | undefined;

@@ -443,6 +443,15 @@ CMap sources parse incrementally from retained tokens; skipped comments do not
 become resident source buffers. Mapping tables and individual tokens remain
 separately admitted state.
 
+Form XObjects support nested content through `maxFormDepth` (100 by default),
+available on buffered text extraction, page evaluation/rendering, and retained
+evaluation/text/render options. Set a non-negative safe integer to choose the
+maximum content depth at a Form invocation; zero rejects all Form invocations.
+Circular Forms terminate with `E_LIMIT` at that limit. This is separate from
+the COS parser's `maxRecursionDepth`. Retained resource and staging budgets and
+cancellation still apply at every depth. Pattern and soft-mask nesting retain
+their separate limits.
+
 `renderRetainedShading(document, node, settings, storage, options)` renders a
 selected shading through retained reads. It shares the buffered renderer for
 all seven PDF shading types, decodes selected ICC profiles, skips unrelated resources,

@@ -1092,6 +1092,9 @@ export function* resolveMaskParameterSteps(mask: PdfCosDict, form: PdfCosStream,
 }
 
 export interface PdfContentEvaluationOptions {
+  /** Maximum content nesting at a Form invocation (default 100). A non-negative
+   * safe integer, independent of COS parser depth; also bounds circular Forms. */
+  readonly maxFormDepth?: number | undefined;
   readonly pageIndex: number;
   readonly width: number;
   readonly height: number;
@@ -1180,6 +1183,8 @@ function closeEvaluationIterators(iterators: ReadonlyArray<Pick<Iterator<unknown
  * The driver owns
  * resource admission and cursor cleanup, including on early return or failure. */
 export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, "nodes"> & { readonly geometryStorage?: PdfPixelStorage | undefined; readonly geometrySignal?: AbortSignal | undefined }): EvaluationWork {
+  const maxFormDepth = params.maxFormDepth ?? 100;
+  if (!Number.isSafeInteger(maxFormDepth) || maxFormDepth < 0) throw new RangeError("Invalid maxFormDepth");
   const fonts: FontScope = [params.resourcesDict];
   function* selectedFont(scopes: FontScope, name: string): EvaluationWork<ResolvedPageFont | undefined> {
     for (const resources of scopes) {
@@ -2117,7 +2122,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                   ...(st.clipRect ? { clipRect: [...st.clipRect] as [number, number, number, number] } : {}),
                 }, patternMask, activeResources, activeFonts, depth);
               } else if (sub === "Form") {
-                if (depth >= 8) throw new PdfError("E_LIMIT", "PDF Form nesting limit exceeded");
+                if (depth >= maxFormDepth) throw new PdfError("E_LIMIT", "PDF Form nesting limit exceeded");
                 yield* paintForm(xobjNode, activeResources, activeFonts, depth, mcid, actualText, false, actualTextSpan);
               }
             }

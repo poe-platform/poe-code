@@ -915,7 +915,7 @@ export class PdfDocument {
   }
 
   renderPageToPng(index: number, options?: RenderToPngOptions): Uint8Array {
-    return renderDisplayListToPng(this.getPage(index).evaluateDisplayList(), options);
+    return renderDisplayListToPng(this.getPage(index).evaluateDisplayList({ maxFormDepth: options?.maxFormDepth }), options);
   }
 
   getFormFields(): PdfFormFieldInfo[] {

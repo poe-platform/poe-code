@@ -23,7 +23,7 @@ import type { PdfContentEvent } from "./parser.js";
 import { parseContentStreamEvents } from "./range-events.js";
 import type { ParseContentRangeOptions } from "./range-operator-parser.js";
 
-export interface PdfRetainedEvaluationOptions extends ParseContentRangeOptions {
+export interface PdfRetainedEvaluationOptions extends ParseContentRangeOptions, Pick<PdfContentEvaluationOptions, "maxFormDepth"> {
   readonly onWarning?: ((message: string) => void) | undefined;
   /** Conservative cumulative resource admission for this traversal. Path and
    * composite capture arrays and object-reader caches have separate ownership. */
@@ -154,7 +154,7 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
     finally { await owner.close().catch(error => { if (!failed) throw error; }); }
   }
   const input = "events" in content ? (async function* () { yield* content.events; })() : cursor(content);
-  const work = evaluateContentSteps({...params,geometryStorage:options.imageStorage ?? options.pathStorage,geometrySignal:options.signal,skipImages:options.skipImages,skipGlyphOutlines:options.skipGlyphOutlines,glyphsAsPaths:options.glyphsAsPaths});
+  const work = evaluateContentSteps({...params,maxFormDepth:options.maxFormDepth ?? params.maxFormDepth,geometryStorage:options.imageStorage ?? options.pathStorage,geometrySignal:options.signal,skipImages:options.skipImages,skipGlyphOutlines:options.skipGlyphOutlines,glyphsAsPaths:options.glyphsAsPaths});
   const nested = new Map<PdfEvaluationContentSource, AsyncGenerator<PdfContentEvent, void, void>>();
   const fonts: { resources: PdfCosDict | undefined; name: string; font: ResolvedPageFont | undefined }[] = [];
   const resourceOptions = { onWarning: options.onWarning, chunkBytes, maxStagingBytes: options.maxStagingBytes ?? Infinity, onAllocation: charge, ...(signal ? { signal } : {}) };

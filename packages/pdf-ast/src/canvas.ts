@@ -760,7 +760,7 @@ export class PdfPage {
     this.cosDoc.requiresFullRewrite = true;
   }
 
-  evaluateDisplayList(options?: { readonly hideAnnotations?: boolean | undefined; readonly skipImages?: boolean | undefined }): PdfDisplayList {
+  evaluateDisplayList(options?: { readonly hideAnnotations?: boolean | undefined; readonly skipImages?: boolean | undefined; readonly maxFormDepth?: number | undefined }): PdfDisplayList {
     const { width, height } = this.getSize();
     const baseNodes: PdfContentNode[] = [{ kind: "graphics-group", ops: [...this.getContentAst()] }];
     const pageRes = this.getResourcesDict();
@@ -796,11 +796,12 @@ export class PdfPage {
       resourcesDict: evalResourcesDict,
       annotations: extractPageAnnotations(this.cosDoc, this.pageDict),
       skipImages: options?.skipImages,
+      maxFormDepth: options?.maxFormDepth,
     }), userUnit: unit?.kind === "number" && Number.isFinite(unit.value) && unit.value > 0 ? unit.value : 1, cropBox: [cropBox[0] - originX, cropBox[1] - originY, cropBox[2] - originX, cropBox[3] - originY] };
   }
 
   extractPage(options?: ExtractTextOptions): PdfExtractedPage {
-    const dl = this.evaluateDisplayList({ skipImages: true });
+    const dl = this.evaluateDisplayList({ skipImages: true, maxFormDepth: options?.maxFormDepth });
     const extracted = extractPageFromDisplayList(dl, options);
     const tables = extractTablesFromDisplayList(dl);
     return {
@@ -818,11 +819,11 @@ export class PdfPage {
   }
 
   renderToBitmap(options?: RenderToPngOptions): RgbaBitmap {
-    return renderDisplayListToBitmap(this.evaluateDisplayList({ hideAnnotations: options?.hideAnnotations }), options);
+    return renderDisplayListToBitmap(this.evaluateDisplayList(options), options);
   }
 
   renderToPng(options?: RenderToPngOptions): Uint8Array {
-    return renderDisplayListToPng(this.evaluateDisplayList({ hideAnnotations: options?.hideAnnotations }), options);
+    return renderDisplayListToPng(this.evaluateDisplayList(options), options);
   }
 }
 

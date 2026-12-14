@@ -1,3 +1,4 @@
+import type { PdfContentEvaluationOptions } from "../content/evaluator.js";
 import { formatBidiText, textDirectionBalance } from "./bidi-text.js";
 import { numericTextPart, logicalLineGeometry, logicalTextOrder, type LogicalOrderReply } from "./logical-text-order.js";
 import { continuesTextFlow, textFlowBox, textFlowDirection } from "./text-flow.js";
@@ -12,7 +13,7 @@ import type {
   PdfTextWord,
 } from "../ast.js";
 
-export interface ExtractTextOptions {
+export interface ExtractTextOptions extends Pick<PdfContentEvaluationOptions, "maxFormDepth"> {
   /** Apply a page quarter-turn and origin translation before grouping text. */
   readonly textTransform?: readonly [number, number, number, number, number, number];
   /** Keep literal space glyphs for HTML/XML conversion. */

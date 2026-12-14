@@ -91,6 +91,16 @@ const cases = [
   ...["0", "false", "off"].map(value => [value, `<w:strike w:val="${value}"/>`, "none", "none"] as const),
   ["Inherited", '<w:rStyle w:val="Strike"/>', "none", "solid"],
   ["Reset", '<w:rStyle w:val="Strike"/><w:strike w:val="0"/>', "none", "none"],
+  ["DoubleStrike", "<w:dstrike/>", "none", "solid", undefined, undefined, undefined, "double"],
+  ...["0", "false", "off"].flatMap(value => [
+    [value, `<w:dstrike w:val="${value}"/>`, "none", "none"],
+    ["DoubleAgain", "<w:dstrike/>", "none", "solid", undefined, undefined, undefined, "double"]
+  ] as const),
+  ["SingleAfterDouble", "<w:strike/>", "none", "solid"],
+  ["InheritedDouble", '<w:rStyle w:val="DoubleStrike"/>', "none", "solid", undefined, undefined, undefined, "double"],
+  ["ResetDouble", '<w:rStyle w:val="DoubleStrike"/><w:dstrike w:val="0"/>', "none", "none"],
+  ["OverrideDouble", '<w:rStyle w:val="DoubleStrike"/><w:strike/>', "none", "solid"],
+  ["WaveDoubleStrike", '<w:u w:val="wave" w:color="CC2211"/><w:dstrike/>', "wave", "solid", "single", undefined, "#cc2211", "double"],
   ["Both", "<w:u/><w:strike/>", "solid", "solid"],
   ["After", "", "none", "none"]
 ] as const;
@@ -100,7 +110,7 @@ function mixedInput() {
   const fields = '<w:p><w:fldSimple w:instr="PAGE"><w:r><w:t>99</w:t></w:r></w:fldSimple><w:fldSimple w:instr="NUMPAGES"><w:r><w:t>99</w:t></w:r></w:fldSimple></w:p>';
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:rPr><w:u/><w:b/><w:color w:val="654321"/></w:rPr><w:t>Body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Strike"><w:rPr><w:strike/></w:rPr></w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Strike"><w:rPr><w:strike/></w:rPr></w:style><w:style w:type="character" w:styleId="DoubleStrike"><w:rPr><w:dstrike/></w:rPr></w:style></w:styles>`),
     "word/_rels/document.xml.rels": encode(`<Relationships>${["header", "footer"].map(kind => `<Relationship Id="${kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}.xml"/>`).join("")}</Relationships>`),
     "word/header.xml": encode(`<w:hdr ${ns}>${paragraph}${fields}</w:hdr>`),
     "word/footer.xml": encode(`<w:ftr ${ns}>${paragraph}${fields}</w:ftr>`)
@@ -140,7 +150,7 @@ for (const route of ["async", "file", "command"] as const) it(`preserves mixed h
     for (const kind of ["header", "footer"]) {
       const story = [...elements(styles.find(node => node.localName === kind)!)];
       assert.deepEqual(runs(story).flatMap(run => Array.from(run.text, character => ({...run, text: character}))),
-        cases.flatMap(([text, , underline, strike, type = "single", mode, underlineColor = "font-color"]) => Array.from(text, character => ({text: character, underline, type: underline !== "none" ? type : undefined, mode, underlineColor: underline !== "none" ? underlineColor : undefined, strike, strikeType: strike === "solid" ? "single" : undefined, strikeWidth: strike === "solid" ? "auto" : undefined, italic: "italic", bold: "bold", color: "#123456"}))));
+        cases.flatMap(([text, , underline, strike, type = "single", mode, underlineColor = "font-color", strikeType = "single"]) => Array.from(text, character => ({text: character, underline, type: underline !== "none" ? type : undefined, mode, underlineColor: underline !== "none" ? underlineColor : undefined, strike, strikeType: strike === "solid" ? strikeType : undefined, strikeWidth: strike === "solid" ? "auto" : undefined, italic: "italic", bold: "bold", color: "#123456"}))));
       assert.deepEqual(story.filter(node => node.localName === "p" && text(node)).map(text), [cases.map(([text]) => text).join(""), "11"]);
       assert.equal(story.filter(node => node.localName === "page-number").length, 1);
       assert.equal(story.filter(node => node.localName === "page-count").length, 1);

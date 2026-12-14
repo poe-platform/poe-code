@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import {it} from "node:test";
+import {readFileSync} from "node:fs";
+import customLabels from "./fixtures/docx-odt-custom-label/wasm.json" with {type: "json"};
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
@@ -10,10 +12,10 @@ const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
 type Kind = "footnote" | "endnote";
-function fixture(kind: Kind, start?: string, format = "decimal", settingsStart?: string, restart?: string) {
+function fixture(kind: Kind, start?: string, format = "decimal", settingsStart?: string, restart?: string, custom?: {flag?: string | undefined; xml: string}) {
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body><w:p>${[8, 3].map((id, i) => `<w:r><w:t>Body${i + 1}</w:t><w:${kind}Reference w:id="${id}"/></w:r>`).join("")}</w:p><w:sectPr><w:${kind}Pr><w:numFmt w:val="${format}"/>${start === undefined ? "" : `<w:numStart w:val="${start}"/>`}${restart === undefined ? "" : `<w:numRestart w:val="${restart}"/>`}</w:${kind}Pr></w:sectPr></w:body></w:document>`),
+    "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body><w:p>${[8, 3].map((id, i) => `<w:r><w:t>Body${i + 1}</w:t><w:${kind}Reference w:id="${id}"${i === 0 && custom?.flag !== undefined ? ` w:customMarkFollows="${custom.flag}"` : ""}/>${i === 0 && custom ? `<w:t>${custom.xml}</w:t>` : ""}</w:r>`).join("")}</w:p><w:sectPr><w:${kind}Pr><w:numFmt w:val="${format}"/>${start === undefined ? "" : `<w:numStart w:val="${start}"/>`}${restart === undefined ? "" : `<w:numRestart w:val="${restart}"/>`}</w:${kind}Pr></w:sectPr></w:body></w:document>`),
     "word/settings.xml": encode(`<w:settings xmlns:w="${w}">${settingsStart === undefined ? "" : `<w:${kind}Pr><w:numStart w:val="${settingsStart}"/></w:${kind}Pr>`}</w:settings>`),
     "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`),
     [`word/${kind}s.xml`]: encode(`<w:${kind}s xmlns:w="${w}">${[3, 8].map(id => `<w:${kind} w:id="${id}"><w:p><w:r><w:${kind}Ref/><w:t>Note${id}</w:t></w:r></w:p></w:${kind}>`).join("")}</w:${kind}s>`)
@@ -59,7 +61,7 @@ const cases = [
   {format: "lowerLetter", odt: "a", start: 27, labels: ["aa", "bb"]},
   {format: "lowerLetter", odt: "a", start: 52, labels: ["zz", "aaa"]}
 ];
-function check(result: NonNullable<Awaited<ReturnType<typeof convert>>>, kind: Kind, sample: typeof cases[number]) {
+function check(result: NonNullable<Awaited<ReturnType<typeof convert>>>, kind: Kind, sample: typeof cases[number], custom = false) {
   const configuration = result.styles.find(node => node.localName === "notes-configuration" && attr(node, "note-class") === kind);
   assert.ok(configuration);
   assert.equal(attr(configuration, "num-format"), sample.odt);
@@ -70,7 +72,7 @@ function check(result: NonNullable<Awaited<ReturnType<typeof convert>>>, kind: K
   assert.equal(new Set(notes.map(node => attr(node, "id"))).size, 2);
   assert.deepEqual(notes.map(node => attr(node, "note-class")), [kind, kind]);
   assert.deepEqual(notes.map(node => node.children[0]!.text), sample.labels);
-  assert.ok(notes.every(node => attr(node.children[0]!, "label") === undefined), "citations remain automatic and editable");
+  assert.ok(notes.slice(custom ? 1 : 0).every(node => attr(node.children[0]!, "label") === undefined), "citations remain automatic and editable");
   assert.deepEqual(notes.map(node => [...elements(node.children[1]!)].map(child => child.text).join("")), ["Note8", "Note3"]);
 }
 for (const kind of ["footnote", "endnote"] as const) {
@@ -99,7 +101,7 @@ it("keeps each-page footnotes distinct from document-wide numbering", async () =
 for (const kind of ["footnote", "endnote"] as const)
 for (const failure of ["none", "storage limit", "cancel publication", "output limit"] as const)
 it(`ODT ${kind} starts preserve bounded IO and atomic output: ${failure}`, async () => {
-  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(fixture(kind, "9"))), "padding.bin": new Uint8Array(9 * 1024 * 1024)});
+  const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(fixture(kind, "9", "decimal", undefined, undefined, {flag: "1", xml: "†"}))), "padding.bin": new Uint8Array(9 * 1024 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = encode("previous ODT"), controller = new AbortController(), stopped = new Error(failure);
   const scratch = new Set<unknown>(); let created = 0, closed = 0, writes = 0, largest = 0;
   const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), read = fs.read.bind(fs), write = fs.write!.bind(fs), publish = fs.publish!.bind(fs);
@@ -134,4 +136,37 @@ it(`ODT ${kind} starts preserve bounded IO and atomic output: ${failure}`, async
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["input.docx", "input.odt"]);
   } finally {await fs.destroy();}
+});
+
+for (const kind of ["footnote", "endnote"] as const) {
+  for (const sample of [
+    {flag: "1", xml: "*", label: "*"},
+    {flag: "true", xml: "†", label: "†"},
+    {flag: "on", xml: "&amp;&lt;&gt;&quot;&apos;", label: String.fromCharCode(38, 60, 62, 34, 39)},
+    {flag: "0", xml: "*", label: undefined},
+    {flag: "false", xml: "†", label: undefined},
+    {flag: undefined, xml: "", label: undefined}
+  ]) it(`retains authored ODT ${kind} custom label (${sample.flag})`, async () => {
+    const result = (await convert(fixture(kind, "1", "decimal", undefined, undefined, sample)))!;
+    const notes = result.content.filter(node => node.localName === "note");
+    assert.deepEqual(notes.map(node => attr(node.children[0]!, "label")), [sample.label, undefined]);
+    check(result, kind, {...cases[0]!, start: 1, labels: sample.label ? [sample.label, "1"] : ["1", "2"]}, !!sample.label);
+  });
+  for (const route of ["file", "command"] as const) it(`exports custom ${kind} labels (${route})`, async () => {
+    const result = (await convert(fixture(kind, "9", "decimal", undefined, undefined, {flag: "1", xml: "†"}), route))!;
+    const notes = result.content.filter(node => node.localName === "note");
+    assert.deepEqual(notes.map(node => attr(node.children[0]!, "label")), ["†", undefined]);
+    check(result, kind, {...cases[0]!, labels: ["†", "9"]}, true);
+  });
+}
+
+// Recorded from @matbee/libreoffice-converter 2.7.2 (LibreOffice WASM).
+// Custom labels survive ODT reopening; automatic citations carry no text:label.
+for (const sample of customLabels) it(`matches WASM ODT note metadata: ${sample.file}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-note-custom-mark/${sample.file}`, import.meta.url)));
+  const result = (await convert(input))!;
+  assert.deepEqual(result.content.filter(node => node.localName === "note").map(node => ({
+    kind: attr(node, "note-class"), citation: node.children[0]!.text,
+    label: attr(node.children[0]!, "label") ?? null
+  })), sample.notes);
 });

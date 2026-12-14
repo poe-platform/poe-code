@@ -592,9 +592,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[87] = underline;
           bytes[88] = image ? 3 : 0;
           const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
-          if (!image && !math && (endnote || ruby || combine && combineBrackets !== "none" || runBorder || sizeCs || italicCs || boldCs || fontFamilyCs || pageField === "PAGE" && background)) {
+          if (!image && !math && (customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || sizeCs || italicCs || boldCs || fontFamilyCs || pageField === "PAGE" && background)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({endnote: endnote ? JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))) : undefined, ruby, combineBrackets, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({customNoteLabel: customMark?.text, endnote: endnote ? JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))) : undefined, ruby, combineBrackets, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
           if (background && !image && !math && !(bytes[118] & 2)) {

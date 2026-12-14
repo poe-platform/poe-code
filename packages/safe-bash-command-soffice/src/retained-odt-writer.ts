@@ -208,11 +208,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
                   if (repeatedEndnote) await append(output, `<text:note-ref text:ref-name="Endnote${active.endnote.id}" text:reference-format="text">`);
                   else {
                     await endnotes.set(BigInt(active.endnote.id), 1n); endnoteCount++;
-                    await append(output, `<text:note text:id="Endnote${active.endnote.id}" text:note-class="endnote"><text:note-citation>`);
+                    await append(output, `<text:note text:id="Endnote${active.endnote.id}" text:note-class="endnote"><text:note-citation${active.customNoteLabel === undefined ? "" : ` text:label="${escape(active.customNoteLabel)}"`}>`);
                   }
                 } else if (active.footnoteReference) {
                   hasFootnotes = true;
-                  await append(output, `<text:note text:id="Footnote${++serial}" text:note-class="footnote"><text:note-citation>`);
+                  await append(output, `<text:note text:id="Footnote${++serial}" text:note-class="footnote"><text:note-citation${active.customNoteLabel === undefined ? "" : ` text:label="${escape(active.customNoteLabel)}"`}>`);
                 }
               }
               if (active?.pageField === "PAGE") await append(output, '<text:page-number text:select-page="current">');

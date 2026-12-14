@@ -1,0 +1,92 @@
+[
+  {
+    "file": "note-number-compose-footnote-custom-star.docx",
+    "notes": [
+      {
+        "kind": "footnote",
+        "citation": "*",
+        "label": "*"
+      },
+      {
+        "kind": "footnote",
+        "citation": "1",
+        "label": null
+      }
+    ]
+  },
+  {
+    "file": "note-number-compose-footnote-custom-dagger.docx",
+    "notes": [
+      {
+        "kind": "footnote",
+        "citation": "†",
+        "label": "†"
+      },
+      {
+        "kind": "footnote",
+        "citation": "1",
+        "label": null
+      }
+    ]
+  },
+  {
+    "file": "note-number-compose-footnote-explicit-false.docx",
+    "notes": [
+      {
+        "kind": "footnote",
+        "citation": "1",
+        "label": null
+      },
+      {
+        "kind": "footnote",
+        "citation": "2",
+        "label": null
+      }
+    ]
+  },
+  {
+    "file": "note-number-compose-endnote-custom-star.docx",
+    "notes": [
+      {
+        "kind": "endnote",
+        "citation": "*",
+        "label": "*"
+      },
+      {
+        "kind": "endnote",
+        "citation": "1",
+        "label": null
+      }
+    ]
+  },
+  {
+    "file": "note-number-compose-endnote-custom-dagger.docx",
+    "notes": [
+      {
+        "kind": "endnote",
+        "citation": "†",
+        "label": "†"
+      },
+      {
+        "kind": "endnote",
+        "citation": "1",
+        "label": null
+      }
+    ]
+  },
+  {
+    "file": "note-number-compose-endnote-explicit-false.docx",
+    "notes": [
+      {
+        "kind": "endnote",
+        "citation": "1",
+        "label": null
+      },
+      {
+        "kind": "endnote",
+        "citation": "2",
+        "label": null
+      }
+    ]
+  }
+]

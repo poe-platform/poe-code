@@ -100,10 +100,14 @@ describe("standalone public npm artifacts", () => {
         [parent + "/" + name + "/index.d.ts"]: "export declare const value: number;",
         [parent + "/" + name + "/LICENSE"]: name + " license"
       });
+      if (name === "@noble/hashes") for (const parent of [modules, nested]) vol.fromJSON({
+        [parent + "/" + name + "/src/index.ts"]: "export const value = 42;"
+      });
       if (condition === "missing outer") fs.rmSync(modules + "/" + name, { recursive: true });
       if (condition === "different version") fs.writeFileSync(modules + "/" + name + "/package.json", JSON.stringify({ name, version: "9.9.9" }));
       if (condition === "shadowed package") vol.fromJSON({ [modules + "/@poe-code/node_modules/" + name + "/package.json"]: JSON.stringify({ name, version }) });
       const expected = vol.toJSON();
+      if (name === "@noble/hashes") for (const parent of [modules, nested]) delete expected[parent + "/" + name + "/src/index.ts"];
       if (condition === "matching") for (const filename of Object.keys(expected)) {
         if (filename.startsWith(nested + "/" + name + "/")) delete expected[filename];
       }

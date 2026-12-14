@@ -22,6 +22,7 @@ export const developmentArtifactPaths = [
   "node_modules/htmlparser2/src",
   "node_modules/@noble/ciphers/src",
   "node_modules/@noble/hashes/src",
+  "node_modules/@poe-code/safe-js/dist/node_modules/@noble/hashes/src",
   "node_modules/zod/src/v3/tests",
   "node_modules/zod/src/v3/benchmarks",
   "node_modules/zod/src/v4/classic/tests",

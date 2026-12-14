@@ -1329,16 +1329,16 @@ try {
   });
 
   it("propagates default export throws with sandbox stack formatting", async () => {
-    await expect(
-      run(["export default () => {", '  explode("boom");', "};"].join("\n"), {
-        bindings: {
-          explode(message: string) {
-            throw new TypeError(message);
-          }
-        },
-        entryPointArgs: []
-      })
-    ).rejects.toEqual(
+    const cause = new TypeError("boom");
+    const execution = run(["export default () => {", '  explode("boom");', "};"].join("\n"), {
+      bindings: {
+        explode() {
+          throw cause;
+        }
+      },
+      entryPointArgs: []
+    });
+    await expect(execution).rejects.toEqual(
       expect.objectContaining({
         message: "boom",
         name: "TypeError",
@@ -1346,6 +1346,7 @@ try {
           "TypeError: boom\n    at explode (line 2, column 3)\n    at default (line 1, column 1)"
       })
     );
+    await expect(execution).rejects.toSatisfy(error => error.cause === cause);
   });
 
   it("preserves sandbox call stacks for missing identifiers", async () => {
@@ -1663,6 +1664,15 @@ try {
         limit: 4
       } satisfies Partial<SandboxError>)
     );
+  });
+
+  it.each([
+    ["throw { code: 7 };", '{"code":7}'],
+    ["throw Error();", "Error thrown"],
+    ["throw Error({ code: 7 });", "Error thrown with non-string message"],
+    ['const error = Error("boom"); error.name = "CustomError"; throw error;', "boom"]
+  ])("formats an uncaught error from %s", async (source, message) => {
+    await expect(run(source)).rejects.toMatchObject({ name: "Error", message });
   });
 
   it("registers Error globals by default", async () => {

@@ -290,6 +290,23 @@ describe("public safe-package verification", () => {
     }
   );
 
+  it.each([
+    ["@poe-platform/safe-fs", "@poe-platform/safe-fs/-/safe-fs-1.0.29.tgz"],
+    ["@poe-platform/safe-fs", "%40poe-platform%2Fsafe-fs/-/safe-fs-1.0.29.tgz"],
+    ["@poe-platform/safe-js", "@poe-platform/safe-js/-/safe-js-1.0.10.tgz"]
+  ])("rejects an unselected consumer tarball alias for %s at %s", async (name, archivePath) => {
+    const context = fixture();
+    await context.files.writeFile("/consumer.json", JSON.stringify({
+      dependencies: {
+        "@poe-platform/safe-bash": version,
+        "other-runtime": `${registry}/${archivePath}`
+      }
+    }));
+    await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+      .rejects.toThrow(`Consumer other-runtime: use the canonical ${name} package name`);
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
   it.each([null, [], true, "manifest"])("rejects invalid consumer manifest %j", async manifest => {
     const context = fixture();
     await context.files.writeFile("/consumer.json", JSON.stringify(manifest));

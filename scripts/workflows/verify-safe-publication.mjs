@@ -515,7 +515,13 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
               checkPins(specifier, field, name);
               continue;
             }
-            let alias = [...identities.values()].find(identity => identity.tarball === specifier)?.name;
+            let alias;
+            const url = typeof specifier === "string" ? URL.parse(specifier) : null;
+            if (url?.origin === registry) {
+              const pathname = decodeURIComponent(url.pathname);
+              const separator = pathname.indexOf("/-/");
+              if (separator !== -1) alias = pathname.slice(1, separator);
+            }
             if (typeof specifier === "string" && specifier.startsWith("npm:")) {
               const separator = specifier.indexOf("@", 5);
               alias = separator === -1 ? specifier.slice(4) : specifier.slice(4, separator);

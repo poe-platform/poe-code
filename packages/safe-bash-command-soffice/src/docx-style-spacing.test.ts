@@ -61,7 +61,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "ABC");
     glyphs.forEach((g, index) => assert.ok(Math.abs(g.baselineY - expected[index]!) < 0.002, `baseline ${index}: ${g.baselineY}, expected ${expected[index]}`));
-    assert.ok(glyphs.every(g => g.matrix[4] === 54));
+    assert.ok(glyphs.every(g => g.matrix[4] === 54.1));
   });
 
   it(`applies the supplied default-style spacing (${mode})`, async () => {

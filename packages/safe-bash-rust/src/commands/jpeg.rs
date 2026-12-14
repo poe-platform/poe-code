@@ -1,4 +1,4 @@
-// Baseline 4:4:4 JFIF, with the same quantization tables as image-ast.
+// Baseline 4:4:4 JPEG (JFIF or Adobe CMYK), with the same quantization tables as image-ast.
 use super::png_pixels::Raster;
 pub(super) use terminal_png_rust::jpeg::{ZIGZAG, cosines};
 const LUMA_QUANT: [u8; 64] = [
@@ -124,7 +124,7 @@ fn coefficients(
 
 pub(super) enum Input<'a> {
     Raster(&'a Raster, f64, u32),
-    Page { width: usize, height: usize, pixels: &'a [[u8; 4]], quality: u8, dpi: [u16; 2], gray: bool },
+    Page { width: usize, height: usize, pixels: &'a [[u8; 4]], quality: u8, dpi: [u16; 2], color: &'a str },
     Pdf {
         width: usize,
         height: usize,
@@ -134,7 +134,9 @@ pub(super) enum Input<'a> {
 
 pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static str> {
     let pdf = matches!(input, Input::Pdf { .. });
-    let gray = matches!(input, Input::Page { gray: true, .. });
+    let gray = matches!(input, Input::Page { color: "gray", .. });
+    let cmyk = matches!(input, Input::Page { color: "cmyk", .. });
+    let components = if gray { 1 } else if cmyk { 4 } else { 3 };
     let (w, h, pixels, quality, density, orientation) = match input {
         Input::Raster(im, q, dpi) => (
             im.width,
@@ -160,6 +162,10 @@ pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static
         field.copy_from_slice(&(dpi.max(1) as u16).to_be_bytes());
     }
     segment(&mut out, 0xe0, &jfif);
+    if cmyk {
+        // Adobe transform 0: four inverted CMYK channels, without YCbCr conversion.
+        segment(&mut out, 0xee, b"Adobe\0d\0\0\0\0\0");
+    }
     if let Some(o) = orientation {
         let mut payload = b"Exif\0\0".to_vec();
         payload.extend_from_slice(&super::image_header::encode_exif(o, density[0]));
@@ -180,19 +186,19 @@ pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static
         })
     });
     let mut dqt = Vec::new();
-    for (i, q) in quant[..if pdf || gray { 1 } else { 2 }].iter().enumerate() {
+    for (i, q) in quant[..if pdf || gray || cmyk { 1 } else { 2 }].iter().enumerate() {
         dqt.push(i as u8);
         dqt.extend_from_slice(q);
     }
     segment(&mut out, 0xdb, &dqt);
-    let chroma_table = u8::from(!pdf);
+    let chroma_table = u8::from(!pdf && !cmyk);
     let sof = [
         8,
         (h >> 8) as u8,
         h as u8,
         (w >> 8) as u8,
         w as u8,
-        if gray { 1 } else { 3 },
+        components as u8,
         1,
         17,
         0,
@@ -202,9 +208,12 @@ pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static
         3,
         17,
         chroma_table,
+        4,
+        17,
+        0,
     ];
     if !pdf {
-        segment(&mut out, 0xc0, if gray { &sof[..9] } else { &sof });
+        segment(&mut out, 0xc0, &sof[..6 + components * 3]);
     }
     let mut dht = Vec::new();
     let tables = [
@@ -214,7 +223,7 @@ pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static
         (17, &AC_CHROMA_NRCODES, &AC_CHROMA_VALUES[..]),
     ]
     .map(|(id, counts, values)| {
-        if (!pdf && !gray) || id & 1 == 0 {
+        if (!pdf && !gray && !cmyk) || id & 1 == 0 {
             dht.push(id);
             dht.extend_from_slice(&counts[1..]);
             dht.extend_from_slice(values);
@@ -233,31 +242,41 @@ pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static
     });
     segment(&mut out, 0xc4, &dht);
     if pdf {
-        segment(&mut out, 0xc0, &sof);
+        segment(&mut out, 0xc0, &sof[..15]);
     }
     let selector = chroma_table * 17;
     let color_scan = [3, 1, 0, 2, selector, 3, selector, 0, 63, 0];
-    segment(&mut out, 0xda, if gray { &[1, 1, 0, 0, 63, 0] } else { &color_scan });
+    segment(&mut out, 0xda, if gray { &[1, 1, 0, 0, 63, 0] } else if cmyk { &[4, 1, 0, 2, 0, 3, 0, 4, 0, 0, 63, 0] } else { &color_scan });
     let mut writer = Entropy {
         out,
         bits: 0,
         left: 0,
     };
     let cos = cosines();
-    let mut prev = [0; 3];
+    let mut prev = [0; 4];
     for by in (0..h).step_by(8) {
         for bx in (0..w).step_by(8) {
-            let mut channels = [[0.; 64]; 3];
+            let mut channels = [[0.; 64]; 4];
             for i in 0..64 {
                 let [r, g, b, a] = pixels[(by + i / 8).min(h - 1) * w + (bx + i % 8).min(w - 1)];
                 let a = if pdf { 1. } else { f64::from(a) / 255. };
                 let [r, g, b] = [r, g, b].map(|c| f64::from(c) * a + 255. * (1. - a));
+                if cmyk {
+                    // Remove the shared black component before inverting the ink samples.
+                    // Decode reconstructs RGB as (1 - ink) * (1 - black).
+                    let white = r.max(g).max(b);
+                    for (channel, value) in channels[..3].iter_mut().zip([r, g, b]) {
+                        channel[i] = if white == 0. { 127. } else { value * 255. / white - 128. };
+                    }
+                    channels[3][i] = white - 128.;
+                    continue;
+                }
                 channels[0][i] = 0.299 * r + 0.587 * g + 0.114 * b - 128.;
                 channels[1][i] = -0.168736 * r - 0.331264 * g + 0.5 * b;
                 channels[2][i] = 0.5 * r - 0.418688 * g - 0.081312 * b;
             }
-            for (i, channel) in channels[..if gray { 1 } else { 3 }].iter().enumerate() {
-                let chroma = usize::from(i != 0 && !pdf);
+            for (i, channel) in channels[..components].iter().enumerate() {
+                let chroma = usize::from(i != 0 && !pdf && !cmyk);
                 writer.block(
                     coefficients(channel, &cos, &quant[chroma], &order),
                     &mut prev[i],

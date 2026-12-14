@@ -11485,7 +11485,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 if positioned && !xml_mode {
                     let (width, height) = dimensions(pno);
                     let bytes = source.raster(pno, &pdf_reader::RasterOptions {
-                        tiff: None, jpeg: (image_fmt == "jpg").then_some((75, false)),
+                        tiff: None, jpeg: (image_fmt == "jpg").then_some((75, "rgb")),
                         backend: pdf_reader::RasterBackend::Splash,
                         format: if image_fmt == "jpg" { "JPEG" } else { "PNG" }, color: "rgb",
                         transparent: false, antialias: true, text_aa: true, hide_text: true,
@@ -11832,6 +11832,7 @@ pub fn cmd_pdftoppm(
 ) -> BuiltinOutcome {
     let is_cairo = cmd == "pdftocairo";
     let mut jpeg_quality = 75;
+    let mut jpeg_cmyk = false;
     let mut tiff_compression = String::from("none");
     let mut ext = if is_cairo { "png" } else { "ppm" };
     let mut fmt = if is_cairo { "PNG" } else { "PPM" };
@@ -11962,6 +11963,7 @@ pub fn cmd_pdftoppm(
                 explicit_container = true;
             }
             "-jpeg" | "-jpg" | "-jpegcmyk" => {
+                jpeg_cmyk |= arg == "-jpegcmyk";
                 ext = "jpg";
                 fmt = "JPEG";
                 explicit_container = true;
@@ -12460,7 +12462,7 @@ pub fn cmd_pdftoppm(
             pdf_reader::RasterBackend::Splash
         },
         tiff: (fmt == "TIFF").then_some((&tiff_compression, !is_cairo)),
-        jpeg: (fmt == "JPEG").then_some((jpeg_quality, is_cairo && color_mode == "gray")),
+        jpeg: (fmt == "JPEG").then_some((jpeg_quality, if jpeg_cmyk { "cmyk" } else if is_cairo && color_mode == "gray" { "gray" } else { "rgb" })),
         format: fmt,
         color: color_mode,
         transparent,

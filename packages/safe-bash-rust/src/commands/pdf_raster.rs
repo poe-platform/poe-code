@@ -30,7 +30,7 @@ pub(in crate::commands::archive) enum RasterBackend {
 
 pub(in crate::commands::archive) struct RasterOptions<'a> {
     pub tiff: Option<(&'a str, bool)>,
-    pub jpeg: Option<(u8, bool)>,
+    pub jpeg: Option<(u8, &'a str)>,
     pub backend: RasterBackend,
     pub format: &'a str,
     pub color: &'a str,
@@ -1425,7 +1425,7 @@ impl PageSource<'_> {
         if let Some((compression, dither)) = opt.tiff {
             return crate::commands::archive::tiff::encode(&pixels, w, dpi, if opt.transparent { "rgba" } else { opt.color }, compression, dither, opt.limit);
         }
-        if let Some((quality, gray)) = opt.jpeg {
+        if let Some((quality, color)) = opt.jpeg {
             use crate::commands::archive::jpeg;
             if opt.color != "rgb" {
                 for p in &mut pixels {
@@ -1435,7 +1435,7 @@ impl PageSource<'_> {
             }
             return jpeg::encode(jpeg::Input::Page {
                 width: w, height: h, pixels: &pixels, quality,
-                dpi: dpi.map(|v| v as u16), gray,
+                dpi: dpi.map(|v| v as u16), color,
             }, opt.limit).ok();
         }
         if matches!(opt.format, "PS" | "EPS") {

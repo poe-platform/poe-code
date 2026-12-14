@@ -37,7 +37,7 @@ pub(super) fn encode(
     let strip = if codec == 7 {
         if samples == 4 || mono { return None; }
         super::jpeg::encode(super::jpeg::Input::Page { width, height, pixels, quality: 75,
-            dpi: dpi.map(|v| v as u16), gray: samples == 1 }, limit).ok()?
+            dpi: dpi.map(|v| v as u16), color: if samples == 1 { "gray" } else { "rgb" } }, limit).ok()?
     } else {
         let stride = if mono { width.div_ceil(8) } else { width.checked_mul(samples as usize)? };
         if stride.checked_mul(height)? > limit { return None; }

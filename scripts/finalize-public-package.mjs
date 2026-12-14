@@ -98,8 +98,11 @@ export function removeDevelopmentArtifacts(directory) {
     const current = pending.pop();
     for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
       const filename = path.join(current, entry.name);
-      if (entry.isDirectory()) pending.push(filename);
-      else if (entry.isFile() && sourceMapSuffixes
+      if (entry.isDirectory()) {
+        if (entry.name === ".github" && fs.existsSync(path.join(current, "package.json"))) {
+          fs.rmSync(filename, { recursive: true });
+        } else pending.push(filename);
+      } else if (entry.isFile() && sourceMapSuffixes
         .some(suffix => entry.name.endsWith(suffix))) fs.rmSync(filename);
     }
   }

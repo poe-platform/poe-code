@@ -1464,6 +1464,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await finishWord(measureScript("-", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale);
             gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position + bytes;
           }
+          if (bodyPaint && !(text instanceof RetainedPlainText) && !bidi && (character === "-" || character === "\u2010")) {
+            // Visible hyphens stay in the preceding portion; the next portion
+            // may wrap without adding a glyph or an inter-word gap.
+            await finishWord();
+            gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position + bytes;
+          }
           if (image) { hasImage = true; await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position + bytes; }
         }
         position += bytes;

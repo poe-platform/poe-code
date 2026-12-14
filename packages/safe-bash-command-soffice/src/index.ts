@@ -1839,6 +1839,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             wordBorder = measuredBorder;
             word += char; wordUnits += next;
             wordPaintAdjustment += glyphAdjustment + (afterSpace ? 0 : trackingAdjustment);
+            if (bodyPaint && !bidi && (char === "-" || char === "\u2010")) {
+              yield* finishWord();
+              gap = ""; space = 0; gapPaintAdjustment = 0;
+            }
             if (softHyphen && !bidi) {
               const width = measureScript("-", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale;
               if (units + (line ? space : 0) + wordUnits + width <= lineMaximum(lineIndex === 0))

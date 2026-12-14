@@ -1715,7 +1715,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const contentWidth = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins).contentWidth;
             if (!pagePosition && width > contentWidth) { height *= contentWidth / width; width = contentWidth; }
             const alternative = new RetainedSpans(storage, signal);
-            let title: SofficeSnapshot | undefined;
+            let title: SofficeSnapshot | undefined, description: SofficeSnapshot | undefined;
             for await (const properties of xml.elements(drawing.open + 1, drawing.end, ["docPr"], true, true)) {
               for (const name of ["title", "descr"]) {
                 const range = await xml.attribute(properties, name);
@@ -1723,6 +1723,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const value = await retain(xml.xml.value(range, true));
                 if (!value.size) continue;
                 if (name === "title") title = value;
+                else description = value;
                 if (alternative.count) await alternative.add(await literal(" - "));
                 await alternative.add(value);
               }
@@ -1731,10 +1732,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const alt = alternative.count ? await alternative.finish() : undefined;
             const crop = await docxImageCrop(xml, drawing);
             if (inline && margins) {
-              const image = await literal(JSON.stringify({...media, width, height, rotation, flipHorizontal, flipVertical, crop, margins, alt, title}));
+              const image = await literal(JSON.stringify({...media, width, height, rotation, flipHorizontal, flipVertical, crop, margins, alt, title, description}));
               await inlineImages.set(BigInt(drawing.first * 2), BigInt(image.position));
               await inlineImages.set(BigInt(drawing.first * 2 + 1), BigInt(image.size));
-            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? Math.max(0, textOffset - trim) : undefined, margins, continues, alt, title);
+            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? Math.max(0, textOffset - trim) : undefined, margins, continues, alt, title, description);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
         }
       }

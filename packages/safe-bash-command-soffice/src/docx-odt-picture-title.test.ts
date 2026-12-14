@@ -16,12 +16,13 @@ function text(node: XmlElement, body = false): string {
   if (body && node.localName === "frame") return "";
   return node.content.map(part => part.kind === "text" ? part.text : part.kind === "element" ? text(part, body) : "").join("");
 }
-// Nonempty titles remain separate from descriptions in recorded Writer WASM
-// (@matbee/libreoffice-converter 2.7.2) output; absent/empty titles are omitted.
+// Nonempty titles and descriptions remain separate in recorded Writer WASM
+// (@matbee/libreoffice-converter 2.7.2) output; absent/empty fields are omitted.
 const cases = [
   {}, {title: "Revenue <growth> & costs"}, {descr: "Description only"},
   {title: "Chart title", descr: "Distinct description"}, {title: "Résumé Δ κόστος"}, {title: "", descr: ""},
-  {title: "Title - with separator", descr: "Description - with separator"}, {title: "  spaced\tline\nnext  "}
+  {title: "Title - with separator", descr: "Description - with separator"}, {title: "  spaced\tline\nnext  "},
+  {descr: "第一行 & second <line>\nFinal line."}, {title: "", descr: "  spaced\tline\nnext  "}, {title: "Title only", descr: ""}
 ];
 function document(metadata: {title?: string; descr?: string}[], anchor = false) {
   const body = metadata.map((entry, index) => `<w:p><w:r><w:t>Before${index}</w:t></w:r><w:r><w:drawing><wp:${anchor ? "anchor" : "inline"} distL="0" distR="0"${anchor ? ' simplePos="0" behindDoc="0"' : ""}><wp:extent cx="609600" cy="304800"/>${anchor ? '<wp:positionH relativeFrom="page"><wp:posOffset>914400</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>914400</wp:posOffset></wp:positionV><wp:wrapNone/>' : ""}<wp:docPr id="${index + 1}" name="Filename is not the title"${Object.entries(entry).map(([key, value]) => ` ${key}="${escape(value)}"`).join("")}/><a:graphic><a:graphicData><a:blip r:embed="pic"/></a:graphicData></a:graphic></wp:${anchor ? "anchor" : "inline"}></w:drawing></w:r><w:r><w:t>After${index}</w:t></w:r></w:p>`).join("");
@@ -31,29 +32,32 @@ function document(metadata: {title?: string; descr?: string}[], anchor = false) 
     "word/media/pic.png": encodePng({width: 2, height: 1, data: Uint8Array.of(255, 0, 0, 255, 0, 0, 255, 255)})
   });
 }
-function inspect(output: Uint8Array, input: Uint8Array, metadata: {title?: string}[]) {
+function inspect(output: Uint8Array, input: Uint8Array, metadata: {title?: string; descr?: string}[]) {
   const entries = readZipArchiveEntries(output), nodes = [...elements(parseXml(decode(entries.get("content.xml")), {retainContent: true}))];
   const frames = nodes.filter(node => node.localName === "frame");
   assert.equal(frames.length, metadata.length);
   for (const [index, frame] of frames.entries()) {
-    const titles = frame.children.filter(node => node.localName === "title");
-    const expected = metadata[index]!.title;
-    assert.deepEqual(titles.map(node => text(node)), expected ? [expected] : [], `picture ${index} title`);
-    if (titles.length) assert.equal(titles[0]!.name, "svg:title");
+    for (const [source, target] of [["title", "title"], ["descr", "desc"]] as const) {
+      const fields = frame.children.filter(node => node.localName === target);
+      const expected = metadata[index]![source];
+      assert.deepEqual(fields.map(node => text(node)), expected ? [expected] : [], `picture ${index} ${source}`);
+      if (fields.length) assert.equal(fields[0]!.name, `svg:${target}`);
+    }
+    assert.equal(attr(frame, "name"), `Image${index + 1}`);
     const image = frame.children.find(node => node.localName === "image")!;
     assert.deepEqual(entries.get(attr(image, "href")!), readZipArchiveEntries(input).get("word/media/pic.png"));
   }
   assert.equal(nodes.filter(node => node.localName === "p").map(node => text(node, true)).join(""), metadata.map((_, index) => `Before${index}After${index}`).join(""));
 }
-for (const anchor of [false, true]) it(`retains exact DOCX picture titles in ODT (${anchor ? "anchored" : "inline"})`, async () => {
+for (const anchor of [false, true]) it(`retains exact DOCX picture titles and descriptions in ODT (${anchor ? "anchored" : "inline"})`, async () => {
   const input = document(cases, anchor), original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   inspect(files.get("/source.odt")!, input, cases);
   assert.deepEqual(input, original);
 });
-for (const mode of ["file", "command", "input limit", "output limit", "storage", "cancel storage", "publish"] as const) it(`streams picture titles with bounded IO and atomic output (${mode})`, async t => {
-  const metadata = [{title: "a".repeat(16383) + "🟥<&\t\nRésumé".repeat(100), descr: "Separate description"}];
+for (const mode of ["file", "command", "input limit", "output limit", "storage", "cancel storage", "publish"] as const) it(`streams picture titles and descriptions with bounded IO and atomic output (${mode})`, async t => {
+  const metadata = [{title: "a".repeat(16383) + "🟥<&\t\nRésumé".repeat(100), descr: "b".repeat(16383) + "第一行 & second <line>\nFinal 🟥 line.\t".repeat(100)}];
   const input = document(metadata), saved = encode("previous ODT"), backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const scratch = new Set<unknown>(), failure = new Error(mode);
   let diagnostic = "", injected = false;
@@ -61,7 +65,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "storage",
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).includes("<svg:title>")) {
+    if (decode(bytes).includes("<svg:desc>")) {
       injected = true;
       if (mode === "storage") throw failure;
       if (mode === "cancel storage") controller.abort(failure);

@@ -103,8 +103,8 @@ it.each(["xlsx", "odf"] as const)("refuses %s ZIP ratios before decoding a corru
   const bytes = await zip.writeZipArchive({ entries: [entry], comment: new Uint8Array() }, bounds, signal);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   bytes[30 + view.getUint16(26, true) + view.getUint16(28, true)] = 255;
-  const reader = format === "xlsx" ? readXlsx : readOdf;
-  await expect(reader(bytes, { signal, environment, own() {}, limits: { ...limits, zipRatio: 2 } })).rejects.toMatchObject({
+  const context = { signal, environment, own() {}, limits: { ...limits, zipRatio: 2 } };
+  await expect(format === "xlsx" ? readXlsx(bytes, context) : readOdf(bytes, context)).rejects.toMatchObject({
     code: "resource-limit", message: expect.stringContaining("ZIP ratio")
   });
 });

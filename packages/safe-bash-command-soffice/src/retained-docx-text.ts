@@ -63,7 +63,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** DOCX text extraction retains archive names, relationships, tokens and output. */
-export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, inlinePictures = false, footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0): Promise<SofficeSnapshot> {
+export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, paragraphPictures?: "inline" | "all", footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0): Promise<SofficeSnapshot> {
   const { signal } = context, encoder = new TextEncoder(), names = new SpanMap(storage, signal), relationships = new SpanMap(storage, signal), hyperlinks = new SpanMap(storage, signal);
   const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
     const position = storage.allocate(0); let size = 0;
@@ -421,7 +421,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let fixedStyle: {id: number; position: number; start: number} | undefined;
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
-      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", ...(inlinePictures ? ["drawing"] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", ...(paragraphPictures ? ["drawing"] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
         if (await xml.name(run.name) === "ruby") {
           if (ruby) throw new Error("Unsupported nested DOCX ruby");
           let alignment: DocxRuby["alignment"] = "center", annotationSize: number | undefined, baseSize: number | undefined;
@@ -1525,7 +1525,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const marker = customMark?.text ?? formatNoteCounter(resolved, format), markerSpan = await literal(marker);
           if (eachPage) documentBlocks.renumberFootnotes ??= async numbers => {
             const text = new RetainedOfficeBlocks(storage, signal);
-            await retainDocxText(storage, source, context, separator, markup, text, inlinePictures, numbers, defaultCompatibilityMode);
+            await retainDocxText(storage, source, context, separator, markup, text, paragraphPictures, numbers, defaultCompatibilityMode);
             return {text, snapshot: text.snapshot()};
           };
           await used.set(key, markerSpan);
@@ -1842,8 +1842,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             const alt = alternative.count ? await alternative.finish() : undefined;
             const crop = await docxImageCrop(xml, drawing);
-            if (inline && margins) {
-              const image = await literal(JSON.stringify({...media, width, height, rotation, flipHorizontal, flipVertical, crop, margins, alt, title, description}));
+            if (inline && (margins || pagePosition)) {
+              const image = await literal(JSON.stringify({...media, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
               await inlineImages.set(BigInt(drawing.first * 2), BigInt(image.position));
               await inlineImages.set(BigInt(drawing.first * 2 + 1), BigInt(image.size));
             } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first);
@@ -2299,10 +2299,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 for await (const bytes of xml.xml.read(type)) breakType += new TextDecoder().decode(bytes);
               }
             }
-            if (inlinePictures && name === "drawing") {
+            if (paragraphPictures && name === "drawing") {
               let inline = false;
               for await (const ignored of xml.elements(item.open + 1, item.end, ["inline"])) { inline = true; break; }
-              if (inline) continue;
+              if (inline || paragraphPictures === "all") continue;
             }
             if (name === "br" && breakType !== "page" && breakType !== "column") continue;
             if (item.first > first + 1) yield {element: {...block, open: first, end: item.first}, pageBreak: undefined};
@@ -2316,13 +2316,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (segment.pageBreak) { await documentBlocks!.addParagraphBreak(firstBlock!, segment.pageBreak === "column"); continue; }
           const element = segment.element;
           segmentNotes = [];
-          let mixedPictures = false, hasText = false;
-          if (inlinePictures) for await (const run of xml.elements(element.open + 1, element.end, ["t", "inline"], true)) {
-            if (await xml.name(run.name) === "inline") mixedPictures = true;
+          let mixedPictures = false, hasText = false, floatingPicture = false;
+          if (paragraphPictures) for await (const run of xml.elements(element.open + 1, element.end, ["t", "inline", ...(paragraphPictures === "all" ? ["anchor"] : [])], true)) {
+            const name = await xml.name(run.name);
+            if (name === "anchor") floatingPicture = true;
+            else if (name === "inline") mixedPictures = true;
             else if (run.body.length) hasText = true;
-            if (mixedPictures && hasText) break;
+            if (floatingPicture || mixedPictures && hasText) break;
           }
-          mixedPictures &&= hasText;
+          mixedPictures = floatingPicture || mixedPictures && hasText;
           if (mixedPictures) await addImages(element, false, 0, block.end, true);
           const value = await text(element, !!documentBlocks, block, paragraphHeading), list = firstSegment ? paragraphList : undefined;
           firstSegment = false;

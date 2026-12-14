@@ -238,7 +238,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       if (active !== current) {
         const nextRepeatedEndnote = active?.endnote ? Boolean(await endnotes.get(BigInt(active.endnote.id))) : false;
         let properties = "";
-        if (active && !active.noteLabel) {
+        if (active && !active.noteLabel && !active.image?.pagePosition) {
           const brackets = docxCombineBrackets[active.combineBrackets ?? "none"];
           const locale = active.language?.split("-");
           const size = active.footnoteReference || active.endnote ? active.citationSize ?? active.size : active.escapementSize ?? active.size;
@@ -318,7 +318,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             }
             await append(output, `${escape(uriDecoder.decode())}">`);
           }
-          if (active && !active.noteLabel) {
+          if (active && !active.noteLabel && !active.image?.pagePosition) {
             const name = await style("text", `<style:text-properties ${properties}/>`);
             if (active.characterStyle) await append(output, `<text:span text:style-name="C${active.characterStyle}">`);
             await append(output, `<text:span text:style-name="${name}">`); opened = true;

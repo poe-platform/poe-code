@@ -46,6 +46,9 @@ function inspect(output: Uint8Array, input: Uint8Array, page: number, x = 108, y
   assert.ok([...nodes, ...namedStyles].some(node => node.localName === "page-layout-properties" && attr(node, "margin-left") === `${margin}pt`));
   assert.ok(namedStyles.some(node => node.localName === "style" && attr(node, "family") === "graphic" && attr(node, "name") === attr(style!, "parent-style-name")));
   const paragraphs = nodes.filter(node => node.localName === "p");
+  assert.equal(paragraphs.length, insertedPage ? 4 : 3, "pictures must not invent paragraphs");
+  const owner = paragraphs.find(paragraph => [...elements(paragraph)].includes(frame))!;
+  assert.ok(owner.children.includes(frame), "floating frame is a sibling of the authored text");
   let currentPage = 1;
   for (const paragraph of paragraphs) {
     const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(paragraph, "style-name"));
@@ -56,6 +59,7 @@ function inspect(output: Uint8Array, input: Uint8Array, page: number, x = 108, y
   const image = frame.children.find(node => node.localName === "image")!;
   assert.deepEqual(entries.get(attr(image, "href")!), readZipArchiveEntries(input).get("word/media/pic.png"));
   const text = (node: XmlElement): string => node.localName === "s" ? " ".repeat(Number(attr(node, "c") ?? 1)) : node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
+  assert.equal(text(owner), `Page ${insertedPage ? page - 1 : page}`, "picture belongs to its authored paragraph");
   assert.deepEqual(paragraphs.map(text).filter(Boolean), (insertedPage ? ["Page 0", "Page 1", "Page 2", "Page 3"] : ["Page 1", "Page 2", "Page 3"]));
 }
 for (const page of [1, 2, 3]) for (const [x, y] of [[108, 144], [180, 216]] as const) it(`keeps floating picture on text page ${page} at ${x},${y}`, async () => {
@@ -199,4 +203,42 @@ for (const format of ["rtf", "odt"]) it(`rejects unsupported margin-relative ima
   assert.deepEqual(files.get(`/source.${format}`), saved);
   assert.deepEqual(files.get("/source.docx"), input);
   assert.equal(files.size, 2);
+});
+
+// Recorded LibreOffice WASM 2.7.2 controls keep the picture on page 1 after
+// break-after=page is applied only to its owner, and delete it with that owner.
+for (const before of [0, 2]) for (const y of [24, 72]) it(`retains floating-picture ownership for recorded paragraph edits (${before}, ${y})`, async () => {
+  const entries = readZipArchiveEntries(document(1, 108, y));
+  const preceding = Array.from({length: before}, (_, i) => `<w:p><w:r><w:t>Earlier paragraph ${i + 1}</w:t></w:r></w:p>`).join("");
+  entries.set("word/document.xml", new TextEncoder().encode(decode(entries.get("word/document.xml")).replace("<w:body>", `<w:body>${preceding}`)));
+  const input = createStoredZipArchive(Object.fromEntries(entries)), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const nodes = [...elements(parseXml(decode(readZipArchiveEntries(files.get("/source.odt")!).get("content.xml")), {retainContent: true}))];
+  const body = nodes.find(node => node.localName === "body")!.children[0]!;
+  const owner = body.children[before]!;
+  const frame = nodes.find(node => node.localName === "frame")!;
+  assert.equal(body.children.length, before + 3, "no invented picture-only paragraph");
+  assert.ok(owner.children.includes(frame), "the authored paragraph directly owns its frame");
+  assert.equal(attr(frame, "x"), "108pt"); assert.equal(attr(frame, "y"), `${y}pt`);
+  body.children.splice(before, 1);
+  assert.equal([...elements(body)].filter(node => node.localName === "frame").length, 0, "deleting the paragraph removes its picture");
+  assert.deepEqual(files.get("/source.docx"), input);
+});
+
+for (const flow of ["[IMAGE]Page 1", "Before [IMAGE] After", "[IMAGE]", "Before [IMAGE][IMAGE] After"]) it(`retains floating pictures at their authored text range: ${flow}`, async () => {
+  const entries = readZipArchiveEntries(document(1));
+  const source = decode(entries.get("word/document.xml"));
+  const drawing = source.slice(source.indexOf("<w:r><w:drawing>"), source.indexOf("</w:drawing></w:r>") + "</w:drawing></w:r>".length);
+  const paragraph = `<w:p>${flow.split("[IMAGE]").map(text => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`).join(drawing)}</w:p>`;
+  entries.set("word/document.xml", new TextEncoder().encode(source.slice(0, source.indexOf("<w:p>")) + paragraph + source.slice(source.indexOf("</w:p>") + 6)));
+  const input = createStoredZipArchive(Object.fromEntries(entries)), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const nodes = [...elements(parseXml(decode(readZipArchiveEntries(files.get("/source.odt")!).get("content.xml")), {retainContent: true}))];
+  const paragraphs = nodes.filter(node => node.localName === "p");
+  const text = (node: XmlElement): string => node.localName === "frame" ? "[IMAGE]" : node.localName === "s" ? " ".repeat(Number(attr(node, "c") ?? 1))
+    : node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
+  assert.deepEqual(paragraphs.map(text), [flow, "Page 2", "Page 3"]);
+  assert.equal(paragraphs[0]!.children.filter(node => node.localName === "frame").length, flow.split("[IMAGE]").length - 1);
 });

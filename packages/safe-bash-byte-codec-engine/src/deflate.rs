@@ -440,6 +440,22 @@ impl Encoder {
         old
     }
 
+    fn insert_range(&mut self, start: usize, end: usize) {
+        let end = end.min(self.data.len().saturating_sub(2));
+        if start >= end {
+            return;
+        }
+        // Consecutive positions share two input bytes. Carry their hash forward
+        // while updating the same heads and ring links in the original order.
+        let mut hash = (usize::from(self.data[start]) << 5) ^ usize::from(self.data[start + 1]);
+        for (offset, &byte) in self.data[start + 2..end + 2].iter().enumerate() {
+            hash = ((hash << 5) ^ usize::from(byte)) & 32767;
+            let position = start + offset;
+            self.prev[position & 32767] = self.heads[hash];
+            self.heads[hash] = position;
+        }
+    }
+
     fn discard_output(&mut self) {
         self.writer.bytes.drain(..self.available);
         self.available = 0;
@@ -527,9 +543,7 @@ impl Encoder {
                 if self.len >= 3 {
                     self.tokens.push(Token::matched(self.len, self.distance));
                     if self.len <= lazy && self.data.len() - (self.p + self.len) >= 3 {
-                        for at in self.p + 1..self.p + self.len {
-                            self.insert(at);
-                        }
+                        self.insert_range(self.p + 1, self.p + self.len);
                     }
                     self.p += self.len;
                 } else {
@@ -540,9 +554,7 @@ impl Encoder {
                 self.p
             } else if old_len >= 3 && self.len <= old_len {
                 self.tokens.push(Token::matched(old_len, old_dist));
-                for at in self.p + 1..self.p + old_len - 1 {
-                    self.insert(at);
-                }
+                self.insert_range(self.p + 1, self.p + old_len - 1);
                 self.p += old_len - 1;
                 self.pending = false;
                 self.len = 2;
@@ -662,6 +674,38 @@ pub fn deflate_chunks(data: &[u8], level: u8, mut emit: impl FnMut(&[u8], bool))
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn bulk_hash_insertion_preserves_chains_and_short_tail() {
+        for size in [0, 1, 2, 3, 7, 258, 32770, 65536] {
+            for start in [0, 1, 2, 255, 32767, 65530] {
+                for count in [0, 1, 2, 3, 8, 258] {
+                    let mut scalar = Encoder::new(6);
+                    scalar.data = (0..size).map(|i| ((i * 71) ^ (i >> 5)) as u8).collect();
+                    // Start with nonempty chains, including reused ring slots.
+                    for at in 0..size.min(100) {
+                        scalar.insert(at);
+                    }
+                    let mut bulk = Encoder::new(6);
+                    bulk.data = scalar.data.clone();
+                    bulk.heads.clone_from(&scalar.heads);
+                    bulk.prev.clone_from(&scalar.prev);
+                    for at in start..start + count {
+                        scalar.insert(at);
+                    }
+                    bulk.insert_range(start, start + count);
+                    assert_eq!(
+                        bulk.heads, scalar.heads,
+                        "heads: size={size} start={start} count={count}"
+                    );
+                    assert_eq!(
+                        bulk.prev, scalar.prev,
+                        "chains: size={size} start={start} count={count}"
+                    );
+                }
+            }
+        }
+    }
+
     use super::*;
 
     #[test]

@@ -52,6 +52,7 @@ export interface RetainedTextBlocks {
   readonly defaultTabStop?: number;
   readonly defaultFont?: Pick<DocxStoryStyle, "size" | "fontFamily" | "bold" | "italic">;
   readonly addParagraphSpacing?: boolean;
+  readonly addParaTableSpacing?: boolean;
   readonly pageBackground?: string | undefined;
   pageBackgroundAt?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
   notesPageSizeAt?(snapshot: RetainedTextSnapshot, index: number): Promise<{width: number; height: number} | undefined>;

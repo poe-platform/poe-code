@@ -56,10 +56,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const previous = block > 0 ? await text.paragraphSpacing?.(snapshot, block - 1) : undefined;
     const next = block + 1 < snapshot.count ? await text.paragraphSpacing?.(snapshot, block + 1) : undefined;
     // Resolve only layout margins; editable exports retain the authored values.
-    // Word's collapsed spacing suppresses each enabled paragraph's own side.
+    // Additive Word spacing suppresses a gap only when both neighbors opt in.
     return {...spacing,
-      before: previous?.context?.style === spacing.context.style ? 0 : spacing.before,
-      after: next?.context?.style === spacing.context.style ? 0 : spacing.after};
+      before: previous?.context?.style === spacing.context.style && (!text.addParaTableSpacing || previous.context.enabled) ? 0 : spacing.before,
+      after: next?.context?.style === spacing.context.style && (!text.addParaTableSpacing || next.context.enabled) ? 0 : spacing.after};
   };
   let skipEmptyPages = true, exportNotes = true, losslessImages = true, imageQuality = 90, maxImageResolution = 0;
   if (filterOptions?.trim().startsWith("{")) {
@@ -515,8 +515,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const image = await text.image?.(snapshot, block);
     // Floating pictures do not consume paragraph space.
     if (!measuring && !image?.pagePosition) {
-      // Writer adds ODT margins; Word and HTML retain their collapsed spacing.
-      y -= Math.max(0, (spacing?.before ?? 0) - (text.addParagraphSpacing ? 0 : previousAfter));
+      // Writer adds ODT margins and Word margins when compatibility requests it.
+      y -= Math.max(0, (spacing?.before ?? 0) - (text.addParagraphSpacing || text.addParaTableSpacing ? 0 : previousAfter));
       previousAfter = 0;
     }
     if (image) {
@@ -1467,7 +1467,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const balanceFirst = balanceCount + 1;
     const precedingSpacing = measuring && stories?.balanceColumns && block > 0 && (await text.pageSizeAt?.(snapshot, block - 1))?.sectionIndex === sectionIndex
       ? await paragraphSpacing(block - 1) : undefined;
-    const balanceBefore = Math.max(0, (spacing?.before ?? 0) - (precedingSpacing?.after ?? 0));
+    const balanceBefore = Math.max(0, (spacing?.before ?? 0) - (text.addParaTableSpacing ? 0 : precedingSpacing?.after ?? 0));
 
     if (!measuring && (keepNext || keepLines)) {
       const needed = Number(await keeps.get(BigInt(block))) / 1_000_000;
@@ -2484,7 +2484,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
       if (keepNext && nextNeeded) {
         const following = await paragraphSpacing(block + 1);
-        measuredNeed = Math.max(measuredNeed, measuredHeight + Math.max(spacing?.after ?? (heading ? 4 : 5), following?.before ?? 0) + nextNeeded);
+        measuredNeed = Math.max(measuredNeed, measuredHeight + (text.addParaTableSpacing
+          ? (spacing?.after ?? (heading ? 4 : 5)) + (following?.before ?? 0)
+          : Math.max(spacing?.after ?? (heading ? 4 : 5), following?.before ?? 0)) + nextNeeded);
       }
       await keeps.set(BigInt(block), BigInt(Math.ceil((measuredNeed + (notes.length ? footnoteHeight(notes) + 10 : 0)) * 1_000_000)));
       continue;

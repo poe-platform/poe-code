@@ -148,7 +148,7 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: ReadonlyMap<number, number>): { bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
+function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: ReadonlyMap<number, number>): { addParaTableSpacing: boolean; bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
   if (!docXmlBytes) throw new Error("Invalid Word package: missing word/document.xml");
@@ -1025,7 +1025,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
   appendEndnotes(sectionEndnotes);
   appendEndnotes(endnotes);
-  return { blocks, width, height, pageBackground, stories, pageBorders, renumberFootnotes, bodyTextOriginOffset: 0.1 };
+  return { blocks, width, height, pageBackground, stories, pageBorders, renumberFootnotes, bodyTextOriginOffset: 0.1, addParaTableSpacing: doNotUseHTMLParagraphAutoSpacing };
 }
 
 function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes), textCells?: Set<string>, rightAlignedCells?: Set<string>): string[][] {
@@ -1307,13 +1307,13 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, skipEmptyPages = true, twipSpacing = false, bodyTextOriginOffset = 0, renumberFootnotes}: {bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, skipEmptyPages = true, twipSpacing = false, bodyTextOriginOffset = 0, addParaTableSpacing = false, renumberFootnotes}: {addParaTableSpacing?: boolean; bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const paragraphSpacing = (index: number) => {
     const block = blocks[index], context = block?.spacingContext;
     return {
-      before: context?.enabled && blocks[index - 1]?.spacingContext?.style === context.style ? 0 : block?.spaceBefore,
-      after: context?.enabled && blocks[index + 1]?.spacingContext?.style === context.style ? 0 : block?.spaceAfter
+      before: context?.enabled && blocks[index - 1]?.spacingContext?.style === context.style && (!addParaTableSpacing || blocks[index - 1]?.spacingContext?.enabled) ? 0 : block?.spaceBefore,
+      after: context?.enabled && blocks[index + 1]?.spacingContext?.style === context.style && (!addParaTableSpacing || blocks[index + 1]?.spacingContext?.enabled) ? 0 : block?.spaceAfter
     };
   };
   const embeddedFonts = new Map<ReturnType<typeof docxEmbeddedFont>, ReturnType<typeof doc.embedFont>>();
@@ -1637,7 +1637,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const spacing = paragraphSpacing(blockIndex);
     if (!measuring && !block.pagePosition) {
       // Writer adds heading paragraph margins to the surrounding spacing.
-      y -= twipSpacing && (block.kind === "heading" || blocks[blockIndex - 1]?.kind === "heading")
+      y -= addParaTableSpacing || twipSpacing && (block.kind === "heading" || blocks[blockIndex - 1]?.kind === "heading")
         ? spacing.before ?? 0 : Math.max(0, (spacing.before ?? 0) - previousAfter);
       previousAfter = 0;
     }
@@ -1850,7 +1850,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const color = heading ? rgb(0.1, 0.15, 0.28) : rgb(0, 0, 0);
       const balanceFirst = balanceLines.length;
       const preceding = blocks[blockIndex - 1];
-      const balanceBefore = Math.max(0, (spacing.before ?? 0) - (preceding?.pageSize?.sectionIndex === sectionIndex ? paragraphSpacing(blockIndex - 1).after ?? (preceding.kind === "heading" ? 4 : 5) : 0));
+      const balanceBefore = Math.max(0, (spacing.before ?? 0) - (!addParaTableSpacing && preceding?.pageSize?.sectionIndex === sectionIndex ? paragraphSpacing(blockIndex - 1).after ?? (preceding.kind === "heading" ? 4 : 5) : 0));
       let offset = 0, styleIndex = 0, measuredHeight = 0, measuredNeed = 0;
       for (let lineIndex = 0; ; lineIndex++) {
         const next = flowingColumns ? wrapped.next() : {value: lines[lineIndex], done: lineIndex === lines.length};
@@ -2561,7 +2561,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const nextSize = blocks[blockIndex + 1]?.pageSize;
         const next = !nextSize || sameDocxPageSize(nextSize, currentSize) ? keeps.get(blockIndex + 1) : undefined;
         if (block.keepNext && next !== undefined) measuredNeed = Math.max(measuredNeed,
-          measuredHeight + Math.max(spacing.after ?? (heading ? 4 : 5), paragraphSpacing(blockIndex + 1).before ?? 0) + next);
+          measuredHeight + (addParaTableSpacing
+            ? (spacing.after ?? (heading ? 4 : 5)) + (paragraphSpacing(blockIndex + 1).before ?? 0)
+            : Math.max(spacing.after ?? (heading ? 4 : 5), paragraphSpacing(blockIndex + 1).before ?? 0)) + next);
         keeps.set(blockIndex, measuredNeed + (block.footnotes?.length ? footnoteHeight(block.footnotes) + 10 : 0));
         continue;
       }
@@ -3084,11 +3086,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
     yield;
     return yield* renderBlocksToPdf(renumberFootnotes(footnoteNumbers), title,
-      {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, renumberFootnotes}, doc.pageCount, footnotePass + 1);
+      {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass + 1);
   }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && doc.pageCount > storyPageCount)
-    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, renumberFootnotes}, doc.pageCount, footnotePass);
+    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let index = 0; stories && index < doc.pageCount; index++) {
     if (!sectionPages[index]) continue;
@@ -3097,7 +3099,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const before = docxStoryLayout(page.width, page.height, stories, index + 1, storyPageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     const after = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
-      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, renumberFootnotes}, doc.pageCount, footnotePass);
+      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
   }
   if (stories || pageBorders?.length) for (let index = 0; index < doc.pageCount; index++) {
     if (!sectionPages[index]) continue;

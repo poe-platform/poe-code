@@ -921,11 +921,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (settings) {
           const owner = await open(settings);
           try {
-            for await (const setting of owner.elements(0, owner.count, ["noColumnBalance", "gutterAtTop", "mirrorMargins", ...(hasStories ? ["evenAndOddHeaders"] : [])], true)) {
+            for await (const setting of owner.elements(0, owner.count, ["noColumnBalance", "gutterAtTop", "mirrorMargins", "doNotUseHTMLParagraphAutoSpacing", ...(hasStories ? ["evenAndOddHeaders"] : [])], true)) {
               if (["0", "false", "off"].includes(await value(owner, setting, "val") ?? "")) continue;
               if (await owner.name(setting.name) === "noColumnBalance") noColumnBalance = true;
               else if (await owner.name(setting.name) === "gutterAtTop") stories.gutterAtTop = true;
               else if (await owner.name(setting.name) === "mirrorMargins") stories.mirrorMargins = true;
+              else if (await owner.name(setting.name) === "doNotUseHTMLParagraphAutoSpacing") stories.addParaTableSpacing = [undefined, "1", "true", "on"].includes(await value(owner, setting, "val"));
               else stories.even = {header: [], footer: []};
             }
           } finally { await owner.xml.close(); }

@@ -1,0 +1,130 @@
+import assert from "node:assert/strict";
+import {it} from "node:test";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
+import {PdfDocument} from "@poe-code/pdf-ast";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+const attr = (node: XmlElement | undefined, name: string) => node?.attributes.find(attribute => attribute.localName === name)?.value;
+function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
+function text(node: XmlElement): string {
+  if (node.localName === "s") return " ".repeat(Number(attr(node, "c") ?? 1));
+  return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
+}
+function inspect(output: Uint8Array, kind: "footnote" | "endnote") {
+  const parts = readZipArchiveEntries(output);
+  const nodes = ["content.xml", "styles.xml"].flatMap(path => [...elements(parseXml(decode(parts.get(path)), {retainContent: true}))]);
+  const notes = nodes.filter(node => node.localName === "note" && attr(node, "note-class") === kind);
+  assert.equal(notes.length, 2);
+  return notes.map(note => {
+    const body = note.children.find(node => node.localName === "note-body")!;
+    const spans = [...elements(body)].filter(node => node.localName === "span");
+    const display = (span: XmlElement) => nodes.find(style => style.localName === "style" && attr(style, "name") === attr(span, "style-name"))?.children.find(node => node.localName === "text-properties");
+    return {text: text(body), hidden: spans.filter(span => attr(display(span), "display") === "none").map(text).join(""),
+      visible: spans.filter(span => attr(display(span), "display") === "true").map(text).join("")};
+  });
+}
+
+function document(kind: "footnote" | "endnote", mode: string): Uint8Array {
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  const paragraph = mode.startsWith("paragraph"), character = mode.startsWith("character");
+  const run = (value: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`;
+  const content = `<w:p><w:pPr>${paragraph ? '<w:pStyle w:val="ParagraphChild"/>' : ""}</w:pPr>` +
+    run("Before ", '<w:vanish w:val="0"/>') +
+    run("HiddenProbe", (character ? '<w:rStyle w:val="CharacterChild"/>' : "") + (mode === "direct" ? '<w:vanish w:val="1"/>' : mode.endsWith("reset") ? '<w:vanish w:val="0"/>' : "")) +
+    run(" After", '<w:vanish w:val="0"/>') + "</w:p>";
+  return createStoredZipArchive({
+    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${run("Body")}<w:r><w:${kind}Reference w:id="1"/></w:r>${run("Control")}<w:r><w:${kind}Reference w:id="2"/></w:r></w:p></w:body></w:document>`),
+    "word/styles.xml": encode(`<w:styles ${ns}>${["paragraph", "character"].map(type => {
+      const name = type === "paragraph" ? "Paragraph" : "Character";
+      return `<w:style w:type="${type}" w:styleId="${name}Base"><w:rPr><w:vanish w:val="1"/></w:rPr></w:style><w:style w:type="${type}" w:styleId="${name}Child"><w:basedOn w:val="${name}Base"/></w:style>`;
+    }).join("")}</w:styles>`),
+    "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`),
+    [`word/${kind}s.xml`]: encode(`<w:${kind}s ${ns}><w:${kind} w:id="1">${content}</w:${kind}><w:${kind} w:id="2"><w:p>${run("Second note unchanged")}</w:p></w:${kind}></w:${kind}s>`)
+  });
+}
+
+// Recorded LibreOffice WASM 2.7.2 controls retain the full note, with only
+// HiddenProbe hidden for direct, paragraph-parent and character-parent cases.
+for (const kind of ["footnote", "endnote"] as const)
+for (const mode of ["plain", "direct", "paragraph-parent", "character-parent", "paragraph-reset", "character-reset"])
+it(`retains editable hidden ${kind} text and reversible visibility (${mode})`, async () => {
+  const input = document(kind, mode), original = input.slice(), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const output = files.get("/source.odt")!, hidden = mode !== "plain" && !mode.endsWith("reset");
+  const notes = inspect(output, kind);
+  assert.equal(notes[0]!.text, "Before HiddenProbe After");
+  assert.equal(notes[0]!.hidden, hidden ? "HiddenProbe" : "");
+  if (mode.endsWith("reset")) assert.equal(notes[0]!.visible, "Before HiddenProbe After");
+  assert.deepEqual(notes[1], {text: "Second note unchanged", hidden: "", visible: ""});
+  assert.deepEqual(files.get("/source.docx"), original);
+  for (const source of ["docx", "odt", "revealed"] as const) {
+    const parts = Object.fromEntries(readZipArchiveEntries(output));
+    if (source === "revealed") for (const path of ["content.xml", "styles.xml"])
+      parts[path] = encode(decode(parts[path]).replaceAll(' text:display="none"', ""));
+    const fs = createMemoryFuseFileSystem();
+    try {
+      const path = source === "docx" ? "/converted.docx" : "/converted.odt";
+      await writeFuseFile(fs, path, source === "docx" ? input : createStoredZipArchive(parts));
+      let diagnostic = "";
+      const result = await runSofficeFileCli(["--convert-to", "pdf", path], {filesystem: fs,
+        stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {diagnostic += decode(bytes);}}});
+      assert.equal(result.exitCode, 0, diagnostic);
+      const visible = PdfDocument.load(await readFuseFile(fs, "/converted.pdf")).extractText();
+      assert.ok(visible.includes("Before"), visible);
+      assert.ok(visible.includes("After"), visible);
+      assert.ok(visible.includes("Second note unchanged"), visible);
+      assert.equal(visible.includes("HiddenProbe"), source === "revealed" || !hidden, `${source}: ${visible}`);
+    } finally {await fs.destroy();}
+  }
+  assert.deepEqual(input, original);
+});
+
+for (const kind of ["footnote", "endnote"] as const)
+for (const mode of ["file", "command", "storage", "cancel storage", "cancel publication", "input limit", "output limit"] as const)
+it(`keeps hidden ${kind} content bounded and publication atomic (${mode})`, async t => {
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
+  const input = document(kind, "direct"), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  let opened = 0, diagnostic = "", reached = false;
+  const write = PagedStorage.prototype.write;
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+    assert.ok(bytes.length <= 16384);
+    await this.prepare();
+    if (decode(bytes).includes('text:display="none"')) {
+      reached = true;
+      if (mode === "storage") throw failure;
+      if (mode === "cancel storage") controller.abort(failure);
+    }
+    return write.call(this, position, bytes);
+  });
+  const fs = {...backing,
+    async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); opened++; return entry;},
+    async release(...args: Parameters<typeof backing.release>) {scratch.delete(args[1]); return backing.release(...args);},
+    async read(...args: Parameters<typeof backing.read>) {assert.ok(args[3] <= 16384); return backing.read(...args);},
+    async write(...args: Parameters<NonNullable<typeof backing.write>>) {assert.ok(args[3].length <= 16384); return backing.write!(...args);},
+    async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {if (mode === "cancel publication") controller.abort(failure); return backing.publish!(...args);}
+  };
+  try {
+    await writeFuseFile(backing, "/source.docx", input); await writeFuseFile(backing, "/source.odt", saved);
+    const args = ["--headless", "--convert-to", "odt:writer8", "/source.docx"];
+    const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {diagnostic += decode(bytes);}}};
+    const pending = mode === "command" ? createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: controller.signal, stdin: toByteSource(""), ...io}) : runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, limits: mode === "input limit" ? {maxInputBytes: 10} : mode === "output limit" ? {maxOutputBytes: 100} : {}, ...io});
+    if (mode === "file" || mode === "command") {
+      assert.equal((await pending).exitCode, 0, diagnostic);
+      assert.equal(inspect(await readFuseFile(backing, "/source.odt"), kind)[0]!.hidden, "HiddenProbe");
+    } else {
+      if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
+      else await assert.rejects(async () => await pending, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure);
+      assert.deepEqual(await readFuseFile(backing, "/source.odt"), saved);
+    }
+    if (mode !== "input limit") {assert.ok(reached); assert.ok(opened > 0);}
+    assert.equal(scratch.size, 0);
+    assert.deepEqual(await readFuseFile(backing, "/source.docx"), input);
+    assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+  } finally {await backing.destroy();}
+});

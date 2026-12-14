@@ -1279,7 +1279,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const part = path ? await names.get(await literal(path)) : undefined;
         if (!part) throw new Error(`Missing referenced DOCX ${kind}s part`);
         const noteParagraphs = new SpanMap(storage, signal);
-        const notes = new SpanMap(storage, signal), noteStyles = new SpanMap(storage, signal), used = new SpanMap(storage, signal), noteXml = await open(part, true);
+        const notes = new SpanMap(storage, signal), noteStyles = new SpanMap(storage, signal), used = new SpanMap(storage, signal), noteXml = await open(part, !documentBlocks.preserveHiddenText);
         let noteFonts: Awaited<ReturnType<typeof retainDocxFonts>>, noteRuns: Awaited<ReturnType<typeof retainDocxRunProperties>>;
         const labelComplexStyles = new SpanMap(storage, signal);
         const labelRuns = new IntegerTable(storage), labelFamilies = new IntegerTable(storage), labelDoubleStrikes = new IntegerTable(storage);
@@ -1306,6 +1306,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             let markers = 0, length = 0, family = 0, labelRun = 0n, labelFamily = 0, labelDoubleStrike = false;
             let labelComplex: Pick<DocxStoryStyle, "fontFamilyCs" | "sizeCs" | "boldCs" | "italicCs"> = {};
             let runPropertiesEnd = -1;
+            let directHidden: boolean | undefined;
             let ruby: DocxRuby | undefined, annotationSize: number | undefined, baseSize: number | undefined;
             let generatedMarker = -1, runPosition: number | undefined, fontFamilyCs: string | undefined;
             let rubyRun: {family: number; runPosition: number | undefined; fontFamilyCs: string | undefined} | undefined;
@@ -1341,7 +1342,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (name === "rPr") runPropertiesEnd = (await noteXml.elements(index, note.end, ["rPr"], true).next()).value!.end;
               for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t" && name !== "tabs")) {
                 const setting = await value(noteXml, element, name === "br" ? "type" : "val");
-                validateNoteElement(name, kind, setting);
+                if (name !== "vanish" || !documentBlocks.preserveHiddenText) validateNoteElement(name, kind, setting);
                 if (name === "ruby") {
                   if (ruby) throw new Error("Unsupported nested DOCX ruby");
                   ruby = {id: element.first, annotation: false, alignment: "center"};
@@ -1381,12 +1382,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 }
                 if (name === "r") {
                   family = Number(await noteFonts?.runs.get(BigInt(element.first * 3)) ?? 0n);
-                  runPosition = undefined;
+                  runPosition = undefined; directHidden = undefined;
                   const position = Number(await noteFonts?.runsCs.get(BigInt(element.first * 2)) ?? 0n);
                   const size = Number(await noteFonts?.runsCs.get(BigInt(element.first * 2 + 1)) ?? 0n);
                   fontFamilyCs = size ? new TextDecoder().decode(await storage.read(position, size)) : undefined;
                 }
                 if (name === "position") runPosition = docxRunPosition(setting ?? "");
+                if (name === "vanish") directHidden = !["0", "false", "off"].includes(setting ?? "");
                 const properties = await noteRuns?.runs.get(BigInt(element.name.start)) ?? 0n;
                 const shading = await noteRuns?.shading.get(BigInt(element.name.start)) ?? 0n;
                 const highlight = Object.values(docxNoteHighlightColors)[Number((properties >> 43n) & 31n) - 1]
@@ -1458,9 +1460,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   };
                   const combineBrackets = Object.keys(docxCombineBrackets)[Number(await noteRuns?.combineBrackets.get(BigInt(element.name.start)) ?? 0n)];
                   const supportedBorder = border && border.style !== "thick" && border.style !== "dotDotDash" && border.style !== "dotDash" ? border : undefined;
-                  if (rotation === 1n || ruby || combineBrackets !== "none" || supportedBorder || complex.fontFamilyCs || complex.sizeCs || complex.boldCs || complex.italicCs) {
+                  const hidden = documentBlocks.preserveHiddenText ? properties & (1n << 50n) ? true : directHidden : undefined;
+                  if (hidden !== undefined || rotation === 1n || ruby || combineBrackets !== "none" || supportedBorder || complex.fontFamilyCs || complex.sizeCs || complex.boldCs || complex.italicCs) {
                     bytes[118]! |= 2; bytes[88]! &= ~2;
-                    const payload = await literal(JSON.stringify({rotation: rotation === undefined ? undefined : rotation === 2n, ruby, combineBrackets, border: supportedBorder, shading: highlight, ...complex}));
+                    const payload = await literal(JSON.stringify({hidden, rotation: rotation === undefined ? undefined : rotation === 2n, ruby, combineBrackets, border: supportedBorder, shading: highlight, ...complex}));
                     view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
                   }
                   if (name === "tab" && bytes[87]) bytes[88]! |= 8;

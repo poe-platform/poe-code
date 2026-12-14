@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
+import { findPackageJSON } from "node:module";
+import { dirname, join } from "node:path";
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { PdfDocument, cosStream, dictSet } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs";
-import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdfimagesCommand, runPdfimagesCli, runPdfimagesCliSync } from "../packages/safe-bash-command-pdfimages/src/index.js";
+
+const { createCommandArguments }: typeof import("safe-bash-contracts/command") = await import(
+  join(dirname(findPackageJSON("safe-bash-contracts", new URL("../packages/safe-bash-command-pdfimages/src/index.ts", import.meta.url))!), "dist/command.js"));
 
 // Explicit codes keep the bit boundaries independent of the production encoder.
 function pack(codes: number[], earlyChange: number): Uint8Array {

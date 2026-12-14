@@ -5,13 +5,14 @@ import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { FuseFileHandle, FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { createCommandArguments } from "safe-bash-contracts";
 import { decodePng, PdfDocument, cosNumber, cosName, dictGet, dictSet } from "../packages/pdf-ast/src/index.js";
 import { PdfRetainedJpx } from "../packages/pdf-ast/src/extract/retained-jpx.js";
 // Keep the command and cancellation spy on the same producer implementation.
 const dependency = findPackageJSON("@poe-code/pdf-ast", new URL("../packages/safe-bash-command-pdftoppm/src/index.ts", import.meta.url))!;
 vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../packages/pdf-ast/src/index.js"));
 const { createPdftoppmCommand, createPdftocairoCommand } = await import("../packages/safe-bash-command-pdftoppm/src/index.js");
+const { createCommandArguments }: typeof import("safe-bash-contracts/command") = await import(
+  join(dirname(findPackageJSON("safe-bash-contracts", new URL("../packages/safe-bash-command-pdftoppm/src/index.ts", import.meta.url))!), "dist/command.js"));
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../packages/pdf-ast/src/fixtures/jpx-alpha/${name}`, import.meta.url)));
 

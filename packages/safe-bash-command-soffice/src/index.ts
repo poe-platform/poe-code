@@ -2332,8 +2332,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 }
                 x += width + (margins?.left ?? 0) + (margins?.right ?? 0);
               } else if (active?.math) {
+                // Embedded body layout places inline objects on whole twips,
+                // independently of the integer PDF glyph advances.
+                if (preciseLayout) x = Math.round(x * 20) / 20;
                 paintMath(active.math, x);
-                x += active.math.width * runSize;
+                x += preciseLayout ? Math.round(active.math.width * runSize * 20) / 20 : active.math.width * runSize;
               } else {
                 const {size: paintSize, layoutSize} = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
                 const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;

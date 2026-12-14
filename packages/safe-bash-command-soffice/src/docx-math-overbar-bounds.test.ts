@@ -17,15 +17,18 @@ const document = (equation: string) => createStoredZipArchive({
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM PDFs, LibreOffice
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Width, left edge relative to
-// operand origin, and rise are PDF points. Origins/after retain our existing
-// prose placement; the ornament must not rearrange the surrounding text.
+// operand origin, and rise are PDF points. The surrounding Arial prose uses
+// original hmtx layout advances (Before = 6034 at 2048 UPEM), then Writer
+// places the inline equation on its whole-twip layout grid. Keep the existing
+// outer equation rectangles independently of the rounded PDF glyph advances.
+const equationLeft = 90 + Math.round(6034 * 12 / 2048 * 20) / 20;
 const samples = [
-  {text: "j", width: 4.323, left: -1.326, rise: 9.330, origin: 127.252, after: 130.952},
-  {text: "i", width: 2.384, left: 0.584, rise: 9.330, origin: 125.352, after: 128.952},
-  {text: "f", width: 4.622, left: 0.049, rise: 9.826, origin: 125.852, after: 131.202},
-  {text: "x", width: 5.369, left: -0.148, rise: 6.898, origin: 126.102, after: 132.002},
-  {text: "W", width: 10.311, left: 0.546, rise: 9.231, origin: 125.352, after: 136.902},
-  {text: "123", width: 16.907, left: 0.547, rise: 9.330, origin: 125.352, after: 143.552}
+  {text: "j", width: 4.323, left: -1.326, rise: 9.330, origin: equationLeft + 1.9, after: equationLeft + 5.6},
+  {text: "i", width: 2.384, left: 0.584, rise: 9.330, origin: equationLeft, after: equationLeft + 3.6},
+  {text: "f", width: 4.622, left: 0.049, rise: 9.826, origin: equationLeft + 0.5, after: equationLeft + 5.85},
+  {text: "x", width: 5.369, left: -0.148, rise: 6.898, origin: equationLeft + 0.75, after: equationLeft + 6.65},
+  {text: "W", width: 10.311, left: 0.546, rise: 9.231, origin: equationLeft, after: equationLeft + 11.55},
+  {text: "123", width: 16.907, left: 0.547, rise: 9.330, origin: equationLeft, after: equationLeft + 18.2}
 ];
 for (const mode of ["command", "sync"] as const)
 for (const sample of samples)

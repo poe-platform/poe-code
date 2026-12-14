@@ -108,7 +108,7 @@ it(`moves an overbar with its negative-bearing operand (${convert.name})`, async
   const {glyphs, paths} = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList();
   assert.equal(paths.length, 1);
   const points = paths[0]!.segments.flatMap(point => point.kind === "move" || point.kind === "line" ? [point] : []);
-  assert.ok(Math.abs(glyphs[6]!.matrix[4] - 127.252) < 0.002, "j reserves its 1.9pt left bearing");
+  assert.ok(Math.abs(glyphs[6]!.matrix[4] - (90 + Math.round(6034 * 12 / 2048 * 20) / 20 + 1.9)) < 0.002, "j reserves its 1.9pt left bearing");
   assert.ok(Math.abs(points[0]!.x - glyphs[6]!.matrix[4] + 1.326) < 0.06, "bar follows the operand italic left edge");
   assert.ok(Math.abs(points[1]!.x - points[0]!.x - 4.323) < 0.1, "bar matches the WASM italic width");
   assert.ok(points.every(point => point.y > glyphs[6]!.baselineY));

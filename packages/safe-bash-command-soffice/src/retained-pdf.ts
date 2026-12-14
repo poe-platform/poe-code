@@ -2179,9 +2179,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             else if (active?.math) {
               const math = active.math, mathY = y + docxMathRise(active.math, mathAscent, mathDescent);
               if (math.display) x = lineLeft + (lineWidth(firstLine) - math.width * runSize) / 2;
+              // Embedded body layout places inline objects on whole twips,
+              // independently of the integer PDF glyph advances.
+              if (preciseLayout) x = Math.round(x * 20) / 20;
               await pdf.append("ET\n");
               await paintMath(math, x, mathY, defaultPaint);
-              x += math.width * runSize;
+              x += preciseLayout ? Math.round(math.width * runSize * 20) / 20 : math.width * runSize;
               await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x} ${y} Tm\n`);
             } else {
               const {size: paintSize, layoutSize} = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);

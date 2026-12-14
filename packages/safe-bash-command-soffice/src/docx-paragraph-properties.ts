@@ -19,6 +19,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     return [attribute(element, "start") ?? attribute(element, "left"), attribute(element, "firstLine"), attribute(element, "hanging"), attribute(element, "end") ?? attribute(element, "right")];
   };
   const firstParagraphs = new Set<XmlElement>();
+  const lastCellParagraphs = new Set<XmlElement>();
   if (!doNotUseHTMLParagraphAutoSpacing) {
     const pending = [document];
     while (pending.length) {
@@ -26,6 +27,11 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       if (node.localName === "body" || node.localName === "tc") {
         const first = node.children.find(child => child.localName === "p" || child.localName === "tbl");
         if (first?.localName === "p") firstParagraphs.add(first);
+        if (node.localName === "tc") {
+          let last: XmlElement | undefined;
+          for (const child of node.children) if (child.localName === "p" || child.localName === "tbl") last = child;
+          if (last?.localName === "p") lastCellParagraphs.add(last);
+        }
       }
       pending.push(...node.children);
     }
@@ -37,7 +43,9 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       if (["1", "true", "on"].includes(attribute(element, "beforeAutospacing") ?? ""))
         values[0] = doNotUseHTMLParagraphAutoSpacing ? "100" : firstParagraphs.has(node) ? "0" : "280";
       else values[0] ??= docxParagraphLineCount(attribute(element, "beforeLines"));
-      values[1] ??= docxParagraphLineCount(attribute(element, "afterLines"));
+      if (["1", "true", "on"].includes(attribute(element, "afterAutospacing") ?? ""))
+        values[1] = doNotUseHTMLParagraphAutoSpacing ? "100" : lastCellParagraphs.has(node) ? "0" : "280";
+      else values[1] ??= docxParagraphLineCount(attribute(element, "afterLines"));
     }
     // An explicit auto rule without a value resets inherited spacing to single.
     if (values[3] === "auto") values[2] ??= "240";

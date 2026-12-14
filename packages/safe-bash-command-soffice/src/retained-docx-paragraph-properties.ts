@@ -9,16 +9,26 @@ import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.j
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops and page breaks in bounded storage. */
 export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, doNotUseHTMLParagraphAutoSpacing = false, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false, tableAfterSpacings?: IntegerTable, tableBefore?: IntegerTable, tableLineSpacing?: IntegerTable, tableRightIndents?: IntegerTable, tableHangingIndents?: IntegerTable, tableLeftIndents?: IntegerTable, tableFirstLineIndents?: IntegerTable, tableTabStops?: IntegerTable) {
-  // In HTML-compatible mode, automatic spacing is suppressed at body/cell starts.
+  // In HTML-compatible mode, suppress automatic before spacing at body/cell
+  // starts and automatic after spacing at cell ends (but not the body end).
   const firstParagraphs = new IntegerTable(storage);
+  const lastCellParagraphs = new IntegerTable(storage);
   if (!doNotUseHTMLParagraphAutoSpacing) {
-    let first = false;
-    for await (const block of xml.elements(0, xml.count, ["body", "tc", "tbl", "p"], true, true)) {
-      const name = await xml.name(block.name);
-      if (name === "body" || name === "tc") first = true;
-      else {
-        if (first && name === "p") await firstParagraphs.set(BigInt(block.first), 1n);
-        first = false;
+    let first = false, last: number | undefined;
+    for (let index = 0; index < xml.count; index++) {
+      const token = await xml.token(index);
+      if (token.kind !== "start-name" && token.kind !== "end-name") continue;
+      const name = await xml.name(token.range);
+      if (token.kind === "start-name") {
+        if (name === "body" || name === "tc") { first = true; last = undefined; }
+        else if (name === "p" || name === "tbl") {
+          if (first && name === "p") await firstParagraphs.set(BigInt(index), 1n);
+          first = false;
+          last = name === "p" ? index : undefined;
+        }
+      } else if (name === "tc" || name === "tbl") {
+        if (name === "tc" && last !== undefined) await lastCellParagraphs.set(BigInt(last), 1n);
+        last = undefined;
       }
     }
   }
@@ -74,7 +84,9 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
           if (["1", "true", "on"].includes(await value(owner, spacing, "beforeAutospacing") ?? ""))
             values[0] = doNotUseHTMLParagraphAutoSpacing ? "100" : await firstParagraphs.get(BigInt(element.first)) ? "0" : "280";
           else values[0] ??= docxParagraphLineCount(await value(owner, spacing, "beforeLines"));
-          values[1] ??= docxParagraphLineCount(await value(owner, spacing, "afterLines"));
+          if (["1", "true", "on"].includes(await value(owner, spacing, "afterAutospacing") ?? ""))
+            values[1] = doNotUseHTMLParagraphAutoSpacing ? "100" : await lastCellParagraphs.get(BigInt(element.first)) ? "0" : "280";
+          else values[1] ??= docxParagraphLineCount(await value(owner, spacing, "afterLines"));
         }
         // An explicit auto rule without a value resets inherited spacing to single.
         if (values[3] === "auto") values[2] ??= "240";

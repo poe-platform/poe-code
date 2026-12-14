@@ -8,6 +8,7 @@ export async function assembleRetainedStructure<T>(output: PdfRetainedDocument, 
   const store = new PdfMutableObjectStore(storage, { signal });
   const backing = new PagedStorage({ fs: storage.fs, ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), cwd: storage.directory, env: {}, signal });
   const references = new IntegerTable(backing);
+  const untagged = new Set<T>();
   let document: PdfRetainedDocument | undefined, copied = false, work = 0;
   async function close() {
     const results = await Promise.allSettled([document?.close(), store.close(), backing.close()]);
@@ -15,6 +16,7 @@ export async function assembleRetainedStructure<T>(output: PdfRetainedDocument, 
   }
   try {
     for (const group of groups) {
+      if (untagged.has(group.input)) continue;
       const source = await open(group.input), root = (await source.lookup(source.crossReference.rootRef))?.value;
       if (root?.kind !== "dict" || !dictGet(root, "StructTreeRoot")) {
         for await (const page of source.pages()) {
@@ -26,6 +28,9 @@ export async function assembleRetainedStructure<T>(output: PdfRetainedDocument, 
             if (annot?.kind === "dict" && dictGet(annot, "StructParent")) throw new PdfError("E_CAPABILITY", "Cannot preserve PDFtk tagged structure: annotation tags without StructTreeRoot");
           }
         }
+        // The first occurrence contains every selected source page; later
+        // occurrences only repeat those pages, including their annotations.
+        untagged.add(group.input);
         continue;
       }
       if (!copied) {

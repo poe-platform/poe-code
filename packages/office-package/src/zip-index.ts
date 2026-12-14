@@ -45,7 +45,11 @@ export class ZipDirectoryIndex {
   private async header(position: number): Promise<DataView> {
     this.options.signal?.throwIfAborted();
     const cached = this.headers.get(position);
-    if (cached) { this.remember(position, cached); return new DataView(cached.slice().buffer); }
+    if (cached) {
+      this.headers.delete(position);
+      this.headers.set(position, cached);
+      return new DataView(cached.slice().buffer);
+    }
     const bytes = new Uint8Array(await this.storage.read(position, 32));
     this.options.signal?.throwIfAborted();
     if (bytes.length !== 32) throw new RangeError("Truncated ZIP index record");

@@ -1,4 +1,4 @@
-import {expect, it} from "vitest";
+import {expect, it, vi} from "vitest";
 import {ZipDirectoryIndex} from "./zip-index.js";
 
 it("keeps exact keys and numeric records in caller storage across shared prefixes and updates", async () => {
@@ -99,4 +99,88 @@ it("cancels long index comparisons before pulling more storage", async () => {
   await index.set("x".repeat(50000), 1); cancel = true;
   await expect(index.get("x".repeat(50000))).rejects.toThrow("stop");
   expect(reads).toBe(1);
+});
+
+it("copies each cached header only once for its caller without reading storage", async () => {
+  const read = vi.fn(async () => new Uint8Array(32));
+  const index = new ZipDirectoryIndex({allocate: () => 8, read, async write() {}});
+  await index.set("", 7);
+  const slice = vi.spyOn(Uint8Array.prototype, "slice");
+  let calls: number;
+  try {
+    for (let i = 0; i < 8; i++) await index.get("");
+    calls = slice.mock.calls.length;
+  } finally {
+    slice.mockRestore();
+  }
+  expect(calls).toBe(8);
+  expect(read).not.toHaveBeenCalled();
+});
+
+it("refreshes hits within a bounded 128-header LRU and isolates reused read buffers", async () => {
+  const response = new Uint8Array(32);
+  const read = vi.fn(async (position: number) => {response.fill(position); return response;});
+  const index = new ZipDirectoryIndex({allocate: () => 8, read, async write() {}});
+  for (let position = 1; position <= 128; position++) await index["header"](position);
+  const hit = await index["header"](1);
+  expect(hit.getUint8(0)).toBe(1);
+  hit.setUint8(0, 255);
+  await index["header"](129);
+  expect((await index["header"](1)).getUint8(0)).toBe(1);
+  await index["header"](2);
+  expect(read.mock.calls.map(([position]) => position)).toEqual([
+    ...Array.from({length: 128}, (_, i) => i + 1), 129, 2
+  ]);
+});
+
+it("publishes successful header writes without aliasing their source or failed updates", async () => {
+  const bytes = new Uint8Array(128);
+  let end = 8, fail = false;
+  const sources: Uint8Array[] = [];
+  const index = new ZipDirectoryIndex({
+    allocate(length) {const position = end; end += length; return position;},
+    async read(position, length) {return bytes.subarray(position, position + length);},
+    async write(position, value) {
+      if (fail) throw new Error("storage write failed");
+      bytes.set(value, position);
+      sources.push(value);
+    }
+  });
+  await index.set("key", 7);
+  for (const source of sources) source.fill(255);
+  expect(await index.get("key")).toBe(7);
+  fail = true;
+  await expect(index.set("key", 9)).rejects.toThrow("storage write failed");
+  expect(await index.get("key")).toBe(7);
+  fail = false;
+  await index.set("key", 11);
+  expect(await index.get("key")).toBe(11);
+  for (const source of sources) source.fill(255);
+  expect(await index.get("key")).toBe(11);
+});
+
+it("does not cache failed or truncated header reads", async () => {
+  const read = vi.fn<(_: number, length: number) => Promise<Uint8Array>>()
+    .mockRejectedValueOnce(new Error("storage read failed"))
+    .mockResolvedValueOnce(new Uint8Array(31))
+    .mockResolvedValue(new Uint8Array(32));
+  const index = new ZipDirectoryIndex({allocate: () => 8, read, async write() {}});
+  await expect(index["header"](8)).rejects.toThrow("storage read failed");
+  await expect(index["header"](8)).rejects.toThrow("Truncated ZIP index record");
+  await index["header"](8);
+  await index["header"](8);
+  expect(read).toHaveBeenCalledTimes(3);
+});
+
+it("checks cancellation even when the header is cached", async () => {
+  const controller = new AbortController();
+  const read = vi.fn(async () => new Uint8Array(32));
+  const write = vi.fn(async () => {});
+  const index = new ZipDirectoryIndex({allocate: () => 8, read, write}, {signal: controller.signal});
+  await index.set("", 7);
+  controller.abort(new Error("stop"));
+  await expect(index.get("")).rejects.toThrow("stop");
+  await expect(index.set("", 9)).rejects.toThrow("stop");
+  expect(read).not.toHaveBeenCalled();
+  expect(write).toHaveBeenCalledTimes(1);
 });

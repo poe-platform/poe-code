@@ -1,13 +1,13 @@
 import type {OfficeElement, OfficeXml} from "./retained-office-xml.js";
 import type {RetainedImage} from "./retained-blocks.js";
 
-/** DrawingML effects retained on editable inline pictures; glow stays a Writer graphic. */
-export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement): Promise<{shadow?: RetainedImage["shadow"]; softEdgeRadius?: number}> {
-  const result: {shadow?: RetainedImage["shadow"]; softEdgeRadius?: number} = {};
+/** Rotation retains glow on Draw shapes; glow alone never changes Writer identity. */
+export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement, rotation: number): Promise<{shadow?: RetainedImage["shadow"]; softEdgeRadius?: number; glow?: RetainedImage["glow"]}> {
+  const result: {shadow?: RetainedImage["shadow"]; softEdgeRadius?: number; glow?: RetainedImage["glow"]} = {};
   const attribute = async (element: OfficeElement, name: string) => {
     const range = await xml.attribute(element, name);
     if (!range) return undefined;
-    if (range.length > 64) throw new Error(`Invalid DOCX picture ${name === "rad" ? "soft edge" : "shadow"} attribute`);
+    if (range.length > 64) throw new Error(`Invalid DOCX picture ${name === "rad" ? "effect" : "shadow"} attribute`);
     let value = "";
     for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
     return value.trim();
@@ -18,12 +18,12 @@ export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement): 
     const digits = text.startsWith("-") || text.startsWith("+") ? text.slice(1) : text;
     const value = Number(text);
     if (!digits || [...digits].some(c => c < "0" || c > "9") || !Number.isSafeInteger(value))
-      throw new Error(`Invalid DOCX picture ${name === "rad" ? "soft edge" : "shadow"} geometry`);
+      throw new Error(`Invalid DOCX picture ${name === "rad" ? "effect" : "shadow"} geometry`);
     return value;
   };
   for await (const properties of xml.elements(drawing.open + 1, drawing.end, ["spPr"], true))
     for await (const effects of xml.elements(properties.open + 1, properties.end, ["effectLst"]))
-      for await (const shadow of xml.elements(effects.open + 1, effects.end, ["outerShdw", "softEdge"], true)) {
+      for await (const shadow of xml.elements(effects.open + 1, effects.end, rotation ? ["glow"] : ["outerShdw", "softEdge"], true)) {
         if (await xml.name(shadow.name) === "softEdge") {
           const radius = await integer(shadow, "rad", 0);
           if (radius < 0 || radius > 27273042316900) throw new Error("Invalid DOCX picture soft edge radius");
@@ -31,22 +31,27 @@ export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement): 
           result.softEdgeRadius = Math.round(radius / 360) / 100;
           continue;
         }
-        if (result.shadow) continue;
+        const glow = await xml.name(shadow.name) === "glow";
+        if (glow ? result.glow : result.shadow) continue;
         // Transformed shadows have separate retention requirements.
-        if (await integer(shadow, "sx", 100000) !== 100000 ||
-            await integer(shadow, "sy", 100000) !== 100000 || await integer(shadow, "kx", 0) !== 0 || await integer(shadow, "ky", 0) !== 0) continue;
-        const distance = await integer(shadow, "dist", 0), direction = await integer(shadow, "dir", 0), blur = await integer(shadow, "blurRad", 0);
+        if (!glow && (await integer(shadow, "sx", 100000) !== 100000 ||
+            await integer(shadow, "sy", 100000) !== 100000 || await integer(shadow, "kx", 0) !== 0 || await integer(shadow, "ky", 0) !== 0)) continue;
+        const distance = glow ? 0 : await integer(shadow, "dist", 0), direction = glow ? 0 : await integer(shadow, "dir", 0), blur = await integer(shadow, glow ? "rad" : "blurRad", 0);
         if (blur < 0 || blur > 27273042316900 || distance < 0 || distance > 27273042316900 || direction < 0 || direction >= 21600000)
-          throw new Error("Invalid DOCX picture shadow geometry");
+          throw new Error(`Invalid DOCX picture ${glow ? "glow" : "shadow"} geometry`);
         for await (const color of xml.elements(shadow.open + 1, shadow.end, ["srgbClr"], true)) {
           const rgb = await attribute(color, "val");
           if (rgb?.length !== 6 || [...rgb.toLowerCase()].some(c => !"0123456789abcdef".includes(c)))
-            throw new Error("Invalid DOCX picture shadow color");
+            throw new Error(`Invalid DOCX picture ${glow ? "glow" : "shadow"} color`);
           let opacity = 100;
           for await (const alpha of xml.elements(color.open + 1, color.end, ["alpha"], true)) {
             const value = await integer(alpha, "val", 100000);
-            if (value < 0 || value > 100000) throw new Error("Invalid DOCX picture shadow opacity");
+            if (value < 0 || value > 100000) throw new Error(`Invalid DOCX picture ${glow ? "glow" : "shadow"} opacity`);
             opacity = value / 1000;
+          }
+          if (glow) {
+            result.glow = {radius: Math.round(blur / 360) / 100, color: Number.parseInt(rgb, 16), transparency: 100 - opacity};
+            break;
           }
           // Writer truncates EMU -> mm100 and each projected offset, then rounds
           // both offsets and blur through internal twips before exporting mm100.

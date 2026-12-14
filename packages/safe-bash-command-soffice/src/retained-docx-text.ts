@@ -1852,12 +1852,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             const alt = alternative.count ? await alternative.finish() : undefined;
             const crop = await docxImageCrop(xml, drawing);
-            const effects = documentBlocks.preserveTextCase && !pagePosition && !rotation && !flipHorizontal && !flipVertical ? await docxImageEffects(xml, drawing) : undefined;
+            const effects = documentBlocks.preserveTextCase && !pagePosition && !flipHorizontal && !flipVertical ? await docxImageEffects(xml, drawing, rotation) : undefined;
             if (inline && (margins || pagePosition)) {
               const image = await literal(JSON.stringify({...media, width, height, rotation, flipHorizontal, flipVertical, crop, ...effects, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
               await inlineImages.set(BigInt(drawing.first * 2), BigInt(image.position));
               await inlineImages.set(BigInt(drawing.first * 2 + 1), BigInt(image.size));
-            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius);
+            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius, effects?.glow);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
         }
       }

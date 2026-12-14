@@ -1,4 +1,4 @@
-import { createFs } from "../../../tests/helpers/fuse-filesystem.js";
+import { createFs, readText } from "../../../tests/helpers/fuse-filesystem.js";
 import { describe, expect, it, vi } from "vitest";
 import { Shell, agentCommands } from "@poe-platform/safe-bash";
 import { writeFuseFile } from "@poe-code/safe-fs/core";
@@ -160,6 +160,53 @@ async function invocation<TServices extends object>(services?: TServices): Promi
     signal: new AbortController().signal, services, output, errors
   };
 }
+
+describe("filesystem path admission", () => {
+  it.each(["\ud800", "\udfff", "\0"])("rejects invalid path units before normalization: %j", async invalid => {
+    const call = await invocation();
+    await writeFuseFile(call.fs, "/safe.txt", new TextEncoder().encode("keep"));
+    await writeFuseFile(call.fs, "/ref-\ufffd.txt", new TextEncoder().encode("replacement"));
+    const paths = [`/ref-${invalid}.txt`, `/bad-${invalid}/../safe.txt`];
+    const run = defineGroup({ name: "files", children: [defineCommand({
+      name: "check", params: S.Object({}), handler: async ({ fs }) => {
+        for (const filename of paths) {
+          for (const operation of [
+            () => fs.readFile(filename),
+            () => fs.writeFile(filename, "changed"),
+            () => fs.exists(filename),
+            () => fs.lstat(filename),
+            () => fs.rename(filename, "/moved.txt"),
+            () => fs.rename("/safe.txt", filename),
+            () => fs.unlink(filename),
+          ]) await expect(operation()).rejects.toMatchObject({ code: "EINVAL" });
+        }
+        return "checked";
+      },
+    })] });
+    expect(await createToolcraftCommandExecutor(run).execute(["check"], call)).toEqual({ exitCode: 0 });
+    expect(call.errors).toEqual([]);
+    expect(await readText(call.fs, "/safe.txt")).toBe("keep");
+    expect(await readText(call.fs, "/ref-\ufffd.txt")).toBe("replacement");
+  });
+
+  it("rejects invalid cwd before resolving even an absolute path and retains valid Unicode", async () => {
+    const call = await invocation();
+    await writeFuseFile(call.fs, "/🦀-\ufffd.txt", new TextEncoder().encode("valid"));
+    const read = defineGroup({ name: "files", children: [defineCommand({
+      name: "read", params: S.Object({}), handler: ({ fs }) => fs.readFile("/🦀-\ufffd.txt"),
+    })] });
+    const executor = createToolcraftCommandExecutor(read);
+    for (const cwd of ["/\ud800", "/\udfff", "/bad\0cwd"]) {
+      const bad = { ...call, cwd, errors: [] as string[] };
+      bad.stderr = { async write(bytes) { bad.errors.push(new TextDecoder().decode(bytes)); } };
+      expect(await executor.execute(["read"], bad)).toEqual({ exitCode: 1 });
+      expect(bad.errors.join("")).toContain("EINVAL");
+    }
+    expect(call.output).toEqual([]);
+    expect(await executor.execute(["read"], call)).toEqual({ exitCode: 0 });
+    expect(call.output.join("")).toContain("valid");
+  });
+});
 
 describe("policies and invocation lifetime", () => {
   it("validates before requirements/approval and gives both final parameters and injected secrets", async () => {

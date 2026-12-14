@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { ByteSink, ByteSource, CommandContext, VirtualShellPlugin, ShellCapabilities } from "@poe-platform/safe-bash";
-import { readFuseFile, writeFuseFile, statFusePath, renameFusePath, removeFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/core";
+import { FsError, readFuseFile, writeFuseFile, statFusePath, renameFusePath, removeFusePath, type FuseFileSystem } from "@poe-platform/safe-fs/core";
 import { cloneDefaultValue, toJsonSchema, validate, type AnySchema, type Static } from "toolcraft-schema";
 import type { Command, CommandNode, Group, HandlerFs } from "./index.js";
 import type { HumanInLoopRuntime } from "./human-in-loop/types.js";
@@ -102,7 +102,15 @@ function visibleLibrary<TServices extends object>(root: Group<TServices>): Group
 
 function handlerFileSystem(invocation: ToolcraftInvocation<object>): HandlerFs {
   const { fs, signal, cwd } = invocation;
-  const resolve = (value: string) => path.posix.resolve(cwd, value);
+  const resolve = (value: string) => {
+    // Bun's path operations replace unpaired surrogates. Validate before they
+    // can select another file or discard an invalid component through `..`.
+    for (const input of [cwd, value]) {
+      if (input.includes("\0") || Buffer.from(input, "utf8").toString("utf8") !== input)
+        throw new FsError("EINVAL", { syscall: "resolve" });
+    }
+    return path.posix.resolve(cwd, value);
+  };
   return {
     async readFile(value, encoding = "utf8") {
       return Buffer.from(await readFuseFile(fs, resolve(value), { signal })).toString(encoding);

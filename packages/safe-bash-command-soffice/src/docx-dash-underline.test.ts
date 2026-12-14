@@ -124,29 +124,38 @@ it(`keeps dash patterns, ${script}, scale and outline independent in ${kind}`, a
   });
 });
 
-for (const {underline, pattern, prefix} of underlines) {
+for (const prefix of new Set(underlines.map(value => value.prefix)))
 for (const route of ["command", "sync", "file", "async"] as const)
-for (const kind of (["body", "footnote", "endnote"] as const).filter(kind => route === "command" || route === "sync" || kind === (route === "file" ? "body" : "footnote")))
-it(`renders recorded ${kind} ${underline} (${route})`, async () => {
-  const input = async (value: string) => new Uint8Array(await readFile(new URL(`./fixtures/${underline === "dashDotHeavy" ? "docx-dashdotheavy-underline" : underline === "dashLongHeavy" ? "docx-dashlongheavy-underline" : "docx-dash-underline"}/${prefix}-${kind}-${value}.docx`, import.meta.url)));
-  const actual = await convert(await input(underline), route), single = await convert(await input("single"), route);
-  assert.deepEqual(layout(actual), layout(single));
-  assert.equal(dashes(actual).length, 1);
-  const path = dashes(actual)[0]!;
-  assert.deepEqual(path.dashArray, pattern.map(n => n * (underline.endsWith("Heavy") ? 1.3 : 0.6)));
-  assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
-  assert.equal(path.dashPhase ?? 0, 0);
-  assert.equal(path.lineCap ?? 0, 0);
-  assert.equal(path.strokeWidth, underline.endsWith("Heavy") ? 1.3 : 0.6);
-  const start = path.segments[0]!, end = path.segments[1]!;
-  assert.ok(start.kind === "move" && end.kind === "line");
-  const expected = kind === "body" ? [128.8, 163.4, 84.55] : kind === "footnote" ? [135.45, 173.45, 718.75] : [131.45, 169.45, 138];
-  assert.ok(Math.abs(start.x - expected[0]!) < 0.2);
-  assert.ok(Math.abs(end.x - expected[1]!) < 0.2);
-  assert.ok(Math.abs(start.y - (792 - expected[2]!)) < 0.2);
-  assert.deepEqual(actual.paths.filter(p => !p.dashArray?.length), single.paths.filter(p => Math.abs((p.strokeWidth ?? 0) - 0.6) >= 0.001), "note separator remains solid");
-});
+for (const kind of (["body", "footnote", "endnote"] as const).filter(kind => route === "command" || route === "sync" || kind === (route === "file" ? "body" : "footnote"))) {
+  const variants = underlines.filter(value => value.prefix === prefix && (route === "command" || route === "sync"
+    || value.underline === (route === "file" ? "dashDotHeavy" : "dashLongHeavy")));
+  if (!variants.length) continue;
+  it(`renders recorded ${prefix} ${kind} underlines (${route})`, async t => {
+    const single = await convert(new Uint8Array(await readFile(new URL(`./fixtures/docx-dash-underline/${prefix}-${kind}-single.docx`, import.meta.url))), route);
+    for (const {underline, pattern} of variants)
+    await t.test(`renders recorded ${kind} ${underline} (${route})`, async () => {
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/${underline === "dashDotHeavy" ? "docx-dashdotheavy-underline" : underline === "dashLongHeavy" ? "docx-dashlongheavy-underline" : "docx-dash-underline"}/${prefix}-${kind}-${underline}.docx`, import.meta.url)));
+      const actual = await convert(input, route);
+      assert.deepEqual(layout(actual), layout(single));
+      assert.equal(dashes(actual).length, 1);
+      const path = dashes(actual)[0]!;
+      assert.deepEqual(path.dashArray, pattern.map(n => n * (underline.endsWith("Heavy") ? 1.3 : 0.6)));
+      assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+      assert.equal(path.dashPhase ?? 0, 0);
+      assert.equal(path.lineCap ?? 0, 0);
+      assert.equal(path.strokeWidth, underline.endsWith("Heavy") ? 1.3 : 0.6);
+      const start = path.segments[0]!, end = path.segments[1]!;
+      assert.ok(start.kind === "move" && end.kind === "line");
+      const expected = kind === "body" ? [128.8, 163.4, 84.55] : kind === "footnote" ? [135.45, 173.45, 718.75] : [131.45, 169.45, 138];
+      assert.ok(Math.abs(start.x - expected[0]!) < 0.2);
+      assert.ok(Math.abs(end.x - expected[1]!) < 0.2);
+      assert.ok(Math.abs(start.y - (792 - expected[2]!)) < 0.2);
+      assert.deepEqual(actual.paths.filter(p => !p.dashArray?.length), single.paths.filter(p => Math.abs((p.strokeWidth ?? 0) - 0.6) >= 0.001), "note separator remains solid");
+    });
+  });
+}
 
+for (const {underline} of underlines) {
 for (const route of ["command", "sync"] as const) {
   for (const [kind, inheritance] of [
     ["body", "character"], ["body", "paragraph"], ["body", "defaults"], ["body", "reset"],

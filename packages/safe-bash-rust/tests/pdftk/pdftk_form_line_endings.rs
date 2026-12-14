@@ -17,7 +17,7 @@ fn fill_and_flatten_keep_values_but_split_all_pdf_line_endings() {
         ),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        let input = include_bytes!("fixtures/pdf-form-line-endings.pdf");
+        let input = include_bytes!("../fixtures/pdf-form-line-endings.pdf");
         let xfdf = format!(
             "<xfdf><fields><field name=\"value\"><value>{}</value></field></fields></xfdf>",
             value.replace('\r', "&#13;").replace('\n', "&#10;")

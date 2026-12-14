@@ -185,7 +185,7 @@ fn ordinary_annotation_owners_follow_duplicate_pages() {
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/in.pdf",
-            include_bytes!("../../pdf-ast/src/fixtures/annotation-parent.pdf"),
+            include_bytes!("../../../pdf-ast/src/fixtures/annotation-parent.pdf"),
             &Default::default(),
         ))
         .unwrap();

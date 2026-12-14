@@ -4,7 +4,7 @@ use safe_bash_rust::vfs::fuse_runtime::{read_fuse_file, run_fuse_future, write_f
 #[test]
 fn pdftk_requires_an_output_and_rejects_replacing_its_input() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    let input = include_bytes!("fixtures/dashed.pdf");
+    let input = include_bytes!("../fixtures/dashed.pdf");
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",
@@ -36,7 +36,7 @@ fn pdftk_rejects_invalid_ranges_without_changing_the_output() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",
-        include_bytes!("fixtures/dashed.pdf"),
+        include_bytes!("../fixtures/dashed.pdf"),
         &Default::default(),
     ))
     .unwrap();
@@ -77,7 +77,7 @@ fn pdftk_encryption_denies_permissions_unless_granted() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",
-        include_bytes!("fixtures/dashed.pdf"),
+        include_bytes!("../fixtures/dashed.pdf"),
         &Default::default(),
     ))
     .unwrap();
@@ -98,7 +98,7 @@ fn pdftk_preserves_symbol_fonts_builtin_encodings() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",
-        include_bytes!("fixtures/dashed.pdf"),
+        include_bytes!("../fixtures/dashed.pdf"),
         &Default::default(),
     ))
     .unwrap();

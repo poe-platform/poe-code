@@ -42,7 +42,7 @@ fn input(key: &str, dr_owner: usize, da_owner: usize, embedded: bool) -> Vec<u8>
         .into_bytes(),
     ];
     if embedded {
-        let program = include_bytes!("../../pdf-ast-rust/src/fonts/DejaVuSans.ttf");
+        let program = include_bytes!("../../../pdf-ast-rust/src/fonts/DejaVuSans.ttf");
         objects.push(b"<< /Type /FontDescriptor /FontName /DejaVuSans /Flags 32 /FontBBox [-1021 -463 1793 1232] /ItalicAngle 0 /Ascent 928 /Descent -236 /CapHeight 729 /StemV 80 /MissingWidth 200 /FontFile2 11 0 R >>".to_vec());
         let mut stream = format!(
             "<< /Length {} /Length1 {} >>\nstream\n",
@@ -142,6 +142,6 @@ fn inherited_embedded_font_preserves_program_encoding_and_metrics() {
     ] {
         assert!(text.contains(expected), "missing {expected}");
     }
-    let program = include_bytes!("../../pdf-ast-rust/src/fonts/DejaVuSans.ttf");
+    let program = include_bytes!("../../../pdf-ast-rust/src/fonts/DejaVuSans.ttf");
     assert!(output.windows(program.len()).any(|bytes| bytes == program));
 }

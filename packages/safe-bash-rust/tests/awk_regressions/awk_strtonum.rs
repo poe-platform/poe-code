@@ -5,14 +5,14 @@ use safe_bash_rust::{ExecOptions, Shell};
 fn strtonum_matches_gnu_awk() {
     let mut failures = Vec::new();
     for fixture in [
-        include_bytes!("../../safe-bash-command-awk/tests/strtonum.json").as_slice(),
-        include_bytes!("../../safe-bash-command-awk/tests/comparisons.json").as_slice(),
-        include_bytes!("../../safe-bash-command-awk/tests/numbers.json").as_slice(),
-        include_bytes!("../../safe-bash-command-awk/tests/arithmetic.json").as_slice(),
-        include_bytes!("../../safe-bash-command-awk/tests/nonfinite.json").as_slice(),
-        include_bytes!("../../safe-bash-command-awk/tests/bitwise.json").as_slice(),
-        include_bytes!("../../safe-bash-command-awk/tests/integer.json").as_slice(),
-        include_bytes!("../../safe-bash-command-awk/tests/formats.json").as_slice(),
+        include_bytes!("../../../safe-bash-command-awk/tests/strtonum.json").as_slice(),
+        include_bytes!("../../../safe-bash-command-awk/tests/comparisons.json").as_slice(),
+        include_bytes!("../../../safe-bash-command-awk/tests/numbers.json").as_slice(),
+        include_bytes!("../../../safe-bash-command-awk/tests/arithmetic.json").as_slice(),
+        include_bytes!("../../../safe-bash-command-awk/tests/nonfinite.json").as_slice(),
+        include_bytes!("../../../safe-bash-command-awk/tests/bitwise.json").as_slice(),
+        include_bytes!("../../../safe-bash-command-awk/tests/integer.json").as_slice(),
+        include_bytes!("../../../safe-bash-command-awk/tests/formats.json").as_slice(),
     ] {
         let Value::Array(cases) = json::parse(fixture, Default::default()).unwrap() else { panic!("cases"); };
         for case in cases {

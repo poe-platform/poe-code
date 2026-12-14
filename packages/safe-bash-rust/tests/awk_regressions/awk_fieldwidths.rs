@@ -6,7 +6,7 @@ use safe_bash_rust::vfs::stream_string_to_bytes;
 #[test]
 fn awk_fixed_widths_match_gnu() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-awk/tests/fieldwidths.json"),
+        include_bytes!("../../../safe-bash-command-awk/tests/fieldwidths.json"),
         Default::default(),
     )
     .unwrap() else {

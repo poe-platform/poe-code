@@ -5,8 +5,8 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 #[test]
 fn startup_assignments_match_gnu() {
     for fixture in [
-        include_bytes!("../../safe-bash-command-awk/tests/startup.json").as_slice(),
-        include_bytes!("../../safe-bash-command-awk/tests/counters.json").as_slice(),
+        include_bytes!("../../../safe-bash-command-awk/tests/startup.json").as_slice(),
+        include_bytes!("../../../safe-bash-command-awk/tests/counters.json").as_slice(),
     ] {
         let Value::Array(cases) = json::parse(fixture, Default::default()).unwrap() else {
             panic!("cases");

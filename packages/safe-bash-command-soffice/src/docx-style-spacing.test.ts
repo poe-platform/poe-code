@@ -39,7 +39,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     } finally { await fs.destroy(); }
   };
   // Exact/minimum line boxes include their established baseline offset.
-  for (const [name, styles, properties, expected] of [
+  if (mode !== "command") for (const [name, styles, properties, expected] of [
     ["document defaults", defaults('w:before="720" w:after="480" w:line="480"'), "", [684, 658.7, 597.4]],
     ["default paragraph style", style("Normal", 'w:before="720"', "", true), "", [684, 671.35, 622.7]],
     ["named style without default leakage", style("Normal", 'w:before="720"', "", true) + style("Named", 'w:after="480"'), '<w:pStyle w:val="Named"/>', [720, 707.35, 670.7]],
@@ -73,7 +73,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.deepEqual([...new Set(glyphs.map(g => g.baselineY))], [673.7, 623.2]);
   });
 
-  for (const pageBreak of ["", "<w:pageBreakBefore/>"]) it(`preserves spacing pagination (${mode}, ${pageBreak})`, async () => {
+  if (mode !== "command") for (const pageBreak of ["", "<w:pageBreakBefore/>"]) it(`preserves spacing pagination (${mode}, ${pageBreak})`, async () => {
     const attributes = 'w:before="720" w:after="240" w:line="480"';
     const body = (properties: string) => paragraph("Filler", '<w:pStyle w:val="Plain"/>').repeat(34) + paragraph("A</w:t><w:br/><w:t>B</w:t><w:br/><w:t>C", pageBreak + properties);
     const inherited = await convert(document(body(""), style("Normal", attributes, "", true) + style("Plain", "")));

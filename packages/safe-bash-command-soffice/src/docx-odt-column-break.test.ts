@@ -33,14 +33,15 @@ function inspect(output: Uint8Array, count: number, explicit: boolean) {
   assert.equal(attr(columns, "column-count"), String(count));
   assert.equal(attr(columns, "column-gap"), explicit ? undefined : "36pt");
   if (explicit) {
-    const expected = count === 2 ? [264, 132] : [180, 90, 90];
+    // Recorded LibreOffice WASM 2.7.2 relative widths include its mm100 quantization.
+    const expected = count === 2 ? [42778, 22757] : [30036, 19114, 16385];
     const widths = columns.children.map(node => Number(attr(node, "rel-width")!.slice(0, -1)));
-    const total = widths.reduce((a, b) => a + b, 0);
+    assert.deepEqual(widths, expected);
+    assert.equal(widths.reduce((a, b) => a + b, 0), 65535);
     for (const [index, node] of columns.children.entries()) {
       const start = index ? 18 : 0, end = index + 1 < count ? 18 : 0;
       assert.equal(attr(node, "start-indent"), `${start}pt`);
       assert.equal(attr(node, "end-indent"), `${end}pt`);
-      assert.ok(Math.abs(widths[index]! / total * 432 - start - end - expected[index]!) < 0.01);
     }
   }
   assert.deepEqual(section.children.map(text), Array.from({length: count}, (_, i) => `Row00${i + 1}`));

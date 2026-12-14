@@ -15,9 +15,8 @@ function text(node: XmlElement): string {
   if (node.localName === "tab") return "\t";
   return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
 }
-function source(count: number, explicit: boolean) {
-  const widths = count === 2 ? [264, 132] : [180, 90, 90];
-  const columns = explicit ? `w:equalWidth="0">${widths.map((width, index) => `<w:col w:w="${width * 20}" w:space="${index + 1 < count ? 720 : 0}"/>`).join("")}</w:cols>` : '/>';
+function source(count: number, explicit: boolean, widths = count === 2 ? [264, 132] : [180, 90, 90], gap = 720) {
+  const columns = explicit ? `w:equalWidth="0">${widths.map((width, index) => `<w:col w:w="${width * 20}" w:space="${index + 1 < count ? gap : 0}"/>`).join("")}</w:cols>` : '/>';
   return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${Array.from({length: 70}, (_, i) => `<w:p><w:r><w:t>Paragraph ${i}: natural column flow preserves this text.</w:t></w:r></w:p>`).join("")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/><w:cols w:num="${count}" w:space="720" ${columns}</w:sectPr></w:body></w:document>`)});
 }
 function inspect(output: Uint8Array, count: number, explicit: boolean) {
@@ -33,14 +32,15 @@ function inspect(output: Uint8Array, count: number, explicit: boolean) {
   assert.equal(attr(columns, "column-count"), String(count));
   assert.equal(attr(columns, "column-gap"), explicit ? undefined : "36pt");
   if (explicit) {
-    const expected = count === 2 ? [264, 132] : [180, 90, 90];
+    // Recorded LibreOffice WASM 2.7.2 relative widths include its mm100 quantization.
+    const expected = count === 2 ? [42778, 22757] : [30036, 19114, 16385];
     const widths = columns.children.map(node => Number(attr(node, "rel-width")!.slice(0, -1)));
-    const total = widths.reduce((a, b) => a + b, 0);
+    assert.deepEqual(widths, expected);
+    assert.equal(widths.reduce((a, b) => a + b, 0), 65535);
     for (const [index, node] of columns.children.entries()) {
       const start = index ? 18 : 0, end = index + 1 < count ? 18 : 0;
       assert.equal(attr(node, "start-indent"), `${start}pt`);
       assert.equal(attr(node, "end-indent"), `${end}pt`);
-      assert.ok(Math.abs(widths[index]! / total * 432 - start - end - expected[index]!) < 0.01);
     }
   }
   assert.deepEqual(section.children.map(text), Array.from({length: 70}, (_, i) => `Paragraph ${i}: natural column flow preserves this text.`));
@@ -106,4 +106,30 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel", 
     assert.deepEqual(await readFuseFile(backing, "/source.docx"), input);
     assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   } finally {await backing.destroy();}
+});
+
+// Compact recorded outputs from LibreOffice WASM 2.7.2, including odd mm100 gaps.
+for (const [widths, gap, expected] of [
+  [[132, 264], 720, [22756, 42779]],
+  [[198, 198], 720, [32767, 32768]],
+  [[144, 288], 0, [21845, 43690]],
+  [[138, 276], 360, [22296, 43239]],
+  [[137.95, 276], 361, [22295, 43240]],
+  [[90, 90, 180], 720, [16383, 19114, 30038]]
+] as const) it(`normalizes explicit ODT columns ${widths.join("/")} with ${gap} twip gaps`, async () => {
+  const input = source(widths.length, true, [...widths], gap), original = input.slice();
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const entries = readZipArchiveEntries(files.get("/source.odt")!);
+  const nodes = [...elements(parseXml(decode(entries.get("content.xml")), {retainContent: true}))];
+  const columns = nodes.find(node => node.localName === "columns")!;
+  assert.deepEqual(columns.children.map(node => Number(attr(node, "rel-width")!.slice(0, -1))), expected);
+  assert.deepEqual(columns.children.map(node => [attr(node, "start-indent"), attr(node, "end-indent")]), widths.map((_, index) => [`${index ? gap / 40 : 0}pt`, `${index + 1 < widths.length ? gap / 40 : 0}pt`]));
+  assert.deepEqual(nodes.find(node => node.localName === "section")!.children.map(text), Array.from({length: 70}, (_, i) => `Paragraph ${i}: natural column flow preserves this text.`));
+  const styles = [...elements(parseXml(decode(entries.get("styles.xml"))))];
+  const page = styles.find(node => node.localName === "page-layout-properties")!;
+  assert.equal(attr(page, "margin-left"), "90pt");
+  assert.equal(attr(page, "margin-right"), "90pt");
+  assert.deepEqual(input, original);
 });

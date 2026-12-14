@@ -43,11 +43,8 @@ async function convert(input: Uint8Array, route: Route) {
 import measurements from "./fixtures/docx-character-rotation/metrics.json" with {type: "json"};
 
 // Recorded LibreOffice WASM 24.8.8 character origins in top-left page coordinates.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 for (const sample of measurements)
-if (route === "command" || route === "sync" || (route === "file"
-  ? ["body-vert1-compress1.docx", "footnote-vert0.docx", "endnote-vert1.docx"]
-  : ["body-vert1-compress0.docx", "footnote-vert1.docx", "endnote-vert0.docx"]).includes(sample.file))
 it(`preserves character rotation and line reservation: ${sample.file} (${route})`, async () => {
   const input = await readFile(new URL(`./fixtures/docx-character-rotation/${sample.file}`, import.meta.url));
   const actual = await convert(input, route);

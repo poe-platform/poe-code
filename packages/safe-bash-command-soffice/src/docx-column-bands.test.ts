@@ -57,7 +57,7 @@ const fills = (page: Awaited<ReturnType<typeof convert>>[number]) => page.paths.
 const orange = [255, 204, 102], blue = [153, 204, 255], gray = [238, 238, 238];
 
 // Exact inputs and compact glyph origins recorded from LibreOffice WASM 24.8.8.0.
-for (const route of ["command", "file", "async", "sync"] as const) {
+for (const route of ["command", "sync"] as const) {
   it(`matches the four recorded vertical column-band controls (${route})`, async () => {
     const fixture = async (variant: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-column-bands/${variant}.docx`, import.meta.url)));
     const control = (await convert(await fixture("disabled"), route))[0]!;

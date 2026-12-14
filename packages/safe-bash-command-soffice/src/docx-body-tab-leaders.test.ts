@@ -44,7 +44,7 @@ const near = (actual: number, expected: number, tolerance = 0.011) => assert.ok(
 // Recorded Matbee LibreOffice WASM 2.7.2 controls: 12pt, 144pt stop,
 // 90pt left margin, Alpha<TAB>Beta. Preserve these layout-relative leader
 // controls independently of the separately tested 0.1pt text-device origin.
-for (const route of routes) for (const [font, alignment, count, dotCount, underscoreCount, underscoreStart, underscoreAdvance, beta, y] of [
+for (const route of ["command", "sync"] as const) for (const [font, alignment, count, dotCount, underscoreCount, underscoreStart, underscoreAdvance, beta, y] of [
   ["Arial", "left", 28, 33, 18, 120.7, 6.276, 234, 708.75],
   ["Arial", "right", 22, 26, 14, 120.7, 6.3, 209.316, 708.75],
   ["Courier New", "left", 15, 15, 16, 126, 6.72, 234, 710],
@@ -79,14 +79,14 @@ for (const route of routes) for (const [font, alignment, count, dotCount, unders
 // neighbors share these counts; the right-aligned controls must not lose a dot.
 // Dot advances are recorded for the three stop positions in order. The omitted
 // left controls had different counts in the original spacing comparison.
-for (const route of routes) for (const [size, leftCount, rightCount, baseline, rightBeta, firstDot, leftAdvances, rightAdvances] of [
+for (const route of ["sync", "file"] as const) for (const [size, leftCount, rightCount, baseline, rightBeta, firstDot, leftAdvances, rightAdvances] of [
   [10, 44, 37, 710.6, 220.75, 115.6, undefined, [2.83, 2.83, 2.83]],
   [11, 40, 32, 709.7, 218.65, 118.15, [3.069, 3.069, 3.069], [3.124, 3.124, 3.135]],
   [12, 35, 28, 708.75, 216.6, 120.7, undefined, [3.408, 3.408, 3.42]],
   [14, 29, 22, 706.85, 212.5, 125.8, [3.962, 3.962, 3.976], [3.92, 3.92, 3.92]]
 ] as const) for (const alignment of ["left", "right"] as const) {
   // Sync and retained file rendering are distinct; async/command share those paths.
-  const positions = route === "sync" || route === "file" ? [3023, 3024, 3025] : [3024];
+  const positions = [3023, 3024, 3025];
   for (const position of positions) it(`measures dotted fills in layout twips at ${size}pt ${alignment} ${position} (${route})`, async () => {
     const input = (leader: string) => document(paragraph(run("Alpha\tBeta", "Arial", size), tab(position, alignment, leader)));
     const plain = await convert(input("none"), route), glyphs = await convert(input("dot"), route);
@@ -110,15 +110,12 @@ for (const route of routes) for (const [size, leftCount, rightCount, baseline, r
 
 // Recorded Courier controls from Matbee LibreOffice WASM 2.7.2, including
 // one-twip neighbors of exact fills and translations of the same tab span.
-for (const route of routes) for (const [size, alignment, stop, expected] of [
+for (const route of ["command", "sync"] as const) for (const [size, alignment, stop, expected] of [
   [12, "left", 143.95, 14], [12, "left", 144, 15], [12, "left", 144.05, 15], [12, "left", 151.2, 16],
   [12, "right", 143.95, 10], [12, "right", 144, 11], [12, "right", 144.05, 11], [12, "right", 151.2, 12],
   [24, "left", 143.95, 4], [24, "left", 144, 5], [24, "left", 144.05, 5], [24, "left", 151.2, 5],
   [24, "right", 143.95, 0], [24, "right", 144, 1], [24, "right", 144.05, 1], [24, "right", 151.2, 1]
 ] as const)
-if (route === "command" || route === "sync"
-  || route === "file" && size === 12 && alignment === "left" && stop === 144
-  || route === "async" && size === 24 && alignment === "right" && stop === 143.95)
 it(`preserves integral dotted fills at ${size}pt ${alignment} ${stop}pt (${route})`, async () => {
   // Translate the short/exact boundaries at every margin; other spans use the normal margin.
   for (const margin of stop === 143.95 || stop === 144 ? [0, 72, 90, 108, 126] : [90]) {

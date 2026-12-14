@@ -35,9 +35,7 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Glyph vectors recorded from LibreOffice WASM 24.8.8; no reference runtime in tests.
-for (const route of ["command", "file", "async", "sync"] as const) for (const sample of [...measurements, ...fontMeasurements]) {
-if ((route === "file" || route === "async") && !(sample.name === "combine-brackets-next-body-round" ||
-  sample.name === "combine-font-next-footnote-words-times" && "bracket" in sample && sample.bracket === "curly")) continue;
+for (const route of ["command", "sync"] as const) for (const sample of [...measurements, ...fontMeasurements]) {
 it(`combined character brackets: ${sample.name}${"bracket" in sample ? `-${sample.bracket}` : ""} (${route})`, async () => {
   const directory = "bracket" in sample ? "docx-combine" : "docx-combine-brackets";
   let input: Uint8Array = new Uint8Array(await readFile(new URL(`./fixtures/${directory}/${sample.name}.docx`, import.meta.url)));

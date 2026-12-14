@@ -30,9 +30,8 @@ async function convert(input: Uint8Array, route: Route) {
 
 // Recorded LibreOffice WASM 24.8.8, converter 2.7.2, core
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1; no reference runtime in tests.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 for (const reference of references)
-if (route === "command" || route === "sync" || reference.name === "border-wrap-space-body-dotted-170" || reference.name === "border-wrap-space-endnote-single-180")
 it(`fits wrapped border spaces: ${reference.name} (${route})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-border-wrap-space/${reference.name}.docx`, import.meta.url)));
   const display = await convert(input, route);

@@ -209,7 +209,7 @@ for (const columns of [
   '<w:col w:w="5280" w:space="-1"/><w:col w:w="2640"/>',
   '<w:col w:w="5280" w:space="720"/>',
   '<w:col w:w="5280" w:space="720"/><w:col w:w="4000"/>',
-  '<w:col w:w="2000"/><w:col w:w="2000"/><w:col w:w="2000"/><w:col w:w="2640"/>'
+  '<w:col w:w="2000"/><w:col w:w="2000"/><w:col w:w="2000"/><w:col w:w="2642"/>'
 ]) it(`rejects malformed explicit columns atomically: ${columns} (${route})`, async () => {
   const input = createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("Body")}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800"/><w:cols w:equalWidth="0">${columns}</w:cols></w:sectPr></w:body></w:document>`)});
   const previous = encoder.encode("existing PDF"), original = input.slice();

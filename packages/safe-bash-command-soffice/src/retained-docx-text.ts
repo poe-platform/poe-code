@@ -924,7 +924,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             for await (const child of xml.elements(cols.open + 1, cols.end, ["col"], true)) {
               explicit = true;
               explicitColumns ??= [];
-              if (explicitColumns.length === 3) throw new Error("Invalid DOCX explicit columns");
               explicitColumns.push(docxExplicitColumn(await value(xml, child, "w"), await value(xml, child, "space")));
             }
             const gap = docxColumnGap(await value(xml, cols, "num"), await value(xml, cols, "equalWidth"), await value(xml, cols, "sep"), await value(xml, cols, "space"), explicit);

@@ -842,7 +842,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
     for (const cols of columns) {
       const gap = docxColumnGap(attribute(cols, "num"), attribute(cols, "equalWidth"), attribute(cols, "sep"), attribute(cols, "space"), cols.children.length > 0);
       if (cols.children.length) {
-        if (cols.children.length > 3 || cols.children.some(child => child.localName !== "col")) throw new Error("Invalid DOCX explicit columns");
+        if (cols.children.some(child => child.localName !== "col")) throw new Error("Invalid DOCX explicit columns");
         explicitColumns = cols.children.map(child => docxExplicitColumn(attribute(child, "w"), attribute(child, "space")));
       }
       if (gap !== undefined) { columnGap = gap; columnCount = explicitColumns?.length ?? Number(attribute(cols, "num")); columnSeparator = ["1", "true", "on"].includes(attribute(cols, "sep") ?? ""); }

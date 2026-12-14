@@ -41,6 +41,8 @@ on:
       - packages/safe-bash-command-pdftoppm/src/**
       - scripts/pdf-direct-info.test.ts
       - scripts/pdf-stamp-boxes.test.ts
+      - scripts/pdf-parser-memory.test.ts
+      - packages/safe-bash-command-pdftk/src/**
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -81,6 +83,8 @@ on:
       - packages/safe-bash-command-pdftoppm/src/**
       - scripts/pdf-direct-info.test.ts
       - scripts/pdf-stamp-boxes.test.ts
+      - scripts/pdf-parser-memory.test.ts
+      - packages/safe-bash-command-pdftk/src/**
   workflow_dispatch: {}
 permissions:
   contents: read

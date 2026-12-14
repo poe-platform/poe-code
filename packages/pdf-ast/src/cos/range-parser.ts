@@ -55,13 +55,15 @@ async function byteAt(source: PdfFileSource, offset: number, signal?: AbortSigna
 // token when an incorrect /Length points into the middle of a payload.
 async function keywordAt(source: PdfFileSource, offset: number, word: string, signal?: AbortSignal): Promise<number | undefined> {
   const lexer = new CosRangeLexer(source, { start: offset, ...(signal ? { signal } : {}) });
-  await lexer.skipWhitespaceAndComments();
-  let position = lexer.offset;
-  for (let i = 0; i < word.length; i++) {
-    if (await byteAt(source, position++, signal) !== word.charCodeAt(i)) return undefined;
-  }
-  const after = await byteAt(source, position, signal);
-  return after === undefined || isPdfWhitespace(after) || isPdfDelimiter(after) ? position : undefined;
+  try {
+    await lexer.skipWhitespaceAndComments();
+    let position = lexer.offset;
+    for (let i = 0; i < word.length; i++) {
+      if (await byteAt(source, position++, signal) !== word.charCodeAt(i)) return undefined;
+    }
+    const after = await byteAt(source, position, signal);
+    return after === undefined || isPdfWhitespace(after) || isPdfDelimiter(after) ? position : undefined;
+  } finally { lexer.close(); }
 }
 
 async function findEndstream(source: PdfFileSource, start: number, signal?: AbortSignal, streamRecovery?: ParseCosRangeOptions["streamRecovery"]): Promise<number> {
@@ -146,12 +148,13 @@ async function readValue(lexer: CosRangeLexer, depth: number, nodes: number, opt
 }
 
 /** Read a direct COS value (for example a trailer or object-stream member). */
-export async function parseCosRangeValue(source: Pick<PdfFileSource, "size" | "chunkBytes" | "read"> & Partial<Pick<PdfFileSource, "retainMemory">>, offset: number, options: ParseCosRangeOptions = {}): Promise<{ value: PdfCosNode | undefined; offset: number }> {
+export async function parseCosRangeValue(source: Pick<PdfFileSource, "size" | "chunkBytes" | "read"> & Partial<Pick<PdfFileSource, "retainMemory" | "memoryBudget">>, offset: number, options: ParseCosRangeOptions = {}): Promise<{ value: PdfCosNode | undefined; offset: number }> {
   const depth = limit(options.maxRecursionDepth, "maxRecursionDepth");
   const nodes = limit(options.maxNodes, "maxNodes");
   const maxTokenBytes = limit(options.maxTokenBytes, "maxTokenBytes");
   const lexer = new CosRangeLexer(source, { compactNumbers: options.compactNumbers ?? false, compactKeywords: options.compactKeywords ?? false, ...(options.onBackingError ? { onBackingError: options.onBackingError } : {}), start: offset, ...(options.end === undefined ? {} : { end: options.end }), maxTokenBytes, ...(options.signal ? { signal: options.signal } : {}) });
-  return { value: await readValue(lexer, depth, nodes, options), offset: lexer.offset };
+  try { return { value: await readValue(lexer, depth, nodes, options), offset: lexer.offset }; }
+  finally { lexer.close(); }
 }
 
 /** Parse one indexed indirect object without retaining the file or its stream
@@ -164,59 +167,61 @@ export async function parseCosRangeObject(source: PdfFileSource, offset: number,
   const { signal } = options;
   signal?.throwIfAborted();
   const lexer = new CosRangeLexer(source, { compactNumbers: options.compactNumbers ?? false, compactKeywords: options.compactKeywords ?? false, ...(options.onBackingError ? { onBackingError: options.onBackingError } : {}), start: offset, maxTokenBytes: tokenBytes, ...(signal ? { signal } : {}) });
-  const object = await lexer.nextToken();
-  const generation = await lexer.nextToken();
-  const keyword = await lexer.nextToken();
-  if (object?.kind !== "number" || generation?.kind !== "number" || keyword?.kind !== "keyword" || keyword.value !== "obj" ||
-      !Number.isSafeInteger(object.value) || object.value < 0 || !Number.isSafeInteger(generation.value) || generation.value < 0) {
-    throw new PdfError("E_PARSE", `Malformed indirect object header at byte offset ${offset}`);
-  }
-  const value = await readValue(lexer, depth, nodes, options);
-  signal?.throwIfAborted();
-  if (!value) throw new PdfError("E_PARSE", `Empty indirect object ${object.value} at offset ${offset}`);
-  let end = lexer.offset;
-  let stream: ByteSpan | undefined;
-  if (value.kind === "dict") {
-    const afterKeyword = await keywordAt(source, end, "stream", signal);
-    if (afterKeyword !== undefined) {
-      let start = afterKeyword;
-      let lineEnd = start;
-      let first = await byteAt(source, lineEnd, signal);
-      // Stop at the first line ending: all following bytes belong to the payload.
-      while (first === 32 || first === 9) {
-        first = await byteAt(source, ++lineEnd, signal);
-        if ((lineEnd - start) % 4096 === 0) {
-          await new Promise<void>(resolve => setTimeout(resolve, 0));
-          signal?.throwIfAborted();
+  try {
+    const object = await lexer.nextToken();
+    const generation = await lexer.nextToken();
+    const keyword = await lexer.nextToken();
+    if (object?.kind !== "number" || generation?.kind !== "number" || keyword?.kind !== "keyword" || keyword.value !== "obj" ||
+        !Number.isSafeInteger(object.value) || object.value < 0 || !Number.isSafeInteger(generation.value) || generation.value < 0) {
+      throw new PdfError("E_PARSE", `Malformed indirect object header at byte offset ${offset}`);
+    }
+    const value = await readValue(lexer, depth, nodes, options);
+    signal?.throwIfAborted();
+    if (!value) throw new PdfError("E_PARSE", `Empty indirect object ${object.value} at offset ${offset}`);
+    let end = lexer.offset;
+    let stream: ByteSpan | undefined;
+    if (value.kind === "dict") {
+      const afterKeyword = await keywordAt(source, end, "stream", signal);
+      if (afterKeyword !== undefined) {
+        let start = afterKeyword;
+        let lineEnd = start;
+        let first = await byteAt(source, lineEnd, signal);
+        // Stop at the first line ending: all following bytes belong to the payload.
+        while (first === 32 || first === 9) {
+          first = await byteAt(source, ++lineEnd, signal);
+          if ((lineEnd - start) % 4096 === 0) {
+            await new Promise<void>(resolve => setTimeout(resolve, 0));
+            signal?.throwIfAborted();
+          }
+        }
+        if (first === 13 || first === 10) {
+          if (lineEnd !== start) options.onWarning?.(`Recovered stream whitespace at byte offset ${start}`);
+          start = lineEnd + (first === 13 && await byteAt(source, lineEnd + 1, signal) === 10 ? 2 : 1);
+        }
+        let entry: PdfCosNode | undefined;
+        try { entry=value.storedEntries ? await readPdfDictionaryValue(value,"Length",signal,{preserveDeferred:true}) : dictGet(value,"Length"); }
+        catch(error){options.onBackingError?.(error);throw error;}
+        const length = await resolveStreamLength(entry, options);
+        signal?.throwIfAborted();
+        if (length !== undefined && Number.isSafeInteger(length) && length >= 0 && length <= source.size - start) {
+          const candidate = await keywordAt(source, start + length, "endstream", signal);
+          if (candidate !== undefined) { stream = { start, end: start + length }; end = candidate; }
+        }
+        if (!stream) {
+          options.onWarning?.(`Recovered stream length at byte offset ${start}`);
+          const marker = await findEndstream(source, start, signal, options.streamRecovery);
+          if (marker < 0) throw new PdfError("E_PARSE", "Missing endstream keyword in PDF stream object");
+          let dataEnd = marker;
+          const last = await byteAt(source, marker - 1, signal);
+          if (last === 10 && await byteAt(source, marker - 2, signal) === 13) dataEnd -= 2;
+          else if (last === 10 || last === 13) dataEnd--;
+          stream = { start, end: Math.max(start, dataEnd) };
+          end = marker + 9;
         }
       }
-      if (first === 13 || first === 10) {
-        if (lineEnd !== start) options.onWarning?.(`Recovered stream whitespace at byte offset ${start}`);
-        start = lineEnd + (first === 13 && await byteAt(source, lineEnd + 1, signal) === 10 ? 2 : 1);
-      }
-      let entry: PdfCosNode | undefined;
-      try { entry=value.storedEntries ? await readPdfDictionaryValue(value,"Length",signal,{preserveDeferred:true}) : dictGet(value,"Length"); }
-      catch(error){options.onBackingError?.(error);throw error;}
-      const length = await resolveStreamLength(entry, options);
-      signal?.throwIfAborted();
-      if (length !== undefined && Number.isSafeInteger(length) && length >= 0 && length <= source.size - start) {
-        const candidate = await keywordAt(source, start + length, "endstream", signal);
-        if (candidate !== undefined) { stream = { start, end: start + length }; end = candidate; }
-      }
-      if (!stream) {
-        options.onWarning?.(`Recovered stream length at byte offset ${start}`);
-        const marker = await findEndstream(source, start, signal, options.streamRecovery);
-        if (marker < 0) throw new PdfError("E_PARSE", "Missing endstream keyword in PDF stream object");
-        let dataEnd = marker;
-        const last = await byteAt(source, marker - 1, signal);
-        if (last === 10 && await byteAt(source, marker - 2, signal) === 13) dataEnd -= 2;
-        else if (last === 10 || last === 13) dataEnd--;
-        stream = { start, end: Math.max(start, dataEnd) };
-        end = marker + 9;
-      }
     }
-  }
-  signal?.throwIfAborted();
-  return { objectNumber: object.value, generationNumber: generation.value, value,
-    ...(stream ? { stream } : {}), span: { start: object.span.start, end } };
+    signal?.throwIfAborted();
+    return { objectNumber: object.value, generationNumber: generation.value, value,
+      ...(stream ? { stream } : {}), span: { start: object.span.start, end } };
+  } finally { lexer.close(); }
 }

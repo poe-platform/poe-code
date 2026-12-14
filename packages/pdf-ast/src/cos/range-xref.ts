@@ -91,113 +91,115 @@ export async function* readCosXrefRevision(source: PdfFileSource, offset: number
   signal?.throwIfAborted();
   if (!Number.isSafeInteger(offset) || offset < 0 || offset >= source.size) throw new PdfError("E_PARSE", `Invalid xref offset: ${offset}`);
   const lexer = new CosRangeLexer(source, { compactNumbers: options.compactNumbers ?? false, compactKeywords: options.compactKeywords ?? false, start: offset, ...(signal ? { signal } : {}), ...(options.maxTokenBytes === undefined ? {} : { maxTokenBytes: options.maxTokenBytes }) });
-  const first = await lexer.nextToken();
-  let admitted = 0;
-  const admit = (count: number) => {
-    if (count > Math.min(maximum, Number.MAX_SAFE_INTEGER) - admitted) throw new PdfError("E_LIMIT", "PDF xref entry limit exceeded");
-    admitted += count;
-  };
-  let turns = 0;
-  if (first?.kind === "keyword" && first.value === "xref") {
-    await lexer.readXrefLineEnd();
-    while (true) {
-      signal?.throwIfAborted();
-      const saved = lexer.offset;
-      const start = await lexer.nextToken();
-      if (!start) throw new PdfError("E_PARSE", "Unexpected EOF in xref table");
-      if (start.kind === "keyword" && start.value === "trailer") break;
-      if (start.kind !== "number") { lexer.offset = saved; break; }
-      const count = await lexer.nextToken();
-      if (count?.kind !== "number") throw new PdfError("E_PARSE", "Malformed xref subsection header");
-      await lexer.readXrefLineEnd();
-      range(start.value, count.value);
-      admit(count.value);
-      for (let i = 0; i < count.value; i++) {
-        const position = await lexer.nextToken();
-        const generation = await lexer.nextToken();
-        const flag = await lexer.nextToken();
-        if (position?.kind !== "number" || generation?.kind !== "number" || flag?.kind !== "keyword" ||
-            !Number.isSafeInteger(position.value) || position.value < 0 || !Number.isSafeInteger(generation.value) || generation.value < 0) {
-          throw new PdfError("E_PARSE", "Malformed xref entry row");
-        }
-        await lexer.readXrefLineEnd();
-        signal?.throwIfAborted();
-        yield flag.value === "n"
-          ? { type: "uncompressed", objectNumber: start.value + i, offset: position.value, generationNumber: generation.value }
-          : { type: "free", objectNumber: start.value + i, nextFreeObjectNumber: position.value, generationNumber: generation.value };
-        if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
-      }
-    }
-    const { value } = await parseCosRangeValue(source, lexer.offset, options);
-    if (value?.kind !== "dict") throw new PdfError("E_PARSE", "Missing trailer dictionary after xref table");
-    return value;
-  }
-
-  const object = await parseCosRangeObject(source, offset, options);
-  if (!object.stream || object.value.kind !== "dict") throw new PdfError("E_PARSE", `Expected xref table or XRef stream at offset ${offset}`);
-  const dict = object.value;
-  const widths = dictGet(dict, "W");
-  const size = dictGet(dict, "Size");
-  if (widths?.kind !== "array" || widths.items.length !== 3 || !widths.items.every(node => node.kind === "number" && Number.isSafeInteger(node.value) && node.value >= 0)) {
-    throw new PdfError("E_PARSE", "Invalid XRef entry fields length");
-  }
-  const [w0, w1, w2] = widths.items.map(node => node.kind === "number" ? node.value : 0) as [number, number, number];
-  if (!Number.isSafeInteger(w0 + w1 + w2) || w0 + w1 + w2 === 0) throw new PdfError("E_PARSE", "Invalid XRef entry fields length");
-  if (size?.kind !== "number" || !Number.isSafeInteger(size.value) || size.value < 0) throw new PdfError("E_PARSE", "Invalid XRef stream Size");
-  const index = dictGet(dict, "Index");
-  if (index && (index.kind !== "array" || (index.storedItems?.length ?? index.items.length) % 2 !== 0)) throw new PdfError("E_PARSE", "Invalid XRef range fields");
-  async function* subsections(): AsyncGenerator<readonly [number, number]> {
-    if (!index) { yield [0, size!.kind === "number" ? size!.value : 0]; return; }
-    if (index.kind !== "array") return;
-    let start: PdfCosNode | undefined;
-    const items = index.storedItems ? readStoredItems<PdfCosNode>(index.storedItems, signal) : index.items;
-    for await (const node of items) {
-      signal?.throwIfAborted();
-      if (!start) { start = node; continue; }
-      if (start.kind !== "number" || node.kind !== "number") throw new PdfError("E_PARSE", "Invalid XRef range fields");
-      yield [start.value, node.value];
-      start = undefined;
-    }
-  }
-  // Validate all ranges before invoking a decoder or allocating record state.
-  for await (const [start, count] of subsections()) { range(start, count); admit(count); }
-  if (admitted > Math.floor(Math.min(maxDecoded, Number.MAX_SAFE_INTEGER) / (w0 + w1 + w2))) {
-    throw new PdfError("E_LIMIT", "PDF xref decoded byte limit exceeded");
-  }
-  const span = object.stream;
-  const raw = () => source.stream(span.start, span.end - span.start, signal);
-  const decoded = options.decodeStream ? options.decodeStream(object, raw(), signal) : decodePdfStreamChunks(dict, raw, {
-    chunkBytes: source.chunkBytes, maxDecodedBytes: maxDecoded,
-    ...(options.maxRowBytes === undefined ? {} : { maxRowBytes: options.maxRowBytes }),
-    ...(signal ? { signal } : {}),
-  });
-  const reader = new DecodedFields(decoded, maxDecoded, signal);
-  let failed = false;
-  let foundSelf = false;
   try {
-    for await (const [start, count] of subsections()) {
-      for (let i = 0; i < count; i++) {
-        if (start + i === object.objectNumber) foundSelf = true;
-        const type = w0 ? await reader.integer(w0) : 1;
-        const field1 = await reader.integer(w1);
-        const field2 = w2 ? await reader.integer(w2) : 0;
+    const first = await lexer.nextToken();
+    let admitted = 0;
+    const admit = (count: number) => {
+      if (count > Math.min(maximum, Number.MAX_SAFE_INTEGER) - admitted) throw new PdfError("E_LIMIT", "PDF xref entry limit exceeded");
+      admitted += count;
+    };
+    let turns = 0;
+    if (first?.kind === "keyword" && first.value === "xref") {
+      await lexer.readXrefLineEnd();
+      while (true) {
         signal?.throwIfAborted();
-        if (type === 0) yield { type: "free", objectNumber: start + i, nextFreeObjectNumber: field1, generationNumber: field2 };
-        else if (type === 1) yield { type: "uncompressed", objectNumber: start + i, offset: field1, generationNumber: field2 };
-        else if (type === 2) yield { type: "compressed", objectNumber: start + i, objectStreamNumber: field1, indexInStream: field2 };
-        else if (options.xrefMode === "qpdf") yield { type: "free", objectNumber: start + i, generationNumber: 0 };
-        else throw new PdfError("E_PARSE", `Invalid XRef entry type: ${type}`);
-        if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+        const saved = lexer.offset;
+        const start = await lexer.nextToken();
+        if (!start) throw new PdfError("E_PARSE", "Unexpected EOF in xref table");
+        if (start.kind === "keyword" && start.value === "trailer") break;
+        if (start.kind !== "number") { lexer.offset = saved; break; }
+        const count = await lexer.nextToken();
+        if (count?.kind !== "number") throw new PdfError("E_PARSE", "Malformed xref subsection header");
+        await lexer.readXrefLineEnd();
+        range(start.value, count.value);
+        admit(count.value);
+        for (let i = 0; i < count.value; i++) {
+          const position = await lexer.nextToken();
+          const generation = await lexer.nextToken();
+          const flag = await lexer.nextToken();
+          if (position?.kind !== "number" || generation?.kind !== "number" || flag?.kind !== "keyword" ||
+              !Number.isSafeInteger(position.value) || position.value < 0 || !Number.isSafeInteger(generation.value) || generation.value < 0) {
+            throw new PdfError("E_PARSE", "Malformed xref entry row");
+          }
+          await lexer.readXrefLineEnd();
+          signal?.throwIfAborted();
+          yield flag.value === "n"
+            ? { type: "uncompressed", objectNumber: start.value + i, offset: position.value, generationNumber: generation.value }
+            : { type: "free", objectNumber: start.value + i, nextFreeObjectNumber: position.value, generationNumber: generation.value };
+          if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+        }
+      }
+      const { value } = await parseCosRangeValue(source, lexer.offset, options);
+      if (value?.kind !== "dict") throw new PdfError("E_PARSE", "Missing trailer dictionary after xref table");
+      return value;
+    }
+
+    const object = await parseCosRangeObject(source, offset, options);
+    if (!object.stream || object.value.kind !== "dict") throw new PdfError("E_PARSE", `Expected xref table or XRef stream at offset ${offset}`);
+    const dict = object.value;
+    const widths = dictGet(dict, "W");
+    const size = dictGet(dict, "Size");
+    if (widths?.kind !== "array" || widths.items.length !== 3 || !widths.items.every(node => node.kind === "number" && Number.isSafeInteger(node.value) && node.value >= 0)) {
+      throw new PdfError("E_PARSE", "Invalid XRef entry fields length");
+    }
+    const [w0, w1, w2] = widths.items.map(node => node.kind === "number" ? node.value : 0) as [number, number, number];
+    if (!Number.isSafeInteger(w0 + w1 + w2) || w0 + w1 + w2 === 0) throw new PdfError("E_PARSE", "Invalid XRef entry fields length");
+    if (size?.kind !== "number" || !Number.isSafeInteger(size.value) || size.value < 0) throw new PdfError("E_PARSE", "Invalid XRef stream Size");
+    const index = dictGet(dict, "Index");
+    if (index && (index.kind !== "array" || (index.storedItems?.length ?? index.items.length) % 2 !== 0)) throw new PdfError("E_PARSE", "Invalid XRef range fields");
+    async function* subsections(): AsyncGenerator<readonly [number, number]> {
+      if (!index) { yield [0, size!.kind === "number" ? size!.value : 0]; return; }
+      if (index.kind !== "array") return;
+      let start: PdfCosNode | undefined;
+      const items = index.storedItems ? readStoredItems<PdfCosNode>(index.storedItems, signal) : index.items;
+      for await (const node of items) {
+        signal?.throwIfAborted();
+        if (!start) { start = node; continue; }
+        if (start.kind !== "number" || node.kind !== "number") throw new PdfError("E_PARSE", "Invalid XRef range fields");
+        yield [start.value, node.value];
+        start = undefined;
       }
     }
-    await reader.finish();
-    if (!options.previousRevision && !options.hybridSupplement && !foundSelf) {
-      options.onWarning?.("xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications");
-      admit(1);
-      yield { type: "uncompressed", objectNumber: object.objectNumber, generationNumber: object.generationNumber, offset };
+    // Validate all ranges before invoking a decoder or allocating record state.
+    for await (const [start, count] of subsections()) { range(start, count); admit(count); }
+    if (admitted > Math.floor(Math.min(maxDecoded, Number.MAX_SAFE_INTEGER) / (w0 + w1 + w2))) {
+      throw new PdfError("E_LIMIT", "PDF xref decoded byte limit exceeded");
     }
-    signal?.throwIfAborted();
-    return dict;
-  } catch (error) { failed = true; throw error; }
-  finally { await reader.close().catch(error => { if (!failed) throw error; }); }
+    const span = object.stream;
+    const raw = () => source.stream(span.start, span.end - span.start, signal);
+    const decoded = options.decodeStream ? options.decodeStream(object, raw(), signal) : decodePdfStreamChunks(dict, raw, {
+      chunkBytes: source.chunkBytes, maxDecodedBytes: maxDecoded,
+      ...(options.maxRowBytes === undefined ? {} : { maxRowBytes: options.maxRowBytes }),
+      ...(signal ? { signal } : {}),
+    });
+    const reader = new DecodedFields(decoded, maxDecoded, signal);
+    let failed = false;
+    let foundSelf = false;
+    try {
+      for await (const [start, count] of subsections()) {
+        for (let i = 0; i < count; i++) {
+          if (start + i === object.objectNumber) foundSelf = true;
+          const type = w0 ? await reader.integer(w0) : 1;
+          const field1 = await reader.integer(w1);
+          const field2 = w2 ? await reader.integer(w2) : 0;
+          signal?.throwIfAborted();
+          if (type === 0) yield { type: "free", objectNumber: start + i, nextFreeObjectNumber: field1, generationNumber: field2 };
+          else if (type === 1) yield { type: "uncompressed", objectNumber: start + i, offset: field1, generationNumber: field2 };
+          else if (type === 2) yield { type: "compressed", objectNumber: start + i, objectStreamNumber: field1, indexInStream: field2 };
+          else if (options.xrefMode === "qpdf") yield { type: "free", objectNumber: start + i, generationNumber: 0 };
+          else throw new PdfError("E_PARSE", `Invalid XRef entry type: ${type}`);
+          if (++turns % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+        }
+      }
+      await reader.finish();
+      if (!options.previousRevision && !options.hybridSupplement && !foundSelf) {
+        options.onWarning?.("xref entry for the xref stream itself is missing - a common error handled correctly by qpdf and most other applications");
+        admit(1);
+        yield { type: "uncompressed", objectNumber: object.objectNumber, generationNumber: object.generationNumber, offset };
+      }
+      signal?.throwIfAborted();
+      return dict;
+    } catch (error) { failed = true; throw error; }
+    finally { await reader.close().catch(error => { if (!failed) throw error; }); }
+  } finally { lexer.close(); }
 }

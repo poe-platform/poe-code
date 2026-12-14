@@ -59,11 +59,13 @@ export async function findPdfStartXref(source: PdfFileSource, options: PdfCrossR
         ...(options.maxTokenBytes === undefined ? {} : { maxTokenBytes: options.maxTokenBytes }),
         ...(options.signal ? { signal: options.signal } : {}),
       });
-      const token = await lexer.nextToken();
-      if (token?.kind !== "number" || !Number.isSafeInteger(token.value) || token.value < 0 || token.value >= source.size) {
-        throw new PdfError("E_PARSE", "Invalid startxref byte offset");
-      }
-      return token.value;
+      try {
+        const token = await lexer.nextToken();
+        if (token?.kind !== "number" || !Number.isSafeInteger(token.value) || token.value < 0 || token.value >= source.size) {
+          throw new PdfError("E_PARSE", "Invalid startxref byte offset");
+        }
+        return token.value;
+      } finally { lexer.close(); }
     }
     suffix = window.slice(0, marker.length - 1);
     end = start;

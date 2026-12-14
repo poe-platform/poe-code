@@ -155,7 +155,8 @@ class CosLexerState {
     private readonly onTokenAllocation?: (bytes: number) => void,
     public stringMode: StringMode = "buffer",
     private readonly compactNumbers = false,
-    compactKeywords = false
+    compactKeywords = false,
+    private readonly onScratchAllocation = onTokenAllocation
   ) {
     this.window = bytes;
     this.pos = start;
@@ -165,6 +166,8 @@ class CosLexerState {
     if(compactKeywords)for(const command of knownCommands ?? [])keywordLimit=Math.max(keywordLimit,command.length);
     this.keywordLimit=keywordLimit;
   }
+
+  clearWindow(): void { this.window = new Uint8Array(0); }
 
   replayString(start: number, end: number): CosLexerState {
     // Reuse the already checked window for the second pass. Longer strings
@@ -336,12 +339,13 @@ class CosLexerState {
       }
     }
     if (!digits || (at === end && at !== this.end)) return undefined;
-    if (this.compactNumbers) this.onTokenAllocation?.(16384);
+    if (this.compactNumbers) this.onScratchAllocation?.(16384);
     while (this.pos < at) {
       if (!this.compactNumbers) this.onTokenAllocation?.(32);
       if (++this.pos - start > this.maxTokenBytes)
         throw new PdfError("E_LIMIT", "PDF token exceeds maximum byte length");
     }
+    if (this.compactNumbers) this.onTokenAllocation?.(2 * (at - start));
     const raw = nameDecoder.decode(this.window.subarray(start - this.windowStart, at - this.windowStart));
     const value = Number(raw);
     return { kind: "number", value, raw, isInteger: Number.isInteger(value) && !decimal, span: { start, end: at } };
@@ -349,8 +353,8 @@ class CosLexerState {
 
   private *readNumber(): LexWork<CosToken> {
     const start = this.pos;
+    if (this.compactNumbers) this.onScratchAllocation?.(16384);
     const compact = this.compactNumbers ? new CompactPdfNumber() : undefined;
-    if(compact)this.onTokenAllocation?.(16384);
     const advance = (character?: number) => {
       if(!compact)this.onTokenAllocation?.(32);
       if (character !== undefined) {if(compact)compact.append(character);else normalized += String.fromCharCode(character);}
@@ -429,7 +433,10 @@ class CosLexerState {
         }
       }
     }
-    if(compact)normalized=compact.spelling;
+    if (compact) {
+      this.onTokenAllocation?.(2 * Math.min(2048, this.pos - start) + 128);
+      normalized = compact.spelling;
+    }
     const value = Number(normalized);
     if (!Number.isFinite(value)) {
       throw new PdfError("E_CAPABILITY", `Non-finite PDF number: ${normalized}`);
@@ -671,11 +678,16 @@ export class CosRangeLexer {
   private readonly signal: AbortSignal | undefined;
   private stringStorage: PdfPixelStorage | undefined;
   private storageAdmitted = false;
+  private releaseWindow: (() => void) | undefined;
+  private releaseStorage: (() => void) | undefined;
+  private closed = false;
+  private releaseScratch: (() => void) | undefined;
+  private scratchAdmitted = false;
   private readonly onTokenAllocation: ((bytes: number) => void) | undefined;
   private readonly onBackingError: ((error: unknown) => void) | undefined;
 
   constructor(
-    private readonly source: Pick<PdfFileSource, "size" | "chunkBytes" | "read"> & Partial<Pick<PdfFileSource, "retainMemory">>,
+    private readonly source: Pick<PdfFileSource, "size" | "chunkBytes" | "read"> & Partial<Pick<PdfFileSource, "retainMemory" | "memoryBudget">>,
     options: CosRangeLexerOptions = {}
   ) {
     const start = options.start ?? 0;
@@ -692,7 +704,6 @@ export class CosRangeLexer {
     }
     if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0))
       throw new RangeError("Invalid PDF token byte budget");
-    source.retainMemory?.(Math.min(source.chunkBytes, end - start));
     const admit = (bytes: number) => { source.retainMemory?.(bytes); options.onTokenAllocation?.(bytes); };
     this.state = new CosLexerState(
       new Uint8Array(0),
@@ -703,20 +714,45 @@ export class CosRangeLexer {
       admit,
       options.stringStorage ? "count" : "buffer",
       options.compactNumbers,
-      options.compactKeywords
+      options.compactKeywords,
+      bytes => {
+        if (!this.scratchAdmitted) {
+          this.releaseScratch = source.memoryBudget?.reserve(bytes);
+          this.scratchAdmitted = true;
+        }
+        options.onTokenAllocation?.(bytes);
+      }
     );
+    this.onTokenAllocation = options.onTokenAllocation;
     this.onBackingError = options.onBackingError;
-    this.onTokenAllocation = admit;
     this.setStringStorage(options.stringStorage);
     this.signal = options.signal;
   }
 
   /** Select backing before the next token; other token kinds remain unchanged. */
   setStringStorage(storage: PdfPixelStorage | undefined): void {
+    if (this.closed) throw new PdfError("E_CAPABILITY", "PDF lexer is closed");
     if (this.active) throw new Error("PDF lexer operation is pending");
-    if (storage && !this.storageAdmitted) { this.onTokenAllocation?.(16384); this.storageAdmitted = true; }
+    if (storage && !this.storageAdmitted) {
+      this.onTokenAllocation?.(16384);
+      this.releaseStorage = this.source.memoryBudget?.reserve(16384);
+      this.storageAdmitted = true;
+    }
     this.stringStorage = storage;
     this.state.stringMode = storage ? "count" : "buffer";
+  }
+
+  /** Retire private windows and replay scratch; returned tokens remain source-owned. */
+  close(): void {
+    if (this.active) throw new Error("PDF lexer operation is pending");
+    this.closed = true;
+    this.state.clearWindow();
+    this.releaseWindow?.();
+    this.releaseWindow = undefined;
+    this.releaseStorage?.();
+    this.releaseStorage = undefined;
+    this.releaseScratch?.();
+    this.releaseScratch = undefined;
   }
 
   get offset(): number {
@@ -730,6 +766,7 @@ export class CosRangeLexer {
   }
 
   private run<T>(work: LexWork<T>, emit?: (bytes: Uint8Array) => Promise<void>): T | Promise<T> {
+    if (this.closed) throw new PdfError("E_CAPABILITY", "PDF lexer is closed");
     this.signal?.throwIfAborted();
     const step = work.next();
     // Most tokens fit the current window. Enter the async driver only when
@@ -745,11 +782,12 @@ export class CosRangeLexer {
         if (typeof step.value === "number") {
           // Indexed values often end within a few tokens. Avoid copying a full
           // source chunk for each lookup; sustained scans use full chunks.
-          bytes = await this.source.read(
-            step.value,
-            Math.min(this.readAhead, this.source.chunkBytes, this.state.end - step.value),
-            this.signal
-          );
+          const length = Math.min(this.readAhead, this.source.chunkBytes, this.state.end - step.value);
+          const release = this.source.memoryBudget?.reserve(length);
+          try { bytes = await this.source.read(step.value, length, this.signal); }
+          catch (error) { release?.(); throw error; }
+          this.releaseWindow?.();
+          this.releaseWindow = release;
           this.readAhead = this.source.chunkBytes;
         } else {
           if (!emit) throw new Error("Unexpected streamed PDF token");
@@ -780,6 +818,7 @@ export class CosRangeLexer {
   /** Resident tokens need no async turn; reads and stored strings keep the cursor
    * locked until complete. Errors remain promise rejections on both paths. */
   nextToken(): CosToken | undefined | Promise<CosToken | undefined> {
+    if (this.closed) return Promise.reject(new PdfError("E_CAPABILITY", "PDF lexer is closed"));
     if (this.active) return Promise.reject(new Error("PDF lexer operation is pending"));
     this.active = true;
     try {
@@ -831,7 +870,14 @@ export class CosRangeLexer {
       if (token.bytes.length === length) await write(token.bytes);
       else {
         const replay = this.state.replayString(token.span.start, token.span.end);
-        await this.run(replay.nextTokenSteps(), write);
+        const releaseOriginal = this.source.memoryBudget?.reserve(Math.min(this.source.chunkBytes, this.state.end));
+        try { await this.run(replay.nextTokenSteps(), write); }
+        finally {
+          this.releaseWindow?.();
+          this.releaseWindow = undefined;
+          this.state.clearWindow();
+          releaseOriginal?.();
+        }
       }
       this.signal?.throwIfAborted();
       if (written !== length) throw new PdfError("E_PARSE", "Incomplete stored PDF string");

@@ -185,7 +185,7 @@ export class PdfObjectReader {
         if (row.number !== objectNumber) throw new PdfError("E_PARSE", "Compressed object identity does not match xref");
         const end = ordinal + 1 === stream.count ? stream.size : stream.first + (await this.headerRow(stream.header, ordinal + 1)).offset;
         const start = stream.first + row.offset;
-        const parsed = await parseCosRangeValue({ size: stream.size, chunkBytes: stream.chunkBytes, retainMemory: bytes => this.source.retainMemory(bytes),
+        const parsed = await parseCosRangeValue({ size: stream.size, chunkBytes: stream.chunkBytes, memoryBudget: this.source.memoryBudget, retainMemory: bytes => this.source.retainMemory(bytes),
           read: (position, length, signal) => this.readObjectStream(stream.data, position, length, signal),
         }, start, { ...this.options, ...arrays, end, onBackingError });
         if (!parsed.value) throw new PdfError("E_PARSE", "Empty compressed object");
@@ -353,7 +353,7 @@ export class PdfObjectReader {
       const size = data instanceof Uint8Array ? data.length : data.size;
       if (first > size || (count && first === size)) throw new PdfError("E_PARSE", "Invalid object stream /First");
       const body = data;
-      const source = { size, chunkBytes, retainMemory: (bytes: number) => this.source.retainMemory(bytes), read: (position: number, length: number, signal?: AbortSignal) => this.readObjectStream(body, position, length, signal) };
+      const source = { size, chunkBytes, memoryBudget: this.source.memoryBudget, retainMemory: (bytes: number) => this.source.retainMemory(bytes), read: (position: number, length: number, signal?: AbortSignal) => this.readObjectStream(body, position, length, signal) };
       const options = this.options;
       async function* rows(): AsyncGenerator<Uint8Array> {
         const lexer = new CosRangeLexer(source, { start: 0, end: first, maxTokenBytes: 32, ...(options.signal ? { signal: options.signal } : {}) });
@@ -375,7 +375,7 @@ export class PdfObjectReader {
           }
           if (written) yield bytes.subarray(0, written);
           if (await lexer.nextToken()) throw new PdfError("E_PARSE", "Extra object stream header entries");
-        } finally { release?.(); }
+        } finally { release?.(); lexer.close(); }
       }
       if (reservedHeader <= source.chunkBytes) {
         // This replaces the header's existing parser window, without increasing

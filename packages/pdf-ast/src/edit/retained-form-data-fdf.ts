@@ -58,8 +58,8 @@ export async function parseRetainedFdf(source: PdfFileSource, storage: PdfIndexS
   function text(next: CosToken): string {
     return next.kind === "name" ? next.decoded : next.kind === "string" || next.kind === "hex-string" ? decodePdfString({ kind: "string", bytes: next.bytes, encoding: next.kind === "string" ? "literal" : "hex" }) : "";
   }
+  const lexer = new CosRangeLexer(source, { signal, compactNumbers: true });
   try {
-    const lexer = new CosRangeLexer(source, { signal, compactNumbers: true });
     for (let next = await lexer.nextToken(); next; next = await lexer.nextToken()) {
       await checkpoint();
       const at = await appendStoredRecord(backing, next, -1, signal);
@@ -137,6 +137,7 @@ export async function parseRetainedFdf(source: PdfFileSource, storage: PdfIndexS
     }
   } catch (error) { failed = true; throw error; }
   finally {
+    lexer.close();
     const results = await Promise.allSettled([backing.close(), names.close()]);
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
   }

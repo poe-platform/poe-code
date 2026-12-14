@@ -1962,7 +1962,9 @@
         "$TURBO_ROOT$/packages/safe-bash-command-pdfimages/src/**",
         "$TURBO_ROOT$/packages/safe-bash-e2e/fixtures/inline-lzw.pdf",
         "$TURBO_ROOT$/scripts/pdf-jpx-alpha.test.ts",
-        "$TURBO_ROOT$/packages/safe-bash-command-pdftoppm/src/**"
+        "$TURBO_ROOT$/packages/safe-bash-command-pdftoppm/src/**",
+        "$TURBO_ROOT$/scripts/pdf-parser-memory.test.ts",
+        "$TURBO_ROOT$/packages/safe-bash-command-pdftk/src/**"
       ]
     },
     "@poe-code/safe-fs#test:unit": {

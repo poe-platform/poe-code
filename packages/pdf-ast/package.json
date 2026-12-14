@@ -60,7 +60,8 @@
       "scripts/pdf-jpx-alpha.test.ts",
       "scripts/pdf-compression-staging.test.ts",
       "scripts/pdf-direct-info.test.ts",
-      "scripts/pdf-stamp-boxes.test.ts"
+      "scripts/pdf-stamp-boxes.test.ts",
+      "scripts/pdf-parser-memory.test.ts"
     ]
   },
   "devDependencies": {

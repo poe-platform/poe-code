@@ -118,6 +118,7 @@ export async function* parseContentRangeOperators(source: PdfFileSource, storage
   } catch (error) { failed = true; throw error; }
   finally {
     work.return();
+    lexer.close();
     await stack.close().catch(error => { if (!failed) throw error; });
   }
 }

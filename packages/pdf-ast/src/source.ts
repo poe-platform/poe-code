@@ -75,7 +75,7 @@ export class PdfFileSource {
     private readonly signal: AbortSignal | undefined,
     private readonly expected: FuseStat | undefined,
     private resident?: Uint8Array,
-    private readonly memoryBudget?: PdfMemoryBudget,
+    readonly memoryBudget?: PdfMemoryBudget,
     private readonly releaseResident?: () => void,
   ) { this.parserMemory = new PdfMemoryArena(memoryBudget); }
 

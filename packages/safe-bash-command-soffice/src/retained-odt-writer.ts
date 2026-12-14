@@ -268,7 +268,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       lists.push({id: list.id, number: list.number, item});
     }
   };
-  let breakBefore = false, bodyStarted = false, pendingMaster = "", columnSection = false;
+  let breakBefore: "page" | "column" | undefined;
+  let bodyStarted = false, pendingMaster = "", columnSection = false;
   let previousPage: DocxPageSize | undefined;
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
@@ -321,14 +322,14 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const pageBreak = await document.pageBreak(snapshot, block);
     if (pageBreak) {
       // A retained marker has no line of its own. Only leading or consecutive
-      // hard breaks need an empty paragraph to keep the otherwise empty page.
+      // hard breaks need an empty paragraph to keep the otherwise empty page or column.
       if (pageBreak !== "before" && (breakBefore || !bodyStarted)) {
         await closeLists(0);
-        const name = await style("paragraph", `<style:paragraph-properties${breakBefore ? ' fo:break-before="page"' : ""}/>`, pendingMaster);
+        const name = await style("paragraph", `<style:paragraph-properties${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}/>`, pendingMaster);
         await append(body, `<text:p text:style-name="${name}"/>`);
         bodyStarted = true; pendingMaster = "";
       }
-      breakBefore = true;
+      breakBefore = pageBreak === "column" ? "column" : "page";
       await yieldTurn(signal);
       continue;
     }
@@ -339,7 +340,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (table) {
       const width = table.columnWidths?.reduce((total, width) => total + width, 0);
       const leftBorder = resolveDocxTableBorder(table.borders?.left, table.rows ? (await table.cellBorders?.(0, 0))?.left : undefined);
-      const tableStyle = await style("table", `<style:table-properties table:align="${table.alignment ?? "left"}"${breakBefore ? ' fo:break-before="page"' : ""}${leftBorder ? ` fo:margin-left="${leftBorder.width / 2}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
+      const tableStyle = await style("table", `<style:table-properties table:align="${table.alignment ?? "left"}"${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}${leftBorder ? ` fo:margin-left="${leftBorder.width / 2}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
       await append(body, `<table:table table:name="Table${block}" table:style-name="${tableStyle}">`);
       for (let column = 0; column < table.columns; column++) {
         const width = table.columnWidths?.[column];
@@ -406,7 +407,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         (spacing.before !== undefined ? ` fo:margin-top="${spacing.before}pt"` : "") + (spacing.after !== undefined ? ` fo:margin-bottom="${spacing.after}pt"` : "") +
         (fill ? ` fo:background-color="#${fill}"` : "") + (line ? line.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${line.line / 240 * 100}%`}"` : "") +
         (await document.keepNext(snapshot, block) ? ' fo:keep-with-next="always"' : "") + (await document.keepLines(snapshot, block) ? ' fo:keep-together="always"' : "") +
-        (breakBefore ? ' fo:break-before="page"' : "");
+        (breakBefore ? ` fo:break-before="${breakBefore}"` : "");
       const tabs = (await document.tabStops(snapshot, block)).map(stop => {
         const leader = stop.leader === "dot" ? "." : stop.leader === "hyphen" ? "-" : stop.leader === "middleDot" ? "·" : stop.leader === "underscore" ? "_" : "";
         return `<style:tab-stop style:position="${stop.position}pt"${stop.alignment === "decimal" ? ' style:type="char" style:char="."' : ` style:type="${stop.alignment}"`}${leader ? ` style:leader-style="solid" style:leader-text="${leader}"` : ""}/>`;
@@ -418,12 +419,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       else await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), list?.prefixBytes);
       await append(body, `</${tag}>`);
     }
-    breakBefore = false; bodyStarted = true; pendingMaster = "";
+    breakBefore = undefined; bodyStarted = true; pendingMaster = "";
     await yieldTurn(signal);
   }
   await closeLists(0);
   if (breakBefore) {
-    const name = await style("paragraph", '<style:paragraph-properties fo:break-before="page"/>', pendingMaster);
+    const name = await style("paragraph", `<style:paragraph-properties fo:break-before="${breakBefore}"/>`, pendingMaster);
     await append(body, `<text:p text:style-name="${name}"/>`);
   }
   if (columnSection) await append(body, "</text:section>");

@@ -953,11 +953,7 @@
         "^build"
       ],
       "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/html-to-markdown-ownership.test.ts",
-        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
-        "$TURBO_ROOT$/vitest.config.ts",
-        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+        "$TURBO_DEFAULT$"
       ]
     },
     "safe-bash-command-numfmt#test:unit": {
@@ -1003,11 +999,7 @@
       ],
       "outputs": [],
       "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/install-ownership.test.ts",
-        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
-        "$TURBO_ROOT$/vitest.config.ts",
-        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+        "$TURBO_DEFAULT$"
       ]
     },
     "safe-bash-command-zstd#test:unit": {
@@ -1054,11 +1046,7 @@
         "^build"
       ],
       "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/du-ownership.test.ts",
-        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
-        "$TURBO_ROOT$/vitest.config.ts",
-        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+        "$TURBO_DEFAULT$"
       ]
     },
     "safe-bash-command-split#test:unit": {
@@ -1066,12 +1054,7 @@
         "^build"
       ],
       "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/split-ownership.test.ts",
-        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
-        "$TURBO_ROOT$/vitest.config.ts",
-        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
-        "$TURBO_ROOT$/docs/plans/safe-bash-command-split.md"
+        "$TURBO_DEFAULT$"
       ]
     },
     "safe-bash-command-tree#test:unit": {
@@ -1079,11 +1062,7 @@
         "^build"
       ],
       "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/tree-ownership.test.ts",
-        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
-        "$TURBO_ROOT$/vitest.config.ts",
-        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+        "$TURBO_DEFAULT$"
       ]
     },
     "safe-bash-command-hexdump#test:unit": {
@@ -1091,11 +1070,7 @@
         "^build"
       ],
       "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/hexdump-ownership.test.ts",
-        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
-        "$TURBO_ROOT$/vitest.config.ts",
-        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+        "$TURBO_DEFAULT$"
       ]
     },
     "safe-bash-command-file#test:unit": {
@@ -1103,11 +1078,7 @@
         "^build"
       ],
       "inputs": [
-        "$TURBO_DEFAULT$",
-        "$TURBO_ROOT$/scripts/file-ownership.test.ts",
-        "$TURBO_ROOT$/vitest.package-scripts.config.ts",
-        "$TURBO_ROOT$/vitest.config.ts",
-        "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs"
+        "$TURBO_DEFAULT$"
       ]
     },
     "safe-bash-command-op#test:unit": {
@@ -1131,7 +1102,6 @@
         "$TURBO_ROOT$/packages/safe-bash/src/**",
         "$TURBO_ROOT$/packages/safe-bash-docx-engine/tests/fixtures/**",
         "$TURBO_ROOT$/scripts/docx-exports.test.ts",
-        "$TURBO_ROOT$/scripts/safe-bash-docx-ownership.test.ts",
         "$TURBO_ROOT$/vitest.package-scripts.config.ts",
         "$TURBO_ROOT$/vitest.config.ts",
         "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",

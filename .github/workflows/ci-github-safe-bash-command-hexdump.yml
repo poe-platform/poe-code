@@ -8,7 +8,6 @@ on:
       - .github/workflows/ci-github-safe-bash-command-hexdump.yml
       - scripts/isolated-package.mjs
       - .nvmrc
-      - scripts/hexdump-ownership.test.ts
       - vitest.package-scripts.config.ts
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
@@ -19,7 +18,6 @@ on:
       - .github/workflows/package-github.yml
       - scripts/isolated-package.mjs
       - .nvmrc
-      - scripts/hexdump-ownership.test.ts
       - vitest.package-scripts.config.ts
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs

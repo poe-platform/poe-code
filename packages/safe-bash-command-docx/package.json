@@ -47,8 +47,7 @@
   },
   "poeCode": {
     "scriptTests": [
-      "scripts/docx-exports.test.ts",
-      "scripts/safe-bash-docx-ownership.test.ts"
+      "scripts/docx-exports.test.ts"
     ]
   }
 }

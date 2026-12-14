@@ -1322,10 +1322,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const markerAdvance = active && position + bytes === active.start + active.length ? active.markerAdvance ?? 0 : 0;
         const kernUnits = markerAdvance * unitScale + (bodyFit ? (kern + trackingAdvance) * unitScale : Math.round((kern + trackingAdvance) * unitScale));
         const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
-        const trackingAdjustment = bodyFit && alignment && previousCharacter && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
+        const trackingAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && previousCharacter && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
           + (paintTracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(previousCharacter, character, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
         // Keep established expansion metrics independent of integer body PDF widths.
-        const glyphAdjustment = bodyFit && alignment && !bidi && !active?.verticalAlign && !active?.image && !active?.math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && (shrinkLines || alignment === "center" || alignment === "right"))
+        const glyphAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !bidi && !active?.verticalAlign && !active?.image && !active?.math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && shrinkLines)
           - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
         previousStyle = active;
         previousPaintSize = paintSize; previousFitSize = fitSize;
@@ -1794,7 +1794,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Rotated character runs retain their separate local paint coordinates.
       let textOriginOffset = bodyTextOriginOffset;
       // DOCX start/end indentation follows paragraph direction; justification stays physical.
-      const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + (alignment === "center" || alignment === "right" ? (lineWidth(firstLine) - (shaped?.width ?? paintWidth)) / (alignment === "center" ? 2 : 1) : 0);
+      // Writer aligns the integer layout width inside an inclusive twip boundary.
+      const alignmentOffset = alignment === "center" || alignment === "right"
+        ? bodyPaint ? Math.floor((Math.round(lineWidth(firstLine) * 20) + 1 - Math.round(paintWidth * 20)) / (alignment === "center" ? 2 : 1)) / 20
+          : (lineWidth(firstLine) - (shaped?.width ?? paintWidth)) / (alignment === "center" ? 2 : 1)
+        : 0;
+      const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + alignmentOffset;
       if (pdf.tags && !hasInlineImages) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
       await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft + textOriginOffset} ${y} Tm\n`);
       const manualBreak = end < count && await words.get(BigInt(end * 9 + 2)) === 0n;

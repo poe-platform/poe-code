@@ -57,7 +57,7 @@ for (const route of ["sync", "file"] as const) for (const [label, definitions, p
     assert.equal(glyphs.map(g => g.unicode).join(""), "Formatting marker");
     const font = await (await PDFDocument.load(output)).embedFont(StandardFonts.Helvetica);
     const width = [..."Formatting marker"].reduce((sum, char) => sum + font.widthOfTextAtSize(char, 11), 0);
-    const expected = 90.1 + (alignment === "center" ? (432 - width) / 2 : alignment === "right" ? 432 - width : 0);
+    const expected = 90.1 + (alignment === "center" ? Math.floor((8641 - Math.round(width * 20)) / 2) / 20 : alignment === "right" ? (8641 - Math.round(width * 20)) / 20 : 0);
     assert.ok(Math.abs(glyphs[0]!.matrix[4] - expected) < 0.002, `x=${glyphs[0]!.matrix[4]}, expected ${expected}`);
   });
 }
@@ -66,11 +66,8 @@ for (const route of routes) it(`centers the default-style reference fixture (${r
   const output = await convert(input, route);
   const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
   assert.equal(glyphs.map(g => g.unicode).join(""), "Formatting marker");
-  // Original Liberation Sans hmtx mapped to integer PDF advances; native span 89.804pt.
-  const width = 8164 * 11 / 1000;
-  assert.ok(Math.abs(glyphs[0]!.matrix[4] + width / 2 - 306.1) < 0.002, "centers within the section margins");
-  // WASM starts at x=261.2; retain the separate absolute-origin control.
-  assert.ok(Math.abs(glyphs[0]!.matrix[4] - 261.2) < 0.2, `x=${glyphs[0]!.matrix[4]}`);
+  // Recorded WASM position uses the layout advance and integer half-glue.
+  assert.ok(Math.abs(glyphs[0]!.matrix[4] - 261.2) < 0.002, `x=${glyphs[0]!.matrix[4]}`);
 });
 
 for (const route of ["sync", "file"] as const) for (const alignment of [undefined, "left", "center", "right"]) for (const before of [false, true]) {
@@ -86,7 +83,7 @@ for (const route of ["sync", "file"] as const) for (const alignment of [undefine
       const line = glyphs.slice(offset, offset + text.length); offset += text.length;
       // Independent Helvetica advances, without kerning (the PDF emits individual glyph advances).
       const width = [...text].reduce((sum, char) => sum + font.widthOfTextAtSize(char, 11), 0);
-      const shift = index === 1 || index === 2 ? alignment === "center" ? (504 - width) / 2 : alignment === "right" ? 504 - width : 0 : 0;
+      const shift = index === 1 || index === 2 ? alignment === "center" ? Math.floor((10081 - Math.round(width * 20)) / 2) / 20 : alignment === "right" ? (10081 - Math.round(width * 20)) / 20 : 0 : 0;
       assert.ok(Math.abs(line[0]!.matrix[4] - 54.1 - shift) < 0.002, `${text}: x=${line[0]!.matrix[4]}, expected ${54.1 + shift}`);
       const baseline = [720, before ? 720 : 702.35, before ? 707.35 : 689.7, before ? 689.7 : 672.05][index];
       assert.ok(line.every(g => Math.abs(g.baselineY - baseline!) < 0.002), "alignment preserves vertical positions");
@@ -111,7 +108,7 @@ for (const route of ["sync", "soffice"] as const) for (const alignment of ["cent
     assert.equal(targetLines.flat().map(g => g.unicode).join("").split(" ").join(""), "wideWWWWWWend");
     for (const line of targetLines) {
       const width = line.reduce((sum, g) => sum + fonts.get(g.fontName)!.widthOfTextAtSize(g.unicode, g.fontSize), 0);
-      const expected = 54.1 + (100 - width) / (alignment === "center" ? 2 : 1);
+      const expected = 54.1 + Math.floor((2001 - Math.round(width * 20)) / (alignment === "center" ? 2 : 1)) / 20;
       assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.002, `${line[0]!.matrix[4]} != ${expected}`);
     }
   });

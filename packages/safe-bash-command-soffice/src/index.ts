@@ -1769,10 +1769,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const trackingAdvance = bidi ? 0 : Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
             + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", char, tracking) : 0);
           const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
-          const trackingAdjustment = bodyFit && alignment && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
+          const trackingAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
             + (paintTracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", char, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
           // Keep established expansion metrics independent of integer body PDF widths.
-          const glyphAdjustment = bodyFit && alignment && !bidi && !active?.verticalAlign && !active?.image && !math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && (shrinkLines || alignment === "center" || alignment === "right"))
+          const glyphAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !bidi && !active?.verticalAlign && !active?.image && !math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && shrinkLines)
             - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
           previousPaintSize = paintSize; previousFitSize = fitSize;
           previousStyle = char === "\n" || char === "\t" ? undefined : active;
@@ -2033,7 +2033,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           page.drawText(label, {x: left() - block.pageSize.lineNumbering.distance - Math.round(font.widthOfTextAtSize(label, 12) * 20) / 20, y, size: 12, font, color: rgb(0, 0, 0)});
         }
         let font = doc.embedStandardFont(heading ? "Helvetica-Bold" : block.preformatted ? "Courier" : "Helvetica");
-        const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + (alignment === "center" || alignment === "right" ? (lineWidth(lineIndex === 0) - (shaped?.width ?? lineWidths[lineIndex]!)) / (alignment === "center" ? 2 : 1) : 0);
+        // Writer aligns the integer layout width inside an inclusive twip boundary.
+        const alignmentOffset = alignment === "center" || alignment === "right"
+          ? bodyPaint ? Math.floor((Math.round(lineWidth(lineIndex === 0) * 20) + 1 - Math.round(lineWidths[lineIndex]! * 20)) / (alignment === "center" ? 2 : 1)) / 20
+            : (lineWidth(lineIndex === 0) - (shaped?.width ?? lineWidths[lineIndex]!)) / (alignment === "center" ? 2 : 1)
+          : 0;
+        const lineLeft = left() + (block.direction === "rtl" ? block.indent?.right ?? 0 : lineIndent(lineIndex === 0)) + alignmentOffset;
         const contentStart = tags ? page.getContentAst().length : 0;
         const gaps = line.split(" ").length - 1;
         const spacingWidth = lineWidth(lineIndex === 0) - (block.endnoteSeparator === undefined ? justificationWidth : Math.round(justificationWidth * 20) / 20);

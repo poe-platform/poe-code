@@ -96,22 +96,22 @@ it("keeps escaped destinations, mixed styles and whitespace inside exactly the l
 });
 
 it("streams long UTF-8 targets and labels through table cells and final runs", async () => {
-  const uri = "https://example.test/" + "é".repeat(17000) + '?a=&amp;"#end', label = "café ".repeat(5000);
-  const source = document(`<w:tbl><w:tr><w:tc><w:p><w:hyperlink r:id="link"><w:r><w:t xml:space="preserve">${label}</w:t></w:r></w:hyperlink></w:p></w:tc></w:tr></w:tbl>`, uri);
+  const uri = "https://example.test/" + "é".repeat(17000) + '?a=&amp;"', anchor = "目é".repeat(5000) + '&"<>%41', label = "café ".repeat(5000);
+  const source = document(`<w:tbl><w:tr><w:tc><w:p><w:hyperlink r:id="link" w:anchor="${escape(anchor)}"><w:r><w:t xml:space="preserve">${label}</w:t></w:r></w:hyperlink></w:p></w:tc></w:tr></w:tbl>`, uri);
   const files = new Map([["/source.docx", source]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const content = inspect(files.get("/source.odt")!);
   const links = content.filter(node => node.localName === "a");
   assert.equal(links.length, 1);
-  assert.equal(attr(links[0]!, "href"), uri);
+  assert.equal(attr(links[0]!, "href"), uri + "#" + anchor);
   assert.equal(text(links[0]!), label);
   assert.ok([...elements(content.find(node => node.localName === "table-cell")!)].includes(links[0]!));
 });
 
 for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds hyperlink ODT I/O and cleans up on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), saved = encode("previous");
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-hyperlink/internal.docx", import.meta.url)));
+  const input = document('<w:p><w:hyperlink r:id="link" w:anchor="Chapter_2"><w:r><w:t>Open target</w:t></w:r></w:hyperlink></w:p>', "https://example.test/reference");
   const source = mode === "storage" || mode === "success" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(input)), "word/padding.bin": new Uint8Array(9 * 1024 * 1024)}) : input;
   await writeFuseFile(fs, "/source.docx", source); await writeFuseFile(fs, "/source.odt", saved);
   const handles = new Set<unknown>();
@@ -180,7 +180,7 @@ it(`retains the recorded ${name} anchor and destination (${route})`, async () =>
 
 it("streams escaped internal anchors through styled table runs without treating them as relationship IDs", async () => {
   const anchor = "目é".repeat(5000) + '&"<>', escaped = escape(anchor);
-  const source = document(`<w:tbl><w:tr><w:tc><w:p><w:hyperlink w:anchor="${escaped}"><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Open </w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>target</w:t></w:r></w:hyperlink><w:r><w:t xml:space="preserve"> tail</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:bookmarkStart w:id="1" w:name="${escaped}"/><w:r><w:t>Target</w:t></w:r><w:bookmarkEnd w:id="1"/><w:hyperlink r:id="link" w:anchor="ignored"><w:r><w:t>External</w:t></w:r></w:hyperlink><w:hyperlink w:anchor=""><w:r><w:t>Empty</w:t></w:r></w:hyperlink></w:p>`);
+  const source = document(`<w:tbl><w:tr><w:tc><w:p><w:hyperlink w:anchor="${escaped}"><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Open </w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>target</w:t></w:r></w:hyperlink><w:r><w:t xml:space="preserve"> tail</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:bookmarkStart w:id="1" w:name="${escaped}"/><w:r><w:t>Target</w:t></w:r><w:bookmarkEnd w:id="1"/><w:hyperlink r:id="link"><w:r><w:t>External</w:t></w:r></w:hyperlink><w:hyperlink w:anchor=""><w:r><w:t>Empty</w:t></w:r></w:hyperlink></w:p>`);
   const files = new Map([["/source.docx", source]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -191,4 +191,36 @@ it("streams escaped internal anchors through styled table runs without treating 
   assert.equal(attr(properties[1]!, "font-style"), "italic");
   assert.equal(attr(content.find(node => node.localName === "bookmark-start")!, "name"), anchor);
   assert.equal(text(content.find(node => node.localName === "table-cell")!), "Open target tail");
+});
+
+// Destination/text pairs recorded from @matbee/libreoffice-converter 2.7.2 WASM.
+for (const [name, query, anchors] of [
+  ["plain", "", ["Chapter_2"]],
+  ["unicode", "", ["Section_éΩ"]],
+  ["escaped", "", ["Section_A&B"]],
+  ["percent", "", ["Section_%41"]],
+  ["query", "?download=1&mode=read", ["Chapter_2"]],
+  ["reuse", "", ["Chapter_1", "Chapter_2", undefined]],
+  ["reuse-reversed", "", ["Chapter_2", "Chapter_1", undefined]],
+  ["absent", "", [undefined]]
+] as const) for (const route of name === "reuse" ? ["async", "file", "command"] as const : ["async"] as const)
+it(`preserves external relationship anchors and link boundaries: ${name} (${route})`, async () => {
+  const uri = "https://example.test/reference" + query, labels = ["Open target", "Second", "Neutral"];
+  const input = document("<w:p>" + anchors.map((anchor, index) =>
+    `<w:hyperlink r:id="link"${anchor === undefined ? "" : ` w:anchor="${escape(anchor)}"`}><w:r><w:t>${labels[index]}</w:t></w:r></w:hyperlink>`
+  ).join("") + "</w:p>", uri);
+  const original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/source.docx", input]]);
+  await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", encode("previous"));
+  const args = ["--headless", "--convert-to", "odt", "/source.docx"];
+  const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
+  const result = route === "async" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr
+  });
+  assert.equal(result.exitCode, 0);
+  const content = inspect(route === "async" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt"));
+  assert.deepEqual(content.filter(node => node.localName === "a").map(link => [text(link), attr(link, "href")]),
+    anchors.map((anchor, index) => [labels[index], uri + (anchor === undefined ? "" : "#" + anchor)]));
+  assert.deepEqual(content.filter(node => node.localName === "p").map(text), [labels.slice(0, anchors.length).join("")]);
+  assert.deepEqual(route === "async" ? files.get("/source.docx") : await readFuseFile(fs, "/source.docx"), original);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
 });

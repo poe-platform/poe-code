@@ -26431,16 +26431,69 @@ test("PCM resampling bounds coefficient work and preserves destinations on failu
 test("MOV and MP4 preserve custom PCM speaker order and mix declared channels", async () => {
   const {readFile}=await import("node:fs/promises");
   const {createHash}=await import("node:crypto");
-  for (const path of ["../tests/fixtures/mp4-order.json", "../tests/fixtures/concat-layouts.json", "../tests/fixtures/concat-mix.json", "../tests/fixtures/concat-mov.json", "../tests/fixtures/concat-loop.json", "../tests/fixtures/concat-output-time.json", "../tests/fixtures/direct-audio-loop.json", "../tests/fixtures/audio-copy-loop.json", "../tests/fixtures/mov-copy-edits.json", "../tests/fixtures/nested-audio-concat.json"]) {
+  // The full fixture matrix remains in media.rs::mp4_pcm_custom_channel_order_matches_native.
+  for (const [path, inputNames, caseNames] of [
+    // Custom order, failed-write atomicity, Wave64 headers, and raw bytes.
+    ["../tests/fixtures/mp4-order.json", ["center-first.mov"], [
+      "center-first.mov-mov-copy",
+      "asymmetric.mov-mov-stereo",
+      "center-middle.mp4-w64-encode",
+      "center-first.mov-s16le-copy",
+    ]],
+    // Wide integer and F64 bytes plus little-endian WAV channel masks.
+    ["../tests/fixtures/concat-layouts.json", ["s32le.wav"], [
+      "precision-s32le-mov",
+      "precision-f64le-f64le",
+      "concat-63f-wav-preserve",
+    ]],
+    // F64 resampling and channel mixing use the native tolerance.
+    ["../tests/fixtures/concat-mix.json", ["f64le-3f-16000.wav"], [
+      "f64le-3-3f-8000-16000",
+    ]],
+    // MOV channel order passes through quoted shell arguments.
+    ["../tests/fixtures/concat-mov.json", ["center-middle.mov"], [
+      "center-first.mov + center-middle.mov -c:a pcm_s16le -f wav",
+    ]],
+    // Input looping preserves F64 samples.
+    ["../tests/fixtures/concat-loop.json", ["center-first-f64le.mov"], [
+      "-stream_loop 1 -i center-first-f64le.mov -i f64le-3-8000.wav -filter_complex concat=n=2:v=0:a=1 -c:a pcm_f64le -f mov output",
+    ]],
+    // Output trimming preserves the big-endian MOV timescale.
+    ["../tests/fixtures/concat-output-time.json", ["long.mov"], [
+      "-stream_loop 1 -ss 0.065 -i long.mov -i f64le-3-8000.wav -filter_complex concat=n=2:v=0:a=1 -t 0.2 -c:a pcm_f64le -f mov output",
+    ]],
+    // Direct looping and resampling preserve F64 samples and duration.
+    ["../tests/fixtures/direct-audio-loop.json", ["long.wav"], [
+      "-stream_loop 1 -i long.wav -ss 0.18 -t 0.1 -ar 11025 -c:a pcm_f64le -f wav output",
+    ]],
+    // Empty Wave64 output rejects probing and preserves failed decode output.
+    ["../tests/fixtures/audio-copy-loop.json", ["f64le-3f-16000.wav"], [
+      "-stream_loop 0 -i f64le-3f-16000.wav -ss 0.001 -t 0.003 -c:a copy -f w64 output",
+    ]],
+    // MOV/MP4 copying preserves packet metadata; empty MOV decode stays atomic.
+    ["../tests/fixtures/mov-copy-edits.json", ["source.mov"], [
+      "-i source.mov -c:a copy -f mov output",
+      "-i source.mov -c:a copy -f mp4 output",
+      "-i source.mov -ss 2 -c:a copy -f mov output",
+    ]],
+    // Quoted concat URLs preserve the pipe as part of the argument.
+    ["../tests/fixtures/nested-audio-concat.json", ["s.wav"], [
+      "-i concat:s.wav|s2.wav -c:a pcm_f64le -f wav output",
+    ]],
+  ]) {
   const fixture=JSON.parse(await readFile(new URL(path,import.meta.url),"utf8"));
   const sh=new RustWasmBash({cwd:"/",forceNative:true});
   try {
     for(const [name,hex] of Object.entries(fixture.inputs))await writeFuseFile(sh.fs, '/'+name,Buffer.from(hex,'hex'));
-    for(const [name,expected] of Object.entries(fixture.inputProbes)) {
+    for(const name of inputNames) {
+      const expected=fixture.inputProbes[name];
+      assert.ok(expected, name);
       const result=await sh.exec(`ffprobe -show_entries stream=codec_name,channels,channel_layout -of json ${name}`);
       assert.equal(result.exitCode,0,result.stderr);assert.deepEqual(JSON.parse(result.stdout),expected,name);
     }
-    for(const c of fixture.cases) {
+    for(const name of caseNames) {
+      const c=fixture.cases.find(c=>c.name===name);
+      assert.ok(c, name);
       await writeFuseFile(sh.fs, '/output',Buffer.from('keep'));
       const result=await sh.exec("ffmpeg -y "+c.args.map(a=>"'"+a.replaceAll("'","'\\''")+"'").join(" "));
       if(c.exit) {assert.notEqual(result.exitCode,0,c.name);assert.equal(Buffer.from(await readFuseFile(sh.fs, '/output')).toString(),'keep',c.name);continue;}

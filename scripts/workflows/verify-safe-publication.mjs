@@ -422,19 +422,20 @@ try {
 }
 `;
 
-export async function verifyPublication({ package: selectedPackage = "safe-bash", version, source, sourceRef = "refs/heads/main", withSafeJs, withToolcraft, withTerminalPilot, withPoeCode, workDir, cloudflare = false, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
+export async function verifyPublication({ package: selectedPackage = "safe-bash", version, source, sourceRef = "refs/heads/main", withSafeJs, withToolcraft, withTerminalPilot, withPoeCode, consumerManifest, workDir, cloudflare = false, maxAttempts = 180, retryDelayMs = 10_000, timeoutMs = 2_400_000 }, {
   files = fs, fetch = globalThis.fetch, run = runCommand, sleep = delay, log = console.log
 } = {}) {
   if (selectedPackage !== "safe-bash" && selectedPackage !== "safe-js") throw new Error("Package must be safe-bash or safe-js");
   if (cloudflare && selectedPackage !== "safe-bash") throw new Error("Cloudflare verification requires the SafeFS/Safe Bash release");
   const releases = (selectedPackage === "safe-js" ? ["safe-js"] : ["safe-fs", "safe-bash"])
     .map(name => ({ name: `@poe-platform/${name}`, version, source, workflow: ".github/workflows/release-safe.yml" }));
-  for (const [option, selection, names, workflow] of [
+  const cohorts = [
     ["withSafeJs", withSafeJs, ["@poe-platform/safe-js"], ".github/workflows/release-safe.yml"],
     ["withToolcraft", withToolcraft, ["toolcraft", "toolcraft-schema", "toolcraft-openapi"], ".github/workflows/release-toolcraft.yml"],
     ["withTerminalPilot", withTerminalPilot, ["terminal-pilot", "terminal-pilot-mcp"], ".github/workflows/release-terminal-pilot.yml"],
     ["withPoeCode", withPoeCode, ["poe-code"], ".github/workflows/release.yml"]
-  ]) {
+  ];
+  for (const [option, selection, names, workflow] of cohorts) {
     if (selection === undefined) continue;
     if (selectedPackage !== "safe-bash" || typeof selection !== "string" || selection.split("@").length !== 2) {
       throw new Error(`${option} requires the SafeFS/Safe Bash release and an exact version@source`);
@@ -443,6 +444,11 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
     releases.push(...names.map(name => ({ name, version, source, workflow })));
   }
   for (const { version, source } of releases) validateRelease(version, source);
+  const manifest = consumerManifest === undefined ? undefined : await readInstalledJson(files, path.resolve(consumerManifest));
+  if (consumerManifest !== undefined && (!manifest || typeof manifest !== "object" || Array.isArray(manifest))) {
+    throw new Error("Consumer manifest must be a package.json object");
+  }
+  const packageNames = ["@poe-platform/safe-fs", "@poe-platform/safe-bash", ...cohorts.flatMap(([, , names]) => names)];
   // Let the published consumers resolve SafeFS themselves. Supplying it here
   // hides missing dependencies and peer ranges that select the wrong runtime.
   const dependencies = Object.fromEntries(releases
@@ -493,6 +499,40 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
           pending.push({ name: "@poe-platform/safe-fs", version,
             workflow: ".github/workflows/release-safe.yml", sourceRef: "refs/heads/main" });
         }
+      }
+      if (manifest) {
+        let directPackages = 0;
+        function checkPins(entries, direct = false, parent) {
+          for (const [key, specifier] of Object.entries(entries ?? {})) {
+            const selectedName = packageNames.find(name => key === name || key.startsWith(`${name}@`));
+            if (!selectedName && packageNames.some(name => key.includes(name))) {
+              throw new Error(`Consumer ${key}: unsupported package selector`);
+            }
+            const name = key === "." ? parent : selectedName ?? key;
+            if (!direct && specifier && typeof specifier === "object") {
+              checkPins(specifier, false, name);
+              continue;
+            }
+            if (typeof specifier === "string" && specifier.startsWith("npm:")) {
+              const separator = specifier.indexOf("@", 5);
+              const alias = separator === -1 ? specifier.slice(4) : specifier.slice(4, separator);
+              if (packageNames.includes(alias) && alias !== name) {
+                throw new Error(`Consumer ${name}: use the canonical ${alias} package name`);
+              }
+            }
+            if (!packageNames.includes(name)) continue;
+            const identity = identities.get(name);
+            if (!identity) throw new Error(`Consumer ${name}: package is missing from the verification selection`);
+            if (specifier !== identity.version && specifier !== identity.tarball && specifier !== `npm:${name}@${identity.version}`) {
+              throw new Error(`Consumer ${name}: ${specifier} does not match ${identity.version} or its public tarball`);
+            }
+            if (direct) directPackages++;
+          }
+        }
+        for (const field of ["dependencies", "devDependencies", "optionalDependencies"]) checkPins(manifest[field], true);
+        for (const field of ["overrides", "resolutions"]) checkPins(manifest[field]);
+        if (!directPackages) throw new Error("Consumer manifest has no direct packages from the verification selection");
+        log("Consumer manifest package pins match the verified cohort; unrelated dependencies are outside this check");
       }
       signal.throwIfAborted();
       directory = await files.mkdtemp(path.join(root, "attempt-"));
@@ -702,9 +742,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       "with-toolcraft": { type: "string" },
       "with-terminal-pilot": { type: "string" },
       "with-poe-code": { type: "string" },
+      "consumer-manifest": { type: "string" },
       attempts: { type: "string", default: "180" }, "timeout-ms": { type: "string", default: "2400000" }
     } });
-    await verifyPublication({ package: values.package, version: values.version, source: values.source, sourceRef: values["source-ref"], withSafeJs: values["with-safe-js"], withToolcraft: values["with-toolcraft"], withTerminalPilot: values["with-terminal-pilot"], withPoeCode: values["with-poe-code"], cloudflare: values.cloudflare, workDir: values["work-dir"] ?? "out/safe-publication",
+    await verifyPublication({ package: values.package, version: values.version, source: values.source, sourceRef: values["source-ref"], withSafeJs: values["with-safe-js"], withToolcraft: values["with-toolcraft"], withTerminalPilot: values["with-terminal-pilot"], withPoeCode: values["with-poe-code"], consumerManifest: values["consumer-manifest"], cloudflare: values.cloudflare, workDir: values["work-dir"] ?? "out/safe-publication",
       maxAttempts: Number(values.attempts), timeoutMs: Number(values["timeout-ms"]) });
   } catch (error) {
     console.error(String(error.message ?? error).slice(0, 4_096));

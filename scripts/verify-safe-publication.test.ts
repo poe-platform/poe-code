@@ -181,6 +181,114 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
 }
 
 describe("public safe-package verification", () => {
+  it.each(["dependencies", "devDependencies", "optionalDependencies", "overrides", "resolutions"])(
+    "rejects a consumer %s pin that differs from the verified cohort", async field => {
+      const context = fixture();
+      await context.files.writeFile("/consumer.json", JSON.stringify({
+        dependencies: { "@poe-platform/safe-bash": version },
+        [field]: { "@poe-platform/safe-bash": "1.0.29" }
+      }));
+      await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+        .rejects.toThrow("Consumer @poe-platform/safe-bash: 1.0.29 does not match");
+      expect(context.run).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each(["file:target/poe-code.tgz", "^20.0.3", "latest"])(
+    "rejects consumer root SDK selection %s instead of qualifying a substitute", async specifier => {
+      const context = fixture(false, "safe-bash", false, false, false, true);
+      await context.files.writeFile("/consumer.json", JSON.stringify({ dependencies: { "poe-code": specifier } }));
+      await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+        .rejects.toThrow(`Consumer poe-code: ${specifier} does not match`);
+      expect(context.run).not.toHaveBeenCalled();
+    }
+  );
+
+  it("rejects a consumer package omitted from the verified cohort", async () => {
+    const context = fixture();
+    await context.files.writeFile("/consumer.json", JSON.stringify({
+      dependencies: { "@poe-platform/safe-bash": version, "poe-code": rootVersion }
+    }));
+    await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+      .rejects.toThrow("Consumer poe-code: package is missing from the verification selection");
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { "toolcraft": { "@poe-platform/safe-fs": "1.0.29" } },
+    { "@poe-platform/safe-fs@^1": "1.0.29" },
+    { "@poe-platform/safe-fs": { ".": "1.0.29" } }
+  ])("rejects a conflicting nested or qualified consumer override %j", async overrides => {
+    const context = fixture(false, "safe-bash", false, true);
+    await context.files.writeFile("/consumer.json", JSON.stringify({
+      dependencies: { "@poe-platform/safe-bash": version }, overrides
+    }));
+    await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+      .rejects.toThrow("Consumer @poe-platform/safe-fs: 1.0.29 does not match");
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it.each([`npm:@poe-platform/safe-fs@${version}`, "npm:@poe-platform/safe-fs"])("rejects consumer alias %s outside the canonical imports", async specifier => {
+    const context = fixture();
+    await context.files.writeFile("/consumer.json", JSON.stringify({
+      dependencies: { "@poe-platform/safe-bash": version, "other-fs": specifier }
+    }));
+    await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+      .rejects.toThrow("Consumer other-fs: use the canonical @poe-platform/safe-fs package name");
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it.each([null, [], true, "manifest"])("rejects invalid consumer manifest %j", async manifest => {
+    const context = fixture();
+    await context.files.writeFile("/consumer.json", JSON.stringify(manifest));
+    await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+      .rejects.toThrow("Consumer manifest must be a package.json object");
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it("rejects unsupported consumer resolution selectors instead of ignoring them", async () => {
+    const context = fixture();
+    await context.files.writeFile("/consumer.json", JSON.stringify({
+      dependencies: { "@poe-platform/safe-bash": version },
+      resolutions: { "**/@poe-platform/safe-fs": "1.0.29" }
+    }));
+    await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+      .rejects.toThrow("Consumer **/@poe-platform/safe-fs: unsupported package selector");
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it("rejects a consumer manifest without any selected direct package", async () => {
+    const context = fixture();
+    await context.files.writeFile("/consumer.json", JSON.stringify({ dependencies: { unrelated: "1.0.0" } }));
+    await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+      .rejects.toThrow("Consumer manifest has no direct packages from the verification selection");
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it("rejects an invalid direct dependency instead of reading it as nested overrides", async () => {
+    const context = fixture();
+    await context.files.writeFile("/consumer.json", JSON.stringify({ dependencies: {
+      "@poe-platform/safe-bash": version, "@poe-platform/safe-fs": { ".": version }
+    } }));
+    await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+      .rejects.toThrow("Consumer @poe-platform/safe-fs:");
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it("binds exact consumer versions and public tarball pins without injecting SafeFS", async () => {
+    const context = fixture(false, "safe-bash", true, true, true, true);
+    await context.files.writeFile("/consumer.json", JSON.stringify({
+      dependencies: Object.fromEntries(context.metadata.map(item => [item.name, item.version])),
+      overrides: Object.fromEntries(context.metadata.map(item => [item.name, item.dist.tarball]))
+    }));
+    await context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 });
+    expect(context.log.mock.calls.flat().join(" ")).toContain("Consumer manifest package pins match the verified cohort");
+    expect(context.run.mock.calls.filter(([command, args]) => command === "npm" && args[0] === "install")).toHaveLength(1);
+    for (const [command, args] of context.run.mock.calls) {
+      if (command === "npm" && args[0] === "install") expect(args).not.toContain(`@poe-platform/safe-fs@${version}`);
+    }
+  });
+
   it.each([...names, "@poe-platform/safe-js", ...toolcraftNames, ...terminalPilotNames, "poe-code"])(
     "rejects %s registry metadata naming a different source than the requested release", async name => {
       const context = fixture(false, "safe-bash", true, true, true, true);

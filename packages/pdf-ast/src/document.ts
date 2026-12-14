@@ -1,3 +1,4 @@
+import { mergeStructureSteps } from "./edit/merge-structure.js";
 import { pruneStructureSteps } from "./edit/prune-structure.js";
 import { duplicateStructureSteps } from "./edit/duplicate-structure.js";
 import { mergeFormResourcesSteps, renameFormAppearance } from "./edit/form-defaults.js";
@@ -271,6 +272,8 @@ export class PdfDocument {
     preserveInfo?: boolean;
     /** Preserve source catalog entries when extracting pages, retaining the selected form fields. */
     preserveCatalog?: boolean;
+    /** Merge logical structure for a complete input occurrence. */
+    includeStructure?: boolean;
   } = {}): Generator<void, PdfPage[], void> {
     const sourceCatalog = sourceDoc.cos.resolveDict(sourceDoc.cos.rootRef);
     const sourceForm = sourceCatalog && sourceDoc.cos.resolveDict(dictGet(sourceCatalog, "AcroForm"));
@@ -803,6 +806,29 @@ export class PdfDocument {
       for (const { key, value } of srcCatalog.entries) {
         if (["Type", "Catalog", "Pages", "AcroForm"].includes(key.decoded) || dictGet(target, key.decoded)) continue;
         dictSet(target, key.decoded, yield* cloneNode(value));
+      }
+    }
+
+    if (options.includeStructure) {
+      const structure = cosDict({});
+      for (const field of ["StructTreeRoot", "MarkInfo"]) {
+        const value = srcCatalog && dictGet(srcCatalog, field);
+        if (value) dictSet(structure, field, yield* cloneNode(value));
+      }
+      const pages = copiedPages[Symbol.iterator](), merge = mergeStructureSteps(this.cos.resolveDict(this.cos.rootRef)!, structure);
+      let step = merge.next();
+      while (!step.done) {
+        yield;
+        const request = step.value;
+        if (request.depth > 128) throw new PdfError("E_LIMIT", "PDF structure depth limit exceeded");
+        this.cos.memory?.retain(256);
+        if ("page" in request) step = merge.next(pages.next().value?.ref);
+        else if ("read" in request) step = merge.next(this.cos.resolve(request.read));
+        else {
+          const ref = request.reference ?? this.cos.allocateObject(request.value);
+          if (request.reference) this.cos.setObject(ref.objectNumber, request.value, 0);
+          step = merge.next(ref);
+        }
       }
     }
 

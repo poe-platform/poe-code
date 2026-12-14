@@ -1,3 +1,4 @@
+import { mergeStructureSteps } from "./merge-structure.js";
 import { pruneStructureSteps } from "./prune-structure.js";
 import { duplicateStructureSteps } from "./duplicate-structure.js";
 import { PdfMemoryArena } from "../memory-budget.js";
@@ -60,6 +61,8 @@ export interface CopyRetainedPageOptions {
   readonly selectPageLabels?: boolean;
   /** Flatten source outlines with full-document selection offsets and first-page fallback. */
   readonly includeOutlines?: boolean;
+  /** Merge logical structure for complete input occurrences. */
+  readonly includeStructure?: boolean;
   readonly maxObjects?: number;
   readonly maxPages?: number;
   readonly maxOutputBytes?: number;
@@ -745,6 +748,37 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           await store.set({ objectNumber: pageRef.objectNumber, generationNumber: 0, value: page });
         }
       }
+      if (options.includeStructure) {
+        const structure = cosDict({}), memory = new PdfMemoryArena(storage.memoryBudget);
+        try {
+          for (const field of ["StructTreeRoot", "MarkInfo"]) {
+            const value = sourceCatalog?.kind === "dict" && dictGet(sourceCatalog, field);
+            if (value) dictSet(structure, field, await clone(value));
+          }
+          const pages = selections(), merge = mergeStructureSteps(catalog, structure);
+          let step = merge.next();
+          while (!step.done) {
+            const request = step.value; await checkpoint(request.depth);
+            memory.retain(256);
+            if ("page" in request) { const page = await pages.next(); step = merge.next(page.done ? undefined : cosRef(page.value.objectNumber)); }
+            else if ("read" in request) {
+              let value = request.read, depth = request.depth;
+              const seen = new Set<number>();
+              while (value?.kind === "ref") {
+                await checkpoint(++depth);
+                if (seen.has(value.objectNumber)) throw new PdfError("E_CAPABILITY", "Cannot merge PDF structure: cyclic reference");
+                seen.add(value.objectNumber); value = (await store.get(value.objectNumber))?.value;
+              }
+              memory.retain(value?.kind === "dict" ? value.entries.length * 64 : value?.kind === "array" ? value.items.length * 16 : 0);
+              step = merge.next(value);
+            } else {
+              const reference = request.reference ?? await store.allocate();
+              await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value: request.value });
+              step = merge.next(reference);
+            }
+          }
+        } finally { memory.close(); }
+      }
       const optional = sourceCatalog?.kind === "dict" ? dictGet(sourceCatalog, "OCProperties") : undefined;
       if (optional && !dictGet(catalog, "OCProperties")) dictSet(catalog, "OCProperties", await clone(optional));
       if (options.preserveCatalog && sourceCatalog?.kind === "dict") {
@@ -796,52 +830,54 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       await append(source.document, source.indices, source.resourceState, source.pageDestination, source.pageMap, source.copyCatalog, source.formState);
     }
     await closeIndex();
-    const repairMemory = new PdfMemoryArena(storage.memoryBudget), structureOwners = new IntegerTable(lists);
-    try {
-      for await (const page of references(pages)) {
-        const repair = duplicateStructureSteps(catalog, page);
-        let step = repair.next();
-        while (!step.done) {
-          const request = step.value;
-          await checkpoint(request.depth);
-          repairMemory.retain(256);
-          if ("key" in request) {
-            const previous = await structureOwners.get(BigInt(request.key));
-            if (previous === undefined) await structureOwners.set(BigInt(request.key), BigInt(request.page.objectNumber));
-            step = repair.next(previous === undefined ? undefined : cosRef(Number(previous)));
-          } else if ("read" in request) {
-            let value = request.read, depth = request.depth;
-            while (value?.kind === "ref") { await checkpoint(++depth); value = (await store.get(value.objectNumber))?.value; }
-            step = repair.next(value);
-          } else {
-            const reference = request.reference ?? await store.allocate();
-            await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value: request.value });
-            step = repair.next(reference);
+    if (!options.includeStructure) {
+      const repairMemory = new PdfMemoryArena(storage.memoryBudget), structureOwners = new IntegerTable(lists);
+      try {
+        for await (const page of references(pages)) {
+          const repair = duplicateStructureSteps(catalog, page);
+          let step = repair.next();
+          while (!step.done) {
+            const request = step.value;
+            await checkpoint(request.depth);
+            repairMemory.retain(256);
+            if ("key" in request) {
+              const previous = await structureOwners.get(BigInt(request.key));
+              if (previous === undefined) await structureOwners.set(BigInt(request.key), BigInt(request.page.objectNumber));
+              step = repair.next(previous === undefined ? undefined : cosRef(Number(previous)));
+            } else if ("read" in request) {
+              let value = request.read, depth = request.depth;
+              while (value?.kind === "ref") { await checkpoint(++depth); value = (await store.get(value.objectNumber))?.value; }
+              step = repair.next(value);
+            } else {
+              const reference = request.reference ?? await store.allocate();
+              await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value: request.value });
+              step = repair.next(reference);
+            }
           }
         }
-      }
-    } finally { repairMemory.close(); }
-    const keys = new IntegerTable(lists), pruning = pruneStructureSteps(catalog);
-    const pruningMemory = new PdfMemoryArena(storage.memoryBudget);
-    try {
-      let pruned = pruning.next();
-      while (!pruned.done) {
-        const request = pruned.value;
-        await checkpoint(request.depth);
-        if ("read" in request) {
-          let value = request.read, depth = request.depth;
-          while (value?.kind === "ref") { await checkpoint(++depth); value = (await store.get(value.objectNumber))?.value; }
-          pruningMemory.retain(256 + (value?.kind === "dict" ? value.entries.length * 64 : value?.kind === "array" ? value.items.length * 16 : 0));
-          pruned = pruning.next(value);
-        } else if ("key" in request) {
-          if (request.keep) await keys.set(BigInt(request.key), 1n);
-          pruned = pruning.next(await keys.get(BigInt(request.key)) ? { kind: "boolean", value: true } : undefined);
-        } else {
-          await store.set({ objectNumber: request.reference.objectNumber, generationNumber: 0, value: request.value });
-          pruned = pruning.next(request.reference);
+      } finally { repairMemory.close(); }
+      const keys = new IntegerTable(lists), pruning = pruneStructureSteps(catalog);
+      const pruningMemory = new PdfMemoryArena(storage.memoryBudget);
+      try {
+        let pruned = pruning.next();
+        while (!pruned.done) {
+          const request = pruned.value;
+          await checkpoint(request.depth);
+          if ("read" in request) {
+            let value = request.read, depth = request.depth;
+            while (value?.kind === "ref") { await checkpoint(++depth); value = (await store.get(value.objectNumber))?.value; }
+            pruningMemory.retain(256 + (value?.kind === "dict" ? value.entries.length * 64 : value?.kind === "array" ? value.items.length * 16 : 0));
+            pruned = pruning.next(value);
+          } else if ("key" in request) {
+            if (request.keep) await keys.set(BigInt(request.key), 1n);
+            pruned = pruning.next(await keys.get(BigInt(request.key)) ? { kind: "boolean", value: true } : undefined);
+          } else {
+            await store.set({ objectNumber: request.reference.objectNumber, generationNumber: 0, value: request.value });
+            pruned = pruning.next(request.reference);
+          }
         }
-      }
-    } finally { pruningMemory.close(); }
+      } finally { pruningMemory.close(); }
+    }
     await outlines?.finish(store, catalog, pageCount, async index => cosRef(Number(await pageReferences!.get(BigInt(index)))));
     const attachmentNames = await attachments?.finish(store, catalog);
     const pageLabels = await labels?.finish(store, catalog);

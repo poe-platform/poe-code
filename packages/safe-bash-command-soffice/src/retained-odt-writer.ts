@@ -20,7 +20,7 @@ const text = (value: string) => escape(value).replaceAll(" ", "<text:s/>").repla
 export async function retainTextOdt(storage: PagedStorage, document: RetainedOfficeBlocks, signal: AbortSignal): Promise<ZipSealedArchive> {
   const body = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), masters = new RetainedSpans(storage, signal);
   const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
-  let serial = 0, imageCount = 0, endnoteCount = 0;
+  let serial = 0, imageCount = 0, endnoteCount = 0, hasFootnotes = false;
   const append = async (spans: RetainedSpans, value: string) => {
     for (let offset = 0; offset < value.length;) {
       signal.throwIfAborted();
@@ -198,7 +198,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
                     await endnotes.set(BigInt(active.endnote.id), 1n); endnoteCount++;
                     await append(output, `<text:note text:id="Endnote${active.endnote.id}" text:note-class="endnote"><text:note-citation>`);
                   }
-                } else if (active.footnoteReference) await append(output, `<text:note text:id="Footnote${++serial}" text:note-class="footnote"><text:note-citation>`);
+                } else if (active.footnoteReference) {
+                  hasFootnotes = true;
+                  await append(output, `<text:note text:id="Footnote${++serial}" text:note-class="footnote"><text:note-citation>`);
+                }
               }
               if (active?.pageField === "PAGE") await append(output, '<text:page-number text:select-page="current">');
               else if (active?.pageField === "NUMPAGES") await append(output, "<text:page-count>");
@@ -479,16 +482,41 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode("</office:text></office:body></office:document-content>");
   })(), attributes);
   await writer.addSource("styles.xml", (async function* () {
-    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph">${document.defaultTabStop === undefined ? "" : `<style:paragraph-properties style:tab-stop-distance="${document.defaultTabStop}pt"/>`}<style:text-properties fo:font-family="Liberation Sans" fo:font-size="${document.defaultFontSize ?? 11}pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/>`);
+    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph">${document.defaultTabStop === undefined ? "" : `<style:paragraph-properties style:tab-stop-distance="${document.defaultTabStop}pt"/>`}<style:text-properties fo:font-family="Liberation Sans" fo:font-size="${document.defaultFont?.size ?? 11}pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/>`);
+    if (hasFootnotes || endnoteCount) {
+      // Word derives the separator's height from Normal, independently of the
+      // note paragraph and its runs. Writer reads the named Standard style.
+      const font = document.defaultFont, family = font?.fontFamily;
+      yield encoder.encode(`<style:style style:name="Standard" style:family="paragraph"><style:text-properties fo:font-size="${font?.size ?? 11}pt" fo:font-family="${escape(!family || family === "Helvetica" ? "Liberation Sans" : family === "Times-Roman" ? "Liberation Serif" : family === "Courier" ? "Liberation Mono" : family)}" fo:font-weight="${font?.bold ? "bold" : "normal"}" fo:font-style="${font?.italic ? "italic" : "normal"}"/></style:style>`);
+    }
     if (endnoteCount) yield encoder.encode('<style:style style:name="EndnoteSymbol" style:family="text"/><style:style style:name="EndnoteAnchor" style:family="text"><style:text-properties style:text-position="super 58%"/></style:style><text:notes-configuration text:note-class="endnote" text:citation-style-name="EndnoteSymbol" text:citation-body-style-name="EndnoteAnchor" style:num-format="i" text:start-value="0"/>');
     yield encoder.encode('</office:styles><office:automatic-styles>');
     yield* read(styleSpan);
     yield encoder.encode("</office:automatic-styles><office:master-styles>"); yield* read(masterSpan);
     yield encoder.encode("</office:master-styles></office:document-styles>");
   })(), attributes);
-  if (endnoteCount) await writer.addSource("settings.xml", (async function* () {
-    // Word endnotes continue below the body; Writer otherwise creates an endnote page.
-    yield encoder.encode('<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3"><office:settings><config:config-item-set config:name="ooo:configuration-settings" xmlns:ooo="http://openoffice.org/2004/office"><config:config-item config:name="ContinuousEndnotes" config:type="boolean">true</config:config-item><config:config-item config:name="AddExternalLeading" config:type="boolean">true</config:config-item></config:config-item-set></office:settings></office:document-settings>');
+  if (hasFootnotes || endnoteCount) await writer.addSource("settings.xml", (async function* () {
+    // Word notes use a two-inch separator, clamped to the print width, at 60%
+    // of the Normal font height. Preserve external leading so this compatibility
+    // setting does not move body or note glyphs. Endnotes also stay below the body.
+    yield encoder.encode('<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" office:version="1.3"><office:settings><config:config-item-set config:name="ooo:configuration-settings" xmlns:ooo="http://openoffice.org/2004/office">');
+    // With a settings part, omitted compatibility flags use legacy import
+    // defaults. Preserve the modern defaults used by our settings-free ODTs.
+    for (const [name, value] of Object.entries({
+      ContinuousEndnotes: true, AddExternalLeading: true,
+      PrinterIndependentLayout: "high-resolution", UseFormerLineSpacing: false,
+      UseFormerObjectPositioning: false, UseFormerTextWrapping: false,
+      UseOldNumbering: false, AddParaSpacingToTableCells: true,
+      AddParaLineSpacingToTableCells: true, PropLineSpacingShrinksFirstLine: true,
+      IgnoreHiddenCharsForLineCalculation: true, EmptyDbFieldHidesPara: true,
+      SmallCapsPercentage66: false, TabOverflow: true, DropCapPunctuation: true,
+      UnxForceZeroExtLeading: false, CollapseEmptyCellPara: true,
+      DoNotJustifyLinesWithManualBreak: false, SubtractFlysAnchoredAtFlys: false,
+      ClipAsCharacterAnchoredWriterFlyFrames: false, HyphenateURLs: false,
+      DoNotResetParaAttrsForNumFont: false, IgnoreFirstLineIndentInNumbering: false,
+      AutoFirstLineIndentDisregardLineSpace: true
+    })) yield encoder.encode(`<config:config-item config:name="${name}" config:type="${typeof value}">${value}</config:config-item>`);
+    yield encoder.encode('</config:config-item-set></office:settings></office:document-settings>');
   })(), attributes);
   for (let index = 0; index < imageCount; index++) {
     const position = Number(await images.get(BigInt(index * 3))), size = Number(await images.get(BigInt(index * 3 + 1))), png = await images.get(BigInt(index * 3 + 2));
@@ -496,7 +524,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   }
   await writer.addSource("META-INF/manifest.xml", (async function* () {
     yield encoder.encode(`<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>`);
-    if (endnoteCount) yield encoder.encode('<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>');
+    if (hasFootnotes || endnoteCount) yield encoder.encode('<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>');
     for (let index = 0; index < imageCount; index++) {
       const png = await images.get(BigInt(index * 3 + 2));
       yield encoder.encode(`<manifest:file-entry manifest:full-path="Pictures/image${index + 1}.${png ? "png" : "jpg"}" manifest:media-type="image/${png ? "png" : "jpeg"}"/>`);

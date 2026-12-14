@@ -1624,7 +1624,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     if (documentBlocks) {
       const font = await runProperties?.runs.get(0n) ?? 0n, family = Number(await fonts?.runs.get(0n) ?? 0n);
       const size = Number((font >> 5n) & 2047n) / 2 || 11;
-      documentBlocks.defaultFontSize = size;
+      documentBlocks.defaultFont = {size, fontFamily: docxFontFamilies[family - 1], bold: !!(font & 2n), italic: !!(font & 4n)};
       noteSeparatorHeight = docxLineAdvance(docxFontHeight(size, !!(font & 2n), !!(font & 4n), docxFontFamilies[family - 1]), undefined);
     }
     const heading = async (block: OfficeElement) => {

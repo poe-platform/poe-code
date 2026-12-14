@@ -21,7 +21,7 @@ import { odtFontFamily } from "./retained-odt-families.js";
 import { docxFontAscent, docxFontDescent, rtfSuperscript, docxScript, docxPosition } from "./docx-font-height.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import type { DocxIndent } from "./docx-indent.js";
-import type { DocxStories } from "./docx-stories.js";
+import type { DocxStories, DocxStoryStyle } from "./docx-stories.js";
 import type { DocxMathBox } from "./docx-math.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import type { RetainedParagraphBox, RetainedTextSnapshot, RetainedTextBlocks, RetainedTable, RetainedImage, RetainedRectangle } from "./retained-blocks.js";
@@ -44,7 +44,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   doNotExpandShiftReturn = false;
   justifyLinesWithShrinking = false;
   defaultTabStop?: number;
-  defaultFontSize?: number;
+  defaultFont?: Pick<DocxStoryStyle, "size" | "fontFamily" | "bold" | "italic">;
   addParagraphSpacing = false;
   preserveTextCase = false;
   hasUnsupportedOdtTable = false;

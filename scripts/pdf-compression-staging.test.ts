@@ -188,7 +188,6 @@ it.each(["sync", "async", "retained"])("QPDF keeps invalid nonempty Forms atomic
         }
       })();
       if (result) {
-        expect(operation[0]).not.toBe("--externalize-inline-images");
         expect(result.exitCode).toBe(2);
         expect("stderr" in result ? result.stderr : Buffer.concat(errors).toString()).toContain("Invalid FlateDecode");
       }

@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import {it} from "node:test";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
+
+const encode = (text: string) => new TextEncoder().encode(text);
+const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
+function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
+function text(node: XmlElement): string {
+  if (node.localName === "s") return " ".repeat(Number(attr(node, "c") ?? 1));
+  return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
+}
+function inspect(output: Uint8Array) {
+  const parts = readZipArchiveEntries(output);
+  const common = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))].filter(node => node.localName === "style" && attr(node, "display-name"));
+  const nodes = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
+  const body = nodes.find(node => node.localName === "body")!;
+  const bindings = [...elements(body)].filter(node => node.localName === "span").flatMap(node => {
+    const style = common.find(style => attr(style, "name") === attr(node, "style-name"));
+    return style ? [{text: text(node), name: attr(style, "display-name"), node}] : [];
+  });
+  return {common, bindings, text: text(body), nodes};
+}
+function document(font: string, mode: string, direct = "") {
+  const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
+  return createStoredZipArchive({
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Parent"><w:name w:val="Custom &amp; Character"/></w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child Character"/><w:basedOn w:val="Parent"/></w:style></w:styles>`),
+    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${["AV ", "VA", " AV"].map((value, index) => `<w:r><w:rPr>${mode === "all" || index === 1 && mode !== "none" ? `<w:rStyle w:val="${mode === "child" ? "Child" : mode === "missing" ? "Missing" : "Parent"}"/>` : ""}${font ? `<w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="24"/>` : ""}${direct}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`).join("")}</w:p></w:body></w:document>`)
+  });
+}
+async function convert(input: Uint8Array) {
+  const original = input.slice(), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/source.docx"), original);
+  return files.get("/source.odt")!;
+}
+
+// Recorded LibreOffice WASM 2.7.2 controls: the empty named style must remain
+// editable without adding any visual property or changing direct formatting.
+for (const font of ["Arial", "Times New Roman", "Courier New"])
+for (const mode of ["none", "middle", "all", "child"])
+it(`preserves used named character styles (${font}, ${mode})`, async () => {
+  const result = inspect(await convert(document(font, mode)));
+  assert.equal(result.text, "AV VA AV");
+  assert.deepEqual(result.common.map(node => attr(node, "display-name")).sort(), mode === "none" ? [] : mode === "child" ? ["Child Character", "Custom & Character"] : ["Custom & Character"]);
+  assert.deepEqual(result.bindings.map(({text, name}) => ({text, name})), mode === "none" ? [] : [{text: mode === "all" ? "AV VA AV" : "VA", name: mode === "child" ? "Child Character" : "Custom & Character"}]);
+  for (const style of result.common) assert.equal(style.children.length, 0, "empty source styles must not gain formatting");
+  if (mode === "child") {
+    const child = result.common.find(node => attr(node, "display-name") === "Child Character")!;
+    const parent = result.common.find(node => attr(node, "display-name") === "Custom & Character")!;
+    assert.equal(attr(child, "parent-style-name"), attr(parent, "name"));
+  }
+  for (const binding of result.bindings) {
+    const inner = binding.node.children[0]!;
+    const style = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(inner, "style-name"))!;
+    const properties = style.children.find(node => node.localName === "text-properties")!;
+    assert.equal(attr(properties, "font-family"), font);
+    assert.equal(attr(properties, "font-size"), "12pt");
+    assert.equal(attr(properties, "color"), undefined, "a later named color edit must inherit");
+  }
+});
+
+it("keeps style-only runs, ignores missing styles, and retains direct color precedence", async () => {
+  assert.equal(inspect(await convert(document("", "middle"))).bindings[0]?.text, "VA");
+  assert.equal(inspect(await convert(document("Arial", "missing"))).bindings.length, 0);
+  const result = inspect(await convert(document("Arial", "child", '<w:color w:val="0000FF"/>')));
+  const inner = result.bindings[0]!.node.children[0]!;
+  const style = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(inner, "style-name"))!;
+  assert.equal(attr(style.children[0]!, "color"), "#0000ff");
+});
+
+it("streams long Unicode style names without truncating their identity", async () => {
+  const parts = readZipArchiveEntries(document("Arial", "child"));
+  const name = "名😀&amp;".repeat(4096);
+  parts.set("word/styles.xml", encode(decode(parts.get("word/styles.xml")).replace("Custom &amp; Character", name)));
+  const result = inspect(await convert(createStoredZipArchive(Object.fromEntries(parts))));
+  assert.ok(result.common.some(node => attr(node, "display-name") === "名😀&".repeat(4096)));
+  assert.equal(result.bindings[0]?.text, "VA");
+});
+
+it("ignores historical assignments and does not bind a paragraph style as a character style", async () => {
+  const parts = readZipArchiveEntries(document("Arial", "middle"));
+  parts.set("word/styles.xml", encode(decode(parts.get("word/styles.xml")).replace('w:type="character"', 'w:type="paragraph"')));
+  assert.equal(inspect(await convert(createStoredZipArchive(Object.fromEntries(parts)))).common.length, 0);
+  parts.set("word/styles.xml", readZipArchiveEntries(document("Arial", "middle")).get("word/styles.xml")!);
+  parts.set("word/document.xml", encode(decode(parts.get("word/document.xml")).replace('<w:rStyle w:val="Parent"/>', '<w:rPrChange><w:rPr><w:rStyle w:val="Parent"/></w:rPr></w:rPrChange>')));
+  assert.equal(inspect(await convert(createStoredZipArchive(Object.fromEntries(parts)))).common.length, 0);
+});
+
+for (const mode of ["file", "command", "storage", "cancel storage", "cancel publication", "input limit", "output limit"] as const)
+it(`keeps named character style output bounded and atomic (${mode})`, async t => {
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
+  const input = document("Arial", "child"), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  let opened = 0, diagnostic = "", reached = false;
+  const write = PagedStorage.prototype.write;
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+    assert.ok(bytes.length <= 16384);
+    await this.prepare();
+    if (decode(bytes).includes('style:display-name=')) {
+      reached = true;
+      if (mode === "storage") throw failure;
+      if (mode === "cancel storage") controller.abort(failure);
+    }
+    return write.call(this, position, bytes);
+  });
+  const fs = {...backing,
+    async createAnonymous(...args: Parameters<NonNullable<typeof backing.createAnonymous>>) {const entry = await backing.createAnonymous!(...args); scratch.add(entry.fh); opened++; return entry;},
+    async release(...args: Parameters<typeof backing.release>) {scratch.delete(args[1]); return backing.release(...args);},
+    async read(...args: Parameters<typeof backing.read>) {assert.ok(args[3] <= 16384); return backing.read(...args);},
+    async write(...args: Parameters<NonNullable<typeof backing.write>>) {assert.ok(args[3].length <= 16384); return backing.write!(...args);},
+    async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {if (mode === "cancel publication") controller.abort(failure); return backing.publish!(...args);}
+  };
+  try {
+    await writeFuseFile(backing, "/source.docx", input); await writeFuseFile(backing, "/source.odt", saved);
+    const args = ["--headless", "--convert-to", "odt:writer8", "/source.docx"];
+    const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {diagnostic += decode(bytes);}}};
+    const pending = mode === "command" ? createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: controller.signal, stdin: toByteSource(""), ...io}) : runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, limits: mode === "input limit" ? {maxInputBytes: 10} : mode === "output limit" ? {maxOutputBytes: 100} : {}, ...io});
+    if (mode === "file" || mode === "command") {
+      assert.equal((await pending).exitCode, 0, diagnostic);
+      assert.equal(inspect(await readFuseFile(backing, "/source.odt")).bindings[0]?.text, "VA");
+    } else {
+      if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
+      else await assert.rejects(async () => await pending, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure);
+      assert.deepEqual(await readFuseFile(backing, "/source.odt"), saved);
+    }
+    if (mode !== "input limit") {assert.ok(reached); assert.ok(opened > 0);}
+    assert.equal(scratch.size, 0);
+    assert.deepEqual(await readFuseFile(backing, "/source.docx"), input);
+    assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+  } finally {await backing.destroy();}
+});

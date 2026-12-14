@@ -226,7 +226,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await noteBody(output, note);
         await append(output, "</text:note-body></text:note>");
       }
-      if (opened) await append(output, "</text:span>");
+      if (opened) await append(output, current?.characterStyle ? "</text:span></text:span>" : "</text:span>");
       if (current?.uri) await append(output, "</text:a>");
       opened = false;
     };
@@ -276,7 +276,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           else if (active.borderNone) properties += ' loext:border="none" loext:padding="0pt"';
         }
         // Keep adjacent text in one span when its formatting and retained link are identical.
-        const coalesced = opened && properties === currentProperties &&
+        const coalesced = opened && properties === currentProperties && current?.characterStyle === active?.characterStyle &&
           current?.uri?.position === active?.uri?.position && current?.uri?.size === active?.uri?.size &&
           (!bodyRuby || current?.ruby?.id === active?.ruby?.id && current?.ruby?.annotation === active?.ruby?.annotation) &&
           current?.documentField?.id === active?.documentField?.id &&
@@ -320,6 +320,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           }
           if (active && !active.noteLabel) {
             const name = await style("text", `<style:text-properties ${properties}/>`);
+            if (active.characterStyle) await append(output, `<text:span text:style-name="C${active.characterStyle}">`);
             await append(output, `<text:span text:style-name="${name}">`); opened = true;
             if (active.endnote) {
               if (repeatedEndnote) await append(output, `<text:note-ref text:ref-name="Endnote${active.endnote.id}" text:reference-format="text">`);
@@ -796,6 +797,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   await writer.addSource("styles.xml", (async function* () {
     yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph">${document.defaultTabStop === undefined ? "" : `<style:paragraph-properties style:tab-stop-distance="${document.defaultTabStop}pt"/>`}<style:text-properties fo:font-family="Liberation Sans" fo:font-size="${document.defaultFont?.size ?? 11}pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/><style:style style:name="Graphics" style:family="graphic"/>`);
     yield* read(labelStyleSpan);
+    const definitions = document.characterStyleDefinitions;
+    for (let offset = 0; definitions && offset < definitions.size; offset += 32) {
+      await yieldTurn(signal);
+      const bytes = await storage.read(definitions.position + offset, 32), view = new DataView(bytes.buffer, bytes.byteOffset, 32);
+      const id = view.getFloat64(0), parent = view.getFloat64(24);
+      yield encoder.encode(`<style:style style:name="C${id}" style:family="text"${parent ? ` style:parent-style-name="C${parent}"` : ""} style:display-name="`);
+      const decoder = new TextDecoder();
+      for await (const chunk of read({position: view.getFloat64(8), size: view.getFloat64(16)})) yield encoder.encode(escape(decoder.decode(chunk, {stream: true})));
+      yield encoder.encode(`${escape(decoder.decode())}"/>`);
+    }
     if (hasFootnotes || endnoteCount) {
       // Word derives the separator's height from Normal, independently of the
       // note paragraph and its runs. Writer reads the named Standard style.

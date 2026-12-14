@@ -40,8 +40,10 @@ async function run(failure = null) {
       });
       peak = Math.max(peak, live.size);
       artifacts.push({reason: 'compiler-artifact', package_id: 'dependency', profile: {test: false}, executable: '/repo/out/rust/debug/build/dependency'});
+      artifacts.push({reason: 'build-script-executed', package_id: 'dependency', linked_libs: [], linked_paths: [], cfgs: [], env: [], out_dir: '/repo/out/rust/debug/build/dependency'});
       const stdout = artifacts.map(value => JSON.stringify(value)).join('\n') + '\n' +
         JSON.stringify({reason: 'compiler-message', message: {rendered: 'compiler diagnostic\n'}}) + '\n' +
+        '{"reason":"domain-output","value":1}\n' +
         'test result: observed\n';
       const child = new EventEmitter();
       child.stdout = Readable.from([stdout]);
@@ -69,7 +71,9 @@ test('runs every Cargo integration target in bounded batches, plus unit and doc 
   assert.ok(result.calls.every(({options}) => options.env.CARGO_INCREMENTAL === '0'));
   assert.match(result.output, /compiler diagnostic/);
   assert.match(result.output, /test result: observed/);
+  assert.ok(result.output.includes('{"reason":"domain-output","value":1}'));
   assert.ok(!result.output.includes('compiler-artifact'));
+  assert.ok(!result.output.includes('build-script-executed'));
 });
 
 for (const failure of ['test', 'signal']) test(`cleans completed executables and stops on ${failure} failure`, async () => {

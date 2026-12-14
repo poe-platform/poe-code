@@ -44,7 +44,7 @@ async function test(args) {
       if (message.package_id === pkg.id && message.profile.test && message.executable) executables.add(message.executable);
     } else if (message?.reason === 'compiler-message') {
       if (message.message.rendered) process.stderr.write(message.message.rendered);
-    } else if (line && message?.reason !== 'build-finished') {
+    } else if (line && message?.reason !== 'build-finished' && message?.reason !== 'build-script-executed') {
       process.stdout.write(line + '\n');
     }
   }

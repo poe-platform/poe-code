@@ -461,3 +461,45 @@ fn layout_preserves_table_columns_like_the_public_javascript_reader() {
         "Name Trigger Description\ngithub-pull-request-synchroni\nzed\nPR updated Re-reviews the PR after new\ncommits are pushed\x0c"
     );
 }
+
+#[test]
+fn macroman_simple_fonts_decode_ascii_accents_and_punctuation() {
+    for embedded in [false, true] {
+        for (encoding, content, expected) in [
+            ("MacRomanEncoding", "test", "test\n"),
+            ("MacRomanEncoding", r"Caf\216", "Café\n"),
+            ("MacRomanEncoding", r"Caf\216 \322Quote\323", "Café “Quote”\n"),
+            ("WinAnsiEncoding", r"Caf\351 \223Quote\224", "Café “Quote”\n"),
+        ] {
+            let (mut sh, fs) = shell();
+            let font = if embedded {
+                format!("<< /Type /Font /Subtype /TrueType /BaseFont /LiberationSans /Encoding /{encoding} /FontDescriptor 6 0 R >>")
+            } else {
+                format!("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /{encoding} >>")
+            };
+            let mut objects = vec![
+                b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+                b"<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 200 200] >>".to_vec(),
+                b"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>".to_vec(),
+                stream(format!("BT /F1 12 Tf 1 0 0 1 20 150 Tm ({content}) Tj ET").as_bytes()),
+                font.into_bytes(),
+            ];
+            if embedded {
+                objects.push(b"<< /Type /FontDescriptor /FontName /LiberationSans /Flags 32 /FontBBox [-100 -200 1000 1000] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 7 0 R >>".to_vec());
+                objects.push(stream(include_bytes!("../../../pdf-ast-rust/src/fonts/LiberationSans-Regular.ttf")));
+            }
+            run_fuse_future(write_fuse_file(&fs.fuse(), b"/input.pdf", &classic_pdf(&objects), &Default::default())).unwrap();
+            for mode in ["", "-raw", "-layout"] {
+                let result = sh.exec(&format!("pdftotext {mode} -nopgbrk /input.pdf /out.txt")).unwrap();
+                assert_eq!(result.exit_code, 0, "{encoding}, embedded={embedded}, {mode}: {}", result.stderr);
+                let output = run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.txt", &Default::default())).unwrap();
+                let expected = match mode {
+                    "" => format!("{expected}\n"),
+                    "-raw" => expected.strip_suffix('\n').unwrap().to_string(),
+                    _ => expected.to_string(),
+                };
+                assert_eq!(output, expected.as_bytes(), "{encoding}, embedded={embedded}, {mode}");
+            }
+        }
+    }
+}

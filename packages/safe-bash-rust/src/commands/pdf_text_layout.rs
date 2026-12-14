@@ -336,6 +336,11 @@ impl<'a> Resources<'a> {
                 {
                     let bytes = objects.decoded_stream(file.reference()?)?.into_owned();
                     unicode = Some(pdf_type1c::read(&bytes, encoding.as_ref(), objects)?);
+                } else if dict.get(b"ToUnicode").is_none()
+                    && encoding.as_ref().and_then(Value::word) == Some(b"/MacRomanEncoding")
+                {
+                    // A named encoding supplies its own glyph labels, without a CFF program.
+                    unicode = Some(pdf_type1c::read(&[], encoding.as_ref(), objects)?);
                 }
                 let extractable = unicode.is_some() || dict.get(b"ToUnicode").is_none()
                     && encoding.as_ref().is_none_or(|v| v.word() == Some(b"/WinAnsiEncoding"))

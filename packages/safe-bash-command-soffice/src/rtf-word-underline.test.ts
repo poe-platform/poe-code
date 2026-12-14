@@ -53,9 +53,30 @@ it(`renders RTF word-only underline in ${kind}, face ${family}, ${scenario} (${m
   const actual = await convert(source(true), mode), continuous = await convert(source(false), mode);
   const layout = (display: typeof actual) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color}));
   assert.deepEqual(layout(actual), layout(continuous), "underlining preserves searchable text and styles");
-  // Separate paint runs can round PDF coordinates independently.
+  // LibreOffice WASM 24.8.8 / converter 2.7.2, LiberationSans: switching
+  // between word-only and continuous underline starts new paint portions.
+  // Record their native origins in both PDFs, excluding the 0.1pt margin
+  // offset, with the same 0.051pt native rounding bound as RTF story tests.
+  const nativeOrigins = new Map<number, readonly [number, number]>();
+  if (kind === "header" && scenario === "scopes") {
+    for (const [text, word, single] of [
+      ["P Q", [335.65, 351.226, 357.874], [335.624, 351.2, 357.848]],
+      ["R S", [376.55, 393.878, 400.526], [376.496, 393.824, 400.472]],
+      ["T U", [416.51, 430.742, 437.39], [416.6, 430.832, 437.48]]
+    ] as const) {
+      const first = actual.glyphs.findIndex(g => g.unicode === text[0]);
+      assert.equal(actual.glyphs.slice(first, first + 3).map(g => g.unicode).join(""), text);
+      word.forEach((x, offset) => nativeOrigins.set(first + offset, [x - 0.1, single[offset]! - 0.1]));
+    }
+  }
   actual.glyphs.forEach((glyph, index) => glyph.matrix.forEach((value, coordinate) => {
-    assert.ok(Math.abs(value - continuous.glyphs[index]!.matrix[coordinate]!) < 0.00001, "underlining preserves glyph positions and wrapping");
+    const native = coordinate === 4 ? nativeOrigins.get(index) : undefined;
+    if (native) {
+      assert.ok(Math.abs(value - native[0]) < 0.051, "word-only underline matches native glyph origins");
+      assert.ok(Math.abs(continuous.glyphs[index]!.matrix[coordinate]! - native[1]) < 0.051, "continuous underline matches native glyph origins");
+    } else {
+      assert.ok(Math.abs(value - continuous.glyphs[index]!.matrix[coordinate]!) < 0.00001, "underlining preserves glyph positions and wrapping");
+    }
   }));
   const bodyIndex = actual.glyphs.findIndex((_, index) => actual.glyphs.slice(index, index + 4).map(g => g.unicode).join("") === "Body");
   if (kind !== "body") assert.ok(bodyIndex >= 0);

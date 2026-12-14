@@ -1719,7 +1719,7 @@ export async function runPdftkCli(argv: readonly string[], files: Map<string, Ui
         if (result.exitCode === 0) for (const [path, bytes] of staged) files.set(path, bytes);
         return result;
     } catch (error) {
-        if (!(error instanceof PdftkPageRangeError)) throw error;
+        if (!(error instanceof PdftkPageRangeError) && !(error instanceof PdfError && error.code === "E_CAPABILITY")) throw error;
         return { exitCode: 1, stdout: "", stderr: error.message };
     } finally { memoryBudget?.close(); }
 }
@@ -1735,7 +1735,7 @@ export function runPdftkCliSync(argv: readonly string[], files: Map<string, Uint
         if (next.value.exitCode === 0) for (const [path, bytes] of staged) files.set(path, bytes);
         return next.value;
     } catch (error) {
-        if (!(error instanceof PdftkPageRangeError)) throw error;
+        if (!(error instanceof PdftkPageRangeError) && !(error instanceof PdfError && error.code === "E_CAPABILITY")) throw error;
         return { exitCode: 1, stdout: "", stderr: error.message };
     } finally { memoryBudget?.close(); }
 }
@@ -1750,7 +1750,7 @@ async function executePdftk(context: CommandContext, retainedContext: CommandCon
     if (parsed.result.stdout) await writeBytes(invocation.child(context.stdout).output, new TextEncoder().encode(parsed.result.stdout), invocation.signal);
     return { exitCode: parsed.result.exitCode };
   } catch (error) {
-    if (!(error instanceof PdftkPageRangeError)) throw error;
+    if (!(error instanceof PdftkPageRangeError) && !(error instanceof PdfError && error.code === "E_CAPABILITY")) throw error;
     await writeBytes(context.stderr, new TextEncoder().encode(error.message), invocation.signal);
     return { exitCode: 1 };
   } finally { try { await invocation.close(); } finally { memoryBudget?.close(); } }

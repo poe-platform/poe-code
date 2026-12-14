@@ -51,6 +51,8 @@ on:
       - scripts/pdf-svg-images.test.ts
       - scripts/pdf-pattern-memory.test.ts
       - scripts/qpdf-split-destinations.test.ts
+      - scripts/pdf-xfa-assembly.test.ts
+      - tests/fixtures/media/xfa-empty-fields.pdf
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -101,6 +103,8 @@ on:
       - scripts/pdf-svg-images.test.ts
       - scripts/pdf-pattern-memory.test.ts
       - scripts/qpdf-split-destinations.test.ts
+      - scripts/pdf-xfa-assembly.test.ts
+      - tests/fixtures/media/xfa-empty-fields.pdf
   workflow_dispatch: {}
 permissions:
   contents: read

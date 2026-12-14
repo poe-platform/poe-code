@@ -272,6 +272,11 @@ export class PdfDocument {
     /** Preserve source catalog entries when extracting pages, retaining the selected form fields. */
     preserveCatalog?: boolean;
   } = {}): Generator<void, PdfPage[], void> {
+    const sourceCatalog = sourceDoc.cos.resolveDict(sourceDoc.cos.rootRef);
+    const sourceForm = sourceCatalog && sourceDoc.cos.resolveDict(dictGet(sourceCatalog, "AcroForm"));
+    if (sourceForm && dictGet(sourceForm, "XFA") && sourceDoc.cos.resolve(dictGet(sourceForm, "XFA"))?.kind !== "null") {
+      throw new PdfError("E_CAPABILITY", "PDF page assembly with XFA forms is unsupported");
+    }
     function* repairStructure(this: PdfDocument): Generator<void, void, void> {
       const target = this.cos.resolveDict(this.cos.rootRef)!;
       const owners = new Map<number, PdfCosRef>();

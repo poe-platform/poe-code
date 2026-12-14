@@ -354,6 +354,10 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     try {
       if (indexed?.document !== document) await closeIndex();
       const sourceCatalog = await sourceValue(document.crossReference.rootRef);
+      const sourceForm = sourceCatalog?.kind === "dict" ? await sourceValue(dictGet(sourceCatalog, "AcroForm")) : undefined;
+      if (sourceForm?.kind === "dict" && dictGet(sourceForm, "XFA") && (await sourceValue(dictGet(sourceForm, "XFA")))?.kind !== "null") {
+        throw new PdfError("E_CAPABILITY", "PDF page assembly with XFA forms is unsupported");
+      }
       if (options.preserveCatalog || copyCatalog || pageMap) {
         await memo.set(BigInt(document.crossReference.rootRef.objectNumber), 1n);
         const sourceTree = sourceCatalog?.kind === "dict" ? dictGet(sourceCatalog, "Pages") : undefined;

@@ -108,6 +108,10 @@ separate parser/decoder state or qualify aggregate Worker memory usage.
 
 ## Integration notes
 
+Page assembly (including `copyPagesFrom`) rejects XFA forms with `E_CAPABILITY`
+before producing output; XFA content cannot safely be remapped to selected pages.
+Ordinary document rewrites and rotations remain available.
+
 For larger files, `PdfFileSource.open(fs, path)` and `PdfRetainedDocument` use
 retained input and caller-owned working storage. Sources and indexes inherit
 SafeFS's `defaultStorageCacheBytes` (currently 8 MiB) per cache; this is not a

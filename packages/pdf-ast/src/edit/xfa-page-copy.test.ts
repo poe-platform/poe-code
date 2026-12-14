@@ -1,0 +1,37 @@
+import { readFileSync } from "node:fs";
+import { expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { PdfDocument, PdfFileSource, PdfRetainedDocument, PdfMemoryBudget, createRetainedPageCopy, dictGet } from "../index.js";
+
+
+// veraPDF PDF_UA-1/7.15 XFA/7.15-t01-fail-a.pdf after a rotate/inverse rewrite.
+// Clean xref, empty traditional Fields, and live XFA packets; SHA-256:
+// 699db731485e25e596f03a798031eba4421daf792e6e4bfbbf6eda5fd2f7a223
+const input = new Uint8Array(readFileSync(new URL("../../../../tests/fixtures/media/xfa-empty-fields.pdf", import.meta.url)));
+const diagnostic = "PDF page assembly with XFA forms is unsupported";
+
+it("refuses buffered copying before changing the destination graph", () => {
+  const source = PdfDocument.load(input), target = PdfDocument.create();
+  const form = source.cos.resolveDict(dictGet(source.cos.resolveDict(source.cos.rootRef)!, "AcroForm"))!;
+  expect(source.cos.resolveArray(dictGet(form, "Fields"))!.items).toEqual([]);
+  expect(source.cos.resolveArray(dictGet(form, "XFA"))!.items.length).toBeGreaterThan(0);
+  const before = target.save();
+  expect(() => target.copyPagesFrom(source, [0])).toThrow(diagnostic);
+  expect(target.save()).toEqual(before);
+});
+
+it("refuses retained copying and releases caller-budgeted scratch storage", async () => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
+  const memoryBudget = new PdfMemoryBudget(16 * 1024 * 1024), storage = { fs, directory: "/scratch", memoryBudget };
+  const file = await PdfFileSource.open(fs, "/in.pdf"), document = await PdfRetainedDocument.open(file, storage);
+  try {
+    await expect(createRetainedPageCopy(document, [0], storage)).rejects.toMatchObject({ code: "E_CAPABILITY", message: diagnostic });
+    const controller = new AbortController(), reason = new Error("cancel XFA copy"); controller.abort(reason);
+    await expect(createRetainedPageCopy(document, [0], storage, { signal: controller.signal })).rejects.toBe(reason);
+  } finally { await document.close(); await file.close(); }
+  expect(await readFuseFile(fs, "/in.pdf")).toEqual(input);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  expect(memoryBudget.liveBytes).toBe(0);
+  await fs.destroy();
+});

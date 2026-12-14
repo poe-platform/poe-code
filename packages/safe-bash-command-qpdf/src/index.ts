@@ -602,7 +602,7 @@ export async function runQpdfCli(
     if (result.exitCode === 0 || result.exitCode === 3) for (const [path, bytes] of staged) files.set(path, bytes);
     return { ...result, stderr: parsed.stderr + result.stderr };
   } catch (error) {
-    if (!(error instanceof QpdfPageRangeError)) throw error;
+    if (!(error instanceof QpdfPageRangeError) && !(error instanceof PdfError && error.code === "E_CAPABILITY")) throw error;
     return { exitCode: 2, stdout: "", stderr: `${parsed.stderr}qpdf: ${error.message}\n` };
   } finally { try { steps?.return({ exitCode: 2, stdout: "", stderr: "" }); } finally { memoryBudget?.close(); } }
 }
@@ -1179,7 +1179,7 @@ export function runQpdfCliSync(
     if (result.exitCode === 0 || result.exitCode === 3) for (const [path, bytes] of staged) files.set(path, bytes);
     return { ...result, stderr: parsed.stderr + result.stderr };
   } catch (error) {
-    if (!(error instanceof QpdfPageRangeError)) throw error;
+    if (!(error instanceof QpdfPageRangeError) && !(error instanceof PdfError && error.code === "E_CAPABILITY")) throw error;
     return { exitCode: 2, stdout: "", stderr: `${parsed.stderr}qpdf: ${error.message}\n` };
   } finally { try { steps?.return({ exitCode: 2, stdout: "", stderr: "" }); } finally { memoryBudget?.close(); } }
 }
@@ -3222,7 +3222,7 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
     return { exitCode: result.exitCode };
   } catch (error) {
       if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
-    if (!(error instanceof QpdfPageRangeError)) throw error;
+    if (!(error instanceof QpdfPageRangeError) && !(error instanceof PdfError && error.code === "E_CAPABILITY")) throw error;
     await writeBytes(context.stderr, new TextEncoder().encode(`qpdf: ${error.message}\n`), invocation.signal);
     return { exitCode: 2 };
   } finally {

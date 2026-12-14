@@ -544,6 +544,16 @@ impl<'a> PageSource<'a> {
         })
     }
 
+    pub(in super::super) fn require_page_assembly(&mut self) -> Result<(), &'static str> {
+        if let Some(form) = self.catalog.get(b"AcroForm").and_then(|v| self.objects.resolve(v))
+            && let Some(xfa) = form.get(b"XFA")
+            && !matches!(self.objects.resolve(xfa), Some(Value::Word(word)) if word.as_ref() == b"null")
+        {
+            return Err("PDF page assembly with XFA forms is unsupported");
+        }
+        Ok(())
+    }
+
     pub(in super::super) fn len(&self) -> usize {
         self.pages.len()
     }
@@ -716,7 +726,8 @@ impl PageOutput {
             }
         }
         let mut output = Self::new(limits.max_output_bytes);
-        let base_source = PageSource::open(base,edits.password, edits.qpdf, edits.memory.clone()).map_err(|e|format!("{}: {}",primary.unwrap_or("empty"), if e == super::PASSWORD { "invalid password" } else { e }))?;
+        let mut base_source = PageSource::open(base,edits.password, edits.qpdf, edits.memory.clone()).map_err(|e|format!("{}: {}",primary.unwrap_or("empty"), if e == super::PASSWORD { "invalid password" } else { e }))?;
+        base_source.require_page_assembly()?;
         if edits.qpdf {
             output.version = super::effective_version(base, &base_source.catalog).ok_or("invalid PDF version")?;
             // Copy the primary metadata graph after page references are mapped.
@@ -751,6 +762,7 @@ impl PageOutput {
                     })?)
                 }
             };
+            source.require_page_assembly()?;
             if edits.qpdf {
                 let version = super::effective_version(source.objects.bytes, &source.catalog).ok_or("invalid PDF version")?;
                 if version > output.version { output.version = version; }
@@ -897,7 +909,9 @@ impl PageOutput {
         let mut output = Self::new(limit);
         let open = |handle: &str| {
             let (bytes, password) = inputs.get(handle).ok_or(INVALID)?;
-            PageSource::open(bytes, password, false, memory.clone())
+            let mut source = PageSource::open(bytes, password, false, memory.clone())?;
+            source.require_page_assembly()?;
+            Ok(source)
         };
         let source = open(primary)?;
         output
@@ -1090,6 +1104,7 @@ impl PageOutput {
         mut materialized: Option<&mut BTreeSet<usize>>,
         cairo: Option<CairoPdfLayout>,
     ) -> Option<BTreeMap<ObjectId, usize>> {
+        source.require_page_assembly().ok()?;
         if self.memory.is_none() { self.memory = source.objects.tokens.memory.clone(); }
         source.objects.tokens.reserve(4096)?;
         let page_offset = self.pages.len();

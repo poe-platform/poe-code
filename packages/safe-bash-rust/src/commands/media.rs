@@ -6794,6 +6794,9 @@ fn cmd_pdfunite(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileS
             let Ok(mut source) = pdf_reader::PageSource::open(&inputs[src], "", false, None) else {
                 return damaged();
             };
+            if let Err(error) = source.require_page_assembly() {
+                return err_out(&format!("pdfunite: {error}\n"), 255);
+            }
             if output.append(&mut source, None).is_none() {
                 return damaged();
             }
@@ -6956,6 +6959,11 @@ fn cmd_pdfseparate(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFi
         );
     }
     let mut source = pdf_reader::PageSource::open(&b, "", false, None).ok();
+    if let Some(source) = &mut source
+        && let Err(error) = source.require_page_assembly()
+    {
+        return err_out(&format!("pdfseparate: {error}\n"), 99);
+    }
     let legacy = if source.is_none() && is_legacy_pdf(&b) {
         Some(PdfDoc::parse(&b, None))
     } else {
@@ -8707,6 +8715,9 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                                 );
                             }
                         };
+                        if let Err(error) = source.require_page_assembly() {
+                            return err_out(&format!("qpdf: {error}\n"), 2);
+                        }
                         let count = source.len();
                         let rotations = match pdf_reader::rotations(
                             if edited { &[] } else { &edits.rotations },

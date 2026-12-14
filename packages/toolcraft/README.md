@@ -75,6 +75,8 @@ mytool greet --name world --loud
 mytool greet --help
 ```
 
+Pass `controls: { output: true }` to `runCLI` to let callers select a result format with `--output json`.
+
 ## One binary, three runtimes
 
 Most consumers ship one bin and dispatch on the first argv:

@@ -39,7 +39,7 @@ fn numbers(value: &Value) -> Vec<f64> {
         })
         .collect()
 }
-fn pdf(existing: bool, offset: bool) -> Vec<u8> {
+fn pdf(existing: bool, offset: bool, flags: u32) -> Vec<u8> {
     let mut objects = vec![
         "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R 6 0 R 8 0 R 10 0 R] >> >>"
             .to_owned(),
@@ -52,8 +52,9 @@ fn pdf(existing: bool, offset: bool) -> Vec<u8> {
         } else {
             "/MediaBox [0 0 300 200]"
         };
-        objects.push(format!("<< /Type /Page /Parent 2 0 R {boxes} /Rotate {rotation} /Annots [{widget} 0 R] /Contents 14 0 R /Resources << >> >>"));
-        objects.push(format!("<< /Type /Annot /Subtype /Widget /FT /Tx /T (field-{rotation}) /V (Keep me) /Rect [150 70 230 90] /AP 11 0 R >>"));
+        objects.push(format!("<< /Type /Page /Parent 2 0 R {boxes} /Rotate {rotation} /Annots [{widget} 0 R << /Subtype /Square /Rect [40 40 60 120] /F 4 /AP 11 0 R >>] /Contents 14 0 R /Resources << >> >>"));
+        let flags = if rotation == 0 { 4 } else { flags };
+        objects.push(format!("<< /Type /Annot /Subtype /Widget /FT /Tx /T (field-{rotation}) /V (Keep me) /Rect [150 70 230 90] /F {flags} /AP 11 0 R >>"));
     }
     objects.push("<< /N 12 0 R /R 13 0 R /D 13 0 R >>".into());
     let paint = "1 0 0 rg 0 0 60 10 re f\n";
@@ -82,13 +83,16 @@ fn pdf(existing: bool, offset: bool) -> Vec<u8> {
 
 #[test]
 fn rotation_preserves_shared_normal_rollover_and_down_widget_appearances() {
-    for existing in [false, true] {
+    for (existing, flags) in [false, true]
+        .into_iter()
+        .flat_map(|existing| [4, 20, 28].map(|flags| (existing, flags)))
+    {
         for offset in [false, true] {
             let fs = Arc::new(MemoryVfs::new());
             run_fuse_future(write_fuse_file(
                 &fs.fuse(),
                 b"/in.pdf",
-                &pdf(existing, offset),
+                &pdf(existing, offset, flags),
                 &Default::default(),
             ))
             .unwrap();
@@ -112,7 +116,51 @@ fn rotation_preserves_shared_normal_rollover_and_down_widget_appearances() {
                 assert_eq!(text(annotation.get("/V").unwrap()), "u:Keep me");
                 let appearances = resolve(objects, annotation.get("/AP").unwrap());
                 let (x, y) = if offset { (360., 240.) } else { (300., 200.) };
-                let expected = if existing {
+                let no_rotate = i != 3 && flags & 16 != 0;
+                assert_eq!(
+                    annotation.get("/F"),
+                    Some(&Value::Number(if i == 3 { 4. } else { f64::from(flags) }))
+                );
+                assert_eq!(page.get("/Rotate"), Some(&Value::Number(0.)));
+                let expected_rect = if no_rotate {
+                    [
+                        [90., x - 170., 170., x - 150.],
+                        [x - 150., y - 110., x - 70., y - 90.],
+                        [y - 90., 130., y - 10., 150.],
+                    ][i]
+                } else {
+                    [
+                        [70., x - 230., 90., x - 150.],
+                        [x - 230., y - 90., x - 150., y - 70.],
+                        [y - 90., 150., y - 70., 230.],
+                        [150., 70., 230., 90.],
+                    ][i]
+                };
+                assert_eq!(
+                    numbers(annotation.get("/Rect").unwrap()),
+                    expected_rect,
+                    "page {i}, flags={flags}, offset={offset}"
+                );
+                if no_rotate {
+                    let unrotated = resolve(
+                        objects,
+                        array(report.get("pages").unwrap())[3]
+                            .get("object")
+                            .unwrap(),
+                    );
+                    let unrotated = resolve(
+                        objects,
+                        &array(resolve(objects, unrotated.get("/Annots").unwrap()))[0],
+                    );
+                    assert_eq!(annotation.get("/AP"), unrotated.get("/AP"));
+                }
+                let expected = if no_rotate {
+                    if existing {
+                        [2., 0.5, 0.25, 3., 7., 11.]
+                    } else {
+                        [1., 0., 0., 1., 0., 0.]
+                    }
+                } else if existing {
                     [
                         [0.5, -2., 3., -0.25, 11., x - 7.],
                         [-2., -0.5, -0.25, -3., x - 7., y - 11.],
@@ -138,7 +186,7 @@ fn rotation_preserves_shared_normal_rollover_and_down_widget_appearances() {
                         ]
                     };
                     for stream in streams {
-                        if i == 3 && !existing {
+                        if (i == 3 || no_rotate) && !existing {
                             assert!(stream.get("/Matrix").is_none());
                         } else {
                             assert_eq!(

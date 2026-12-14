@@ -54,7 +54,14 @@ impl<'a> Objects<'a> {
                 ),
             );
             let mut body = Vec::new();
-            write_stream(&mut body, Value::Dict(fields), &raw, None, *remaining, &self.tokens.memory)?;
+            write_stream(
+                &mut body,
+                Value::Dict(fields),
+                &raw,
+                None,
+                *remaining,
+                &self.tokens.memory,
+            )?;
             let id = (*next, 0);
             *next = next.checked_add(1).ok_or(LARGE)?;
             *remaining = remaining.checked_sub(body.len()).ok_or(LARGE)?;
@@ -112,7 +119,7 @@ impl<'a> Objects<'a> {
             let [x0, y0, x1, y1] = media_box(self, tree, &old);
             let x_sum = x0 + x1;
             let y_sum = y0 + y1;
-            let map = |obj: &mut Self, v: &Value<'a>| {
+            let map = |obj: &mut Self, v: &Value<'a>, no_rotate: bool| {
                 let (_, Value::Array(a)) = obj.lookup_value(v)? else {
                     return None;
                 };
@@ -128,6 +135,16 @@ impl<'a> Objects<'a> {
                     180. => (x_sum - x, y_sum - y),
                     _ => (y_sum - y, x),
                 };
+                if no_rotate {
+                    // NoRotate fixes the upper-left anchor and keeps the appearance upright.
+                    let (x, y) = point(vals[0].min(vals[2]), vals[1].max(vals[3]));
+                    return Some(rect([
+                        x,
+                        y - (vals[3] - vals[1]).abs(),
+                        x + (vals[2] - vals[0]).abs(),
+                        y,
+                    ]));
+                }
                 let (x0, y0) = point(vals[0], vals[1]);
                 let (x1, y1) = point(vals[2], vals[3]);
                 Some(rect([x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1)]))
@@ -136,7 +153,7 @@ impl<'a> Objects<'a> {
                 set(&mut fields, b"MediaBox", rect([y0, x0, y1, x1]));
             }
             for key in [b"CropBox".as_slice(), b"BleedBox", b"TrimBox", b"ArtBox"] {
-                if let Some(v) = old.get(key).and_then(|v| map(self, v)) {
+                if let Some(v) = old.get(key).and_then(|v| map(self, v, false)) {
                     set(&mut fields, key, v);
                 }
             }
@@ -159,18 +176,25 @@ impl<'a> Objects<'a> {
                         Some(Value::Dict(d)) => d,
                         _ => d,
                     };
+                    let no_rotate = d
+                        .iter()
+                        .find(|(key, _)| key.as_ref() == b"F")
+                        .and_then(|(_, value)| self.lookup_value(value))
+                        .and_then(|(_, value)| value.number())
+                        .is_some_and(|flags| flags as u32 & 16 != 0);
                     if let Some(v) = d
                         .iter()
                         .find(|(k, _)| k.as_ref() == b"Rect")
-                        .and_then(|(_, v)| map(self, v))
+                        .and_then(|(_, v)| map(self, v, no_rotate))
                     {
                         if r == Some(id) {
                             set(&mut fields, b"Rect", v);
                             continue;
                         }
                         set(&mut d, b"Rect", v);
-                        if let Some((_, appearance)) =
-                            d.iter_mut().find(|(key, _)| key.as_ref() == b"AP")
+                        if !no_rotate
+                            && let Some((_, appearance)) =
+                                d.iter_mut().find(|(key, _)| key.as_ref() == b"AP")
                         {
                             let matrix = match rotation {
                                 90. => [0., -1., 1., 0., 0., x_sum],

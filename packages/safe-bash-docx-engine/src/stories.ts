@@ -1,4 +1,4 @@
-import { archiveSettings, type ArchiveContext, type DocumentArchive } from "./archive.js";
+import { archiveSettings, ResourceLimitError, type ArchiveContext, type DocumentArchive } from "./archive.js";
 import { activeXmlChildren } from "./xml-active-children.js";
 import { bookmarkInventory } from "./bookmarks.js";
 import { updateBookmarkReferences } from "./bookmark-references.js";
@@ -132,7 +132,7 @@ export async function editDocumentStories(input: Uint8Array, request: StoryEditR
   const relName = findRelationshipPart(graph, "/" + main, budget)?.name ?? relationshipName(main);
   const relMember = archive.members.find(member => member.name === relName);
   let relXml = new DocumentXmlEditor(relMember?.bytes ?? new TextEncoder().encode(`<Relationships xmlns="${relNamespace}"/>`), {}, undefined, budget);
-  const types = new DocumentXmlEditor(archive.members.find(member => member.name === "[Content_Types].xml")!.bytes, {}, undefined, budget);
+  let types = new DocumentXmlEditor(archive.members.find(member => member.name === "[Content_Types].xml")!.bytes, {}, undefined, budget);
   const refs = new Map<number, string | null>();
   const newTypes: string[] = [], newRelationships: string[] = [];
   const edgeFor = (part: string) => graph.relationships("/" + main).find(edge => !edge.is_external && edge.reltype === r + "/" + name && edge.target_part.partname === part)!;
@@ -143,10 +143,12 @@ export async function editDocumentStories(input: Uint8Array, request: StoryEditR
     let bytes = sourcePart?.bytes ?? new TextEncoder().encode(`<w:${name === "header" ? "hdr" : "ftr"} xmlns:w="${w}"><w:p/></w:${name === "header" ? "hdr" : "ftr"}>`);
     if (sourcePart) {
       const story = new DocumentXmlEditor(bytes, {}, undefined, budget);
-      const pending = [story.root];
+      const pending = [story.root], drawings: XmlElement[] = [];
+      const wp = documentDialects[current.dialect].wp;
       while (pending.length) {
         const node = pending.pop()!;
         budget.charge("work", 1);
+        if (node.namespace === wp && node.localName === "docPr") { budget.charge("retainedBytes", 8); drawings.push(node); }
         if (revisionInfo(node)) throw new UnsupportedEditError("Story cloning cannot duplicate review history.");
         if (node.namespace === w && ["commentRangeStart", "commentRangeEnd", "commentReference", "permStart", "permEnd"].includes(node.localName))
           throw new UnsupportedEditError("Story cloning cannot duplicate comments or permission ranges.");
@@ -166,7 +168,31 @@ export async function editDocumentStories(input: Uint8Array, request: StoryEditR
         story.replaceElement(marker.node, "");
         story.replaceElement(marker.end.node, "");
       }
-      if (found.starts.length) bytes = story.serialize();
+      if (drawings.length) {
+        // Reserve physical drawing identities across every part before editing the copy.
+        const taken = new Set<number>();
+        for (const part of graph.parts) {
+          if (!isXmlContentType(part.content_type)) continue;
+          const pending = [parseDocumentXml(part.bytes, {}, budget).root];
+          while (pending.length) {
+            const node = pending.pop()!;
+            budget.charge("work", 1);
+            if (node.namespace === wp && node.localName === "docPr") {
+              const id = node.attributes.find(attribute => attribute.namespace === "" && attribute.localName === "id")?.value;
+              if (id !== undefined) { budget.charge("retainedBytes", 32); taken.add(Number(id)); }
+            }
+            budget.charge("retainedBytes", node.children.length * 8);
+            for (const child of node.children) pending.push(child);
+          }
+        }
+        let id = 1;
+        for (const drawing of drawings) {
+          while (taken.has(id)) { budget.charge("work", 1); id++; }
+          if (id > 4294967295) throw new ResourceLimitError("No drawing identifier is available.");
+          story.setAttribute(drawing, { namespace: "", localName: "id" }, String(id++));
+        }
+      }
+      if (found.starts.length || drawings.length) bytes = story.serialize();
     }
     staged.set(part.slice(1), bytes);
     const relationships = sourcePart && findRelationshipPart(graph, sourcePart.partname, budget);
@@ -245,6 +271,8 @@ export async function editDocumentStories(input: Uint8Array, request: StoryEditR
   ] });
   const candidateGraph = new DocumentPackage(snapshot(), settings.limits, budget);
   const retainedTargets = retainedRelationshipTargets(candidateGraph, budget);
+  // Remove obsolete overrides from the staged XML without overlapping the additions.
+  types = new DocumentXmlEditor(staged.get("[Content_Types].xml")!, {}, undefined, budget);
   for (const part of candidates) {
     const incoming = retainedTargets.has(asciiKey(part));
     if (incoming) continue;

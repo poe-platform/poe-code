@@ -385,7 +385,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   };
   const story = async (parts: DocxStories<SofficeSnapshot>["header"]) => {
     let paragraphOpen = false, tableOpen = false;
+    let textProperties = "";
     for (const part of parts) {
+      if (textProperties && (!("text" in part) || part.paragraphEnd)) {
+        await append(masters, "</text:span>"); textProperties = "";
+      }
       if (tableOpen && (!("row" in part) || !part.continuesTable)) {
         await append(masters, "</table:table><text:p>");
         tableOpen = false; paragraphOpen = true;
@@ -405,13 +409,21 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       } else if ("text" in part) {
         // The paragraph container already represents this retained terminator.
         if (part.paragraphEnd) continue;
-        const name = await style("text", `<style:text-properties fo:font-weight="${part.bold ? "bold" : "normal"}" fo:font-style="${part.italic ? "italic" : "normal"}"${part.color ? ` fo:color="#${part.color}"` : ""}` +
+        const properties = `<style:text-properties fo:font-weight="${part.bold ? "bold" : "normal"}" fo:font-style="${part.italic ? "italic" : "normal"}"${part.color ? ` fo:color="#${part.color}"` : ""}` +
           (part.size ? ` fo:font-size="${part.size}pt"` : "") +
           (part.fontFamily ? ` fo:font-family="${escape(part.sourceFontFamily ?? (part.fontFamily === "Courier" ? "Liberation Mono" : part.fontFamily === "Times-Roman" ? "Liberation Serif" : part.fontFamily === "Helvetica" ? "Liberation Sans" : part.fontFamily))}"` : "") +
           (part.underline === true || part.underline === 1 || part.underline === 2 || part.underline === 3 || part.underline === 4 || part.underline === 5 || part.underline === 6 ? ` style:text-underline-style="${part.underline === 4 ? "wave" : part.underline === 5 ? "dotted" : part.underline === 6 ? "dash" : "solid"}" style:text-underline-type="${part.underline === 2 ? "double" : "single"}" style:text-underline-width="auto" style:text-underline-color="${part.underlineColor ? `#${part.underlineColor}` : "font-color"}"` : ' style:text-underline-style="none"') +
           (part.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +
-          (part.strike ? ` style:text-line-through-style="solid" style:text-line-through-type="${part.strike === "double" ? "double" : "single"}" style:text-line-through-width="auto"` : ' style:text-line-through-style="none"') + "/>");
-        await append(masters, `<text:span text:style-name="${name}">${text(part.text)}</text:span>`);
+          (part.strike ? ` style:text-line-through-style="solid" style:text-line-through-type="${part.strike === "double" ? "double" : "single"}" style:text-line-through-width="auto"` : ' style:text-line-through-style="none"') + "/>";
+        // Even equal formatting boundaries affect Writer's line metrics around
+        // breaks. Compare the exported properties and stream one contiguous span.
+        if (properties !== textProperties) {
+          if (textProperties) await append(masters, "</text:span>");
+          const name = await style("text", properties);
+          await append(masters, `<text:span text:style-name="${name}">`);
+          textProperties = properties;
+        }
+        await append(masters, text(part.text));
       }
       else if ("field" in part) await append(masters, part.field === "PAGE" ? `<text:page-number text:select-page="current"${part.numberFormat ? ` style:num-format="${part.numberFormat === "ROMAN" ? "I" : "i"}"` : ""}>1</text:page-number>` : "<text:page-count>1</text:page-count>");
       else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height});
@@ -432,6 +444,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(masters, "</table:table-row>");
       }
     }
+    if (textProperties) await append(masters, "</text:span>");
     if (tableOpen) await append(masters, "</table:table>");
     await append(masters, paragraphOpen ? "</text:p>" : "<text:p/>");
   };

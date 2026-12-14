@@ -35,42 +35,44 @@ async function convert(input: Uint8Array, mode: "command" | "sync") {
 const glyphLayout = (glyphs: Awaited<ReturnType<typeof convert>>["glyphs"]) => glyphs.map(({unicode, matrix, advanceWidth, fontSize, fontName, color}) => ({unicode, matrix: matrix.map(value => Math.round(value * 1000) / 1000), advanceWidth: Math.round(advanceWidth * 1000) / 1000, fontSize, fontName, color}));
 
 for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const) {
-  for (const [name, definitions, paragraph, properties, surrounding, target] of [
-    ["plain", "", "", "", false, false],
-    ["direct strike", "", "", '<w:strike w:val="1"/>', false, true],
-    ["direct off", "", "", '<w:strike w:val="0"/>', false, false],
-    ["implicit strike", "", "", '<w:strike/>', false, true],
-    ["paragraph basedOn", style("Base", "<w:strike/>", "", "paragraph") + style("Note", "", "Base", "paragraph"), '<w:pStyle w:val="Note"/>', "", true, true],
-    ["character basedOn", style("Base", "<w:strike/>") + style("Target", "", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
-    ["paragraph reset", style("Note", "<w:strike/>", "", "paragraph"), '<w:pStyle w:val="Note"/>', '<w:strike w:val="0"/>', true, false],
-    ["character reset", style("Target", "<w:strike/>"), "", '<w:rStyle w:val="Target"/><w:strike w:val="false"/>', false, false],
-    ["repeated style strike", style("Base", "<w:strike/>") + style("Target", "<w:strike/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
-    ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:strike/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:strike w:val="off"/>', true, false]
-  ] as const) it(`${kind} retains ${name} on exactly its note runs (${mode})`, async () => {
-    const page = await convert(fixture(kind, properties, definitions, paragraph), mode);
+  it(`${kind} retains inherited strike on exactly its note runs (${mode})`, async t => {
     const control = await convert(fixture(kind, ""), mode);
-    assert.deepEqual(glyphLayout(page.glyphs), glyphLayout(control.glyphs), "strike does not change text, font, advance or note layout");
-    const text = page.glyphs.map(glyph => glyph.unicode).join("");
-    const before = text.indexOf("Before"), marker = text.indexOf("MARKER"), after = text.indexOf("After");
-    assert.ok(before > 0 && marker > before && after > marker, text);
-    for (const [index, glyph] of page.glyphs.entries()) {
-      const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
-      const strokes = page.paths.filter(path => {
-        const [start, end] = path.segments;
-        return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle
-          && start.y === end.y && start.y > glyph.baselineY && start.y < glyph.baselineY + glyph.fontSize / 2;
-      });
-      // Document defaults also apply to the body text and its note reference.
-      const expected = index >= marker && index < after ? target : surrounding && (name === "document defaults reset" || index >= before - 1);
-      assert.equal(strokes.length, Number(expected), `strike coverage for ${index}: ${glyph.unicode}`);
-    }
-    if (target && !surrounding) {
-      const path = page.paths.find(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].x - page.glyphs[marker]!.matrix[4]) < 0.002)!;
-      assert.ok(path, "one strike begins at MARKER");
-      const end = path.segments[1]!;
-      assert.ok(end.kind === "line");
-      assert.ok(Math.abs(end.x - page.glyphs[after]!.matrix[4]) < 0.002, "strike stops before adjacent text");
-    }
+    for (const [name, definitions, paragraph, properties, surrounding, target] of [
+      ["plain", "", "", "", false, false],
+      ["direct strike", "", "", '<w:strike w:val="1"/>', false, true],
+      ["direct off", "", "", '<w:strike w:val="0"/>', false, false],
+      ["implicit strike", "", "", '<w:strike/>', false, true],
+      ["paragraph basedOn", style("Base", "<w:strike/>", "", "paragraph") + style("Note", "", "Base", "paragraph"), '<w:pStyle w:val="Note"/>', "", true, true],
+      ["character basedOn", style("Base", "<w:strike/>") + style("Target", "", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
+      ["paragraph reset", style("Note", "<w:strike/>", "", "paragraph"), '<w:pStyle w:val="Note"/>', '<w:strike w:val="0"/>', true, false],
+      ["character reset", style("Target", "<w:strike/>"), "", '<w:rStyle w:val="Target"/><w:strike w:val="false"/>', false, false],
+      ["repeated style strike", style("Base", "<w:strike/>") + style("Target", "<w:strike/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
+      ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:strike/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:strike w:val="off"/>', true, false]
+    ] as const) await t.test(`${kind} retains ${name} on exactly its note runs (${mode})`, async () => {
+      const page = await convert(fixture(kind, properties, definitions, paragraph), mode);
+      assert.deepEqual(glyphLayout(page.glyphs), glyphLayout(control.glyphs), "strike does not change text, font, advance or note layout");
+      const text = page.glyphs.map(glyph => glyph.unicode).join("");
+      const before = text.indexOf("Before"), marker = text.indexOf("MARKER"), after = text.indexOf("After");
+      assert.ok(before > 0 && marker > before && after > marker, text);
+      for (const [index, glyph] of page.glyphs.entries()) {
+        const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+        const strokes = page.paths.filter(path => {
+          const [start, end] = path.segments;
+          return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle
+            && start.y === end.y && start.y > glyph.baselineY && start.y < glyph.baselineY + glyph.fontSize / 2;
+        });
+        // Document defaults also apply to the body text and its note reference.
+        const expected = index >= marker && index < after ? target : surrounding && (name === "document defaults reset" || index >= before - 1);
+        assert.equal(strokes.length, Number(expected), `strike coverage for ${index}: ${glyph.unicode}`);
+      }
+      if (target && !surrounding) {
+        const path = page.paths.find(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].x - page.glyphs[marker]!.matrix[4]) < 0.002)!;
+        assert.ok(path, "one strike begins at MARKER");
+        const end = path.segments[1]!;
+        assert.ok(end.kind === "line");
+        assert.ok(Math.abs(end.x - page.glyphs[after]!.matrix[4]) < 0.002, "strike stops before adjacent text");
+      }
+    });
   });
   it(`${kind} keeps inherited strike and RGB paint independent (${mode})`, async () => {
     const definition = style("RedStrike", '<w:strike/><w:color w:val="FF0000"/>');

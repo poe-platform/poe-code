@@ -25,11 +25,11 @@ function inspect(output: Uint8Array) {
   });
   return {common, bindings, text: text(body), nodes};
 }
-function document(font: string, mode: string, direct = "", parentColor = "", childColor = "") {
+function document(font: string, mode: string, direct = "", parentColor = "", childColor = "", parentSize = "", childSize = "") {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive({
-    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Parent"><w:name w:val="Custom &amp; Character"/>${parentColor ? `<w:rPr><w:color w:val="${parentColor}"/></w:rPr>` : ""}</w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child Character"/><w:basedOn w:val="Parent"/>${childColor ? `<w:rPr><w:color w:val="${childColor}"/></w:rPr>` : ""}</w:style></w:styles>`),
-    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${["AV ", "VA", " AV"].map((value, index) => `<w:r><w:rPr>${mode === "all" || index === 1 && mode !== "none" ? `<w:rStyle w:val="${mode === "child" ? "Child" : mode === "missing" ? "Missing" : "Parent"}"/>` : ""}${font ? `<w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="24"/>` : ""}${direct}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`).join("")}</w:p></w:body></w:document>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Parent"><w:name w:val="Custom &amp; Character"/>${parentColor || parentSize ? `<w:rPr>${parentColor ? `<w:color w:val="${parentColor}"/>` : ""}${parentSize ? `<w:sz w:val="${parentSize}"/>` : ""}</w:rPr>` : ""}</w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child Character"/><w:basedOn w:val="Parent"/>${childColor || childSize ? `<w:rPr>${childColor ? `<w:color w:val="${childColor}"/>` : ""}${childSize ? `<w:sz w:val="${childSize}"/>` : ""}</w:rPr>` : ""}</w:style></w:styles>`),
+    "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${["AV ", "VA", " AV"].map((value, index) => `<w:r><w:rPr>${mode === "all" || index === 1 && mode !== "none" ? `<w:rStyle w:val="${mode === "child" ? "Child" : mode === "missing" ? "Missing" : "Parent"}"/>` : ""}${font ? `<w:rFonts w:ascii="${font}" w:hAnsi="${font}"/>${parentSize ? "" : '<w:sz w:val="24"/>'}` : ""}${direct}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`).join("")}</w:p></w:body></w:document>`)
   });
 }
 async function convert(input: Uint8Array) {
@@ -95,7 +95,7 @@ it("ignores historical assignments and does not bind a paragraph style as a char
 for (const mode of ["file", "command", "storage", "cancel storage", "cancel publication", "input limit", "output limit"] as const)
 it(`keeps named character style output bounded and atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document("Arial", "child", "", "0000FF"), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = document("Arial", "child", "", "0000FF", "", "36"), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "", reached = false;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -129,6 +129,8 @@ it(`keeps named character style output bounded and atomic (${mode})`, async t =>
       const inner = output.bindings[0]!.node.children[0]!;
       const automatic = output.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(inner, "style-name"))!;
       assert.equal(attr(automatic.children[0]!, "color"), undefined);
+      assert.equal(attr(parent.children[0]!, "font-size"), "18pt");
+      assert.equal(attr(automatic.children[0]!, "font-size"), undefined);
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
       else await assert.rejects(async () => await pending, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure);
@@ -165,4 +167,34 @@ it(`keeps named character color editable (${font}, ${mode})`, async () => {
   const inner = result.bindings[0]!.node.children[0]!;
   const automatic = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(inner, "style-name"))!;
   assert.equal(attr(automatic.children[0]!, "color"), direct ? `#${direct.toLowerCase()}` : undefined);
+});
+
+// Recorded LibreOffice WASM 2.7.2 controls: authored sizes belong to the named
+// parent/child; only true run overrides belong to the automatic inner span.
+for (const font of ["Arial", "Times New Roman", "Courier New"])
+for (const mode of ["middle", "all", "child", "direct-override", "child-override", "none", "direct-same"])
+it(`keeps named character size editable (${font}, ${mode})`, async () => {
+  const child = mode === "child" || mode === "child-override";
+  const direct = mode === "direct-override" ? "28" : mode === "direct-same" ? "36" : "";
+  const result = inspect(await convert(document(font, child ? "child" : mode,
+    direct ? `<w:sz w:val="${direct}"/>` : "", "0000FF", "", "36", mode === "child-override" ? "28" : "")));
+  assert.equal(result.text, "AV VA AV");
+  if (mode === "none") {assert.equal(result.common.length, 0); assert.equal(result.bindings.length, 0); return;}
+  const parent = result.common.find(node => attr(node, "display-name") === "Custom & Character")!;
+  assert.ok(parent);
+  const namedChild = result.common.find(node => attr(node, "display-name") === "Child Character");
+  if (child) {
+    assert.ok(namedChild);
+    assert.equal(attr(namedChild, "parent-style-name"), attr(parent, "name"));
+  }
+  assert.deepEqual(result.bindings.map(binding => binding.text), [mode === "all" ? "AV VA AV" : "VA"]);
+  const inner = result.bindings[0]!.node.children[0]!;
+  const automatic = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(inner, "style-name"))!;
+  for (const property of ["font-size", "font-size-asian"]) {
+    assert.equal(attr(parent.children[0]!, property), "18pt");
+    assert.equal(namedChild?.children[0] && attr(namedChild.children[0], property), mode === "child-override" ? "14pt" : undefined);
+    assert.equal(attr(automatic.children[0]!, property), direct ? `${Number(direct) / 2}pt` : undefined);
+  }
+  assert.equal(attr(parent.children[0]!, "color"), "#0000ff", "preserve color ownership alongside size");
+  assert.equal(attr(automatic.children[0]!, "color"), undefined);
 });

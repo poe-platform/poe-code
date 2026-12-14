@@ -282,7 +282,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (active.fontFamilyAsian ? ` style:font-family-asian="${escape(active.fontFamilyAsian)}"` : "") +
             (active.fontFamilyCs ? ` style:font-family-complex="${escape(active.fontFamilyCs)}"` : "") +
             (active.sizeCs ? ` style:font-size-complex="${active.sizeCs}pt"` : "") +
-            (size ? ` fo:font-size="${size}pt" style:font-size-asian="${size}pt"` : "") + (active.color && !active.characterStyleColor ? ` fo:color="#${active.color}"` : "") +
+            (size && !active.characterStyleSize ? ` fo:font-size="${size}pt" style:font-size-asian="${size}pt"` : "") + (active.color && !active.characterStyleColor ? ` fo:color="#${active.color}"` : "") +
             ` style:letter-kerning="${active.autoKerning ? "true" : "false"}"` +
             (active.characterSpacing ? ` fo:letter-spacing="${active.characterSpacing / 20}pt"` : "") +
             (active.horizontalScale ? ` style:text-scale="${active.horizontalScale}%"` : "") +
@@ -903,14 +903,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     yield* read(labelStyleSpan);
     const definitions = document.characterStyleDefinitions;
-    for (let offset = 0; definitions && offset < definitions.size; offset += 40) {
+    for (let offset = 0; definitions && offset < definitions.size; offset += 48) {
       await yieldTurn(signal);
-      const bytes = await storage.read(definitions.position + offset, 40), view = new DataView(bytes.buffer, bytes.byteOffset, 40);
-      const id = view.getFloat64(0), parent = view.getFloat64(24), color = view.getFloat64(32);
+      const bytes = await storage.read(definitions.position + offset, 48), view = new DataView(bytes.buffer, bytes.byteOffset, 48);
+      const id = view.getFloat64(0), parent = view.getFloat64(24), color = view.getFloat64(32), size = view.getFloat64(40) / 2;
       yield encoder.encode(`<style:style style:name="C${id}" style:family="text"${parent ? ` style:parent-style-name="C${parent}"` : ""} style:display-name="`);
       const decoder = new TextDecoder();
       for await (const chunk of read({position: view.getFloat64(8), size: view.getFloat64(16)})) yield encoder.encode(escape(decoder.decode(chunk, {stream: true})));
-      yield encoder.encode(`${escape(decoder.decode())}"${color ? `><style:text-properties fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}/></style:style>` : "/>"}`);
+      const properties = (color ? ` fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}` : "") +
+        (size ? ` fo:font-size="${size}pt" style:font-size-asian="${size}pt"` : "");
+      yield encoder.encode(`${escape(decoder.decode())}"${properties ? `><style:text-properties${properties}/></style:style>` : "/>"}`);
     }
     if (hasFootnotes || endnoteCount) {
       // Word derives the separator's height from Normal, independently of the

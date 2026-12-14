@@ -60,10 +60,20 @@ it("preserves inherited sizes, direct resets and independent complex sizes", asy
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(inspect(files.get("/source.odt")!), [
-    {text: "Inherited 中文 ", size: "20pt", complex: "14pt"},
+    {text: "Inherited 中文 ", size: undefined, complex: "14pt"},
     {text: "Reset 中文 ", size: "12pt", complex: "14pt"},
     {text: "Default ABC", size: "12pt", complex: "14pt"}
   ]);
+  const parts = readZipArchiveEntries(files.get("/source.odt")!);
+  const common = [...elements(parseXml(decode(parts.get("styles.xml"))))];
+  const base = common.find(node => attr(node, "display-name") === "Base")!;
+  const child = common.find(node => attr(node, "display-name") === "Child")!;
+  assert.equal(attr(base.children[0]!, "font-size"), "20pt");
+  assert.equal(attr(base.children[0]!, "font-size-asian"), "20pt");
+  assert.equal(attr(child, "parent-style-name"), attr(base, "name"));
+  const bindings = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))]
+    .filter(node => node.localName === "span" && attr(node, "style-name") === attr(child, "name"));
+  assert.deepEqual(bindings.map(text), ["Inherited 中文 ", "Reset 中文 "]);
 });
 for (const [styles, size, expected] of [
   ["", undefined, undefined],

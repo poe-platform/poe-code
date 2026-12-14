@@ -448,7 +448,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(masters, part.field === "PAGE" ? `<text:page-number text:select-page="current"${part.numberFormat ? ` style:num-format="${part.numberFormat === "ROMAN" ? "I" : "i"}"` : ""}>1</text:page-number>` : "<text:page-count>1</text:page-count>");
         if (name) await append(masters, "</text:span>");
       }
-      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height});
+      else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height, ...(part.title ? {title: part.title} : {})});
       else {
         if (!tableOpen) {
           hasTables = true;

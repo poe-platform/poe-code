@@ -590,6 +590,38 @@ impl LayerState<'_> {
         bodies.insert(stream, body);
         Ok(())
     }
+    pub(in super::super) fn coalesce_contents<'a>(
+        &mut self,
+        dst: &mut Objects<'a>,
+        pages: &[ObjectId],
+        tree: &mut PageTree<'a>,
+        bodies: &mut BTreeMap<ObjectId, Vec<u8>>,
+        next: &mut usize,
+        left: &mut usize,
+        compress: bool,
+    ) -> Result<(), String> {
+        for &id in pages {
+            let page = dst.page_dict(id, tree).ok_or(BAD)?;
+            let Some((_, Value::Array(streams))) = page.get(b"Contents").and_then(|v| dst.lookup_value(v)) else { continue; };
+            let mut bytes = Vec::new();
+            for stream in streams {
+                let Some((Some(stream_id), mut dict, Some(cursor))) = dst.lookup_object(&stream) else { continue; };
+                let raw = dst.raw_stream(stream_id, &mut dict, cursor).ok_or(BAD)?;
+                let data = dst.decode(&dict, raw).ok_or(BAD)?;
+                let additional = data.len().checked_add(1).ok_or(LARGE)?;
+                dst.tokens.reserve(additional).ok_or(super::super::WORKING_MEMORY_LIMIT)?;
+                bytes.try_reserve_exact(additional).map_err(|_| super::super::WORKING_MEMORY_LIMIT)?;
+                bytes.extend_from_slice(&data);
+                bytes.push(b'\n');
+                self.decoded.insert(stream_id);
+            }
+            let Value::Dict(mut fields) = page else { return Err(BAD.into()); };
+            self.replace(dst, &mut fields, &bytes, bodies, next, left, compress)?;
+            tree.insert(id, Some(Value::Dict(fields)));
+        }
+        Ok(())
+    }
+
     pub(in super::super) fn normalize(
         &self,
         dst: &mut Objects<'_>,

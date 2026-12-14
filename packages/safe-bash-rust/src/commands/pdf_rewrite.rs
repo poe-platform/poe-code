@@ -140,6 +140,7 @@ pub(in super::super) struct PageEdits<'a> {
     pub inline_images: Option<(u64,bool)>,
     pub prune_resources: bool,
     pub flatten_rotation: bool,
+    pub coalesce_contents: bool,
     pub flatten_annotations: Option<&'a str>,
     pub rotations: Vec<(super::Rotation, &'a str)>,
     pub page_rotations: &'a [Option<super::Rotation>],
@@ -311,7 +312,7 @@ pub(in super::super) fn rewrite(
     let mut first_new = objects.xref.keys().next_back().ok_or(INVALID)?.0.checked_add(1).ok_or(TOO_LARGE)?;
     let mut changed=BTreeMap::new();
     let mut edited_tree =
-        if edits.linearize || edits.inline_images.is_some() || edits.prune_resources || edits.flatten_annotations.is_some() || edits.flatten_rotation || !edits.layers.is_empty() || !edits.label_specs.is_empty() || edits.generate_appearances {
+        if edits.linearize || edits.inline_images.is_some() || edits.prune_resources || edits.flatten_annotations.is_some() || edits.flatten_rotation || edits.coalesce_contents || !edits.layers.is_empty() || !edits.label_specs.is_empty() || edits.generate_appearances {
             let (pages, tree) = objects.page_tree(root, &catalog, 0).ok_or(INVALID)?;
             if let Some(highest) = pages.iter().max() {
                 first_new = first_new.max(highest.0.checked_add(1).ok_or(TOO_LARGE)?);
@@ -321,7 +322,7 @@ pub(in super::super) fn rewrite(
             None
         };
     if let Some((pages, tree)) = &mut edited_tree
-        && (edits.inline_images.is_some() || edits.prune_resources || edits.flatten_annotations.is_some() || edits.flatten_rotation || !edits.layers.is_empty())
+        && (edits.inline_images.is_some() || edits.prune_resources || edits.flatten_annotations.is_some() || edits.flatten_rotation || edits.coalesce_contents || !edits.layers.is_empty())
     {
         let mut state = super::pdf_copy::pdf_stamp::LayerState::default();
         let mut edit_limit = limit;
@@ -406,6 +407,9 @@ pub(in super::super) fn rewrite(
         }
         if let Some(mode)=edits.flatten_annotations {state.flatten_annotations(&mut objects,pages,tree,&mut changed,&mut first_new,&mut edit_limit,mode)?;}
         if let Some((minimum,compress))=edits.inline_images {state.externalize_images(&mut objects,pages,tree,&mut changed,&mut first_new,&mut edit_limit,minimum,compress)?;}
+        if edits.coalesce_contents {
+            state.coalesce_contents(&mut objects, pages, tree, &mut changed, &mut first_new, &mut edit_limit, edits.compress_streams != Some(false))?;
+        }
         if edits.prune_resources {state.prune_resources(&mut objects,pages,tree,&changed)?;}
         // Later layer edits can synthesize compressed content too. Apply the
         // requested stream policy before emitting their changed bodies.
@@ -566,7 +570,7 @@ pub(in super::super) fn rewrite(
     }
     for (i, &id) in pages.iter().enumerate() {
         let rotation = edits.page_rotations.get(i).or_else(||rotations.get(i)).copied().flatten();
-        if !flatten_tree && edits.inline_images.is_none() && !edits.prune_resources && edits.flatten_annotations.is_none() && rotation.is_none() && !edits.flatten_rotation && edits.layers.is_empty() {
+        if !flatten_tree && edits.inline_images.is_none() && !edits.prune_resources && edits.flatten_annotations.is_none() && rotation.is_none() && !edits.flatten_rotation && !edits.coalesce_contents && edits.layers.is_empty() {
             continue;
         }
         let page = objects.page_dict(id, &tree).ok_or(INVALID)?;

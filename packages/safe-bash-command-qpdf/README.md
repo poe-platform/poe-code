@@ -13,6 +13,7 @@ flowchart LR
 | Task               | Command                                                     |
 | ------------------ | ----------------------------------------------------------- |
 | Check a document   | `qpdf --check report.pdf`                                   |
+| Join page streams | `qpdf input.pdf --coalesce-contents output.pdf`             |
 | Count pages        | `qpdf --show-npages report.pdf`                             |
 | Decrypt a document | `qpdf --password=example --decrypt encrypted.pdf plain.pdf` |
 

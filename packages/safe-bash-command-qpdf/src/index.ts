@@ -638,6 +638,7 @@ function parseQpdfArguments(argv: readonly string[]) {
   let emptyInput = false;
   let replaceInput = false;
   let qdf = false;
+  let coalesceContents = false;
   let generateAppearances = false;
   let normalizeContentFlag: boolean | undefined;
   let minVersion: string | undefined;
@@ -899,6 +900,8 @@ function parseQpdfArguments(argv: readonly string[]) {
       emptyInput = true;
     } else if (arg === "--replace-input") {
       replaceInput = true;
+    } else if (arg === "--coalesce-contents") {
+      coalesceContents = true;
     } else if (arg === "--qdf") {
       qdf = true;
     } else if (arg === "--generate-appearances") {
@@ -1108,6 +1111,7 @@ function parseQpdfArguments(argv: readonly string[]) {
     qdf,
     generateAppearances,
     normalizeContentFlag,
+    coalesceContents,
     objectStreamsMode,
     minVersion,
     forceVersion,
@@ -1218,6 +1222,7 @@ function* executeQpdfCli(
     qdf,
     generateAppearances,
     normalizeContentFlag,
+    coalesceContents,
     objectStreamsMode,
     minVersion,
     forceVersion,
@@ -2952,6 +2957,33 @@ function* executeQpdfCli(
       stdout: "",
       stderr: "qpdf: output file may not be the same as the input file (use --replace-input)\n"
     };
+  }
+
+  if (coalesceContents) {
+    for (const page of workingDoc.getPages()) {
+      yield;
+      const contents = workingDoc.cos.resolve(dictGet(page.dict, "Contents"));
+      if (contents?.kind !== "array") continue;
+      const chunks: Uint8Array[] = [];
+      let length = 0;
+      for (const item of contents.items) {
+        const stream = workingDoc.cos.resolve(item);
+        if (stream?.kind !== "stream") continue;
+        yield { cos: workingDoc.cos, stream, rejectInvalidDistances: true };
+        const bytes = workingDoc.cos.decodeStream(stream);
+        memory?.retain(16);
+        chunks.push(bytes);
+        length += bytes.length + 1;
+      }
+      memory?.retain(length);
+      const bytes = new Uint8Array(length);
+      let offset = 0;
+      for (const chunk of chunks) {
+        yield;
+        bytes.set(chunk, offset); offset += chunk.length; bytes[offset++] = 10;
+      }
+      dictSet(page.dict, "Contents", workingDoc.cos.allocateObject(cosStream(bytes, { memory })));
+    }
   }
 
   const shouldNormalizeContent =

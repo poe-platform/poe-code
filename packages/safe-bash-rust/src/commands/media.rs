@@ -7179,6 +7179,11 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             i += 1;
             continue;
         }
+        if a == "--coalesce-contents" {
+            edits.coalesce_contents = true;
+            i += 1;
+            continue;
+        }
         if let Some(mode) = a.strip_prefix("--normalize-content=") {
             normalize_content = Some(match mode {
                 "y" => true,
@@ -7838,7 +7843,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     } else if show_lin || check_lin || show_npages || show_xref || show_enc || json_version.is_some() && json_keys.iter().all(|key| key == "encrypt") {
         pdf_reader::RecoveryInspection::Index
     } else {
-        pdf_reader::RecoveryInspection::All { pages: !edits.selections.is_empty() || !edits.rotations.is_empty() || edits.linearize || edits.split_pages.is_some() || edits.inline_images.is_some() || edits.prune_resources || edits.flatten_annotations.is_some() || edits.flatten_rotation || !edits.layers.is_empty() || !edits.label_specs.is_empty() || edits.generate_appearances }
+        pdf_reader::RecoveryInspection::All { pages: !edits.selections.is_empty() || !edits.rotations.is_empty() || edits.linearize || edits.split_pages.is_some() || edits.inline_images.is_some() || edits.prune_resources || edits.flatten_annotations.is_some() || edits.flatten_rotation || edits.coalesce_contents || !edits.layers.is_empty() || !edits.label_specs.is_empty() || edits.generate_appearances }
     };
     edits.password = password.as_deref().unwrap_or("");
     let range_error = if (!edits.selections.is_empty() || !edits.layers.is_empty())
@@ -8665,6 +8670,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                             || !edits.label_specs.is_empty()
                             || !edits.layers.is_empty()
                             || edits.flatten_rotation
+                            || edits.coalesce_contents
                             || edits.info
                             || edits.metadata
                             || edits.structure

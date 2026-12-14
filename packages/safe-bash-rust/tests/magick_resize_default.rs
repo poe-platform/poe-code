@@ -207,3 +207,306 @@ fn default_resize_in_image_stacks_matches_recorded_native_pixels() {
             .any(|block| block == b"NETSCAPE2.0\x03\x01\x02\x00\x00")
     );
 }
+
+#[test]
+fn append_preserves_alpha_state_for_default_resize() {
+    // ImageMagick 7.1.2 Q16-HDRI, decoded RGBA8. Appending these RGB
+    // inputs gives the same red/green/blue strip as the single-image controls.
+    let blue = unhex(
+        "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c636060f80f00010301000889c2ec0000000049454e44ae426082",
+    );
+    let mut failures = Vec::new();
+    for (append, width, height, input) in [
+        (
+            "+append",
+            2,
+            1,
+            "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000f49444154789c63f8cfc0c0f09f010007ff01ff017f89a70000000049454e44ae426082",
+        ),
+        (
+            "-append",
+            1,
+            2,
+            "89504e470d0a1a0a0000000d494844520000000100000002080200000016e321700000000e49444154789c63f8cf0004ff190008ff01ff40212c2e0000000049454e44ae426082",
+        ),
+    ] {
+        let input = unhex(input);
+        for (first_alpha, second_alpha, options, alpha) in [
+            (false, false, "", false),
+            (true, false, "", true),
+            (false, true, "", true),
+            (true, true, "", true),
+            (true, true, "-alpha off", false),
+            (false, false, "-alpha on", true),
+            (false, false, "-background none", true),
+        ] {
+            let first = if first_alpha {
+                png::encode(width, height, &[255, 0, 0, 255, 0, 255, 0, 255]).unwrap()
+            } else {
+                input.clone()
+            };
+            let second = if second_alpha {
+                png::encode(1, 1, &[0, 0, 255, 255]).unwrap()
+            } else {
+                blue.clone()
+            };
+            let fs = MemoryVfs::new();
+            for (path, bytes) in [(b"/first.png".as_slice(), &first), (b"/blue.png", &second)] {
+                run_fuse_future(write_fuse_file(
+                    &fs.fuse(),
+                    path,
+                    bytes,
+                    &Default::default(),
+                ))
+                .unwrap();
+            }
+            let mut shell = Shell::new(
+                Arc::new(fs.fuse()),
+                ShellOptions {
+                    mode: BackendMode::NativeOnly,
+                    ..Default::default()
+                },
+            );
+            for filter in ["", "-filter Lanczos", "-filter Mitchell", "-alpha off"] {
+                for size in [2, 3, 6] {
+                    let cross = if size == 6 { 2 } else { 1 };
+                    let (w, h) = if append == "+append" {
+                        (size, cross)
+                    } else {
+                        (cross, size)
+                    };
+                    let resize = if size == 3 {
+                        String::new()
+                    } else {
+                        format!("-resize {w}x{h}!")
+                    };
+                    let command = format!(
+                        "magick /first.png /blue.png {options} {append} {filter} {resize} /output.png"
+                    );
+                    let result = shell.exec(&command).unwrap();
+                    assert_eq!(result.exit_code, 0, "{command}: {result:?}");
+                    assert!(
+                        result.stdout.is_empty() && result.stderr.is_empty(),
+                        "{result:?}"
+                    );
+                    assert!(!result.used_typescript_bridge);
+                    let output = run_fuse_future(read_fuse_file(
+                        &fs.fuse(),
+                        b"/output.png",
+                        &Default::default(),
+                    ))
+                    .unwrap();
+                    let image = png::decode(&output, 4096).unwrap();
+                    assert_eq!((image.width, image.height), (w, h));
+                    let expected = unhex(match (filter, alpha, size) {
+                        (_, _, 3) => "ff0000ff00ff00ff0000ffff",
+                        ("-filter Mitchell", _, 2) | ("", true, 2) => "9c6400ff00649cff",
+                        (_, _, 2) => "a76b00ff006ba7ff",
+                        ("-filter Lanczos", _, _) => {
+                            "ff000affd03f00ff43dd00ff00dd43ff003fd0ff0a00ffff"
+                        }
+                        _ => "ff0000ffc34000ff40c500ff00c540ff0040c3ff0000ffff",
+                    });
+                    let expected = if append == "+append" {
+                        expected.repeat(cross)
+                    } else {
+                        expected
+                            .as_chunks::<4>()
+                            .0
+                            .iter()
+                            .flat_map(|pixel| pixel.repeat(cross))
+                            .collect()
+                    };
+                    if image.pixels.as_flattened() != expected {
+                        failures.push(format!("first_alpha={first_alpha} second_alpha={second_alpha} {command}: {:?} != {expected:?}", image.pixels.as_flattened()));
+                    }
+                }
+            }
+            for (path, bytes) in [(b"/first.png".as_slice(), &first), (b"/blue.png", &second)] {
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(&fs.fuse(), path, &Default::default())).unwrap(),
+                    *bytes
+                );
+            }
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn append_keeps_transparent_background_padding() {
+    let fs = MemoryVfs::new();
+    let input = png::encode(2, 1, &[255, 0, 0, 255, 0, 255, 0, 255]).unwrap();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.png",
+        &input,
+        &Default::default(),
+    ))
+    .unwrap();
+    let mut shell = Shell::new(
+        Arc::new(fs.fuse()),
+        ShellOptions {
+            mode: BackendMode::NativeOnly,
+            ..Default::default()
+        },
+    );
+    for (background, padding) in [
+        ("white", [255, 255, 255, 255]),
+        ("none", [0, 0, 0, 0]),
+        ("'#12345670'", [18, 52, 86, 112]),
+    ] {
+        let command = format!(
+            "magick /input.png xc:blue -alpha off -background {background} -append /output.png"
+        );
+        let result = shell.exec(&command).unwrap();
+        assert_eq!(result.exit_code, 0, "{command}: {result:?}");
+        assert!(result.stdout.is_empty() && result.stderr.is_empty());
+        assert!(!result.used_typescript_bridge);
+        let bytes = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/output.png",
+            &Default::default(),
+        ))
+        .unwrap();
+        let image = png::decode(&bytes, 4096).unwrap();
+        assert_eq!((image.width, image.height), (2, 2));
+        assert_eq!(
+            image.pixels,
+            [
+                [255, 0, 0, 255],
+                [0, 255, 0, 255],
+                [0, 0, 255, 255],
+                padding
+            ]
+        );
+    }
+}
+
+#[test]
+fn append_resize_preserves_readers_aliases_modes_and_cleanup() {
+    use safe_bash_rust::vfs::{
+        fuse::FuseFileSystem,
+        mount::{FuseMount, MountFuse},
+        overlay::OverlayFuse,
+    };
+
+    let input = unhex(
+        "89504e470d0a1a0a0000000d49484452000000020000000108020000007b40e8dd0000000f49444154789c63f8cfc0c0f09f010007ff01ff017f89a70000000049454e44ae426082",
+    );
+    let blue = unhex(
+        "89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c49444154789c636060f80f00010301000889c2ec0000000049454e44ae426082",
+    );
+    for profile in ["memory", "mount", "overlay"] {
+        for mask in ["022", "077"] {
+            let memory: Arc<dyn FuseFileSystem> = Arc::new(MemoryVfs::new().fuse());
+            let fs: Arc<dyn FuseFileSystem> = match profile {
+                "mount" => Arc::new(
+                    MountFuse::new(vec![FuseMount {
+                        path: "/".into(),
+                        core: memory,
+                        read_only: false,
+                    }])
+                    .unwrap(),
+                ),
+                "overlay" => {
+                    Arc::new(OverlayFuse::new(memory, Arc::new(MemoryVfs::new().fuse())).unwrap())
+                }
+                _ => memory,
+            };
+            for (path, bytes) in [
+                (b"/input.png".as_slice(), &input),
+                (b"/blue.png", &blue),
+                (b"/output.png", &input),
+            ] {
+                run_fuse_future(write_fuse_file(
+                    fs.as_ref(),
+                    path,
+                    bytes,
+                    &Default::default(),
+                ))
+                .unwrap();
+            }
+            let mut shell = Shell::new(
+                fs.clone(),
+                ShellOptions {
+                    mode: BackendMode::NativeOnly,
+                    ..Default::default()
+                },
+            );
+            let result = shell.exec(&format!("umask {mask}; chmod 640 /input.png /output.png; ln /input.png /alias.png; ln /output.png /old.png; exec 3</input.png; exec 4</output.png; magick /input.png /blue.png +append -resize 2x1! /output.png && magick /input.png /blue.png +append -resize 2x1! /new.png && cat <&3 >/reader.png && cat <&4 >/old-reader.png; status=$?; exec 3<&-; exec 4<&-; exit $status")).unwrap();
+            assert_eq!(result.exit_code, 0, "{profile} {mask}: {result:?}");
+            assert!(result.stdout.is_empty() && result.stderr.is_empty());
+            assert!(!result.used_typescript_bridge);
+            let output = run_fuse_future(read_fuse_file(
+                fs.as_ref(),
+                b"/output.png",
+                &Default::default(),
+            ))
+            .unwrap();
+            let image = png::decode(&output, 4096).unwrap();
+            assert_eq!((image.width, image.height), (2, 1));
+            assert_eq!(image.pixels.as_flattened(), unhex("a76b00ff006ba7ff"));
+            for path in [
+                b"/input.png".as_slice(),
+                b"/alias.png",
+                b"/old.png",
+                b"/reader.png",
+                b"/old-reader.png",
+            ] {
+                assert_eq!(
+                    run_fuse_future(read_fuse_file(fs.as_ref(), path, &Default::default()))
+                        .unwrap(),
+                    input,
+                    "{profile} {mask} {path:?}"
+                );
+            }
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    fs.as_ref(),
+                    b"/blue.png",
+                    &Default::default()
+                ))
+                .unwrap(),
+                blue
+            );
+            let input_stat =
+                stat_fuse_path(fs.as_ref(), b"/input.png", &Default::default()).unwrap();
+            let alias_stat =
+                stat_fuse_path(fs.as_ref(), b"/alias.png", &Default::default()).unwrap();
+            assert!(input_stat.metadata.identity.is_some());
+            assert_eq!(input_stat.metadata.identity, alias_stat.metadata.identity);
+            assert_eq!(input_stat.metadata.nlink, Some(2));
+            assert_eq!(input_stat.metadata.mode & 0o777, 0o640);
+            let output_stat =
+                stat_fuse_path(fs.as_ref(), b"/output.png", &Default::default()).unwrap();
+            let old_stat = stat_fuse_path(fs.as_ref(), b"/old.png", &Default::default()).unwrap();
+            assert_ne!(output_stat.metadata.identity, old_stat.metadata.identity);
+            assert_eq!(output_stat.metadata.nlink, Some(1));
+            assert_eq!(old_stat.metadata.nlink, Some(1));
+            assert_eq!(old_stat.metadata.mode & 0o777, 0o640);
+            assert_eq!(output_stat.metadata.mode & 0o777, 0o640);
+            let new_stat = stat_fuse_path(fs.as_ref(), b"/new.png", &Default::default()).unwrap();
+            assert_eq!(new_stat.metadata.nlink, Some(1));
+            assert_eq!(
+                new_stat.metadata.mode & 0o777,
+                if mask == "022" { 0o644 } else { 0o600 }
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(
+                    fs.as_ref(),
+                    b"/new.png",
+                    &Default::default()
+                ))
+                .unwrap(),
+                output
+            );
+            let cleanup = shell.exec("rm /input.png /blue.png /output.png /alias.png /old.png /reader.png /old-reader.png /new.png; ls -A /").unwrap();
+            assert_eq!(cleanup.exit_code, 0, "{cleanup:?}");
+            assert!(cleanup.stderr.is_empty());
+            assert_eq!(cleanup.stdout, "dev\n");
+            drop(shell);
+            run_fuse_future(fs.destroy()).unwrap();
+        }
+    }
+}

@@ -737,11 +737,13 @@ pub(super) fn evaluate(
             Step::Edit(..) => {}
             Step::Append(vertical, gravity, bg) if stack.len() > 1 => {
                 let (mut w, mut h) = (0usize, 0usize);
+                let mut alpha = bg[3] != 255;
                 retained = 0;
                 for (scene, start) in &mut stack {
                     let scene = Rc::make_mut(scene);
                     let im = &mut scene.image;
                     transform(im, *start..*at, scene.timing.is_some())?;
+                    alpha |= im.alpha;
                     retained = retained.saturating_add(im.pixel_bytes());
                     if retained > limit {
                         return Err("image exceeds memory budget".into());
@@ -764,7 +766,7 @@ pub(super) fn evaluate(
                     width: w,
                     height: h,
                     gray: false,
-                    alpha: true,
+                    alpha,
                     density: 72,
                     orientation: None,
                     pixels: vec![*bg; w * h],

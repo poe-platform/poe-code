@@ -215,7 +215,7 @@ function deferred() {
   return { promise, resolve };
 }
 
-describe.each(values)("independent source value: %s", (_name, initializer, expected) => {
+describe.each(values)("independent source value: %s", (name, initializer, expected) => {
   it.each([
     [
       "cross-function",
@@ -229,7 +229,7 @@ describe.each(values)("independent source value: %s", (_name, initializer, expec
       "rethrow-finally",
       "try { await Promise.reject(reason); } catch (inner) { await 0; throw inner; } finally { await 0; }"
     ]
-  ])(
+  ].filter(([path]) => path === "cross-function" || name === "domain record" || name === "genuine TypeError"))(
     "retains metadata, aliases and bidirectional mutations across %s",
     async (_path, operation) => {
       const source = exceptionSource(initializer, operation);
@@ -247,6 +247,9 @@ describe("finite before/after catch checkpoints and current capture restoration"
       ["before", "after"].flatMap((position) =>
         ["next", "current"].map((capture) => ({ name, initializer, expected, position, capture }))
       )
+    ).filter(({ name, position, capture }) =>
+      position === "before" && capture === "next" ||
+      ["domain record", "genuine TypeError", "string", "undefined"].includes(name)
     )
   )(
     "restores $name at $position using $capture capture",

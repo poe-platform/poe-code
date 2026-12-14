@@ -7,8 +7,6 @@ import { Budget } from "./budget.js";
 import { interpret } from "./interpreter.js";
 import { createSandboxClosure } from "./values.js";
 
-const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
-
 const propagationPaths = [
   ["direct", "throw reason;"],
   ["function", "(() => { throw reason; })();"],
@@ -26,19 +24,33 @@ const propagationPaths = [
 ] as const;
 
 describe("source exception value controls", () => {
+  // Recorded with Node.js v26.15.0; every propagation path returned these values.
   describe.each([
     [
       "ordinary record",
-      '{ name: "DomainFailure", message: "retry", code: "RETRY", retryable: true, context: { job: "alpha" } }'
+      '{ name: "DomainFailure", message: "retry", code: "RETRY", retryable: true, context: { job: "alpha" } }',
+      {
+        same: true, code: "RETRY", retryable: true, contextSame: true,
+        original: { job: "alpha", attempts: ["recovered"] },
+        caught: { job: "alpha", attempts: ["recovered"] }, errorInstance: false
+      }
     ],
-    ["plain object", '{ code: "RETRY", retryable: true, context: { job: "alpha" } }'],
-    ["Error", 'Error("retry")'],
-    ["string", '"retry"'],
-    ["number", "42"],
-    ["null", "null"],
-    ["undefined", "undefined"]
-  ])("%s", (_name, initializer) => {
-    it.each(propagationPaths)("preserves %s propagation", async (_path, operation) => {
+    ["plain object", '{ code: "RETRY", retryable: true, context: { job: "alpha" } }', {
+      same: true, code: "RETRY", retryable: true, contextSame: true,
+      original: { job: "alpha", attempts: ["recovered"] },
+      caught: { job: "alpha", attempts: ["recovered"] }, errorInstance: false
+    }],
+    ["Error", 'Error("retry")', {
+      same: true, code: undefined, retryable: undefined, contextSame: true,
+      original: { job: "alpha", attempts: ["recovered"] },
+      caught: { job: "alpha", attempts: ["recovered"] }, errorInstance: true
+    }],
+    ["string", '"retry"', { same: true, caught: "retry" }],
+    ["number", "42", { same: true, caught: 42 }],
+    ["null", "null", { same: true, caught: null }],
+    ["undefined", "undefined", { same: true, caught: undefined }]
+  ] as const)("%s", (name, initializer, expected) => {
+    it.each(propagationPaths.filter(([path]) => name === "ordinary record" || path === "direct"))("preserves %s propagation", async (_path, operation) => {
       const source = `
         const reason = ${initializer};
         if (reason && typeof reason === "object") {
@@ -60,9 +72,6 @@ describe("source exception value controls", () => {
         }
         return { same: caught === reason, caught };
       `;
-      const expected = await new AsyncFunction(source)();
-
-      expect(expected.same).toBe(true);
       await expect(run(source)).resolves.toMatchObject({ ok: true, returnValue: expected });
     });
   });

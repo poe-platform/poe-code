@@ -692,6 +692,18 @@ async function openStoredRecord(
   return {reader: new RecordReader(storage, position + 16, length, signal), next};
 }
 
+/** Decode one complete bounded record before its borrowed bytes can be reused.
+ * Deep values return undefined for the iterative, caller-backed reader. */
+export function decodeStoredRecord<T>(storage: PdfPixelStorage, bytes: Uint8Array): {value: T; next: number} | undefined {
+  if (bytes.length < 17 || bytes.length > 4096) throw new RangeError("Invalid capture length");
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (view.getFloat64(8, true) !== bytes.length - 16) throw new RangeError("Invalid capture length");
+  const next = view.getFloat64(0, true);
+  const value = decodeSmall(bytes, view, storage, 16);
+  if (value !== undefined) return { value: value as T, next };
+  return undefined;
+}
+
 export async function readStoredRecord<T>(storage: PdfPixelStorage, position: number, signal?: AbortSignal, recordBytes?: number): Promise<{value: T; next: number}> {
   if (recordBytes !== undefined) {
     signal?.throwIfAborted();
@@ -701,13 +713,10 @@ export async function readStoredRecord<T>(storage: PdfPixelStorage, position: nu
     const bytes = await storage.read(position, recordBytes, signal ? { signal } : undefined);
     signal?.throwIfAborted();
     if (bytes.length !== recordBytes) throw new Error(bytes.length < 16 ? "Incomplete capture header" : "Incomplete capture record");
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    if (view.getFloat64(8, true) !== recordBytes - 16) throw new RangeError("Invalid capture length");
-    const next = view.getFloat64(0, true);
     // The capture index supplies the bounded size. Decode before suspending again,
     // so even borrowed backing needs no intermediate payload copy or reader.
-    const value = decodeSmall(bytes, view, storage, 16);
-    if (value !== undefined) return { value: value as T, next };
+    const decoded = decodeStoredRecord<T>(storage, bytes);
+    if (decoded !== undefined) return decoded;
     // Unusually deep records retain the existing iterative decoder and ownership.
   }
   const {reader, next} = await openStoredRecord(storage, position, signal);

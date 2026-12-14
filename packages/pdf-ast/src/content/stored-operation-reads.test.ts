@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import type { PdfPaintOperation, PdfPixelStorage } from "../ast.js";
 import { readStoredOperations, StoredOperationsWriter } from "./stored-operations.js";
 
-it("replays small paints with one bounded record read each", async () => {
+it("replays small paints with at most one bounded record read each", async () => {
   const bytes = new Uint8Array(65536), borrowed = new Uint8Array(4096);
   let end = 0, reads = 0;
   const storage: PdfPixelStorage = {
@@ -23,8 +23,8 @@ it("replays small paints with one bounded record read each", async () => {
   const writer = new StoredOperationsWriter(storage);
   for (let i = 0; i < 64; i++) await writer.append(operation);
   for await (const paint of readStoredOperations(writer.snapshot())) expect(paint).toEqual(operation);
-  // One index page, then one read containing each paint's header and payload.
-  expect(reads).toBe(65);
+  // One index page; each paint's header and payload need at most one read.
+  expect(reads).toBeLessThanOrEqual(65);
 });
 
 it.each([4000, 4063, 4064, 4080, 8192])("streams a %i-byte paint without losing its following index entry", async length => {

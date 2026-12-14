@@ -1,4 +1,4 @@
-import { readStoredRecord, writeStoredRecord } from "./stored-record.js";
+import { decodeStoredRecord, readStoredRecord, writeStoredRecord } from "./stored-record.js";
 import type { PdfPaintOperation, PdfPixelStorage, PdfStoredOperations } from "../ast.js";
 
 const BLOCK_BYTES = 4096, HEADER_BYTES = 40, ENTRY_BYTES = 42, ENTRIES = Math.floor((BLOCK_BYTES - HEADER_BYTES) / ENTRY_BYTES);
@@ -145,12 +145,42 @@ export async function* readStoredOperations(
     header = header.slice();
     view = new DataView(header.buffer, header.byteOffset, header.byteLength);
     position = next;
+    let batch: Uint8Array | undefined, batchPosition = -1;
     for (let i = 0; i < count; i++, record++) {
       signal?.throwIfAborted();
       const at = HEADER_BYTES + i * ENTRY_BYTES;
       if (bounds && (view.getFloat64(at + 8, true) > bounds[2] || view.getFloat64(at + 16, true) > bounds[3] ||
         view.getFloat64(at + 24, true) < bounds[0] || view.getFloat64(at + 32, true) < bounds[1])) continue;
-      const { value } = await readStoredRecord<PdfPaintOperation>(source.storage, view.getFloat64(at, true), signal, view.getUint16(at + 40, true) || undefined);
+      const recordPosition = view.getFloat64(at, true), recordBytes = view.getUint16(at + 40, true);
+      let decoded: {value: PdfPaintOperation; next: number} | undefined;
+      if (recordBytes >= 17 && recordBytes <= BLOCK_BYTES && Number.isSafeInteger(recordPosition) && recordPosition >= 0 &&
+          Number.isSafeInteger(recordPosition + recordBytes)) {
+        if (!batch || recordPosition < batchPosition || recordPosition + recordBytes > batchPosition + batch.length) {
+          // Adjacent visible records share one bounded read. Stop at gaps,
+          // invisible paints, large records and index-block boundaries.
+          let length = recordBytes;
+          for (let j = i + 1; j < count; j++) {
+            const entry = HEADER_BYTES + j * ENTRY_BYTES, size = view.getUint16(entry + 40, true);
+            if (size < 17 || length + size > BLOCK_BYTES || view.getFloat64(entry, true) !== recordPosition + length ||
+                !Number.isSafeInteger(recordPosition + length + size) ||
+                (bounds && (view.getFloat64(entry + 8, true) > bounds[2] || view.getFloat64(entry + 16, true) > bounds[3] ||
+                  view.getFloat64(entry + 24, true) < bounds[0] || view.getFloat64(entry + 32, true) < bounds[1]))) break;
+            length += size;
+          }
+          batch = undefined;
+          if (length > recordBytes) {
+            const bytes = await source.storage.read(recordPosition, length, signal ? { signal } : undefined);
+            signal?.throwIfAborted();
+            if (bytes.length !== length) throw new Error(bytes.length < 16 ? "Incomplete capture header" : "Incomplete capture record");
+            // Consumers read paths between paints and may recycle capability
+            // buffers. Own only this encoded page, never a decoded paint list.
+            batch = bytes.slice(); batchPosition = recordPosition;
+          }
+        }
+        if (batch) decoded = decodeStoredRecord<PdfPaintOperation>(source.storage,
+          batch.subarray(recordPosition - batchPosition, recordPosition - batchPosition + recordBytes));
+      }
+      const { value } = decoded ?? await readStoredRecord<PdfPaintOperation>(source.storage, recordPosition, signal, recordBytes || undefined);
       yield value;
     }
   }

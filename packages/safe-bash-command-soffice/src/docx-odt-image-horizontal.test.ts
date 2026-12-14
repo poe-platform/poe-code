@@ -19,7 +19,7 @@ function inspect(output: Uint8Array, input: Uint8Array, expected: boolean, cropp
   const frames = nodes.filter(node => node.localName === "frame");
   assert.equal(frames.length, 1);
   const frame = frames[0]!;
-  assert.equal(attr(frame, "width"), "72pt"); assert.equal(attr(frame, "height"), "36pt");
+  assert.equal(attr(frame, "width"), vertical ? "25.41mm" : "72pt"); assert.equal(attr(frame, "height"), vertical ? "12.71mm" : "36pt");
   assert.equal(attr(frame, "anchor-type"), "as-char");
   assert.equal(attr(frame, "transform"), vertical ? "rotate (-3.141592653589793) translate (72pt 36pt)" : undefined);
   const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(frame, "style-name"));

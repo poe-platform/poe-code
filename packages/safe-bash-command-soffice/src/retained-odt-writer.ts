@@ -117,7 +117,15 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     // LibreOffice imports parentless automatic graphic styles as Draw shapes.
     // Only unrotated frames should inherit Graphics and keep Writer identity.
     const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`, "", rotation ? "" : "Graphics") : "";
-    await append(output, `<draw:frame draw:name="Image${index + 1}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "char" : "as-char"}" svg:width="${image.width}pt" svg:height="${image.height}pt"${transform}${position ? ` svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`);
+    const [width, height] = [image.width, image.height].map(size => {
+      if (!rotation) return `${size}pt`;
+      const hundredthsMm = Math.round(size * 2540 / 72);
+      const twips = Math.round(hundredthsMm * 72 / 127);
+      // TRGetBaseGeometry uses an inclusive twip extent. ODF shape export
+      // subtracts one hundredth-mm before rounding; its importer restores it.
+      return `${Math.round((twips + 1) * 127 / 72 - 1) / 100}mm`;
+    });
+    await append(output, `<draw:frame draw:name="Image${index + 1}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "char" : "as-char"}" svg:width="${width}" svg:height="${height}"${transform}${position ? ` svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`);
     for (const [name, value] of [["title", image.title], ["desc", image.description]] as const) {
       if (!value?.size) continue;
       await append(output, `<svg:${name}>`);

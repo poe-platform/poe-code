@@ -1,0 +1,110 @@
+[
+  {
+    "name": "30-72x36-default",
+    "width": "25.41mm",
+    "height": "12.71mm",
+    "transform": "rotate (-0.5235987755982988) translate (18pt 3.552713678800501e-15pt)"
+  },
+  {
+    "name": "30-36x72-default",
+    "width": "12.71mm",
+    "height": "25.41mm",
+    "transform": "rotate (-0.5235987755982988) translate (36pt 0pt)"
+  },
+  {
+    "name": "30-48x48-default",
+    "width": "16.94mm",
+    "height": "16.94mm",
+    "transform": "rotate (-0.5235987755982988) translate (24pt 0pt)"
+  },
+  {
+    "name": "45-72x36-default",
+    "width": "25.41mm",
+    "height": "12.71mm",
+    "transform": "rotate (-0.7853981633974483) translate (25.45584412271571pt 1.7763568394002505e-15pt)"
+  },
+  {
+    "name": "45-36x72-default",
+    "width": "12.71mm",
+    "height": "25.41mm",
+    "transform": "rotate (-0.7853981633974483) translate (50.91168824543142pt 0pt)"
+  },
+  {
+    "name": "45-48x48-default",
+    "width": "16.94mm",
+    "height": "16.94mm",
+    "transform": "rotate (-0.7853981633974483) translate (33.941125496954285pt 3.552713678800501e-15pt)"
+  },
+  {
+    "name": "60-72x36-default",
+    "width": "25.41mm",
+    "height": "12.71mm",
+    "transform": "rotate (-1.0471975511965976) translate (31.176914536239785pt 1.7763568394002505e-15pt)"
+  },
+  {
+    "name": "60-36x72-default",
+    "width": "12.71mm",
+    "height": "25.41mm",
+    "transform": "rotate (-1.0471975511965976) translate (62.353829072479584pt -3.552713678800501e-15pt)"
+  },
+  {
+    "name": "60-48x48-default",
+    "width": "16.94mm",
+    "height": "16.94mm",
+    "transform": "rotate (-1.0471975511965976) translate (41.569219381653056pt -3.552713678800501e-15pt)"
+  },
+  {
+    "name": "330-72x36-default",
+    "width": "25.41mm",
+    "height": "12.71mm",
+    "transform": "rotate (-5.759586531581287) translate (3.552713678800501e-15pt 36.00000000000003pt)"
+  },
+  {
+    "name": "330-36x72-default",
+    "width": "12.71mm",
+    "height": "25.41mm",
+    "transform": "rotate (-5.759586531581287) translate (0pt 18.000000000000018pt)"
+  },
+  {
+    "name": "330-48x48-default",
+    "width": "16.94mm",
+    "height": "16.94mm",
+    "transform": "rotate (-5.759586531581287) translate (-3.552713678800501e-15pt 24.00000000000002pt)"
+  },
+  {
+    "name": "90-72x36-default",
+    "width": "25.41mm",
+    "height": "12.71mm",
+    "transform": "rotate (-1.5707963267948966) translate (36pt 0pt)"
+  },
+  {
+    "name": "180-72x36-default",
+    "width": "25.41mm",
+    "height": "12.71mm",
+    "transform": "rotate (-3.141592653589793) translate (72pt 36pt)"
+  },
+  {
+    "name": "270-72x36-default",
+    "width": "25.41mm",
+    "height": "12.71mm",
+    "transform": "rotate (-4.71238898038469) translate (0pt 72pt)"
+  },
+  {
+    "name": "30-72x36-zero",
+    "width": "25.41mm",
+    "height": "12.71mm",
+    "transform": "rotate (-0.5235987755982988) translate (18pt 3.552713678800501e-15pt)"
+  },
+  {
+    "name": "45-72x36-zero",
+    "width": "25.41mm",
+    "height": "12.71mm",
+    "transform": "rotate (-0.7853981633974483) translate (25.45584412271571pt 1.7763568394002505e-15pt)"
+  },
+  {
+    "name": "60-72x36-zero",
+    "width": "25.41mm",
+    "height": "12.71mm",
+    "transform": "rotate (-1.0471975511965976) translate (31.176914536239785pt 1.7763568394002505e-15pt)"
+  }
+]

@@ -1,12 +1,14 @@
 # tree
 
-Show the shape of a virtual filesystem at a glance. This Safe Bash command renders directory trees for agent workspaces, file browsers, and reports without launching a host `tree` process.
+Help an agent find its way around a workspace before it starts opening files. `tree` turns virtual directories into a compact map, so a prompt can show where source, tests, and documents live without including their contents.
+
+Use `-L` to keep a large workspace overview short, `-d` to focus on its organization, or `-J` to give your application a structured inventory. The command reads the same virtual filesystem as the rest of your Safe Bash session; you do not need to copy those files onto the host to run a native utility.
 
 ```mermaid
 flowchart LR
-    Files["Virtual files and directories"] --> Tree["tree"]
-    Tree --> Display["Readable directory tree"]
-    Tree --> JSON["JSON inventory"]
+    Files["Agent's virtual workspace"] --> Tree["tree: choose depth and entries"]
+    Tree --> Display["A compact map for the next prompt"]
+    Tree --> JSON["A JSON inventory for your application"]
 ```
 
 | Task                      | Command           |

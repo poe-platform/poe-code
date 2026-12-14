@@ -1,11 +1,21 @@
 # Toolcraft
 
-Define a tool once and use it from a CLI, an MCP server, and a typed SDK. Keep input schemas, validation, authentication, help, and execution attached to the same command.
+Make the same tool available to people in a terminal, agents over MCP, and application code through a typed SDK. Toolcraft builds all three interfaces from one command definition, so adding a parameter does not mean updating three separate adapters.
+
+Use it when an internal script has become useful enough to share across workflows. Keep the handler you want to run, describe its inputs and result, and let each caller use the interface that fits their task.
+
+| What you need                                 | What Toolcraft saves you                                    |
+| --------------------------------------------- | ----------------------------------------------------------- |
+| A terminal command and an agent tool          | Rewriting the same operation for CLI and MCP callers        |
+| Inputs that stay consistent across interfaces | Maintaining separate parameter schemas and validation rules |
+| A tool your application can call directly     | Spawning your own CLI and parsing its output                |
+| Discoverable commands                         | Writing separate argument help and tool descriptions        |
 
 ```mermaid
 flowchart LR
-    Input["Command definition and schema"] --> Work["Toolcraft"]
-    Work --> Output["CLI, MCP, and typed SDK"]
+    Definition["One handler and input schema"] --> CLI["People: terminal commands and help"]
+    Definition --> MCP["Agents: discover and call tools over MCP"]
+    Definition --> SDK["Applications: typed in-process calls"]
 ```
 
 ## Install

@@ -1,11 +1,24 @@
 # Agent Spawn
 
-Run coding agents through one API. Send prompts, choose models and permission modes, stream tool activity, inject MCP servers, and resume conversations using the agent's own session identifiers.
+Add coding agents to your application without teaching every workflow how each agent's command line and event format work. Agent Spawn turns a prompt and run options into an agent invocation, then brings output, tool activity, and session identifiers back through shared APIs.
+
+Use it to build a task runner, a live coding dashboard, or a workflow that continues an earlier conversation. Your application can select an agent, display its progress, and resume its native session while keeping agent-specific launch arguments and event translation out of the workflow.
+
+| Your workflow needs to…                 | Agent Spawn provides…                                          |
+| --------------------------------------- | -------------------------------------------------------------- |
+| Run a task with different coding agents | A shared prompt, model, working-directory, and mode interface  |
+| Show progress while work is happening   | Streaming output and tool activity for a dashboard or terminal |
+| Continue a task after a follow-up       | Native session identifiers and resume mappings                 |
+| Give a run access to application tools  | Per-run MCP configuration translated for supported agents      |
+
+Agent capabilities still differ. The selected agent must be installed and authenticated, and its host remains responsible for enforcing permissions.
 
 ```mermaid
 flowchart LR
-    Input["Prompt and run options"] --> Work["Installed coding agent"]
-    Work --> Output["Events, output, and session ID"]
+    App["Your task runner or dashboard"] -->|"Prompt and run options"| Spawn["Agent Spawn"]
+    Spawn -->|"Agent-specific launch"| Agent["Installed coding agent"]
+    Agent -->|"Native events and session"| Spawn
+    Spawn -->|"Display progress or resume work"| App
 ```
 
 ## Usage

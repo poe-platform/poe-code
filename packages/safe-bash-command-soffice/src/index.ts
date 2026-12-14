@@ -1781,7 +1781,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const math = active?.start === offset ? active.math : undefined, runSize = active?.math ? docxMathSize : active?.size ?? size;
           const softHyphen = bodyPaint && char === "\u00ad";
           const zeroWidthBreak = bodyPaint && char === "\u200b";
-          const invisible = softHyphen || zeroWidthBreak || bodyPaint && char === "\u2060";
+          const invisible = softHyphen || zeroWidthBreak || bodyPaint && (char === "\u2060" || char === "\ufeff");
           const display = invisible ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
           const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
           const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
@@ -1789,17 +1789,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const fitSize = (!block.pagePosition && !active?.math ? script.layoutSize : script.size) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           const tracking = measureSpacing(active?.characterSpacing, fitSize);
           const markerAdvance = active && offset + char.length === active.end ? active.markerAdvance ?? 0 : 0;
-          const trackingAdvance = bidi || invisible || bodyPaint && (text[offset - 1] === "\u00ad" || text[offset - 1] === "\u2060" || text[offset - 1] === "\u200b") ? 0 : Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
+          const trackingAdvance = bidi || invisible || bodyPaint && (text[offset - 1] === "\u00ad" || text[offset - 1] === "\u2060" || text[offset - 1] === "\ufeff" || text[offset - 1] === "\u200b") ? 0 : Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
             + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", char, tracking) : 0);
           const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
-          const trackingAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !invisible && text[offset - 1] !== "\u200b" && text[offset - 1] !== "\u2060" && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
+          const trackingAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !invisible && text[offset - 1] !== "\u200b" && text[offset - 1] !== "\u2060" && text[offset - 1] !== "\ufeff" && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
             + (paintTracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", char, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
           // Keep established expansion metrics independent of integer body PDF widths.
           const glyphAdjustment = bodyFit && alignment && alignment !== "center" && alignment !== "right" && !bidi && !active?.verticalAlign && !active?.image && !math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && shrinkLines)
             - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
           previousPaintSize = paintSize; previousFitSize = fitSize;
           previousStyle = char === "\n" || char === "\t" ? undefined : active;
-          if (!rotation && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
+          if (!rotation && !invisible && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
             yield* finishWord();
             if (char === "\t" && tabStops) {
               const span = measureTab(offset + 1, styleIndex);
@@ -1841,11 +1841,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             wordBorder = measuredBorder;
             word += char; wordUnits += next;
             wordPaintAdjustment += glyphAdjustment + (afterSpace ? 0 : trackingAdjustment);
-            if (bodyPaint && !bidi && (zeroWidthBreak || char === "-" || char === "\u2010") && text[offset + char.length] !== "\u2060") {
+            if (bodyPaint && !bidi && (zeroWidthBreak || char === "-" || char === "\u2010") && text[offset + char.length] !== "\u2060" && text[offset + char.length] !== "\ufeff") {
               yield* finishWord();
               gap = ""; space = 0; gapPaintAdjustment = 0;
             }
-            if (softHyphen && !bidi && text[offset + char.length] !== "\u2060") {
+            if (softHyphen && !bidi && text[offset + char.length] !== "\u2060" && text[offset + char.length] !== "\ufeff") {
               const width = measureScript("-", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale;
               if (units + (line ? space : 0) + wordUnits + width <= lineMaximum(lineIndex === 0))
                 discretionary = {length: word.length, units: wordUnits, paintAdjustment: wordPaintAdjustment, width};
@@ -2389,7 +2389,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (afterTab && word) { x += layoutLoss; layoutLoss = 0; afterTab = false; }
             offset = text.indexOf(word, offset);
             const limit = offset + word.length;
-            let invisibleControl = bodyPaint ? Math.min(...[text.indexOf("\u00ad", offset), text.indexOf("\u200b", offset), text.indexOf("\u2060", offset)].filter(position => position >= 0), limit) : limit;
+            let invisibleControl = bodyPaint ? Math.min(...[text.indexOf("\u00ad", offset), text.indexOf("\u200b", offset), text.indexOf("\u2060", offset), text.indexOf("\ufeff", offset)].filter(position => position >= 0), limit) : limit;
             while (offset < limit) {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const style = styles[styleIndex];
@@ -2427,7 +2427,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if (!sameProperties) portionLeft = x;
               }
               const paintHyphen = bodyPaint && text[offset] === "\u00ad" && discretionaryBreaks.has(lineIndex) && index === words.length - 1 && offset === limit - 1;
-              if (bodyPaint && (text[offset] === "\u00ad" || text[offset] === "\u2060" || text[offset] === "\u200b")) {
+              if (bodyPaint && (text[offset] === "\u00ad" || text[offset] === "\u2060" || text[offset] === "\ufeff" || text[offset] === "\u200b")) {
                 // Invisible controls retain source offsets and a whole-twip portion boundary.
                 const width = x + layoutLoss - portionLeft;
                 x = portionLeft + Math.round(width * 20) / 20;
@@ -2435,7 +2435,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 previousStyle = undefined;
                 if (!paintHyphen) {
                   offset++;
-                  invisibleControl = Math.min(...[text.indexOf("\u00ad", offset), text.indexOf("\u200b", offset), text.indexOf("\u2060", offset)].filter(position => position >= 0), limit);
+                  invisibleControl = Math.min(...[text.indexOf("\u00ad", offset), text.indexOf("\u200b", offset), text.indexOf("\u2060", offset), text.indexOf("\ufeff", offset)].filter(position => position >= 0), limit);
                   continue;
                 }
               }

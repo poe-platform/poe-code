@@ -1297,7 +1297,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (pendingBreak !== undefined) {
           // Keep the candidate in the current word until its next source character
           // is known, including across retained stream and style boundaries.
-          if (character !== "\u2060") {
+          if (character !== "\u2060" && character !== "\ufeff") {
             await finishWord(pendingBreak);
             gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
           }
@@ -1321,7 +1321,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, bidiFont?.font);
         const softHyphen = discretionaryHyphens && character === "\u00ad";
         const zeroWidthBreak = discretionaryHyphens && character === "\u200b";
-        const invisible = softHyphen || zeroWidthBreak || discretionaryHyphens && character === "\u2060";
+        const invisible = softHyphen || zeroWidthBreak || discretionaryHyphens && (character === "\u2060" || character === "\ufeff");
         const display = invisible ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
         const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
         const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
@@ -1348,7 +1348,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousPaintSize = paintSize; previousFitSize = fitSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
         if (character === "\t" || character === "\u00ad") shrinkLines = false;
-        if (!rotation && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
+        if (!rotation && !invisible && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
           if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
           await finishWord();
           if (character === "\t" && tabLayout) {
@@ -2333,10 +2333,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               let firstCharacter = true, drawnOffset = offset, drawEnd = offset;
               const draw = async (value: string) => {
                 if (!value) return;
-                if (discretionaryHyphens && (value.includes("\u00ad") || value.includes("\u2060") || value.includes("\u200b"))) {
-                  const parts = value.split(/([\u00ad\u2060\u200b])/u);
+                if (discretionaryHyphens && (value.includes("\u00ad") || value.includes("\u2060") || value.includes("\ufeff") || value.includes("\u200b"))) {
+                  const parts = value.split(/([\u00ad\u2060\ufeff\u200b])/u);
                   for (const [index, part] of parts.entries()) {
-                    if (part === "\u00ad" || part === "\u2060" || part === "\u200b") {
+                    if (part === "\u00ad" || part === "\u2060" || part === "\ufeff" || part === "\u200b") {
                       // An invisible control ends a Writer layout portion.
                       // Keep its source bytes, but neither paint nor advance a glyph.
                       const width = x + layoutLoss - portionLeft;

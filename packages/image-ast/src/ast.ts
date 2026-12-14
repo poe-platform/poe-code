@@ -377,6 +377,8 @@ export interface SharpInputOptions {
   readonly density?: number;
   /** Vertical PDF raster density in pixels per inch; defaults to density. */
   readonly densityY?: number;
+  /** Rasterize the PDF CropBox instead of the default MediaBox. */
+  readonly useCropBox?: boolean;
   readonly page?: number;
   readonly pages?: number;
   readonly animated?: boolean;

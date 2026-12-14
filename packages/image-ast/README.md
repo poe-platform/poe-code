@@ -44,7 +44,8 @@ fail explicitly. PDF and SVG rasterization use the PDF engine.
 
 PDF inputs accept `density` and optional `densityY` in pixels per inch. Both axes
 are preserved in `resolution` after rotation. Metadata inspection reads PDF
-indexes without rasterizing pages.
+indexes without rasterizing pages. Set `useCropBox: true` to rasterize the visible
+CropBox instead of the default MediaBox; metadata uses the same selected bounds.
 
 ## Storage and resource ownership
 

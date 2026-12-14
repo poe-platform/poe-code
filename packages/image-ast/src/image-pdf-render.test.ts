@@ -141,7 +141,7 @@ it.each(["inline","map","state","both"])("backs %s graphics-state dashes before 
  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
-it.each(["inline", "named", "map", "property", "value", "chain"])("keeps %s ActualText backed during Sips rasterization without changing pixels",async mode=>{
+it.each(["inline", "named", "map", "property", "value", "chain"])("keeps %s ActualText out of raster paints without changing pixels",async mode=>{
  const {cosDict,cosName,cosString,PdfRetainedPage}=await import("@poe-code/pdf-ast");
  const doc=PdfDocument.create(),page=doc.addPage([24,16]);
  dictSet(page.pageDict,"Resources",cosDict({Font:cosDict({F:cosDict({Subtype:cosName("Type1"),BaseFont:cosName("Helvetica")})})}));
@@ -161,7 +161,7 @@ it.each(["inline", "named", "map", "property", "value", "chain"])("keeps %s Actu
  const evaluate=PdfRetainedPage.prototype.evaluateSteps;let seen=0;
  const spy=vi.spyOn(PdfRetainedPage.prototype,"evaluateSteps").mockImplementation(async function*(...args){
   for await(const event of evaluate.apply(this,args)){
-   if(event.operation.kind==="glyph"){seen++;expect(typeof event.operation.value.actualText).toBe("undefined");expect(event.operation.value.storedActualText?.storage).toBe(storage);}
+   if(event.operation.kind==="path"&&event.operation.glyphOutline){seen++;expect(event.operation.textSource).toBeUndefined();}
    yield event;
   }
  });

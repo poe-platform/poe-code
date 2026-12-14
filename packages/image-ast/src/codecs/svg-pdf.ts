@@ -1,3 +1,4 @@
+import { pdfImageDimensions } from "./pdf-geometry.js";
 import { embedPdfImage } from "./pdf-pixels.js";
 import {multiplySvgMatrices,applySvgTransform} from "./svg-transform.js";
 import type {SvgMatrix} from "./svg-renderer.js";
@@ -50,7 +51,7 @@ export function isSvgBytes(bytes: Uint8Array): boolean {
 
 export function readPdfMetadata(
   bytes: Uint8Array,
-  options?: Pick<SharpInputOptions, "page" | "density" | "densityY">
+  options?: Pick<SharpInputOptions, "page" | "density" | "densityY" | "useCropBox">
 ): ImageMetadata {
   const doc = PdfDocument.load(bytes);
   const pageIdx = Math.max(0, Math.min(doc.pageCount - 1, options?.page ?? 0));
@@ -59,10 +60,7 @@ export function readPdfMetadata(
   const unit = doc.cos.resolve(dictGet(page.pageDict, "UserUnit"));
   const userUnit = unit?.kind === "number" && Number.isFinite(unit.value) && unit.value > 0 ? unit.value : 1;
   const densityY = options?.densityY ?? density;
-  const rotation = page.getRotation(), quarter = rotation === 90 || rotation === 270;
-  const round = densityY === density ? Math.round : Math.ceil;
-  const width = Math.max(1, round((quarter ? page.height : page.width) * userUnit * density / 72));
-  const height = Math.max(1, round((quarter ? page.width : page.height) * userUnit * densityY / 72));
+  const { width, height } = pdfImageDimensions({ mediaBox: page.getMediaBox(), cropBox: page.getCropBox(), rotation: page.getRotation(), userUnit }, options);
 
   return {
     format: "pdf",
@@ -82,15 +80,15 @@ export function readPdfMetadata(
 
 export function decodePdfImage(
   bytes: Uint8Array,
-  options?: Pick<SharpInputOptions, "page" | "density" | "densityY">
+  options?: Pick<SharpInputOptions, "page" | "density" | "densityY" | "useCropBox">
 ): RgbaImage {
   const doc = PdfDocument.load(bytes);
   const pageIdx = Math.max(0, Math.min(doc.pageCount - 1, options?.page ?? 0));
   const density = options?.density ?? 72;
   const densityY = options?.densityY ?? density;
   const rotation = doc.getPage(pageIdx).getRotation(), quarter = rotation === 90 || rotation === 270;
-  const pngBytes = renderPdfPageToPng(bytes, pageIdx, densityY === density ? { scale: density / 72 }
-    : { dpiX: quarter ? densityY : density, dpiY: quarter ? density : densityY });
+  const pngBytes = renderPdfPageToPng(bytes, pageIdx, { useCropBox: options?.useCropBox, ...(densityY === density ? { scale: density / 72 }
+    : { dpiX: quarter ? densityY : density, dpiY: quarter ? density : densityY }) });
   const { properties: ignoredProperties, ...decoded } = decodePngImage(pngBytes);
   return {
     ...decoded,

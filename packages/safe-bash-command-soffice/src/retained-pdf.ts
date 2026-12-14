@@ -2026,9 +2026,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
             const quantizedTracking = preciseTracking && active?.characterSpacing && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
             if (!quantizedTracking || range.space || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
+            let underlineGap = 0;
             if (paintedStyle !== active) {
               const sameProperties = sameDocxRunProperties(paintedStyle, active);
               const adjustment = (sameProperties ? 0 : layoutLoss) + (endnoteSeparator !== undefined || roundBodySpaces ? spacingLoss : 0);
+              // Restore glyph metrics at a baseline reset, but join the unchanged underline.
+              if (!sameProperties && paintedStyle && active && (active.underline === 1 || active.underline === 2)
+                && (paintedStyle.baselineRise ?? 0) === (active.baselineRise ?? 0)
+                && sameDocxRunProperties({...paintedStyle, baselineRise: active.baselineRise}, active)) underlineGap = layoutLoss;
               if (!sameProperties) layoutLoss = 0;
               if (endnoteSeparator !== undefined || roundBodySpaces) spacingLoss = 0;
               if (adjustment) {
@@ -2342,7 +2347,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const script = docxScript(runSize, active.verticalAlign, active.bold ?? heading, !!active.italic, active.fontFamily, active.emphasis);
               // Join continued underline fragments at their contracted endpoint;
               // strike-through retains the original uncontracted origin.
-              const underlineLeft = runLeft + (previousPaintedStyle === active && (active.underline === 1 && !active.outline || active.underline === 2)
+              const underlineLeft = runLeft - underlineGap + (previousPaintedStyle === active && (active.underline === 1 && !active.outline || active.underline === 2)
                 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, script.size)) : 0);
               await decorate(active, runLeft, x, active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft, hardBlank);
             }

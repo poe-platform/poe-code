@@ -37,6 +37,28 @@ async function convert(input: Uint8Array, route: "command" | "file" | "sync" | "
   } finally {await fs.destroy();}
 }
 const close = (actual: number, expected: number, tolerance = 0.2) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} vs ${expected}`);
+for (const route of ["sync", "async", "file", "command"] as const)
+it(`joins body underlines across explicit baseline resets (${route})`, async () => {
+  const page = PdfDocument.load(await convert(fixture("story-underline-inheritance-header-single-defaults"), route)).getPage(0);
+  const {glyphs, paths} = page.evaluateDisplayList();
+  const body = glyphs.filter(glyph => Math.abs(page.height - glyph.baselineY - 83.25) < 0.01);
+  assert.equal(body.map(glyph => glyph.unicode).join(""), "Before X After");
+  for (const [index, relative] of [38.7, 46.7, 50.024].entries())
+    close(body[7 + index]!.matrix[4] - body[0]!.matrix[4], relative, 0.02);
+  const intervals = paths.flatMap(path => {
+    const [start, end] = path.segments;
+    return start?.kind === "move" && end?.kind === "line" && Math.abs(page.height - start.y - 84.55) < 0.001
+      ? [[start.x, end.x]] : [];
+  }).sort((a, b) => a[0]! - b[0]!);
+  assert.ok(intervals.length > 0);
+  let right = intervals[0]![1]!;
+  for (const interval of intervals.slice(1)) {
+    assert.ok(interval[0]! <= right + 0.001, `underline gap: ${right} to ${interval[0]}`);
+    right = Math.max(right, interval[1]!);
+  }
+  close(intervals[0]![0]!, 90, 0.001);
+  close(right, 165.4);
+});
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM: header/footer ×
 // single/double/words × direct/character/paragraph/defaults/basedOn/none.
 for (const sample of reference) it(`retains inherited story underline: ${sample.name}`, async () => {

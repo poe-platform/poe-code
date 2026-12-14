@@ -1,32 +1,60 @@
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone)]
 pub struct AllocationGuard {
-    allocated_bytes: AtomicUsize,
+    allocated_bytes: Arc<AtomicUsize>,
     max_bytes: usize,
+}
+
+impl Default for AllocationGuard {
+    fn default() -> Self { Self::new(usize::MAX) }
+}
+
+/// Conservatively owns an operation's admissions until all its users finish.
+/// Cloned scopes share one owner; separate scopes still share the host guard.
+#[derive(Debug)]
+pub struct AllocationScope {
+    guard: AllocationGuard,
+    allocated_bytes: AtomicUsize,
+}
+
+impl AllocationScope {
+    pub fn reserve(&self, bytes: usize) -> Result<(), String> {
+        self.guard.try_reserve(bytes)?;
+        self.allocated_bytes.fetch_add(bytes, Ordering::Relaxed);
+        Ok(())
+    }
+
+    pub fn remaining_bytes(&self) -> usize {
+        self.guard.max_bytes.saturating_sub(self.guard.current_bytes())
+    }
+}
+
+impl Drop for AllocationScope {
+    fn drop(&mut self) {
+        self.guard.release(self.allocated_bytes.load(Ordering::Relaxed));
+    }
 }
 
 impl AllocationGuard {
     pub fn new(max_bytes: usize) -> Self {
         Self {
-            allocated_bytes: AtomicUsize::new(0),
+            allocated_bytes: Arc::new(AtomicUsize::new(0)),
             max_bytes,
         }
     }
 
     pub fn try_reserve(&self, bytes: usize) -> Result<(), String> {
-        if self.max_bytes == 0 {
-            return Ok(());
-        }
         let mut current = self.allocated_bytes.load(Ordering::Relaxed);
         loop {
-            let next = current.saturating_add(bytes);
-            if next > self.max_bytes {
+            if bytes > self.max_bytes.saturating_sub(current) {
                 return Err(format!(
                     "Memory budget exceeded: requested {bytes} bytes (limit {} bytes)",
                     self.max_bytes
                 ));
             }
+            let next = current + bytes;
             match self.allocated_bytes.compare_exchange_weak(
                 current,
                 next,
@@ -40,14 +68,22 @@ impl AllocationGuard {
     }
 
     pub fn release(&self, bytes: usize) {
-        self.allocated_bytes.fetch_sub(
-            bytes.min(self.allocated_bytes.load(Ordering::Relaxed)),
-            Ordering::Relaxed,
-        );
+        let mut current = self.allocated_bytes.load(Ordering::Relaxed);
+        loop {
+            match self.allocated_bytes.compare_exchange_weak(current,
+                current.saturating_sub(bytes), Ordering::SeqCst, Ordering::Relaxed) {
+                Ok(_) => return,
+                Err(actual) => current = actual,
+            }
+        }
     }
 
     pub fn current_bytes(&self) -> usize {
         self.allocated_bytes.load(Ordering::Relaxed)
+    }
+
+    pub fn scope(&self) -> Arc<AllocationScope> {
+        Arc::new(AllocationScope { guard: self.clone(), allocated_bytes: AtomicUsize::new(0) })
     }
 }
 
@@ -81,9 +117,26 @@ mod tests {
     }
 
     #[test]
-    fn allocation_guard_unlimited_when_max_bytes_is_zero() {
+    fn allocation_guard_zero_rejects_nonempty_reservations() {
         let guard = AllocationGuard::new(0);
-        guard.try_reserve(10 * 1024 * 1024).unwrap();
+        guard.try_reserve(0).unwrap();
+        assert!(guard.try_reserve(1).is_err());
+        assert_eq!(guard.current_bytes(), 0);
+    }
+
+    #[test]
+    fn allocation_scopes_share_and_release_the_invocation_allowance() {
+        let guard = AllocationGuard::new(32);
+        let first = guard.scope();
+        first.reserve(24).unwrap();
+        {
+            let second = guard.scope();
+            assert!(second.reserve(16).is_err());
+            second.reserve(8).unwrap();
+            assert_eq!(guard.current_bytes(), 32);
+        }
+        assert_eq!(guard.current_bytes(), 24);
+        drop(first);
         assert_eq!(guard.current_bytes(), 0);
     }
 

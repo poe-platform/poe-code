@@ -28,7 +28,7 @@ import { PdfPage } from "../canvas.js";
 import { dictGet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import type { PdfPixelStorage, PdfStoredOperations, PdfStoredClipPaths, PdfStoredPath, PdfClipPath, PdfDisplayList, PdfPaintGroup, PdfPaintOperation, PdfPathSegment, PdfRgbColor, PdfPlacedGlyph, PdfEvaluatedPath, PdfEvaluatedImage, PdfSoftMask } from "../ast.js";
 import { applyPredictor, decodeFlate, encodeFlate, encodeLzw } from "../cos/filters.js";
-import { flattenCubicPoints } from "./cubic.js";
+import { CubicPoints } from "./cubic.js";
 import { downscaleImage, sampleImageLinear, sampleSplashImage, sampleSplashAreaSteps, splashImageRange, type SplashImageArea } from "./image-sampling.js";
 import { appendStrokePoint, strokePointAt, strokeOutlinePoints, type StrokePoint, type StrokeSubpath } from "./stroke.js";
 
@@ -627,6 +627,7 @@ function *projectStrokeSubpaths(segments: readonly PdfPathSegment[], pageHeight:
     : [];
   let points = fresh();
   let current: StrokePoint = [0, 0];
+  let cubic: CubicPoints | undefined;
   for (const block of pathSegmentBlocks(segments, stored, input)) {
     if (!block) { yield null; continue; }
     for (const segment of block) {
@@ -644,7 +645,7 @@ function *projectStrokeSubpaths(segments: readonly PdfPathSegment[], pageHeight:
         const a = toScreen(segment.x1, segment.y1), b = toScreen(segment.x2, segment.y2);
         const end = toScreen(segment.x, segment.y);
         let first = true;
-        for (const point of flattenCubicPoints(current[0], current[1], a[0], a[1], b[0], b[1], end[0], end[1])) {
+        for (const point of (cubic ??= new CubicPoints()).reset(current[0], current[1], a[0], a[1], b[0], b[1], end[0], end[1])) {
           if (first) { first = false; continue; }
           if (++work % 16384 === 0) yield null;
           yield* appendStrokePoint(points, point);
@@ -681,6 +682,7 @@ function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, ori
     const blocks = pathSegmentBlocks(segments, stored, input);
     let block: Iterator<PdfPathSegment> | undefined, curve: Iterator<StrokePoint> | undefined;
     let curveX = 0, curveY = 0, finished = false, pause = false;
+    let cubic: CubicPoints | undefined;
     // A segment emits at most a closing edge and four rectangle sides. Curves
     // retain only their subdivision iterator, never the full projected outline.
     const pending: Edge[] = [];
@@ -771,9 +773,9 @@ function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, ori
               if (degenerateOnly && minX < maxX && minY < maxY) {
                 currentX = curveX; currentY = curveY; points++; continue;
               }
-              curve = flattenCubicPoints(currentX, currentY,
+              curve = (cubic ??= new CubicPoints()).reset(currentX, currentY,
                 (segment.x1 - originX) * scale - offsetX, (pageTop - segment.y1) * scale - offsetY,
-                (segment.x2 - originX) * scale - offsetX, (pageTop - segment.y2) * scale - offsetY, curveX, curveY)[Symbol.iterator]();
+                (segment.x2 - originX) * scale - offsetX, (pageTop - segment.y2) * scale - offsetY, curveX, curveY);
               curve.next(); // The initial point is already currentX/currentY.
             } else {
               if (points > 1) edge(currentX, currentY, firstX, firstY);

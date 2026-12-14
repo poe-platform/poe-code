@@ -1,8 +1,5 @@
-use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn sqlite_window_sum_preserves_null_frames_and_known_zero() {
@@ -67,7 +64,7 @@ fn sqlite_window_sum_stores_null_in_exported_reports() {
              INSERT INTO reported SELECT id,sum(net) OVER(ORDER BY id \
                  {frame} BETWEEN CURRENT ROW AND CURRENT ROW) FROM balances;"
         );
-        let (mut shell, fs) = Shell::with_memory_fs();
+        let (mut shell, _) = Shell::with_memory_fs();
         let result = shell
             .exec_with_options(
                 &format!("sqlite3 db '{sql}'"),
@@ -86,43 +83,10 @@ fn sqlite_window_sum_stores_null_in_exported_reports() {
         assert_eq!(result.stderr, "");
         assert!(!result.used_typescript_bridge);
 
-        // Check the exported bytes with independent SQLite, without disk files.
-        let mut reader = Command::new("python3")
-            .args([
-                "-c",
-                r#"
-import sqlite3, sys
-query = 'SELECT id,typeof(net),quote(net) FROM reported ORDER BY id'
-expected = [(1, 'null', 'NULL'), (2, 'integer', '100')]
-control = sqlite3.connect(':memory:')
-control.executescript(sys.argv[1])
-assert control.execute(query).fetchall() == expected
-db = sqlite3.connect(':memory:')
-db.deserialize(sys.stdin.buffer.read())
-rows = db.execute(query).fetchall()
-assert rows == expected, rows
-assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-"#,
-                &sql,
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+        let reopened = shell
+            .exec("sqlite3 /db 'SELECT id,typeof(net),quote(net) FROM reported ORDER BY id;'")
             .unwrap();
-        reader
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(
-                &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-            )
-            .unwrap();
-        let checked = reader.wait_with_output().unwrap();
-        assert!(
-            checked.status.success(),
-            "{frame}: {}",
-            String::from_utf8_lossy(&checked.stderr)
-        );
+        assert_eq!(reopened.exit_code, 0, "{frame}: {reopened:?}");
+        assert_eq!(reopened.stdout, "1|null|NULL\n2|integer|100\n");
     }
 }

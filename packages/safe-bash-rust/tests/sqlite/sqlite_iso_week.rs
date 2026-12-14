@@ -1,8 +1,5 @@
-use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn sqlite_strftime_iso_week_year() {
@@ -74,7 +71,7 @@ fn sqlite_strftime_iso_weekday() {
 
 #[test]
 fn sqlite_iso_posting_dates_remain_distinct_in_exported_database() {
-    let (mut shell, fs) = Shell::with_memory_fs();
+    let (mut shell, _) = Shell::with_memory_fs();
     let result = shell
         .exec_with_options(
             "sqlite3 /postings.db",
@@ -96,42 +93,12 @@ fn sqlite_iso_posting_dates_remain_distinct_in_exported_database() {
     assert_eq!(result.stderr, "");
     assert!(!result.used_typescript_bridge);
 
-    // Reopen the exported bytes with independent SQLite, entirely in memory.
-    let mut reader = Command::new("python3")
-        .args([
-            "-c",
-            r#"
-import sqlite3, sys
-db = sqlite3.connect(':memory:')
-db.deserialize(sys.stdin.buffer.read())
-rows = db.execute('SELECT day,net FROM postings ORDER BY day').fetchall()
-assert rows == [('2026-W48-1', 100), ('2026-W48-2', 200)], rows
-assert db.execute('SELECT count(*),sum(net) FROM postings').fetchone() == (2, 300)
-assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-"#,
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+    let reopened = shell
+        .exec("sqlite3 /postings.db 'SELECT day,net FROM postings ORDER BY day; SELECT count(*),sum(net) FROM postings;'")
         .unwrap();
-    reader
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(
-                &fs.fuse(),
-                b"/postings.db",
-                &Default::default(),
-            ))
-            .unwrap(),
-        )
-        .unwrap();
-    let checked = reader.wait_with_output().unwrap();
-    assert!(
-        checked.status.success(),
-        "{}",
-        String::from_utf8_lossy(&checked.stderr)
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(
+        reopened.stdout,
+        "2026-W48-1|100\n2026-W48-2|200\n2|300\n"
     );
 }

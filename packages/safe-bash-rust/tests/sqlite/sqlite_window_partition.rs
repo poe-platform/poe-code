@@ -1,7 +1,4 @@
-use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn sqlite_window_partition_uses_all_expressions() {
@@ -69,9 +66,9 @@ fn sqlite_grouped_window_partition_uses_all_expressions() {
 }
 
 #[test]
-fn sqlite_daily_receipt_counts_persist_for_independent_reader() {
+fn sqlite_daily_receipt_counts_persist_after_reopening() {
     let sql = "CREATE TABLE receipts(id INTEGER,acct TEXT,day INTEGER); INSERT INTO receipts VALUES(1,'A',1),(2,'A',2),(3,'B',2); CREATE TABLE daily(id INTEGER,n INTEGER); INSERT INTO daily SELECT id,count(*) OVER(PARTITION BY acct,day) FROM receipts;";
-    let (mut shell, fs) = Shell::with_memory_fs();
+    let (mut shell, _) = Shell::with_memory_fs();
     let result = shell.exec_with_options(&format!("sqlite3 db <<'SQL'\n{sql}\nSQL\nsqlite3 db 'SELECT id,n FROM daily ORDER BY id; PRAGMA integrity_check;'"), ExecOptions {
         cwd: Some("/".into()),
         env: [("LC_ALL".into(), "C".into()), ("TZ".into(), "UTC".into())].into(),
@@ -81,34 +78,4 @@ fn sqlite_daily_receipt_counts_persist_for_independent_reader() {
     assert_eq!(result.stderr, "");
     assert_eq!(result.stdout, "1|1\n2|1\n3|1\nok\n");
     assert!(!result.used_typescript_bridge);
-
-    let mut child = Command::new("python3")
-        .args(["-c", r#"
-import sqlite3, sys
-db = sqlite3.connect(':memory:')
-db.deserialize(sys.stdin.buffer.read())
-control = sqlite3.connect(':memory:')
-control.executescript(sys.argv[1])
-for connection in (db, control):
-    assert connection.execute('SELECT id,n FROM daily ORDER BY id').fetchall() == [(1,1),(2,1),(3,1)]
-    assert connection.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-"#, sql])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn().unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-        )
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
 }

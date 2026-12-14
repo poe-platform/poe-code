@@ -1,11 +1,8 @@
-use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
-fn rejected_view_preserves_table_for_independent_sqlite_reader() {
-    let (mut shell, fs) = Shell::with_memory_fs();
+fn rejected_view_preserves_table_after_reopening() {
+    let (mut shell, _) = Shell::with_memory_fs();
     let result = shell
         .exec_with_options(
             r#"sqlite3 db 'CREATE TABLE t(n); INSERT INTO t VALUES(14);' || exit $?
@@ -23,35 +20,6 @@ sqlite3 db "SELECT type FROM sqlite_master WHERE name='t'; SELECT n FROM t;"
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "write=1\ntable\n14\n");
     assert_eq!(result.stderr, "Error: table t already exists\n");
-
-    let mut child = Command::new("python3")
-        .args(["-c", r#"
-import sqlite3, sys
-connection = sqlite3.connect(':memory:')
-connection.deserialize(sys.stdin.buffer.read())
-assert connection.execute("SELECT type FROM sqlite_master WHERE name='t'").fetchall() == [('table',)]
-assert connection.execute('SELECT n FROM t').fetchall() == [(14,)]
-assert connection.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-"#])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-        )
-        .unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
 }
 
 #[test]

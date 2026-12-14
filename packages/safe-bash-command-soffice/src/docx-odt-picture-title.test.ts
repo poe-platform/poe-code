@@ -9,7 +9,7 @@ import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, run
 
 const encode = (value: string) => new TextEncoder().encode(value);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
-const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;").replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
+const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll('"', "&quot;").replaceAll("\r", "&#13;").replaceAll("\n", "&#10;").replaceAll("\t", "&#9;");
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
 function text(node: XmlElement, body = false): string {
@@ -19,6 +19,8 @@ function text(node: XmlElement, body = false): string {
 // Nonempty titles and descriptions remain separate in recorded Writer WASM
 // (@matbee/libreoffice-converter 2.7.2) output; absent/empty fields are omitted.
 const cases = [
+  // Recorded Writer WASM preserves CR, CRLF, LF and tab in each metadata field.
+  ...["\r", "\r\n", "\n", "\t"].flatMap(separator => [{title: `a${separator}b`}, {descr: `a${separator}b`}]),
   {}, {title: "Revenue <growth> & costs"}, {descr: "Description only"},
   {title: "Chart title", descr: "Distinct description"}, {title: "Résumé Δ κόστος"}, {title: "", descr: ""},
   {title: "Title - with separator", descr: "Description - with separator"}, {title: "  spaced\tline\nnext  "},
@@ -57,7 +59,11 @@ for (const anchor of [false, true]) it(`retains exact DOCX picture titles and de
   assert.deepEqual(input, original);
 });
 for (const mode of ["file", "command", "input limit", "output limit", "storage", "cancel storage", "publish"] as const) it(`streams picture titles and descriptions with bounded IO and atomic output (${mode})`, async t => {
-  const metadata = [{title: "a".repeat(16383) + "🟥<&\t\nRésumé".repeat(100), descr: "b".repeat(16383) + "第一行 & second <line>\nFinal 🟥 line.\t".repeat(100)}];
+  // Split UTF-8 and CRLF across the retained reader's 16 KiB chunks.
+  const metadata = [
+    {title: "a".repeat(16383) + "🟥<&\t\r\nRésumé\r".repeat(100), descr: "b".repeat(16383) + "第一行 & second <line>\r\nFinal 🟥 line.\t\r".repeat(100)},
+    {title: "a".repeat(16383) + "\r\n🟥 end", descr: "b".repeat(16383) + "\r\n終"}
+  ];
   const input = document(metadata), saved = encode("previous ODT"), backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const scratch = new Set<unknown>(), failure = new Error(mode);
   let diagnostic = "", injected = false;

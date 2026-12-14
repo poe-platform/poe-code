@@ -564,6 +564,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           linkedOwner = linked?.first ?? -1; uri = undefined;
           const id = linked && await xml.attribute(linked, "id");
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
+          else if (linked) {
+            const anchor = await xml.attribute(linked, "anchor");
+            if (anchor && anchor.length) uri = await retain((async function* () {
+              yield encoder.encode("#");
+              yield* xml.xml.value(anchor, true);
+            })());
+          }
         }
         const reference = resolveNotes.has(name);
         const characterSpacing = !reference && !math ? Number(await runProperties?.spacing.get(BigInt(run.name.start)) ?? 2147483648n) - 2147483648 : 0;

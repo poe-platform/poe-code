@@ -183,9 +183,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (active.position ? ` style:text-position="${active.position * 50 / (size ?? 11)}% 100%"` :
               verticalAlign || nextRepeatedEndnote ? ` style:text-position="${nextRepeatedEndnote || verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
         }
-        // Keep ordinary adjacent text in one span when its exported formatting is identical.
+        // Keep adjacent text in one span when its formatting and retained link are identical.
         const coalesced = opened && properties === currentProperties &&
-          !current?.image && !active?.image && !current?.uri && !active?.uri && !current?.pageField && !active?.pageField &&
+          current?.uri?.position === active?.uri?.position && current?.uri?.size === active?.uri?.size &&
+          !current?.image && !active?.image && !current?.pageField && !active?.pageField &&
           !current?.footnoteReference && !active?.footnoteReference && !current?.endnote && !active?.endnote;
         if (!coalesced) await close();
         current = active;

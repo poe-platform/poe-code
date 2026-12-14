@@ -82,9 +82,10 @@ it("keeps escaped destinations, mixed styles and whitespace inside exactly the l
   assert.equal(result.exitCode, 0, result.stderr);
   const content = inspect(files.get("/source.odt")!);
   const links = content.filter(node => node.localName === "a");
-  assert.equal(links.slice(0, -1).map(text).join(""), "Read  café\treport\nnext");
-  assert.ok(links.slice(0, -1).every(node => attr(node, "href") === uri));
-  assert.deepEqual([text(links.at(-1)!), attr(links.at(-1)!, "href")], ["Other", target]);
+  assert.equal(links.slice(0, -2).map(text).join(""), "Read  café\treport\nnext");
+  assert.ok(links.slice(0, -2).every(node => attr(node, "href") === uri));
+  assert.deepEqual([text(links.at(-2)!), attr(links.at(-2)!, "href")], ["Other", target]);
+  assert.deepEqual([text(links.at(-1)!), attr(links.at(-1)!, "href")], ["Internal", "#bookmark"]);
   assert.equal(text(content.find(node => node.localName === "p")!), "Before Read  café\treport\nnextOther after.InternalMissing");
   const properties = links.map(link => content.find(node => node.localName === "style" && attr(node, "name") === attr(link.children[0]!, "style-name"))!.children[0]!);
   assert.equal(attr(properties[0]!, "font-weight"), "bold");
@@ -110,6 +111,7 @@ it("streams long UTF-8 targets and labels through table cells and final runs", a
 
 for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds hyperlink ODT I/O and cleans up on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), saved = encode("previous");
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-hyperlink/internal.docx", import.meta.url)));
   const source = mode === "storage" || mode === "success" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(input)), "word/padding.bin": new Uint8Array(9 * 1024 * 1024)}) : input;
   await writeFuseFile(fs, "/source.docx", source); await writeFuseFile(fs, "/source.odt", saved);
   const handles = new Set<unknown>();
@@ -151,4 +153,42 @@ for (const mode of ["success", "input limit", "output limit", "storage", "publis
   if (mode === "storage" || mode === "success") assert.ok(created > 0);
   assert.equal(closed, created);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+});
+
+for (const [name, route] of [["internal", "async"], ["internal-split", "async"], ["internal-two-page", "async"], ["internal", "file"], ["internal", "command"]] as const)
+it(`retains the recorded ${name} anchor and destination (${route})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-hyperlink/${name}.docx`, import.meta.url)));
+  const original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/source.docx", input]]);
+  await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", encode("previous"));
+  const args = ["--headless", "--convert-to", "odt", "/source.docx"];
+  const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
+  const result = route === "async" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr
+  });
+  assert.equal(result.exitCode, 0);
+  const content = inspect(route === "async" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt"));
+  const links = content.filter(node => node.localName === "a");
+  assert.equal(links.length, 1);
+  assert.ok(links.every(link => attr(link, "href") === "#Target_A"));
+  assert.equal(links.map(text).join(""), name === "internal-split" ? "Opentarget" : "Open target");
+  const destination = content.find(node => node.localName === "p" && node.children.some(child => child.localName === "bookmark-start" && attr(child, "name") === "Target_A"));
+  assert.ok(destination);
+  assert.equal(text(destination), "DestinationTARGETtail");
+  assert.deepEqual(route === "async" ? files.get("/source.docx") : await readFuseFile(fs, "/source.docx"), original);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+});
+
+it("streams escaped internal anchors through styled table runs without treating them as relationship IDs", async () => {
+  const anchor = "目é".repeat(5000) + '&"<>', escaped = escape(anchor);
+  const source = document(`<w:tbl><w:tr><w:tc><w:p><w:hyperlink w:anchor="${escaped}"><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">Open </w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:t>target</w:t></w:r></w:hyperlink><w:r><w:t xml:space="preserve"> tail</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:bookmarkStart w:id="1" w:name="${escaped}"/><w:r><w:t>Target</w:t></w:r><w:bookmarkEnd w:id="1"/><w:hyperlink r:id="link" w:anchor="ignored"><w:r><w:t>External</w:t></w:r></w:hyperlink><w:hyperlink w:anchor=""><w:r><w:t>Empty</w:t></w:r></w:hyperlink></w:p>`);
+  const files = new Map([["/source.docx", source]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const content = inspect(files.get("/source.odt")!), links = content.filter(node => node.localName === "a");
+  assert.deepEqual(links.map(link => [text(link), attr(link, "href")]), [["Open ", "#" + anchor], ["target", "#" + anchor], ["External", target]]);
+  const properties = links.slice(0, 2).map(link => content.find(node => node.localName === "style" && attr(node, "name") === attr(link.children[0]!, "style-name"))!.children[0]!);
+  assert.equal(attr(properties[0]!, "font-weight"), "bold");
+  assert.equal(attr(properties[1]!, "font-style"), "italic");
+  assert.equal(attr(content.find(node => node.localName === "bookmark-start")!, "name"), anchor);
+  assert.equal(text(content.find(node => node.localName === "table-cell")!), "Open target tail");
 });

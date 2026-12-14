@@ -54,7 +54,7 @@ export interface DocxPageSize {
 export function docxLineNumbering(attributes: Readonly<Record<string, string | undefined>>): DocxPageSize["lineNumbering"] {
   const restart = attributes.restart;
   if (restart !== "newPage" && restart !== "continuous") return undefined;
-  const authoredStart = attributes.start?.trim(), start = Number(authoredStart);
+  const authoredStart = attributes.start?.trim() ?? "0", start = Number(authoredStart);
   if (!authoredStart || [...authoredStart].some(character => character < "0" || character > "9") || !Number.isSafeInteger(start) || start < 0) return undefined;
   const countBy = attributes.countBy?.trim(), interval = Number(countBy);
   if (!countBy || [...countBy].some(character => character < "0" || character > "9") || !Number.isSafeInteger(interval) || interval <= 0) return undefined;

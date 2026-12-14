@@ -4,6 +4,7 @@ import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs
 afterEach(() => {
   vi.doUnmock("node:fs/promises");
   vi.doUnmock("@poe-platform/safe-fs/node");
+  vi.doUnmock("@poe-platform/safe-fs/core");
   vi.resetModules();
 });
 
@@ -22,7 +23,12 @@ it.each([
   ["mutation-rename", "Installed native FUSE rename left the old path"],
   ["mutation-unlink", "Installed native FUSE unlink left the renamed path"],
   ["mutation-retained-read", "Installed native FUSE retained handle lost bytes"],
-  ["mutation-retained-write", "Installed native FUSE retained handle lost writes"]
+  ["mutation-retained-write", "Installed native FUSE retained handle lost writes"],
+  ["symlink-lookup", "Installed native FUSE lookup followed a symlink"],
+  ["symlink-target", "Installed native FUSE changed a symlink target"],
+  ["confined-read", "Installed native FUSE read escaped its granted root"],
+  ["confined-write", "Installed native FUSE write escaped its granted root"],
+  ["confined-remove", "Installed native FUSE removal escaped its granted root"]
 ] as const)("checks the installed native filesystem: %s", async (defect, message) => {
   const expected = Buffer.from('{"name":"native-consumer"}');
   const fs = createMemoryFuseFileSystem();
@@ -93,6 +99,28 @@ it.each([
         return data.length;
       };
     };
+  }
+  if (defect === "symlink-lookup") {
+    const lookup = fs.lookup.bind(fs);
+    fs.lookup = async (...args) => {
+      const entry = await lookup(...args);
+      return entry.attr.type === "symlink" ? { ...entry, attr: { ...entry.attr, type: "file" } } : entry;
+    };
+  }
+  if (defect === "symlink-target") fs.readlink = async () => new TextEncoder().encode("/wrong-target");
+  if (defect.startsWith("confined-")) {
+    vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {
+      const original = await importOriginal<typeof import("@poe-platform/safe-fs/core")>();
+      return {
+        ...original,
+        readFuseFile: (adapter, path, options) => defect === "confined-read" && path === "/up/file"
+          ? original.readFuseFile(adapter, "/native-mutations/file") : original.readFuseFile(adapter, path, options),
+        writeFuseFile: (adapter, path, bytes, options) => defect === "confined-write" && path === "/up/file"
+          ? original.writeFuseFile(adapter, "/native-mutations/file", bytes) : original.writeFuseFile(adapter, path, bytes, options),
+        removeFusePath: (adapter, path, options) => defect === "confined-remove" && path === "/up/file"
+          ? original.removeFusePath(adapter, "/native-mutations/file") : original.removeFusePath(adapter, path, options)
+      } satisfies Partial<typeof original>;
+    });
   }
   const open = vi.fn(async () => fs);
   vi.doMock("node:fs/promises", () => ({ readFile: async () => expected, readdir: async () => ["package.json", "second"] }));

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
-import { FsError, mkdirFusePath, openFuseFile, readFuseFile, removeFusePath, renameFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
+import { FsError, mkdirFusePath, openFuseFile, readFuseFile, removeFusePath, renameFusePath, symlinkFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
 import { openRealFuseFileSystem } from "@poe-platform/safe-fs/node";
 
 const expected = await readFile(new URL("./package.json", import.meta.url));
@@ -90,6 +90,47 @@ try {
     }
     await assert.rejects(fs.read(retained.ino, retained.fh, 0n, 1),
       error => error instanceof FsError && error.code === "EBADF", "Installed native FUSE retained handle survived release");
+
+    await mkdirFusePath(fs, "/native-mutations/confined");
+    await writeFuseFile(fs, "/native-mutations/confined/file", original);
+    await symlinkFusePath(fs, "/file", "/native-mutations/confined/absolute");
+    await symlinkFusePath(fs, "..", "/native-mutations/confined/up");
+    const parent = await fs.lookup(fs.root, encoder.encode("native-mutations"));
+    try {
+      const confined = await fs.lookup(parent.ino, encoder.encode("confined"));
+      try {
+        for (const [name, target] of [["absolute", "/file"], ["up", ".."]]) {
+          const link = await fs.lookup(confined.ino, encoder.encode(name));
+          try {
+            assert.equal(link.attr.type, "symlink", "Installed native FUSE lookup followed a symlink");
+            assert.deepEqual(await fs.readlink(link.ino), encoder.encode(target),
+              "Installed native FUSE changed a symlink target");
+          } finally {
+            await fs.forget(link.ino, 1);
+          }
+        }
+        const options = { root: confined.ino };
+        assert.deepEqual(await readFuseFile(fs, "/absolute", options), original,
+          "Installed native FUSE absolute symlink escaped its granted root");
+        for (const path of ["/../file", "/up/file"]) {
+          await assert.rejects(readFuseFile(fs, path, options),
+            error => error instanceof FsError && error.code === "EACCES", "Installed native FUSE read escaped its granted root");
+          await assert.rejects(writeFuseFile(fs, path, changed, options),
+            error => error instanceof FsError && error.code === "EACCES", "Installed native FUSE write escaped its granted root");
+          await assert.rejects(removeFusePath(fs, path, options),
+            error => error instanceof FsError && error.code === "EACCES", "Installed native FUSE removal escaped its granted root");
+        }
+        await writeFuseFile(fs, "/absolute", changed, options);
+        assert.deepEqual(await readFuseFile(fs, "/file", options), changed,
+          "Installed native FUSE confined write did not reach its target");
+        assert.deepEqual(await readFuseFile(fs, "/native-mutations/file"), replacement,
+          "Installed native FUSE confined operations changed the outside file");
+      } finally {
+        await fs.forget(confined.ino, 1);
+      }
+    } finally {
+      await fs.forget(parent.ino, 1);
+    }
   } finally {
     await removeFusePath(fs, "/native-mutations", { recursive: true });
   }

@@ -189,6 +189,39 @@ try {
     await fs.forget(original.ino, 1);
   }
 
+  await writeFuseFile(fs, "/race-target", encoder.encode("original target"));
+  const target = await fs.lookup(fs.root, encoder.encode("race-target"));
+  try {
+    let competed = false;
+    let closed = false;
+    await assert.rejects(fs.publish(fs.root, encoder.encode("race-target"), (async function* () {
+      try {
+        yield encoder.encode("losing partial");
+        assert.equal(decoder.decode(await readFuseFile(fs, "/race-target")), "original target",
+          "FUSE target race exposed partial contents");
+        await writeFuseFile(fs, "/race-target", encoder.encode("winning contents"));
+        competed = true;
+        yield encoder.encode(" losing remainder");
+      } finally {
+        closed = true;
+      }
+    })(), {
+      expected: target.attr.revision,
+      backup: { parent: fs.root, name: encoder.encode("target-race-history"), expected: null }
+    }), error => error instanceof FsError && error.code === "EAGAIN", "FUSE target race must reject");
+    assert.ok(competed, "FUSE target race did not consume the competing producer");
+    assert.ok(closed, "FUSE target race did not close its producer");
+    assert.equal(decoder.decode(await readFuseFile(fs, "/race-target")), "winning contents",
+      "FUSE target race changed winning contents");
+    await assert.rejects(readFuseFile(fs, "/target-race-history"),
+      error => error instanceof FsError && error.code === "ENOENT", "FUSE target race created history");
+    assert.equal(decoder.decode(await readFuseFile(fs, "/history")), "original",
+      "FUSE target race changed existing history");
+  } finally {
+    await fs.forget(target.ino, 1);
+    await removeFusePath(fs, "/race-target");
+  }
+
   const directory = await fs.opendir(fs.root);
   try {
     const first = await fs.readdir(fs.root, directory, 0n, 1);

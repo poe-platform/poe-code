@@ -192,6 +192,53 @@ it.each([
   for (const destroy of destroyed) expect(destroy).toHaveBeenCalledOnce();
 });
 
+it.each([
+  ["overwrite winner", "FUSE target race must reject"],
+  ["create history", "FUSE target race created history"],
+  ["replace error", "FUSE target race must reject"],
+  ["skip producer", "FUSE target race did not consume the competing producer"]
+] as const)("rejects target races that %s", async (failure, message) => {
+  const destroyed: ReturnType<typeof vi.fn>[] = [];
+  vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("@poe-platform/safe-fs/core")>();
+    return {
+      ...original,
+      createMemoryFuseFileSystem() {
+        const fs = original.createMemoryFuseFileSystem();
+        const destroy = vi.fn(fs.destroy.bind(fs));
+        destroyed.push(destroy);
+        fs.destroy = destroy;
+        const publish = fs.publish!.bind(fs);
+        fs.publish = async (parent, name, source, options) => {
+          if (new TextDecoder().decode(options.backup?.name) !== "target-race-history") {
+            return publish(parent, name, source, options);
+          }
+          if (failure === "skip producer") throw new original.FsError("EAGAIN");
+          try {
+            return await publish(parent, name, source, options);
+          } catch (error) {
+            if (failure === "replace error") throw new original.FsError("EIO");
+            if (failure === "overwrite winner") {
+              const current = await fs.lookup(parent, name);
+              try {
+                return await publish(parent, name, original.toByteSource(new TextEncoder().encode("lost race")), {
+                  ...options, expected: current.attr.revision!
+                });
+              } finally { await fs.forget(current.ino, 1); }
+            }
+            await original.writeFuseFile(fs, "/target-race-history", new TextEncoder().encode("lost race"));
+            throw error;
+          }
+        };
+        return fs;
+      }
+    };
+  });
+  await expect(import("./fixtures/safe-fuse-consumer.mjs")).rejects.toThrow(message);
+  expect(destroyed).toHaveLength(2);
+  for (const destroy of destroyed) expect(destroy).toHaveBeenCalledOnce();
+});
+
 it("exercises the public FUSE contract and destroys its filesystem", async () => {
   const destroy = vi.fn();
   vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {
@@ -261,7 +308,7 @@ it.each([
           let unlinked = false;
           fs.unlink = async (...args) => {
             await unlink(...args);
-            unlinked = true;
+            if (new TextDecoder().decode(args[1]) === "renamed") unlinked = true;
           };
           fs.read = async (...args) => unlinked ? new TextEncoder().encode("replacement") : read(...args);
         }

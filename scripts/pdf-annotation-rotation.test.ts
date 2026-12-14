@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { it, vi } from "vitest";
 import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
-import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, decodePdfString, decodePng, decodeStreamObject, dictDelete, dictGet, dictSet, type PdfCosNode } from "../packages/pdf-ast/src/index.js";
+import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, decodePdfString, decodePng, decodeStreamObject, dictDelete, dictGet, dictSet, serializeCosDocument, type PdfCosNode } from "../packages/pdf-ast/src/index.js";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 // Exercise the current producer before advancing the consumer's published pin.
@@ -126,7 +126,10 @@ for (const mode of ["cancel", "write", "output-limit", "memory-limit"]) it(`keep
   const doc = PdfDocument.create(), page = doc.addPage([200, 240]); page.setRotation(90);
   const array = (values: number[]) => cosArray(values.map(value => cosNumber(value)));
   dictSet(page.dict, "Annots", cosArray([cosDict({ Subtype: cosName("Ink"), Rect: array([25, 35, 115, 85]), InkList: cosArray([array(points.slice(0, 6))]) })]));
-  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", doc.save());
+  const parent = doc.cos.resolveDict(dictGet(page.dict, "Parent"))!;
+  dictSet(parent, "CropBox", array([20, 30, 170, 190]));
+  const input = serializeCosDocument({ rootRef: doc.cos.rootRef, objects: [...doc.cos.objects.values()] });
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input);
   const original = Uint8Array.of(1, 2, 3); await writeFuseFile(fs, "/out.pdf", original);
   const controller = new AbortController(), reason = new Error("geometry output interrupted"); let injected = false;
   const guarded = new Proxy(fs, { get(owner, key) {
@@ -143,5 +146,6 @@ for (const mode of ["cancel", "write", "output-limit", "memory-limit"]) it(`keep
     signal: controller.signal, stdin: (async function* () {})(), stdout: { async write() {} }, stderr: { async write() {} } }), error => mode.endsWith("limit") ? error instanceof Error && error.message.includes("limit") : error === reason);
   assert.equal(injected, mode === "cancel" || mode === "write");
   assert.deepEqual(await readFuseFile(fs, "/out.pdf"), original);
+  assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
   assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });

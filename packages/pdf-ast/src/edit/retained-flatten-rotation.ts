@@ -62,7 +62,8 @@ export async function flattenRetainedRotations(document: PdfRetainedDocument, st
       }
       const prefix = rotation === 90 ? `q\n0 -1 1 0 0 ${xSum} cm\n` : rotation === 180 ? `q\n-1 0 0 -1 ${xSum} ${ySum} cm\n` : `q\n0 1 -1 0 ${ySum} 0 cm\n`;
       if (rotation !== 180) dictSet(page.dict, "MediaBox", cosArray([y0, x0, y1, x1].map(value => cosNumber(value))));
-      for (const key of ["CropBox", "BleedBox", "TrimBox", "ArtBox"]) { const mapped = await rectangle(dictGet(page.dict, key)); if (mapped) dictSet(page.dict, key, mapped); }
+      // CropBox is inherited; copy its effective value without editing the shared ancestor.
+      for (const key of ["CropBox", "BleedBox", "TrimBox", "ArtBox"]) { const mapped = await rectangle(key === "CropBox" ? cosArray(attributes.cropBox.map(value => cosNumber(value))) : dictGet(page.dict, key)); if (mapped) dictSet(page.dict, key, mapped); }
       const annotations = await document.lookup(dictGet(page.dict, "Annots"));
       if (annotations?.value.kind === "array") {
         for (const item of annotations.value.items) {

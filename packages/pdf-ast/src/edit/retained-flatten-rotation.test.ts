@@ -13,7 +13,7 @@ it.each(["producer", "cancel"])("cleans flattened content staging after %s failu
   const before = await readFuseDirectory(fs, "/scratch"), controller = new AbortController(), reason = new Error("Content production failed");
   const document = {
     async lookup() { return undefined; },
-    async *pages() { yield { reference: ref, dict: page.value, async attributes() { return { rotation: 90, mediaBox: [0, 0, 100, 200] }; },
+    async *pages() { yield { reference: ref, dict: page.value, async attributes() { return { rotation: 90, mediaBox: [0, 0, 100, 200], cropBox: [10, 20, 80, 170] }; },
       async *streamContents() { yield new Uint8Array(65536); if (mode === "cancel") controller.abort(reason); throw reason; } }; },
   } as unknown as PdfRetainedDocument;
   try {

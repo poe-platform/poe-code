@@ -2132,7 +2132,7 @@ function* executeQpdfCli(
       yield;
       const rot = page.getRotation();
       if (rot === 90 || rot === 180 || rot === 270) {
-        const [x0, y0, x1, y1] = page.getMediaBox();
+        const [x0, y0, x1, y1] = page.getMediaBox(), cropBox = page.getCropBox();
         const xSum = x0 + x1, ySum = y0 + y1;
         const mapPt = (x: number, y: number): [number, number] => {
           if (rot === 90) return [y, xSum - x];
@@ -2196,7 +2196,8 @@ function* executeQpdfCli(
           dictSet(page.dict, "MediaBox", cosArray([y0, x0, y1, x1].map(value => cosNumber(value))));
         }
         for (const boxKey of ["CropBox", "BleedBox", "TrimBox", "ArtBox"] as const) {
-          const mapped = mapRectNode(dictGet(page.dict, boxKey));
+          // Resolve CropBox before changing MediaBox, including its default.
+          const mapped = mapRectNode(boxKey === "CropBox" ? cosArray(cropBox.map(value => cosNumber(value))) : dictGet(page.dict, boxKey));
           if (mapped) dictSet(page.dict, boxKey, mapped);
         }
         const annotsArr = asArray(workingDoc.cos.resolve(dictGet(page.dict, "Annots")));

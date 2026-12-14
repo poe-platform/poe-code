@@ -306,6 +306,33 @@ describe("public safe-package verification", () => {
     expect(context.run).not.toHaveBeenCalled();
   });
 
+  it.each([...names, "@poe-platform/safe-js", ...toolcraftNames, ...terminalPilotNames, "poe-code"])(
+    "rejects a consumer patch to %s instead of qualifying the unmodified archive", async name => {
+      const context = fixture(false, "safe-bash", true, true, true, true);
+      const selected = context.metadata.find(item => item.name === name)!;
+      await context.files.writeFile("/consumer.json", JSON.stringify({
+        dependencies: { "@poe-platform/safe-bash": version },
+        patchedDependencies: { [`${name}@${selected.version}`]: "patches/runtime.patch" }
+      }));
+      await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+        .rejects.toThrow(`Consumer ${name}@${selected.version}: patched packages cannot be verified against unmodified public archives`);
+      expect(context.run).not.toHaveBeenCalled();
+      expect(context.fetch.mock.calls.map(([url]) => url)).toEqual(context.metadata.map(item =>
+        `${registry}/${encodeURIComponent(item.name)}/${item.version}`));
+      expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+    }
+  );
+
+  it("keeps unrelated consumer patches outside the selected package check", async () => {
+    const context = fixture();
+    await context.files.writeFile("/consumer.json", JSON.stringify({
+      dependencies: { "@poe-platform/safe-bash": version },
+      patchedDependencies: { "@electric-sql/pglite@0.6.0": "patches/pglite.patch" }
+    }));
+    await context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 });
+    expect(context.log.mock.calls.flat().join(" ")).toContain("Consumer manifest package pins match the verified cohort");
+  });
+
   it.each([
     { "toolcraft": { "@poe-platform/safe-fs": "1.0.29" } },
     { "@poe-platform/safe-fs@^1": "1.0.29" },

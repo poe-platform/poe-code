@@ -506,6 +506,11 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         }
       }
       if (manifest) {
+        for (const selector of Object.keys(manifest.patchedDependencies ?? {})) {
+          if (packageNames.some(name => selector === name || selector.startsWith(`${name}@`))) {
+            throw new Error(`Consumer ${selector}: patched packages cannot be verified against unmodified public archives`);
+          }
+        }
         let directPackages = 0;
         function checkPins(entries, field, parent) {
           const direct = field !== "overrides" && field !== "resolutions";

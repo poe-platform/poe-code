@@ -621,7 +621,7 @@ impl PageOutput {
         base: &[u8],
         primary: Option<&str>,
         edits: &super::PageEdits<'_>,
-        collate: Option<usize>,
+        collate: Option<&[usize]>,
         mut read: impl FnMut(&str) -> Option<Vec<u8>>,
         limits: &crate::budget::ShellLimits,
     ) -> Result<Option<Vec<u8>>, String> {
@@ -718,8 +718,8 @@ impl PageOutput {
         if let Some(batch) = batch {
             loop {
                 let mut progress = false;
-                for (key, indices, seen) in &mut groups {
-                    let n = batch.min(indices.len());
+                for (group, (key, indices, seen)) in groups.iter_mut().enumerate() {
+                    let n = batch[group % batch.len()].min(indices.len());
                     if n == 0 {
                         continue;
                     }

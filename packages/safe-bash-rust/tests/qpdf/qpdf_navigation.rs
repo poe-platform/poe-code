@@ -22,6 +22,7 @@ fn selection_preserves_primary_attachments_and_page_destinations() {
         "--pages . 3,1,2 --",
         "--pages . 3 . 1,2 --",
         "--collate --pages . 3,2 . 1 --",
+        "--collate=1,2 --pages . 3 . 1,2 --",
     ] {
         let fs = Arc::new(MemoryVfs::new());
         let input = include_bytes!("../fixtures/qpdf-navigation.pdf");

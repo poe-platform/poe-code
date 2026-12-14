@@ -7129,7 +7129,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     let mut normalize_content = None;
     let mut externalize_inline = false;
     let mut ii_min_bytes = 1024;
-    let mut collate_group: Option<usize> = None;
+    let mut collate_group: Option<Vec<usize>> = None;
     let mut edits = pdf_reader::PageEdits {
         memory: Some(memory.clone()),
         qpdf: true,
@@ -7608,12 +7608,23 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             continue;
         }
         if a == "--collate" {
-            collate_group = Some(1);
+            collate_group = Some(vec![1]);
             i += 1;
             continue;
         }
         if let Some(cg) = a.strip_prefix("--collate=") {
-            collate_group = Some((qpdf_decimal(cg).unwrap_or(1.) as usize).max(1));
+            if cg.starts_with(',') || cg.ends_with(',') {
+                return err_out("qpdf: --collate: trailing comma\n", 2);
+            }
+            let mut counts = Vec::new();
+            for value in cg.split(',') {
+                let count = qpdf_decimal(value).unwrap_or(1.);
+                if count < 0. {
+                    return err_out(&format!("qpdf: underflow converting {value} to 64-bit unsigned integer\n"), 2);
+                }
+                counts.push(count as usize);
+            }
+            collate_group = Some(counts);
             i += 1;
             continue;
         }
@@ -7676,6 +7687,15 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             pos_files.push(a.to_string());
         }
         i += 1;
+    }
+
+    if let Some(counts) = &collate_group {
+        if counts.len() > 1 && counts.len() != edits.selections.len() {
+            return err_out("qpdf: --pages: if --collate has more than one value, it must have one value per page specification\n", 2);
+        }
+        if counts.iter().all(|&count| count == 0) {
+            collate_group = None;
+        }
     }
 
     edits.inline_images = externalize_inline.then_some((ii_min_bytes, !uncompress));
@@ -8550,7 +8570,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                         &bytes,
                         primary_arg.as_deref(),
                         &edits,
-                        collate_group,
+                        collate_group.as_deref(),
                         read,
                         &budget.limits,
                     ) {
@@ -8865,15 +8885,15 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 groups.push(group_pages);
             }
             let mut new_pages = Vec::new();
-            if let Some(cg) = collate_group {
+            if let Some(cg) = &collate_group {
                 let mut offsets = vec![0usize; groups.len()];
                 loop {
                     let mut any = false;
                     for (gi, g) in groups.iter().enumerate() {
                         let start = offsets[gi];
-                        if start < g.len() {
+                        if start < g.len() && cg[gi % cg.len()] > 0 {
                             any = true;
-                            let end = (start + cg).min(g.len());
+                            let end = start.saturating_add(cg[gi % cg.len()]).min(g.len());
                             new_pages.extend_from_slice(&g[start..end]);
                             offsets[gi] = end;
                         }

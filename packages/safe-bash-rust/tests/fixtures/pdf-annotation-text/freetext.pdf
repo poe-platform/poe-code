@@ -1,0 +1,43 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 140] /Resources << /Font << /F1 7 0 R >> >> /Contents 4 0 R /Annots [5 0 R] >>
+endobj
+4 0 obj
+<<  /Length 0 >>
+stream
+
+endstream
+endobj
+5 0 obj
+<< /Type /Annot /Subtype /FreeText /Rect [20 20 180 60] /F 4 /Contents (COMMENT_ONLY) /DA (/F1 12 Tf 0 g) /AP << /N 6 0 R >> >>
+endobj
+6 0 obj
+<< /Type /XObject /Subtype /Form /BBox [0 0 160 40] /Resources << /Font << /F1 7 0 R >> >> /Length 36 >>
+stream
+BT /F1 12 Tf 5 12 Td (AP_TEXT) Tj ET
+endstream
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000257 00000 n 
+0000000307 00000 n 
+0000000450 00000 n 
+0000000624 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+721
+%%EOF

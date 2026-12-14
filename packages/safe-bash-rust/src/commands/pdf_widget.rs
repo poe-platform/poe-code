@@ -237,6 +237,13 @@ impl<'a> PageSource<'a> {
             }
             previous.push(value);
         }
+        let text_color = match ink.as_slice() {
+            [gray] => [*gray; 3],
+            [r, g, b] => [*r, *g, *b],
+            [c, m, y, k] => super::super::pdf_raster::device_cmyk([*c, *m, *y, *k]),
+            _ => return None,
+        }
+        .map(|value| (value.clamp(0., 1.) * 255.) as u8);
         if button && !push {
             name = "ZapfDingbats".into();
         }
@@ -259,8 +266,18 @@ impl<'a> PageSource<'a> {
                 other => other,
             };
             Rc::new(Font {
-                metrics: [-0.2, 0.8],
-                extractable: false,
+                metrics: match family {
+                    "Times-Roman" | "Times-Bold" | "Times-Italic" | "Times-BoldItalic" => {
+                        [-0.217, 0.683]
+                    }
+                    "Courier" | "Courier-Bold" | "Courier-Oblique" | "Courier-BoldOblique" => {
+                        [-0.157, 0.629]
+                    }
+                    "Symbol" => [-0.216, 0.693],
+                    "ZapfDingbats" => [-0.143, 0.690],
+                    _ => [-0.207, 0.718],
+                },
+                extractable: !matches!(family, "Symbol" | "ZapfDingbats"),
                 program: Program::Standard,
                 name: Rc::from(family),
                 start: 0,
@@ -858,17 +875,32 @@ impl<'a> PageSource<'a> {
                     let y = ty + (th - size * 0.6) / 2.;
                     for code in win_ansi(&text) {
                         let advance = font.advance(code.into()) * size / 1000.;
+                        let glyph_matrix = concat([size, 0., 0., size, at, y], matrix);
                         emit(
                             Draw::Glyph {
                                 code: code.into(),
-                                color: [0; 3], // Synthetic widgets have no extractable text geometry.
-                                unicode: None,
+                                color: text_color,
+                                unicode: font
+                                    .unicode
+                                    .as_ref()
+                                    .and_then(|map| map.get(&code.into()))
+                                    .map(String::as_str),
                                 family: &font.name,
                                 program: &font.program,
-                                bounds: [at, y - size * 0.2, at + advance, y + size * 0.8],
-                                text_bounds: None,
+                                bounds: [
+                                    glyph_matrix[4],
+                                    glyph_matrix[5] - size * 0.2,
+                                    glyph_matrix[4] + advance,
+                                    glyph_matrix[5] + size * 0.8,
+                                ],
+                                text_bounds: font.extractable.then_some([
+                                    glyph_matrix[4],
+                                    glyph_matrix[5] + size * font.metrics[0],
+                                    glyph_matrix[4] + advance,
+                                    glyph_matrix[5] + size * font.metrics[1],
+                                ]),
                                 size,
-                                matrix: concat([size, 0., 0., size, at, y], matrix),
+                                matrix: glyph_matrix,
                                 ctm: matrix,
                                 mode: 0,
                             },
@@ -1018,17 +1050,36 @@ impl<'a> PageSource<'a> {
                     };
                     at = x + (j as f64 + offset) * cell + (cell - advance) / 2.;
                 }
+                let glyph_matrix = concat([size, 0., 0., size, at, y], matrix);
                 emit(
                     Draw::Glyph {
                         code: code.into(),
-                        color: [0; 3], // Synthetic widgets have no extractable text geometry.
-                        unicode: None,
+                        color: if list && choices[top + i].1 {
+                            [255; 3]
+                        } else {
+                            text_color
+                        },
+                        unicode: font
+                            .unicode
+                            .as_ref()
+                            .and_then(|map| map.get(&code.into()))
+                            .map(String::as_str),
                         family: &font.name,
                         program: &font.program,
-                        bounds: [at, y - size * 0.2, at + advance, y + size * 0.8],
-                        text_bounds: None,
+                        bounds: [
+                            glyph_matrix[4],
+                            glyph_matrix[5] - size * 0.2,
+                            glyph_matrix[4] + advance,
+                            glyph_matrix[5] + size * 0.8,
+                        ],
+                        text_bounds: font.extractable.then_some([
+                            glyph_matrix[4],
+                            glyph_matrix[5] + size * font.metrics[0],
+                            glyph_matrix[4] + advance,
+                            glyph_matrix[5] + size * font.metrics[1],
+                        ]),
                         size,
-                        matrix: concat([size, 0., 0., size, at, y], matrix),
+                        matrix: glyph_matrix,
                         ctm: matrix,
                         mode: 0,
                     },

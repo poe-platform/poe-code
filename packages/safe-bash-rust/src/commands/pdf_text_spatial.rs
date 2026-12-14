@@ -308,7 +308,7 @@ impl PageSource<'_> {
         let mut bytes = 0usize;
         let mut marked = Vec::new();
         let mut marked_floor = 0;
-        self.draw_page(&page, false, |event, objects| {
+        self.draw_page(&page, true, |event, objects| {
             match &event {
                 Draw::BeginForm(_, _, _, soft) => {
                     forms.push((mask, marked_floor));

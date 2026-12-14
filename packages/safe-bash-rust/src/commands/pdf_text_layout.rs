@@ -845,7 +845,7 @@ impl<'a> PageSource<'a> {
         let mut space = false;
         let mut forms = Vec::new();
         let mut in_mask = false;
-        self.draw_page(&page, false, |event, objects| {
+        self.draw_page(&page, true, |event, objects| {
             match &event {
                 Draw::BeginForm(_, _, _, mask) => {
                     forms.push(in_mask);

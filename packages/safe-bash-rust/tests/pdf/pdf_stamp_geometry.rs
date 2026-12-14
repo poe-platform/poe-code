@@ -315,16 +315,21 @@ fn qpdf_stamp_scales_relative_page_units_and_still_fits_the_destination() {
                 &Default::default(),
             ))
             .unwrap();
-            let pixels = ppm.strip_prefix(b"P6\n400 400\n255\n").unwrap();
-            let mut bounds = (400, 400, 0, 0);
+            // Physical-DPI rendering scales both the target page and its stamped paint.
+            let unit = target_unit.unwrap_or(1.) as usize;
+            let size = 400 * unit;
+            let expected = (expected.0 * unit, expected.1 * unit, expected.2 * unit, expected.3 * unit);
+            let header = format!("P6\n{size} {size}\n255\n");
+            let pixels = ppm.strip_prefix(header.as_bytes()).unwrap();
+            let mut bounds = (size, size, 0, 0);
             let mut count = 0;
             for (i, pixel) in pixels.as_chunks::<3>().0.iter().enumerate() {
                 if pixel[0] >= 160 && pixel[1] <= 60 && pixel[2] <= 60 {
                     count += 1;
-                    bounds.0 = bounds.0.min(i % 400);
-                    bounds.1 = bounds.1.min(i / 400);
-                    bounds.2 = bounds.2.max(i % 400 + 1);
-                    bounds.3 = bounds.3.max(i / 400 + 1);
+                    bounds.0 = bounds.0.min(i % size);
+                    bounds.1 = bounds.1.min(i / size);
+                    bounds.2 = bounds.2.max(i % size + 1);
+                    bounds.3 = bounds.3.max(i / size + 1);
                 }
             }
             assert_eq!(

@@ -978,6 +978,12 @@ impl PageSource<'_> {
         let page = self
             .objects
             .page_dict(*self.pages.get(pno.checked_sub(1)?)?, &self.tree)?;
+        // Unlike page boxes and rotation, UserUnit is not inherited.
+        let user_unit = page.get(b"UserUnit")
+            .and_then(|v| self.objects.resolve(v))
+            .and_then(|v| v.number())
+            .filter(|v| v.is_finite() && *v > 0.)
+            .unwrap_or(1.);
         let mut media = None;
         let mut cropbox = None;
         let mut rot = None;
@@ -1033,7 +1039,8 @@ impl PageSource<'_> {
         let rotate_slice = quarter && splash && !opt.scale_before_rotation;
         if quarter && !rotate_slice { boxpt.swap(0, 1); }
         let [max, tx, ty] = opt.scale;
-        let mut dpi = opt.dpi;
+        // Work in page-coordinate resolution so pixel targets override physical DPI.
+        let mut dpi = opt.dpi.map(|v| v * user_unit);
         let mut target = [tx, ty];
         if max > 0 {
             let long = usize::from(boxpt[1] >= boxpt[0]);
@@ -1423,6 +1430,8 @@ impl PageSource<'_> {
         if bitmap.white_background {
             for p in &mut pixels { over_white(p, bitmap.backend); }
         }
+        // Encoders need physical DPI, not pixels per PDF coordinate unit.
+        let dpi = dpi.map(|v| v / user_unit);
         if let Some((compression, dither)) = opt.tiff {
             return crate::commands::archive::tiff::encode(&pixels, w, dpi, if opt.transparent { "rgba" } else { opt.color }, compression, dither, opt.limit);
         }

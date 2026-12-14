@@ -59,7 +59,13 @@ it(`renders selectable, aligned matrix cells (${mode}, ${sample})`, async () => 
       assert.equal(group("1")[0]!.baselineY, group("4")[0]!.baselineY);
       assert.equal(group("5")[0]!.baselineY, group("6")[0]!.baselineY);
       assert.ok(Math.min(...group("1234").map(g => g.bbox[1])) > Math.max(...group("567").map(g => g.bbox[3])), "tall cells clear the next row");
-      assert.ok(glyphs[5]!.bbox[2] < Math.min(...group("123456789").map(g => g.bbox[0])));
+      const inkX = (glyph: typeof glyphs[number]) => {
+        const points = glyph.outline?.segments.flatMap(segment => segment.kind === "cubic"
+          ? [segment.x1, segment.x2, segment.x] : "x" in segment ? [segment.x] : []);
+        assert.ok(points?.length);
+        return points;
+      };
+      assert.ok(Math.max(...inkX(glyphs[5]!)) < Math.min(...group("123456789").flatMap(inkX)));
       assert.ok(glyphs.at(-5)!.bbox[0] >= Math.max(...group("123456789").map(g => g.bbox[2])) - 0.01, "following prose clears the matrix");
       assert.equal(display.paths.length, 1, "fraction bar survives placement inside a matrix");
     }

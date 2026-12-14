@@ -46,7 +46,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   const body = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), masters = new RetainedSpans(storage, signal);
   const labelStyles = new RetainedSpans(storage, signal);
   const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
-  let serial = 0, imageCount = 0, endnoteCount = 0, hasFootnotes = false, hasTables = false;
+  let serial = 0, imageCount = 0, endnoteCount = 0, hasFootnotes = false, hasTables = false, hasStories = false;
   const gutterAtTop = document.stories?.gutterAtTop;
   const append = async (spans: RetainedSpans, value: string) => {
     for (let offset = 0; offset < value.length;) {
@@ -544,6 +544,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         for (const kind of ["header", "footer"] as const) for (const [suffix, selected] of variants) {
           if (!selected) continue;
           if (kind === "footer" ? footerPresent : selected.headerPresent || selected.header.length) {
+            hasStories = true;
             await append(masters, `<style:${kind}${suffix}>`); await story(selected[kind]); await append(masters, `</style:${kind}${suffix}>`);
           } else await append(masters, `<style:${kind}${suffix} style:display="false"/>`);
         }
@@ -763,7 +764,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     yield encoder.encode("</office:meta></office:document-meta>");
   })(), attributes);
-  const hasSettings = hasFootnotes || endnoteCount || gutterAtTop || hasTables || document.tabOverMargin !== undefined;
+  const hasSettings = hasFootnotes || endnoteCount || gutterAtTop || hasTables || hasStories || document.tabOverMargin !== undefined;
   if (hasSettings) await writer.addSource("settings.xml", (async function* () {
     // Word notes use a two-inch separator, clamped to the print width, at 60%
     // of the Normal font height. Preserve external leading so this compatibility
@@ -772,6 +773,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     // Word trims inner rules at the inside edge of the outer table frame.
     if (hasTables) yield encoder.encode('<config:config-item config:name="TableRowKeep" config:type="boolean">true</config:config-item>');
     if (gutterAtTop) yield encoder.encode('<config:config-item config:name="GutterAtTop" config:type="boolean">true</config:config-item>');
+    // Word includes the last paragraph's lower and line spacing in both stories.
+    if (hasStories) yield encoder.encode('<config:config-item config:name="HeaderSpacingBelowLastPara" config:type="boolean">true</config:config-item>');
     // Older Word modes allow italic overhang as well as tabs beyond the margin.
     if (document.tabOverMargin !== undefined) yield encoder.encode(`<config:config-item config:name="TabOverMargin" config:type="boolean">${document.tabOverMargin}</config:config-item>`);
     // With a settings part, omitted compatibility flags use legacy import

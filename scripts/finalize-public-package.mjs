@@ -33,6 +33,8 @@ export const developmentArtifactPaths = [
   "node_modules/qs/test",
   "node_modules/fast-uri/test",
   "node_modules/fast-uri/benchmark",
+  "node_modules/fast-uri/types/index.test-d.ts",
+  "node_modules/@poe-code/safe-js/dist/node_modules/fast-uri/types/index.test-d.ts",
   "node_modules/@lezer/javascript/test",
   "node_modules/@lezer/yaml/test",
   "node_modules/@lezer/css/test",

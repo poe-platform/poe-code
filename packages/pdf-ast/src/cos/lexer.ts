@@ -665,7 +665,7 @@ export class CosRangeLexer {
   private readonly onBackingError: ((error: unknown) => void) | undefined;
 
   constructor(
-    private readonly source: Pick<PdfFileSource, "size" | "chunkBytes" | "read">,
+    private readonly source: Pick<PdfFileSource, "size" | "chunkBytes" | "read"> & Partial<Pick<PdfFileSource, "retainMemory">>,
     options: CosRangeLexerOptions = {}
   ) {
     const start = options.start ?? 0;
@@ -682,19 +682,21 @@ export class CosRangeLexer {
     }
     if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0))
       throw new RangeError("Invalid PDF token byte budget");
+    source.retainMemory?.(Math.min(source.chunkBytes, end - start));
+    const admit = (bytes: number) => { source.retainMemory?.(bytes); options.onTokenAllocation?.(bytes); };
     this.state = new CosLexerState(
       new Uint8Array(0),
       start,
       end,
       maximum,
       options.knownCommands,
-      options.onTokenAllocation,
+      admit,
       options.stringStorage ? "count" : "buffer",
       options.compactNumbers,
       options.compactKeywords
     );
     this.onBackingError = options.onBackingError;
-    this.onTokenAllocation = options.onTokenAllocation;
+    this.onTokenAllocation = admit;
     this.setStringStorage(options.stringStorage);
     this.signal = options.signal;
   }
@@ -766,6 +768,8 @@ export class CosRangeLexer {
     if (this.active) throw new Error("PDF lexer operation is pending");
     this.active = true;
     try {
+      // Covers the token, AST node/container and edit-copy bookkeeping.
+      this.source.retainMemory?.(256);
       const result = this.run(this.state.nextTokenSteps());
       const token = result instanceof Promise ? await result : result,
         storage = this.stringStorage;

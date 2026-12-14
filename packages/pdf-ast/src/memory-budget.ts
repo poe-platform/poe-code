@@ -28,3 +28,28 @@ export class PdfMemoryBudget {
     };
   }
 }
+
+/** Conservative arena for parser trees whose callers may keep earlier values.
+ * Small allocations share 4 KiB admissions; the owner retires the whole arena. */
+export class PdfMemoryArena {
+  private available = 0;
+  private readonly releases: Array<() => void> = [];
+  constructor(private readonly budget?: PdfMemoryBudget) {}
+  retain(bytes: number): void {
+    if (!Number.isSafeInteger(bytes) || bytes < 0) throw new RangeError("Invalid PDF memory reservation");
+    if (!this.budget) return;
+    if (bytes > this.available) {
+      const capacity = Math.max(4096, bytes - this.available);
+      // Include the reservation and its bookkeeping in the admitted capacity.
+      const release = this.budget.reserve(capacity + 128);
+      this.releases.push(release);
+      this.available += capacity;
+    }
+    this.available -= bytes;
+  }
+  close(): void {
+    for (const release of this.releases) release();
+    this.releases.length = 0;
+    this.available = 0;
+  }
+}

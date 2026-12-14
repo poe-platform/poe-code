@@ -2,7 +2,7 @@ import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { FsError, readBytes, type FuseFileSystem, type FuseStat, type FuseInode, type FuseFileHandle } from "@poe-code/safe-fs/contracts";
 import { openFuseFile, scopeFuseFileSystem, resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 import { PdfError } from "./errors.js";
-import type { PdfMemoryBudget } from "./memory-budget.js";
+import { PdfMemoryArena, type PdfMemoryBudget } from "./memory-budget.js";
 
 export interface PdfFileSourceOptions {
   /** Shared source-buffer admission. Returned bytes transfer to the caller. */
@@ -60,6 +60,7 @@ async function verifyReceipt(fs: FuseFileSystem, ino: FuseInode, fh: FuseFileHan
  * Retained identity does not turn mutable file contents into a snapshot.
  */
 export class PdfFileSource {
+  private readonly parserMemory: PdfMemoryArena;
   private readonly cache = new Map<number, { bytes: Uint8Array; release?: (() => void) | undefined }>();
   private pending: Promise<unknown> = Promise.resolve();
   private closing: Promise<void> | undefined;
@@ -76,7 +77,13 @@ export class PdfFileSource {
     private resident?: Uint8Array,
     private readonly memoryBudget?: PdfMemoryBudget,
     private readonly releaseResident?: () => void,
-  ) {}
+  ) { this.parserMemory = new PdfMemoryArena(memoryBudget); }
+
+  /** Retain parser trees and token scratch until this source closes. Charges
+   * conservative 256-byte node slots and lexer growth in 4 KiB arena blocks.
+   * Repeated parsing remains charged because callers may retain earlier ASTs.
+   * Closing transfers any remaining caller-held values outside this allowance. */
+  retainMemory(bytes: number): void { this.parserMemory.retain(bytes); }
 
   static async open(fs: FuseFileSystem, path: string, options: PdfFileSourceOptions = {}): Promise<PdfFileSource> {
     const { chunkBytes, cacheBytes, maxInputBytes } = sourceLimits(options);
@@ -299,6 +306,7 @@ export class PdfFileSource {
       this.cache.clear();
       this.resident = undefined;
       this.releaseResident?.();
+      this.parserMemory.close();
       await this.fs.destroy();
     });
     return this.closing;

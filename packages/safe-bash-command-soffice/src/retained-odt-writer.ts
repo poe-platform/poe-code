@@ -205,7 +205,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           (part.strike === true ? ' style:text-line-through-style="solid" style:text-line-through-type="single" style:text-line-through-width="auto"' : ' style:text-line-through-style="none"') + "/>");
         await append(masters, `<text:span text:style-name="${name}">${text(part.text)}</text:span>`);
       }
-      else if ("field" in part) await append(masters, part.field === "PAGE" ? '<text:page-number text:select-page="current">1</text:page-number>' : "<text:page-count>1</text:page-count>");
+      else if ("field" in part) await append(masters, part.field === "PAGE" ? `<text:page-number text:select-page="current"${part.numberFormat ? ` style:num-format="${part.numberFormat === "ROMAN" ? "I" : "i"}"` : ""}>1</text:page-number>` : "<text:page-count>1</text:page-count>");
       else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height});
       else {
         if (!tableOpen) {

@@ -181,7 +181,7 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
 }
 
 describe("public safe-package verification", () => {
-  it.each(["dependencies", "devDependencies", "optionalDependencies", "overrides", "resolutions"])(
+  it.each(["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions"])(
     "rejects a consumer %s pin that differs from the verified cohort", async field => {
       const context = fixture();
       await context.files.writeFile("/consumer.json", JSON.stringify({
@@ -193,6 +193,42 @@ describe("public safe-package verification", () => {
       expect(context.run).not.toHaveBeenCalled();
     }
   );
+
+  it.each(["1.0.29", "^1.0.0", "file:target/safe-fs.tgz"])(
+    "rejects an incompatible filesystem peer %s in a consumer adapter", async peer => {
+      const context = fixture();
+      await context.files.writeFile("/consumer.json", JSON.stringify({
+        devDependencies: { "@poe-platform/safe-bash": version },
+        peerDependencies: { "@poe-platform/safe-fs": peer },
+        peerDependenciesMeta: { "@poe-platform/safe-fs": { optional: true } }
+      }));
+      await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+        .rejects.toThrow(`Consumer @poe-platform/safe-fs: ${peer} does not match`);
+      expect(context.run).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([version, "^0.1.600", ">=0.1.600 <1"])(
+    "verifies a peer-only consumer with compatible filesystem peer %s", async peer => {
+      const context = fixture();
+      await context.files.writeFile("/consumer.json", JSON.stringify({
+        peerDependencies: { "@poe-platform/safe-fs": peer }
+      }));
+      await context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 });
+      expect(context.log.mock.calls.flat().join(" ")).toContain("Consumer manifest package pins match the verified cohort");
+    }
+  );
+
+  it("rejects a consumer peer omitted from the verified cohort", async () => {
+    const context = fixture();
+    await context.files.writeFile("/consumer.json", JSON.stringify({
+      devDependencies: { "@poe-platform/safe-bash": version },
+      peerDependencies: { "poe-code": rootVersion }
+    }));
+    await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+      .rejects.toThrow("Consumer poe-code: package is missing from the verification selection");
+    expect(context.run).not.toHaveBeenCalled();
+  });
 
   it.each(["file:target/poe-code.tgz", "^20.0.3", "latest"])(
     "rejects consumer root SDK selection %s instead of qualifying a substitute", async specifier => {

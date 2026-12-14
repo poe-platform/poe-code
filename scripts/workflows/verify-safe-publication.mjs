@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { parse as parseJsonc } from "jsonc-parser";
+import semver from "semver";
 
 const registry = "https://registry.npmjs.org";
 const repository = "https://github.com/poe-platform/poe-code";
@@ -502,7 +503,8 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
       }
       if (manifest) {
         let directPackages = 0;
-        function checkPins(entries, direct = false, parent) {
+        function checkPins(entries, field, parent) {
+          const direct = field !== "overrides" && field !== "resolutions";
           for (const [key, specifier] of Object.entries(entries ?? {})) {
             const selectedName = packageNames.find(name => key === name || key.startsWith(`${name}@`));
             if (!selectedName && packageNames.some(name => key.includes(name))) {
@@ -510,7 +512,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
             }
             const name = key === "." ? parent : selectedName ?? key;
             if (!direct && specifier && typeof specifier === "object") {
-              checkPins(specifier, false, name);
+              checkPins(specifier, field, name);
               continue;
             }
             if (typeof specifier === "string" && specifier.startsWith("npm:")) {
@@ -523,14 +525,14 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
             if (!packageNames.includes(name)) continue;
             const identity = identities.get(name);
             if (!identity) throw new Error(`Consumer ${name}: package is missing from the verification selection`);
-            if (specifier !== identity.version && specifier !== identity.tarball && specifier !== `npm:${name}@${identity.version}`) {
+            const compatiblePeer = field === "peerDependencies" && typeof specifier === "string" && semver.satisfies(identity.version, specifier);
+            if (!compatiblePeer && specifier !== identity.version && specifier !== identity.tarball && specifier !== `npm:${name}@${identity.version}`) {
               throw new Error(`Consumer ${name}: ${specifier} does not match ${identity.version} or its public tarball`);
             }
             if (direct) directPackages++;
           }
         }
-        for (const field of ["dependencies", "devDependencies", "optionalDependencies"]) checkPins(manifest[field], true);
-        for (const field of ["overrides", "resolutions"]) checkPins(manifest[field]);
+        for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions"]) checkPins(manifest[field], field);
         if (!directPackages) throw new Error("Consumer manifest has no direct packages from the verification selection");
         log("Consumer manifest package pins match the verified cohort; unrelated dependencies are outside this check");
       }

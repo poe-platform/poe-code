@@ -30,6 +30,20 @@ function inspect(output: Uint8Array, input: Uint8Array, page: number, x = 108, y
   assert.equal(attr(frame, "anchor-page-number"), undefined);
   assert.equal(attr(frame, "width"), "48pt"); assert.equal(attr(frame, "height"), "24pt");
   assert.equal(attr(frame, "x"), `${x}pt`); assert.equal(attr(frame, "y"), `${y}pt`);
+  // Recorded LibreOffice WASM 2.7.2 resolves explicit offsets only with these
+  // orientations. A real named graphic parent also preserves the frame bounds.
+  const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(frame, "style-name"));
+  const properties = style?.children.find(node => node.localName === "graphic-properties");
+  assert.ok(properties, "floating picture must declare page-relative positioning");
+  assert.equal(attr(properties, "horizontal-pos"), "from-left");
+  assert.equal(attr(properties, "horizontal-rel"), "page");
+  assert.equal(attr(properties, "vertical-pos"), "from-top");
+  assert.equal(attr(properties, "vertical-rel"), "page");
+  assert.equal(attr(properties, "wrap"), "run-through");
+  assert.equal(attr(properties, "run-through"), "foreground");
+  for (const side of ["left", "top", "right", "bottom"]) assert.equal(attr(properties, `margin-${side}`), "0pt");
+  const namedStyles = [...elements(parseXml(decode(entries.get("styles.xml"))))];
+  assert.ok(namedStyles.some(node => node.localName === "style" && attr(node, "family") === "graphic" && attr(node, "name") === attr(style!, "parent-style-name")));
   const paragraphs = nodes.filter(node => node.localName === "p");
   let currentPage = 1;
   for (const paragraph of paragraphs) {

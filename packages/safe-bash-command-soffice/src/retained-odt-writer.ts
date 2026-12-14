@@ -81,7 +81,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const margin = image.margins && (image.margins[side] ?? 0);
       if (margin !== undefined) graphicProperties += ` fo:margin-${side}="${margin}pt"`;
     }
-    if (!position) graphicProperties += ' style:vertical-pos="top" style:vertical-rel="baseline"';
+    if (position) graphicProperties += ' style:horizontal-pos="from-left" style:horizontal-rel="page" style:vertical-pos="from-top" style:vertical-rel="page" style:wrap="run-through" style:run-through="foreground"';
+    else graphicProperties += ' style:vertical-pos="top" style:vertical-rel="baseline"';
     if (image.crop?.some(edge => edge !== 0)) {
       const metadata = await readImageMetadataFromSource({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, signal);
       // ODF clips the natural bitmap size, then fits the remainder to the frame.

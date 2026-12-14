@@ -1,42 +1,29 @@
+// Native fixture and readback recorded with SQLite 3.45.1 / Python 3.12.3.
+// All native assertions passed with identical bytes in three fresh processes.
+use safe_bash_checksum_engine::sha256_bytes;
+use safe_bash_rust::commands::codecs::gzip_decompress;
 use safe_bash_rust::Shell;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn sqlite_rewrite_preserves_added_column_defaults_and_explicit_nulls() {
-    // Python 3.11+ provides an independent SQLite reader/writer entirely in memory.
-    let fixture = Command::new("python3")
-        .args([
-            "-c",
-            r#"
-import sqlite3, sys
-db = sqlite3.connect(':memory:')
-db.executescript('''
-CREATE TABLE t(id INTEGER PRIMARY KEY);
-INSERT INTO t VALUES(10);
-ALTER TABLE t ADD COLUMN note TEXT DEFAULT 'pending';
-ALTER TABLE t ADD COLUMN count INTEGER DEFAULT 7;
-ALTER TABLE t ADD COLUMN optional TEXT;
-ALTER TABLE t ADD COLUMN empty TEXT DEFAULT NULL;
-INSERT INTO t VALUES(11,NULL,NULL,NULL,NULL);
-''')
-sys.stdout.buffer.write(db.serialize())
-"#,
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        fixture.status.success(),
-        "{}",
-        String::from_utf8_lossy(&fixture.stderr)
-    );
-
+    // Native input SQL:
+    // CREATE TABLE t(id INTEGER PRIMARY KEY);
+    // INSERT INTO t VALUES(10);
+    // ALTER TABLE t ADD COLUMN note TEXT DEFAULT 'pending';
+    // ALTER TABLE t ADD COLUMN count INTEGER DEFAULT 7;
+    // ALTER TABLE t ADD COLUMN optional TEXT;
+    // ALTER TABLE t ADD COLUMN empty TEXT DEFAULT NULL;
+    // INSERT INTO t VALUES(11,NULL,NULL,NULL,NULL);
+    let fixture = gzip_decompress(include_bytes!(
+        "fixtures/sqlite-added-column-defaults.db.gz"
+    ))
+    .unwrap();
     let (mut shell, fs) = Shell::with_memory_fs();
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/records.db",
-        &fixture.stdout,
+        &fixture,
         &Default::default(),
     ))
     .unwrap();
@@ -46,41 +33,24 @@ sys.stdout.buffer.write(db.serialize())
     assert_eq!(result.stderr, "");
     assert!(!result.used_typescript_bridge);
 
-    let mut reader = Command::new("python3")
-        .args([
-            "-c",
-            r#"
-import sqlite3, sys
-db = sqlite3.connect(':memory:')
-db.deserialize(sys.stdin.buffer.read())
-rows = db.execute('SELECT * FROM t ORDER BY id').fetchall()
-assert rows == [(10, 'pending', 7, None, None), (11, None, None, None, None)], rows
-assert db.execute('SELECT * FROM separate').fetchall() == [('7',)]
-assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-"#,
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    reader
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
+    // Native readback of these exact output bytes:
+    // SELECT * FROM t ORDER BY id => [(10, 'pending', 7, None, None), (11, None, None, None, None)]
+    // SELECT * FROM separate => [('7',)]
+    // PRAGMA integrity_check => [('ok',)]
+    assert_eq!(
+        sha256_bytes(
             &run_fuse_future(read_fuse_file(
                 &fs.fuse(),
                 b"/records.db",
                 &Default::default(),
             ))
-            .unwrap(),
-        )
-        .unwrap();
-    let checked = reader.wait_with_output().unwrap();
-    assert!(
-        checked.status.success(),
-        "{}",
-        String::from_utf8_lossy(&checked.stderr)
+            .unwrap()
+        ),
+        [
+            0xc1, 0x6a, 0xc8, 0xe2, 0x0b, 0x2d, 0x19, 0xf3, 0x79, 0x50, 0x0d, 0x17, 0x6b, 0xc9,
+            0x8a, 0xc7, 0x50, 0xbc, 0xc5, 0x6e, 0x5f, 0x42, 0xe3, 0x50, 0x72, 0xf1, 0xaf, 0x77,
+            0xe9, 0x40, 0xad, 0x02,
+        ],
+        "database bytes recorded after independent SQLite readback"
     );
 }

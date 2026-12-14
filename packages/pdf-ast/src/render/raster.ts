@@ -684,7 +684,7 @@ function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, ori
     // A segment emits at most a closing edge and four rectangle sides. Curves
     // retain only their subdivision iterator, never the full projected outline.
     const pending: Edge[] = [];
-    let pendingAt = 0;
+    let pendingAt = 0, pendingCount = 0;
     function edge(x0: number, y0: number, x1: number, y1: number): void {
       if (degenerateOnly || collapsed) {
         // Once a subpath spans both axes it cannot become collapsed later.
@@ -693,14 +693,14 @@ function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, ori
           minY = Math.min(minY, y0, y1); maxY = Math.max(maxY, y0, y1);
         }
       }
-      if (!degenerateOnly) pending.push({ x0, y0, x1, y1 });
+      if (!degenerateOnly) pending[pendingCount++] = { x0, y0, x1, y1 };
     }
     function finish(): void {
       // Only axis-aligned collapsed subpaths need minimum coverage here.
       // Sloping edges already participate in the scanline crossing algorithm.
       if ((minX === maxX && minY < maxY) || (minY === maxY && minX < maxX)) {
         const edge = { x0: minX, y0: minY, x1: maxX, y1: maxY };
-        if (degenerateOnly) pending.push(edge);
+        if (degenerateOnly) pending[pendingCount++] = edge;
         // Match the existing small-edge cache limit. The extra entry marks
         // overflow; complex paths retain the bounded replay route.
         else if (collapsed && collapsed.length <= 128) collapsed.push(edge);
@@ -713,8 +713,10 @@ function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, ori
         try {
           for (;;) {
             if (pause) { pause = false; return { done: false, value: undefined }; }
-            if (pendingAt < pending.length) return { done: false, value: pending[pendingAt++] };
-            pending.length = pendingAt = 0;
+            if (pendingAt < pendingCount) return { done: false, value: pending[pendingAt++] };
+            // Keep the at-most-five slots allocated across segments. Truncating
+            // the array makes each next edge grow an empty backing store.
+            pendingCount = pendingAt = 0;
             if (finished) return { done: true, value: undefined };
             if (curve) {
               const next = curve.next();

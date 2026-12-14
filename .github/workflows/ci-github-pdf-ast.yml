@@ -40,6 +40,7 @@ on:
       - scripts/pdf-jpx-alpha.test.ts
       - packages/safe-bash-command-pdftoppm/src/**
       - scripts/pdf-direct-info.test.ts
+      - scripts/pdf-stamp-boxes.test.ts
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -79,6 +80,7 @@ on:
       - scripts/pdf-jpx-alpha.test.ts
       - packages/safe-bash-command-pdftoppm/src/**
       - scripts/pdf-direct-info.test.ts
+      - scripts/pdf-stamp-boxes.test.ts
   workflow_dispatch: {}
 permissions:
   contents: read

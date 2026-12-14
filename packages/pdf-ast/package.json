@@ -59,7 +59,8 @@
       "scripts/pdf-inline-lzw-size.test.ts",
       "scripts/pdf-jpx-alpha.test.ts",
       "scripts/pdf-compression-staging.test.ts",
-      "scripts/pdf-direct-info.test.ts"
+      "scripts/pdf-direct-info.test.ts",
+      "scripts/pdf-stamp-boxes.test.ts"
     ]
   },
   "devDependencies": {

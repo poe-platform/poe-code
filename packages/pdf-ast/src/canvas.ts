@@ -207,7 +207,7 @@ export class PdfPage {
   }
 
   getTrimBox(): [number, number, number, number] {
-    return this.resolveBox("TrimBox");
+    return this.resolveInheritedArray("TrimBox") ? this.resolveBox("TrimBox") : this.getCropBox();
   }
 
   getArtBox(): [number, number, number, number] {

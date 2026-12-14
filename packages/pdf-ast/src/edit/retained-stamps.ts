@@ -98,7 +98,7 @@ export async function stampRetainedPages(document: PdfRetainedDocument, store: P
               }
             }
             for (const owner of owners.values()) await editor.set(owner.reference, owner.value);
-            const stampOpenStr = retainedStampTransform(dstAttributes, srcAttributes);
+            const stampOpenStr = retainedStampTransform({ ...dstAttributes, mediaBox: dstAttributes.trimBox }, srcAttributes);
             const encoder = new TextEncoder(), stamped = content;
             async function* contents() {
               for (const isStamp of stamp.mode === "underlay" ? [true, false] : [false, true]) {

@@ -422,7 +422,8 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           return undefined;
         }
         async function box(key: string): Promise<number[]> {
-          const direct = await inherited(key), media = direct?.kind === "array" ? direct : key !== "MediaBox" ? await inherited("MediaBox") : undefined;
+          const direct = await inherited(key) ?? (key === "TrimBox" ? await inherited("CropBox") : undefined);
+          const media = direct?.kind === "array" ? direct : key !== "MediaBox" ? await inherited("MediaBox") : undefined;
           if (media?.kind === "array" && media.items.length >= 4) {
             const numbers = []; for (const item of media.items.slice(0, 4)) { const value = await sourceValue(item); if (value?.kind !== "number") return key === "MediaBox" ? [0, 0, 612, 792] : box("MediaBox"); numbers.push(value.value); } return numbers;
           }

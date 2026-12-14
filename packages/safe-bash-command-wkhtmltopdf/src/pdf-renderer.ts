@@ -5,6 +5,7 @@ import { WkhtmltopdfError } from "./errors.js";
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import {
   PdfDocument,
+  PdfMemoryBudget,
   cosArray,
   cosDict,
   cosName,
@@ -170,11 +171,28 @@ function attribute(node: HtmlElement, name: string): string {
   return node.attrs.find(attr => attr.name === name)?.value ?? "";
 }
 
-function readPngImage(node: HtmlElement, css?: CssBox): PngImage | undefined {
+function readPngImage(node: HtmlElement, css?: CssBox, memoryBudget?: PdfMemoryBudget): PngImage | undefined {
   const src = attribute(node, "src");
   if (!src.startsWith("data:image/png;base64,")) return;
+  const pngBytes = decodeBase64(src.slice("data:image/png;base64,".length));
+  if (memoryBudget && pngBytes.length >= 24) {
+    // Match the decoder's last IHDR, without inflating an image to learn its size.
+    const view = new DataView(pngBytes.buffer, pngBytes.byteOffset, pngBytes.byteLength);
+    let pixels = 0;
+    for (let offset = 8; offset + 8 <= pngBytes.length;) {
+      const length = view.getUint32(offset);
+      if (view.getUint32(offset + 4) === 0x49484452 && offset + 16 <= pngBytes.length) {
+        pixels = view.getUint32(offset + 8) * view.getUint32(offset + 12);
+      }
+      if (view.getUint32(offset + 4) === 0x49454e44) break;
+      offset += length + 12;
+    }
+    // DEFLATE expansion is at most 1032 bytes per encoded byte. Admit two
+    // expanded buffers, pixels/embedding scratch and the decoder window first.
+    // Keep this arena through rendering, which embeds the same PNG again.
+    memoryBudget.reserve(65536 + pngBytes.length * 2064 + pixels * 16);
+  }
   try {
-    const pngBytes = decodeBase64(src.slice("data:image/png;base64,".length));
     const bitmap = decodePng(pngBytes);
     return {
       pngBytes,
@@ -196,12 +214,12 @@ function nodeText(node: HtmlNode): string {
   return blockTags.has(node.nodeName) ? "\n" + text + "\n" : text;
 }
 
-function* tableCellContent(node: HtmlNode): Generator<string | PngImage> {
+function* tableCellContent(node: HtmlNode, memoryBudget?: PdfMemoryBudget): Generator<string | PngImage> {
   if (node.nodeName === "#text") { yield (node as DefaultTreeAdapterMap["textNode"]).value; return; }
   if (hiddenTags.has(node.nodeName)) return;
   if (node.nodeName === "br") { yield "\n"; return; }
   if ("tagName" in node && node.tagName === "img") {
-    const image = readPngImage(node);
+    const image = readPngImage(node, undefined, memoryBudget);
     if (!image || !Number.isFinite(image.displayWidth) || image.displayWidth <= 0
       || !Number.isFinite(image.displayHeight) || image.displayHeight <= 0) {
       throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Table cell images require a valid embedded PNG with positive finite dimensions");
@@ -213,7 +231,7 @@ function* tableCellContent(node: HtmlNode): Generator<string | PngImage> {
     throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "SVG content inside table cells is unsupported");
   }
   if (blockTags.has(node.nodeName)) yield "\n";
-  for (const child of children(node)) yield* tableCellContent(child);
+  for (const child of children(node)) yield* tableCellContent(child, memoryBudget);
   if (node.nodeName === "td" || node.nodeName === "th") yield "\t";
   if (blockTags.has(node.nodeName)) yield "\n";
 }
@@ -252,11 +270,25 @@ function extractLinks(nodes: HtmlNode[]): { text: string; href: string }[] {
   return links;
 }
 
-function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string, string][], signal: AbortSignal): Generator<void, { title: string; blocks: HtmlBlock[] }, void> {
+function replaceText(text: string, key: string, value: string, memoryBudget?: PdfMemoryBudget): string {
+  if (!key) return text;
+  let count = 0;
+  for (let at = text.indexOf(key); at >= 0; at = text.indexOf(key, at + key.length)) count++;
+  if (!count) return text;
+  memoryBudget?.reserve(2 * (2 * text.length + count * (value.length - key.length)) + 16 * (count + 1));
+  return text.split(key).join(value);
+}
+
+function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string, string][], signal: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void, { title: string; blocks: HtmlBlock[] }, void> {
   let html = rawHtml;
   for (const [key, value] of replacements) {
-    if (key) html = html.split(key).join(value);
+    signal.throwIfAborted();
+    html = replaceText(html, key, value, memoryBudget);
   }
+  // Conservative retained arena: decoded text, HTML/CSS trees, styles, block
+  // records, measured runs and draw closures. Charge before parser allocation;
+  // each UTF-16 unit admits 256 bytes, including short/empty element overhead.
+  memoryBudget?.reserve(4096 + html.length * 256);
   // Feed the HTML5 parser incrementally so large documents remain cancellable.
   const parser = new Parser<DefaultTreeAdapterMap>();
   for (let offset = 0; offset < html.length; offset += 16384) {
@@ -354,7 +386,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
       if (["h1", "h2", "h3", "h4", "h5", "h6", "pre", "blockquote", "ul", "ol", "dl", "table", "svg"].includes(tag)) checkFlattenedContent(node);
       if (tag === "hr") blocks.push({ kind: "hr" });
       else if (tag === "img") {
-        const image = readPngImage(node, css);
+        const image = readPngImage(node, css, memoryBudget);
         if (image) blocks.push({ kind: "image", ...image });
       } else if (["h1", "h2", "h3", "h4", "h5", "h6"].includes(tag)) {
         const text = flowText(children(node));
@@ -413,7 +445,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
                 if (lines) content.push(lines);
                 text = "";
               };
-              for (const part of tableCellContent(cell)) {
+              for (const part of tableCellContent(cell, memoryBudget)) {
                 signal.throwIfAborted();
                 yield;
                 if (typeof part === "string") text += part;
@@ -481,7 +513,7 @@ function* drawText(page: ReturnType<PdfDocument["addPage"]>, signal: AbortSignal
   if (options?.size !== 0) page.drawText(text, options);
 }
 
-function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<typeof resolvePageBox>, settings: PageSettings, signal: AbortSignal): Generator<void, LaidOutPageSpec[], void> {
+function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<typeof resolvePageBox>, settings: PageSettings, signal: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void, LaidOutPageSpec[], void> {
     let cooperativeWork = 0;
     const pages: LaidOutPageSpec[] = [];
     let currentActions: DrawAction[] = [];
@@ -495,6 +527,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
     const boxes: { css: CssBox; x: number; y: number; width: number; contentTop: number; origin: { x: number; y: number } }[] = [];
     let cursorY = topY;
     const flushPage = () => {
+        memoryBudget?.reserve(256);
         pages.push({ actions: currentActions, headings: currentHeadings });
         currentActions = [];
         currentHeadings = [];
@@ -568,6 +601,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             const lines = (yield* layoutTextLines([{ text: block.text ?? "", style: { fontSize } }], contentWidth, "Helvetica-Bold", fontSize, signal)).map(line => line.runs.map(run => run.text).join(""));
             ensureHeight(lines.length * lineHeight + 10);
             if (block.text) {
+                memoryBudget?.reserve(256);
                 currentHeadings.push({ title: block.text, level });
             }
             cursorY -= 4;
@@ -577,6 +611,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     yield;
                 const drawY = cursorY - fontSize;
                 const x = contentLeft;
+                memoryBudget?.reserve(256);
                 currentActions.push(function* (page, _doc, grayscale) {
                     yield* drawText(page, signal, line, {
                         x,
@@ -594,6 +629,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                 for (const link of block.links) {
                     if (++cooperativeWork % 64 === 0)
                         yield;
+                    memoryBudget?.reserve(256);
                     currentActions.push((page) => {
                         page.addLinkAnnotation({
                             rect: [contentLeft, rectBottom, contentLeft + Math.min(contentWidth, 220), rectTop],
@@ -614,6 +650,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                 for (const link of block.links ?? []) {
                     signal.throwIfAborted();
                     if (++cooperativeWork % 64 === 0) yield;
+                    memoryBudget?.reserve(256);
                     currentActions.push((page) => {
                         page.addLinkAnnotation({
                             rect: [contentLeft, rectBottom, contentLeft + Math.min(contentWidth, 220), rectTop],
@@ -647,6 +684,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     const drawX = x;
                     const size = run.style.fontSize ?? 11;
                     const color = run.style.color ?? (hasLink ? { r: 0.05, g: 0.28, b: 0.72 } : { r: 0.12, g: 0.12, b: 0.12 });
+                    if (size > 0) memoryBudget?.reserve(256);
                     if (size > 0) currentActions.push(function* (page, _doc, grayscale) {
                         yield* drawText(page, signal, run.text, {
                             x: drawX, y: drawY, size, font: "Helvetica",
@@ -669,6 +707,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             ensureHeight(totalHeight);
             const boxTop = cursorY;
             const boxHeight = totalHeight - 4;
+            memoryBudget?.reserve(256);
             currentActions.push((page, _doc, grayscale) => {
                 page.drawRect({
                     x: contentLeft,
@@ -686,6 +725,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     yield;
                 const drawY = cursorY - fontSize;
                 const x = contentLeft + 6;
+                memoryBudget?.reserve(256);
                 currentActions.push(function* (page, _doc, grayscale) {
                     yield* drawText(page, signal, rawLine, {
                         x,
@@ -717,6 +757,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     const drawY = cursorY - fontSize;
                     const x = contentLeft + indent + (lineIdx === 0 ? 10 : 22);
                     const lineText = lines[lineIdx]!;
+                    memoryBudget?.reserve(256);
                     currentActions.push(function* (page, _doc, grayscale) {
                         yield* drawText(page, signal, lineText, {
                             x,
@@ -740,6 +781,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             ensureHeight(totalH);
             const barTop = cursorY - 2;
             const barBottom = cursorY - totalH + 4;
+            memoryBudget?.reserve(256);
             currentActions.push((page, _doc, grayscale) => {
                 page.drawLine({
                     x1: contentLeft + 4,
@@ -755,6 +797,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     yield;
                 const drawY = cursorY - fontSize;
                 const x = contentLeft + 14;
+                memoryBudget?.reserve(256);
                 currentActions.push(function* (page, _doc, grayscale) {
                     yield* drawText(page, signal, line, {
                         x,
@@ -774,6 +817,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             ensureHeight(h + 8);
             const topBoxY = cursorY;
             const prims = block.svgPrimitives ?? [];
+            memoryBudget?.reserve(256);
             currentActions.push(function* (page, _doc, grayscale) {
                 for (const p of prims) {
                     if (p.kind === "rect") {
@@ -835,6 +879,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         }
                     }
                     const isHeader = row.header;
+                    memoryBudget?.reserve(256);
                     currentActions.push(function* (page, doc, grayscale) {
                         page.drawRect({
                             x: cellX,
@@ -879,6 +924,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
         if (block.kind === "hr") {
             ensureHeight(12);
             const lineY = cursorY - 6;
+            memoryBudget?.reserve(256);
             currentActions.push((page, _doc, grayscale) => {
                 page.drawLine({
                     x1: contentLeft,
@@ -898,6 +944,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             ensureHeight(h + 8);
             const drawY = cursorY - h;
             const pngBytes = block.pngBytes;
+            memoryBudget?.reserve(256);
             currentActions.push((page, doc) => {
                 const imgRef = doc.embedPng(pngBytes);
                 page.drawImage(imgRef, {
@@ -919,26 +966,23 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
 function substituteFurnitureTokens(
   template: string,
   tokens: { page: number; topage: number; webpage: string; title: string; section?: string; subsection?: string },
-  replacements: readonly [string, string][] = []
+  replacements: readonly [string, string][] = [],
+  memoryBudget?: PdfMemoryBudget,
 ): string {
   const isoDate = new Date().toISOString().slice(0, 10);
-  let out = template
-    .replace(/\[page\]/g, String(tokens.page))
-    .replace(/\[topage\]/g, String(tokens.topage))
-    .replace(/\[toPage\]/g, String(tokens.topage))
-    .replace(/\[webpage\]/g, tokens.webpage)
-    .replace(/\[title\]/g, tokens.title)
-    .replace(/\[section\]/g, tokens.section ?? tokens.title)
-    .replace(/\[subsection\]/g, tokens.subsection ?? "")
-    .replace(/\[isodate\]/g, isoDate)
-    .replace(/\[date\]/g, isoDate);
+  let out = template;
+  for (const [key, value] of Object.entries({ page: String(tokens.page), topage: String(tokens.topage),
+    toPage: String(tokens.topage), webpage: tokens.webpage, title: tokens.title,
+    section: tokens.section ?? tokens.title, subsection: tokens.subsection ?? "", isodate: isoDate, date: isoDate })) {
+    out = replaceText(out, `[${key}]`, value, memoryBudget);
+  }
   for (const [rk, rv] of replacements) {
-    if (rk) out = out.split(`[${rk}]`).join(rv);
+    if (rk) out = replaceText(out, `[${rk}]`, rv, memoryBudget);
   }
   return out;
 }
 
-function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Generator<void, Uint8Array, void> {
+function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memoryBudget?: PdfMemoryBudget): Generator<void, Uint8Array, void> {
     let cooperativeWork = 0;
     request.signal.throwIfAborted();
     const { job, inputs, signal, limits } = request;
@@ -958,12 +1002,13 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
         signal.throwIfAborted();
         const obj = job.objects[i]!;
         const htmlBytes = inputs[i] ?? new Uint8Array(0);
+        memoryBudget?.reserve(htmlBytes.byteLength * 2);
         const htmlText = decoder.decode(htmlBytes);
-        const parsed = (yield* parseHtmlDocumentSteps(htmlText, obj.settings.replacements, signal));
+        const parsed = (yield* parseHtmlDocumentSteps(htmlText, obj.settings.replacements, signal, memoryBudget));
         if (!inferredDocumentTitle && parsed.title) {
             inferredDocumentTitle = parsed.title;
         }
-        const pages = (yield* layoutObjectPagesSteps(parsed.blocks, box, obj.settings, signal));
+        const pages = (yield* layoutObjectPagesSteps(parsed.blocks, box, obj.settings, signal, memoryBudget));
         laidOutPerObject.push(pages);
         objectMeta.push({
             title: job.global.documentTitle || parsed.title || inferredDocumentTitle || "Document",
@@ -984,8 +1029,9 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
             maxWork: limits.resources.maxWork,
         },
         signal,
+        memoryBudget,
     });
-    const doc = PdfDocument.create();
+    const doc = PdfDocument.create({ memoryBudget });
     doc.setMetadata({
         title: inferredDocumentTitle || "Document",
         creator: "wkhtmltopdf (pdf-ast-static)",
@@ -1016,7 +1062,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
         const footer = meta.settings.footer;
         const headerY = box.height - Math.max(18, box.marginTop * 0.6);
         if (header.left) {
-            yield* drawText(page, signal, substituteFurnitureTokens(header.left, tokens, repl), {
+            yield* drawText(page, signal, substituteFurnitureTokens(header.left, tokens, repl, memoryBudget), {
                 x: box.marginLeft,
                 y: headerY,
                 size: Math.min(10, header.fontSize || 9),
@@ -1025,7 +1071,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
             });
         }
         if (header.center) {
-            const text = substituteFurnitureTokens(header.center, tokens, repl);
+            const text = substituteFurnitureTokens(header.center, tokens, repl, memoryBudget);
             yield* drawText(page, signal, text, {
                 x: Math.max(box.marginLeft, (box.width - text.length * 4.5) / 2),
                 y: headerY,
@@ -1035,7 +1081,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
             });
         }
         if (header.right) {
-            const text = substituteFurnitureTokens(header.right, tokens, repl);
+            const text = substituteFurnitureTokens(header.right, tokens, repl, memoryBudget);
             yield* drawText(page, signal, text, {
                 x: Math.max(box.marginLeft, box.width - box.marginRight - text.length * 4.8),
                 y: headerY,
@@ -1062,7 +1108,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
         }
         const footerY = Math.max(12, box.marginBottom * 0.5);
         if (footer.left) {
-            yield* drawText(page, signal, substituteFurnitureTokens(footer.left, tokens, repl), {
+            yield* drawText(page, signal, substituteFurnitureTokens(footer.left, tokens, repl, memoryBudget), {
                 x: box.marginLeft,
                 y: footerY,
                 size: Math.min(10, footer.fontSize || 9),
@@ -1071,7 +1117,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
             });
         }
         if (footer.center) {
-            const text = substituteFurnitureTokens(footer.center, tokens, repl);
+            const text = substituteFurnitureTokens(footer.center, tokens, repl, memoryBudget);
             yield* drawText(page, signal, text, {
                 x: Math.max(box.marginLeft, (box.width - text.length * 4.5) / 2),
                 y: footerY,
@@ -1081,7 +1127,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
             });
         }
         if (footer.right) {
-            const text = substituteFurnitureTokens(footer.right, tokens, repl);
+            const text = substituteFurnitureTokens(footer.right, tokens, repl, memoryBudget);
             yield* drawText(page, signal, text, {
                 x: Math.max(box.marginLeft, box.width - box.marginRight - text.length * 4.8),
                 y: footerY,
@@ -1147,20 +1193,23 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0]): Gen
             }
         }
     }
-    return doc.save();
+    return yield* doc.saveSteps();
 }
 
 export function createPdfAstRenderer(): StaticRenderer {
   return Object.freeze({
     profile: pdfAstRendererProfile,
     async open(request: Parameters<StaticRenderer["open"]>[0]): Promise<RenderedDocument> {
-      const pdfBytes = await drainCooperativeSteps(renderPdfAstSteps(request), request.signal);
-      return {
-        success: true,
-        errorCode: 0,
-        chunks: [pdfBytes],
-        async close() {},
-      };
+      const memoryBudget = request.memoryBudget ? new PdfMemoryBudget(Infinity, request.memoryBudget) : undefined;
+      try {
+        const pdfBytes = await drainCooperativeSteps(renderPdfAstSteps(request, memoryBudget), request.signal);
+        return {
+          success: true,
+          errorCode: 0,
+          chunks: [pdfBytes],
+          async close() { memoryBudget?.close(); },
+        };
+      } catch (error) { memoryBudget?.close(); throw error; }
     },
   });
 }
@@ -1190,5 +1239,11 @@ export function pdfAstWkhtmltopdfCommands(
 }
 
 export function renderPdfAstSync(request: Parameters<StaticRenderer["open"]>[0]): Uint8Array {
- const steps=renderPdfAstSteps(request); let next=steps.next(); while(!next.done) next=steps.next(); return next.value;
+  const memoryBudget = request.memoryBudget ? new PdfMemoryBudget(Infinity, request.memoryBudget) : undefined;
+  try {
+    const steps = renderPdfAstSteps(request, memoryBudget);
+    let next = steps.next();
+    while (!next.done) next = steps.next();
+    return next.value;
+  } finally { memoryBudget?.close(); }
 }

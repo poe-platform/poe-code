@@ -1,4 +1,6 @@
 import { WkhtmltopdfError } from "./errors.js";
+import { PdfMemoryBudget } from "@poe-code/pdf-ast";
+import type { CommandContext } from "safe-bash-contracts/command";
 
 export interface ResourceLimits {
   readonly maxInputBytes: number;
@@ -28,6 +30,7 @@ export type ResourceOpen = (reference: string, signal: AbortSignal) => Promise<R
 export interface ResourceOptions {
   readonly limits?: Partial<ResourceLimits>;
   readonly signal: AbortSignal;
+  readonly memoryBudget?: CommandContext["memoryBudget"];
   readonly vfs?: ResourceOpen;
   readonly fonts?: ResourceOpen;
   readonly network?: ResourceOpen;
@@ -61,6 +64,7 @@ export async function withResources<T>(options: ResourceOptions, run: (resources
     }
   }
   const { vfs, fonts, network } = options;
+  const memoryBudget = options.memoryBudget ? new PdfMemoryBudget(Infinity, options.memoryBudget) : undefined;
   const controller = new AbortController();
   const signal = controller.signal;
   const sourceSignal = options.signal;
@@ -96,6 +100,7 @@ export async function withResources<T>(options: ResourceOptions, run: (resources
   const retain = (size: number) => {
     charge("decodedBytes", size, limits.maxDecodedBytes);
     charge("retainedBytes", size, limits.maxRetainedBytes);
+    return memoryBudget?.reserve(size);
   };
   const data = (reference: string): Uint8Array => {
     const comma = reference.indexOf(",");
@@ -170,9 +175,11 @@ export async function withResources<T>(options: ResourceOptions, run: (resources
     const lease = await open(reference, signal);
     let temporary = 0;
     const chunks: Uint8Array[] = [];
+    const releaseChunks: (() => void)[] = [];
     let primary = false;
     let failure: unknown;
     let result: Uint8Array | undefined;
+    let releaseResult: (() => void) | undefined;
     try {
       check();
       const iterator = lease.chunks[Symbol.asyncIterator]();
@@ -198,7 +205,8 @@ export async function withResources<T>(options: ResourceOptions, run: (resources
         const size = byteLengthGetter.call(next.value) as number;
         charge("inputBytes", size, limits.maxInputBytes);
         work(size);
-        retain(size);
+        const release = retain(size);
+        if (release) releaseChunks.push(release);
         temporary += size;
         if (size) {
           const chunk = new Uint8Array(size);
@@ -208,6 +216,7 @@ export async function withResources<T>(options: ResourceOptions, run: (resources
       }
       work(temporary);
       charge("retainedBytes", temporary, limits.maxRetainedBytes);
+      releaseResult = memoryBudget?.reserve(temporary);
       result = new Uint8Array(temporary);
       let offset = 0;
       for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
@@ -216,6 +225,8 @@ export async function withResources<T>(options: ResourceOptions, run: (resources
       failure = error;
     } finally {
       usage.retainedBytes -= temporary;
+      chunks.length = 0;
+      for (const release of releaseChunks) release();
       try {
         await lease.close();
         check();
@@ -224,6 +235,7 @@ export async function withResources<T>(options: ResourceOptions, run: (resources
       }
     }
     if (primary) {
+      releaseResult?.();
       if (result) usage.retainedBytes -= result.byteLength;
       throw failure;
     }
@@ -272,5 +284,6 @@ export async function withResources<T>(options: ResourceOptions, run: (resources
     await Promise.allSettled(pending);
     sourceSignal.removeEventListener("abort", abort);
     usage.retainedBytes = 0;
+    memoryBudget?.close();
   }
 }

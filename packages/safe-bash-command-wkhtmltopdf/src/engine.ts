@@ -43,6 +43,8 @@ export interface LaidOutObject {
 }
 
 export interface PageSequenceOptions {
+  /** Owner retires the retained page records after rendering. */
+  readonly memoryBudget?: { reserve(bytes: number): () => void } | undefined;
   readonly copies: number;
   readonly collate: boolean;
   readonly pageOffset: number;
@@ -127,6 +129,7 @@ export function planPageSequence(objects: readonly LaidOutObject[], options: Pag
   const pages: OutputPage[] = [];
   const emit = (objectIndex: number, pageIndex: number, copyIndex: number, logicalPage: number, outlinePage: number) => {
     checkCancellation();
+    options.memoryBudget?.reserve(128);
     pages.push({ objectIndex, pageIndex, copyIndex, outputPage: pages.length + 1, logicalPage, outlinePage });
   };
   // Empty documents must not loop copies times without charging output work.

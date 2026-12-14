@@ -13,6 +13,7 @@ import { conversionOutcome, type ConversionCompletion, type ConversionOutcome } 
 import { parseInvocation, tokenizeBatchLine, type ParsedInvocation } from "./parser.js";
 import { withResources, type ResourceLimits, type ResourceUsage } from "./resources.js";
 import { informationText } from "./information.js";
+import { PdfMemoryBudget } from "@poe-code/pdf-ast";
 
 export interface WkhtmltopdfLimits {
   readonly parse: ParseLimits;
@@ -32,6 +33,8 @@ export interface StaticRenderer {
     readonly inputs: readonly Uint8Array[];
     readonly signal: AbortSignal;
     readonly limits: WkhtmltopdfLimits;
+    /** Shared invocation allowance. Reserve before allocating; release on retirement. */
+    readonly memoryBudget?: CommandContext["memoryBudget"];
   }): Promise<RenderedDocument>;
 }
 
@@ -58,7 +61,7 @@ export interface WkhtmltopdfCommandOptions {
 }
 
 export type WkhtmltopdfContext = Pick<CommandContext,
-  "args" | "argumentValues" | "stdin" | "stdout" | "stderr" | "fs" | "cwd" | "signal" | "inputBudget" | "registerCleanup">;
+  "args" | "argumentValues" | "stdin" | "stdout" | "stderr" | "fs" | "cwd" | "signal" | "inputBudget" | "memoryBudget" | "registerCleanup">;
 
 export type WkhtmltopdfResult =
   | { readonly kind: "information"; readonly exitCode: 0 }
@@ -83,6 +86,7 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
   const controller = new AbortController();
   const signal = controller.signal;
   const fs = scopeFuseFileSystem(context.fs,()=>{},signal);
+  const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(Infinity, context.memoryBudget) : undefined;
   let opening: Promise<RenderedDocument> | undefined;
   let closing: Promise<void> | undefined;
   let cleanupPromise: Promise<void> | undefined;
@@ -103,6 +107,7 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
         retire(), resourceRun?.then(() => {}, () => {}), stdout?.close(), stderr?.close(),
       ]);
       drained.push(...await Promise.allSettled([fs.destroy()]));
+      memoryBudget?.close();
       const failures = drained.filter(value => value.status === "rejected").map(value => value.reason);
       if (failures.length) throw new AggregateError(failures, "Invocation cleanup failed");
     })();
@@ -181,7 +186,7 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
       let produced: RenderedDocument | undefined;
       // Capture the drain promise before synchronous host opens can call cleanup.
       resourceRun = Promise.resolve().then(() => withResources({
-        limits: limits.resources, signal,
+        limits: limits.resources, signal, memoryBudget,
         vfs: async (reference, readSignal) => {
           if (reference === "vfs:output") {
             if (!produced) throw new WkhtmltopdfError("INVALID_VALUE", "No renderer output is active");
@@ -217,21 +222,26 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
           };
           const handle = await openFuseFile(fs,resolvePath(context.cwd,input),{flag:"r",signal:readSignal});
           let position = 0n;
+          let releaseRead: (() => void) | undefined;
           return {
             chunks: (async function* () {
               for (;;) {
                 readSignal.throwIfAborted();
-                const chunk = await fs.read(handle.ino,handle.fh,position, Math.min(65536, limits.resources.maxInputBytes, limits.resources.maxDecodedBytes, limits.resources.maxRetainedBytes, Math.max(1, context.inputBudget?.maxBytes ?? limits.resources.maxInputBytes)), { signal: readSignal });
-                if (byteType.call(chunk) !== "Uint8Array") throw new WkhtmltopdfError("INVALID_VALUE", "VFS must produce byte chunks");
-                const length = byteLength.call(chunk) as number;
-                if (!length) return;
-                inputBytes += length;
-                context.inputBudget?.check(inputBytes);
-                position += BigInt(length);
-                yield chunk;
+                const lengthToRead = Math.min(65536, limits.resources.maxInputBytes, limits.resources.maxDecodedBytes, limits.resources.maxRetainedBytes, Math.max(1, context.inputBudget?.maxBytes ?? limits.resources.maxInputBytes));
+                releaseRead = memoryBudget?.reserve(lengthToRead);
+                try {
+                  const chunk = await fs.read(handle.ino,handle.fh,position, lengthToRead, { signal: readSignal });
+                  if (byteType.call(chunk) !== "Uint8Array") throw new WkhtmltopdfError("INVALID_VALUE", "VFS must produce byte chunks");
+                  const length = byteLength.call(chunk) as number;
+                  if (!length) return;
+                  inputBytes += length;
+                  context.inputBudget?.check(inputBytes);
+                  position += BigInt(length);
+                  yield chunk;
+                } finally { releaseRead?.(); releaseRead = undefined; }
               }
             })(),
-            close: () => handle.release(),
+            async close() { try { await handle.release(); } finally { releaseRead?.(); releaseRead = undefined; } },
           };
         },
       }, async resources => {
@@ -261,7 +271,7 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
           signal.throwIfAborted();
           opening = Promise.resolve().then(() => {
             signal.throwIfAborted();
-            return renderer.open({ job, inputs, signal, limits });
+            return renderer.open({ job, inputs, signal, limits, ...(memoryBudget ? { memoryBudget } : {}) });
           });
           closing = undefined;
           const document = await opening;
@@ -295,6 +305,7 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
           // Shared resource accounting bounds batch text as well as every job input.
           currentInputs = ["-"];
           const bytes = await resources.load("vfs:input/0");
+          memoryBudget?.reserve(bytes.byteLength * 2);
           let text: string;
           try { text = decoder.decode(bytes); }
           catch { throw new WkhtmltopdfError("INVALID_VALUE", "Batch input must be valid UTF-8"); }

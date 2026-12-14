@@ -8,17 +8,18 @@ import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, run
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
+const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
-function document(middle = "lowerLetter", start = 1, last = "lowerRoman", prefix = "", suffix = ".") {
+function document(middle = "lowerLetter", start = 1, last = "lowerRoman", prefix = "", suffix = ".", separators = [".", "."]) {
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   const paragraphs = [0, 1, 2, 2, 1, 0].map((level, index) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="${level}"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Item ${index + 1}</w:t></w:r></w:p>`).join("");
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body>${paragraphs}</w:body></w:document>`),
-    "word/numbering.xml": encode(`<w:numbering xmlns:w="${w}"><w:abstractNum w:abstractNumId="1">${["decimal", middle, last].map((format, level) => `<w:lvl w:ilvl="${level}"><w:start w:val="${start}"/><w:numFmt w:val="${format}"/><w:lvlText w:val="${prefix}${["%1", "%2", "%3"].slice(0, level + 1).join(".")}${suffix}"/><w:suff w:val="space"/><w:pPr><w:ind w:left="${720 * (level + 1)}" w:hanging="360"/></w:pPr></w:lvl>`).join("")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`)
+    "word/numbering.xml": encode(`<w:numbering xmlns:w="${w}"><w:abstractNum w:abstractNumId="1">${["decimal", middle, last].map((format, level) => `<w:lvl w:ilvl="${level}"><w:start w:val="${start}"/><w:numFmt w:val="${format}"/><w:lvlText w:val="${escape(prefix + ["%1", "%2", "%3"].slice(0, level + 1).map((token, index) => (index ? separators[index - 1] : "") + token).join("") + suffix)}"/><w:suff w:val="space"/><w:pPr><w:ind w:left="${720 * (level + 1)}" w:hanging="360"/></w:pPr></w:lvl>`).join("")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num></w:numbering>`)
   });
 }
-function verify(output: Uint8Array, middle = "a", start = 1, last = "i", prefix = "", suffix = ".") {
+function verify(output: Uint8Array, middle = "a", start = 1, last = "i", prefix = "", suffix = ".", separators = [".", "."]) {
   const parts = readZipArchiveEntries(output);
   const nodes = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
   const styles = nodes.filter(node => node.localName === "list-style");
@@ -30,6 +31,7 @@ function verify(output: Uint8Array, middle = "a", start = 1, last = "i", prefix 
     assert.deepEqual(style.children.map(level => [attr(level, "level"), attr(level, "num-format")]),
       ["1", middle, last].map((format, level) => [String(level + 1), format]));
     for (const [level, definition] of style.children.entries()) {
+      assert.equal(attr(definition, "num-list-format"), prefix + ["%1%", "%2%", "%3%"].slice(0, level + 1).map((token, index) => (index ? separators[index - 1] : "") + token).join("") + suffix);
       assert.equal(attr(definition, "num-prefix"), prefix);
       assert.equal(attr(definition, "num-suffix"), suffix);
       assert.equal(attr(definition, "start-value"), String(start));
@@ -38,6 +40,7 @@ function verify(output: Uint8Array, middle = "a", start = 1, last = "i", prefix 
       const alignment = [...elements(definition)].find(node => node.localName === "list-level-label-alignment")!;
       assert.equal(attr(alignment, "margin-left"), `${36 * (level + 1)}pt`);
       assert.equal(attr(alignment, "label-followed-by"), "space");
+      assert.equal(attr(alignment, "text-indent"), "-18pt");
     }
     assert.equal(attr(list.children[0]!, "start-value"), String(start));
     assert.equal(list.children.length, 2);
@@ -64,9 +67,29 @@ it("preserves all-decimal ancestors with explicit prefix and suffix", async () =
   verify(files.get("/source.odt")!, "1", 2, "1", "(", ")");
 });
 
+// Recorded LibreOffice WASM 2.7.2 uses complete num-list-format templates
+// for dot, hyphen, slash, colon, mixed, and word separators.
+for (const [name, separators, prefix, suffix] of [
+  ["dot", [".", "."], "[", "]"],
+  ["hyphen", ["-", "-"], "[", "]"],
+  ["slash", ["/", "/"], "[", "]"],
+  ["colon", [":", ":"], "[", "]"],
+  ["mixed", ["-", "/"], "[", "]"],
+  ["words", [" of ", " part "], "[", "]"],
+  ["XML-sensitive", [' & <"', "'> & "], '<"[', ']">'],
+  ["percent", ["% of ", " part % "], "%[", "]%"]
+] satisfies [string, string[], string, string][]) it(`preserves literal ${name} separators in editable multilevel labels`, async () => {
+  const input = document("lowerLetter", 1, "lowerRoman", prefix, suffix, separators), original = input.slice();
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  verify(files.get("/source.odt")!, "a", 1, "i", prefix, suffix, separators);
+  assert.deepEqual(input, original);
+});
+
 for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage"] as const) it(`keeps ancestor definitions bounded and publication atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = document("lowerLetter", 1, "lowerRoman", "[", "]", ["-", "/"]), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "", definitions = 0;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -95,7 +118,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel", 
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      verify(await readFuseFile(backing, "/source.odt"));
+      verify(await readFuseFile(backing, "/source.odt"), "a", 1, "i", "[", "]", ["-", "/"]);
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
       else await assert.rejects(async () => await pending, error => mode === "cancel" || mode === "cancel storage" ? error === failure : error instanceof RangeError);

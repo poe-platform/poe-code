@@ -11,6 +11,7 @@ import {
 import { readBytes, writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
+import { PdfMemoryBudget } from "@poe-code/pdf-ast";
 import { PdfFileSource, PdfRetainedDocument, PdfRetainedDecodedImage, PdfStagedOutputs, PdfNameIndex, PdfError, dictGet, pdfImageCodec, encodeRetainedPng, encodeRetainedTiff, encodePortableBitmapChunks, type PdfOutputEntry, PdfDocument, encodePbmSteps, encodePngSteps, encodePpmSteps, encodeTiffSteps, extractDocumentImagesSteps } from "@poe-code/pdf-ast";
 
 export interface PdfimagesLimits {
@@ -384,6 +385,7 @@ export function runPdfimagesCliSync(argv: readonly string[], files: Map<string, 
 
 /** Execute image extraction through the caller's retained filesystem. */
 export async function executePdfimages(context: CommandContext, options: PdfimagesCommandOptions = {}): Promise<{ exitCode: number }> {
+  const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined;
   const invocation = createOutputOperation(context, { write: async () => {} });
   const signal = invocation.signal, stdout = invocation.child(context.stdout).output;
   const emit = (text: string) => writeBytes(stdout, new TextEncoder().encode(text), signal);
@@ -394,14 +396,14 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
   try {
     plan = await drainSteps(parsePdfimagesArgs(getCommandArguments(context).args), signal);
     if ("exitCode" in plan) { if (plan.stdout) await emit(plan.stdout); return await error(plan.stderr, plan.exitCode); }
-    const storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp") };
+    const storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp"), ...(memoryBudget ? { memoryBudget } : {}) };
     const maxInputBytes = Math.min(InputByteBudget.limit(options.limits?.maxInputBytes), context.inputBudget?.maxBytes ?? Infinity);
     try {
       if (plan.inputPath === "-") {
         async function* input() { let total = 0; for await (const bytes of readBytes(context.stdin, signal)) { total += bytes.length; context.inputBudget?.check(total); yield bytes; } }
-        source = await PdfFileSource.fromStream(context.fs, storage.directory, input(), { maxInputBytes, signal });
+        source = await PdfFileSource.fromStream(context.fs, storage.directory, input(), { maxInputBytes, signal, ...(memoryBudget ? { memoryBudget } : {}) });
       } else {
-        source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, plan.inputPath), { maxInputBytes, signal });
+        source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, plan.inputPath), { maxInputBytes, signal, ...(memoryBudget ? { memoryBudget } : {}) });
         context.inputBudget?.check(source.size);
       }
     } catch (failure) {
@@ -425,9 +427,12 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
     async function* images() {
       let idx = 0;
       for await (const occurrence of doc.images({ firstPage: selection.firstPage, lastPage: endPage, separateMasks: true })) {
-        const decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, deferJpxPixels: selection.listOnly || selection.useJp2, applyMasks: false, preserveCmyk: selection.useTiff, stencilAsBitmap: true });
+        const imageMemory = memoryBudget ? new PdfMemoryBudget(undefined, memoryBudget) : undefined;
+        let decoded: PdfRetainedDecodedImage | undefined;
         let imageFailed = false;
         try {
+          decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, deferJpxPixels: selection.listOnly || selection.useJp2, applyMasks: false, preserveCmyk: selection.useTiff, stencilAsBitmap: true,
+            ...(imageMemory ? { onAllocation: (bytes: number) => { imageMemory.reserve(bytes); } } : {}) });
           if (decoded.width < selection.minWidth || decoded.height < selection.minHeight) continue;
           const ref = occurrence.softMaskOf ?? occurrence.maskOf ?? occurrence.reference;
           if (selection.uniqueOnly && ref && !(await identities.intern(`${occurrence.softMaskOf ? "smask" : occurrence.maskOf ? "mask" : "image"}:${ref.objectNumber}:${ref.generationNumber}`)).added) continue;
@@ -472,7 +477,10 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
             }
           }
           yield { decoded, metadata, monochrome, idx: idx++, ccitt: { k: k?.kind === "number" ? k.value : 0, black: black?.kind === "boolean" && black.value, columns: columns?.kind === "number" ? columns.value : 1728, eol: eol?.kind === "boolean" && eol.value } };
-        } catch (failure) { imageFailed = true; throw failure; } finally { await decoded.close().catch(failure => { if (!imageFailed) throw failure; }); }
+        } catch (failure) { imageFailed = true; throw failure; } finally {
+          try { await decoded?.close().catch(failure => { if (!imageFailed) throw failure; }); }
+          finally { imageMemory?.close(); }
+        }
       }
     }
     async function* text(value: string) { yield new TextEncoder().encode(value); }
@@ -492,10 +500,19 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
         // opaque RGBA (including recovered short rows). CMYK ink rows go to TIFF.
         // JPX can carry embedded alpha; leave it and unknown codecs on detection.
         const opaque = decoded.encoding === "image" || decoded.encoding === "jpeg" || decoded.encoding === "ccitt" || decoded.encoding === "jbig2";
-        const chunks = ext === "png" ? encodeRetainedPng(decoded.width,decoded.height,decoded.rows(),storage,{signal,dpi:72,alpha:opaque ? "opaque" : "auto",colorMode:decoded.color.colorSpace === "gray" ? monochrome ? "mono" : "gray" : "rgb"}) : ext === "tif" ? encodeRetainedTiff(decoded.width,decoded.height,decoded.rows(),storage,{signal,cmyk:decoded.color.colorSpace === "cmyk",grayscale:decoded.color.colorSpace === "gray",monochrome}) : ext === "ppm" || ext === "pbm" ? encodePortableBitmapChunks(ext,decoded.width,decoded.height,decoded.rows(),{signal}) : decoded.nativeContents();
-        yield { name: `${base}.${ext}`, chunks };
-        if (ext === "jb2e" && decoded.globalsByteLength !== undefined && !metadata.inline) yield { name: `${base}.jb2g`, chunks: decoded.nativeContents("globals") };
-        if (ext === "ccitt") yield { name: `${base}.params`, chunks: text(faxParams(ccitt.k, ccitt.columns, ccitt.eol, ccitt.black)) };
+        // Admit the bounded encoder scratch before its generator starts. Source
+        // caches and image rows are separately admitted to the same allowance.
+        const chunkBytes = 65536;
+        const encoderBytes = ext === "png" ? 1048576 + chunkBytes * 2 + 256
+          : ext === "tif" ? decoded.width * (decoded.color.colorSpace === "cmyk" ? 8 : 6) + chunkBytes * 2 + 1280
+          : ext === "ppm" || ext === "pbm" ? Math.min(chunkBytes, ext === "ppm" ? decoded.width * decoded.height * 3 : Math.ceil(decoded.width / 8) * decoded.height) * 2 + 256 : 0;
+        const releaseEncoder = encoderBytes ? memoryBudget?.reserve(encoderBytes) : undefined;
+        try {
+          const chunks = ext === "png" ? encodeRetainedPng(decoded.width,decoded.height,decoded.rows(),storage,{signal,chunkBytes,dpi:72,alpha:opaque ? "opaque" : "auto",colorMode:decoded.color.colorSpace === "gray" ? monochrome ? "mono" : "gray" : "rgb"}) : ext === "tif" ? encodeRetainedTiff(decoded.width,decoded.height,decoded.rows(),storage,{signal,chunkBytes,cmyk:decoded.color.colorSpace === "cmyk",grayscale:decoded.color.colorSpace === "gray",monochrome}) : ext === "ppm" || ext === "pbm" ? encodePortableBitmapChunks(ext,decoded.width,decoded.height,decoded.rows(),{signal,chunkBytes}) : decoded.nativeContents();
+          yield { name: `${base}.${ext}`, chunks };
+          if (ext === "jb2e" && decoded.globalsByteLength !== undefined && !metadata.inline) yield { name: `${base}.jb2g`, chunks: decoded.nativeContents("globals") };
+          if (ext === "ccitt") yield { name: `${base}.params`, chunks: text(faxParams(ccitt.k, ccitt.columns, ccitt.eol, ccitt.black)) };
+        } finally { releaseEncoder?.(); }
       }
     }
     outputs = await PdfStagedOutputs.create(storage, entries(), { signal });
@@ -518,8 +535,10 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
     }
     throw failure;
   } finally {
-    const results = await Promise.allSettled([outputs?.close(), seen?.close(), document?.close(), source?.close(), invocation.close()]);
-    if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
+    try {
+      const results = await Promise.allSettled([outputs?.close(), seen?.close(), document?.close(), source?.close(), invocation.close()]);
+      if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
+    } finally { memoryBudget?.close(); }
   }
 }
 

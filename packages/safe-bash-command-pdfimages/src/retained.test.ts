@@ -2,7 +2,7 @@ import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@
 import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { cosNumber, decodeJpegToRgba, decodePng, dictSet, encodePng, encodeJpeg, PdfDocument } from "@poe-code/pdf-ast";
+import { cosNumber, decodeJpegToRgba, decodePng, dictSet, encodePng, encodeJpeg, PdfDocument, PdfMemoryBudget } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts/command";
 import { createPdfimagesCommand, runPdfimagesCli } from "./index.js";
 
@@ -49,7 +49,9 @@ async function compareCommand(input: Uint8Array, flags: string[]) {
     const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
   } });await mkdirFusePath(fs, "/tmp");await writeFuseFile(fs, "/in.pdf", input);
   const args = createCommandArguments(argv);let stdout="",stderr="";
-  const result = await createPdfimagesCommand().execute({command:"pdfimages",args:args.args,argumentValues:args,cwd:"/",env:{},fs:fs,stdin:(async function*(){})(),signal:new AbortController().signal,stdout:{write:async bytes=>{await Promise.resolve();stdout+=new TextDecoder().decode(bytes);}},stderr:{write:async bytes=>{stderr+=new TextDecoder().decode(bytes);}}});
+  const memoryBudget = new PdfMemoryBudget(128 * 1024 * 1024);
+  const result = await createPdfimagesCommand().execute({command:"pdfimages",args:args.args,argumentValues:args,cwd:"/",env:{},fs:fs,memoryBudget,stdin:(async function*(){})(),signal:new AbortController().signal,stdout:{write:async bytes=>{await Promise.resolve();stdout+=new TextDecoder().decode(bytes);}},stderr:{write:async bytes=>{stderr+=new TextDecoder().decode(bytes);}}});
+  expect(memoryBudget.liveBytes).toBe(0);
   expect({...result,stdout,stderr}).toEqual(reference);
   for(const [path,bytes] of expected)expect(await readFuseFile(fs, `/${path}`),path).toEqual(bytes);
   expect(await readFuseDirectory(fs, "/tmp")).toEqual([]);

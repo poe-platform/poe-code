@@ -39,7 +39,13 @@ Configure `limits: { maxInputBytes: 16 * 1024 * 1024 }` to bound command input. 
 the command. Input uses retained range reads; stdin, decoded samples and output
 use the caller's filesystem. Images are decoded one at a time and PNG/TIFF/PNM
 encoders consume rows. Native JPEG, JPX, JBIG2 and CCITT payloads stream with
-sidecars. Opaque sample, JPEG, JBIG2 and CCITT images stream into PNG compression
+sidecars. The command shares `context.memoryBudget` across retained source and
+index storage, decoder allocations, encoder scratch and staged outputs, for both
+file and stdin inputs. Reservations precede allocation and are released as each
+image and invocation closes, including cancellation and failure. Decoder cache
+and codec allowances are conservative working-memory admissions, not a process
+RSS limit; omitting the budget preserves unlimited admission.
+Opaque sample, JPEG, JBIG2 and CCITT images stream into PNG compression
 without staging a full RGBA plane; JPX retains automatic alpha detection.
 JPX listing and native `.jp2` export validate image headers without
 decoding pixels, including when color and depth exist only in the JPX header.

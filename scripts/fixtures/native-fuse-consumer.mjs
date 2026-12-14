@@ -153,6 +153,61 @@ try {
       } finally {
         await fs.forget(confined.ino, 1);
       }
+      await mkdirFusePath(fs, "/native-mutations/byte-names");
+      const directory = await fs.lookup(parent.ino, encoder.encode("byte-names"));
+      const first = Uint8Array.of(0xff), second = Uint8Array.of(0xfe), renamed = Uint8Array.of(0xfd);
+      try {
+        // These distinct names all decode to the same Unicode replacement character.
+        for (const name of [first, second]) {
+          const file = await fs.create(directory.ino, name, { flag: "w" });
+          try {
+            assert.equal(file.creation, "created", "Installed native FUSE collapsed distinct byte names");
+            assert.equal(await fs.write(file.ino, file.fh, 0n, name), name.length);
+          } finally {
+            try { await fs.release(file.ino, file.fh); }
+            finally { await fs.forget(file.ino, 1); }
+          }
+        }
+        const handle = await fs.opendir(directory.ino);
+        try {
+          const page = await fs.readdir(directory.ino, handle, 0n, 3);
+          assert.deepEqual(page.entries.map(entry => entry.name).sort((a, b) => a[0] - b[0]), [second, first],
+            "Installed native FUSE directory changed byte names");
+        } finally {
+          await fs.releasedir(directory.ino, handle);
+        }
+        await fs.rename(directory.ino, first, directory.ino, renamed);
+        await assert.rejects(fs.lookup(directory.ino, first),
+          error => error instanceof FsError && error.code === "ENOENT", "Installed native FUSE rename left the original byte name");
+        for (const [name, contents] of [[renamed, first], [second, second]]) {
+          const file = await fs.lookup(directory.ino, name);
+          try {
+            const handle = await fs.open(file.ino, { access: "read" });
+            try {
+              assert.deepEqual(await fs.read(file.ino, handle, 0n, 2), contents,
+                "Installed native FUSE lookup changed byte-name contents");
+            } finally {
+              await fs.release(file.ino, handle);
+            }
+          } finally {
+            await fs.forget(file.ino, 1);
+          }
+          await fs.unlink(directory.ino, name);
+          await assert.rejects(fs.lookup(directory.ino, name),
+            error => error instanceof FsError && error.code === "ENOENT", "Installed native FUSE unlink left a byte name");
+        }
+      } finally {
+        try {
+          // Cleanup uses raw names too, including when a listing check fails.
+          for (const name of [first, second, renamed]) {
+            await fs.unlink(directory.ino, name).catch(error => {
+              if (!(error instanceof FsError && error.code === "ENOENT")) throw error;
+            });
+          }
+        } finally {
+          await fs.forget(directory.ino, 1);
+        }
+      }
     } finally {
       await fs.forget(parent.ino, 1);
     }

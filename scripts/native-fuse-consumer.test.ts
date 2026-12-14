@@ -27,6 +27,10 @@ it.each([
   ["mutation-unlink", "Installed native FUSE unlink left the renamed path"],
   ["mutation-retained-read", "Installed native FUSE retained handle lost bytes"],
   ["mutation-retained-write", "Installed native FUSE retained handle lost writes"],
+  ["byte-create", "Installed native FUSE collapsed distinct byte names"],
+  ["byte-list", "Installed native FUSE directory changed byte names"],
+  ["byte-rename", "Installed native FUSE rename left the original byte name"],
+  ["byte-unlink", "Installed native FUSE unlink left a byte name"],
   ["symlink-lookup", "Installed native FUSE lookup followed a symlink"],
   ["symlink-target", "Installed native FUSE changed a symlink target"],
   ["confined-read", "Installed native FUSE read escaped its granted root"],
@@ -35,6 +39,22 @@ it.each([
 ] as const)("checks the installed native filesystem: %s", async (defect, message) => {
   const expected = Buffer.from('{"name":"native-consumer"}');
   const fs = createMemoryFuseFileSystem();
+  // The memory backend stores UTF-8 names; model native byte names without host files.
+  const byteNames = new Map([0xfd, 0xfe, 0xff].map(byte => [byte, new TextEncoder().encode(`byte-${byte}`)]));
+  const storedName = (name: Uint8Array) => name.length === 1 ? byteNames.get(name[0]) ?? name : name;
+  const create = fs.create!.bind(fs), lookup = fs.lookup.bind(fs), rename = fs.rename!.bind(fs);
+  const unlink = fs.unlink!.bind(fs), readdir = fs.readdir.bind(fs);
+  fs.create = (parent, name, options) => create(parent, storedName(name), options);
+  fs.lookup = (parent, name, options) => lookup(parent, storedName(name), options);
+  fs.rename = (parent, name, destination, newName, options) => rename(parent, storedName(name), destination, storedName(newName), options);
+  fs.unlink = (parent, name, options) => unlink(parent, storedName(name), options);
+  fs.readdir = async (...args) => {
+    const page = await readdir(...args);
+    return { ...page, entries: page.entries.map(entry => {
+      const raw = [...byteNames].find(([, name]) => Buffer.from(name).equals(entry.name));
+      return raw ? { ...entry, name: Uint8Array.of(raw[0]) } : entry;
+    }) };
+  };
   await writeFuseFile(fs, "/package.json", expected);
   await writeFuseFile(fs, "/second", expected);
   const originalDestroy = fs.destroy.bind(fs);
@@ -83,6 +103,34 @@ it.each([
     };
   }
   if (defect === "directory-release") releasedir.mockResolvedValue();
+  if (defect === "byte-create") {
+    const create = fs.create!.bind(fs);
+    const lookup = fs.lookup.bind(fs);
+    fs.create = (parent, name, options) => create(parent, name[0] >= 0xfd ? Uint8Array.of(0xff) : name, options);
+    fs.lookup = (parent, name, options) => lookup(parent, name[0] >= 0xfd ? Uint8Array.of(0xff) : name, options);
+  }
+  if (defect === "byte-list") {
+    const readdir = fs.readdir.bind(fs);
+    fs.readdir = async (...args) => {
+      const page = await readdir(...args);
+      return { ...page, entries: page.entries.map(entry => ({
+        ...entry, name: new TextEncoder().encode(new TextDecoder().decode(entry.name))
+      })) };
+    };
+  }
+  if (defect === "byte-rename") {
+    const rename = fs.rename!.bind(fs);
+    fs.rename = async (...args) => {
+      if (args[1][0] !== 0xff) await rename(...args);
+    };
+  }
+  if (defect === "byte-unlink") {
+    const unlink = fs.unlink!.bind(fs);
+    fs.unlink = async (...args) => {
+      if (args[1][0] !== 0xfd) return unlink(...args);
+      fs.unlink = unlink;
+    };
+  }
   if (defect === "mutation-rename") fs.rename = async () => {};
   if (defect === "mutation-unlink") {
     const unlink = fs.unlink.bind(fs);

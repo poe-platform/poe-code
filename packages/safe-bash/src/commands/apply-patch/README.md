@@ -1,23 +1,26 @@
 # apply_patch
 
-Apply a literal Codex-format patch from stdin or a single argument. Add, update,
-move, and delete regular files using absolute virtual paths or paths relative to
-the shell working directory.
+Apply structured patches to virtual files. Add, update, move, and remove files using a literal patch supplied through stdin or an argument.
+
+```mermaid
+flowchart LR
+    Input["Virtual input"] --> Work["apply_patch"]
+    Work --> Output["Output or virtual-file changes"]
+```
+
+## Use it in Safe Bash
+
+After registering the command plugin, pass ordinary shell syntax to `shell.exec()`:
 
 ```sh
 apply_patch '*** Begin Patch
 *** Add File: notes.txt
-+Remember to run tests.
++Hello
 *** End Patch'
 ```
 
-Mutations require FUSE conditional publication and removal operations. The command
-retains each existing destination and source parent, including its ancestors,
-before preflight. The backend must enforce those retained directories and reject
-symlink traversal atomically during every mutation. Conditional operations also
-verify the destination's backing identity and revision at publication or deletion. Memory filesystems support
-this route; backends without it refuse patches before modifying files.
+Patches require conditional filesystem publication and removal capabilities. A later failure can leave earlier operations applied; this is not a multi-file transaction.
 
-A patch can partially complete if a later operation fails, including a concurrent
-ancestor replacement. A move can leave its published destination if subsequent
-source deletion fails. Completed mutations are not rolled back.
+## Setup and supported options
+
+This directory exposes Safe Bash's adapter for the command. The [apply_patch guide](../../../../safe-bash-command-apply-patch/README.md) contains public imports, plugin registration, examples, and supported flags. Command behavior lives in that package.

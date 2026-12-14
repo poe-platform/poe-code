@@ -1,8 +1,12 @@
-# @poe-code/workspace-resolver
+# Workspace Resolver
 
-Resolves workspace locator strings to local filesystem paths for spawn-like workflows.
+Turn a workspace locator into the directory where an agent should run. Resolve local paths and supported remote locations through explicit filesystem and Git capabilities.
 
-The runtime uses portable POSIX paths and Web Crypto, with no Node built-in imports. Supply absolute POSIX roots and inject filesystem and Git execution capabilities when running in Workers.
+```mermaid
+flowchart LR
+    Input["Workspace locator"] --> Work["Resolve or prepare checkout"]
+    Work --> Output["Local working directory"]
+```
 
 ## Locator syntax
 
@@ -98,10 +102,6 @@ Every backend respects the `mode` option:
 - `mode`: workspace access mode — `read`, `edit`, `auto`, or `yolo`
 
 No environment variables or config files are read by this package directly.
-
-## Environment Variables
-
-This package reads no environment variables.
 
 ## Configuration Options
 

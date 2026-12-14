@@ -1,9 +1,12 @@
-# @poe-code/poe-acp-client
+# Poe ACP Client
 
-Client-side helpers for Agent Client Protocol sessions.
+Connect to Agent Client Protocol sessions and consume their updates. Use the transport, client, event parsers, and report utilities to build an agent integration.
 
-This package contains the JSON-RPC transport, ACP client, session-update
-parsers, stream helpers, and run-report utilities used by agent integrations.
+```mermaid
+flowchart LR
+    Input["ACP agent connection"] --> Work["Session and prompt"]
+    Work --> Output["Messages, tools, and run report"]
+```
 
 ## Usage
 
@@ -16,7 +19,7 @@ const update = parseSessionUpdate({
 });
 ```
 
-## Public API
+## API
 
 - `AcpClient`: high-level ACP client.
 - `AcpTransport`: process or injected transport wrapper.

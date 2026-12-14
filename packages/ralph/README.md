@@ -1,8 +1,12 @@
-# @poe-code/ralph
+# Ralph
 
-Simple iterative markdown loop. Give it a markdown doc, it runs an agent on it repeatedly for N iterations.
+Run an agent repeatedly against a Markdown task. Set an iteration count, template the prompt, and keep progress attached to the document.
 
-Pass a SafeFS `FileSystem` as `fs` to `runRalph` or `discoverDocs` to use memory or remote storage in Workers. Supply `runAgent` to execute each turn. Node applications use the host filesystem by default. The simulation helpers also run without Node dependencies.
+```mermaid
+flowchart LR
+    Input["Markdown task"] --> Work["Agent iteration"]
+    Work --> Output["Updated task and next iteration"]
+```
 
 ## Quickstart
 
@@ -15,6 +19,15 @@ poe-code ralph init
 # 3. Run the loop
 poe-code ralph run
 ```
+
+## CLI
+
+```bash
+poe-code ralph init [doc]  [--agent <name>] [--iterations <n>]
+poe-code ralph run [docs...] [--agent <name>] [--iterations <n>] [--cwd <path>] [--archive|--no-archive] [--tui|--no-tui] [--after-plan <message>] [--worktree]
+```
+
+Pass `--worktree` to the `poe-code ralph run` CLI to run the whole Ralph loop in one managed git worktree and reconcile successful output afterward. Worktree mode requires a clean source checkout before the run starts. The root `poe-code` SDK wrapper also supports worktrees; the package-level runner below does not accept a `worktree` option.
 
 ## Example Doc
 
@@ -67,8 +80,6 @@ Ralph configuration lives in the markdown document frontmatter:
 - `status.iteration`: current iteration.
 
 ## Environment Variables
-
-This package does not read public environment variables directly.
 
 | Variable                  | Resolves to                              |
 | ------------------------- | ---------------------------------------- |
@@ -136,15 +147,6 @@ POE_RALPH_TUI=true poe-code ralph run
 
 Ralph archives completed docs by default. Disable this with `poe-code ralph run --no-archive`, `{ "ralph": { "archive": false } }`, or `POE_RALPH_ARCHIVE=false`.
 
-## CLI
-
-```bash
-poe-code ralph init [doc]  [--agent <name>] [--iterations <n>]
-poe-code ralph run [docs...] [--agent <name>] [--iterations <n>] [--cwd <path>] [--archive|--no-archive] [--tui|--no-tui] [--after-plan <message>] [--worktree]
-```
-
-Pass `--worktree` to the `poe-code ralph run` CLI to run the whole Ralph loop in one managed git worktree and reconcile successful output afterward. Worktree mode requires a clean source checkout before the run starts. The root `poe-code` SDK wrapper also supports worktrees; the package-level runner below does not accept a `worktree` option.
-
 ## Package API
 
 ```ts
@@ -169,19 +171,3 @@ Exports: `runRalph`, `runRalphSequence`, `discoverDocs`, `parseFrontmatter`, `wr
 Pass a native SafeFS `FuseFileSystem` through `fs` to use memory or other supported
 storage. Injected filesystems remain caller-owned. Each run closes its default
 host filesystem on completion or failure.
-
-## Testing Helper
-
-```ts
-import { createRalphSimulation, successTurn, failTurn } from "@poe-code/ralph/testing";
-
-const sim = createRalphSimulation({
-  docContent: "# Do the thing\nMake it better.",
-  maxIterations: 2,
-  turns: [successTurn(), successTurn()]
-});
-
-const result = await sim.run();
-// Inspect result.readFile(...) or the native result.fs, then release storage.
-await result.fs.destroy();
-```

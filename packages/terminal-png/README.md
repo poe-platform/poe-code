@@ -1,7 +1,12 @@
-# terminal-png
+# Terminal PNG
 
-Render PNG images from ANSI terminal output. Bundled fonts render the design spinner frames
-(◒ ◐ ◓ ◑) and the wide prompt glyph 界 without relying on installed system fonts.
+Turn ANSI terminal output into shareable PNG images. Preserve terminal colors and layout with bundled fonts, optional window chrome, and configurable padding.
+
+```mermaid
+flowchart LR
+    Input["ANSI terminal text"] --> Work["Text layout and rasterization"]
+    Work --> Output["PNG image"]
+```
 
 ## API
 
@@ -15,6 +20,12 @@ await renderTerminalPng(ansiText, {
 });
 ```
 
+## CLI
+
+```sh
+terminal-png <input.ansi> -o <output.png> [--window] [--padding 20]
+```
+
 ## Configuration Options
 
 - `output`: path to the output PNG file
@@ -24,13 +35,3 @@ await renderTerminalPng(ansiText, {
 The ANSI parser supports common SGR styling, cursor positioning and movement, save/restore cursor,
 erase-in-line/display, tabs, double-width characters, and combining marks. Parsed terminal state is
 bounded to 1000 rows by 1000 columns to avoid unbounded renders from hostile control sequences.
-
-## CLI
-
-```sh
-terminal-png <input.ansi> -o <output.png> [--window] [--padding 20]
-```
-
-## Environment Variables
-
-This package does not read public environment variables. The comparison script inherits `PATH` only to locate the local CLI under test.

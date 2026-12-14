@@ -1,6 +1,12 @@
-# github-review
+# GitHub Review
 
-Reusable SDK for GitHub pull request and review mechanics backed exclusively by the GitHub CLI (`gh`). It provides the GitHub transport and validation layer for code-review workflows, and intentionally contains no agent, profile, session, draft-store, or orchestration behavior.
+Read pull requests and publish reviews through a reusable SDK backed by the GitHub CLI. Keep GitHub transport and validation separate from the agent or review workflow that uses them.
+
+```mermaid
+flowchart LR
+    Input["Review operation"] --> Work["Authenticated gh CLI"]
+    Work --> Output["GitHub pull request"]
+```
 
 ## GitHub CLI authentication
 
@@ -35,10 +41,6 @@ Codex approval path and host-policy recovery, see the
 - `parseReviewDiff(diff)` exposes right-side `reviewableLines` and `validateInlineComments(comments, context)` rejects invalid inline targets.
 - `submitPullRequestReview`, `editPullRequestReviewComment`, and `deletePullRequestReviewComment` write live GitHub review data through `gh api`.
 - `GitHubRateLimitError` and `parseGitHubApiResponse` support rate-aware callers handling GitHub API responses.
-
-## Environment Variables
-
-The SDK reads no environment variables of its own. Repository access and authentication are determined by the `gh` CLI environment provided by the host process.
 
 ## Configuration Options
 

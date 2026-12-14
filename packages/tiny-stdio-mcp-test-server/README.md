@@ -1,8 +1,12 @@
-# tiny-stdio-mcp-test-server
+# Stdio MCP Test Server
 
-A deterministic MCP server for testing your MCP client integration end-to-end — no real APIs, no flaky responses. Every call returns the same predictable output, so you can assert with confidence.
+Check an MCP client against predictable tools. Use a Caesar cipher and a fixed word-of-the-day response to verify transport, tool discovery, arguments, and returned content.
 
-Built on [tiny-stdio-mcp-server](https://www.npmjs.com/package/tiny-stdio-mcp-server).
+```mermaid
+flowchart LR
+    Input["MCP client"] --> Work["Deterministic fixture tools"]
+    Work --> Output["Predictable responses"]
+```
 
 ## Quick start
 

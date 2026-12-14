@@ -1,6 +1,12 @@
-# @poe-code/agent-skill-config
+# Agent Skill Config
 
-`@poe-code/agent-skill-config` resolves skill references for CLI, SDK, pipeline, and ralph configs, installs declarative skill folders into native agent skill directories, and bridges active skills into the spawning agent at runtime.
+Find, install, and temporarily share skills across coding agents. Resolve project and user skill references, place them in native agent directories, and clean up run-scoped bridges.
+
+```mermaid
+flowchart LR
+    Input["Skill reference"] --> Work["Resolve and install"]
+    Work --> Output["Agent-native skill directory"]
+```
 
 ## Skill References
 
@@ -92,7 +98,7 @@ When bridge creates entries inside a git repository, `.git/info/exclude` gets a 
 
 `installSkill(agentId, { name, content }, options)` writes one `SKILL.md` file into the selected native skill directory for the agent. `options.scope` is `local` or `global`; callers may also pass `cwd`, `homeDir`, `dryRun`, `fs`, and mutation observers. The higher-level `poe-code skill install` CLI and `poe-code` SDK export use this same path, so validation and dry-run behavior match declarative skill configuration.
 
-## Public API
+## API
 
 ```ts
 import {
@@ -128,7 +134,3 @@ The asynchronous skill APIs accept a caller-owned `FuseFileSystem` through `Skil
 This package exposes no user-facing config options.
 
 Internal agent skill config has two fields: `localSkillDir` and `globalSkillDir`. Callers can read supported resolved config through `resolveAgentSupport()` or `getAgentConfig()`, and can turn a resolved config into an absolute path with `resolveSkillDir()`.
-
-## Environment Variables
-
-This package exposes no public environment variables.

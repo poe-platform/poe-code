@@ -1,6 +1,12 @@
-# auth-store
+# Auth Store
 
-Generic encrypted secret storage with platform-aware backends.
+Persist service credentials behind one asynchronous store API. Choose a desktop backend or provide portable storage for an embedded host; callers use the same get, set, and delete operations.
+
+```mermaid
+flowchart LR
+    Input["Service credential"] --> Work["Secret store"]
+    Work --> Output["Configured storage backend"]
+```
 
 ## Usage
 
@@ -62,7 +68,7 @@ import { SafeFsSecretStore } from "auth-store/portable";
 const store = new SafeFsSecretStore({
   fs, // Host-owned @poe-code/safe-fs FuseFileSystem
   filePath: "/credentials/service.enc",
-  key: encryptionKey, // Host-managed AES-256-GCM CryptoKey; encrypt + decrypt usages
+  key: encryptionKey // Host-managed AES-256-GCM CryptoKey; encrypt + decrypt usages
 });
 await store.set("secret-value");
 const value = await store.get();

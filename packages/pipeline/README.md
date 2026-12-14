@@ -1,8 +1,12 @@
-# @poe-code/pipeline
+# Pipeline
 
-Step-based task pipeline for running task plans through the existing agent spawn infrastructure.
+Run a task plan through an ordered sequence of agent steps. Choose participants, prompts, skills, MCP servers, and lifecycle hooks in a Markdown document.
 
-Pass a SafeFS `FuseFileSystem` as `fs` to `runPipeline` or plan discovery to use memory or remote storage in Workers, along with a `runAgent` implementation. Node applications open and close a native host filesystem for each operation; injected filesystems remain owned by the caller. Simulation helpers also run without Node dependencies. Call `result.fs.destroy()` after inspecting a simulation result.
+```mermaid
+flowchart LR
+    Input["Markdown plan"] --> Work["Ordered agent steps"]
+    Work --> Output["Completed plan and run results"]
+```
 
 ## Quickstart
 
@@ -18,6 +22,21 @@ poe-code pipeline install --local
 
 # 4. Run it
 poe-code pipeline run
+```
+
+## CLI
+
+```bash
+poe-code pipeline install [--agent <name>] [--local|--global] [--force]
+poe-code pipeline validate <file> [--preview]
+poe-code pipeline plan-path
+poe-code pipeline run [plans...] [--agent <name>] [--model <model>] [--tui|--no-tui] [--after-plan <message>] [--task <id>] [--plan <path>] [--plans <paths...>] [--max-runs <n>] [--worktree]
+```
+
+Example:
+
+```bash
+poe-code pipeline run --plan docs/plans/my-feature.md
 ```
 
 ## Example Plan
@@ -60,10 +79,6 @@ Pipeline ships with no hardcoded steps. Definitions are resolved from:
 
 1. `~/.poe-code/pipeline/steps.yaml` (global)
 2. `.poe-code/pipeline/steps.yaml` (project, overrides global by step name)
-
-## Environment Variables
-
-This package does not read public environment variables directly. The CLI resolves config and agent credentials before calling the runner.
 
 ## Configuration Options
 
@@ -219,21 +234,6 @@ poe-code pipeline run --no-tui
 POE_PIPELINE_TUI=true poe-code pipeline run
 ```
 
-## CLI
-
-```bash
-poe-code pipeline install [--agent <name>] [--local|--global] [--force]
-poe-code pipeline validate <file> [--preview]
-poe-code pipeline plan-path
-poe-code pipeline run [plans...] [--agent <name>] [--model <model>] [--tui|--no-tui] [--after-plan <message>] [--task <id>] [--plan <path>] [--plans <paths...>] [--max-runs <n>] [--worktree]
-```
-
-Example:
-
-```bash
-poe-code pipeline run --plan docs/plans/my-feature.md
-```
-
 ## Package API
 
 ```ts
@@ -256,31 +256,6 @@ const result = await runPipeline({
 For live input, supply a `queue` from `createRunQueue` in `poe-code` instead of `plans` and `afterEachPlan`. Call `queue.enqueueMessage(text, planId?)` or `queue.enqueuePlan(path)` while the sequence is running. `onQueueChange` receives immutable ordered snapshots; results include every completed plan, message result, and the final queue state. The root `poe-code` SDK exports both `runPipelineSequence` and `createRunQueue` with its default agent runner and optional worktree support.
 
 Exports: `runPipeline`, `runPipelineSequence`, `resolvePlanPath`, `parsePlan`, `writeTaskStatus`, `loadPipelineConfig`, `loadResolvedSteps`, `selectNextExecution`, `buildExecutionPrompt`.
-
-## Testing Helper
-
-```ts
-import { createPipelineSimulation, successTurn, failTurn } from "@poe-code/pipeline/testing";
-
-const sim = createPipelineSimulation({
-  projectSteps: {
-    implement: { mode: "yolo", prompt: "Implement {{id}}" }
-  },
-  plan: {
-    tasks: [
-      {
-        id: "task-1",
-        title: "Demo task",
-        prompt: "Do the thing",
-        status: { implement: "open" }
-      }
-    ]
-  },
-  turns: [successTurn()]
-});
-
-const result = await sim.run();
-```
 
 ## Variables
 

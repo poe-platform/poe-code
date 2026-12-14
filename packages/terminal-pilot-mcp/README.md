@@ -1,8 +1,12 @@
-# terminal-pilot-mcp
+# Terminal Pilot MCP
 
-MCP server that wraps [terminal-pilot](../terminal-pilot) and exposes terminal automation as MCP tools.
+Let an MCP client operate interactive terminal applications. Create sessions, send keys, inspect screens, and wait for output through Terminal Pilot's tool interface.
 
-To install the companion CLI skill that teaches agents how to use these tools, see the [terminal-pilot CLI skill installer](../terminal-pilot/README.md#skill-installation).
+```mermaid
+flowchart LR
+    Input["MCP tool call"] --> Work["Terminal Pilot session"]
+    Work --> Output["Interactive terminal and screen"]
+```
 
 ## Install
 
@@ -117,19 +121,15 @@ Practical notes:
 - `terminal_list_sessions` returns **running** sessions only (sessions whose process has exited are excluded from the list but remain accessible via `terminal_get_session` until `terminal_close_session` is called).
 - `observe: true` mirrors PTY output to `stderr`, useful when debugging MCP-driven runs.
 
-Minimal MCP flow:
+Minimal MCP flow (one request per line):
 
-```json
+```jsonl
 {"tool":"terminal_create_session","arguments":{"command":"poe-code","args":["configure"]}}
 {"tool":"terminal_wait_for","arguments":{"session":"<session>","pattern":"Pick an agent to configure:"}}
 {"tool":"terminal_press_key","arguments":{"session":"<session>","key":"Enter"}}
 {"tool":"terminal_read_screen","arguments":{"session":"<session>"}}
 {"tool":"terminal_close_session","arguments":{"session":"<session>"}}
 ```
-
-## Environment Variables
-
-There are no environment variables specific to this package. The MCP server inherits the process environment; spawned terminal sessions inherit from that unless overridden per session.
 
 ## Configuration Options
 

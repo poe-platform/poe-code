@@ -1,14 +1,23 @@
-# terminal-png-mcp-rust
+# Terminal PNG MCP Rust
 
-Give an MCP client a terminal screenshot tool with independent Rust rendering
-and no npm runtime dependencies.
+Give an MCP client a tool for turning ANSI terminal output into a PNG image. Capture styled output with optional padding and terminal window chrome. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
 
-| Tool | Result |
-| --- | --- |
+```mermaid
+flowchart LR
+    Input["ANSI text in MCP request"] --> Work["Terminal renderer in Rust"]
+    Work --> Output["PNG image content"]
+```
+
+## What you can do
+
+| Tool                  | Result                                                            |
+| --------------------- | ----------------------------------------------------------------- |
 | `render_terminal_png` | PNG image from ANSI text, with optional padding and window chrome |
 
+## Get started
+
 ```typescript
-import { createTerminalPngMcpServer } from 'terminal-png-mcp-rust';
+import { createTerminalPngMcpServer } from "terminal-png-mcp-rust";
 
 await createTerminalPngMcpServer().listen();
 ```
@@ -17,6 +26,8 @@ await createTerminalPngMcpServer().listen();
 terminal-png-mcp-rust
 terminal-png-mcp-rust --help
 ```
+
+## Usage notes
 
 The tool accepts required `ansiText`, optional non-negative integer `padding`,
 and optional boolean `window`. It returns standard MCP image content with

@@ -1,4 +1,12 @@
-# @poe-code/maestro
+# Maestro
+
+Drive tasks through a workflow you define in Markdown. Map states to agent prompts, choose a task backend, and let the runtime dispatch work and apply transitions.
+
+```mermaid
+flowchart LR
+    Input["Task state"] --> Work["Configured agent prompt"]
+    Work --> Output["Result and next state"]
+```
 
 ## Environment Variables
 
@@ -21,26 +29,6 @@
 | `workspace` | object | `{ root: "<os tmp>/poe-code-maestro" }`                                        | Workspace allocation behavior.                                                                                             |
 | `agent`     | object | `{ service: "codex", max_concurrent_agents: 1, max_retry_backoff_ms: 300000 }` | Agent dispatch behavior.                                                                                                   |
 
-`tasks` fields:
-
-| Field               | Backends                    | Type                                           | Default           | Behavior                                                                                                               |
-| ------------------- | --------------------------- | ---------------------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `type`              | all                         | `"markdown-dir" \| "yaml-file" \| "gh-issues"` | required          | Selects the task-list backend.                                                                                         |
-| `path`              | `markdown-dir`, `yaml-file` | string                                         | required          | Directory for `markdown-dir`; YAML file path for `yaml-file`. Relative paths resolve from the `WORKFLOW.md` directory. |
-| `repo`              | `gh-issues`                 | string                                         | required          | GitHub repository as `owner/name`; issues are created and read from this repo.                                         |
-| `project.owner`     | `gh-issues`                 | string                                         | required          | GitHub Project v2 owner.                                                                                               |
-| `project.number`    | `gh-issues`                 | number                                         | required          | GitHub Project v2 number.                                                                                              |
-| `defaults.metadata` | all                         | object                                         | `{}`              | Metadata applied only when creating new tasks.                                                                         |
-| `create`            | `markdown-dir`, `yaml-file` | boolean                                        | `false`           | Creates missing local task storage when enabled.                                                                       |
-| `singleList`        | `markdown-dir`              | string                                         | unset             | Treats the configured directory as one list with this list name.                                                       |
-| `frontmatterMode`   | `markdown-dir`              | `"strict" \| "passthrough"`                    | `"strict"`        | Controls how Markdown task frontmatter is read and written.                                                            |
-| `auth.token`        | `gh-issues`                 | string                                         | unset             | Explicit GitHub token. If omitted, the backend runs `gh auth token`.                                                   |
-| `fs`                | `markdown-dir`, `yaml-file` | `FuseFileSystem`                                   | Owned native host   | SDK-only injectable filesystem.                                                                                        |
-| `stateMachine`      | `markdown-dir`, `yaml-file` | `StateMachineDef`                              | task-list default | SDK-only custom task lifecycle.                                                                                        |
-| `fetch`             | `gh-issues`                 | `typeof fetch`                                 | global `fetch`    | SDK-only fetch implementation.                                                                                         |
-
-`agent` fields:
-
 | Field                       | Type   | Default   | Behavior                                                                                     |
 | --------------------------- | ------ | --------- | -------------------------------------------------------------------------------------------- |
 | `service`                   | string | `"codex"` | Default agent service for states that do not set `agent`.                                    |
@@ -48,22 +36,6 @@
 | `list`                      | string | required  | Task list to poll. For `gh-issues`, this is `<project.owner>/<project.number>`.              |
 | `max_concurrent_agents`     | number | `1`       | Maximum number of task workers running at once.                                              |
 | `max_retry_backoff_ms`      | number | `300000`  | Maximum retry backoff after retryable failures.                                              |
-
-State definition fields:
-
-| Field      | Type                                   | Default                        | Behavior                                                                                           |
-| ---------- | -------------------------------------- | ------------------------------ | -------------------------------------------------------------------------------------------------- |
-| `prompt`   | string                                 | unset                          | Prompt template for this state. Presence makes the state active and eligible for dispatch.         |
-| `agent`    | string                                 | workflow `agent.service`       | Agent service for this state. Falls back to the workflow-level `agent.service` when omitted.       |
-| `model`    | string                                 | agent runner default           | Model for this state. Falls back to the agent runner's default when omitted.                       |
-| `mode`     | `"yolo" \| "auto" \| "edit" \| "read"` | agent-spawn default (`"auto"`) | Spawn mode for this state. Omit it to use the shared agent-spawn default.                          |
-| `terminal` | boolean                                | `false`                        | Marks this state as terminal. Terminal states are not dispatched and their workspaces are removed. |
-
-State names, prompts, workflow paths, and workflow config shapes are validated
-before tasks are dispatched. Blank state names/prompts and unsafe workflow names
-are rejected instead of falling back to defaults.
-
-### Template variables
 
 | Variable           | Behavior                                  |
 | ------------------ | ----------------------------------------- |
@@ -76,17 +48,9 @@ are rejected instead of falling back to defaults.
 | `task.metadata`    | Task metadata, JSON-stringified.          |
 | `task.list`        | Task list name.                           |
 
-`polling` fields:
-
 | Field         | Type   | Default | Behavior                     |
 | ------------- | ------ | ------- | ---------------------------- |
 | `interval_ms` | number | `30000` | Delay between polling ticks. |
-
-`workspace` fields:
-
-| Field  | Type   | Default                       | Behavior                                                                                                                                   |
-| ------ | ------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `root` | string | `"<os tmp>/poe-code-maestro"` | Parent directory for per-task workspaces. Relative paths resolve from the `WORKFLOW.md` directory; `~` expands to the user home directory. |
 
 ## Artifact and transitions
 

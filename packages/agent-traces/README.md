@@ -1,6 +1,25 @@
-# @poe-code/agent-traces
+# Agent Traces
 
-Trace discovery and normalization for local coding-agent histories.
+Read conversations from supported coding agents through a common trace model. Discover sessions, collect human prompts, and build indexes for tools that search or display agent history.
+
+```mermaid
+flowchart LR
+    Input["Provider trace files"] --> Work["Normalize and index"]
+    Work --> Output["Sessions, messages, and prompts"]
+```
+
+## API
+
+```ts
+import { collectHumanPrompts } from "@poe-code/agent-traces";
+
+const records = await collectHumanPrompts({
+  sources: ["claude", "codex", "poe-code"],
+  cwd: process.cwd(),
+  since: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
+  limit: 200
+});
+```
 
 ## Sources
 
@@ -16,19 +35,6 @@ Trace discovery and normalization for local coding-agent histories.
   written by the spawn-log middleware when content logging is disabled.
   Reference `title` comes from the first agent message text in the log, falling back to the
   filename agent segment when that content is absent or `[redacted]`.
-
-## API
-
-```ts
-import { collectHumanPrompts } from "@poe-code/agent-traces";
-
-const records = await collectHumanPrompts({
-  sources: ["claude", "codex", "poe-code"],
-  cwd: process.cwd(),
-  since: new Date(Date.now() - 30 * 24 * 60 * 60 * 1000),
-  limit: 200
-});
-```
 
 ## Configuration Options
 
@@ -127,7 +133,3 @@ or Codex rollout payload types.
 ## Privacy
 
 This package only reads local trace stores and returns normalized records. It does not send prompts to any model or write project files by itself. Use `writeHumanPromptJsonl` with an explicit path when another package needs a prompt data file.
-
-## Environment Variables
-
-This package does not read public environment variables directly. Pass `cwd`, `homeDir`, filesystem, and SQLite dependencies through options.

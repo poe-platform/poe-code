@@ -1,81 +1,49 @@
-# Scripts
+# Terminal screenshots
 
-## Screenshot Tool
+Turn a command's terminal output into a PNG you can inspect or share. The screenshot utility captures regular CLI output or the visible screen of an interactive terminal, then renders it with terminal window styling.
 
-Captures terminal command output as PNG images using `terminal-png`.
-
-### Usage
-
-```bash
-# Generic command
-npm run screenshot -- <command> [args...]
-
-# poe-code CLI (enables TTY emulation)
-npm run screenshot-poe-code -- <command> [args...]
+```mermaid
+flowchart LR
+    Command["Command and arguments"] --> Capture["Output capture or PTY screen"]
+    Capture --> Render["Terminal rendering"]
+    Render --> PNG["PNG screenshot"]
 ```
 
-### Options
+## Capture a command
 
-| Option                | Description                                                    |
-| --------------------- | -------------------------------------------------------------- |
-| `-o, --output <path>` | Custom output file path (default: `screenshots/<command>.png`) |
-| `--no-header`         | Skip the `% command args` header line                          |
-| `--poe-code`          | Run via `npm run dev` with TTY emulation                       |
+From the repository root with its dependencies available:
 
-### How It Works
+```sh
+npm run screenshot -- <command> [args...]
+npm run screenshot-poe-code -- --help
+```
 
-1. Spawns the command as a child process with piped stdout/stderr
-2. Captures all output chunks, sanitizing control characters
-3. Kills the process on timeout (SIGTERM)
-4. Renders the captured output to PNG with terminal window chrome
+| Option                | Effect                                             |
+| --------------------- | -------------------------------------------------- |
+| `-o, --output <path>` | Choose the output PNG path                         |
+| `--no-header`         | Omit the displayed command header                  |
+| `--poe-code`          | Run through the development CLI with TTY emulation |
 
-### Interactive / Full-Screen Commands
+The default output is `screenshots/<command>.png`. Ordinary capture collects piped stdout/stderr; use PTY mode for full-screen interfaces.
 
-By default, the screenshot tool captures **piped stdout/stderr** output. For alternate-screen TUIs, set `POE_SCREENSHOT_PTY=1` to run the command in a PTY and freeze the current visible screen.
+## Capture an interactive screen
 
-```bash
+```sh
 POE_SCREENSHOT_PTY=1 POE_SCREENSHOT_TIMEOUT_MS=3000 npm run screenshot-poe-code -- maestro tui --workflow ./WORKFLOW.md
 ```
 
-To drive a TUI before capture, pass comma-separated key tokens through `POE_SCREENSHOT_KEYS`:
+Set `POE_SCREENSHOT_KEYS` to send comma-separated key tokens before capture, for example `down*2,shift-up`. Supported keys include arrows, Shift-arrows, Tab, Enter, Escape, Space, `ctrl-p`, `ctrl-k`, `ctrl-f`, `ctrl-b`, and single printable characters.
 
-```bash
-POE_SCREENSHOT_PTY=1 POE_SCREENSHOT_KEYS=down*2,shift-up npm run screenshot-poe-code -- maestro tui --workflow ./WORKFLOW.md
-```
+| Variable                         | Default                                    | Purpose                               |
+| -------------------------------- | ------------------------------------------ | ------------------------------------- |
+| `POE_SCREENSHOT_TIMEOUT_MS`      | `60000`                                    | Maximum capture duration              |
+| `POE_SCREENSHOT_PTY`             | Unset                                      | Set to `1` for the visible PTY screen |
+| `POE_SCREENSHOT_COLUMNS`         | `120` in PTY mode; `80` with TTY emulation | Terminal width                        |
+| `POE_SCREENSHOT_ROWS`            | `40` in PTY mode; `24` with TTY emulation  | Terminal height                       |
+| `POE_SCREENSHOT_KEYS`            | Unset                                      | Keys sent before capture              |
+| `POE_SCREENSHOT_KEY_DELAY_MS`    | `250`                                      | Delay before the first key            |
+| `POE_SCREENSHOT_KEY_INTERVAL_MS` | `75`                                       | Delay between keys                    |
 
-Supported key tokens include `up`, `down`, `left`, `right`, `shift-up`, `shift-down`, `tab`, `enter`, `escape`, `space`, `ctrl-p`, `ctrl-k`, `ctrl-f`, and `ctrl-b`. Single printable characters such as `f` are accepted directly. Use `POE_SCREENSHOT_KEY_DELAY_MS` and `POE_SCREENSHOT_KEY_INTERVAL_MS` when the command needs more time before accepting input.
+On timeout, capture stops the child and saves the output collected so far. A saved PNG therefore does not by itself mean the command completed successfully. Capture forces color output and disables animated Poe Code spinners for a stable image.
 
-### Timeout
-
-The tool kills the spawned process after a timeout and saves whatever output was captured up to that point.
-
-| Variable                         | Default                                   | Description                                                                     |
-| -------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------- |
-| `POE_SCREENSHOT_TIMEOUT_MS`      | `60000` (60s)                             | Maximum time to wait for the command to exit                                    |
-| `POE_SCREENSHOT_PTY`             | unset                                     | Set to `1` to capture the visible PTY screen instead of piped transcript output |
-| `POE_SCREENSHOT_COLUMNS`         | `120` in PTY mode, `80` for TTY emulation | Terminal width for PTY or forced-TTY captures                                   |
-| `POE_SCREENSHOT_ROWS`            | `40` in PTY mode, `24` for TTY emulation  | Terminal height for PTY or forced-TTY captures                                  |
-| `POE_SCREENSHOT_KEYS`            | unset                                     | Comma-separated key tokens to send before capture                               |
-| `POE_SCREENSHOT_KEY_DELAY_MS`    | `250`                                     | Delay before sending the first key                                              |
-| `POE_SCREENSHOT_KEY_INTERVAL_MS` | `75`                                      | Delay between sent keys                                                         |
-
-```bash
-# Short timeout for fast commands
-POE_SCREENSHOT_TIMEOUT_MS=5000 npm run screenshot -- my-command
-
-# Longer timeout for slow builds
-POE_SCREENSHOT_TIMEOUT_MS=120000 npm run screenshot-poe-code -- models list
-```
-
-When a timeout occurs the screenshot is still saved with partial output, and a warning is printed to stderr.
-
-### Environment
-
-The tool forces color output regardless of the user's terminal settings:
-
-- `FORCE_COLOR=1`, `CLICOLOR_FORCE=1` - enable ANSI colors
-- `NO_COLOR` - removed if present
-- `TERM=xterm-256color` - set if missing
-- `POE_NO_SPINNER=1` - disables animated spinners
-
-When `--poe-code` is used, `force-tty.cjs` is injected via `NODE_OPTIONS --require` to emulate a TTY environment (sets `isTTY`, `columns=80`, `rows=24`).
+See [Terminal PNG](../packages/terminal-png/README.md) to render terminal output from your own application.

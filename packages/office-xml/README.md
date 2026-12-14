@@ -1,12 +1,22 @@
-# Caller-backed Office XML
+# Backed Office XML
 
-Index XML documents without retaining their payloads, names, or tree in the JavaScript heap. The private workspace is bundled through supported public consumers.
+Traverse and edit Office XML while retaining large payloads in caller-provided storage. Read exact markup spans and stage ordered edits without materializing the whole tree in JavaScript.
 
-| API | Use |
-| --- | --- |
+```mermaid
+flowchart LR
+    Input["XML source"] --> Work["Retained index"]
+    Work --> Output["Node reads or staged edits"]
+```
+
+## What you can do
+
+| API                       | Use                                                                                             |
+| ------------------------- | ----------------------------------------------------------------------------------------------- |
 | `openRetainedXmlDocument` | Traverse all document nodes with depths, attributes, namespaces, text and exact markup streams. |
-| `openRetainedXml` | Read bounded lexical ranges for a format-specific parser. |
-| `stageRetainedXmlEdits` | Validate and stage ordered XML edits while preserving encoding and BOM. |
+| `openRetainedXml`         | Read bounded lexical ranges for a format-specific parser.                                       |
+| `stageRetainedXmlEdits`   | Validate and stage ordered XML edits while preserving encoding and BOM.                         |
+
+## Get started
 
 ```ts
 const document = await openRetainedXmlDocument(source, {
@@ -19,6 +29,10 @@ try {
   await document.close();
 }
 ```
+
+## Usage notes
+
+Index XML documents without retaining their payloads, names, or tree in the JavaScript heap. The private workspace is bundled through supported public consumers.
 
 Working storage always belongs to the caller. Use an external backend when large files must spill outside Worker memory. Limits remain unlimited unless explicitly supplied; cancellation, malformed XML, namespace validation, owned output chunks, and cleanup retain the Office diagnostic contract. The lexical API requires its consumer to validate document semantics.
 

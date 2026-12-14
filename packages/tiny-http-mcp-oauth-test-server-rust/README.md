@@ -1,34 +1,46 @@
-# tiny-http-mcp-oauth-test-server-rust
+# OAuth MCP Test Server Rust
 
-Exercise OAuth-protected MCP clients against two controllable local HTTP
-listeners, with portable Rust policies. Safe FS supports the embedded client
-credential runtime and is installed automatically.
+Exercise an MCP client's full OAuth login against a controllable local fixture. Start an HTTP MCP resource and an authorization server together, then test discovery, consent, refresh, and revocation. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
 
-| Capability | API |
-| --- | --- |
-| Discover the resource and embedded issuer | `prmUrl`, `oauth.issuer` |
-| Exercise DCR, consent, PKCE and refresh | Embedded OAuth endpoints |
-| Issue and revoke direct test credentials | `oauth.issueTokenFor`, `oauth.revoke` |
-| Require scopes and resource-bound audiences | `scopes`, `resource` |
-| Call echo, reverse, uppercase and fixture tools | MCP endpoint |
-| Start, close and reopen listeners | `listen`, `close` |
+```mermaid
+flowchart LR
+    Input["MCP client"] --> Work["Local authorization server in Rust"]
+    Work --> Output["Protected MCP tools"]
+```
+
+## What you can do
+
+| Capability                                      | API                                   |
+| ----------------------------------------------- | ------------------------------------- |
+| Discover the resource and embedded issuer       | `prmUrl`, `oauth.issuer`              |
+| Exercise DCR, consent, PKCE and refresh         | Embedded OAuth endpoints              |
+| Issue and revoke direct test credentials        | `oauth.issueTokenFor`, `oauth.revoke` |
+| Require scopes and resource-bound audiences     | `scopes`, `resource`                  |
+| Call echo, reverse, uppercase and fixture tools | MCP endpoint                          |
+| Start, close and reopen listeners               | `listen`, `close`                     |
+
+## Get started
 
 ```typescript
-import { createMcpOAuthTestServer } from 'tiny-http-mcp-oauth-test-server-rust';
+import { createMcpOAuthTestServer } from "tiny-http-mcp-oauth-test-server-rust";
 
 const server = createMcpOAuthTestServer({
   autoApprove: true,
-  scopes: ['mcp.read']
+  scopes: ["mcp.read"]
 });
 const handle = await server.listen();
 const token = await handle.oauth.issueTokenFor({
-  clientId: 'test-client',
+  clientId: "test-client",
   resource: handle.resource,
-  scopes: ['mcp.read']
+  scopes: ["mcp.read"]
 });
 console.log(handle.mcpUrl, handle.prmUrl, token);
 await handle.close();
 ```
+
+The embedded client credential runtime uses SafeFS, installed automatically.
+
+## Usage notes
 
 Set `mcpPath`, `issuer`, `resource`, `ttlSeconds` or `staticClients` to cover
 specific client configurations. The default route is `/mcp`, scope `mcp.read`
@@ -38,18 +50,6 @@ must use different host/port pairs. Listener startup rejects overlaps, retries
 up to ten ephemeral-port collisions and reports failed rollback. Shutdown can
 be retried after a listener close failure; stale handles leave later listeners
 available.
-
-The optional `tiny-http-mcp-oauth-test-server-rust` CLI supports `--port`,
-`--hostname`, `--mcp-path`, `--issuer`, `--resource`, `--ttl-seconds`,
-`--auto-approve`, `--scopes`, `--print-test-token` and `--help`. The `./cli`
-subpath exposes `runCli` for captured output and shutdown.
-
-Rust owns configuration, lifecycle admission/retry/cleanup priorities and the
-embedded MCP/OAuth protocol, grants, replay and authorization policies. Builtin
-Node HTTP, URL, entropy and crypto primitives supply transport and signatures.
-Own Rust-family adapters are packaged with one napi-rs addon; no TypeScript
-implementation or runtime SDK provides a fallback. Cores use std and own path
-crates, retaining a portable boundary for eventual Python bindings.
 
 This is an additive private package. Existing applications retain their imports.
 SDK/client comparisons and real HTTP workers pass for the implemented surfaces;

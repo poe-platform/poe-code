@@ -1,27 +1,29 @@
-# @poe-code/maestro-tui
+# Maestro Task Browser
 
-Interactive TUI package for browsing Maestro task lists.
+Explore a Maestro task list in your terminal. See tasks grouped by state, read their details, and invoke available actions through the shared explorer interface.
 
-`runMaestroTui()` resolves a Maestro workflow, opens the configured task-list
-backend, loads tasks, and starts the shared design-system explorer. The explorer
-shows task rows grouped by state, renders task detail markdown with metadata and
-available events, and refreshes from the task list after source-file edits.
+```mermaid
+flowchart LR
+    Input["Workflow task list"] --> Work["Interactive explorer"]
+    Work --> Output["Task details and actions"]
+```
 
-Available explorer actions:
+## Get started
 
-| Action                | Key | Behavior                                                                                              |
-| --------------------- | --- | ----------------------------------------------------------------------------------------------------- |
-| Open in `$EDITOR`     | `o` | Visible for tasks with `sourcePath`; opens the task source file and refreshes the explorer afterward. |
-| Open issue in browser | `g` | Visible for tasks whose metadata has an HTTP(S) `url`; opens the issue URL externally.                |
+With a configured Maestro workflow at `WORKFLOW.md`:
 
-## Public API
+```ts
+import { runMaestroTui } from "@poe-code/maestro-tui";
+
+await runMaestroTui({ workflowPath: "WORKFLOW.md" });
+```
+
+## API
 
 - `runMaestroTui(options?)`: loads a workflow task list and launches the explorer.
 - `buildMaestroExplorerConfig(options)`: builds an explorer config from an existing task list and task snapshot.
 
 ## Configuration
-
-This package does not introduce config file options.
 
 `runMaestroTui(options?)` accepts:
 

@@ -1,8 +1,29 @@
-# @poe-code/safe-playwright
+# Safe Playwright
 
-Private workspace for the injected Playwright controller. The root package exposes
-it through `poe-code/safe-playwright` and `poe-code/safe-playwright/adapter`.
-See [CONTRACT.md](CONTRACT.md) for commands, lifecycle guarantees and qualification.
+Expose browser automation through a controller with host-owned browser adapters and resource limits. Manage browser acquisition, actions, and cleanup through one injectable contract.
+
+```mermaid
+flowchart LR
+    Input["Browser action"] --> Work["Controller and limits"]
+    Work --> Output["Host-supplied browser"]
+```
+
+## Get started
+
+The host supplies a browser adapter; the controller does not acquire browser access implicitly.
+
+```ts
+import { createPlaywrightController } from "poe-code/safe-playwright";
+import type { PlaywrightAdapter } from "poe-code/safe-playwright/adapter";
+
+declare const adapter: PlaywrightAdapter;
+const controller = createPlaywrightController({
+  adapter,
+  limits: { maxSessions: 2, actionTimeoutMs: 30_000 }
+});
+```
+
+See the [controller contract](CONTRACT.md) for invocation and lifecycle operations.
 
 ## Configuration
 
@@ -13,8 +34,8 @@ See [CONTRACT.md](CONTRACT.md) for commands, lifecycle guarantees and qualificat
 
 Browser resources and action duration are unlimited by default. Each optional controller limit must be a positive safe integer and is retained on creation:
 
-| Option                    |  Default |
-| ------------------------- | -------: |
+| Option                    |   Default |
+| ------------------------- | --------: |
 | `limits.maxSessions`      | Unlimited |
 | `limits.actionTimeoutMs`  | Unlimited |
 | `limits.maxTabs`          | Unlimited |
@@ -44,8 +65,3 @@ Hosts must dispose the controller and retain responsibility for browser ownershi
 `PLAYWRIGHT_CLI_SESSION` selects the session from the invocation's exported
 environment when `--session` or `-s` is absent. The default session is `default`.
 The controller does not read the host environment.
-
-## Development
-
-Run `npm run test:unit --workspace=@poe-code/safe-playwright` and
-`npm run typecheck --workspace=@poe-code/safe-playwright`.

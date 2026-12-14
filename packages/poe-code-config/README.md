@@ -1,9 +1,12 @@
-# @poe-code/poe-code-config
+# Poe Code Config
 
-Utilities for reading and writing scoped `poe-code` configuration.
+Resolve global and project settings through declared configuration scopes. Keep defaults, environment overrides, validation, and JSON Schema generation consistent across CLI and SDK consumers.
 
-Document and store APIs take a native `FuseFileSystem` owned by the caller.
-They borrow the supplied core; keep it alive until operations finish, then destroy it.
+```mermaid
+flowchart LR
+    Input["Defaults and config files"] --> Work["Schema and environment resolution"]
+    Work --> Output["Resolved scope values"]
+```
 
 ## Config resolution order
 

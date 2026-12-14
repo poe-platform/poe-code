@@ -1,7 +1,14 @@
-# @poe-code/office-package
+# Office Package
 
-Private ESM workspace providing shared ZIP and compression codecs for Office
-packages. It has no standalone CLI or public installation promise.
+Read and write the ZIP and compression layers used by Office documents. Share container handling across document formats without pulling in spreadsheet or PDF engines.
+
+```mermaid
+flowchart LR
+    Input["Office package bytes"] --> Work["ZIP and compression codecs"]
+    Work --> Output["Named document parts"]
+```
+
+## Get started
 
 ```js
 import { createCompressionCodec, createZipCodec } from "@poe-code/office-package";
@@ -10,16 +17,7 @@ const compression = createCompressionCodec();
 const zip = createZipCodec();
 ```
 
-`@poe-code/office-package/zip-sync` provides `readZipArchiveEntries` and
-`createStoredZipArchive` for synchronous, already buffered office document
-fast paths. It does not import spreadsheet codecs or PDF rendering. Use the
-streaming codecs with explicit limits for untrusted or large archives.
-
 ## Configuration
-
-There are no environment variables or configuration files. Callers supply byte
-sources, AbortSignals and explicit resource limits; codecs acquire no filesystem
-or network access.
 
 `createCompressionCodec(runtime?)` accepts a runtime with `yieldTurn`, `readBytes`
 and `diagnostic` hooks. Its `codec(input, options, signal)` takes `mode` (`gzip`,
@@ -85,13 +83,3 @@ until `add` settles; yielded archive chunks are owned. The existing
 See [ZIP contracts](src/zip.ts) and [compression contracts](src/compression.ts)
 for operation signatures and validation. ZIP decoding alone does not validate
 Office relationships or document semantics.
-
-## Development
-
-Run `npm test --workspace=@poe-code/office-package` and
-`npm run lint --workspace=@poe-code/office-package` from the repository root.
-
-A staged writer can also `seal(comment?)` an archive without consuming output. The
-result reports its exact `size`; each `read()` returns independent bounded chunks.
-Sealing prevents further members or another finish, captures the comment, and retains
-no archive-sized byte buffer. Keep caller backing open until all readers finish.

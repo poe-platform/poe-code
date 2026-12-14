@@ -1,6 +1,12 @@
-# poe-oauth
+# Poe OAuth
 
-OAuth client and auth verification for the Poe API.
+Sign users into the Poe API with PKCE or compose the authorization flow into your own callback route. Validate callback state, exchange codes, and verify credentials.
+
+```mermaid
+flowchart LR
+    Input["Browser authorization"] --> Work["Validated callback and code exchange"]
+    Work --> Output["Poe API credential"]
+```
 
 ## OAuth
 
@@ -99,10 +105,6 @@ Defaults to "Connected to Poe" / "You can close this tab and return to your term
 
 The caller-managed helpers accept optional `authorizationEndpoint`, `tokenEndpoint`, and `fetch`
 overrides. Redirect URIs may use hosted HTTPS callbacks or local HTTP loopback callbacks.
-
-## Environment Variables
-
-This package does not read public environment variables.
 
 ## Check auth
 

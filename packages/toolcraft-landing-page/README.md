@@ -1,12 +1,12 @@
-# toolcraft-landing-page
+# Toolcraft Landing Page
 
-Static HTML landing page renderer for Toolcraft.
+Render a self-contained product landing page from structured content. Combine a headline, examples, features, and quickstart instructions into HTML with inline styling.
 
-The package exposes `renderLandingPage(page)`, which returns a self-contained
-HTML document with inline CSS, optional copy-button JavaScript, highlighted code
-examples, feature sections, quickstart content, and safe documentation/repository
-links. It also includes a site build that renders the bundled Toolcraft example
-to static files for hosting.
+```mermaid
+flowchart LR
+    Input["Page content"] --> Work["Landing page renderer"]
+    Work --> Output["Self-contained HTML"]
+```
 
 ## Usage
 

@@ -1,140 +1,64 @@
-# poe-code utils
+# Poe Code configuration utilities
 
-Utility commands for inspecting and managing poe-code configuration.
+See which settings Poe Code uses, edit the right configuration file, and keep agent instructions and skills in shared locations. These commands help you make a project predictable across agents and machines.
 
-## Commands
-
-### `poe-code utils config`
-
-Show config file paths and whether they exist.
-
-```sh
-poe-code utils config
+```mermaid
+flowchart LR
+    Global["Global settings"] --> Resolve["Resolve configuration"]
+    Project["Project settings"] --> Resolve
+    Overrides["Environment and command overrides"] --> Resolve
+    Resolve --> Inspect["Inspect effective settings"]
+    Inspect --> Edit["Edit the intended source"]
 ```
 
-### `poe-code utils config show`
+## Inspect and edit settings
 
-Display all config inputs (global, project, environment variable overrides) and the final resolved result.
+| Task                               | Command                                |
+| ---------------------------------- | -------------------------------------- |
+| Locate configuration files         | `poe-code utils config`                |
+| See inputs and the resolved result | `poe-code utils config show`           |
+| Create a project configuration     | `poe-code utils config init`           |
+| Edit the selected configuration    | `poe-code utils config edit`           |
+| Edit global settings explicitly    | `poe-code utils config edit --global`  |
+| Edit project settings explicitly   | `poe-code utils config edit --project` |
 
-```sh
-poe-code utils config show
+Global settings live at `~/.poe-code/config.json`; project settings live at `<cwd>/.poe-code/config.json`. Editing uses `$EDITOR` or `$VISUAL`. Without a scope flag, the editor uses the project file when present, otherwise the global file.
+
+## Choose models
+
+Set a fallback model and optional agent-specific overrides in your configuration:
+
+```json
+{
+  "models": {
+    "default": "<fallback-model-id>",
+    "codex": "<codex-model-id>"
+  }
+}
 ```
 
-### `poe-code utils config init`
-
-Create an empty project config file at `<cwd>/.poe-code/config.json`.
+Replace the placeholders with model identifiers available to your provider. A command-line `--model` overrides the configured agent model, which overrides `models.default`, followed by the provider's built-in default.
 
 ```sh
-poe-code utils config init
+poe-code spawn codex "Summarize this repository" --model <model-id>
 ```
 
-Supports `--dry-run` to preview without writing.
+See [Poe Code Config](packages/poe-code-config/README.md) for merge and resolution rules.
 
-### `poe-code utils config edit`
-
-Open a config file in `$EDITOR`.
+## Share agent instructions
 
 ```sh
-poe-code utils config edit            # opens project config (or global if no project config exists)
-poe-code utils config edit --global   # opens global config
-poe-code utils config edit --project  # opens project config
-```
-
-Requires `$EDITOR` or `$VISUAL` to be set.
-
-### `poe-code utils symlink agents`
-
-Use `AGENTS.md` as the canonical agent instruction file and keep `CLAUDE.md` as a symlink to it.
-
-```sh
-poe-code utils symlink agents --dry-run
 poe-code utils symlink agents
 ```
 
-Behavior:
+This makes `AGENTS.md` canonical and links `CLAUDE.md` to it. If only `CLAUDE.md` exists, it is renamed first. If both files are regular files, the command stops so you can reconcile them. Use `--cwd <dir>` to target another project.
 
-- If only `CLAUDE.md` exists, it is renamed to `AGENTS.md`, then `CLAUDE.md` is linked back.
-- If only `AGENTS.md` exists, `CLAUDE.md` is linked to it.
-- If both files exist as regular files, the command stops so you can merge them manually.
-
-Options:
-
-- `--dry-run` prints the filesystem operations without changing files.
-- `--cwd <dir>` runs against another project directory.
-
-### `poe-code utils symlink skills`
-
-Move Claude skill directories to `.agents/skills` and link `.claude/skills` back to that shared location.
+## Share skills
 
 ```sh
-poe-code utils symlink skills --global --dry-run
 poe-code utils symlink skills --local
 ```
 
-Scope:
+This moves Claude skill directories into `.agents/skills` and links `.claude/skills` back to that location. Use `--global` for the corresponding directories under your home directory. Without a scope, the command prompts; `--yes` chooses the global default.
 
-- `--global` uses `~/.agents/skills` and `~/.claude/skills`.
-- `--local` uses `<cwd>/.agents/skills` and `<cwd>/.claude/skills`.
-- `--yes` skips the prompt and chooses global scope.
-
-Use `--dry-run` before running against an existing skill directory.
-
-## Config file locations
-
-| Scope   | Path                          |
-| ------- | ----------------------------- |
-| Global  | `~/.poe-code/config.json`     |
-| Project | `<cwd>/.poe-code/config.json` |
-
-See the [@poe-code/poe-code-config](packages/poe-code-config/README.md) package README for details on resolution order and merge semantics.
-
-## Configuring models
-
-Models are configured under the `"models"` scope in config files. Use the `"default"` key for a fallback model, or an agent ID key to set a model for a specific agent.
-
-```json
-{
-  "models": {
-    "default": "<model-id>",
-    "claude-code": "<model-id>",
-    "codex": "<model-id>"
-  }
-}
-```
-
-### Resolution order
-
-1. `--model` CLI flag
-2. Merged config: `models.<agent-id>`
-3. Merged config: `models.default`
-4. Provider's built-in default
-
-### Examples
-
-Set a default model for all agents globally:
-
-```json
-// ~/.poe-code/config.json
-{
-  "models": {
-    "default": "<model-id>"
-  }
-}
-```
-
-Override the model for a specific agent in a project:
-
-```json
-// <cwd>/.poe-code/config.json
-{
-  "models": {
-    "claude-code": "<model-id>"
-  }
-}
-```
-
-The CLI flag always takes precedence:
-
-```sh
-poe-code spawn claude-code "Say hello" --model <model-id>
-```
+See the [command guide](docs/README_FULL.md) for other Poe Code workflows.

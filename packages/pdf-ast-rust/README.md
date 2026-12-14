@@ -1,14 +1,22 @@
-# pdf-ast-rust
+# PDF Document Writer
 
-Lay out portable document content into PDF pages with selectable text, embedded
-fonts and images, rich formatting, tables, links and page breaks. Rendering and
-serialization run in native Rust or WebAssembly without a browser or shell.
+Lay out structured documents into PDF pages with selectable text, fonts, images, tables, and links. Inspect the editable page layout before serialization in Rust or WebAssembly.
+
+```mermaid
+flowchart LR
+    Input["Document AST"] --> Work["Page layout and paint operations"]
+    Work --> Output["PDF bytes"]
+```
+
+## Get started
 
 ```rust
 let document = document_ast_rust::Document::default();
 let bytes = pdf_ast_rust::write_pdf(&document)?;
 # Ok::<(), String>(())
 ```
+
+## Usage notes
 
 `layout_document(document, options)` returns an editable `PdfDocument` with pages,
 `Paint` operations, fonts, links and outlines. Plugins can inspect or modify this
@@ -78,8 +86,3 @@ Ordinary LTR scopes preserve layout. RTL scopes and directional overrides fail
 explicitly, including ASCII content, because bidirectional ordering and contextual
 shaping remain unsupported. This restriction
 also applies to text supplied through the editable PDF display tree.
-
-The public page/operation boundary is informed by
-[printpdf's page operations](https://github.com/fschutt/printpdf) and
-[lopdf's object model](https://github.com/J-F-Liu/lopdf).
-These are design references, not additional dependencies.

@@ -1,8 +1,12 @@
-# @poe-code/agent-trace-viewer
+# Agent Trace Viewer
 
-Core SDK and CLI wiring for listing, loading, and summarizing normalized agent
-traces. The package builds on `@poe-code/agent-traces` readers and powers
-`poe-code traces`.
+Browse agent conversations and inspect where a run spent its context. Open normalized traces in the terminal or export an HTML view for closer inspection.
+
+```mermaid
+flowchart LR
+    Input["Agent trace files"] --> Work["Discover and summarize"]
+    Work --> Output["Terminal or HTML viewer"]
+```
 
 ## CLI Usage
 
@@ -26,7 +30,7 @@ poe-code traces [path] [--source claude codex pi poe-code] [--all-workspaces] [-
 
 Without `--yes`, `--json`, or a non-TTY stdin, list mode opens the interactive explorer. `Enter` opens the selected trace detail, `o` opens the selected trace as HTML in the browser, `s` drills into available subagent traces, `c` prints the trace path, and `r` refreshes discovery.
 
-## Public API
+## API
 
 ### `listTraces(options)`
 
@@ -118,11 +122,3 @@ Detects the trace source from the first JSONL line:
 ### `loadTraceFromFile(path, options)`
 
 Reads the first line of a JSONL file, detects the source, builds a minimal trace reference, and delegates to `loadTrace`.
-
-## Environment Variables
-
-This package exposes no environment variables.
-
-## Configuration
-
-This package exposes no package-level configuration options.

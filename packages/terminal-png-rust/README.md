@@ -1,34 +1,41 @@
-# terminal-png-rust
+# Terminal PNG Rust
 
-Turn terminal output into shareable PNG images using independent Rust ANSI,
-Unicode, font and image rendering, with no npm runtime dependencies.
+Turn ANSI terminal output into shareable PNG images. Preserve terminal colors and layout with bundled fonts, optional window chrome, and configurable padding. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
 
-| Capability | API |
-| --- | --- |
-| Interpret ANSI styles and terminal cursor controls | `parseAnsi` |
-| Lay out colors, tabs and Unicode cell widths | `renderSvg` |
-| Rasterize terminal SVG at four times zoom | `renderPng` |
-| Render output and optionally publish a file atomically | `renderTerminalPng` |
-| Embed regular, bold and italic JetBrains Mono faces | Font exports |
-| Render a saved ANSI transcript | `terminal-png-rust` CLI |
+```mermaid
+flowchart LR
+    Input["ANSI terminal text"] --> Work["Text layout and rasterization in Rust"]
+    Work --> Output["PNG image"]
+```
+
+## What you can do
+
+| Capability                                             | API                     |
+| ------------------------------------------------------ | ----------------------- |
+| Interpret ANSI styles and terminal cursor controls     | `parseAnsi`             |
+| Lay out colors, tabs and Unicode cell widths           | `renderSvg`             |
+| Rasterize terminal SVG at four times zoom              | `renderPng`             |
+| Render output and optionally publish a file atomically | `renderTerminalPng`     |
+| Embed regular, bold and italic JetBrains Mono faces    | Font exports            |
+| Render a saved ANSI transcript                         | `terminal-png-rust` CLI |
+
+## Get started
 
 ```typescript
-import { renderTerminalPng } from 'terminal-png-rust';
+import { renderTerminalPng } from "terminal-png-rust";
 
-const png = await renderTerminalPng('\x1b[32mPassed\x1b[0m\nAll checks complete', {
+const png = await renderTerminalPng("\x1b[32mPassed\x1b[0m\nAll checks complete", {
   padding: 16,
   window: true
 });
 ```
 
-Set `output` to save the image through an exclusive temporary file and rename.
-Existing temporary-path collisions are preserved; cleanup never hides the
-original write or publication error.
-
 ```sh
 terminal-png-rust transcript.ansi --output screenshot.png --padding 16
 terminal-png-rust transcript.ansi --output screenshot.png --no-window
 ```
+
+## Usage notes
 
 Rust interprets UTF-16 terminal cells, SGR colors/styles, erase/cursor/save/restore
 controls, and portable Unicode 17 grapheme boundaries. It owns SVG layout and
@@ -47,22 +54,6 @@ opacity composites once, separately from inherited fill opacity. General
 SVG paths, clipping, gradients, masks, filters, strokes, rounded rectangles and
 complex text shaping remain incomplete. Drawing budgets bound XML, dimensions,
 glyphs, outlines and cumulative opacity-layer pixels (64 million). This private additive package keeps existing imports intact.
-
-The existing renderer/CLI comparisons pass, together with Unicode conformance
-vectors and native image/codec checks. Representative dimensions match the SDK;
-mean channel differences stay below 3/255, with inspected styles and box borders.
-Rasterization is not pixel-identical. Full malformed/getter, general SVG,
-cross-platform, aggregate and performance acceptance remain unfinished.
-
-Rust callers can also use `png::decode(bytes, limit)` and `jpeg::decode(bytes, limit)`
-to obtain owned RGBA pixels and image metadata. The bounded PNG decoder preserves
-palette transparency, 16-bit samples and Adam7 interlacing; the JPEG decoder
-supports baseline and progressive images. These are the same extracted codecs
-used by the shell and the standalone PDF writer. `png::decode_srgb(bytes, limit)`
-converts declared PNG gamma to sRGB before reducing 16-bit color samples; alpha
-remains linear, and an sRGB declaration takes precedence over gamma. Embedded
-ICC profiles require a color-management implementation and fail explicitly in
-this display decoder. The ordinary decoder retains raw channel values.
 
 `png::decode_async`, `jpeg::decode_async` and `png::deflate_async` expose the same
 codecs as cooperative futures. Their synchronous counterparts drive those same
@@ -83,8 +74,6 @@ standard XMP/IPTC framing, and WebP XMP is supported on import. JPEG Extended XM
 is reassembled with offset and MD5 checks; extension properties replace duplicates
 in the standard packet. Large JPEG XMP exports use multiple segments. Combined
 metadata is capped at 1 MiB; JPEG’s individual EXIF/IPTC segment limits still apply.
-
-`office_image::characterize` admits PNG, JPEG, GIF, BMP and TIFF headers for Office embedding and preserves independent horizontal/vertical resolution. It validates the container header without decoding pixels.
 
 `gif::decode_async`, `bmp::decode_async` and `tiff::decode_async` share the shell's
 first-party Rust raster decoders with the PDF writer. GIF exports the first

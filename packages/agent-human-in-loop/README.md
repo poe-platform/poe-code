@@ -1,6 +1,12 @@
-# @poe-code/agent-human-in-loop
+# Human in the Loop
 
-`@poe-code/agent-human-in-loop` is a UI-only package for asking a human "approve this?" before an agent proceeds. The UI is providerized, sync vs async is the caller's choice because the API returns a Promise you can await immediately or hold and resolve later, and the package is approval-only: decline returns a declined outcome and can optionally capture a reason.
+Ask a person to approve an operation before your application continues. Receive an explicit approval or decline, with an optional reason, through a pluggable UI provider.
+
+```mermaid
+flowchart LR
+    Input["Approval request"] --> Work["Human dialog"]
+    Work --> Output["Approved or declined result"]
+```
 
 ## API
 
@@ -34,10 +40,6 @@ None in v1.
 ## AppleScript escaping note
 
 Messages and prompts are passed verbatim through the dialog; the provider escapes `"` and `\` for AppleScript string literals. Do not pass user-supplied AppleScript fragments expecting them to execute.
-
-## Manual QA
-
-Use [QA.md](QA.md) for package-level approval-flow checks after behavior changes.
 
 ## Example
 

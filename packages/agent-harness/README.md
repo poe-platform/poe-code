@@ -1,8 +1,29 @@
-# @poe-code/agent-harness
+# Agent Harness
 
-Shared harness loader, template, schema, and runtime orchestration APIs for `.md` + `.ajs` SafeJS harness pairs. This private workspace package is not included in the published `poe-code` package.
+Pair a Markdown task with a SafeJS script that controls how it runs. Validate the document's frontmatter, load the matching script, and execute a reusable harness.
 
-## Public API
+```mermaid
+flowchart LR
+    Input["Markdown task and AJS script"] --> Work["Validate and lint"]
+    Work --> Output["SafeJS harness execution"]
+```
+
+## Get started
+
+This is a private workspace API. Create a Markdown task and its sibling `.ajs` script before running:
+
+```ts
+import { runHarnessPair } from "@poe-code/agent-harness";
+
+const result = await runHarnessPair("docs/plans/task.md", {
+  modulesFor: () => ({})
+});
+console.log(result);
+```
+
+Add only the host modules that the script needs through `modulesFor`.
+
+## API
 
 - `runHarnessPair(mdPath, options)` resolves the matching `.ajs` file, validates frontmatter against any exported `schema`, lints the script, and runs it through `@poe-code/safe-js`.
 - `listBuiltinTemplates()` returns bundled template pairs: `ralph-demo`, `coverage-demo`, `experiment-demo`, `pipeline-demo`, and `superintendent-demo`.
@@ -27,10 +48,6 @@ The former `poe-code harness` CLI is unavailable. Use the workspace API directly
 ## Built-in templates
 
 `listBuiltinTemplates(directory?)` exposes template metadata with `kind`, `mdPath`, and `ajsPath`. Supply a directory when storing templates in a portable filesystem. `runHarnessCodegen({ fs, repoRoot, templateDirectory })` reads templates and publishes schemas through that filesystem; `sourceFs` optionally selects a separate template filesystem. `assertReplayEquivalent(path, modulesFor, { fs, temporaryDirectory })` verifies replay using the same portable storage.
-
-## Environment Variables
-
-This package does not read any environment variables.
 
 ## Configuration
 

@@ -1,10 +1,44 @@
-# @poe-code/agent-gaslight
+# Gaslight
 
-Runs a plan through one agent conversation, then sends scripted follow-up prompts in the same thread.
+Give an agent a plan, then follow up in the same conversation. Script checks such as simplification, testing, and delivery while keeping the thread's context and usage history.
 
-Use it when a task needs repeated checks such as simplify, test, commit, and push verification.
+```mermaid
+flowchart LR
+    Input["Plan"] --> Work["Agent conversation"]
+    Work --> Output["Scripted follow-up rounds"]
+```
 
-For Workers without `nodejs_compat`, supply a native SafeFS `FuseFileSystem` as `fs`, explicit `cwd` and `homeDir`, and a `spawn` capability. Ingestion also requires `collectHumanPrompts`. These capabilities keep execution, configuration, ingestion output, and plan archives on the same portable storage. Node callers may use the host defaults, which close after each operation. Injected filesystems remain owned by the caller.
+## CLI
+
+```sh
+poe-code gaslight docs/plans/feature.md --agent claude-code --model <model-id>
+poe-code gaslight docs/plans/feature.md --archive
+poe-code gaslight docs/plans/feature.md --tui --after-plan "Review the API" --after-plan "Verify the tests"
+```
+
+Omit the plan path to pick one interactively from your plans directory.
+After a successful session, the CLI lists every completed plan and shows its archive destination when applicable.
+
+With `--tui`, type a message and press Enter to queue it after the selected plan's configured rounds. Messages resume that plan's agent conversation. Alt+Up/Down changes the target; Ctrl+P switches to appending another plan. Esc then `v` shows the complete plan and message order. The repeatable `--after-plan` flag applies to every initial and subsequently added plan. Ctrl+C cancels the run.
+
+The CLI also honors `{ "gaslight": { "archive": true } }`; use `--archive` or `--no-archive` for a one-off override.
+
+Create `gaslight.yaml` at project or user scope:
+
+```sh
+poe-code gaslight install --local
+poe-code gaslight install --global
+```
+
+Use `--force` to replace an existing config file. Existing configs are otherwise preserved.
+
+Generate a config from local Claude and Codex traces:
+
+```sh
+poe-code gaslight ingest --agent claude-code --sources claude,codex --since 30d --limit 200
+```
+
+By default, ingest writes a temporary curated Markdown analysis input under `<cwd>/.poe-code/ingest/` so the analysis agent can read it from the workspace, then deletes it after analysis. Pass `--keep-data <path>` to preserve the file for inspection.
 
 ## How it works
 
@@ -43,42 +77,6 @@ followups:
 ```
 
 `prompt` and `followups` must be non-empty. `agent`, `vars`, and `auto-archive` are optional; `auto-archive` defaults to `false`. Variables use `{{name}}` placeholders in setup, prompt, follow-ups, and teardown. A variable value can include project-relative file content with `{{file "path"}}`; paths outside the project are rejected. CLI flags override the configured agent and model. Pass `prompt`, `followups`, and optional `vars` directly to `runGaslight` to bypass configuration lookup.
-
-## CLI
-
-```sh
-poe-code gaslight docs/plans/feature.md --agent claude-code --model <model-id>
-poe-code gaslight docs/plans/feature.md --archive
-poe-code gaslight docs/plans/feature.md --tui --after-plan "Review the API" --after-plan "Verify the tests"
-```
-
-Omit the plan path to pick one interactively from your plans directory.
-After a successful session, the CLI lists every completed plan and shows its archive destination when applicable.
-
-With `--tui`, type a message and press Enter to queue it after the selected plan's configured rounds. Messages resume that plan's agent conversation. Alt+Up/Down changes the target; Ctrl+P switches to appending another plan. Esc then `v` shows the complete plan and message order. The repeatable `--after-plan` flag applies to every initial and subsequently added plan. Ctrl+C cancels the run.
-
-The CLI also honors `{ "gaslight": { "archive": true } }`; use `--archive` or `--no-archive` for a one-off override.
-
-Create `gaslight.yaml` at project or user scope:
-
-```sh
-poe-code gaslight install --local
-poe-code gaslight install --global
-```
-
-Use `--force` to replace an existing config file. Existing configs are otherwise preserved.
-
-Generate a config from local Claude and Codex traces:
-
-```sh
-poe-code gaslight ingest --agent claude-code --sources claude,codex --since 30d --limit 200
-```
-
-By default, ingest writes a temporary curated Markdown analysis input under `<cwd>/.poe-code/ingest/` so the analysis agent can read it from the workspace, then deletes it after analysis. Pass `--keep-data <path>` to preserve the file for inspection.
-
-## Environment Variables
-
-This package does not read public environment variables directly. The CLI resolves agents, config, and workspace paths before calling the package runner.
 
 ## SDK
 
@@ -134,3 +132,7 @@ After all rounds for a plan finish successfully, Gaslight leaves the plan file i
 The ingest result contains the generated config path, prompt data path, prompt count, and trace count.
 
 The CLI accepts `--plans <paths...>` for sequential plans, `--worktree` for managed execution, and `--mode read|edit|yolo|auto` (default `auto`). Managed worktree execution belongs to the CLI and the root `poe-code` SDK wrapper; the package-level `runGaslight` options do not include `worktree`. `gaslight ingest` reads selected Claude/Codex traces with `--sources`, `--since`, `--limit`, and optional `--all-workspaces`, `--output`, and `--keep-data`. Existing `auto-archive`, setup/teardown, variable, and daemon settings remain independent of these options.
+
+## Integration notes
+
+For Workers without `nodejs_compat`, supply a native SafeFS `FuseFileSystem` as `fs`, explicit `cwd` and `homeDir`, and a `spawn` capability. Ingestion also requires `collectHumanPrompts`. These capabilities keep execution, configuration, ingestion output, and plan archives on the same portable storage. Node callers may use the host defaults, which close after each operation. Injected filesystems remain owned by the caller.

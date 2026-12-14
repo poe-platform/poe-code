@@ -1,28 +1,12 @@
-# mcp-oauth-server
+# MCP OAuth Server
 
-Production OAuth 2.1 authorization-server primitives for MCP applications.
+Add an OAuth authorization server to an MCP application. Register public clients, require PKCE, issue audience-bound access tokens, and rotate refresh tokens using storage and consent flows owned by your application.
 
-The package provides:
-
-- authorization code with mandatory PKCE `S256`
-- RFC 8414 authorization-server metadata
-- RFC 7591 dynamic registration for public MCP clients
-- exact registered redirect URI validation
-- RFC 8707 resource indicators and audience-bound JWT access tokens
-- JWKS publication and short-lived `at+jwt` access tokens
-- rotating refresh tokens with replay-triggered family revocation
-- token and grant revocation
-- asynchronous durable storage interfaces
-- an application-owned browser authorization interaction
-- CSRF, state, nonce, and secure cookie helpers
-- a Toolcraft adapter through `createHTTPMCPAuthorization()` from `toolcraft/http`
-
-## Availability
-
-This package is bundled privately inside the published `toolcraft` package and
-is supported through the `toolcraft/http` exports. It is not published as a
-standalone npm package because that npm package name is owned outside this
-repository.
+```mermaid
+flowchart LR
+    Input["Client and user consent"] --> Work["PKCE authorization exchange"]
+    Work --> Output["Access and refresh tokens"]
+```
 
 ## Quick Start
 
@@ -79,6 +63,13 @@ await runHTTPMCP(groups, {
 Route requests for `/.well-known/oauth-authorization-server`,
 `/.well-known/jwks.json`, `/register`, `/authorize`, `/token`, and `/revoke`
 to `authorizationServer.handle(request)` in the application HTTP framework.
+
+## Availability
+
+This package is bundled privately inside the published `toolcraft` package and
+is supported through the `toolcraft/http` exports. It is not published as a
+standalone npm package because that npm package name is owned outside this
+repository.
 
 ## Application Authorization Interaction
 
@@ -157,7 +148,7 @@ provided store contract.
   semantics for one-time consumption and refresh rotation.
 - Keep access-token lifetimes short. The default is five minutes.
 - Set restrictive CSP, `Referrer-Policy: no-referrer`, and `Cache-Control:
-  no-store` on application authorization pages.
+no-store` on application authorization pages.
 - Require exact redirect URI matches. Do not add wildcard or prefix matching.
 - Treat every OAuth subject as a separate security boundary.
 - Encrypt application-owned upstream refresh tokens at rest with a
@@ -169,24 +160,18 @@ provided store contract.
 
 `createOAuthAuthorizationServer(options)` accepts:
 
-| Option | Required | Default | Description |
-| --- | --- | --- | --- |
-| `issuer` | yes | none | HTTPS authorization-server issuer. Loopback HTTP is allowed for local development. |
-| `resources` | yes | none | Exact protected resource identifiers accepted through the OAuth `resource` parameter. |
-| `signingKey` | yes | none | Current `ES256` or `RS256` private key, public JWK, and key id. |
-| `additionalPublicJwks` | no | `[]` | Previous public signing keys retained in JWKS during a key-rotation overlap. |
-| `store` | yes | none | Durable `AuthorizationServerStore` implementation. |
-| `interaction` | yes | none | Application-owned browser authorization hook. |
-| `accessTokenTtlSeconds` | no | `300` | Signed access-token lifetime. |
-| `authorizationCodeTtlSeconds` | no | `60` | One-time authorization-code lifetime. |
-| `authorizationTransactionTtlSeconds` | no | `600` | Pending browser interaction lifetime. |
-| `refreshTokenTtlSeconds` | no | `2592000` | Rotating refresh-token lifetime. |
-| `maxRequestBodyBytes` | no | `65536` | Maximum DCR, token, and revocation request body size. |
-| `now` | no | `Date.now` | Clock override for tests. |
-| `randomToken` | no | cryptographic random | Opaque identifier generator override for tests. |
-
-## Environment Variables
-
-This package reads no environment variables. Signing keys, durable database
-connections, encryption keys, issuer URLs, and protected resource identifiers
-must be passed explicitly by the application.
+| Option                               | Required | Default              | Description                                                                           |
+| ------------------------------------ | -------- | -------------------- | ------------------------------------------------------------------------------------- |
+| `issuer`                             | yes      | none                 | HTTPS authorization-server issuer. Loopback HTTP is allowed for local development.    |
+| `resources`                          | yes      | none                 | Exact protected resource identifiers accepted through the OAuth `resource` parameter. |
+| `signingKey`                         | yes      | none                 | Current `ES256` or `RS256` private key, public JWK, and key id.                       |
+| `additionalPublicJwks`               | no       | `[]`                 | Previous public signing keys retained in JWKS during a key-rotation overlap.          |
+| `store`                              | yes      | none                 | Durable `AuthorizationServerStore` implementation.                                    |
+| `interaction`                        | yes      | none                 | Application-owned browser authorization hook.                                         |
+| `accessTokenTtlSeconds`              | no       | `300`                | Signed access-token lifetime.                                                         |
+| `authorizationCodeTtlSeconds`        | no       | `60`                 | One-time authorization-code lifetime.                                                 |
+| `authorizationTransactionTtlSeconds` | no       | `600`                | Pending browser interaction lifetime.                                                 |
+| `refreshTokenTtlSeconds`             | no       | `2592000`            | Rotating refresh-token lifetime.                                                      |
+| `maxRequestBodyBytes`                | no       | `65536`              | Maximum DCR, token, and revocation request body size.                                 |
+| `now`                                | no       | `Date.now`           | Clock override for tests.                                                             |
+| `randomToken`                        | no       | cryptographic random | Opaque identifier generator override for tests.                                       |

@@ -1,6 +1,12 @@
-# toolcraft-codemode
+# Toolcraft Code Mode
 
-Code-mode meta-tools for toolcraft trees, sandboxed by SafeJS.
+Let an agent discover and call a large Toolcraft command tree through three compact meta-tools. Run multi-step tool logic in SafeJS so intermediate values can stay inside a script.
+
+```mermaid
+flowchart LR
+    Input["Agent script"] --> Work["SafeJS meta-tools"]
+    Work --> Output["Toolcraft commands"]
+```
 
 ## Why
 
@@ -85,7 +91,3 @@ The model must emit source accepted by [`@poe-code/safe-js`](../safe-js/README.m
 | `search.defaultLimit`  | `10`              | Result count used when `search.limit` is omitted.                           |
 | `getSchemas.scope`     | `["mcp", "sdk"]`  | Scope for the `get_schemas` meta-tool.                                      |
 | `execute.scope`        | `["mcp", "sdk"]`  | Scope for the `execute` meta-tool.                                          |
-
-## Environment Variables
-
-This package does not read public environment variables directly.

@@ -1,6 +1,14 @@
-# Portable compression
+# Portable Compression
 
-Incremental raw DEFLATE, zlib and gzip codecs for byte streams, using bounded Rust/WebAssembly encoding and decoding. This private workspace is bundled by public consumers, including its statically imported Wasm module for Workers.
+Compress and decompress byte streams incrementally with raw DEFLATE, zlib, and gzip. Consume owned output chunks with backpressure, cancellation, and explicit reader cleanup.
+
+```mermaid
+flowchart LR
+    Input["Input byte stream"] --> Work["Compression codec"]
+    Work --> Output["Output byte stream"]
+```
+
+## Get started
 
 ```ts
 import { createCompressionCodec } from "@poe-code/compression";
@@ -15,6 +23,10 @@ try {
   await reader.close();
 }
 ```
+
+## Usage notes
+
+Incremental raw DEFLATE, zlib and gzip codecs for byte streams, using bounded Rust/WebAssembly encoding and decoding. This private workspace is bundled by public consumers, including its statically imported Wasm module for Workers.
 
 Modes: `gzip`, `gunzip`, `deflate-raw`, `inflate-raw`, `deflate-zlib`, `inflate-zlib`. Output chunks are owned and at most 64 KiB; consumers control backpressure. Pass runtime hooks for scheduling, input validation and diagnostics. Limits belong to callers. Raw and zlib decoders restore trailing input to the reader; gzip retains member admission and padding policy. Set `singleMember: true` with `gunzip` to require EOF immediately after one member, rejecting padding, trailing bytes and additional members. Readers own input retirement and must be closed in `finally`. Closing a reader waits for input retirement and prevents an in-flight read from delivering another chunk; source failures and caller cancellation still propagate.
 

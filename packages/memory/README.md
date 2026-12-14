@@ -1,26 +1,32 @@
-# @poe-code/memory
+# Project Memory
 
-Repo-scoped persistent memory for poe-code projects. Memory lives at `<repo>/.poe-code/memory/` and stays agent-neutral: plain markdown pages, a generated index, an append-only log, an ingest cache, CLI commands, and an optional stdio MCP server.
+Give agents persistent project knowledge in plain Markdown. Store pages, maintain a searchable index and append-only log, and expose the same memory through CLI, SDK, or MCP.
 
-Use `openMemory({ root, fs })` with a native `FuseFileSystem` from `@poe-code/safe-fs` to keep pages, indexes, logs, and caches in that provider. Separate handles may use the same root with independent providers. Injected filesystems remain owned by the caller; default host filesystems close after each operation. Free storage functions accept a final `MemoryRuntime` argument, such as `snapshot(root, { fs })`.
-
-In Cloudflare Workers, supply `fs` explicitly. Agent operations also accept a `spawn` runner, and token-budget operations accept a `countTokens(text)` function. Node callers retain the host filesystem, agent runner, and tokenizer defaults. The MCP server exposes the portable protocol server in Workers and the stdio-capable server in Node.
-
-```ts
-import { openMemory } from "@poe-code/memory";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-
-const fs = createMemoryFuseFileSystem();
-const memory = openMemory({
-  root: "/project/.poe-code/memory",
-  fs
-});
-await memory.writePage("pages/architecture.md", "The API uses HTTP.", {
-  reason: "Record the interface"
-});
-const page = await memory.readPage("pages/architecture.md");
-await fs.destroy();
+```mermaid
+flowchart LR
+    Input["Agent knowledge"] --> Work["Project memory pages and index"]
+    Work --> Output["Future agent conversations"]
 ```
+
+## CLI
+
+- `poe-code memory init`: create `.poe-code/memory/` with `INDEX.md`, `LOG.md`, and `pages/`
+- `poe-code memory ls`: list memory files (root `INDEX.md`, `LOG.md`, and `pages/**`) with descriptions
+- `poe-code memory show <path>`: print one memory file, resolved against the memory root first and `pages/` as a fallback
+- `poe-code memory edit <path>`: open a page in `$EDITOR`
+- `poe-code memory write <path> --reason <text>`: replace a page from stdin
+- `poe-code memory append <path>`: append stdin to a page
+- `poe-code memory search <query>`: search memory text
+- `poe-code memory ingest <source>`: spawn the configured agent to fold a file or URL into memory
+- `poe-code memory lint`: audit stale claims
+- `poe-code memory status [--no-tokens]`: counts, bytes, last write, token-reduction ratio
+- `poe-code memory cache status`: inspect ingest-cache entries
+- `poe-code memory cache clear [--older-than <duration>] [--yes]`: clear cache entries
+- `poe-code memory query "<question>"`: answer using memory-only context with citations
+- `poe-code memory explain <rel-path>`: summarize one page plus inbound/outbound links
+- `poe-code memory install`: install the `poe-code-memory` skill and register the MCP server
+- `poe-code memory clear --yes`: wipe memory and `.cache/`
+- `poe-code memory-mcp [--allow-writes] [--print-mcp-config]`: start or print config for the stdio MCP server
 
 ## On-disk layout
 
@@ -61,26 +67,6 @@ Configure under `.poe-code/config.json`:
 - `memory.cache.maxAgeMs`: ignore or prune stale cache entries
 - `memory.mcp.allowWrites`: default `--allow-writes` for `poe-code memory-mcp`
 - `memory.query.defaultBudgetTokens`: default budget for `query` and `explain`
-
-## CLI
-
-- `poe-code memory init`: create `.poe-code/memory/` with `INDEX.md`, `LOG.md`, and `pages/`
-- `poe-code memory ls`: list memory files (root `INDEX.md`, `LOG.md`, and `pages/**`) with descriptions
-- `poe-code memory show <path>`: print one memory file, resolved against the memory root first and `pages/` as a fallback
-- `poe-code memory edit <path>`: open a page in `$EDITOR`
-- `poe-code memory write <path> --reason <text>`: replace a page from stdin
-- `poe-code memory append <path>`: append stdin to a page
-- `poe-code memory search <query>`: search memory text
-- `poe-code memory ingest <source>`: spawn the configured agent to fold a file or URL into memory
-- `poe-code memory lint`: audit stale claims
-- `poe-code memory status [--no-tokens]`: counts, bytes, last write, token-reduction ratio
-- `poe-code memory cache status`: inspect ingest-cache entries
-- `poe-code memory cache clear [--older-than <duration>] [--yes]`: clear cache entries
-- `poe-code memory query "<question>"`: answer using memory-only context with citations
-- `poe-code memory explain <rel-path>`: summarize one page plus inbound/outbound links
-- `poe-code memory install`: install the `poe-code-memory` skill and register the MCP server
-- `poe-code memory clear --yes`: wipe memory and `.cache/`
-- `poe-code memory-mcp [--allow-writes] [--print-mcp-config]`: start or print config for the stdio MCP server
 
 ## Confidence tags
 
@@ -133,10 +119,6 @@ Config snippet:
   }
 }
 ```
-
-## Manual QA
-
-Use [QA.md](QA.md) for package-level validation after behavior changes.
 
 ## SDK
 
@@ -291,3 +273,7 @@ await stop();
 - Search stays plain-text; no embeddings or vector index.
 
 Query and explain dry runs validate their inputs without spawning an agent. Cache reads reject mismatched keys and invalid numeric metadata; filesystem guards reject user-controlled symlink escapes. The normal macOS system path aliases remain supported.
+
+## Integration notes
+
+In Cloudflare Workers, supply `fs` explicitly. Agent operations also accept a `spawn` runner, and token-budget operations accept a `countTokens(text)` function. Node callers retain the host filesystem, agent runner, and tokenizer defaults. The MCP server exposes the portable protocol server in Workers and the stdio-capable server in Node.

@@ -1,4 +1,12 @@
-# Worker timeout profile
+# Worker execution boundary
+
+Give supported timeout escalation a terminable execution boundary while keeping filesystem operations attached to the caller's configured provider.
+
+```mermaid
+flowchart LR
+    Input["Timed shell command"] --> Work["Worker execution and filesystem bridge"]
+    Work --> Output["Result or termination"]
+```
 
 Node `Shell` gives `timeout -k` a terminable execution boundary. Standard
 `agentCommands()` configurations are enrolled by command-function identity and
@@ -15,10 +23,15 @@ For trusted custom plugins, declare matching worker factories:
 ```ts
 const shell = new Shell({
   fs,
-  workerModules: [{ specifier: new URL("./commands.js", import.meta.url).href,
-    exportName: "customCommands", options: { /* transferable configuration */ } }],
+  workerModules: [
+    {
+      specifier: new URL("./commands.js", import.meta.url).href,
+      exportName: "customCommands",
+      options: {/* transferable configuration */}
+    }
+  ]
 });
-shell.use(agentCommands()).use(customCommands({ /* same configuration */ }));
+shell.use(agentCommands()).use(customCommands({/* same configuration */}));
 ```
 
 Factories return plugins or extensions. They must reproduce host command names

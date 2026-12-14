@@ -1,13 +1,12 @@
-# @poe-code/config-mutations
+# Config Mutations
 
-Composable file and config mutation engine.
+Apply ordered file and configuration changes through an injected filesystem. Merge JSON, TOML, and YAML, render templates, or stage a group of edits in a transaction.
 
-The runtime works without Node built-ins: paths default to portable POSIX semantics, atomic writes use Web Crypto IDs, and filesystem access is injected. Callers supply a native `FuseFileSystem`; reads and writes use bytes.
-
-This package applies ordered filesystem, JSON, TOML, YAML, and template
-mutations with dry-run support and observer hooks. Callers inject the filesystem
-so tests can use `createMemoryFuseFileSystem()` and production flows can use
-`await createRealFuseFileSystem("/")`. Injected cores remain caller-owned.
+```mermaid
+flowchart LR
+    Input["Requested file and config edits"] --> Work["Ordered mutations"]
+    Work --> Output["Updated files or transaction"]
+```
 
 ## Usage
 
@@ -27,7 +26,7 @@ await runMutations(
 );
 ```
 
-## Public API
+## API
 
 - `runMutations(mutations, context)`: applies mutations in order.
 - `createConfigTransaction(fs)`: stages changes in a native overlay. Pass its `fs` to mutations, call `commit()` to apply them, and always call `destroy()` to retire the staging view. Failed commits attempt rollback through retained directory authority; the supplied filesystem stays caller-owned.
@@ -44,7 +43,7 @@ await runMutations(
 
 | Option       | Type                | Description                                             |
 | ------------ | ------------------- | ------------------------------------------------------- |
-| `fs`         | `FuseFileSystem`    | Required native filesystem core.                            |
+| `fs`         | `FuseFileSystem`    | Required native filesystem core.                        |
 | `homeDir`    | `string`            | Required home directory for `~` expansion.              |
 | `dryRun`     | `boolean`           | Reports changes without writing them.                   |
 | `observers`  | `MutationObservers` | Receives mutation lifecycle events.                     |

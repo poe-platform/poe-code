@@ -1,6 +1,23 @@
-# @poe-code/frontmatter
+# Frontmatter
 
-Shared YAML frontmatter parsing for poe-code packages.
+Read and update YAML metadata at the start of a Markdown document while preserving its body. Use structured diagnostics when an editor or workflow needs precise error locations.
+
+```mermaid
+flowchart LR
+    Input["Markdown with YAML header"] --> Work["Parse or update frontmatter"]
+    Work --> Output["Metadata and original body"]
+```
+
+## Get started
+
+```ts
+import { parseFrontmatter, stringifyFrontmatter } from "@poe-code/frontmatter";
+
+const source = "---\ntitle: Welcome\n---\n# Start here\n";
+const { frontmatter, body } = parseFrontmatter(source);
+const updated = stringifyFrontmatter({ ...frontmatter, published: true }, body);
+console.log(updated);
+```
 
 ## API
 
@@ -28,13 +45,3 @@ YAML mappings that contain `__proto__` keep it as an own property without changi
 Duplicate mapping keys use YAML's last-wins behavior by default, matching the
 legacy frontmatter readers. Callers that need strict YAML mappings can pass
 `{ uniqueKeys: true }` to `parseFrontmatter` or `parseFrontmatterDocument`.
-
-## Environment Variables
-
-This package reads no environment variables.
-
-## Configuration Options
-
-This package has no configuration options.
-
-Diagnostics retain source offsets, including CRLF input. Opening fences may have trailing spaces or tabs; a missing closing fence is reported as a diagnostic. Writing frontmatter requires an object root.

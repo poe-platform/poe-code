@@ -1,7 +1,14 @@
-# office-package-rust
+# Office Package Rust
 
-Inspect and assemble owned Office package parts, parse their XML, and serialize
-them as a deterministic ZIP archive, and evaluate DrawingML geometry in Rust.
+Inspect and assemble Office document parts, parse their XML, and write deterministic ZIP packages. Use the same Rust layer for OOXML packaging and DrawingML geometry.
+
+```mermaid
+flowchart LR
+    Input["Office XML and binary parts"] --> Work["Package and geometry model"]
+    Work --> Output["Office ZIP bytes"]
+```
+
+## Get started
 
 ```rust
 use office_package_rust::{Package, Part};
@@ -9,6 +16,8 @@ let package = Package { parts: vec![Part::new("word/document.xml", b"<document/>
 let bytes = package.write()?;
 # Ok::<(), String>(())
 ```
+
+## Usage notes
 
 `write_async().await` uses the same serializer, yielding while validating parts,
 calculating CRCs and copying archive data. Hosts can cancel by dropping the future

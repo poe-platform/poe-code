@@ -1,6 +1,23 @@
-# @poe-code/agent-child-process
+# Agent Child Process
 
-Isolated child process helpers with optional agent follow-up support.
+Run a command, capture its result, and optionally ask an agent to follow up when it exits. Use the same working directory and cancellation signal for both steps.
+
+```mermaid
+flowchart LR
+    Input["Command and arguments"] --> Work["Child process"]
+    Work --> Output["Result and optional agent follow-up"]
+```
+
+## Get started
+
+```ts
+import { execFile } from "@poe-code/agent-child-process";
+
+const result = await execFile("node", ["--version"]);
+console.log(result.stdout, result.exitCode);
+```
+
+Use `onExit` to attach an agent follow-up policy; the follow-up does not rerun the original command automatically.
 
 ## Exports
 
@@ -20,11 +37,3 @@ The package exports only its root entrypoint.
 - `rejectOnNonZeroExit`: reject with `AgentChildProcessError` when the command exits non-zero.
 - `context`: caller context included in the agent follow-up prompt.
 - `onExit`: optional follow-up policy with `agent`, optional `model`, `prompt`, and optional `when` predicate.
-
-## Environment Variables
-
-This package exposes no environment variables.
-
-## Configuration
-
-This package currently exposes no package-level configuration options.

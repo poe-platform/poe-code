@@ -1,6 +1,12 @@
-# @poe-code/process-launcher
+# Process Launcher
 
-Start, monitor, restart, and stop managed processes through the host or configured execution runtime.
+Start, inspect, restart, and stop managed processes. Persist their lifecycle state while your host supplies the supervisor and execution environment.
+
+```mermaid
+flowchart LR
+    Input["Process specification"] --> Work["Supervisor and lifecycle store"]
+    Work --> Output["Running process and status"]
+```
 
 ## Usage
 
@@ -19,7 +25,7 @@ console.log(record.state?.status);
 await stopManagedProcess({ baseDir: ".poe-code/processes", id: "dev-server" });
 ```
 
-## Public API
+## API
 
 - `startManagedProcess`, `stopManagedProcess`, `restartManagedProcess`, and `runManagedProcess` manage persisted processes.
 - `listManagedProcesses` and `removeManagedProcess` inspect or remove records.
@@ -33,7 +39,3 @@ await stopManagedProcess({ baseDir: ".poe-code/processes", id: "dev-server" });
 Managed API options include `baseDir`, an optional native `FuseFileSystem`, and per-operation polling/startup/stop timeouts. Starting requires the host's `spawnDaemon` callback. Stopping supports `force`, process signaling, and runtime-artifact cleanup callbacks. Consult the exported option types for each operation's accepted callbacks. Injected filesystems remain caller-owned; omitted filesystems use host access that closes when each operation finishes. Relative paths resolve from the host working directory. State and metadata writes use exclusive temporary files; failed writes clean up their own creation when the provider supports owned cleanup. A host provider without that capability can leave a temporary file after failure.
 
 At the supervisor layer, `startSettleMs` defaults to `250`; `0` disables the survival check. Processes without a readiness check must survive that window before being reported as running. Process ids, non-blank commands, readiness ports, restart counts, durations, and persisted record shapes are validated.
-
-## Environment variables
-
-Pass child environment values through `ProcessSpec.env`. There is no package-level configuration file.

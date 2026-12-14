@@ -1,8 +1,14 @@
-# Portable media codecs
+# Portable Media Codecs
 
-Decode real H.264 video and AAC/MP3/Vorbis/Opus/AMR-NB/AMR-WB audio, and encode AAC, MP3, AMR-NB/WB, Vorbis or Opus audio in memory, including in
-browser and Worker runtimes without Node, network access, or runtime WebAssembly
-compilation. The static JavaScript runtime initializes only when a codec is used.
+Decode video and audio, or encode supported audio formats, inside your application. The JavaScript runtime initializes on demand and runs without a media subprocess or network service.
+
+```mermaid
+flowchart LR
+    Input["Encoded media"] --> Work["Codec runtime"]
+    Work --> Output["Video frames or audio samples"]
+```
+
+## What you can do
 
 - H.264: CAVLC/CABAC, intra/inter prediction, reference pictures, B-frame ordering,
   SPS cropping, color conversion, and delayed-frame flushing. `scaleVideoPicture(frame, width, height)`
@@ -14,11 +20,8 @@ compilation. The static JavaScript runtime initializes only when a codec is used
 - AAC/MP3/AMR-NB/WB encoding: `encodeAudio(codec, sampleRate, channelData, bitrate?)` produces compressed packets, codec configuration, frame size, and encoder delay from planar PCM for container writers. AMR-WB accepts mono 16 kHz PCM and the nine standard bitrates from 6.6 to 23.85 kb/s. AMR-NB requires mono 8000 Hz PCM; its bitrate defaults to 12200 bits/s and selects the nearest supported mode.
 - Ogg audio: Vorbis and mono/stereo Opus packets, codec headers, encoder delay,
   and exact final granule positions. Pass packets to your container writer.
-  `encodeOggAudio("opus", sampleRate, channelData, bitrate)` accepts an optional
-  target bitrate in bits per second (500–512000, or `0` for the encoder default).
-- Decoder iteration releases its context when completed, interrupted, or failed.
-  Codec state uses an arena that starts at 32 MiB and grows up to 128 MiB;
-  returned frame/packet copies belong to the caller.
+
+## Get started
 
 ```ts
 import { decodeH264, encodeOggAudio } from "@poe-code/media-codecs";
@@ -29,5 +32,11 @@ for (const frame of decodeH264(packets, extradata, 1920 * 1088)) {
 }
 const encoded = encodeOggAudio("vorbis", 44100, [leftPcm, rightPcm]);
 ```
+
+## Usage notes
+
+Decode real H.264 video and AAC/MP3/Vorbis/Opus/AMR-NB/AMR-WB audio, and encode AAC, MP3, AMR-NB/WB, Vorbis or Opus audio in memory, including in
+browser and Worker runtimes without Node, network access, or runtime WebAssembly
+compilation. The static JavaScript runtime initializes only when a codec is used.
 
 Native code and licenses are preserved in [vendor/NOTICE.md](vendor/NOTICE.md).

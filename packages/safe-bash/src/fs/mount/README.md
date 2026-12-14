@@ -1,4 +1,12 @@
-# Mount filesystem
+# Mounted filesystems
+
+Compose multiple filesystem providers into one virtual tree. Route different paths to memory, remote storage, or read-only views.
+
+```mermaid
+flowchart LR
+    Input["Mount routes"] --> Work["SafeFS adapter"]
+    Work --> Output["Selected backing provider"]
+```
 
 `createMountFuseFileSystem` composes native cores with explicit routes:
 
@@ -9,7 +17,7 @@ const root = createMemoryFuseFileSystem();
 const files = createMemoryFuseFileSystem();
 const mounted = createMountFuseFileSystem([
   { path: "/", core: root, readOnly: false },
-  { path: "/files", core: files, readOnly: false },
+  { path: "/files", core: files, readOnly: false }
 ]);
 ```
 

@@ -1,6 +1,14 @@
-# Excel 2003 XML spreadsheets
+# Excel 2003 XML Import
 
-Open SpreadsheetML workbooks without including other spreadsheet formats:
+Read legacy SpreadsheetML workbooks into the shared spreadsheet model. Pair the reader with an output module to convert Excel 2003 XML into newer formats.
+
+```mermaid
+flowchart LR
+    Input["Excel 2003 XML"] --> Work["Spreadsheet reader"]
+    Work --> Output["Workbook for another writer"]
+```
+
+## Get started
 
 ```ts
 import { createEngine } from "poe-code/ssconvert/core";
@@ -8,6 +16,8 @@ import { spreadsheetmlFormat } from "poe-code/ssconvert/formats/spreadsheetml";
 
 const engine = createEngine({ formats: [spreadsheetmlFormat] });
 ```
+
+## Usage notes
 
 The same entrypoints are available under `@poe-platform/safe-bash/ssconvert`.
 This format reads Excel 2003 XML (`.xml`) with the

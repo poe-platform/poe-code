@@ -1,5 +1,27 @@
 # WebDAV filesystem
 
+Use a WebDAV service as virtual storage for shell commands and scripts. The application supplies authenticated transport and selects write and locking policies.
+
+```mermaid
+flowchart LR
+    Input["Virtual filesystem operations"] --> Work["SafeFS adapter"]
+    Work --> Output["WebDAV service"]
+```
+
+## Use with Safe Bash
+
+```ts
+import { createWebDavFuseFileSystem } from "@poe-platform/safe-fs/core";
+
+const fs = createWebDavFuseFileSystem({
+  baseUrl: "https://storage.example.com/dav/",
+  fetch: authenticatedFetch
+});
+// authenticatedFetch is the application's authenticated transport.
+```
+
+## Behavior and ownership
+
 `createWebDavFuseFileSystem({ baseUrl, fetch, ... })` returns the native inode
 filesystem consumed by Safe Bash. The caller supplies authenticated transport
 and chooses overwrite, locking, resource-limit, and empty-directory policies.

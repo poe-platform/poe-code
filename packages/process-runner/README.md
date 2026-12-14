@@ -1,6 +1,27 @@
-# @poe-code/process-runner
+# Process Runner
 
-Low-level process execution abstraction. Launch host processes with streams, cancellation, and exit status.
+Launch host commands with streams, cancellation, and exit status. Use one runner contract for agent execution and managed process tooling.
+
+```mermaid
+flowchart LR
+    Input["Executable and arguments"] --> Work["Host process"]
+    Work --> Output["Streams and exit status"]
+```
+
+## Get started
+
+```ts
+import { createHostRunner } from "@poe-code/process-runner";
+
+const runner = createHostRunner();
+const handle = runner.exec({
+  command: "node",
+  args: ["--version"],
+  stdout: "inherit",
+  stderr: "inherit"
+});
+console.log((await handle.result).exitCode);
+```
 
 ## Overview
 
@@ -14,13 +35,7 @@ Low-level process execution abstraction. Launch host processes with streams, can
 - `hostExecutionEnvFactory` implements the shared execution environment contract for local host execution.
 - Host environments do not upload, download, detach, or reattach because the caller workspace is already local and there is no addressable remote environment.
 
-## Environment Variables
-
-This package exposes no environment variables.
-
 ## Configuration
-
-This package currently exposes no package-level configuration options.
 
 Import `uploadWorkspace` and `downloadWorkspace` from `@poe-code/process-runner/workspace-transfer` for portable transfers. Pass shared native `FuseFileSystem` cores as `fs` and `remoteFs` in Workers. Injected cores remain caller-owned; Node opens and closes its default host core for each transfer.
 

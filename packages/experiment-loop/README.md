@@ -1,8 +1,12 @@
-# @poe-code/experiment-loop
+# Experiment Loop
 
-Karpathy-style autonomous experiment loop. An agent makes a change, a metric script scores it, the loop keeps or discards via git, logs to a journal, and repeats.
+Let an agent try improvements against a metric you control. Measure each change, keep or discard it through Git, record the result, and repeat.
 
-For Workers without `nodejs_compat`, pass a SafeFS `FuseFileSystem` as `fs` to `runExperimentLoop`, with explicit `cwd`, `homeDir`, `exec`, `git`, and `runAgent` capabilities. Journals accept the same filesystem. Simulations run entirely in portable memory storage; default prompts are bundled with the runtime. Node callers can omit `fs` to open a native host filesystem for each run. Runs close their default host and borrow injected cores. Close a simulation result with `result.fs.destroy()` when finished.
+```mermaid
+flowchart LR
+    Input["Research brief"] --> Work["Agent change and metric"]
+    Work --> Output["Keep or discard, then repeat"]
+```
 
 ## Quickstart
 
@@ -19,6 +23,20 @@ poe-code experiment run
 # 4. Check results
 poe-code experiment journal
 ```
+
+## CLI
+
+```bash
+poe-code experiment run [docs...]  [--agent <name>] [--max-experiments <n>] [--tui|--no-tui] [--after-plan <message>] [--worktree]
+poe-code experiment validate [doc]
+poe-code experiment journal [doc]
+poe-code experiment plan-path
+poe-code experiment install
+```
+
+Pass `--worktree` to the `poe-code experiment run` CLI to run the whole experiment loop in one managed git worktree and reconcile successful output afterward. Worktree mode requires a clean source checkout before the run starts. Worktree execution is provided by the CLI and root `poe-code` SDK wrapper, not an option on this package's runner.
+
+`runExperimentSequence({ docs, afterEachPlan, ...options })` provides the same sequence through the SDK. Repeatable `--after-plan` messages and SDK `afterEachPlan` apply to every initial or subsequently added plan. Supply a `queue` from `createRunQueue` in `poe-code` instead to append plans and targeted messages during execution. `onQueueChange` observes progress, and results include `plans`, `messages`, and the final queue. Selected plans and their journals are kept outside experiment Git scopes.
 
 ## Example Experiment Doc
 
@@ -150,17 +168,3 @@ poe-code experiment run --no-tui
 # Env override
 POE_EXPERIMENT_TUI=true poe-code experiment run
 ```
-
-## CLI
-
-```bash
-poe-code experiment run [docs...]  [--agent <name>] [--max-experiments <n>] [--tui|--no-tui] [--after-plan <message>] [--worktree]
-poe-code experiment validate [doc]
-poe-code experiment journal [doc]
-poe-code experiment plan-path
-poe-code experiment install
-```
-
-Pass `--worktree` to the `poe-code experiment run` CLI to run the whole experiment loop in one managed git worktree and reconcile successful output afterward. Worktree mode requires a clean source checkout before the run starts. Worktree execution is provided by the CLI and root `poe-code` SDK wrapper, not an option on this package's runner.
-
-`runExperimentSequence({ docs, afterEachPlan, ...options })` provides the same sequence through the SDK. Repeatable `--after-plan` messages and SDK `afterEachPlan` apply to every initial or subsequently added plan. Supply a `queue` from `createRunQueue` in `poe-code` instead to append plans and targeted messages during execution. `onQueueChange` observes progress, and results include `plans`, `messages`, and the final queue. Selected plans and their journals are kept outside experiment Git scopes.

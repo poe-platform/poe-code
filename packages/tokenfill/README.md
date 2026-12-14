@@ -1,23 +1,11 @@
-# tokenfill
+# Tokenfill
 
-Generate deterministic filler text with exact token counts.
+Generate repeatable filler text with an exact token count. Use it to size prompts, exercise context limits, and create reproducible inputs for tokenizer-aware applications.
 
-`tokenfill` is available as:
-
-- A CLI: `tokenfill <count>`
-- A library: `tokenfill(count, options)`
-- A tokenizer utility wrapper: `createTokenizer(options)`
-
-## Install
-
-```bash
-npm install tokenfill
-```
-
-Run with `npx`:
-
-```bash
-npx tokenfill 256
+```mermaid
+flowchart LR
+    Input["Token count and encoding"] --> Work["Deterministic text generator"]
+    Work --> Output["Text and token statistics"]
 ```
 
 ## CLI
@@ -71,6 +59,18 @@ import { tokenfill } from "tokenfill";
 const result = tokenfill(256, { encoding: "o200k_base" });
 ```
 
+## Install
+
+```bash
+npm install tokenfill
+```
+
+Run with `npx`:
+
+```bash
+npx tokenfill 256
+```
+
 ## Tokenizer Utility
 
 ```ts
@@ -96,7 +96,3 @@ tokenizer.free();
 - CLI: `--json`, `--tokenizer <encoding>`.
 - Library: `tokenfill(count, { encoding? })`.
 - Tokenizer utility: `createTokenizer({ encoding })`.
-
-## Environment Variables
-
-This package does not read public environment variables.

@@ -1,7 +1,12 @@
-# toolcraft-openapi
+# Toolcraft OpenAPI
 
-Generate Toolcraft command clients from OpenAPI documents and share the same
-surface across CLI, MCP, and SDK usage.
+Turn an OpenAPI document into a command client shared by humans and agents. Generate Toolcraft commands or build a runtime client, then expose CLI, MCP, and SDK surfaces.
+
+```mermaid
+flowchart LR
+    Input["OpenAPI document"] --> Work["Generated or runtime client"]
+    Work --> Output["CLI, MCP, and SDK"]
+```
 
 ## Usage
 

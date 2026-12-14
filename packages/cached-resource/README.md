@@ -1,18 +1,12 @@
-# @poe-code/cached-resource
+# Cached Resource
 
-A generic three-tier caching library for JSON resources. Data is always available — even offline or on cold start — thanks to bundled fallback data shipped with your package.
+Keep JSON resources available across restarts and network outages. Read through memory and filesystem caches, refresh stale data in the background, and fall back to data bundled with your application.
 
-## How it works
-
-The cache resolves data through three tiers, in order:
-
-1. **Memory** — In-process LRU cache (`lru-cache`) for sub-millisecond reads.
-2. **Filesystem** — XDG-compliant disk cache (`$XDG_CACHE_HOME` or `~/.cache`) for persistence across restarts.
-3. **Bundled fallback** — Static data shipped with the package, always available.
-
-When the filesystem cache holds data that is **stale** (older than `freshTtl`) but **not expired** (within `staleTtl`), the stale data is returned immediately while a background fetch refreshes both memory and disk caches. This is the **stale-while-revalidate** pattern — callers are never blocked waiting for a network request when cached data exists.
-
-If all caches miss and the network fetch fails, the bundled fallback is returned with `timestamp: 0`.
+```mermaid
+flowchart LR
+    Input["Resource request"] --> Work["Memory and disk cache"]
+    Work --> Output["Fresh, stale, or bundled data"]
+```
 
 ## Usage
 
@@ -71,14 +65,6 @@ await cache.clear();
 const { memoryCacheSize, memoryCacheMax, cacheDir } = cache.stats();
 ```
 
-## Environment Variables
-
-This package does not read public environment variables directly. Use `resolveCacheDir(appName)` to follow platform cache directory conventions.
-
-## Configuration Options
-
-Pass a `CacheConfig` object to `createCachedResource(...)`. It controls freshness windows, fetch timeout, remote endpoint, cache directory, and cache file name. Per-call behavior is controlled by `FetchOptions`.
-
 ## API
 
 ### `createCachedResource<T>(bundledData, config, deps?)`
@@ -132,41 +118,18 @@ Returns an XDG-compliant cache directory path: `$XDG_CACHE_HOME/<appName>` or `~
 | `data`      | `T`      | The cached resource data                                                     |
 | `timestamp` | `number` | Unix timestamp (ms) when the data was fetched. `0` for bundled fallback data |
 
-## Testing
+## How it works
 
-The package provides a `@poe-code/cached-resource/testing` subexport with utilities for mocking in consumer tests.
+The cache resolves data through three tiers, in order:
 
-### `createMockCachedResource<T>(bundledData)`
+1. **Memory** — In-process LRU cache (`lru-cache`) for sub-millisecond reads.
+2. **Filesystem** — XDG-compliant disk cache (`$XDG_CACHE_HOME` or `~/.cache`) for persistence across restarts.
+3. **Bundled fallback** — Static data shipped with the package, always available.
 
-Creates a mock `CachedResource<T>` where every method is a `vi.fn()`. The mocks return sensible defaults (bundled data with `timestamp: 0`).
+When the filesystem cache holds data that is **stale** (older than `freshTtl`) but **not expired** (within `staleTtl`), the stale data is returned immediately while a background fetch refreshes both memory and disk caches. This is the **stale-while-revalidate** pattern — callers are never blocked waiting for a network request when cached data exists.
 
-```ts
-import { createMockCachedResource } from "@poe-code/cached-resource/testing";
+If all caches miss and the network fetch fails, the bundled fallback is returned with `timestamp: 0`.
 
-const mockCache = createMockCachedResource([{ id: "gpt-4" }]);
+## Configuration Options
 
-// Use in tests
-mockCache.get.mockResolvedValue({
-  data: [{ id: "gpt-4" }],
-  timestamp: Date.now()
-});
-
-// Inject into the code under test
-const result = await myService(mockCache);
-
-expect(mockCache.get).toHaveBeenCalledWith({ offline: true });
-```
-
-### `createMemFs(files?)`
-
-Creates a native `FuseFileSystem` in memory and releases it after the current test. Use it to test cache functions with isolated storage. Injected filesystems remain caller-owned; default host sessions are acquired and closed by each disk operation.
-
-```ts
-import { createMemFs } from "@poe-code/cached-resource/testing";
-import { loadFromDisk, persist } from "@poe-code/cached-resource";
-
-const fs = await createMemFs();
-
-await persist({ id: 1 }, config, { fs });
-const result = await loadFromDisk(config, { fs });
-```
+Pass a `CacheConfig` object to `createCachedResource(...)`. It controls freshness windows, fetch timeout, remote endpoint, cache directory, and cache file name. Per-call behavior is controlled by `FetchOptions`.

@@ -1,8 +1,14 @@
 # Task List Rust
 
-Validate task identities and model task states with a dependency-free Rust core
-and TypeScript bindings. Keep your existing task storage while evaluating the
-additive implementation.
+Manage task lists through one API backed by Markdown, YAML, or GitHub. Define states and events once, then use the same transitions across storage backends. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+
+```mermaid
+flowchart LR
+    Input["Task operation"] --> Work["State machine in Rust"]
+    Work --> Output["Configured task storage"]
+```
+
+## What you can do
 
 - Default draft, planned, in-progress, done and archived states.
 - Custom events with guards and lifecycle callbacks retained by your application.
@@ -14,30 +20,32 @@ additive implementation.
 - GitHub issue/project storage, canonical issue identities, label states and project sync.
 - Migration with state mapping, rollback, dry-run validation and progress callbacks.
 
-```typescript
-import {
-  defaultStateMachine, eventsFromState, assertTransition,
-} from '@poe-code/task-list-rust';
+## Get started
 
-console.log(eventsFromState(defaultStateMachine, 'draft')); // plan, archive
-assertTransition('planned', 'draft'); // legacy default backward transition
+```typescript
+import { defaultStateMachine, eventsFromState, assertTransition } from "@poe-code/task-list-rust";
+
+console.log(eventsFromState(defaultStateMachine, "draft")); // plan, archive
+assertTransition("planned", "draft"); // legacy default backward transition
 ```
 
-The default machine is frozen. Wildcard events exclude their own target state;
-custom machines allow only their declared events. Guards and lifecycle callbacks
-are retained by reference and are not invoked during machine validation.
-
 ```typescript
-import { openTaskList } from '@poe-code/task-list-rust';
-const store = await openTaskList({ type: 'markdown-dir', path: './tasks', create: true });
+import { openTaskList } from "@poe-code/task-list-rust";
+const store = await openTaskList({ type: "markdown-dir", path: "./tasks", create: true });
 try {
-  const work = store.list('work');
-  await work.create({ id: 'ship', name: 'Ship release' });
-  await work.fire('ship', 'plan');
+  const work = store.list("work");
+  await work.create({ id: "ship", name: "Ship release" });
+  await work.fire("ship", "plan");
 } finally {
   await store.close();
 }
 ```
+
+## Usage notes
+
+The default machine is frozen. Wildcard events exclude their own target state;
+custom machines allow only their declared events. Guards and lifecycle callbacks
+are retained by reference and are not invoked during machine validation.
 
 Markdown frontmatter is parsed and serialized by the owned Rust YAML implementation;
 file I/O and lifecycle callbacks remain host operations. The package shares the
@@ -51,14 +59,6 @@ reports missing states; sync requires `yes: true` to create missing project reso
 Rust validates issue/repository identities and parses GraphQL JSON, with a maximum
 JSON nesting depth of 512. Network calls, project orchestration and callbacks remain
 in Node. Native identity parsing retains UTF-16 strings and safe integer boundaries.
-
-YAML storage retains unchanged block entries, comments attached to moved tasks,
-inline comments and existing single/double quote styles for single-line strings.
-Schema-aware scalar mapping keys retain their type. Syntax scanning uses the same
-512-depth limit and permits at most 1,048,576 nodes. Edits to flow mappings that
-contain `#` are rejected before file writes; other changed flow mappings are
-normalized. Complex mapping keys and complete SDK formatting/alias-edit parity
-remain under review.
 
 Migration searches declared state events in order and rolls back a created target
 if applying the mapped state or deleting the source fails. Rust owns the live

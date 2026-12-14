@@ -1,11 +1,12 @@
-# @poe-code/agent-defs
+# Agent Definitions
 
-Shared catalog of supported coding-agent definitions.
+Resolve coding-agent names and aliases through one shared catalog. Discover supported commands, configuration paths, binary names, and branding without duplicating provider tables in your application.
 
-This package owns the declarative agent metadata used by CLI, SDK, spawn,
-configuration, and UI surfaces: stable ids, labels, aliases, config paths,
-binary names, API-shape support, OTEL capture wiring, brand colors, and the
-capability matrix that says which commands accept each agent.
+```mermaid
+flowchart LR
+    Input["Agent name or alias"] --> Work["Agent catalog"]
+    Work --> Output["Definition and capabilities"]
+```
 
 ## Usage
 
@@ -17,7 +18,7 @@ const normalized = normalizeAgentId(specifier.agent);
 const codex = allAgents.find((agent) => agent.id === "codex");
 ```
 
-## Public API
+## API
 
 - `allAgents`: frozen list of built-in `AgentDefinition` records.
 - `resolveAgentId(input)`: resolves ids, names, and aliases to a stable agent id.

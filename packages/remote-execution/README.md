@@ -1,25 +1,25 @@
-# remote-execution
+# Remote Execution
 
-Portable authenticated execution clients, binary streaming and file-transfer
-protocols, with Node-only server and native driver exports. This private workspace
-is shipped through poe-code; it is not a separately published npm package.
+Run commands and transfer files through authenticated execution services. Compose portable clients with explicit credentials and transports, and use Node server adapters where host execution is required.
+
+```mermaid
+flowchart LR
+    Input["Command or workspace files"] --> Work["Authenticated execution endpoint"]
+    Work --> Output["Output and file changes"]
+```
+
+## Get started
 
 ```ts
-import { createClient } from '@poe-code/remote-execution';
+import { createClient } from "@poe-code/remote-execution";
 
 const client = createClient({
-  baseUrl: 'https://execution.example',
+  baseUrl: "https://execution.example",
   token: async () => hostCredential,
-  fetch: hostFetch,
+  fetch: hostFetch
 });
 const capabilities = await client.capabilities();
 ```
-
-Credentials, transports, native tools, providers and filesystem authority are
-explicit host inputs. Imports do not launch processes or start services. Native
-tool definitions are injected; the generic server does not parse media argv.
-Filesystem inputs, retained handles and errors share the application's
-`@poe-platform/safe-fs` peer runtime and public types.
 
 ## Exports
 
@@ -31,14 +31,14 @@ Filesystem inputs, retained handles and errors share the application's
 
 ## Client configuration
 
-| `createClient` option | Default / requirement |
-| --- | --- |
-| `baseUrl` | Required credential-free HTTPS origin; no path prefix, query or fragment |
-| `token` | Required async credential supplier |
-| `fetch` | `globalThis.fetch` |
-| `maxResponseBytes` | `1048576`; positive control-document bound |
-| `maxInputBatchBytes` | `1048576`; positive binary-input batch bound |
-| `maxConcurrentUploads` | `1`; separate positive upload/credential concurrency bound |
+| `createClient` option  | Default / requirement                                                    |
+| ---------------------- | ------------------------------------------------------------------------ |
+| `baseUrl`              | Required credential-free HTTPS origin; no path prefix, query or fragment |
+| `token`                | Required async credential supplier                                       |
+| `fetch`                | `globalThis.fetch`                                                       |
+| `maxResponseBytes`     | `1048576`; positive control-document bound                               |
+| `maxInputBatchBytes`   | `1048576`; positive binary-input batch bound                             |
+| `maxConcurrentUploads` | `1`; separate positive upload/credential concurrency bound               |
 
 `createUploadClient` additionally requires `sessionId`, `epoch`, `maxChunkBytes`
 and a string-or-async `token` supplier. `createExecutionClient` uses the same
@@ -115,12 +115,12 @@ The root facades are `poe-code/remote-execution`,
 `poe-code/remote-execution/server` (Node only), and
 `poe-code/remote-execution/providers/*` for portable provider configuration.
 
-| Factory | Configuration |
-| --- | --- |
-| `createRemoteExecutionRoute` | `authenticate`, `driver`, optional `now`, optional `transferLimits` (`maxChunkBytes`, `maxBytes`, `maxWallClockMs`) |
-| `createRestExecutionDriver` | `transport: 'https'`, optional `endpoints`; explicit resolver or endpoints required; injected fetch/clock/retirement hooks |
+| Factory                          | Configuration                                                                                                                                                               |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createRemoteExecutionRoute`     | `authenticate`, `driver`, optional `now`, optional `transferLimits` (`maxChunkBytes`, `maxBytes`, `maxWallClockMs`)                                                         |
+| `createRestExecutionDriver`      | `transport: 'https'`, optional `endpoints`; explicit resolver or endpoints required; injected fetch/clock/retirement hooks                                                  |
 | `createContainerExecutionDriver` | `port`, `transport`, `lifecycle` (`sleepAfter`, `keepAlive`, optional `enableDefaultSession`, `containerTimeouts`), optional `transferLimits`; injected SDK-handle resolver |
-| `createModalExecutionDriver` | `transport: 'https'`, `executionClass`, `port`, `readinessTimeoutMs`; injected service resolver, fetch and clock |
+| `createModalExecutionDriver`     | `transport: 'https'`, `executionClass`, `port`, `readinessTimeoutMs`; injected service resolver, fetch and clock                                                            |
 
 Endpoint entries contain `origin` and `expiresAt`. Container timeouts contain
 `instanceGetTimeoutMS` and `portReadyTimeoutMS`. Provider credentials and SDK
@@ -135,14 +135,14 @@ integration variables are not product credential/configuration sources.
 
 Explicit native qualification uses these variables:
 
-| Variable | Purpose |
-| --- | --- |
-| `DOCKER_CONTEXT` | Standard Docker CLI context inherited by `test:container`; otherwise Docker uses its configured context |
-| `REMOTE_MEDIA_IMAGE_DIGEST` | Tested image identity supplied by the disposable container runner |
-| `REMOTE_PROCESS_NATIVE=1` | Required opt-in for host-native invocation and descendant-cleanup oracles |
-| `REMOTE_PROCESS_FFMPEG` | Absolute executable path for the separate FFmpeg process oracle |
-| `REMOTE_PROCESS_HTTP=1` | Run that FFmpeg oracle through the authenticated Fetch handler/client adapter |
-| `POE_CODE_SERVER_PORT` | Operator Cloudflare bootstrap port, default `8080`; Modal deployment pins it to the explicit provider port |
+| Variable                    | Purpose                                                                                                    |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `DOCKER_CONTEXT`            | Standard Docker CLI context inherited by `test:container`; otherwise Docker uses its configured context    |
+| `REMOTE_MEDIA_IMAGE_DIGEST` | Tested image identity supplied by the disposable container runner                                          |
+| `REMOTE_PROCESS_NATIVE=1`   | Required opt-in for host-native invocation and descendant-cleanup oracles                                  |
+| `REMOTE_PROCESS_FFMPEG`     | Absolute executable path for the separate FFmpeg process oracle                                            |
+| `REMOTE_PROCESS_HTTP=1`     | Run that FFmpeg oracle through the authenticated Fetch handler/client adapter                              |
+| `POE_CODE_SERVER_PORT`      | Operator Cloudflare bootstrap port, default `8080`; Modal deployment pins it to the explicit provider port |
 
 These oracles launch native tools only through their explicit integration routes.
 The loopback HTTP profile does not qualify a deployed HTTPS service or a complete
@@ -152,3 +152,11 @@ Run the workspace `test:unit`, `lint` and `protocol:check` commands for maintain
 checks. `test:container` is an explicit native integration route. Mocked success,
 portable import checks and source declarations do not establish deployed isolation
 or full provider qualification.
+
+## Integration notes
+
+Credentials, transports, native tools, providers and filesystem authority are
+explicit host inputs. Imports do not launch processes or start services. Native
+tool definitions are injected; the generic server does not parse media argv.
+Filesystem inputs, retained handles and errors share the application's
+`@poe-platform/safe-fs` peer runtime and public types.

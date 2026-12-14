@@ -1,18 +1,12 @@
-# @poe-code/plan-browser
+# Plan Browser
 
-Unified discovery, formatting, interactive browsing, and file actions for plan documents across:
+Find and manage Pipeline, Experiment, and Ralph documents in one terminal view. Preview plans, mark them ready, edit them, or archive completed work.
 
-- Pipeline plans
-- Experiment docs
-- Ralph plans
-
-## What it does
-
-- Discovers plans across all supported plan systems
-- Normalizes them into one list
-- Formats per-source detail strings and previews
-- Supports readiness toggle, edit, archive, and delete actions
-- Powers `poe-code plan`
+```mermaid
+flowchart LR
+    Input["Plan directories"] --> Work["Unified plan explorer"]
+    Work --> Output["Ready, edited, or archived plans"]
+```
 
 ## Usage
 
@@ -30,6 +24,14 @@ Non-interactive callers must select a plan explicitly:
 ```sh
 poe-code plan view docs/plans/my-plan.md
 ```
+
+## What it does
+
+- Discovers plans across all supported plan systems
+- Normalizes them into one list
+- Formats per-source detail strings and previews
+- Supports readiness toggle, edit, archive, and delete actions
+- Powers `poe-code plan`
 
 ## Configuration Options
 
@@ -55,7 +57,7 @@ It also respects the existing environment variable:
 
 - `POE_PLAN_DIRECTORY`: overrides the shared plan directory.
 
-## Public API
+## API
 
 - `discoverAllPlans()`
 - `runPlanBrowser()`

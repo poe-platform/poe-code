@@ -1,6 +1,12 @@
-# @poe-code/superintendent
+# Superintendent
 
-Superintendent workflow package for parsing superintendent plan documents, running the builder/inspector/superintendent loop, exposing CLI + MCP commands, and providing deterministic testing helpers.
+Run a task through builder, inspector, and superintendent rounds. Keep the plan and task board in Markdown while agents implement, review, and decide what needs another pass.
+
+```mermaid
+flowchart LR
+    Input["Plan and task board"] --> Work["Builder and inspectors"]
+    Work --> Output["Superintendent decision"]
+```
 
 ## Package overview
 
@@ -14,24 +20,13 @@ This package provides:
 
 The canonical workflow artifact is a single markdown file with frontmatter plus a required `## Task Board` section in the body.
 
-## CLI commands and usage
+## Run a plan
 
-Root CLI entrypoint:
-
-```sh
-poe-code superintendent --help
-```
-
-Local development entrypoint:
+With a validated plan in `docs/plans`, run:
 
 ```sh
-npx tsx packages/superintendent/src/cli.ts --help
-```
-
-Built entrypoint:
-
-```sh
-node packages/superintendent/dist/cli.js --help
+poe-code superintendent validate docs/plans/feature.md
+poe-code superintendent run docs/plans/feature.md
 ```
 
 Main commands:
@@ -64,12 +59,6 @@ documents produce domain not-found errors.
 
 ## MCP tool names
 
-MCP server entrypoint:
-
-```sh
-npx tsx packages/superintendent/src/mcp.ts
-```
-
 Installed binary:
 
 ```sh
@@ -93,7 +82,7 @@ Runtime-injected workflow tool:
 
 `superintendent.run` uses the same runtime loop as the CLI command, but the MCP surface runs without the interactive dashboard.
 
-## SDK API summary
+## SDK
 
 `runSuperintendentSequence({ docs, runAgent, ...options })` runs multiple plans in order. Supply a shared `createRunQueue()` instance instead of `docs` to append plans and targeted messages during execution. `afterEachPlan` mirrors the CLI flag; `onQueueChange` reports immutable snapshots. The result includes all plan results, follow-up results, and the final queue. Follow-ups preserve the builder's agent, mode, MCP servers, and working directory.
 
@@ -163,22 +152,6 @@ Individual role functions accept an explicit `runner` option as well.
 - `createLoopState`
 - `applyTransition`
 - `isComplete`
-
-### Testing
-
-Re-exported from `./testing/index.js`:
-
-- `createSuperintendentSimulation`
-- `successTurn`
-- `failTurn`
-- `builderTurn`
-- `inspectorTurn`
-- `superintendentTurn`
-- `ownerApproveTurn`
-- `ownerRejectTurn`
-
-Simulation results and failure contexts expose their native `fs`; call
-`await fs.destroy()` after inspecting the result.
 
 ### Commands
 

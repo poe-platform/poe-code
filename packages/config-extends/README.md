@@ -1,8 +1,25 @@
-# @poe-code/config-extends
+# Config Extends
 
-Shared document-inheritance utilities for layered config resolution.
+Compose layered configuration and prompt documents without losing where a value came from. Resolve inherited files, merge overrides, and render prompt partials inside configured roots.
 
-Workers use injected native `FuseFileSystem` cores with UTF-8 byte reads and portable POSIX paths. Prompt documents retain their configured roots while reading. Node callers get an owned host session that closes after resolution; injected cores remain caller-owned.
+```mermaid
+flowchart LR
+    Input["Base documents and overrides"] --> Work["Resolve and merge"]
+    Work --> Output["Configuration with provenance"]
+```
+
+## Get started
+
+```ts
+import { mergeLayers } from "@poe-code/config-extends";
+
+const result = mergeLayers([
+  { source: "defaults", data: { retries: 2, model: "fast" } },
+  { source: "project", data: { retries: 4 } }
+]);
+console.log(result.data); // { retries: 4, model: "fast" }
+console.log(result.sources); // Records which layer supplied each field.
+```
 
 ## API
 
@@ -27,10 +44,6 @@ A chain must contain exactly one document layer. Data layers before and after th
 - Blank partial names are rejected before hidden dotfiles are read, and prototype-named partials resolve as own entries.
 - Prompt document real paths must stay inside the configured roots; the normal macOS `/var` system alias is allowed.
 
-## Environment Variables
-
-This package does not read or expose any environment variables.
-
 ## Configuration Options
 
 ### `ResolveOptions`
@@ -46,3 +59,7 @@ This package does not read or expose any environment variables.
 - `baseDocuments?`: in-memory packaged base documents with absolute virtual paths
 - `variables?`, `validate?`: one-pass rendering view and unresolved-variable validation
 - `fs?`: a caller-owned native `FuseFileSystem`
+
+## Integration notes
+
+Workers use injected native `FuseFileSystem` cores with UTF-8 byte reads and portable POSIX paths. Prompt documents retain their configured roots while reading. Node callers get an owned host session that closes after resolution; injected cores remain caller-owned.

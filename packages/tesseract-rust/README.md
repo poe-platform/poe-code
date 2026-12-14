@@ -1,53 +1,28 @@
 # Tesseract OCR
 
-Read images and make scanned PDFs searchable using the original Tesseract engine,
-implemented in Rust with asynchronous Node.js bindings. English is included;
-additional languages are supplied as model bytes. No Python, subprocesses, model
-downloads, or system Tesseract installation are needed at runtime. Safe Bash bundles the Linux x64 build of this private workspace in its published package. For standalone
-workspace development, build the local binding before using the JavaScript API or CLIs:
+Extract text from images and make scanned PDFs searchable. Run the Tesseract engine through Rust and asynchronous Node bindings, with English included and additional language models supplied as bytes.
 
-```sh
-npm run build:workspaces -- --workspace=@poe-platform/tesseract
-node packages/tesseract-rust/dist/tesseract-cli.js scan.png stdout
-node packages/tesseract-rust/dist/tesseract-cli.js scan.png layout tsv
-node packages/tesseract-rust/dist/tesseract-cli.js scan.png layout hocr
-node packages/tesseract-rust/dist/ocrmypdf-cli.js scan.pdf searchable.pdf --sidecar text.txt
+```mermaid
+flowchart LR
+    Input["Image or scanned PDF"] --> Work["OCR and language model"]
+    Work --> Output["Recognized text or searchable PDF"]
 ```
-
-| Command | Output |
-| --- | --- |
-| `tesseract INPUT OUTPUTBASE [txt\|tsv\|hocr]` | Text, or block/line/word coordinates |
-| `ocrmypdf INPUT.pdf OUTPUT.pdf` | Original pages with an invisible, searchable text layer |
-| `ocrmypdf --skip-text INPUT.pdf OUTPUT.pdf` | Preserve pages that already contain text |
-
-`tesseract` accepts `stdin`/`-` as input and `stdout`/`-` as output.
-Multipage TIFFs are recognized in source order: TXT separates pages with form feeds,
-TSV has one header and numbered pages, and hOCR retains each page and its coordinates.
-`ocrmypdf` uses `-` for either stream. Run each command with `--help` for options.
-The PDF pipeline supports sidecar text, minimum-resolution `--oversample DPI`,
-`--deskew`, `--force-ocr`, and optimization levels 0–3.
-Scans with embedded RGB ICC profiles are color-managed for OCR while retaining
-their original image and profile in the searchable PDF.
-Encrypted PDFs and nonstandard UserUnit values are rejected. Existing text causes an error unless `--skip-text` or `--force-ocr` is set.
-Sidecars contain recognized text and page-range markers for skipped pages.
-`--force-ocr` replaces page graphics with their rendered image; `--deskew`
-straightens that image before recognition.
 
 ## JavaScript
 
 ```js
-import { readFile, writeFile } from 'node:fs/promises';
-import { recognize, recognizePdf } from '@poe-platform/tesseract';
+import { readFile, writeFile } from "node:fs/promises";
+import { recognize, recognizePdf } from "@poe-platform/tesseract";
 
-const result = await recognize(await readFile('scan.png'));
+const result = await recognize(await readFile("scan.png"));
 console.log(result.text, result.tsv, result.hocr);
 
-const searchable = await recognizePdf(await readFile('scan.pdf'), {
+const searchable = await recognizePdf(await readFile("scan.pdf"), {
   skipText: true,
   maxPages: 100,
-  signal: AbortSignal.timeout(30_000),
+  signal: AbortSignal.timeout(30_000)
 });
-await writeFile('searchable.pdf', searchable.pdf);
+await writeFile("searchable.pdf", searchable.pdf);
 ```
 
 Defaults bound input/model bytes to 64 MiB each, decoded pixels to 40 million,
@@ -59,6 +34,11 @@ result's `width`, `height`, and `confidence` describe the first page.
 Cancellation is cooperative; native decoding and PDF parsing cannot be forcibly
 interrupted. These limits are not an OS memory or process isolation boundary.
 
+Multipage TIFF results follow source order: text uses form-feed separators,
+TSV has one header and numbered pages, and hOCR keeps each page's coordinates.
+Scans with RGB ICC profiles are color-managed for recognition while their original
+image and profile remain in the searchable PDF.
+
 ## Additional languages
 
 Only the 4.1 MB `tessdata_fast` English model is embedded. Pass one compatible
@@ -66,8 +46,8 @@ LSTM `.traineddata` model per call, for example `chi_sim`, `chi_tra`, or `kor`:
 
 ```js
 const result = await recognize(imageBytes, {
-  language: 'kor',
-  model: await readFile('models/kor.traineddata'),
+  language: "kor",
+  model: await readFile("models/kor.traineddata")
 });
 ```
 
@@ -97,13 +77,16 @@ println!("{}", result.text);
 Supply OCR explicitly as a host capability in SafeJS:
 
 ```js
-import { run } from '@poe-platform/safe-js';
-import { recognize } from '@poe-platform/tesseract';
+import { run } from "@poe-platform/safe-js";
+import { recognize } from "@poe-platform/tesseract";
 
-const result = await run(`
+const result = await run(
+  `
   import { scan } from 'ocr';
   return (await scan()).text;
-`, { modules: { ocr: { scan: () => recognize(imageBytes) } } });
+`,
+  { modules: { ocr: { scan: () => recognize(imageBytes) } } }
+);
 ```
 
 For virtual files, register `tesseractCommands()` from

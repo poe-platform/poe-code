@@ -1,11 +1,11 @@
-# opencode-poe-auth
+# Poe Authentication for OpenCode
 
-Poe authentication plugin for OpenCode with browser-based OAuth and manual API key entry.
+Connect OpenCode to Poe using a browser login or a manually entered API key. The plugin supplies the Poe authentication methods to OpenCode's existing provider flow.
 
-## Install
-
-```bash
-npm install opencode-poe-auth
+```mermaid
+flowchart LR
+    Input["OpenCode login"] --> Work["Poe OAuth or API key"]
+    Work --> Output["Authenticated Poe provider"]
 ```
 
 ## Usage
@@ -23,9 +23,11 @@ The plugin registers the `poe` auth provider and exposes two auth methods:
 - `Login with Poe (browser)`
 - `Manually enter API Key`
 
-## Environment Variables
+## Install
 
-This package does not expose any environment variables.
+```bash
+npm install opencode-poe-auth
+```
 
 ## Configuration Options
 

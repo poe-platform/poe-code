@@ -1,11 +1,14 @@
-# document-ast-rust
+# Document AST
 
-Describe a document once and export it through independent Rust Word and PDF
-writers. The tree carries editable rich text, headings, lists, tables, quotes,
-images, notes, links and explicit LTR/RTL scopes without depending on a browser,
-Markdown parser or shell. Block direction is inherited; inline direction isolates
-its content and can request a directional override. Stored text remains in logical
-order.
+Describe rich documents once, then send the same content to Word and PDF writers. Model headings, tables, lists, links, images, and editable vector scenes independently of the output format.
+
+```mermaid
+flowchart LR
+    Input["Rich document content"] --> Work["Shared document tree"]
+    Work --> Output["Word or PDF writer"]
+```
+
+## Get started
 
 ```rust
 use document_ast_rust::{Block, Document, Paragraph};
@@ -14,6 +17,8 @@ document.blocks.push(Block::Paragraph(Paragraph::default()));
 document_ast_rust::validate(&document)?;
 # Ok::<(), String>(())
 ```
+
+## Usage notes
 
 `docx-ast-rust` and `pdf-ast-rust` consume this same tree. A parser or plugin lowers
 its custom syntax into these nodes. `Block::Vector` carries positioned, editable
@@ -35,10 +40,3 @@ once and tries again. It does not reserialize URLs, normalize Unicode, convert
 invalid UTF-8 bytes become replacement characters. Missing targets retain each
 writer's existing behavior: Word keeps the authored bookmark reference, while PDF
 omits the link annotation.
-
-Validation bounds nesting, content size and table spans before either writer runs.
-The package uses Rust's standard library, the shared cooperative future helper
-from `mcp-protocol-rust`, and bounded Base64 encoding from `safe-bash-byte-codec-engine`.
-
-The separation between semantic authoring and format output follows
-[Pandoc's document model](https://pandoc.org/using-the-pandoc-api.html).

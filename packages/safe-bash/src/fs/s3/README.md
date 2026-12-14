@@ -1,5 +1,25 @@
 # S3 filesystem
 
+Use an S3 bucket as a filesystem for shell commands and scripts. Supply transport and credentials explicitly and choose the namespace guarantees your workflow requires.
+
+```mermaid
+flowchart LR
+    Input["Virtual filesystem operations"] --> Work["SafeFS adapter"]
+    Work --> Output["S3 bucket and transport"]
+```
+
+## Use with Safe Bash
+
+```ts
+import { createS3FuseFileSystem, type S3Transport } from "@poe-platform/safe-fs/core";
+
+declare const transport: S3Transport;
+const fs = createS3FuseFileSystem({ transport, bucket: "documents" });
+// Pass fs to Shell and destroy it when finished.
+```
+
+## Behavior and ownership
+
 `createS3FuseFileSystem({ transport, bucket, ... })` returns the native inode
 filesystem consumed by Safe Bash. Inject the transport and credentials explicitly.
 `createS3NamespaceFileSystem` supplies the separate manifest-backed namespace

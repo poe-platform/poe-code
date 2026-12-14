@@ -1,12 +1,12 @@
-# terminal-pilot
+# Terminal Pilot
 
-`terminal-pilot` is a Playwright-like SDK for automating interactive CLI apps through a real pseudoterminal (PTY).
+Automate interactive CLI applications through a real pseudoterminal. Send keys, navigate prompts, inspect redraws, and wait for visible output when ordinary stdin and stdout are not enough.
 
-Use it when plain stdio is not enough: menus, prompts, arrow-key navigation, confirmations, and terminal redraws such as `poe-code configure`.
-
-For design history, see [terminal-pilot](../../docs/plans/archive/terminal-pilot.md).
-
-For the MCP server, see [terminal-pilot-mcp](../terminal-pilot-mcp).
+```mermaid
+flowchart LR
+    Input["Input keys and actions"] --> Work["PTY application"]
+    Work --> Output["Screen snapshots and history"]
+```
 
 ## CLI
 
@@ -243,70 +243,6 @@ environment variables above.
 ## Configuration Options
 
 Configure sessions with `newSession({ command, args, cwd, env, cols, rows, observe })`. CLI skill installation is controlled by `install`/`uninstall` flags: target agent plus optional `--local` or `--global`.
-
-## Testing
-
-Interactive fixtures live under `packages/terminal-pilot/src/testing/`:
-
-- `test-cli.ts` - prompt + text entry fixture
-- `menu-cli.ts` - arrow-key menu fixture
-- `fixtures.test.ts` - examples of driving both fixtures
-
-Run the fixture tests only:
-
-```sh
-npx vitest run packages/terminal-pilot/src/testing/fixtures.test.ts
-```
-
-Run the whole package test suite:
-
-```sh
-npx vitest run packages/terminal-pilot/src
-```
-
-Typical fixture workflow:
-
-1. Spawn the fixture in a `TerminalSession`
-2. `waitFor(...)` the prompt
-3. `type(...)`, `fill(...)`, `press(...)`, or `signal(...)`
-4. Assert with `screen()` or `history()`
-5. `close()` the session
-
-`waitFor(...)` searches captured output history by default. Use
-`waitFor(pattern, { scope: "screen" })` when command echoes or previous output could match before
-the expected interactive screen is visible.
-
-When launching an interactive program through `npm run`, npm can buffer printable raw keys such as
-`q` until `Enter` is pressed. Prefer launching the underlying executable directly for raw-key tests.
-If the npm wrapper is part of the behavior under test, use `Control+c` for teardown and treat
-printable-key delivery as npm-wrapper behavior rather than application behavior.
-
-Example fixture-based test:
-
-```ts
-import path from "node:path";
-import { TerminalPilot } from "terminal-pilot";
-
-const pilot = await TerminalPilot.launch();
-const tsxPath = path.join(process.cwd(), "node_modules", ".bin", "tsx");
-const fixturePath = path.join(process.cwd(), "packages/terminal-pilot/src/testing/menu-cli.ts");
-
-try {
-  const session = await pilot.newSession({
-    command: tsxPath,
-    args: [fixturePath]
-  });
-
-  await session.waitFor("Select an option:");
-  await session.press("ArrowDown");
-  await session.press("ArrowDown");
-  await session.press("Enter");
-
-  await session.waitFor("You selected: Option 3");
-} finally {
-  await pilot.close();
-}
-```
 
 ## Example: test `poe-code configure`
 

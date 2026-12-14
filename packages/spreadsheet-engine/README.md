@@ -1,8 +1,34 @@
-# Spreadsheet engine
+# Spreadsheet Engine
 
-Compose spreadsheet conversion, editing and recalculation with the file formats
-your application supports. The engine registers no formats by default and never
-acquires filesystem, network, database or password access implicitly.
+Convert, edit, and recalculate spreadsheets with only the formats your application selects. Register readers and writers explicitly and supply filesystem, network, and password capabilities as needed.
+
+```mermaid
+flowchart LR
+    Input["Selected format readers"] --> Work["Workbook operations"]
+    Work --> Output["Selected format writers"]
+```
+
+## What you can do
+
+| Task                                          | Interface                                |
+| --------------------------------------------- | ---------------------------------------- |
+| Choose supported file types                   | `createEngine({ formats, codecs })`      |
+| Discover available readers                    | `engine.listServices("read")`            |
+| Adopt an independently edited workbook        | `engine.adoptWorkbook(book, { signal })` |
+| Convert without recalculating cached formulas | `engine.transcode(...)`                  |
+| Release resources                             | `engine.dispose()`                       |
+
+Read, edit, merge, and recalculate workbook models with live formulas, typed
+results, and explicit resource budgets. Supported Excel features include dynamic
+arrays, table references, LET/LAMBDA, array mapping and reduction, and date and
+statistical functions. XLSX round trips preserve supported formulas for later
+recalculation; unsupported functions and format features have explicit limits.
+
+CSV/text imports infer common dates and times. Workbook merges preserve calendar
+dates across the 1900 and 1904 date systems. Select the format modules you need
+from the [format packages](../spreadsheet-format-xlsx/README.md).
+
+## Get started
 
 ```ts
 import { createEngine } from "poe-code/ssconvert/core";
@@ -17,38 +43,28 @@ try {
 }
 ```
 
-- Select format modules and custom codecs per engine instance. Excel table references combine headers, data and totals with optional column spans; formulas remain live through XLSX export and reimport, including tables with totals disabled. Reference intersections accept explicit and named unions, preserve repeated cells in overlapping areas, and retain live formulas and typed results through XLSX round trips.
-- Read, edit, recalculate, merge and write owned workbook models. Dynamic arrays grow and shrink with their results, clear former generated cells, and report `#SPILL!` when blocked; legacy arrays keep their fixed range. Excel text array formulas broadcast singleton rows and columns and pad missing entries with `#N/A`, preserving live formulas and typed XLSX caches. `CHOOSECOLS` and `CHOOSEROWS` select arrays in the requested order, including repeated and negative indices, while preserving typed results and live XLSX formulas. `WRAPCOLS` and `WRAPROWS` reshape vectors with default or custom padding, preserving typed elements and live XLSX arrays. `NORM.S.DIST` calculates standard-normal cumulative probabilities and densities; `PHI` calculates the standard-normal density. Both preserve typed errors and live XLSX formulas. `LOGNORM.DIST` and `NEGBINOM.DIST` retain their Excel function names and cumulative arguments when saving XLSX, so changed inputs and flags recalculate correctly after reload. `SORTBY` reorders rows or columns by live key arrays, supports multiple ascending or descending keys, and preserves equal-key order and typed results. Merges preserve calendar-formatted dates across the 1900 and 1904 date systems while leaving ordinary numbers and durations unchanged. `updateExpressions` honors explicitly qualified sheets (including quoted names); unqualified edits use the active sheet. Unknown sheets reject conversion before saving the destination. CSV and HTML imports recognize 12-hour times such as `1:45 PM` and `12:00 AM`, preserving numeric time values and AM/PM formatting. CSV and HTML imports recognize combined date-times, including `2024-02-29 13:45:00`, `2024-02-29T13:45:00Z` and `02/29/2024 1:45 PM`, as numeric cells with date-time formats. Date formulas accept English month names, including `28-Nov-2026` and `Nov 28, 2026`, in both Excel date systems. `DAY`, `MONTH` and `YEAR` preserve Excel’s January 0 and February 29, 1900, and ignore time fractions. Database functions accept calculated criteria under blank or unmatched headers, advancing relative row references for each record while retaining absolute references. Circular formulas recalculate together using the workbook’s iteration limit and tolerance before dependent totals are published. `WORKDAY.INTL` and `NETWORKDAYS.INTL` calculate schedules with custom weekends and holidays. Excel `STEYX` returns `#DIV/0!` for fewer than three numeric data pairs and preserves live formulas and typed XLSX error caches; native Gnumeric behavior is unchanged. Excel `COUNT` ignores nonnumeric direct text and preserves numeric cached results and live formulas; native Gnumeric `COUNT` retains its text coercion errors. Sparse `COUNT` ranges visit stored cells while retaining the full range dependency, so later values anywhere in a column are counted on recalculation. Excel bitwise functions preserve their XLSX identities and enforce 48-bit integer operands/results and shifts from -53 to 53; explicitly Gnumeric bitwise functions retain their existing behavior. Excel `CEILING.MATH` and `FLOOR.MATH` recalculate without cached results, including optional significance and negative-number rounding modes. `CEILING.PRECISE` and `ISO.CEILING` round toward positive infinity regardless of the significance sign. `XMATCH` and `XLOOKUP` match mode 3 support bounded, case-sensitive ASCII regular-expression searches in either direction, including inline case modifiers, captures and lookarounds. Exact and wildcard modes keep their existing behavior. `REGEXEXTRACT` returns the first match, all matches in a horizontal array, or the first match’s capture groups, with case-sensitive or insensitive matching and live typed XLSX results. It uses bounded Unicode matching; unsupported PCRE2 features fail explicitly. `REGEXREPLACE` supports bounded ASCII patterns over Unicode input, global or selected-occurrence replacement, numbered captures and ASCII case-insensitive matching. Matching and captures preserve whole Unicode code points. Non-ASCII patterns and unsupported pattern/replacement syntax fail explicitly. Clock-based formulas use pinned tzdb 2026c offsets for 485 named zones and aliases; other names retain host Intl behavior.
-  `AGGREGATE` supports selectors 1–19, including median, mode, ranking and inclusive/exclusive percentiles and quartiles, with hidden-row, nested-total and error filtering. Selectors 14–19 accept calculated arrays and their required rank or percentile argument.
-  Excel `XIRR` returns `#NUM!` when valid cashflows have no convergent rate; invalid input errors and native Gnumeric solver errors retain their existing values.
-  Excel `DATEDIF` returns `#NUM!` for invalid interval units, preserves input errors, and accepts units regardless of letter case.
-  Excel `CONVERT` supports metric-prefixed Kelvin units such as `kK` and `mK`, including conversions to and from Celsius and Fahrenheit, while native Gnumeric temperature rules remain unchanged.
-- Inspect cells with Excel `ISFORMULA`, returning Boolean arrays with the reference’s full shape, including formulas that produce errors. Inspect live formula syntax with `FORMULATEXT`, including error-producing formulas and self-references, without evaluating the referenced cell. Convert values to text with `VALUETOTEXT(value, [format])`; strict format `1` quotes text, while numbers, logical values and errors become unquoted text. Serialized errors remain text through XLSX recalculation and saving.
-  Excel `UPPER` and `LOWER` preserve single-character Unicode mappings (including `ß`, `ﬁ`, and `İ`) and contextual final sigma through XLSX recalculation; native Gnumeric casing is preserved.
-  Excel `FIND` accepts empty matches through one position past the text; `SEARCH` requires a position within the text. XLSX round trips preserve formulas and numeric or error results, while native Gnumeric search keeps its existing boundaries.
-  `ARRAYTOTEXT(array, [format])` serializes mixed ranges in row order, including errors and blanks. Strict format `1` preserves rows and quotes strings; concise format `0` separates values with commas.
-  `TOCOL(array, [ignore], [scan_by_column])` flattens a range into one column, scanning across rows by default, with optional blank/error filtering and live XLSX results.
-- Excel array `IF` broadcasts singleton rows and columns, preserves selected value types, and pads missing positions with `#N/A`; native Gnumeric array rules remain unchanged during source calculation. `IF`, `INDEX`, and `OFFSET` export with standard XLSX names, matching Gnumeric; reopening them uses Excel semantics. Live formulas and array bounds survive XLSX saving and reloading.
-- Slice arrays with `DROP` and `TAKE`, using positive or negative row and column counts, with live formulas and typed XLSX results. Recalculate existing Excel `FILTER` arrays by row or column, including include-expression errors and an optional empty result. `HSTACK` and `VSTACK` combine ranges horizontally or vertically, preserve typed values and errors, and pad unequal dimensions with `#N/A`. Selected cell types and dependent totals stay live. Excel spill references encoded as `ANCHORARRAY` resolve the anchor's array range for dependent formulas and preserve Excel errors and live XLSX formulas.
-  `TRIMRANGE(range, [trim_rows], [trim_cols])` removes empty boundary rows and columns, supports sparse full-column inputs, and preserves interior blanks and live XLSX arrays.
-  `EXPAND(array, rows, [columns], [pad_with])` extends arrays with `#N/A` or a custom pad, preserving source types, live XLSX formulas and array bounds.
-- Enable sample functions explicitly; `PERL_SED` supports numbered/named backreferences and capture conditions, branch-reset groups, bounded lookaround conditions and alphabetic lookaround/atomic spellings, preserving literal replacements and byte results.
-- Apply `BYROW` and `BYCOL` lambdas to each row or column, preserving result orientation and live XLSX formulas. Evaluate Excel `LET` formulas with sequential local bindings and nested scope, and `LAMBDA` formulas invoked directly, through workbook names, or through LET bindings such as `LET(f,LAMBDA(x,x+1),f(A1))`, preserving live formulas through XLSX recalculation. `ISOMITTED` distinguishes omitted LAMBDA arguments from supplied zero, `FALSE`, empty text, blank cells, ranges and arrays. Excel optional LAMBDA declarations (`_xlop`) allow absent trailing arguments while retaining their `_xlpm` references and live XLSX formulas. Excel defined names containing dots, such as `NC.4` and `Rate.Commission`, retain live references and local scope through recalculation and XLSX round trips. Keep live named-expression references when copying formulas with explicit relative or absolute reference modes. Formula parsing, recalculation and dependency discovery share the same name identity and displacement. Reordering and renaming tabs preserve copied names’ sheet targets, including later definition edits and invalid targets. Names qualified by a missing sheet stay unresolved until that sheet exists; native export still requires a format that can preserve those semantics.
-  `SCAN(initial, array, LAMBDA(accumulator, value, expression))` retains every running result in the input's shape and row order, including text, typed errors and live XLSX formulas, with bounded callback work and retained text.
-  `MAKEARRAY(rows, columns, LAMBDA(row, column, expression))` generates a matrix using one-based row and column indices, preserving typed results and live XLSX formulas within the workbook's cell and work limits.
-  Fold arrays in row order with `REDUCE(initial, array, LAMBDA(accumulator, value, expression))`, retaining numeric, text and array accumulators, callback errors and live XLSX formulas under the calculation work budget.
-  `MAP(array, ..., LAMBDA(...))` applies a callback to each position in equally shaped arrays, preserving dimensions, value types, errors, and live XLSX formulas.
-- Pass an independently created or edited AST to `await engine.adoptWorkbook(book, { signal })` before writing it. Adoption validates resource limits and owns an immutable snapshot.
-- Supply explicit streams or virtual resource bindings. Incremental codecs expose `writeStream`; file bindings consume it through `FileOutput.writeStream` before atomic publication. Older bindings can use a codec’s optional buffered `write` convenience. CSV/text import supports range-backed input and export streams encoded output. Ordered CSV/text export traverses cells directly; unordered export uses caller-backed indexes when working storage is supplied. Compatible sequential conversions use replayable cells through `readWorkbookSource` and `writeWorkbookSource`; the source carries cell-free metadata and a fresh row-major iterator per sheet. Admission validates metadata once and shares cell validation work limits across sheets; replay starts from an independent ownership-budget checkpoint and rechecks owned cells without copying the sheet metadata again. Sources can also supply insertion-order row and column iterators through `axes`; their metadata contains empty axis arrays. Admission validates these records with aggregate ownership limits and caller-backed duplicate indexes. Exporters declare `sourceAxes` to consume this representation; other exporters explicitly materialize axes. Other metadata remains resident. CSV/text and scalar XLSX use these hooks when no global evaluation or transformations are required. A source importer may return a completed workbook when evaluation is needed; the engine runs normal load preparation without importing again. `engine.transcode({ input, destination, exportType }, operation)` uses the same replayable import/export path while preserving imported cached values without formula recalculation or conversion transforms. Array-based SDK reads and other conversions still retain the complete workbook.
-- Custom codecs can implement `probeSource` and `readSource` to read owned ranges of at most 16 KiB. Supply `{ kind: "range", source }` or a resource binding with `openInput` for retained input without scratch writes. Stream input for range readers uses `workingFiles: { fs, directory, cacheBytes }`: the caller’s safe-fs and one page cache per operation (inherits safe-fs `defaultStorageCacheBytes`; explicit `cacheBytes` uses 16 KiB multiples). Supply the caller’s existing `operation.memoryBudget` to charge retained pages and index caches to the shared allowance; the default becomes one page, while explicit `cacheBytes` remains subject to that allowance. Omitting the budget retains the unlimited defaults. Credits are released on success, failure and cancellation; this allowance does not cover filesystem backing or the whole JavaScript heap. Use an external safe-fs backend for large staging; an in-memory backend still stores its contents in RAM. CSV/text, XLSX and ODF readers support ranges; other built-in readers and legacy probes still buffer, and array workbook models remain fully retained. Codec contexts provide `createWorkingStorage()` when working files are configured: isolated scratch addresses, at most 16 KiB per transfer, a shared page budget, and operation-owned cleanup. The page budget covers the input spool and all working stores together. Each working store, cell index, axis store and active axis validator additionally retains an `IntegerTable` cache at its shared entry default; transfer windows and workbook objects are separate from the page budget. Close each store after use. XLSX and ODF use this storage for directory and member indexes, without copying compressed payloads. Gnumeric export uses bounded merge runs in this storage to order cells without retaining a full sorting copy.
-- Control resource budgets, cancellation and cleanup through the shared SDK. `REGEXTEST(text, pattern, [case_sensitivity])` returns Boolean matches using the bounded matcher, supports Unicode code points and case-insensitive matching, and preserves live XLSX formulas. Unsupported PCRE constructs raise explicit capability errors. Linear sensitivity reports recover a dual-feasible basis at degenerate optima within the solver work budget. Resource IO transports accept `redirects: Infinity` for unlimited redirects or a nonnegative safe integer for a finite budget; every destination still requires authorization.
+## Usage notes
 
 The compatibility `poe-code/ssconvert` entrypoint retains the existing complete
 format set and rendering/clipboard defaults. This composable entrypoint requires
 explicit rendering and clipboard capabilities for those optional operations.
 The private workspace is bundled into containing products.
 
-Chart geometry, graph image encoding and print layout are available through the
-existing `poe-code/ssconvert` SDK. The same engine owns their bounded rendering
-implementations and verified font-shaping assets; no additional package installation
-is needed. PNG graph exports use shared Rust/WebAssembly compression.
+## Streams and working storage
+
+CSV/text, XLSX, and ODF readers support retained range input. Compatible scalar
+CSV/text and XLSX conversions replay cells without building the complete cell
+array. `writeStream` exports use backpressure; array-based SDK reads, evaluation,
+and other transformations can still retain a complete workbook.
+
+Supply `workingFiles: { fs, directory, cacheBytes }` for caller-backed scratch.
+The shared page cache inherits SafeFS’s `defaultStorageCacheBytes`; explicit
+capacities use 16 KiB multiples. Integer-table caches and resident workbook data
+are additional. A memory filesystem still retains spilled bytes in RAM.
+
+Pass `operation.memoryBudget` to charge working pages and index caches to a shared
+allowance. With a budget, an omitted page capacity becomes one page; explicit
+capacities must fit the allowance. Cleanup releases credits on success, failure,
+and cancellation. This does not cover filesystem backing or the whole JavaScript
+heap. Keep retained input open until the operation settles and dispose the engine
+when finished.

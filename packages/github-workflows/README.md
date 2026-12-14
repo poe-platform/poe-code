@@ -1,18 +1,12 @@
-# @poe-code/github-workflows
+# GitHub Workflows
 
-Helpers for GitHub workflow prompt files.
+Run coding-agent automations from GitHub events using reusable Markdown prompts. Install workflow files, customize their instructions, and control which issue comments can trigger a run.
 
-## Repository Guardrail
-
-This package also owns a repo-wide manifest invariant: `@modelcontextprotocol/sdk` is allowed under `packages/*/package.json` only in `devDependencies`.
-
-Run the same assertion locally or in CI with:
-
-```bash
-npm run lint:mcp-sdk-deps --workspace @poe-code/github-workflows
+```mermaid
+flowchart LR
+    Input["GitHub event"] --> Work["Workflow and prompt"]
+    Work --> Output["Coding-agent run"]
 ```
-
-See [GitHub persistent storage options](docs/github-persistent-storage.md) for workflow-safe cache, artifact, and repository-variable tradeoffs.
 
 ## Quickstart
 

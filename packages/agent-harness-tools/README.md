@@ -1,13 +1,14 @@
-# @poe-code/agent-harness-tools
+# Agent Harness Tools
 
-Reusable runtime components for autonomous single-document workflows.
+Build document-driven agent workflows with shared queues, stages, hooks, plan discovery, and run logs. These components power Pipeline, Gaslight, Ralph, Experiment, and Superintendent.
 
-This package holds the shared runtime pieces used by `pipeline`, `gaslight`,
-`experiment`, `ralph`, and `superintendent`: document discovery, plan archiving, agent
-selection, workflow stages, hooks, run logs, runtime backends, and Poe command
-execution.
+```mermaid
+flowchart LR
+    Input["Plans and queued work"] --> Work["Workflow stages and hooks"]
+    Work --> Output["Results, logs, and archives"]
+```
 
-## Public API
+## API
 
 - Document workflow helpers: `runDocumentWorkflow`, `runDocumentWorkflowSequence`, `runWorkflowStage`, `runWorkflowHook`.
 - Live queue helpers: `createRunQueue`, `createHarnessDashboard`, `formatRunQueueSummary`.

@@ -1,40 +1,32 @@
-# Documentation
+# Poe Code documentation
 
-Start here when you need the shortest path to the right document.
+Find the guide for the task you want to complete: configure an agent, run a workflow, embed a package, or understand how the repository is maintained.
 
-## Users
+```mermaid
+flowchart LR
+    Goal["What are you building?"] --> CLI["Configure and run agents"]
+    Goal --> SDK["Embed libraries and tools"]
+    Goal --> Maintain["Maintain and validate the project"]
+    CLI --> Start["Quickstart and command reference"]
+    SDK --> Packages["Package landing pages"]
+    Maintain --> Guides["Development and QA guides"]
+```
 
-- [README](../README.md): install, configure, run, and SDK quickstart.
-- [Reference](README_FULL.md): CLI, SDK, package, and config map.
-- [Utility commands](../README_UTILS.md): config inspection and model config commands.
-- [Adding an agent](ADDING_AGENT.md): provider-driven checklist for new agent support.
-- [Testing](TESTING.md): local test commands and workflow checks.
+| Start here                                       | What it covers                                                |
+| ------------------------------------------------ | ------------------------------------------------------------- |
+| [Poe Code quickstart](../README.md)              | Installation, configuration, agent execution, and the SDK     |
+| [Command and SDK guide](README_FULL.md)          | Choose the right command or programming interface             |
+| [Configuration utilities](../README_UTILS.md)    | Inspect settings, choose models, and share agent instructions |
+| [Agent Spawn](../packages/agent-spawn/README.md) | Run installed coding agents from code                         |
+| [Toolcraft](../packages/toolcraft/README.md)     | Build command tools with CLI, SDK, and MCP interfaces         |
+| [Safe Bash](../packages/safe-bash/README.md)     | Embed shell scripts and command plugins                       |
+| [SafeJS](../packages/safe-js/README.md)          | Run JavaScript with explicit host capabilities                |
+| [SafeFS](../packages/safe-fs/README.md)          | Supply virtual and backed filesystems                         |
 
-## Development
+## Work on the project
 
-- [Development docs](development/README.md)
-- [Creating packages](development/CREATING_PACKAGES.md)
-- [E2E testing](development/e2e.md)
-- [QA checklists](qa/README.md)
-- [Snapshot testing](development/SNAPSHOT_TESTING.md)
-- [NPM publishing](development/NPM_PUBLISHING.md)
-- [Poe agent MCP plugin pattern](development/poe-agent-mcp-plugin-pattern.md)
+[Development guides](development/README.md) cover package conventions and infrastructure. Use [testing guidance](TESTING.md) for maintained checks and [QA checklists](qa/README.md) for manual validation. [Adding an agent](ADDING_AGENT.md) explains provider-driven integration.
 
-## Product and Design
+## Understand the design
 
-- [Vision](../VISION.md)
-- [Roadmap](../ROADMAP.md)
-- [Big picture](big-picture.md)
-- [Design language](DESIGN_LANGUAGE.md)
-- [Design language JSON](DESIGN_LANGUAGE_JSON.md)
-- [Design language Markdown](DESIGN_LANGUAGE_MARKDOWN.md)
-- [Prompt documents](PROMPT_DOCUMENTS.md)
-
-## Plans
-
-- [Active plans](plans/README.md)
-- [Archived plans](plans/archive/README.md)
-- [Plan QA notes](plans/qa/README.md)
-- [Research notes](research/README.md): historical investigation snapshots.
-
-Active plans describe work that is not shipped yet. Completed, superseded, or obsolete plans belong in `docs/plans/archive/`.
+Explore the [vision](../VISION.md), [roadmap](../ROADMAP.md), [big picture](big-picture.md), and [design language](DESIGN_LANGUAGE.md). [Research notes](research/README.md) record prior investigations; package documentation is the starting point for current behavior.

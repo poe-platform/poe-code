@@ -1,4 +1,28 @@
-# Copy-on-write overlay
+# Copy-on-write filesystem
+
+Give a task a writable layer over a base filesystem. Reads combine both layers while writes and removals affect the overlay view.
+
+```mermaid
+flowchart LR
+    Input["Upper and lower filesystems"] --> Work["SafeFS adapter"]
+    Work --> Output["Merged writable view"]
+```
+
+## Use with Safe Bash
+
+```ts
+import {
+  createMemoryFuseFileSystem,
+  createOverlayFuseFileSystem
+} from "@poe-platform/safe-fs/core";
+
+const upper = createMemoryFuseFileSystem();
+const lower = createMemoryFuseFileSystem();
+const fs = createOverlayFuseFileSystem({ upper, lower });
+// Pass fs to Shell. Destroy the view before its caller-owned backing cores.
+```
+
+## Behavior and ownership
 
 `createOverlayFuseFileSystem({ upper, lower, maxBufferBytes? })` composes two
 native FUSE cores. Pass the result directly to `Shell`. Both backends must have

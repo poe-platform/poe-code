@@ -1,13 +1,12 @@
-# @poe-code/user-error
+# User Error
 
-The shared user-error type every workspace package throws for expected user
-mistakes, and the guard the CLI renders them with.
+Report recoverable mistakes with clear messages and optional recovery hints. Give CLI and SDK consumers a shared error type they can distinguish from unexpected failures.
 
-`src/cli/errors.ts` cannot be imported from `packages/*`, so package code used to
-throw a plain `Error` for recoverable conditions. `src/cli/bootstrap.ts` then
-treated each one as a crash: an `Error:` prefix plus a `See logs at
-~/.poe-code/logs/errors.log` pointer to a log that adds nothing for a typo. This
-package gives packages a classification the CLI honours.
+```mermaid
+flowchart LR
+    Input["Expected user mistake"] --> Work["UserError and optional hint"]
+    Work --> Output["Actionable message"]
+```
 
 ## Usage
 
@@ -31,7 +30,7 @@ name the value that was rejected and the valid ones, the path that was searched,
 or the URL that issues the key. Keep plain `Error` for genuine failures — those
 should reach the log.
 
-## Public API
+## API
 
 - `UserError`: `Error` subclass with `name === "UserError"` and an optional
   `hint` for the recovery step. Accepts the standard `cause` option.
@@ -51,6 +50,10 @@ not depend on this package — the coupling would run the wrong way.
 
 This package reads no configuration.
 
-## Environment Variables
+## Integration notes
 
-This package reads no environment variables.
+`src/cli/errors.ts` cannot be imported from `packages/*`, so package code used to
+throw a plain `Error` for recoverable conditions. `src/cli/bootstrap.ts` then
+treated each one as a crash: an `Error:` prefix plus a `See logs at
+~/.poe-code/logs/errors.log` pointer to a log that adds nothing for a typo. This
+package gives packages a classification the CLI honours.

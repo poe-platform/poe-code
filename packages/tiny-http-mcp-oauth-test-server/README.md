@@ -1,16 +1,12 @@
-# tiny-http-mcp-oauth-test-server
+# OAuth MCP Test Server
 
-`tiny-http-mcp-oauth-test-server` bundles:
+Exercise an MCP client's full OAuth login against a controllable local fixture. Start an HTTP MCP resource and an authorization server together, then test discovery, consent, refresh, and revocation.
 
-- `tiny-http-mcp-server`
-- `tiny-oauth-test-server`
-- the JWKS-backed verifier from `mcp-oauth`
-
-into one ready-to-run OAuth-protected MCP HTTP fixture.
-
-This package is for tests and local smoke runs only. It is not safe to expose on a public network.
-
-The fixture runs both servers in the same Node process on two HTTP listeners. By default they share the same hostname but use different ports, and the embedded authorization server uses an `/oauth` issuer path. If you pass `issuer`, the embedded authorization server binds to that issuer's host and port.
+```mermaid
+flowchart LR
+    Input["MCP client"] --> Work["Local authorization server"]
+    Work --> Output["Protected MCP tools"]
+```
 
 ## Quick Start
 
@@ -161,7 +157,7 @@ For `mcp-inspector`, use the same `MCP URL` and set the `Authorization` header t
 
 For a real OAuth smoke run instead of a pasted bearer token, point the client at the printed `MCP URL` and let it follow the advertised `PRM URL` and `AS issuer`.
 
-## Public API
+## API
 
 ### `createMcpOAuthTestServer(options?)`
 
@@ -214,7 +210,3 @@ Starts the bundled fixture and resolves to:
 | `--auto-approve`           | off                                            | Auto-approve every `/authorize` request.                                                                   |
 | `--scopes <scope1,scope2>` | `mcp.read`                                     | Comma-separated scopes to publish and require.                                                             |
 | `--print-test-token`       | off                                            | Print a sample bearer token for the configured resource.                                                   |
-
-## Environment Variables
-
-This package does not expose any environment variables.

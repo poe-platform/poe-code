@@ -1,25 +1,22 @@
-# git-rust
+# Git Rust
 
-Full-featured Rust Git implementation with both a standalone native CLI binary (`git-rust`) for local host development and an import-free WebAssembly engine for `@poe-platform/safe-bash`. Merging histories without a common ancestor requires `git merge --allow-unrelated-histories`; the default refusal leaves HEAD, index, and worktree unchanged. `git stash push -u` includes and removes untracked files; `stash apply` and `stash pop` refuse untracked-file collisions and retain the stash on failure. Reverting a merge requires `git revert -m N COMMIT` (or `--mainline=N`), where N selects the parent to keep; missing or invalid parents are rejected without changing the repository, including with `--no-commit`. `git rm --cached` refuses to discard staged content that differs from both HEAD and the working file; use `--force` to override. `git apply --include=PATTERN` and `--exclude=PATTERN` select file paths before checking or changing them; the first matching pattern wins, and any include pattern excludes unmatched paths. The Rust `merge` API takes `allow_unrelated_histories` as its final argument; pass `false` for the default protection. `git merge rates fees` includes all named branches in one merge. Conflicting multi-head merges leave HEAD, the index, and working files unchanged. Rust callers can use `merge_many` with a slice of refs; the single-ref `merge` API remains available.
+Work with Git repositories through a native CLI or a WebAssembly engine embedded in Safe Bash. Inspect history, stage and commit changes, manage branches, and exchange repository data.
 
-`git archive --format=zip -o release.zip HEAD` writes a ZIP archive; `.zip` output names infer ZIP when no format is supplied, and explicit `--format=tar` overrides the extension. `git archive HEAD report` exports only the committed report; directory and wildcard selections are supported, and unmatched paths fail before archive bytes are written. `git clean -f -e invoice.txt` preserves the excluded file while removing other untracked files; `--exclude` and repeated exclusion patterns are also supported. `git apply` validates every file before changing the worktree, so a rejected multi-file patch leaves all files unchanged. Git binary patches are rejected with an explicit error before any file or index changes. `git apply --directory=regional update.patch` prefixes patch paths with `regional/`, leaving same-named files at the repository root untouched; `--directory regional` is also accepted.
-
-## Why git-rust?
-
-- **Drop-in `git` CLI replacement (`git-rust`)**: Run standard Git workflows (`init`, `clone`, `fetch`, `pull`, `push`, `commit -S`, `tag -s`, `rebase`, `merge`, `stash`, `worktree`, `submodule`, `blame`, `bisect`, `archive`) directly against your local filesystem, `~/.gitconfig`, `~/.ssh`, and HTTPS credential helpers.
-- **Built-in OpenSSH & OpenPGP Signing**: Sign and verify commits and annotated tags (`git commit -S`, `git tag -s`, `git verify-commit`, `git verify-tag`, `git log --show-signature`) honoring `commit.gpgsign` and `tag.gpgSign` with invocation-only `--no-gpg-sign` / `--no-sign` overrides, using either `gpg.format = ssh` (`openssh-key-v1` Ed25519 & `SSHSIG` v1) or `gpg.format = openpgp` (standard OpenPGP packets with native Rust cryptography) without an external GPG daemon. OpenPGP requires the native runtime; the WebAssembly runtime returns an explicit unsupported-operation error.
-- **SSH & Smart HTTP Transport**: Clone, fetch, pull, and push over `git@host:owner/repo.git`, `ssh://user@host:port/repo.git`, `https://`, and local paths with `~/.ssh/config` host aliases, `known_hosts` verification (`StrictHostKeyChecking`), and `authorized_keys` public-key authentication.
-- **Client & Server Git Hooks**: Execute `pre-commit`, `prepare-commit-msg`, `commit-msg`, `post-commit`, `post-rewrite`, `post-checkout`, `post-merge`, `pre-rebase`, `pre-push`, and server-side `pre-receive`, `update`, and `post-receive` hooks with full `core.hooksPath` and `--no-verify` support.
+```mermaid
+flowchart LR
+    Input["Git command"] --> Work["Repository engine"]
+    Work --> Output["Objects, refs, and working files"]
+```
 
 ## Feature Index Card
 
-| Category | Supported Commands & Capabilities |
-| --- | --- |
-| **Porcelain & History** | `init`, `clone`, `add`, `mv`, `rm`, `restore`, `reset`, `status`, `commit`, `amend`, `log` (including `--since` / `--after` date cutoffs and `--since-as-filter` full-history filtering), `show`, `diff`, `blame`, `shortlog`, `describe`, `reflog`, `bisect`, `grep` |
-| **Branching & History Rewrite** | `branch`, `checkout`, `switch`, `merge`, `rebase` (`--onto`, `--abort`, `--continue`, `--skip`), `cherry-pick`, `revert`, `stash`, `tag`, `worktree`, `submodule`, `notes`, `replace` |
-| **Signing & Verification** | `commit -S` / `--gpg-sign`, `tag -s` / `-u`, `verify-commit`, `verify-tag`, `log --show-signature`, `gpg.format = openpgp \| ssh`, `gpg.ssh.allowedSignersFile`, `gpg.openpgp.publicKeyFile` |
-| **Network & Wire Transport** | `fetch`, `pull`, `push`, `remote`, `ls-remote`, `upload-pack`, `receive-pack`, `bundle`, `archive`, `format-patch`, `am`, `apply` |
-| **Hooks Lifecycle** | `pre-commit`, `prepare-commit-msg`, `commit-msg`, `post-commit`, `post-rewrite`, `post-checkout`, `post-merge`, `pre-rebase`, `pre-push`, `pre-receive`, `update`, `post-receive` |
+| Category                        | Supported Commands & Capabilities                                                                                                                                                                                                                                     |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Porcelain & History**         | `init`, `clone`, `add`, `mv`, `rm`, `restore`, `reset`, `status`, `commit`, `amend`, `log` (including `--since` / `--after` date cutoffs and `--since-as-filter` full-history filtering), `show`, `diff`, `blame`, `shortlog`, `describe`, `reflog`, `bisect`, `grep` |
+| **Branching & History Rewrite** | `branch`, `checkout`, `switch`, `merge`, `rebase` (`--onto`, `--abort`, `--continue`, `--skip`), `cherry-pick`, `revert`, `stash`, `tag`, `worktree`, `submodule`, `notes`, `replace`                                                                                 |
+| **Signing & Verification**      | `commit -S` / `--gpg-sign`, `tag -s` / `-u`, `verify-commit`, `verify-tag`, `log --show-signature`, `gpg.format = openpgp \| ssh`, `gpg.ssh.allowedSignersFile`, `gpg.openpgp.publicKeyFile`                                                                          |
+| **Network & Wire Transport**    | `fetch`, `pull`, `push`, `remote`, `ls-remote`, `upload-pack`, `receive-pack`, `bundle`, `archive`, `format-patch`, `am`, `apply`                                                                                                                                     |
+| **Hooks Lifecycle**             | `pre-commit`, `prepare-commit-msg`, `commit-msg`, `post-commit`, `post-rewrite`, `post-checkout`, `post-merge`, `pre-rebase`, `pre-push`, `pre-receive`, `update`, `post-receive`                                                                                     |
 
 `git commit --only -- <paths>` (or `git commit -- <paths>`) refuses unchanged working-tree content and preserves the staged versions. Use `--allow-empty` to explicitly create an empty commit.
 

@@ -1,20 +1,23 @@
 # iconv
 
-Convert virtual-file or stdin bytes between ASCII, Latin-1, UTF-8, UTF-16,
-UTF-16LE and UTF-16BE with the bounded safe-bash engine. UTF-16 byte order
-is determined independently for each input file. UTF-8 accepts Unicode scalar
-values through U+10FFFF; obsolete five- and six-byte sequences are invalid.
-Use `-c` or a target suffix such as `ASCII//IGNORE` to discard invalid or
-unrepresentable characters. `//TRANSLIT//IGNORE` combines transliteration
-with discarding; invalid input is never transliterated.
+Convert text between supported character encodings in byte pipelines.
 
-```sh
-iconv -f UTF-8 -t UTF-16BE input.txt
-iconv --list
-iconv --help
+```mermaid
+flowchart LR
+    Input["Virtual input"] --> Work["iconv"]
+    Work --> Output["Output or virtual-file changes"]
 ```
 
-`--list` / `-l` lists only the encodings and aliases accepted by this engine.
-`--help` / `-?`, `--usage`, and `--version` / `-V` print information without
-reading input or opening an output file. The identity describes safe-bash;
-this engine does not expose the host's native iconv or gconv codec registry.
+## Use it in Safe Bash
+
+After registering the command plugin, pass ordinary shell syntax to `shell.exec()`:
+
+```sh
+iconv -f UTF-8 -t UTF-16LE /work/message.txt
+```
+
+Supported encodings and malformed-input behavior are defined by the owning command; naming an encoding does not install a codec.
+
+## Setup and supported options
+
+This directory exposes Safe Bash's adapter for the command. The [iconv guide](../../../../safe-bash-command-iconv/README.md) contains public imports, plugin registration, examples, and supported flags. Command behavior lives in that package.

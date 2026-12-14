@@ -1,203 +1,91 @@
-# Poe Code Reference
+# Choose your Poe Code workflow
 
-Use this as the concise map of Poe Code's public surfaces. For setup-first guidance, start with the [root README](../README.md).
+Configure coding agents, run them from a terminal or application, and compose longer workflows from reusable packages. This guide points you to the interface that fits your task.
 
-## Requirements
+```mermaid
+flowchart LR
+    Auth["Authenticate and configure"] --> Run["Run an agent"]
+    Run --> CLI["CLI prompt"]
+    Run --> SDK["SDK event stream"]
+    Run --> Workflow["Pipeline, loop, or harness"]
+    CLI --> Result["Output and workspace changes"]
+    SDK --> Result
+    Workflow --> Result
+```
 
-- Node.js `>=18.18`
-- npm `>=10`
-- A Poe-compatible API key or provider credential for the agent you configure
-- The target agent CLI installed when you use `spawn` or `test`
+## Start an agent
 
-## CLI
-
-Core setup:
+Install and configure Poe Code using the [quickstart](../README.md). Running an installed coding agent also requires that agent's CLI and credentials.
 
 ```sh
 poe-code login
-poe-code auth status
-poe-code logout
-poe-code configure [agent]
-poe-code unconfigure <agent>
-poe-code install <agent>
-poe-code update
-poe-code test <agent>
+poe-code configure
+poe-code spawn codex "Summarize this repository"
 ```
 
-Execution:
+Use `poe-code agent "Prompt"` for the in-process agent. `poe-code models` helps discover models, `poe-code auth status` shows authentication state, and `poe-code traces` opens run inspection tools.
 
-```sh
-poe-code agent "Prompt"
-poe-code spawn <agent> "Prompt"
-poe-code spawn <agent> --cwd github://owner/repo#ref:path "Prompt"
-```
+| Task                                | Interface                                           |
+| ----------------------------------- | --------------------------------------------------- |
+| Configure an agent's provider/model | `poe-code configure`                                |
+| Install or test a supported agent   | `poe-code install <agent>`, `poe-code test <agent>` |
+| Launch an installed coding agent    | `poe-code spawn <agent> "Prompt"`                   |
+| Run the built-in agent              | `poe-code agent "Prompt"`                           |
+| Inspect effective settings          | `poe-code utils config show`                        |
+| Read stored traces                  | `poe-code traces`                                   |
+| Update the CLI                      | `poe-code update`                                   |
 
-Discovery and account tools shown in root help:
+Commands provide their own `--help`. `--yes` accepts defaults for non-interactive use; otherwise configuration prompts for omitted choices. Run-capable commands support model selection and working-directory options as described in their help.
 
-```sh
-poe-code models
-poe-code usage
-poe-code traces
-```
+## Embed agent execution
 
-Workflow tools shown in root help:
-
-```sh
-poe-code gaslight
-poe-code pipeline
-poe-code ralph
-poe-code experiment
-poe-code plan
-poe-code harness
-```
-
-Additional command groups are routable but omitted from root help to keep the
-top-level list short:
-
-```sh
-poe-code utils --help
-poe-code skill --help
-poe-code provider --help
-poe-code memory --help
-poe-code memory-mcp --help
-poe-code maestro --help
-poe-code runtime --help
-poe-code worktree --help
-poe-code code-review --help
-poe-code github-workflows --help
-poe-code gh --help
-poe-code eval --help
-poe-code superintendent --help
-poe-code tasks --help
-poe-code launch --help
-poe-code approvals --help
-```
-
-Every command supports `--help`. Use `npm run dev -- <command>` inside this repository to run the development CLI.
-
-## Common Flags
-
-- `--yes`: accept defaults for non-interactive flows.
-- `--dry-run`: show planned mutations without writing files.
-- `--model <model-id>`: override the configured model for run-capable commands.
-- `--provider <id>`: choose an auth provider for configure/login flows.
-- `--cwd <path-or-locator>`: run against a local path or `github://owner/repo[#ref[:subdir]]`.
-
-## Authentication
-
-Poe Code stores credentials locally and exposes explicit login/status/logout flows.
-
-```sh
-poe-code login
-poe-code login --api-key <key>
-POE_API_KEY=<key> poe-code auth status
-poe-code logout
-```
-
-Provider credentials are declared through `@poe-code/providers`; provider env vars and config options are documented in [packages/providers](../packages/providers/README.md).
-
-## Configuration
-
-Project config lives at `<cwd>/.poe-code/config.json`. Global config lives at `~/.poe-code/config.json`. Project config overrides global config by scope.
-
-Useful commands:
-
-```sh
-poe-code utils config
-poe-code utils config show
-poe-code utils config init
-poe-code utils config edit
-```
-
-See [README_UTILS.md](../README_UTILS.md) and [@poe-code/poe-code-config](../packages/poe-code-config/README.md).
-
-## SDK
-
-Root package:
+The SDK exposes output as an event stream and a final result:
 
 ```ts
 import { spawn } from "poe-code";
 
 const { events, result } = spawn("codex", {
   prompt: "Review this package",
-  cwd: process.cwd(),
-  model: "<model-id>"
+  cwd: process.cwd()
 });
 
 for await (const event of events) {
-  // stream ACP-like events
+  console.log(event);
 }
-
 console.log(await result);
 ```
 
-Pretty terminal rendering:
+Use `spawn.pretty()` when you want built-in terminal rendering. [Agent Spawn](../packages/agent-spawn/README.md) covers lower-level adapters, model and permission modes, session resumption, and MCP injection. [Poe Agent](../packages/poe-agent/README.md) covers the plugin-based in-process runtime.
 
-```ts
-import { spawn } from "poe-code";
+## Compose a longer workflow
 
-const result = await spawn.pretty("codex", {
-  prompt: "Fix the failing tests",
-  cwd: process.cwd()
-});
-```
+| Workflow                                                 | Best for                                                |
+| -------------------------------------------------------- | ------------------------------------------------------- |
+| [Pipeline](../packages/pipeline/README.md)               | Execute a plan as ordered steps                         |
+| [Gaslight](../packages/agent-gaslight/README.md)         | Send scripted follow-ups within one agent conversation  |
+| [Ralph](../packages/ralph/README.md)                     | Iterate on a Markdown task                              |
+| [Experiment Loop](../packages/experiment-loop/README.md) | Improve a measured result through repeated experiments  |
+| [Agent Harness](../packages/agent-harness/README.md)     | Run an agent workflow with explicit execution structure |
+| [Superintendent](../packages/superintendent/README.md)   | Coordinate task execution                               |
+| [Maestro](../packages/maestro/README.md)                 | Run workflow-driven agent orchestration                 |
 
-Plugin-first agent runtime:
+Supported runners accept managed worktrees for isolated repository changes. Successful runs reconcile back to the source checkout; failed or conflicted runs remain available for inspection. See [Worktree](../packages/worktree/README.md) for prerequisites, recovery, and SDK functions.
 
-```ts
-import { agent, openaiResponsesPlugin, systemPromptPlugin } from "poe-code/agent";
+## Reuse the building blocks
 
-const result = await agent()
-  .model("<model-id>")
-  .use(openaiResponsesPlugin())
-  .use(systemPromptPlugin())
-  .run("Summarize this repository", { cwd: process.cwd() });
-```
+| Package                                                  | What it provides                                             |
+| -------------------------------------------------------- | ------------------------------------------------------------ |
+| [Toolcraft](../packages/toolcraft/README.md)             | Command definitions exposed through CLI, SDK, and MCP        |
+| [Safe Bash](../packages/safe-bash/README.md)             | Shell scripts and command plugins over explicit storage      |
+| [SafeJS](../packages/safe-js/README.md)                  | JavaScript execution with granted capabilities and budgets   |
+| [SafeFS](../packages/safe-fs/README.md)                  | Memory and backed filesystem adapters                        |
+| [Memory](../packages/memory/README.md)                   | Store and retrieve repository knowledge                      |
+| [Agent definitions](../packages/agent-defs/README.md)    | Agent metadata and aliases                                   |
+| [Providers](../packages/providers/README.md)             | Provider metadata and credential resolution                  |
+| [Markdown Reader](../packages/markdown-reader/README.md) | Retrieve a document's table of contents or selected sections |
 
-Memory subpath:
+## Manage settings
 
-```ts
-import { openMemory, searchMemory } from "poe-code/memory";
-```
+Project configuration lives at `.poe-code/config.json`; global configuration lives at `~/.poe-code/config.json`. Use [configuration utilities](../README_UTILS.md) to locate, inspect, and edit them. [Poe Code Config](../packages/poe-code-config/README.md) explains precedence and merge behavior.
 
-Skills subpath:
-
-```ts
-import { installSkill } from "poe-code/skills";
-```
-
-## Package Map
-
-- [@poe-code/agent-defs](../packages/agent-defs/README.md): agent metadata and aliases.
-- [@poe-code/providers](../packages/providers/README.md): provider manifests and credential resolution.
-- [@poe-code/agent-spawn](../packages/agent-spawn/README.md): low-level spawn adapters, streaming, resume, MCP-at-spawn.
-- [@poe-code/poe-agent](../packages/poe-agent/README.md): plugin-based in-process agent runtime.
-- [@poe-code/memory](../packages/memory/README.md): repo memory, memory CLI, and memory MCP server.
-- [@poe-code/pipeline](../packages/pipeline/README.md): step-based plan execution.
-- [@poe-code/agent-gaslight](../packages/agent-gaslight/README.md): scripted follow-up rounds in one agent thread.
-- [@poe-code/ralph](../packages/ralph/README.md): iterative markdown improvement loop.
-- [@poe-code/experiment-loop](../packages/experiment-loop/README.md): metric-driven experiment loop.
-- [@poe-code/worktree](../packages/worktree/README.md): managed git worktree execution and reconciliation.
-- [toolcraft](../packages/toolcraft/README.md): command runtime, rendering, MCP, and human-in-loop support.
-
-Each package README documents its public environment variables and configuration options.
-
-## Plans and Research
-
-- Active plans: [docs/plans](plans/README.md)
-- Archived plans: [docs/plans/archive](plans/archive/README.md)
-- Research notes: [docs/research](research/README.md)
-
-Plans are working documents. Package READMEs and this reference are the user-facing docs for shipped behavior.
-
-## Updates and managed worktrees
-
-`poe-code update` detects npm, Bun, pnpm, or Yarn from the runtime environment and runs the matching global installer. `--package-manager` overrides detection; `--force` runs the installer even when the installed version is current. `--no-version-check` skips the registry check. `--dry-run` prints the planned installer command without checking the registry or running it.
-
-Gaslight, Pipeline, Ralph, Experiment, and the supported harness runners accept `--worktree`. A managed run requires a clean source checkout, records its worktree in `.poe-code/worktrees.yaml`, and reconciles successful output back to the source checkout. Failed or conflicted runs remain available for inspection and recovery. Use `poe-code worktree list`, `worktree reconcile <name> --agent <agent>`, and `worktree remove <name> [--delete-branch]` to manage them.
-
-The SDK exposes `runInWorktree`, `runWithOptionalWorktree`, `createManagedWorktree`, `listManagedWorktrees`, `reconcileManagedWorktree`, and `removeManagedWorktree`. `spawn` and the workflow SDK runners accept `worktree: true`. See the [worktree package](../packages/worktree/README.md) for its lower-level dependency-injected API.
-
-Gaslight can process multiple plans with `--plans` and derive follow-ups from local traces with `gaslight ingest --sources claude,codex --since 30d`. Completed plans remain in place unless archiving is enabled. Resume a reported thread with `poe-code spawn <agent> "Continue" --resume-thread-id <thread-id>`.
-
-Install an existing local skill file with `poe-code skill install claude-code --name review-helper --file ./SKILL.md --local`. Cursor spawning uses the user's authenticated Cursor installation; it is not a Poe API routing example.
+Return to the [documentation index](README.md) for design, development, and manual QA guides.

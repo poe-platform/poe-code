@@ -1,8 +1,20 @@
-# @poe-code/agent-eval
+# Agent Eval
 
-`@poe-code/agent-eval` runs repeatable agent evaluation matrices. It opens an eval source directory, clones each target repo into isolated run directories, dispatches the configured plan through the selected agent or poe-code workflow, scores the resulting clone with the eval oracle, optionally asks a judge agent for rubric scores, writes per-run artifacts, and renders aggregate reports.
+Compare coding agents on repeatable tasks. Run each task in an isolated repository clone, score the result with an oracle and optional judge, and inspect aggregate reports.
 
-This is a private workspace package. The public CLI entry is registered by the root `poe-code` package.
+```mermaid
+flowchart LR
+    Input["Tasks and agent matrix"] --> Work["Isolated agent runs"]
+    Work --> Output["Scores and reports"]
+```
+
+## CLI Quickstart
+
+```sh
+cd ../poe-code-eval
+poe-code eval run --agent claude-code --model <model-id>
+poe-code eval report
+```
 
 ## Environment Variables
 
@@ -19,14 +31,6 @@ Supported keys:
 - `weights`: scoring weights with finite `tests` and `judge` values from `0` through `1`.
 - `clone_cache_dir`: optional non-blank shared clone cache directory, or `null`.
 
-## CLI Quickstart
-
-```sh
-cd ../poe-code-eval
-poe-code eval run --agent claude-code --model <model-id>
-poe-code eval report
-```
-
 ## CLI Commands
 
 | Command                | Purpose                                         |
@@ -36,10 +40,6 @@ poe-code eval report
 | `poe-code eval init`   | Create a minimal eval folder.                   |
 | `poe-code eval check`  | Verify an eval oracle against its solution.     |
 | `poe-code eval lint`   | Lint eval metadata without cloning targets.     |
-
-## Manual QA
-
-Use [qa/run-one.md](qa/run-one.md) for a throwaway single-eval validation pass.
 
 ## Authoring an eval
 
@@ -88,3 +88,7 @@ Per-case scorer output is written to each run's `result.json` under `tests.cases
 - `pipeline`: dispatches `poe-code pipeline run --plan <plan> --agent <agent> --model <model>`.
 - `superintendent`: dispatches `poe-code superintendent run <plan> --agent <agent> --model <model>`.
 - `experiment`: dispatches `poe-code experiment run --doc <plan> --agent <agent> --model <model>`.
+
+## Integration notes
+
+This is a private workspace package. The public CLI entry is registered by the root `poe-code` package.

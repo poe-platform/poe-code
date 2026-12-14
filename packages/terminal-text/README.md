@@ -1,12 +1,17 @@
-# Terminal text
+# Terminal Text
 
-Make untrusted text safe to display in terminal fields without dropping characters.
-Works in browsers, Workers and Node.js with no runtime dependencies.
+Display untrusted text in terminal fields without allowing hidden control sequences to change the screen. Keep ordinary Unicode readable and make control characters visible.
+
+```mermaid
+flowchart LR
+    Input["Untrusted text"] --> Work["Escape control characters"]
+    Work --> Output["Visible terminal-safe text"]
+```
+
+## Get started
 
 ```ts
 import { escapeTerminalText } from "@poe-code/terminal-text";
 
 escapeTerminalText("Résumé 日本語"); // ordinary Unicode is unchanged
 ```
-
-Control characters and bidirectional formatting marks become visible Unicode escapes.

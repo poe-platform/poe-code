@@ -1,18 +1,12 @@
-# `poe-spawn`
+# Poe Spawn for Python
 
-Stdlib-only Python SDK for `poe-code spawn`.
+Run Poe Code agents from Python with only the standard library. Stream structured events and collect results while the SDK manages the poe-code subprocess.
 
-## Install
-
-```bash
-pip install poe-spawn
+```mermaid
+flowchart LR
+    Input["Python prompt"] --> Work["poe-code spawn"]
+    Work --> Output["Typed events and result"]
 ```
-
-The package does not bundle the CLI. It resolves the executable in this order:
-
-1. `poe-code` on `PATH`
-2. `npx --yes poe-code`
-3. `PoeCodeNotFoundError` with Python, `PATH`, Node, and npm diagnostics
 
 ## Usage
 
@@ -66,6 +60,18 @@ Return value:
 - `SpawnHandle.events` - Iterator of `AcpEvent`
 - `SpawnHandle.result` - Final `SpawnResultEvent`, available after event consumption
 - `SpawnHandle.cancel()` - Sends `SIGINT` to the child process
+
+## Install
+
+```bash
+pip install poe-spawn
+```
+
+The package does not bundle the CLI. It resolves the executable in this order:
+
+1. `poe-code` on `PATH`
+2. `npx --yes poe-code`
+3. `PoeCodeNotFoundError` with Python, `PATH`, Node, and npm diagnostics
 
 ## Environment Variables
 

@@ -1,12 +1,23 @@
-# yq command module
+# yq
 
-`createYqCommand()`, `createYqCommands()`, and `yqCommands({ replace?, limits? })`
-use the Mike Farah profile, including in-place editing (`-i`), null input (`-n`),
-exit-status checking (`-e`), eval-all (`ea`), pretty printing (`-P`), and indentation (`-I`).
-The factories share the implementation exported by `@poe-platform/safe-bash/yq`.
-They operate on the virtual filesystem and use Web APIs without Node compatibility.
-Install the optional `yaml@2.9.0` peer to evaluate YAML.
+Query and update YAML documents using the supported Mike Farah command profile.
 
-Limits default to `Infinity`; configure finite byte, node, alias, depth, output,
-or work budgets through `limits` when needed. The legacy restricted query profile
-remains available internally at `safe-bash-command-yq/query`.
+```mermaid
+flowchart LR
+    Input["Virtual input"] --> Work["yq"]
+    Work --> Output["Output or virtual-file changes"]
+```
+
+## Use it in Safe Bash
+
+After registering the command plugin, pass ordinary shell syntax to `shell.exec()`:
+
+```sh
+yq ".name" /work/config.yaml
+```
+
+YAML evaluation requires the optional yaml peer. Limits are unlimited unless explicitly configured.
+
+## Setup and supported options
+
+This directory exposes Safe Bash's adapter for the command. The [yq guide](../../../../safe-bash-command-yq/README.md) contains public imports, plugin registration, examples, and supported flags. Command behavior lives in that package.

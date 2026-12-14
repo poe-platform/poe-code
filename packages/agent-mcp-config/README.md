@@ -1,10 +1,12 @@
-# @poe-code/agent-mcp-config
+# Agent MCP Config
 
-MCP configuration writer for supported local coding agents.
+Connect local coding agents to MCP servers using one normalized configuration. Write each agent's native file format while preserving unrelated settings.
 
-This package maps a normalized MCP server entry to each agent's native config
-file, config key, file format, and shape. It is used by configure and
-unconfigure flows so caller code can stay declarative.
+```mermaid
+flowchart LR
+    Input["MCP server definition"] --> Work["Agent configuration writer"]
+    Work --> Output["Native MCP settings"]
+```
 
 ## Usage
 
@@ -23,7 +25,7 @@ await configure(
 console.log(supportedAgents);
 ```
 
-## Public API
+## API
 
 - `configure(agentId, server, options)`: adds or replaces a matching MCP server entry.
 - `unconfigure(agentId, server, options)`: removes an MCP server entry.

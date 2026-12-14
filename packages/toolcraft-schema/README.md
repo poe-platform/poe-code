@@ -1,18 +1,12 @@
-# toolcraft-schema
+# Toolcraft Schema
 
-Zero-dependency schema builder for typed command inputs, runtime validation,
-and JSON Schema generation.
+Describe command inputs once for TypeScript inference, runtime validation, and JSON Schema. Compose typed descriptors and share them with Standard Schema consumers.
 
-## Features
-
-- Zero runtime dependencies
-- Typed schema descriptors
-- `Static<typeof schema>` for legacy inference; `Input` and `Output` for parsed defaults
-- Standard Schema v1 validation and Standard JSON Schema v1 conversion
-- Runtime validation with `validate()`
-- JSON Schema serialization via `toJsonSchema()`
-- JSON Schema document serialization via `toJsonSchemaDocument()`
-- Native JSON Schema compilation and property projection with reference support
+```mermaid
+flowchart LR
+    Input["Schema descriptors"] --> Work["Validation and serialization"]
+    Work --> Output["Typed values or JSON Schema"]
+```
 
 ## Usage
 
@@ -103,6 +97,17 @@ Use `maxNodes` for larger bounded documents (`Infinity` removes the node budget)
 depth budget. Shared objects count once for each occurrence in the JSON tree;
 options never change other calls' budgets.
 
+## Features
+
+- Zero runtime dependencies
+- Typed schema descriptors
+- `Static<typeof schema>` for legacy inference; `Input` and `Output` for parsed defaults
+- Standard Schema v1 validation and Standard JSON Schema v1 conversion
+- Runtime validation with `validate()`
+- JSON Schema serialization via `toJsonSchema()`
+- JSON Schema document serialization via `toJsonSchemaDocument()`
+- Native JSON Schema compilation and property projection with reference support
+
 ## Use with Standard Schema consumers
 
 Pass a builder result directly to libraries that accept Standard Schema and
@@ -117,11 +122,15 @@ const input = S.Object({
   limit: S.Optional(S.Number({ default: 10 }))
 });
 
-createServer({ name: "search", version: "1" })
-  .tool("search", "Search", input, ({ query, limit }) => {
+createServer({ name: "search", version: "1" }).tool(
+  "search",
+  "Search",
+  input,
+  ({ query, limit }) => {
     // query: string; limit: number (the default has been applied)
     return `${query}: ${limit}`;
-  });
+  }
+);
 
 const parsed = await input["~standard"].validate({ query: "hello" });
 // { value: { query: "hello", limit: 10 } } or { issues: [...] }
@@ -141,11 +150,3 @@ cloning keep the existing data descriptors. A spread or structured clone does
 not retain methods: call `withStandardSchema(copiedDescriptor)` to attach them
 when passing the copy to a standard consumer. Existing `validate` and
 `toJsonSchema` functions continue to accept these plain descriptors.
-
-## Environment Variables
-
-This package exposes no environment variables.
-
-## Configuration
-
-This package currently exposes no package-level configuration options.

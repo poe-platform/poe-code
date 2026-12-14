@@ -1,11 +1,12 @@
-# @poe-code/package-lint
+# Package Lint
 
-Static analysis that resolves every workspace package's dependency tree and
-verifies it is configured correctly for this mixed published/private monorepo.
-Dependency and publication checks use the `private` flag, real vendoring into
-`dist/`, dependency edges and release-workflow wiring. The maintained
-`safe-bash-command-<name>` convention additionally requires private command
-workspaces. Checks never query the npm registry (offline only).
+Check that workspace dependencies, bundled packages, and release wiring agree. Get an offline report of packaging mistakes before they reach consumers.
+
+```mermaid
+flowchart LR
+    Input["Workspace manifests"] --> Work["Dependency and package checks"]
+    Work --> Output["Actionable violations"]
+```
 
 ## Usage
 
@@ -28,22 +29,22 @@ malformed `package.json`).
 
 ## Rules
 
-| id                                      | Proves                                                                                                                                                                                                                            |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `safe-bash-command-private`             | Every `safe-bash-command-<name>` workspace has a matching directory and manifest name, is private, and command facades import only admitted command, engine, filesystem, contracts, or AST owners; command implementations ship through Safe Bash rather than independent publication. |
-| `shipped-dist-deps-unresolvable`        | Every runtime dependency of a shipped, tsc-emitted bin entry resolves from the published tarball — it is in root `dependencies`, a Node builtin, or itself a shipped package.                                                     |
-| `no-published-to-private-dep`           | No published package depends (deps / peer / optional) on a private workspace package.                                                                                                                                             |
-| `published-dep-needs-version-range`     | A published → published workspace dependency uses a concrete range, never `*` / `workspace:*`, and that range includes the workspace package version.                                                                             |
-| `public-needs-publish-wiring`           | Hygiene: a public package with no release workflow or no `repository.directory` has no publish path (warning). Whether it is needed on npm is decided from real imports below, not declarations.                                  |
-| `release-workflow-maps-to-package`      | Every release workflow publishes an existing, non-private (or pypi) package.                                                                                                                                                      |
-| `no-cross-package-relative-import`      | No source file imports a sibling package by a relative path that escapes its own directory (e.g. `../../mcp-oauth/dist/index.js`); import the sibling by package name. Error in shipped code, warning in tests.                   |
-| `imported-workspace-dep-unresolvable`   | Import-driven: every workspace package imported by a published package's shipped source (runtime, non-type-only) is vendored (`bundledDependencies`) or itself reaches npm. Catches undeclared imports of private packages.       |
-| `exports-subpath-resolvable`            | Import-driven: a bare subpath import of a workspace package (e.g. `toolcraft/cli`) is a subpath the target's `exports` map exposes. Node gates `exports` — an unlisted subpath is `ERR_PACKAGE_PATH_NOT_EXPORTED` once published. |
-| `bundle-self-contained` _(build-aware)_ | The bundled entry inlines every referenced workspace package and externalizes nothing absent from root `dependencies`. Consumes `dist/metafile.json`; skipped when absent.                                                        |
-| `package-readme-required`               | Every workspace package under `packages/*` has a package-local `README.md` documenting env vars and config options.                                                                                                               |
-| `runtime-file-assets-collocated`        | Runtime source does not read package-owned file assets from another package's `src` / `dist` tree or from a repo-root path that will not exist after publish.                                                                     |
-| `runtime-file-assets-packaged`          | Every finite package-local runtime file or directory reference exists in the built runtime tree and is included by each artifact surface that can execute the package.                                                            |
-| `no-import-attributes-in-shipped-source` | No npm-reaching source (published packages and the private packages they bundle/inline) uses import attributes (`with { type: ... }`) — a syntax error before Node 18.20 that contradicts the `>=18.18` engines floor (#517).     |
+| id                                       | Proves                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `safe-bash-command-private`              | Every `safe-bash-command-<name>` workspace has a matching directory and manifest name, is private, and command facades import only admitted command, engine, filesystem, contracts, or AST owners; command implementations ship through Safe Bash rather than independent publication. |
+| `shipped-dist-deps-unresolvable`         | Every runtime dependency of a shipped, tsc-emitted bin entry resolves from the published tarball — it is in root `dependencies`, a Node builtin, or itself a shipped package.                                                                                                          |
+| `no-published-to-private-dep`            | No published package depends (deps / peer / optional) on a private workspace package.                                                                                                                                                                                                  |
+| `published-dep-needs-version-range`      | A published → published workspace dependency uses a concrete range, never `*` / `workspace:*`, and that range includes the workspace package version.                                                                                                                                  |
+| `public-needs-publish-wiring`            | Hygiene: a public package with no release workflow or no `repository.directory` has no publish path (warning). Whether it is needed on npm is decided from real imports below, not declarations.                                                                                       |
+| `release-workflow-maps-to-package`       | Every release workflow publishes an existing, non-private (or pypi) package.                                                                                                                                                                                                           |
+| `no-cross-package-relative-import`       | No source file imports a sibling package by a relative path that escapes its own directory (e.g. `../../mcp-oauth/dist/index.js`); import the sibling by package name. Error in shipped code, warning in tests.                                                                        |
+| `imported-workspace-dep-unresolvable`    | Import-driven: every workspace package imported by a published package's shipped source (runtime, non-type-only) is vendored (`bundledDependencies`) or itself reaches npm. Catches undeclared imports of private packages.                                                            |
+| `exports-subpath-resolvable`             | Import-driven: a bare subpath import of a workspace package (e.g. `toolcraft/cli`) is a subpath the target's `exports` map exposes. Node gates `exports` — an unlisted subpath is `ERR_PACKAGE_PATH_NOT_EXPORTED` once published.                                                      |
+| `bundle-self-contained` _(build-aware)_  | The bundled entry inlines every referenced workspace package and externalizes nothing absent from root `dependencies`. Consumes `dist/metafile.json`; skipped when absent.                                                                                                             |
+| `package-readme-required`                | Every workspace package under `packages/*` has a package-local `README.md` documenting env vars and config options.                                                                                                                                                                    |
+| `runtime-file-assets-collocated`         | Runtime source does not read package-owned file assets from another package's `src` / `dist` tree or from a repo-root path that will not exist after publish.                                                                                                                          |
+| `runtime-file-assets-packaged`           | Every finite package-local runtime file or directory reference exists in the built runtime tree and is included by each artifact surface that can execute the package.                                                                                                                 |
+| `no-import-attributes-in-shipped-source` | No npm-reaching source (published packages and the private packages they bundle/inline) uses import attributes (`with { type: ... }`) — a syntax error before Node 18.20 that contradicts the `>=18.18` engines floor (#517).                                                          |
 
 Imports are parsed with the TypeScript compiler's own scanner (the engine
 `typescript-eslint` runs on) over each package's `src`, so the import-driven

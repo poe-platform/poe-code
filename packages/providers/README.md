@@ -1,6 +1,12 @@
-# @poe-code/providers
+# Providers
 
-Auth-provider abstraction for poe-code: declarative provider manifests plus pluggable auth strategies. Each provider declares its id, label, API shapes, and the auth method it uses. Providers may declare a default base URL when one exists.
+Choose model providers and authentication strategies from declarative definitions. Resolve credentials and API shapes without hard-coding provider branches into each command.
+
+```mermaid
+flowchart LR
+    Input["Provider and agent requirements"] --> Work["Registry and authentication strategy"]
+    Work --> Output["Credentials and API endpoint"]
+```
 
 ## Shape
 

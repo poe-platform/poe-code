@@ -1,8 +1,46 @@
-# agent-stash
+# Agent Stash
 
-Portable agent skill and hook sync for project, global, secret GitHub Gist-backed, and archive-backed agent configuration.
+Move your agent skills and hooks between projects and machines. Inventory local settings, sync through secret GitHub Gists or archives, and keep backups before applying changes.
 
-`agent-stash` inventories native agent skills and hooks, moves them between project and user scopes, syncs them through secret Gists, and creates backups before local writes.
+```mermaid
+flowchart LR
+    Input["Local skills and hooks"] --> Work["Archive or secret Gist"]
+    Work --> Output["Restored agent configuration"]
+```
+
+## CLI
+
+```bash
+agent-stash
+agent-stash browse --profile default --scope project --agent claude-code
+agent-stash profile list
+agent-stash profile add default <gist-id-or-url>
+agent-stash profile rename default work
+agent-stash profile remove work
+agent-stash upload --profile default --scope project --agent claude-code --yes
+agent-stash download --profile default --scope project --agent claude-code --yes
+agent-stash sync --profile default --scope project --agent claude-code --on-conflict fail --yes
+agent-stash copy --from project --to global --agent claude-code --kind skill --name code-review --yes
+agent-stash move --from global --to project --agent claude-code --kind skill --name global-only --yes
+agent-stash --log ./agent-stash.trace.jsonl sync --profile default --scope project --agent claude-code --on-conflict fail --yes
+agent-stash export ./agent-stash.tgz --scope project --agent claude-code
+agent-stash import ./agent-stash.tgz --scope project --agent claude-code --yes
+agent-stash backup list
+agent-stash backup restore <backup-id> --yes
+agent-stash backup remove <backup-id>
+```
+
+Running `agent-stash` or `agent-stash browse` in a TTY opens the two-pane browser. The browser compares the selected local scope against the counterpart local scope, or against a Gist when `--profile` is provided. It supports multi-select copy, move, upload, download, and sync actions. In non-interactive contexts it prints a static browser view.
+
+`upload`, `download`, and `sync` accept comma-separated `--skills <names>` and `--hooks <names>` selections. Hook selections can name a whole hook command family; for example a selection of `pre-commit` matches stored hook items whose names start with `pre-commit-`.
+
+`--yes` enables non-interactive defaults:
+
+- upload and sync default to `--profile default` when no `--profile` or `--gist` is provided.
+- copy/move to a Gist defaults to `--profile default`.
+- upload, download, and sync default to `--scope project --agent claude-code`.
+
+Without `--yes`, missing profiles, scopes, agents, item selections, and conflict decisions are prompted when stdin/stdout are interactive.
 
 ## Environment Variables
 
@@ -40,40 +78,6 @@ Supported options are:
 - Conflict policies: `ask`, `local`, `remote`, `newer`, `fail`.
 
 Project and global item paths are derived from the agent's declarative skill and hook configs. Pass canonical agent ids or aliases; they are normalized before inventory or writes.
-
-## CLI
-
-```bash
-agent-stash
-agent-stash browse --profile default --scope project --agent claude-code
-agent-stash profile list
-agent-stash profile add default <gist-id-or-url>
-agent-stash profile rename default work
-agent-stash profile remove work
-agent-stash upload --profile default --scope project --agent claude-code --yes
-agent-stash download --profile default --scope project --agent claude-code --yes
-agent-stash sync --profile default --scope project --agent claude-code --on-conflict fail --yes
-agent-stash copy --from project --to global --agent claude-code --kind skill --name code-review --yes
-agent-stash move --from global --to project --agent claude-code --kind skill --name global-only --yes
-agent-stash --log ./agent-stash.trace.jsonl sync --profile default --scope project --agent claude-code --on-conflict fail --yes
-agent-stash export ./agent-stash.tgz --scope project --agent claude-code
-agent-stash import ./agent-stash.tgz --scope project --agent claude-code --yes
-agent-stash backup list
-agent-stash backup restore <backup-id> --yes
-agent-stash backup remove <backup-id>
-```
-
-Running `agent-stash` or `agent-stash browse` in a TTY opens the two-pane browser. The browser compares the selected local scope against the counterpart local scope, or against a Gist when `--profile` is provided. It supports multi-select copy, move, upload, download, and sync actions. In non-interactive contexts it prints a static browser view.
-
-`upload`, `download`, and `sync` accept comma-separated `--skills <names>` and `--hooks <names>` selections. Hook selections can name a whole hook command family; for example a selection of `pre-commit` matches stored hook items whose names start with `pre-commit-`.
-
-`--yes` enables non-interactive defaults:
-
-- upload and sync default to `--profile default` when no `--profile` or `--gist` is provided.
-- copy/move to a Gist defaults to `--profile default`.
-- upload, download, and sync default to `--scope project --agent claude-code`.
-
-Without `--yes`, missing profiles, scopes, agents, item selections, and conflict decisions are prompted when stdin/stdout are interactive.
 
 ## Gists and archives
 

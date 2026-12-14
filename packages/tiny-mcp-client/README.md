@@ -1,6 +1,12 @@
-# tiny-mcp-client
+# Tiny MCP Client
 
-`tiny-mcp-client` is a lightweight Model Context Protocol client used by tests, fixtures, and package integrations. It supports stdio transports, Streamable HTTP and legacy HTTP/SSE transports, in-memory test pairs, JSON-RPC helpers, and OAuth metadata discovery for OAuth-protected MCP HTTP servers.
+Connect to MCP servers over stdio or HTTP. Discover tools and resources, make typed protocol requests, and add OAuth discovery for protected services.
+
+```mermaid
+flowchart LR
+    Input["Your application"] --> Work["MCP client and transport"]
+    Work --> Output["MCP server"]
+```
 
 ## Usage
 
@@ -62,11 +68,11 @@ timer; a timeout releases request capacity so later operations can proceed.
 
 The `workerd` and `browser` exports provide HTTP transport without Node built-ins or polyfills. Supply authenticated `fetch` or a host-owned OAuth provider. `StdioTransport` can use an explicitly supplied `spawn` adapter on portable hosts; its default process launcher remains Node-only.
 
-| Transport                       | Description                                                                                                 |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| `StdioTransport`                | Spawns an MCP server process and communicates over stdio.                                                   |
+| Transport                       | Description                                                                   |
+| ------------------------------- | ----------------------------------------------------------------------------- |
+| `StdioTransport`                | Spawns an MCP server process and communicates over stdio.                     |
 | `HttpTransport`                 | Connects to Streamable HTTP endpoints, or legacy HTTP/SSE with `mode: "sse"`. |
-| `createInMemoryTransportPair()` | Creates paired streams for in-process tests.                                                                |
+| `createInMemoryTransportPair()` | Creates paired streams for in-process tests.                                  |
 
 Legacy SSE mode opens a GET stream and posts messages to the endpoint announced
 by the server. Announced endpoints must remain on the original origin without
@@ -103,16 +109,6 @@ make transport decisions without parsing error messages. Legacy HTTP/SSE
 `connect()` also waits for the initialized notification POST to complete before
 reporting ready. Completion failures reject the connection and expose
 `rpcMethod: "notifications/initialized"`; they are not setup transport mismatches.
-
-When automatic protocol discovery falls back to legacy initialization, the transport
-aborts superseded discovery requests. Late probe responses or failures cannot
-terminate the active legacy request, even when a custom fetch ignores abort.
-
-`HttpTransport.closeReason` resolves with the original failure as disposal begins.
-Client requests retain that reason even if session deletion is slow or fails.
-Await `transport.closed` to finish cleanup; its reason reports a deletion failure
-when cleanup fails, otherwise the original reason. Custom transports can expose
-the same optional `closeReason` promise when closing requires asynchronous work.
 
 ## OAuth HTTP support
 
@@ -166,8 +162,6 @@ Bearer challenges with repeated case-insensitive parameters fail before OAuth
 recovery, including identical repeats. Their rejected response bodies are released
 without reflecting parameter values in the diagnostic.
 
-OAuth provider inputs receive the originating request's `signal`, covering header authorization and unauthorized handling. Modern request cancellation stops its OAuth work while leaving other requests usable; transport disposal cancels all pending OAuth operations. The default provider propagates this signal to callback, registration and token work. Custom providers must observe it for their own operations.
-
 ## Testing helpers
 
 - `createTestPair()` and `createSdkTestPair()` create paired client/server fixtures.
@@ -188,14 +182,14 @@ OAuth provider inputs receive the originating request's `signal`, covering heade
 
 ### `HttpTransportOptions`
 
-| Option                | Type                                  | Description                           |
-| --------------------- | ------------------------------------- | ------------------------------------- |
-| `url`                 | `string`                              | MCP HTTP endpoint URL.                |
-| `headers`             | `HeadersInit`                         | Static headers added to requests.     |
-| `fetch`               | `(input, init?) => Promise<Response>` | Custom fetch implementation.          |
-| `oauth`               | `OAuthClientProviderOptions`          | Enables OAuth authorization handling. |
-| `oauthDiscoveryCache` | `OAuthDiscoveryCache`                 | Optional shared metadata cache.       |
-| `maxResponseBytes`     | `number`                              | Maximum JSON/error body or retained SSE event bytes; defaults to 16 MiB and accepts a positive safe integer or `Infinity`. |
+| Option                | Type                                  | Description                                                                                                                |
+| --------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `url`                 | `string`                              | MCP HTTP endpoint URL.                                                                                                     |
+| `headers`             | `HeadersInit`                         | Static headers added to requests.                                                                                          |
+| `fetch`               | `(input, init?) => Promise<Response>` | Custom fetch implementation.                                                                                               |
+| `oauth`               | `OAuthClientProviderOptions`          | Enables OAuth authorization handling.                                                                                      |
+| `oauthDiscoveryCache` | `OAuthDiscoveryCache`                 | Optional shared metadata cache.                                                                                            |
+| `maxResponseBytes`    | `number`                              | Maximum JSON/error body or retained SSE event bytes; defaults to 16 MiB and accepts a positive safe integer or `Infinity`. |
 
 ### `StdioTransportOptions`
 

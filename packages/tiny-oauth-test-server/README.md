@@ -1,20 +1,12 @@
-# tiny-oauth-test-server
+# Tiny OAuth Test Server
 
-`tiny-oauth-test-server` is a tiny OAuth 2.0 authorization server fixture for tests, demos, and manual smoke runs against MCP clients.
+Test OAuth clients against a local authorization server you can control. Exercise PKCE, consent, signed access tokens, refresh, and revocation without a live identity provider.
 
-It is intentionally not a production authorization server.
-
-The package serves the minimum OAuth authorization-server endpoints an MCP client needs:
-
-- `GET /.well-known/oauth-authorization-server`
-- `POST /register`
-- `GET /authorize`
-- `POST /token`
-- `GET /.well-known/jwks.json`
-
-Access tokens are real signed JWTs and the package publishes a matching JWKS.
-
-The implementation uses `jose` for JWT and JWKS interoperability, while key generation and signing keys come from `node:crypto`.
+```mermaid
+flowchart LR
+    Input["Test client"] --> Work["Local OAuth endpoints"]
+    Work --> Output["Signed test credentials"]
+```
 
 ## Quick Start
 
@@ -58,7 +50,7 @@ On startup the CLI prints:
 - the authorization-server metadata URL to publish from protected-resource metadata
 - a `curl` example for the test-only direct token helper endpoint
 
-## Public API
+## API
 
 ### `createOAuthTestServer(options?)`
 
@@ -178,3 +170,7 @@ This package does not require any environment variables.
 ## License
 
 MIT
+
+## Integration notes
+
+It is intentionally not a production authorization server.

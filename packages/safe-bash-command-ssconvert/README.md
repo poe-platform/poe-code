@@ -249,7 +249,12 @@ The command supports streaming and buffered virtual filesystems and honors
 where available; stdin and other sequential sources use the invocation’s safe-fs
 for staging. Configure `workingFiles: { directory, cacheBytes }` on the command
 factory to select a staging directory and a cache size in 16 KiB multiples
-(default 1 MiB). Other built-in importers and workbook models still buffer; an external
+(inherits the safe-fs default). The command shares the caller’s memory allowance
+with retained pages and index caches. A finite Shell `maxMemoryBytes` limit uses
+a one-page default cache; explicit `cacheBytes` must also fit the shared allowance.
+Omitted or infinite Shell limits retain the unlimited defaults. Credits are
+released after success, errors and cancellation; this is not a process memory cap.
+Other built-in importers and workbook models still buffer; an external
 safe-fs backend is needed for staging without retaining its contents in RAM.
 XLSX inputs with embedded OLE/package attachments or XML mappings fail explicitly
 before output is created or replaced, including saves with recalculation or cell edits.

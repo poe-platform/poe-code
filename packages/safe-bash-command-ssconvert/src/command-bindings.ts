@@ -189,6 +189,7 @@ export function createCommandBindings(
             engine,
             {
               signal: owner.signal,
+              ...(context.memoryBudget === undefined ? {} : { memoryBudget: context.memoryBudget }),
               ...(context.stdinIsDefault === undefined ? {} : { stdinIsDefault: context.stdinIsDefault }),
               stdout: standardOutput,
               stderr: standardError,

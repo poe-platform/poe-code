@@ -22,9 +22,12 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     return text;
   };
   const themeFonts: {major?: string | undefined; minor?: string | undefined} = {};
+  const asianThemeFonts: {majorEastAsia?: string | undefined; minorEastAsia?: string | undefined} = {};
   if (theme) for (const name of ["major", "minor"] as const)
-    for await (const group of theme.elements(0, theme.count, [name + "Font"]))
+    for await (const group of theme.elements(0, theme.count, [name + "Font"])) {
       for await (const latin of theme.elements(group.open + 1, group.end, ["latin"], true)) themeFonts[name] = await value(theme, latin, "typeface");
+      for await (const asian of theme.elements(group.open + 1, group.end, ["ea"], true)) asianThemeFonts[`${name}EastAsia`] = await value(theme, asian, "typeface");
+    }
   const key = async (text: string) => {
     const bytes = new TextEncoder().encode(text), position = storage.allocate(bytes.length);
     await storage.write(position, bytes);
@@ -50,7 +53,8 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
           if (await owner.attribute(font, name) || await owner.attribute(font, name + "Theme"))
             (result.western ??= {})[name] = {owner, element: font};
         }
-        const asian = await value(owner, font, "eastAsia");
+        const asianTheme = await value(owner, font, "eastAsiaTheme");
+        const asian = (asianTheme === "majorEastAsia" || asianTheme === "minorEastAsia" ? asianThemeFonts[asianTheme] : undefined) || await value(owner, font, "eastAsia");
         if (asian !== undefined) result.asian = await key(asian);
         const complex = await value(owner, font, "cs");
         if (complex !== undefined) result.complex = await key(complex);

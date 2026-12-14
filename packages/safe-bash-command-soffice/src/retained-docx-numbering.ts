@@ -1,6 +1,6 @@
 import { docxRunBorder, type DocxRunBorder } from "./docx-run-border.js";
 import { docxNoteHighlight } from "./docx-highlight.js";
-import type { PagedStorage } from "@poe-code/safe-fs/storage";
+import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 import { retainXmlText } from "./retained-xml-text.js";
@@ -45,7 +45,8 @@ export function formatDocxCounter(number: number, format: string): string {
 export class DocxNumbering {
   private readonly abstracts: SpanMap;
   private readonly instances: SpanMap;
-  private readonly counters: SpanMap;
+  private readonly counters: IntegerTable;
+  private readonly appliedOverrides: IntegerTable;
   private readonly styles: SpanMap;
   private styleCount = 0;
   private defaultStyle?: SofficeSnapshot;
@@ -53,7 +54,8 @@ export class DocxNumbering {
     this.styles = new SpanMap(storage, signal);
     this.abstracts = new SpanMap(storage, signal);
     this.instances = new SpanMap(storage, signal);
-    this.counters = new SpanMap(storage, signal);
+    this.counters = new IntegerTable(storage);
+    this.appliedOverrides = new IntegerTable(storage);
   }
   private async key(owner: OfficeXml, range: XmlRange): Promise<SofficeSnapshot> {
     const position = this.storage.allocate(0); let size = 0;
@@ -114,7 +116,7 @@ export class DocxNumbering {
       }
     }
     if (!id || id.size === 1 && (await this.storage.read(id.position, 1))[0] === 48) return;
-    const key = id, instance = await this.instances.get(key);
+    const instance = await this.instances.get(id);
     if (!instance) return;
     const level = Number(levelValue || "0");
     if (!Number.isInteger(level) || level < 0 || level > 8) return;
@@ -141,12 +143,12 @@ export class DocxNumbering {
     }
     const definition = definitions[level];
     if (!definition) return;
-    return {key, instance, level, definitions, starts, definition, abstractDefinition, xml: this.xml};
+    return {id: (abstract ?? instance).position, instance, level, definitions, starts, definition, abstractDefinition, xml: this.xml};
   }
   async next(owner: OfficeXml, paragraph: OfficeElement): Promise<{ id: number; level: number; ordered: boolean; number: number; initialStarts: number[]; format: string; template: string; marker: string; border: DocxRunBorder | false | undefined; emphasis: number | undefined; imprint: boolean | undefined; emboss: boolean | undefined; shadow: boolean | undefined; outline: boolean | undefined; verticalAlign: string | undefined; autoKerning: boolean | undefined; characterSpacing: number | undefined; caps: boolean | undefined; smallCaps: boolean | undefined; turkishCase: boolean | undefined; strike: boolean | undefined; doubleStrike: boolean | undefined; underline: number; underlineColor: string | undefined; highlight: string | false | undefined; shading: string | false | undefined; italic: boolean | undefined; color: string | undefined; suffix: string; size: number | undefined; bold: boolean | undefined; alignment: string } | undefined> {
     const resolved = await this.resolve(owner, paragraph);
     if (!resolved) return;
-    const {key, instance, level, definitions, starts, definition} = resolved;
+    const {id, instance, level, definitions, starts, definition} = resolved;
     const format = await this.value(this.xml, await this.property(this.xml, definition, "numFmt"));
     const template = await this.value(this.xml, await this.property(this.xml, definition, "lvlText"));
     const legal = await this.child(this.xml, definition, "isLgl");
@@ -159,12 +161,18 @@ export class DocxNumbering {
       initialStarts.push(start);
     }
     const start = initialStarts[level]!;
-    const previous = await this.counters.get(key);
-    const counts: (number | null)[] = previous ? JSON.parse(new TextDecoder().decode(await this.storage.read(previous.position, previous.size))) : [];
-    counts[level] = counts[level] == null ? start : counts[level]! + 1;
+    // Instances share their abstract list's stream; identical definitions with
+    // different identities remain separate. Missing abstracts keep the instance.
+    const key = BigInt(id * 2), previous = await this.counters.get(key);
+    const counts: (number | null)[] = previous === undefined ? [] : JSON.parse(new TextDecoder().decode(await this.storage.read(Number(previous), Number(await this.counters.get(key + 1n)))));
+    const restart = starts[level] !== undefined && await this.appliedOverrides.get(BigInt(instance.position)) === undefined;
+    counts[level] = restart || counts[level] == null ? start : counts[level]! + 1;
+    // Writer applies an explicit startOverride only once per numId.
+    if (restart) await this.appliedOverrides.set(BigInt(instance.position), 1n);
     counts.length = level + 1;
     const bytes = new TextEncoder().encode(JSON.stringify(counts)), position = this.storage.allocate(0);
-    await this.storage.append(bytes); await this.counters.set(key, { position, size: bytes.length });
+    await this.storage.append(bytes);
+    await this.counters.set(key, BigInt(position)); await this.counters.set(key + 1n, BigInt(bytes.length));
     const ordered = format !== "bullet" && format !== "none";
     let marker = template || (ordered ? `%${level + 1}.` : "•");
     if (ordered) for (let index = 0; index <= 8; index++) {
@@ -222,7 +230,7 @@ export class DocxNumbering {
     const bold = properties && await this.child(this.xml, properties, "b");
     const suffix = await this.value(this.xml, await this.property(this.xml, definition, "suff"));
     const alignment = await this.value(this.xml, await this.property(this.xml, definition, "lvlJc"));
-    return { id: instance.position, level, ordered, number: counts[level]!, initialStarts, format, template: template || `%${level + 1}.`, marker, alignment, strike: strike ? docxRunStrike("strike", strikeValue ? await this.value(this.xml, strikeValue) : undefined) === true : undefined, italic: italic ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(italic, "val"))) : undefined, color, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t",
+    return { id, level, ordered, number: counts[level]!, initialStarts, format, template: template || `%${level + 1}.`, marker, alignment, strike: strike ? docxRunStrike("strike", strikeValue ? await this.value(this.xml, strikeValue) : undefined) === true : undefined, italic: italic ? ["", "1", "true", "on"].includes(await this.value(this.xml, await this.xml.attribute(italic, "val"))) : undefined, color, suffix: suffix === "nothing" ? "" : suffix === "space" ? " " : "\t",
       border: border ? docxRunBorder(borderValues[0], borderValues[1], borderValues[2], borderValues[3]) ?? false : undefined,
       shading: shading ? (!shadingKind || shadingKind === "clear") && shadingFill && shadingFill !== "auto" ? docxRunColor(shadingFill, false) : false : undefined,
       highlight: highlight ? docxNoteHighlight(await this.value(this.xml, await this.xml.attribute(highlight, "val"))) ?? false : undefined,

@@ -8,7 +8,8 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name && entry.namespace !== "http://www.w3.org/2000/xmlns/")?.value;
   const property = (node: XmlElement | undefined, name: string) => attribute(child(node, name), "val");
   const abstracts = new Map<string, XmlElement>(), instances = new Map<string, XmlElement>(), styles = new Map<string, XmlElement>();
-  const counters = new Map<string, (number | null)[]>();
+  const counters = new Map<XmlElement, (number | null)[]>();
+  const appliedOverrides = new Set<XmlElement>();
   let defaultStyle: XmlElement | undefined;
   for (const element of root?.children ?? []) {
     const abstract = element.localName === "abstractNum";
@@ -49,7 +50,8 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
       definitions[index] = child(override, "lvl");
     }
     let abstractDefinition: XmlElement | undefined;
-    for (const definition of abstracts.get(property(instance, "abstractNumId") ?? "")?.children ?? []) {
+    const abstract = abstracts.get(property(instance, "abstractNumId") ?? "");
+    for (const definition of abstract?.children ?? []) {
       if (definition.localName !== "lvl") continue;
       const index = Number(attribute(definition, "ilvl"));
       if (index === level) abstractDefinition = definition;
@@ -59,10 +61,12 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
     if (!definition) return undefined;
     const start = Number(starts[level] ?? property(definition, "start") ?? "1");
     if (!Number.isSafeInteger(start)) return undefined;
-    const counts = counters.get(id) ?? [];
-    counts[level] = counts[level] == null ? start : counts[level]! + 1;
+    const key = abstract ?? instance, counts = counters.get(key) ?? [];
+    const restart = starts[level] !== undefined && !appliedOverrides.has(instance);
+    counts[level] = restart || counts[level] == null ? start : counts[level]! + 1;
+    if (restart) appliedOverrides.add(instance);
     counts.length = level + 1;
-    counters.set(id, counts);
+    counters.set(key, counts);
     const format = property(definition, "numFmt"), ordered = format !== "bullet" && format !== "none";
     const legal = child(definition, "isLgl");
     const isLegal = legal && ["", "1", "true", "on"].includes(attribute(legal, "val") ?? "");

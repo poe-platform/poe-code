@@ -163,13 +163,13 @@ it("retains list identity, nested restarts, overrides and paragraph controls", a
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const content = inspect(files.get("/source.odt")!), body = content.find(node => node.localName === "text")!;
-  assert.deepEqual(body.children.map(node => node.localName), ["p", "list", "p", "list", "list", "p"]);
+  assert.deepEqual(body.children.map(node => node.localName), ["p", "list", "p", "list", "p"]);
   assert.deepEqual(content.filter(node => node.localName === "p").map(text), ["Before", "First", "Nested", "Second", "Restart nested", "Between", "Continued", "Override", "After"]);
-  const list = body.children[1]!, continued = body.children[3]!, override = body.children[4]!;
+  const list = body.children[1]!, continued = body.children[3]!, override = continued.children[1]!;
   assert.equal(attr(continued, "continue-list"), attr(list, "id"));
   assert.equal(attr(continued.children[0]!, "start-value"), undefined);
-  assert.equal(attr(override, "continue-list"), undefined);
-  assert.equal(attr(override.children[0]!, "start-value"), "7");
+  assert.equal(override.localName, "list-item");
+  assert.equal(attr(override, "start-value"), "7");
   const nested = list.children.map(item => item.children.find(node => node.localName === "list")!);
   assert.equal(nested.length, 2);
   for (const child of nested) {

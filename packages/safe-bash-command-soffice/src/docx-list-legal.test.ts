@@ -42,7 +42,7 @@ function document(flag: string, overrides = "", items = [[1, 0], [1, 1], [1, 2],
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     ...docxMetadata,
     "word/document.xml": docxDocumentPrefix + body + docxDocumentSuffix,
-    "word/numbering.xml": `<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="1">${level(0, "lowerRoman", 4, "%1.")}${level(1, "upperLetter", 7, "%1.(%2)")}${level(2, "lowerLetter", 2, "[%1/%2/%3]", flag)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/>${overrides}</w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>`
+    "word/numbering.xml": `<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="1">${level(0, "lowerRoman", 4, "%1.")}${level(1, "upperLetter", 7, "%1.(%2)")}${level(2, "lowerLetter", 2, "[%1/%2/%3]", flag)}</w:abstractNum><w:abstractNum w:abstractNumId="2">${level(0, "lowerRoman", 4, "%1.")}${level(1, "upperLetter", 7, "%1.(%2)")}${level(2, "lowerLetter", 2, "[%1/%2/%3]", flag)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/>${overrides}</w:num><w:num w:numId="2"><w:abstractNumId w:val="2"/></w:num></w:numbering>`
   }).map(([name, value]) => [name, encode(value)])));
 }
 

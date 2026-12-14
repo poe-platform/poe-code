@@ -64,7 +64,7 @@ function document(suffix = "space", alignment = "left", inheritance = "paragraph
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${[1, 1, 2, 3, 4].map(paragraph).join("")}<w:sectPr><w:pgSz w:w="7200" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:right="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles ${namespace}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/>${inheritance === "defaults" ? inherited : ""}</w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr>${inheritance === "paragraph" ? inherited : ""}</w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style></w:styles>`),
-    "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level("superscript")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>${[[2, "subscript"], [3, "baseline"], [4, ""]].map(([id, script]) => `<w:num w:numId="${id}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0">${level(String(script))}</w:lvlOverride></w:num>`).join("")}</w:numbering>`)
+    "word/numbering.xml": encode(`<w:numbering ${namespace}><w:abstractNum w:abstractNumId="1">${level("superscript")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num>${[[2, "subscript"], [3, "baseline"], [4, ""]].map(([id, script]) => `<w:num w:numId="${id}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/>${level(String(script))}</w:lvlOverride></w:num>`).join("")}</w:numbering>`)
   });
 }
 

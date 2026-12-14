@@ -43,7 +43,7 @@ function document(start: number, items = [[1, 0], [1, 0], [1, 0]], text = "Item"
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     ...docxMetadata,
     "word/document.xml": docxDocumentPrefix + body + `<w:sectPr><w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>` + docxDocumentSuffix,
-    "word/numbering.xml": `<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="1">${level(0, "upperLetter", start, "(%1).")}${level(1, "lowerLetter", 27, "%1.(%2)")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="52"/></w:lvlOverride></w:num></w:numbering>`
+    "word/numbering.xml": `<w:numbering xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:abstractNum w:abstractNumId="1">${level(0, "upperLetter", start, "(%1).")}${level(1, "lowerLetter", 27, "%1.(%2)")}</w:abstractNum><w:abstractNum w:abstractNumId="2">${level(0, "upperLetter", start, "(%1).")}${level(1, "lowerLetter", 27, "%1.(%2)")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="1"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="2"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="52"/></w:lvlOverride></w:num></w:numbering>`
   }).map(([name, value]) => [name, encode(value)])));
 }
 

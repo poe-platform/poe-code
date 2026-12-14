@@ -441,7 +441,7 @@ impl<'a> Cursor<'a> {
                 if b == b'>' {
                     break;
                 }
-                if b.is_ascii_whitespace() {
+                if matches!(b, 0 | 9 | 10 | 12 | 13 | 32) {
                     continue;
                 }
                 let digit = (b as char).to_digit(16)? as u8;

@@ -1,6 +1,8 @@
 # Bounded pattern matching
 
-Share controlled pattern execution across grep, rg, and filename matching. Configure work, storage, request, and queue limits separately from file traversal and shell execution.
+Keep pattern matching within an explicit work allowance even when a search receives a costly pattern. This shared execution layer gives grep, rg, and filename matching configurable work, storage, request, and queue limits.
+
+Use it alongside file-traversal and shell budgets: limiting how much input is read does not by itself limit the work spent matching that input.
 
 ```mermaid
 flowchart LR

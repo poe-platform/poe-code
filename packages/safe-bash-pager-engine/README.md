@@ -1,12 +1,14 @@
 # Read text with less and more
 
-Provide familiar `less` and `more` entrypoints inside Safe Bash. The pager engine shares virtual-file reading and resource settings between both commands, making them useful in scripted inspection workflows.
+Start reading a log at a known line or pattern instead of printing everything before it. The shared pager engine powers `less` and `more` with noninteractive output, so the relevant remainder can go straight to another command or an agent response.
+
+Both commands read the shell's virtual files and reuse resource settings. Consult their supported options when choosing line selection, search, or numbering for a workflow.
 
 ```mermaid
 flowchart LR
-    A["Virtual files or stdin"]
-    B["less / more command"]
-    C["Text output"]
+    A["A long log or report"]
+    B["Choose a starting line or pattern"]
+    C["Relevant remainder for inspection"]
     A --> B --> C
 ```
 

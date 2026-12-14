@@ -1,6 +1,8 @@
 # Document libraries for virtual Node scripts
 
-Give Safe Bash’s Node scripts the libraries they need to create PDFs, Word documents, presentations, ZIP archives, and React markup. The host selects prepared bundles; scripts import familiar npm names inside QuickJS-NG.
+Let an agent create documents with familiar JavaScript libraries inside its existing virtual workspace. These prepared bundles give Safe Bash's Node scripts PDF, Word, presentation, ZIP, and React capabilities through ordinary imports in QuickJS-NG.
+
+Your application selects the bundles before execution. Scripts can use those libraries without running a package installer for each task, and generated files can stay alongside the task's inputs.
 
 ```mermaid
 flowchart LR

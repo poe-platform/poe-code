@@ -1,11 +1,13 @@
 # ACP Telemetry
 
-Understand an agent run as a trace: its messages, tool calls, timing, and usage. Convert ACP events into a backend-neutral trace or send them to an OpenTelemetry-compatible tracer.
+Find the slow tool call, expensive turn, or missing step behind an agent's result. ACP Telemetry turns an agent's event stream into related spans with messages, timing, and usage, so you can investigate a run in your existing tracing tools.
+
+Use it when a final answer and exit code do not explain what happened. Export a backend-neutral trace or connect an OpenTelemetry-compatible tracer without teaching each backend the ACP event format.
 
 ```mermaid
 flowchart LR
-    Input["ACP events"] --> Work["Trace and tool spans"]
-    Work --> Output["Observability backend"]
+    Need["A run you need to explain"] --> Work["Connect turns, tools, timing, and usage"]
+    Work --> Result["Investigate the run in your tracing backend"]
 ```
 
 ## Capabilities

@@ -1,6 +1,8 @@
 # Compare large text through virtual storage
 
-Build line-oriented comparisons without collecting every file into one JavaScript string. The shared diff engine stages input and line indexes in caller-supplied storage, then replays only the ranges a comparison needs.
+Show what changed between text files without first turning each complete file into a JavaScript string. The diff engine stages input and line indexes in storage you supply, then replays the ranges needed for comparison.
+
+Use it for file review and patch workflows whose working data belongs on virtual storage. Comparison commands share the indexing and replay machinery instead of each implementing their own large-input handling.
 
 ```mermaid
 flowchart LR

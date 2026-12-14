@@ -1,11 +1,13 @@
 # Task List
 
-Manage task lists through one API backed by Markdown, YAML, or GitHub. Define states and events once, then use the same transitions across storage backends.
+Separate how work progresses from where the task board is stored. Task List gives Markdown, YAML, and GitHub-backed tasks the same operations and state transitions, so a workflow can move from local documents to a shared board without rewriting its task logic.
+
+Use it when agents and people need to agree on which actions are allowed next. Define states, events, and guards once; storage backends carry the resulting records.
 
 ```mermaid
 flowchart LR
-    Input["Task operation"] --> Work["State machine"]
-    Work --> Output["Configured task storage"]
+    Need["Person or agent chooses the next task action"] --> Work["Apply the declared state-machine rules"]
+    Work --> Result["Store the resulting task state<br/>in files or GitHub"]
 ```
 
 ## Usage

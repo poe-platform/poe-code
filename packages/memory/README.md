@@ -1,11 +1,15 @@
 # Project Memory
 
-Give agents persistent project knowledge in plain Markdown. Store pages, maintain a searchable index and append-only log, and expose the same memory through CLI, SDK, or MCP.
+Keep project knowledge after an agent conversation ends. Project Memory stores Markdown pages, a searchable index, and an append-only log so later runs can retrieve decisions and discoveries instead of repeatedly investigating the same project facts.
+
+Use it for architecture notes, operating procedures, or lessons that belong to the project rather than one chat. People can inspect the files directly, and agents can use the same memory through CLI, SDK, or MCP.
 
 ```mermaid
 flowchart LR
-    Input["Agent knowledge"] --> Work["Project memory pages and index"]
-    Work --> Output["Future agent conversations"]
+    Discovery["Agent discovers a useful project fact"] --> Pages["Readable Markdown memory pages"]
+    Pages --> Index["Searchable index and change log"]
+    Index --> Future["Later task retrieves prior knowledge"]
+    Future --> Discovery
 ```
 
 ## CLI

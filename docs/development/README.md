@@ -1,6 +1,6 @@
 # Development guides
 
-Build, extend, and maintain Poe Code using the repository's package and testing conventions. Choose a guide by the change you are making.
+Find the package, extension point, and checks that belong to the change you want to make. These guides help you add behavior in the right place and validate it through the repository's maintained routes, reducing the need to reconstruct conventions from unrelated code.
 
 ```mermaid
 flowchart LR

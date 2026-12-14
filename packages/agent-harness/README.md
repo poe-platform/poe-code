@@ -1,11 +1,17 @@
 # Agent Harness
 
-Pair a Markdown task with a SafeJS script that controls how it runs. Validate the document's frontmatter, load the matching script, and execute a reusable harness.
+Keep an agent task readable as Markdown while making its execution repeatable. Agent Harness pairs that document with a SafeJS script, validates its settings, and runs the script with only the host modules you supply.
+
+Use it when a plan needs a custom loop or branching sequence beyond a single prompt. Snapshots and replay support let a matching harness resume its recorded execution instead of making the host reconstruct the workflow state.
 
 ```mermaid
 flowchart LR
-    Input["Markdown task and AJS script"] --> Work["Validate and lint"]
-    Work --> Output["SafeJS harness execution"]
+    Task["Markdown task and settings"] --> Validate["Validate settings and lint script"]
+    Script["Reusable SafeJS workflow script"] --> Validate
+    Validate --> Run["Execute with supplied host modules"]
+    Run --> State["Saved execution checkpoint"]
+    State -->|Resume matching harness| Run
+    Run --> Result["Workflow result"]
 ```
 
 ## Get started

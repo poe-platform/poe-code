@@ -1,6 +1,8 @@
 # Safe Bash commands
 
-Build a shell from the tools your application needs. Register standard file and text commands, add command families, and explicitly grant optional capabilities such as network or model access.
+Give a workflow the commands it needs to inspect files, transform data, and save results. Safe Bash's command plugins let you assemble that toolset for your application, with optional network and model access connected explicitly.
+
+Use a command family for a related set of operations or an individual plugin for a focused tool. The guides below help you choose by the job the script needs to do.
 
 ```mermaid
 flowchart LR

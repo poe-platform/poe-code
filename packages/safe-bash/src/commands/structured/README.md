@@ -1,11 +1,11 @@
 # JSON queries
 
-Select and transform JSON using the supported jq language profile.
+Pass only the useful fields from a JSON response to the next command or agent prompt. The supported jq language profile lets scripts filter and reshape structured data without writing a separate parser for each response.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files or stdin"] --> Work["JSON queries"]
-    Work --> Output["Streams or virtual files"]
+    Input["A JSON response or document"] --> Work["Select and transform with jq filters"]
+    Work --> Output["Useful fields for the next command or prompt"]
 ```
 
 ## Register the family

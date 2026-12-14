@@ -1,11 +1,17 @@
 # Poe Agent
 
-Compose a coding agent from the capabilities your application needs. Add models, file tools, shell access, web tools, memory, skills, or MCP through plugins around a shared conversation runtime.
+Put a coding agent inside your application and choose the tools it can actually use. Poe Agent combines a conversation runtime with plugins for files, shell commands, web access, memory, skills, and MCP, so a host can assemble the workflow it needs.
+
+Use it for an assistant that works on application-owned files or a hosted workspace. One configured filesystem can serve edits, memory, and session persistence, and the same agent can continue from saved conversations. Host processes, network access, model credentials, and other capabilities still come from your environment.
 
 ```mermaid
 flowchart LR
-    Input["Prompt and plugins"] --> Work["Agent conversation"]
-    Work --> Output["Tool actions and answer"]
+    Task["Application task"] --> Agent["Agent conversation"]
+    Host["Host chooses model and tool plugins"] --> Agent
+    Agent --> Tools["Use granted files, services, and tools"]
+    Tools --> Agent
+    Agent --> Result["Answer and workspace changes"]
+    Agent --> Session["Conversation available for follow-up"]
 ```
 
 ## Quick start

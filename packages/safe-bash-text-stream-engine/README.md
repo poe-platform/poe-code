@@ -1,6 +1,8 @@
 # Format and inspect text streams
 
-Process line-oriented text incrementally in Safe Bash. Shared stream sessions handle file operands, stdin, line boundaries, buffered output, cancellation, and byte budgets for formatting and inspection commands.
+Build a line-processing command without rewriting the handling of stdin, file operands, or a line split across chunks. This engine supplies incremental stream sessions for Safe Bash's text formatting and inspection tools.
+
+Buffered output, cancellation, and byte budgets are part of the same lifecycle. Use it when the command's real job is transforming or inspecting text and the surrounding stream mechanics should be shared.
 
 ```mermaid
 flowchart LR

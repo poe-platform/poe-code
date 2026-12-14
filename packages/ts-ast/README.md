@@ -1,11 +1,13 @@
 # Code AST
 
-Search and rewrite code by syntax while preserving surrounding formatting. Parse supported languages, match structural patterns, and apply validated byte edits.
+Change code by the structure you mean to match instead of replacing every similar-looking string. Code AST parses supported languages, finds structural patterns, and applies targeted edits while preserving surrounding source formatting.
+
+Use it for a migration, a code search tool, or a focused refactoring command. Matches identify syntax nodes, and validated nonoverlapping byte edits keep unrelated portions of the file outside the rewrite.
 
 ```mermaid
 flowchart LR
-    Input["Source code"] --> Work["Syntax pattern matching"]
-    Work --> Output["Matches or targeted edits"]
+    Need["Code pattern to find or migrate"] --> Work["Match syntax and prepare targeted edits"]
+    Work --> Result["Updated code with surrounding<br/>source preserved"]
 ```
 
 ## What you can do

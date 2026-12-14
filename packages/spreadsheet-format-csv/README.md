@@ -1,11 +1,13 @@
 # CSV Spreadsheets
 
-Read and write CSV through the shared spreadsheet engine. Add delimited-text conversion without including unrelated file-format implementations.
+Bring tabular data into a workbook workflow or give another system a delimited-text export. This module adds CSV reading and writing to Spreadsheet Engine, including supported text decoding, inference, and streamed output.
+
+Use it for imports from business systems or a selected-sheet export from a richer workbook. Register it alongside the other formats you need; CSV conversion shares their workbook model rather than requiring a separate data pipeline.
 
 ```mermaid
 flowchart LR
-    Input["CSV bytes"] --> Work["Spreadsheet engine"]
-    Work --> Output["Workbook or CSV output"]
+    Need["Delimited data from an external system"] --> Work["Read through the shared spreadsheet engine"]
+    Work --> Result["Edit cells or export data for<br/>the next system"]
 ```
 
 ## Get started

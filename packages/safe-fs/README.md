@@ -1,14 +1,17 @@
 # SafeFS
 
-Give scripts a filesystem you control: memory, a rooted host directory, GitHub,
-S3, WebDAV, or a composition of mounts and overlays. SafeJS and Safe Bash share
-the same asynchronous inode contract.
+Let an agent work with the files your application owns, wherever those files are stored. SafeFS gives scripts the same file operations over memory, a rooted host directory, GitHub, S3, or WebDAV, and lets you combine those sources into one workspace.
+
+Use it to give an investigation a read-only repository plus writable scratch, or to run a file workflow against remote storage without first copying everything onto the host. SafeJS and Safe Bash consume the same filesystem, so the scripts do not need a separate storage integration for each tool.
+
+You choose the granted views, mounts, and quotas. Backends have different guarantees: optional operations can reject, and an in-memory backend still keeps file contents in RAM.
 
 ```mermaid
 flowchart LR
-    App["Your application, SafeJS, or Safe Bash"] --> View["Mounts, overlays, and quotas"]
-    View --> Local["Memory or rooted host storage"]
-    View --> Remote["GitHub, S3, or WebDAV"]
+    Repo["Read-only repository"] --> Workspace["One workspace chosen by the host"]
+    Scratch["Writable scratch or remote storage"] --> Workspace
+    Workspace --> JS["JavaScript reads and edits files"]
+    Workspace --> Shell["Shell commands use those same files"]
 ```
 
 ## Quickstart

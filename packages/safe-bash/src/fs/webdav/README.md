@@ -1,6 +1,8 @@
 # WebDAV filesystem
 
-Use a WebDAV service as virtual storage for shell commands and scripts. The application supplies authenticated transport and selects write and locking policies.
+Make files on a WebDAV service available to ordinary shell commands without writing a separate HTTP workflow for every file operation. The adapter presents the remote service as virtual storage, so scripts can reuse their file-oriented operations.
+
+Your application supplies authenticated transport and chooses write and locking policies. The service's capabilities determine which mutation guarantees are available.
 
 ```mermaid
 flowchart LR

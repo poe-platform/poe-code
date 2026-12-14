@@ -1,11 +1,13 @@
 # XLSX Workbook AST
 
-Read, inspect, edit, and write Excel workbooks through the shared spreadsheet model. Preserve supported formulas, styles, names, and metadata with explicit resource limits and cancellation.
+Edit an Excel workbook as structured data while keeping the supported workbook details that users expect to find when they reopen it. XLSX Workbook AST reads and writes cells, formulas, styles, names, and metadata through the shared spreadsheet model.
+
+Use it beneath an import/export workflow that needs more than rows of text, such as changing values while retaining supported comments and formatting. XLSB import and explicit rejection or loss diagnostics make the documented format boundaries visible.
 
 ```mermaid
 flowchart LR
-    Input["XLSX bytes"] --> Work["Workbook model"]
-    Work --> Output["Edited XLSX bytes"]
+    Need["Workbook that must remain<br/>useful after an edit"] --> Work["Update supported cells and<br/>retained workbook metadata"]
+    Work --> Result["Return a workbook the<br/>recipient can keep using"]
 ```
 
 ## Get started

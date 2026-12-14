@@ -1,11 +1,11 @@
 # du
 
-Measure directory usage through the filesystem supplied to your shell.
+Find which directories account for a workspace's size before choosing what to inspect or clean up. `du` reports usage through the shell's filesystem provider, using the size information that provider can supply.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["du"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["Workspace directories"] --> Work["du"]
+    Work --> Output["Usage totals to guide inspection"]
 ```
 
 ## Use it in Safe Bash

@@ -1,11 +1,13 @@
 # Cloudflare Browser Automation
 
-Run Safe Bash Playwright commands against Cloudflare Browser Run. Browse pages, upload files, capture screenshots, and execute browser code through an explicitly supplied Cloudflare adapter.
+Run an agent's browser tasks in Cloudflare Browser Run from the same Safe Bash command interface. This adapter connects browsing, screenshots, uploads, and supported browser code to a browser session supplied by your Worker.
+
+Use it when a hosted automation needs a browser without managing a local browser process. The Worker supplies the Browser Run binding, ownership key, and optional code loader; the adapter handles the session and artifact integration described below.
 
 ```mermaid
 flowchart LR
-    Input["playwright-cli command"] --> Work["Cloudflare adapter"]
-    Work --> Output["Browser Run session"]
+    Need["Agent requests a browser action in Safe Bash"] --> Work["Worker adapter uses its Browser Run binding"]
+    Work --> Result["Return page information,<br/>screenshots, or other<br/>artifacts"]
 ```
 
 ## Get started

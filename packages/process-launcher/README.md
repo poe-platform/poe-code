@@ -1,11 +1,13 @@
 # Process Launcher
 
-Start, inspect, restart, and stop managed processes. Persist their lifecycle state while your host supplies the supervisor and execution environment.
+Keep a managed command discoverable after the request that launched it has finished. Process Launcher records lifecycle state and exposes start, inspect, restart, and stop operations while your host supplies the supervisor and execution environment.
+
+Use it for a long-running service or background task that users need to manage by identity. The saved state connects later status and stop requests to the managed process instead of leaving that coordination to each caller.
 
 ```mermaid
 flowchart LR
-    Input["Process specification"] --> Work["Supervisor and lifecycle store"]
-    Work --> Output["Running process and status"]
+    Need["User starts a managed service or task"] --> Work["Supervisor runs it and<br/>lifecycle state is saved"]
+    Work --> Result["Later requests inspect,<br/>restart, or stop the same<br/>process"]
 ```
 
 ## Usage

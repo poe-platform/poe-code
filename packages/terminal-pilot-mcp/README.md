@@ -1,11 +1,13 @@
 # Terminal Pilot MCP
 
-Let an MCP client operate interactive terminal applications. Create sessions, send keys, inspect screens, and wait for output through Terminal Pilot's tool interface.
+Give an MCP agent the feedback loop it needs to operate an interactive terminal program. Terminal Pilot MCP exposes sessions, key presses, screen reads, and waits so the agent can inspect a prompt and respond to what is actually displayed.
+
+Use it for a configuration wizard or terminal UI that has no equivalent one-shot command. Named sessions keep the interaction alive across tool calls, with explicit tools to inspect or close it.
 
 ```mermaid
 flowchart LR
-    Input["MCP tool call"] --> Work["Terminal Pilot session"]
-    Work --> Output["Interactive terminal and screen"]
+    Need["Agent encounters a terminal-only workflow"] --> Work["Create a session, inspect its<br/>screen, and send keys"]
+    Work --> Result["Continue the interaction across MCP calls"]
 ```
 
 ## Install

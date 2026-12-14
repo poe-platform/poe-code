@@ -1,11 +1,13 @@
 # Office Package
 
-Read and write the ZIP and compression layers used by Office documents. Share container handling across document formats without pulling in spreadsheet or PDF engines.
+Open or assemble the container shared by Office document formats without loading a complete spreadsheet or document engine. Office Package supplies ZIP and compression handling so format-specific code can work with named document parts.
+
+Use it beneath a reader that needs selected XML members, or a writer that has already produced its parts. Container mechanics stay in one layer while the calling format owns their meaning.
 
 ```mermaid
 flowchart LR
-    Input["Office package bytes"] --> Work["ZIP and compression codecs"]
-    Work --> Output["Named document parts"]
+    Need["Office archive to read or parts to write"] --> Work["Decode or assemble ZIP members"]
+    Work --> Result["Named parts for your format reader or writer"]
 ```
 
 ## Get started

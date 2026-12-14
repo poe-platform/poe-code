@@ -1,11 +1,13 @@
 # User Error
 
-Report recoverable mistakes with clear messages and optional recovery hints. Give CLI and SDK consumers a shared error type they can distinguish from unexpected failures.
+Tell users what they can fix when an operation cannot continue. User Error gives expected failures a recognizable type with a clear message and optional recovery hint, so presentation layers can distinguish them from unexpected bugs.
+
+Use it for invalid arguments, missing configuration, or another actionable condition. A shared error contract lets CLI and SDK callers decide how to present the problem without matching message text.
 
 ```mermaid
 flowchart LR
-    Input["Expected user mistake"] --> Work["UserError and optional hint"]
-    Work --> Output["Actionable message"]
+    Need["An actionable input or configuration problem"] --> Work["Raise UserError with guidance<br/>and optional cause"]
+    Work --> Result["CLI or SDK presents a useful next step"]
 ```
 
 ## Usage

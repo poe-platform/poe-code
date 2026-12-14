@@ -1,6 +1,8 @@
 # Inspect and edit PowerPoint packages
 
-Work with slides, text, shapes, tables, images, and package relationships without launching PowerPoint. The presentation engine shares retained input and staged output across Safe Bash presentation commands.
+Inspect a slide deck or update its text, shapes, tables, and images as part of an automated workflow. The presentation engine works with PowerPoint packages without launching a desktop editor, making those operations available to shell and application tools.
+
+Shared retained input and staged output let presentation commands work from the same package-handling machinery instead of each rebuilding the slide and relationship lifecycle.
 
 ```mermaid
 flowchart LR

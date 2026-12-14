@@ -1,11 +1,13 @@
 # Tiny MCP Client Rust
 
-Connect to MCP servers over stdio or HTTP. Discover tools and resources, make typed protocol requests, and add OAuth discovery for protected services. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Use external MCP tools from a native-backed application without writing the request lifecycle yourself. This private client handles supported stdio and HTTP connections, discovery, calls, and protected-service authentication around Node-owned transport effects.
+
+Use it when an application needs tool results as protocol values, including cancellation and callback handling across an active connection. The shared credential runtime and native compatibility boundaries are documented below.
 
 ```mermaid
 flowchart LR
-    Input["Your application"] --> Work["MCP client and transport in Rust"]
-    Work --> Output["MCP server"]
+    Need["Application needs a tool<br/>offered by an MCP server"] --> Work["Connect, discover, and<br/>dispatch through the native<br/>client"]
+    Work --> Result["Use the returned tool result<br/>in the application"]
 ```
 
 ## Get started

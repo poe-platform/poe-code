@@ -1,11 +1,13 @@
 # Process Runner
 
-Launch host commands with streams, cancellation, and exit status. Use one runner contract for agent execution and managed process tooling.
+Run commands as part of an application workflow without rebuilding stream, cancellation, and exit-status handling for every caller. Process Runner provides the host execution contract used by agent launchers and managed process tools.
+
+Use it when your UI needs live output or a task should stop with its parent request. The same contract can also be supplied by a test runner, keeping process orchestration separate from the command's purpose.
 
 ```mermaid
 flowchart LR
-    Input["Executable and arguments"] --> Work["Host process"]
-    Work --> Output["Streams and exit status"]
+    Need["Workflow starts an executable with arguments"] --> Work["Stream output and handle cancellation"]
+    Work --> Result["Use the exit status to choose the next step"]
 ```
 
 ## Get started

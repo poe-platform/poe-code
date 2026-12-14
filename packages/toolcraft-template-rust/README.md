@@ -1,11 +1,13 @@
 # Toolcraft Templates
 
-Render prompts and configuration with variables, sections, lambdas, and partials. The Rust template core preserves JavaScript string positions and reports malformed templates with line and column information.
+Reuse prompt and configuration text while filling in the values that change between runs. The Rust template core renders supported variables, sections, lambdas, and partials, with line-and-column diagnostics when a template is malformed.
+
+Use it when several workflows share instructions or configuration fragments. Partial discovery and cycle diagnostics make those dependencies visible instead of leaving each caller to manage recursive text inclusion.
 
 ```mermaid
 flowchart LR
-    Input["Template and values"] --> Work["Template engine"]
-    Work --> Output["Rendered prompt or config"]
+    Need["Shared prompt template and<br/>run-specific values"] --> Work["Resolve partials and render<br/>the supported template syntax"]
+    Work --> Result["Ready-to-use instructions or configuration"]
 ```
 
 ## What you can do

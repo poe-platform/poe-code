@@ -1,11 +1,13 @@
 # Lua Runtime
 
-Run Lua document filters in Rust or WebAssembly. Evaluate functions, tables, and standard-library operations without installing a native Lua executable.
+Run supported Lua document filters inside a Rust or WebAssembly application. The evaluator gives a document pipeline functions, tables, and supported standard-library operations without requiring a separately installed Lua executable.
+
+Use it when a conversion needs a small programmable transformation rather than a new hard-coded option. Host integration and the documented language limits determine which filters can run.
 
 ```mermaid
 flowchart LR
-    Input["Lua source"] --> Work["Bounded evaluator"]
-    Work --> Output["Lua values"]
+    Need["Lua filter supplied to a document workflow"] --> Work["Evaluate with supported<br/>language and host operations"]
+    Work --> Result["Values the conversion pipeline can consume"]
 ```
 
 ## Get started

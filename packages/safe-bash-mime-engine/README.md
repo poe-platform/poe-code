@@ -1,6 +1,8 @@
 # Identify media from bytes
 
-Choose a content handler using file signatures and MIME types. This engine recognizes common image, audio, video, archive, document, and text formats, with filename extensions as a fallback.
+Choose how to handle an uploaded or generated file even when its name is missing or misleading. This engine checks byte signatures for common media, archive, document, and text formats, then falls back to filename extensions where needed.
+
+Use the result to route content to a previewer, extractor, or converter. Type recognition helps choose a handler; it does not replace that handler's validation of the file.
 
 ```mermaid
 flowchart LR

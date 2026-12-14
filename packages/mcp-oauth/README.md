@@ -1,11 +1,13 @@
 # MCP OAuth Client
 
-Connect MCP HTTP clients to OAuth-protected services. Discover authorization metadata, obtain and refresh credentials, persist sessions, and verify access tokens through explicit client components.
+Connect an MCP client to services that require a browser login, then keep that connection usable as tokens expire. MCP OAuth handles endpoint discovery, authorization, credential persistence, and refresh through components your host can compose.
+
+Use it when a tool connection must survive beyond one request or resume after user consent arrives. Your application owns the browser interaction and storage policy instead of spreading OAuth state handling across individual tool calls.
 
 ```mermaid
 flowchart LR
-    Input["Protected MCP service"] --> Work["OAuth authorization and session"]
-    Work --> Output["Authenticated client request"]
+    Need["Protected tool service<br/>requires authorization"] --> Work["Complete login and persist the session"]
+    Work --> Result["Reuse the connection and<br/>refresh expiring credentials"]
 ```
 
 ## Usage

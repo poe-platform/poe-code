@@ -1,11 +1,18 @@
 # Spreadsheet Engine
 
-Convert, edit, and recalculate spreadsheets with only the formats your application selects. Register readers and writers explicitly and supply filesystem, network, and password capabilities as needed.
+Turn an uploaded spreadsheet into the data or document your application needs, with supported edits and formula recalculation along the way. Spreadsheet Engine combines selected readers and writers around one workbook workflow instead of requiring a custom conversion path for every format pair.
+
+Use it to normalize an export to CSV, merge workbook data, or produce an updated XLSX. Register only the formats you need, then supply file, network, and password capabilities through the host.
+
+Conversions can preserve cached formula values or request supported recalculation. Streaming and caller-backed storage are available for compatible operations; the workbook and format limits below explain when data still remains resident.
 
 ```mermaid
 flowchart LR
-    Input["Selected format readers"] --> Work["Workbook operations"]
-    Work --> Output["Selected format writers"]
+    Inputs["Selected spreadsheet readers"] --> Book["Shared workbook operations"]
+    Book --> Edit["Edit, merge, or recalculate"]
+    Edit --> Workbook["Workbook the recipient can edit"]
+    Edit --> Data["Tabular data for the next system"]
+    Book -->|Preserve cached values| Transcode["Transcode to a selected format"]
 ```
 
 ## What you can do

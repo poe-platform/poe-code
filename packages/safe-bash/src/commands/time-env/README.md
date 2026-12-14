@@ -1,11 +1,11 @@
 # Time and environment
 
-Read the invocation environment, format dates, and wait within a shell workflow.
+Make a script's inputs and timing explicit: inspect its environment, run with selected variables, format timestamps, or pause between steps. These commands keep routine workflow control in shell syntax instead of pushing it into the surrounding application.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files or stdin"] --> Work["Time and environment"]
-    Work --> Output["Streams or virtual files"]
+    Input["Workflow settings and timing needs"] --> Work["Select variables, format dates, or wait"]
+    Work --> Output["Explicit inputs and timing for script steps"]
 ```
 
 ## Register the family

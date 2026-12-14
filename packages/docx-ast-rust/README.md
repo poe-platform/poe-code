@@ -1,11 +1,13 @@
 # Word Document Writer
 
-Create editable Word documents from structured content. Preserve headings, tables, numbering, links, images, and Office Math without requiring Word, a browser, or a conversion service.
+Give recipients a Word document they can continue editing. This writer turns a shared document tree into DOCX with supported headings, tables, numbering, links, images, and Office Math.
+
+Use it for reports or templates that need a handoff into an editing workflow. Your application supplies structured content and receives document bytes without requiring an installed Word application, browser, or conversion service.
 
 ```mermaid
 flowchart LR
-    Input["Document AST"] --> Work["OOXML parts"]
-    Work --> Output["Editable DOCX document"]
+    Need["Structured report content"] --> Work["Write Word parts and relationships"]
+    Work --> Result["Recipient opens an editable DOCX"]
 ```
 
 ## Get started

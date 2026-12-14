@@ -1,11 +1,13 @@
 # OAuth MCP Test Server
 
-Exercise an MCP client's full OAuth login against a controllable local fixture. Start an HTTP MCP resource and an authorization server together, then test discovery, consent, refresh, and revocation.
+Check that an MCP client can get from an unauthenticated connection to a successful protected tool call. This fixture runs the HTTP MCP resource and OAuth server together, with controllable consent, credentials, refresh, and revocation.
+
+Use it when developing a login flow or reproducing a connection failure. Local endpoints let the test choose its state without depending on a live service or a person's account.
 
 ```mermaid
 flowchart LR
-    Input["MCP client"] --> Work["Local authorization server"]
-    Work --> Output["Protected MCP tools"]
+    Need["Client connects without credentials"] --> Work["Exercise local discovery,<br/>login, and token lifecycle"]
+    Work --> Result["Call the protected tools and<br/>assert the result"]
 ```
 
 ## Quick Start

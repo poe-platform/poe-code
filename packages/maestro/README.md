@@ -1,11 +1,13 @@
 # Maestro
 
-Drive tasks through a workflow you define in Markdown. Map states to agent prompts, choose a task backend, and let the runtime dispatch work and apply transitions.
+Move a queue of tasks through a repeatable process instead of manually handing each task from one agent prompt to the next. Maestro maps task states to prompts in a Markdown workflow, dispatches active states, and applies the resulting transitions.
+
+Use it for work that has distinct stages, such as implementation and review, with tasks stored in a supported backend. The workflow document makes the rules inspectable, and terminal states tell the runtime when to stop work and clean up its workspace.
 
 ```mermaid
 flowchart LR
-    Input["Task state"] --> Work["Configured agent prompt"]
-    Work --> Output["Result and next state"]
+    Need["Task enters an active workflow state"] --> Work["Dispatch its prompt and apply the result"]
+    Work --> Result["Advance to another stage or finish the task"]
 ```
 
 ## Environment Variables

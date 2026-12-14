@@ -1,6 +1,8 @@
 # Generate PDFs from layout blocks
 
-Create PDF 1.7 bytes from paragraphs, images, tables, and explicit fonts. This layout engine is used by spreadsheet conversion and can also render documents supplied directly by an application.
+Turn application data into a PDF report using paragraphs, images, and tables. This engine handles layout and emits PDF 1.7 bytes, so a report generator can describe its content without writing PDF objects itself.
+
+Supply fonts explicitly to make typography part of the document definition. The same engine serves spreadsheet conversion and applications that build layout blocks directly.
 
 ```mermaid
 flowchart LR

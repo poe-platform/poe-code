@@ -1,11 +1,13 @@
 # Tiny OAuth Test Server
 
-Test OAuth clients against a local authorization server you can control. Exercise PKCE, consent, signed access tokens, refresh, and revocation without a live identity provider.
+Test the OAuth states that are difficult to arrange with a real account. Tiny OAuth Test Server provides a local issuer with PKCE, controllable consent, signed tokens, refresh, and revocation.
+
+Use it to check login, expiry, or revoked credentials in repeatable client tests. You can run the full authorization flow or issue a test token directly when the behavior under examination starts after login.
 
 ```mermaid
 flowchart LR
-    Input["Test client"] --> Work["Local OAuth endpoints"]
-    Work --> Output["Signed test credentials"]
+    Need["OAuth client behavior to reproduce"] --> Work["Set consent and token state on<br/>a local issuer"]
+    Work --> Result["Exercise login, refresh,<br/>expiry, or revocation"]
 ```
 
 ## Quick Start

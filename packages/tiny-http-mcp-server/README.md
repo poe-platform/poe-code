@@ -1,11 +1,13 @@
 # Tiny HTTP MCP Server
 
-Expose tools, prompts, and resources over Streamable HTTP. Run a standalone server, mount Express middleware, or handle requests in a Fetch host with the same MCP surface.
+Make application functions available to MCP clients over HTTP without building the protocol server around them. Register tools, resources, and prompts, then choose a standalone listener, Express middleware, or a supported Fetch host.
+
+Use it when an integration must be reachable as a service instead of a subprocess attached to one client. The same registrations can serve the selected HTTP host, with explicit authentication and session configuration.
 
 ```mermaid
 flowchart LR
-    Input["HTTP MCP request"] --> Work["Tools, prompts, and resources"]
-    Work --> Output["JSON or streamed response"]
+    Need["MCP client connects to your service"] --> Work["Discover and invoke registered<br/>application tools"]
+    Work --> Result["Receive structured results or<br/>streamed updates"]
 ```
 
 ## Install

@@ -1,11 +1,13 @@
 # Stdio MCP Test Server
 
-Check an MCP client against predictable tools. Use a Caesar cipher and a fixed word-of-the-day response to verify transport, tool discovery, arguments, and returned content.
+Verify an MCP connection before involving a real service. This fixture serves a Caesar cipher and a fixed word-of-the-day tool, giving discovery and calls predictable inputs and outputs.
+
+Use it when setting up a new client or diagnosing why a tool call fails. Known answers let you check transport, optional arguments, and content formatting independently of external data or credentials.
 
 ```mermaid
 flowchart LR
-    Input["MCP client"] --> Work["Deterministic fixture tools"]
-    Work --> Output["Predictable responses"]
+    Need["New or failing MCP client setup"] --> Work["Discover and call a predictable local tool"]
+    Work --> Result["Confirm the result matches the expected text"]
 ```
 
 ## Quick start

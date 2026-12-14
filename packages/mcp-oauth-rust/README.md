@@ -1,11 +1,13 @@
 # MCP OAuth Client Rust
 
-Connect MCP HTTP clients to OAuth-protected services. Discover authorization metadata, obtain and refresh credentials, persist sessions, and verify access tokens through explicit client components. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Keep a native MCP integration connected when a service requires browser authorization and expiring credentials. These private Rust bindings cover discovery, authorization, session persistence, and refresh through explicit client components.
+
+Use them when your host needs the OAuth lifecycle around HTTP tool calls instead of implementing each exchange itself. The host still supplies its transports and interaction policy; native compatibility and availability are documented below.
 
 ```mermaid
 flowchart LR
-    Input["Protected MCP service"] --> Work["OAuth authorization and session in Rust"]
-    Work --> Output["Authenticated client request"]
+    Need["MCP service asks the client to authorize"] --> Work["Discover endpoints and<br/>establish a saved session"]
+    Work --> Result["Make authenticated calls and<br/>refresh credentials"]
 ```
 
 ## Get started

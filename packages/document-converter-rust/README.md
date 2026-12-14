@@ -1,11 +1,15 @@
 # Document Converter
 
-Export semantic HTML or Pandoc documents to Word and PDF through a shared Rust document model. Supply image and font resources explicitly and receive output bytes, diagnostics, and usage.
+Turn existing HTML or Pandoc content into documents people can download and use. Document Converter sends that content through one Rust model to create editable Word files or paginated PDFs, with images and fonts supplied by the host.
+
+Use it for generated reports, exports, or document workflows that already produce semantic content. You keep the input generation and resource policy; the converter handles the supported format mapping and returns bytes, diagnostics, and usage.
 
 ```mermaid
 flowchart LR
-    Input["HTML or Pandoc AST"] --> Work["Shared document model"]
-    Work --> Output["DOCX or PDF bytes"]
+    HTML["HTML report content"] --> Model["Shared document conversion"]
+    Pandoc["Pandoc document AST"] --> Model
+    Model --> Word["Editable Word document"]
+    Model --> PDF["PDF ready to distribute"]
 ```
 
 ## Get started

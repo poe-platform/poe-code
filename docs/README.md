@@ -1,6 +1,8 @@
 # Poe Code documentation
 
-Find the guide for the task you want to complete: configure an agent, run a workflow, embed a package, or understand how the repository is maintained.
+Choose the shortest route from an idea to a working agent task. Start with setup for a first run, choose a workflow for multi-step work, or go directly to a package guide when you want agent capabilities inside your own application.
+
+The links below are organized by what you want to accomplish, so you do not need to learn the repository layout before finding the right entrypoint.
 
 ```mermaid
 flowchart LR

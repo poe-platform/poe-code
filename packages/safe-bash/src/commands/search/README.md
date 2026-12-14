@@ -1,11 +1,11 @@
 # Recursive search
 
-Search text across a virtual workspace with rg-style patterns, file selection, and result formatting.
+Find the relevant code or document passage before reading entire files. Recursive search combines rg-style patterns, file selection, and result formatting over the virtual workspace, giving a script or agent a focused set of matches to investigate.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files or stdin"] --> Work["Recursive search"]
-    Work --> Output["Streams or virtual files"]
+    Input["A workspace and a search question"] --> Work["Select files and match patterns"]
+    Work --> Output["Relevant locations to investigate"]
 ```
 
 ## Register the family

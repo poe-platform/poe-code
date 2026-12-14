@@ -1,11 +1,16 @@
 # Toolcraft OpenAPI
 
-Turn an OpenAPI document into a command client shared by humans and agents. Generate Toolcraft commands or build a runtime client, then expose CLI, MCP, and SDK surfaces.
+Make an existing HTTP API usable from a terminal, an agent, and application code without hand-writing each endpoint adapter. Toolcraft OpenAPI derives a command client from the API's OpenAPI document, either as generated source or at runtime.
+
+Use it when an internal service already has a schema but people still assemble requests manually. Supply deployment URLs and authentication in your application; the derived command model supplies the supported operations for Toolcraft's CLI, MCP, and SDK interfaces.
 
 ```mermaid
 flowchart LR
-    Input["OpenAPI document"] --> Work["Generated or runtime client"]
-    Work --> Output["CLI, MCP, and SDK"]
+    Spec["Existing OpenAPI document"] --> Client["Generated or runtime commands"]
+    Host["Deployment URL and authentication"] --> Client
+    Client --> CLI["People use terminal commands"]
+    Client --> MCP["Agents discover service tools"]
+    Client --> SDK["Application code calls the same API"]
 ```
 
 ## Usage

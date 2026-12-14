@@ -1,11 +1,13 @@
 # Agent Trace Viewer
 
-Browse agent conversations and inspect where a run spent its context. Open normalized traces in the terminal or export an HTML view for closer inspection.
+See what an agent actually read, said, and did before you trust or troubleshoot its result. Agent Trace Viewer opens normalized conversations in the terminal and shows where the run spent its context.
+
+Use it to revisit a failed attempt, inspect a long conversation, or export an HTML view for closer reading. You can navigate the recorded run instead of piecing it together from raw provider log files.
 
 ```mermaid
 flowchart LR
-    Input["Agent trace files"] --> Work["Discover and summarize"]
-    Work --> Output["Terminal or HTML viewer"]
+    Need["A completed or failed agent session"] --> Work["Browse conversation and context usage"]
+    Work --> Result["Understand the steps behind the result"]
 ```
 
 ## CLI Usage

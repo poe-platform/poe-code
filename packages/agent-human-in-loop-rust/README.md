@@ -1,11 +1,13 @@
 # Human in the Loop Rust
 
-Ask a person to approve an operation before your application continues. Receive an explicit approval or decline, with an optional reason, through a pluggable UI provider. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Put a person's decision into a native automation flow as a result the application can act on. These private Rust bindings validate an approval request, invoke a UI provider, and return an approval or decline with an optional reason.
+
+Use the macOS provider for a local confirmation dialog or inject a provider for your host. The calling workflow can branch on the answer without parsing dialog text or coupling its logic to the UI.
 
 ```mermaid
 flowchart LR
-    Input["Approval request"] --> Work["Human dialog in Rust"]
-    Work --> Output["Approved or declined result"]
+    Need["An operation needs a human decision"] --> Work["Present the request through your UI provider"]
+    Work --> Result["Continue or decline using a<br/>structured answer"]
 ```
 
 ## What you can do

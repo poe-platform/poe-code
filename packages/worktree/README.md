@@ -1,11 +1,16 @@
 # Worktree
 
-Create and track Git worktrees for separate agent tasks. Keep a YAML registry of managed checkouts and reconcile it with Git before listing or removing work.
+Give concurrent agent tasks separate working copies without losing track of where they live. Worktree creates Git worktrees, records them in a YAML registry, and reconciles that registry with Git for later listing and removal.
+
+Use it when one task should not mix its uncommitted files with another task's workspace. The managed record ties the checkout to its task and supports explicit cleanup when the work is finished.
 
 ```mermaid
 flowchart LR
-    Input["Task and base revision"] --> Work["Git worktree and registry"]
-    Work --> Output["Managed checkout"]
+    Repo["Repository and base revision"] --> A["Task A worktree"]
+    Repo --> B["Task B worktree"]
+    A --> Registry["Registry tracks managed checkouts"]
+    B --> Registry
+    Registry --> Cleanup["List, reconcile, and remove finished work"]
 ```
 
 ## Usage

@@ -1,11 +1,13 @@
 # Config Extends Rust
 
-Compose layered configuration and prompt documents without losing where a value came from. Resolve inherited files, merge overrides, and render prompt partials inside configured roots. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Share configuration defaults across native tools while keeping local exceptions understandable. This private Rust resolver follows inherited documents, applies overrides, and retains where resolved values came from.
+
+Use it for a project settings file or prompt that should reuse a base document. Configured roots and partial resolution replace ad hoc file loading, while provenance helps explain which layer supplied a setting.
 
 ```mermaid
 flowchart LR
-    Input["Base documents and overrides"] --> Work["Resolve and merge in Rust"]
-    Work --> Output["Configuration with provenance"]
+    Need["Shared defaults and project overrides"] --> Work["Resolve inherited files with provenance"]
+    Work --> Result["Use settings and explain their source"]
 ```
 
 ## Get started

@@ -1,11 +1,13 @@
 # Config Mutations
 
-Apply ordered file and configuration changes through an injected filesystem. Merge JSON, TOML, and YAML, render templates, or stage a group of edits in a transaction.
+Add your application's settings to existing files without making users choose between your setup and theirs. Config Mutations parses JSON, TOML, and YAML, applies ordered edits, and supports templates and grouped transactions through an injected filesystem.
+
+Use it for configure and unconfigure commands that should change selected values while preserving unrelated configuration. Callers share mutation and observation behavior instead of maintaining separate editors for each format.
 
 ```mermaid
 flowchart LR
-    Input["Requested file and config edits"] --> Work["Ordered mutations"]
-    Work --> Output["Updated files or transaction"]
+    Need["Setup requests a few configuration changes"] --> Work["Parse files and apply ordered edits"]
+    Work --> Result["Configured application with<br/>existing settings retained"]
 ```
 
 ## Usage

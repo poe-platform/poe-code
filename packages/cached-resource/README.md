@@ -1,11 +1,13 @@
 # Cached Resource
 
-Keep JSON resources available across restarts and network outages. Read through memory and filesystem caches, refresh stale data in the background, and fall back to data bundled with your application.
+Keep a model list, catalog, or other JSON resource usable when the network is slow or unavailable. Cached Resource checks memory and disk, refreshes stale data in the background, and can return the copy bundled with your application.
+
+Use it for data that should improve when online without making every startup depend on a successful fetch. The returned metadata distinguishes fresh, stale, and bundled values so your application can choose how to present them.
 
 ```mermaid
 flowchart LR
-    Input["Resource request"] --> Work["Memory and disk cache"]
-    Work --> Output["Fresh, stale, or bundled data"]
+    Need["Application needs a catalog now"] --> Work["Check memory and disk; refresh when needed"]
+    Work --> Result["Return usable data with its freshness"]
 ```
 
 ## Usage

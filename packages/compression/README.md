@@ -1,11 +1,13 @@
 # Portable Compression
 
-Compress and decompress byte streams incrementally with raw DEFLATE, zlib, and gzip. Consume owned output chunks with backpressure, cancellation, and explicit reader cleanup.
+Add compressed input and output to a byte-processing pipeline without collecting the whole result first. The portable codec streams raw DEFLATE, zlib, and gzip chunks, letting the downstream consumer control the pace.
+
+Use it inside a document, archive, or network adapter that already owns its input and destination. Shared cancellation, cleanup, and optional byte-API memory admission help it fit into that surrounding workflow; the codec itself does not provide a whole-operation memory cap.
 
 ```mermaid
 flowchart LR
-    Input["Input byte stream"] --> Work["Compression codec"]
-    Work --> Output["Output byte stream"]
+    Need["Compressed input or bytes to encode"] --> Work["Process chunks as the consumer is ready"]
+    Work --> Result["Feed decoded data or<br/>compressed output onward"]
 ```
 
 ## Get started

@@ -1,11 +1,13 @@
 # Poe Code Config Rust
 
-Resolve global and project settings through declared configuration scopes. Keep defaults, environment overrides, validation, and JSON Schema generation consistent across CLI and SDK consumers. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Give native-backed commands one answer to which setting wins. This private Rust implementation resolves declared scopes across defaults, global and project files, and environment overrides, with shared validation and schema generation.
+
+Use it when several commands read or write the same settings. Typed scopes keep their names and rules together, and the configuration store handles persistence instead of each caller reproducing precedence and file-update logic.
 
 ```mermaid
 flowchart LR
-    Input["Defaults and config files"] --> Work["Schema and environment resolution in Rust"]
-    Work --> Output["Resolved scope values"]
+    Need["Defaults, project settings,<br/>and environment overrides"] --> Work["Resolve and validate the declared scope"]
+    Work --> Result["Commands use consistent effective settings"]
 ```
 
 Filesystem operations share the application's public `@poe-platform/safe-fs`

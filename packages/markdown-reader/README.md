@@ -1,14 +1,13 @@
 # Markdown Reader
 
-Give an agent the section it needs without filling its context with an entire document. Markdown Reader turns a Markdown file into a table of contents, then returns a selected section with its original Markdown intact.
+Let an agent find the relevant part of a long document before spending context on its contents. Markdown Reader returns a heading index, then retrieves a chosen section with its original Markdown intact.
 
-Use it to navigate long plans, retrieve reference material, or let an MCP client explore documentation one section at a time.
+Use it for a plan with many stages, a large reference document, or MCP-based documentation browsing. A caller can inspect the structure, choose a section, and omit nested sections when it only needs the immediate instructions.
 
 ```mermaid
 flowchart LR
-    File["Markdown document"] --> Index["Headings and frontmatter"]
-    Index --> Pick["Choose a section"]
-    Pick --> Text["Section Markdown"]
+    Need["Long plan or reference document"] --> Work["Browse headings and choose a section"]
+    Work --> Result["Read the relevant Markdown in<br/>the next prompt"]
 ```
 
 | You need to…                      | Use                                         |

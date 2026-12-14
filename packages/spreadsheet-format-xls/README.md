@@ -1,11 +1,13 @@
 # XLS Spreadsheets
 
-Read and write legacy Excel workbooks through the shared spreadsheet engine. Add XLS support explicitly alongside the other formats your application needs.
+Keep legacy Excel files usable in the same workflow as newer spreadsheets. The XLS module reads and writes supported binary workbooks through Spreadsheet Engine, so existing workbook edits and conversions can apply to `.xls` input too.
+
+Use it when customers or older systems still exchange XLS files. Register it with your other required formats and keep the legacy byte handling out of the application's transformation logic.
 
 ```mermaid
 flowchart LR
-    Input["XLS document"] --> Work["Spreadsheet model"]
-    Work --> Output["Edited XLS or selected format"]
+    Need["Legacy XLS file still used by a workflow"] --> Work["Apply shared workbook reading and editing"]
+    Work --> Result["Save XLS or convert to the<br/>selected destination"]
 ```
 
 ## Get started

@@ -1,11 +1,13 @@
 # XLSX Spreadsheets
 
-Read and write modern Excel workbooks through the shared spreadsheet engine. Compose XLSX with selected readers and writers for editing and conversion.
+Accept an Excel workbook, apply the supported spreadsheet operations, and return a file the user can keep working with. This module connects XLSX reading and writing to Spreadsheet Engine and can also import supported XLSB input.
+
+Use it for workbook uploads, updated report downloads, or selected-sheet CSV exports alongside the CSV module. Supported formulas and metadata pass through the shared model; unsupported attachments and mappings reject before conversion drops them.
 
 ```mermaid
 flowchart LR
-    Input["XLSX document"] --> Work["Spreadsheet model"]
-    Work --> Output["Edited XLSX or selected format"]
+    Need["User uploads an Excel workbook"] --> Work["Read and transform through the<br/>spreadsheet engine"]
+    Work --> Result["Return an updated workbook or<br/>selected export"]
 ```
 
 ## Get started

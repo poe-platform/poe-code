@@ -1,6 +1,8 @@
 # Pattern matching with work limits
 
-Search text and evaluate shell patterns using the shared matcher behind Safe Bash’s grep, rg, sed, awk, and structured queries. The engine keeps captures, byte offsets, compilation limits, and cancellation under caller control.
+Put explicit work limits around pattern matching used by search and text-processing commands. This engine lets callers configure compilation and matching budgets and cancellation, so a pattern does not get an unlimited allowance merely because the surrounding command has bounded file input.
+
+Safe Bash's grep, rg, sed, awk, and structured queries share its matching and capture machinery. Use it when implementing a command that needs both pattern results and control over the matching work.
 
 ```mermaid
 flowchart LR

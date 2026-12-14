@@ -1,11 +1,13 @@
 # Auth Store
 
-Persist service credentials behind one asynchronous store API. Choose a desktop backend or provide portable storage for an embedded host; callers use the same get, set, and delete operations.
+Let users sign in once and reuse their credentials across application runs. Auth Store gives service integrations one asynchronous store API while your application chooses an encrypted file, macOS Keychain, or injected portable backend.
+
+Use it when several services need login, lookup, and logout behavior without each implementing its own persistence. Storage choices and backend requirements stay visible to the application.
 
 ```mermaid
 flowchart LR
-    Input["Service credential"] --> Work["Secret store"]
-    Work --> Output["Configured storage backend"]
+    Need["User signs in to a service"] --> Work["Persist through the configured<br/>credential backend"]
+    Work --> Result["Later calls retrieve the saved credential"]
 ```
 
 ## Usage

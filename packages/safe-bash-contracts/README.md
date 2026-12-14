@@ -1,6 +1,8 @@
 # Safe Bash command contracts
 
-Connect commands, plugins, filesystems, and byte streams through one shared contract. These interfaces let a custom command participate in Safe Bash’s registry, cancellation, cleanup, and filesystem capability checks.
+Make a custom command work with the rest of a Safe Bash session. These shared interfaces connect it to the caller's files, byte streams, cancellation, and cleanup lifecycle instead of making the command invent its own integration protocol.
+
+Use the contracts when writing a plugin or connecting a filesystem provider. They give independently implemented components a common way to register work and describe the capabilities they can actually supply.
 
 ```mermaid
 flowchart LR

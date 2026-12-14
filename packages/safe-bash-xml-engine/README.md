@@ -1,6 +1,8 @@
 # Query and transform XML
 
-Format XML, evaluate XPath, and convert XML to JSON over a caller-supplied filesystem. Safe Bash’s XML commands share parsing, decoding, stored document indexes, and resource accounting.
+Extract the fields you need from an XML document, reformat it for inspection, or convert it for a JSON-based pipeline. This engine performs those operations over the caller's filesystem through parsing, XPath, and conversion support.
+
+Safe Bash's XML commands share decoding, stored document indexes, and resource accounting, so each command can use document structure without implementing a separate XML processing layer.
 
 ```mermaid
 flowchart LR

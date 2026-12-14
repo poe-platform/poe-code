@@ -1,11 +1,13 @@
 # PDF Document Writer
 
-Lay out structured documents into PDF pages with selectable text, fonts, images, tables, and links. Inspect the editable page layout before serialization in Rust or WebAssembly.
+Generate a paginated report people can read, search, and follow links in. This Rust writer lays out a shared document tree with supported text, fonts, images, and tables, then serializes the result as PDF.
+
+Use it when the same structured content also feeds another document format, or when your application needs to inspect page layout before writing bytes. The editable layout separates content construction from pagination and painting.
 
 ```mermaid
 flowchart LR
-    Input["Document AST"] --> Work["Page layout and paint operations"]
-    Work --> Output["PDF bytes"]
+    Need["Structured report with text and tables"] --> Work["Lay out pages and inspect paint operations"]
+    Work --> Result["Deliver a PDF with selectable text and links"]
 ```
 
 ## Get started

@@ -1,11 +1,15 @@
 # Pipeline
 
-Run a task plan through an ordered sequence of agent steps. Choose participants, prompts, skills, MCP servers, and lifecycle hooks in a Markdown document.
+Turn your usual implementation and review sequence into a workflow an agent runner can repeat. Pipeline reads ordered steps from a Markdown plan, including each participant's prompt, skills, MCP servers, and lifecycle hooks.
+
+Use it when a task needs deliberate handoffs between stages rather than a single long instruction. The plan records who should do what next, and the runner carries that sequence through to its run results.
 
 ```mermaid
 flowchart LR
-    Input["Markdown plan"] --> Work["Ordered agent steps"]
-    Work --> Output["Completed plan and run results"]
+    Plan["Markdown defines participants and steps"] --> First["First configured agent step"]
+    First --> Next["Next configured step"]
+    Next --> Rest["Remaining steps in order"]
+    Rest --> Results["Run results to inspect"]
 ```
 
 ## Quickstart

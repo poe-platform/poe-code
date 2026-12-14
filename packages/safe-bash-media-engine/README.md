@@ -1,6 +1,8 @@
 # Connect shell media tools to native execution
 
-Run FFmpeg, ffprobe, and ImageMagick through explicit native execution bindings. This engine parses command arguments, discovers likely input dependencies, and connects virtual shell streams to an authenticated media service.
+Connect a virtual media workflow to a native service that can do the processing. This engine bridges FFmpeg, ffprobe, and ImageMagick arguments and shell streams to an explicitly configured, authenticated execution binding.
+
+Use it when those commands need native media capabilities. Argument parsing and likely input discovery are shared here, so each command adapter does not need its own service-connection machinery.
 
 ```mermaid
 flowchart LR

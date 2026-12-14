@@ -1,11 +1,13 @@
 # Terminal Name
 
-Label an agent's terminal session with a useful task name. Rename the current tmux window or iTerm tab when supported, with best-effort behavior on other hosts.
+Find the right agent terminal when several tasks are running at once. Terminal Name labels the current tmux window or supported iTerm tab with a task name, making the terminal switcher useful as a task list.
+
+Call it when a run starts or changes focus. Detection is best-effort, and unsupported hosts do not need their own naming integration.
 
 ```mermaid
 flowchart LR
-    Input["Task name"] --> Work["Terminal detection"]
-    Work --> Output["tmux window or iTerm tab title"]
+    Need["Several terminal tasks need<br/>recognizable labels"] --> Work["Detect the current supported window or tab"]
+    Work --> Result["Show the task name where you<br/>switch terminals"]
 ```
 
 ## Get started

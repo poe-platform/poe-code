@@ -1,25 +1,24 @@
 # Safe Bash
 
-Give an application or agent a shell that works with the files you provide. Safe Bash runs scripts, pipelines, and command plugins against an explicit filesystem without launching a host Bash process.
+Give agents a familiar way to explore files, transform data, and produce documents inside your application. Safe Bash runs shell scripts and pipelines against the filesystem you supply, so an agent can combine commands to solve a task without your application implementing a separate tool for every combination.
 
-Use it for agent workspaces, browser tools, document processing, and repeatable data workflows. Choose the commands, storage, network access, and runtime capabilities your application needs.
+Keep a task's inputs and generated files together in memory, mount storage you already use, or embed a shell in a browser tool. Your application chooses the available commands and explicitly connects network and runtime capabilities. The shell interpreter does not need a host Bash process.
 
 ```mermaid
 flowchart LR
-    App["Application or agent"] --> Shell["Safe Bash interpreter"]
-    Shell --> Commands["Registered command plugins"]
-    Commands --> FS["Supplied filesystem"]
-    Commands --> Services["Explicit network and runtime capabilities"]
-    Shell --> Result["Output streams and exit status"]
+    App["Agent task: inspect, transform, create"] --> Shell["Compose commands in a script or pipeline"]
+    Shell --> FS["Read inputs and save results in your filesystem"]
+    Shell --> Services["Use the capabilities your application connects"]
+    Shell --> Result["Return output and status to the application"]
 ```
 
-| Build with it           | What you get                                                             |
-| ----------------------- | ------------------------------------------------------------------------ |
-| Agent workspaces        | Virtual files, shell scripts, search, edits, and command composition     |
-| Data pipelines          | Text tools, JSON/YAML/XML queries, CSV tools, and SQLite                 |
-| Document workflows      | Word, PowerPoint, PDF, spreadsheet, image, and media commands            |
-| Embedded terminals      | A portable shell for Node, browsers, and Workers                         |
-| Controlled integrations | Explicit plugins, filesystem adapters, cancellation, and resource limits |
+| Build with it           | What you get                                                                                 |
+| ----------------------- | -------------------------------------------------------------------------------------------- |
+| Agent workspaces        | Let an agent discover and edit task files using familiar shell operations                    |
+| Data pipelines          | Combine filters and queries into a workflow instead of adding a new application endpoint     |
+| Document workflows      | Inspect, convert, and generate supported office and media formats in the same workspace      |
+| Embedded terminals      | Offer shell workflows in Node, browsers, and Workers                                         |
+| Controlled integrations | Choose available tools and storage, with explicit capability grants and configurable budgets |
 
 ## Run your first script
 
@@ -86,7 +85,7 @@ try {
 }
 ```
 
-Here `fs` is your supplied filesystem. Only registered commands are available. Duplicate registration fails unless replacement is explicit.
+Here `fs` is your supplied filesystem. Command plugins must be registered; shell builtins remain available. Duplicate registration fails unless replacement is explicit.
 
 | Workflow                   | Explore                                                                                                                                                                                                                                                 |
 | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

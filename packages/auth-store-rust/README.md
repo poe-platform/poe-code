@@ -1,11 +1,13 @@
 # Auth Store Rust
 
-Persist service credentials behind one asynchronous store API. Choose a desktop backend or provide portable storage for an embedded host; callers use the same get, set, and delete operations. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Keep login persistence out of native service integrations. This private Rust implementation gives each integration asynchronous get, set, and delete operations while the host selects a credential-storage backend.
+
+Use it when a native client should reuse a saved credential across runs instead of asking for it every time. Desktop and injected portable storage follow the same consumer API; backend support and protection remain explicit.
 
 ```mermaid
 flowchart LR
-    Input["Service credential"] --> Work["Secret store in Rust"]
-    Work --> Output["Configured storage backend"]
+    Need["Credential obtained during login"] --> Work["Save through the selected host backend"]
+    Work --> Result["Reuse or remove the credential in later runs"]
 ```
 
 ## What you can do

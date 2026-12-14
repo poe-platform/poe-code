@@ -1,11 +1,13 @@
 # Toolcraft Schema Rust
 
-Describe command inputs once for TypeScript inference, runtime validation, and JSON Schema. Compose typed descriptors and share them with Standard Schema consumers. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Keep native-backed tool validation in agreement with the schema your clients see. This private Rust implementation supports typed descriptors, JSON Schema compilation, structured issues, and Standard Schema adapters for shared command contracts.
+
+Use it when a tool host must explain invalid input at the right property path or expose the same rules to another schema consumer. The validation and interoperability limits below define the supported schema dialects and host values.
 
 ```mermaid
 flowchart LR
-    Input["Schema descriptors"] --> Work["Validation and serialization in Rust"]
-    Work --> Output["Typed values or JSON Schema"]
+    Need["One declared input contract"] --> Work["Validate in Rust and produce<br/>structured issues or schemas"]
+    Work --> Result["Callers see the same rules the<br/>tool host enforces"]
 ```
 
 ## What you can do

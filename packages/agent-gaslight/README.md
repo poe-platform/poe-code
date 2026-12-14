@@ -1,11 +1,15 @@
 # Gaslight
 
-Give an agent a plan, then follow up in the same conversation. Script checks such as simplification, testing, and delivery while keeping the thread's context and usage history.
+Keep an agent working through the follow-ups you would otherwise type yourself. Gaslight starts from a plan, then asks for checks such as simplification, testing, and delivery in the same conversation.
+
+Use it when the next instruction depends on the work already discussed. The agent retains its thread context, while the configured follow-up sequence and usage history make the run easier to inspect.
 
 ```mermaid
 flowchart LR
-    Input["Plan"] --> Work["Agent conversation"]
-    Work --> Output["Scripted follow-up rounds"]
+    Plan["Plan to implement"] --> Agent["Agent works in its conversation"]
+    Agent --> Followup["Next configured check or instruction"]
+    Followup -->|Same thread and context| Agent
+    Agent --> Result["Run results and usage history"]
 ```
 
 ## CLI

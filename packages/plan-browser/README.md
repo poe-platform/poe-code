@@ -1,11 +1,13 @@
 # Plan Browser
 
-Find and manage Pipeline, Experiment, and Ralph documents in one terminal view. Preview plans, mark them ready, edit them, or archive completed work.
+Find the next ready plan without remembering which harness directory contains it. Plan Browser brings Pipeline, Experiment, and Ralph documents into one terminal view with previews and readiness state.
+
+Use it to choose work, edit a draft, or archive a finished plan. Ready documents appear first, so keeping several kinds of agent workflow does not require separate browsing routines.
 
 ```mermaid
 flowchart LR
-    Input["Plan directories"] --> Work["Unified plan explorer"]
-    Work --> Output["Ready, edited, or archived plans"]
+    Need["Plans spread across supported<br/>harness directories"] --> Work["Preview and sort ready work in one explorer"]
+    Work --> Result["Run, edit, or archive the selected plan"]
 ```
 
 ## Usage

@@ -1,12 +1,14 @@
 # Input budgets for byte commands
 
-Apply one cumulative input limit across encoding and checksum streams. This shared engine lets commands stop oversized input while preserving cancellation and the host’s own input accounting.
+Keep a multi-file encoding or checksum operation within one input allowance. Reuse a `ByteInputBudget` across reads so opening the next stream does not reset the number of bytes already consumed.
+
+Command authors get cumulative accounting and cancellation checks in one place. Once the allowance is exceeded, later reads fail too—even if surrounding code caught the first error—so the same budget cannot accidentally admit more input.
 
 ```mermaid
 flowchart LR
-    A["Byte chunks"]
-    B["Cumulative input budget"]
-    C["Admitted chunks"]
+    A["Chunks from one or more inputs"]
+    B["Count against one shared allowance"]
+    C["Process admitted bytes; stop at the limit"]
     A --> B --> C
 ```
 

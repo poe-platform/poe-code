@@ -1,11 +1,13 @@
 # Workspace Resolver
 
-Turn a workspace locator into the directory where an agent should run. Resolve local paths and supported remote locations through explicit filesystem and Git capabilities.
+Start an agent in the workspace the user meant, whether they supplied a local directory or a supported remote locator. Workspace Resolver parses the location, prepares or resolves it through supplied capabilities, and returns the working directory.
+
+Use it in a launcher that accepts repository references and subdirectories. That keeps locator parsing and checkout preparation out of the code that actually runs the agent.
 
 ```mermaid
 flowchart LR
-    Input["Workspace locator"] --> Work["Resolve or prepare checkout"]
-    Work --> Output["Local working directory"]
+    Need["User supplies a path or repository locator"] --> Work["Resolve the location and<br/>prepare the supported checkout"]
+    Work --> Result["Launch the agent in the intended directory"]
 ```
 
 ## Locator syntax

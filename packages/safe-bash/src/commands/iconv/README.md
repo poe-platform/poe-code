@@ -1,11 +1,11 @@
 # iconv
 
-Convert text between supported character encodings in byte pipelines.
+Prepare text from another encoding for the tool that needs to read it next. `iconv` converts supported character encodings in byte pipelines, helping avoid garbled text when a workflow receives files from different systems.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["iconv"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["Text in a supported source encoding"] --> Work["iconv"]
+    Work --> Output["Bytes in the next tool's encoding"]
 ```
 
 ## Use it in Safe Bash

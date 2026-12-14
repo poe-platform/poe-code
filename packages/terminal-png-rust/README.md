@@ -1,11 +1,13 @@
 # Terminal PNG Rust
 
-Turn ANSI terminal output into shareable PNG images. Preserve terminal colors and layout with bundled fonts, optional window chrome, and configurable padding. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Produce a readable terminal image from a saved transcript through a native renderer. This private Rust implementation interprets ANSI styling, lays out terminal cells with bundled fonts, and returns PNG bytes or writes the requested file.
+
+Use it to attach a command example to documentation or review its appearance after the command has finished. The source text remains the input, so a live terminal window is not required for the capture.
 
 ```mermaid
 flowchart LR
-    Input["ANSI terminal text"] --> Work["Text layout and rasterization in Rust"]
-    Work --> Output["PNG image"]
+    Need["Saved command output with ANSI styles"] --> Work["Lay out terminal cells and<br/>rasterize natively"]
+    Work --> Result["Attach the PNG to a document<br/>or visual review"]
 ```
 
 ## What you can do

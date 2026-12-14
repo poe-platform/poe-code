@@ -1,11 +1,13 @@
 # Agent Harness Tools
 
-Build document-driven agent workflows with shared queues, stages, hooks, plan discovery, and run logs. These components power Pipeline, Gaslight, Ralph, Experiment, and Superintendent.
+Build your own agent workflow without starting over on queues, plan discovery, hooks, and run records. Agent Harness Tools supplies the shared machinery behind Pipeline, Gaslight, Ralph, Experiment, and Superintendent.
+
+Use it when your workflow needs a different sequence of agent steps but still needs to accept queued follow-ups, track progress, and archive finished plans. You supply the execution callbacks; the helpers coordinate the surrounding work.
 
 ```mermaid
 flowchart LR
-    Input["Plans and queued work"] --> Work["Workflow stages and hooks"]
-    Work --> Output["Results, logs, and archives"]
+    Need["Your workflow steps and queued plans"] --> Work["Coordinate stages, hooks, and progress"]
+    Work --> Result["Results and archived plans ready to inspect"]
 ```
 
 ## API

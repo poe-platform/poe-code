@@ -1,11 +1,11 @@
 # Diff and patch
 
-Compare virtual files and apply textual patches without leaving the shell filesystem.
+Review what changed between two virtual files, then apply a textual patch when you want to carry those edits forward. These commands keep comparison and patching in the same workspace as the script that produced the files.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files or stdin"] --> Work["Diff and patch"]
-    Work --> Output["Streams or virtual files"]
+    Input["Two versions of a virtual file"] --> Work["Compare changes or apply a patch"]
+    Work --> Output["Reviewable differences or updated files"]
 ```
 
 ## Register the family

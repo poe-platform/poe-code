@@ -1,11 +1,13 @@
 # Toolcraft Rust
 
-Define a tool once and use it from a CLI, an MCP server, and a typed SDK. Keep input schemas, validation, authentication, help, and execution attached to the same command. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Share one tool definition across terminal users, MCP agents, and in-process callers while opting into Toolcraft's native implementation. Schemas, validation, help, and execution stay attached to the command instead of being recreated for each interface.
+
+Use this private package when evaluating or adopting the Rust runtime deliberately. The shared definition saves adapter work, but native compatibility is still incomplete and the measured native routes are not a performance upgrade; existing applications should follow the availability guidance below.
 
 ```mermaid
 flowchart LR
-    Input["Command definition and schema"] --> Work["Toolcraft in Rust"]
-    Work --> Output["CLI, MCP, and typed SDK"]
+    Need["One command handler and input schema"] --> Work["Native-backed CLI, MCP, and SDK runtimes"]
+    Work --> Result["Call the same operation from<br/>the interface each user needs"]
 ```
 
 ## What you can do

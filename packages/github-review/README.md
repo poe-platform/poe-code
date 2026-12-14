@@ -1,11 +1,13 @@
 # GitHub Review
 
-Read pull requests and publish reviews through a reusable SDK backed by the GitHub CLI. Keep GitHub transport and validation separate from the agent or review workflow that uses them.
+Build a pull-request review workflow without scattering GitHub CLI invocations and response parsing throughout it. GitHub Review provides SDK operations for reading review context and publishing feedback through an authenticated `gh` installation.
+
+Use it beneath a human review tool or agent reviewer. Your application decides what to say and when to publish; the SDK handles the GitHub operations and validates their inputs.
 
 ```mermaid
 flowchart LR
-    Input["Review operation"] --> Work["Authenticated gh CLI"]
-    Work --> Output["GitHub pull request"]
+    Need["Your review workflow requests PR context"] --> Work["Read or publish through authenticated gh"]
+    Work --> Result["Pull-request data or posted review feedback"]
 ```
 
 ## GitHub CLI authentication

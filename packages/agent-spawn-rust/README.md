@@ -1,11 +1,13 @@
 # Agent Spawn Rust
 
-Run coding agents through one API. Send prompts, choose models and permission modes, stream tool activity, inject MCP servers, and resume conversations using the agent's own session identifiers. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Build native coding-agent launches without duplicating each agent's flags, model spelling, and MCP settings. This private Rust implementation plans the invocation, supplies Node execution hosts, and normalizes supported output streams for a task runner or dashboard.
+
+Use it when opting into the native implementation deliberately: the shared event and session data can drive progress displays and follow-up runs, while the catalog handles agent-specific launch details. Interactive and ACP execution still have the limitations described below.
 
 ```mermaid
 flowchart LR
-    Input["Prompt and run options"] --> Work["Installed coding agent in Rust"]
-    Work --> Output["Events, output, and session ID"]
+    Need["Task runner chooses a prompt and agent"] --> Work["Plan launch arguments and<br/>normalize agent events"]
+    Work --> Result["Show progress and retain session information"]
 ```
 
 ## What you can do

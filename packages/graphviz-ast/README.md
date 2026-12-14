@@ -1,11 +1,13 @@
 # Graphviz AST
 
-Parse DOT graphs, calculate layered layouts, and render deterministic SVG. Build graph previews without a Graphviz executable, DOM, or network service.
+Show a dependency graph or workflow from DOT source without provisioning a graph-rendering executable. Graphviz AST parses the supported syntax, calculates a layered layout, and produces SVG inside your application.
+
+Use it for previews that also need editable graph data. The AST lets you inspect or change nodes and edges before rendering, while deterministic layout makes repeated input produce a stable diagram.
 
 ```mermaid
 flowchart LR
-    Input["DOT graph"] --> Work["Graph AST and layout"]
-    Work --> Output["SVG diagram"]
+    Need["DOT describing dependencies or a workflow"] --> Work["Inspect the graph and compute its layout"]
+    Work --> Result["Display an SVG preview or save edited DOT"]
 ```
 
 ## What you can do

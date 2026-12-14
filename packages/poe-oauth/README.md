@@ -1,11 +1,13 @@
 # Poe OAuth
 
-Sign users into the Poe API with PKCE or compose the authorization flow into your own callback route. Validate callback state, exchange codes, and verify credentials.
+Let users connect their Poe account through browser authorization instead of manually copying a credential into your application. Poe OAuth handles PKCE, callback-state validation, code exchange, and credential verification.
+
+Use the provided login flow or compose its pieces into your application's own callback route. The application can keep its existing navigation and session handling while reusing the Poe-specific authorization steps.
 
 ```mermaid
 flowchart LR
-    Input["Browser authorization"] --> Work["Validated callback and code exchange"]
-    Work --> Output["Poe API credential"]
+    Need["User chooses to connect their Poe account"] --> Work["Authorize in the browser and<br/>validate the callback"]
+    Work --> Result["Application receives a<br/>verified Poe credential"]
 ```
 
 ## OAuth

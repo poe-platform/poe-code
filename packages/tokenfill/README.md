@@ -1,11 +1,13 @@
 # Tokenfill
 
-Generate repeatable filler text with an exact token count. Use it to size prompts, exercise context limits, and create reproducible inputs for tokenizer-aware applications.
+Create a prompt-sized input without manually counting tokens or padding text by trial and error. Tokenfill generates deterministic filler with the exact requested count for the selected tokenizer encoding.
+
+Use it to exercise context limits, compare request overhead at a fixed size, or reproduce a tokenizer boundary. The output includes token statistics, and requests remain bounded by the built-in corpus described below.
 
 ```mermaid
 flowchart LR
-    Input["Token count and encoding"] --> Work["Deterministic text generator"]
-    Work --> Output["Text and token statistics"]
+    Need["Test needs a prompt of a<br/>particular token length"] --> Work["Generate repeatable text for<br/>the chosen encoding"]
+    Work --> Result["Use an input with a verified token count"]
 ```
 
 ## CLI

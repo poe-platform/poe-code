@@ -1,6 +1,8 @@
 # Virtual command I/O
 
-Give shell commands a shared way to read files, write streams, stage large working sets, and report errors. Safe Bash’s I/O engine works with the filesystem and cancellation signal supplied by the host.
+Spend a command's implementation on its transformation, with file and stream handling supplied by a shared I/O layer. This engine reads virtual files, writes streams, stages working data, and reports errors using the host's filesystem and cancellation signal.
+
+Use it when multiple commands need the same input and output lifecycle. Reusing the helpers keeps cancellation and cleanup behavior aligned as those commands grow.
 
 ```mermaid
 flowchart LR

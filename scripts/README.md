@@ -1,6 +1,8 @@
 # Terminal screenshots
 
-Turn a command's terminal output into a PNG you can inspect or share. The screenshot utility captures regular CLI output or the visible screen of an interactive terminal, then renders it with terminal window styling.
+See whether terminal output is readable as a user would see it, then share the result as a PNG. The screenshot utility captures regular command output or the visible screen of an interactive terminal and renders it with terminal window styling.
+
+Use it to review help text, tables, spacing, or an interactive screen after a change. A captured terminal view makes layout problems easier to spot than inspecting raw escape sequences or a plain-text log.
 
 ```mermaid
 flowchart LR

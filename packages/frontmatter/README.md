@@ -1,11 +1,13 @@
 # Frontmatter
 
-Read and update YAML metadata at the start of a Markdown document while preserving its body. Use structured diagnostics when an editor or workflow needs precise error locations.
+Keep task settings alongside the instructions people read. Frontmatter reads and writes the YAML header of a Markdown document while preserving the body, so a workflow can update state without rewriting the task itself.
+
+Use it in document-driven tools, editors, or plan validation. Source-aware diagnostics let the interface point to the problematic setting instead of reporting only that the document failed to parse.
 
 ```mermaid
 flowchart LR
-    Input["Markdown with YAML header"] --> Work["Parse or update frontmatter"]
-    Work --> Output["Metadata and original body"]
+    Need["Human-readable task with structured settings"] --> Work["Parse or update the YAML header"]
+    Work --> Result["Workflow metadata and<br/>unchanged document body"]
 ```
 
 ## Get started

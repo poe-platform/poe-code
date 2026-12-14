@@ -1,11 +1,13 @@
 # Poe Authentication for OpenCode
 
-Connect OpenCode to Poe using a browser login or a manually entered API key. The plugin supplies the Poe authentication methods to OpenCode's existing provider flow.
+Use your Poe account from OpenCode's normal provider-login flow. This plugin adds browser authorization and manual API-key entry, so a user can connect Poe without building a separate authentication step around the agent.
+
+Install it in OpenCode, choose the Poe provider, and select the login method that fits your environment. The plugin supplies authentication; OpenCode continues to own the provider experience.
 
 ```mermaid
 flowchart LR
-    Input["OpenCode login"] --> Work["Poe OAuth or API key"]
-    Work --> Output["Authenticated Poe provider"]
+    Need["User selects Poe in OpenCode"] --> Work["Choose browser login or enter an API key"]
+    Work --> Result["Continue with an authenticated Poe provider"]
 ```
 
 ## Usage

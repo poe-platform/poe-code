@@ -1,11 +1,13 @@
 # Poe ACP Client
 
-Connect to Agent Client Protocol sessions and consume their updates. Use the transport, client, event parsers, and report utilities to build an agent integration.
+Build an agent interface that can show progress, request permissions, and continue a session through the Agent Client Protocol. Poe ACP Client manages the connection and turns session updates into events your application can consume.
+
+Use it for a live coding UI or an integration with an ACP-speaking agent. You can react to messages and tool activity as they arrive instead of waiting for a final block of output, while the host retains control of file, terminal, and approval capabilities.
 
 ```mermaid
 flowchart LR
-    Input["ACP agent connection"] --> Work["Session and prompt"]
-    Work --> Output["Messages, tools, and run report"]
+    Need["Your UI sends a prompt to an ACP session"] --> Work["Receive messages, tools, and<br/>permission requests"]
+    Work --> Result["Update the UI and keep the<br/>session for follow-up"]
 ```
 
 ## Usage

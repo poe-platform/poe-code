@@ -1,11 +1,13 @@
 # Config Extends
 
-Compose layered configuration and prompt documents without losing where a value came from. Resolve inherited files, merge overrides, and render prompt partials inside configured roots.
+Stop copying the same settings and prompt fragments into every project. Config Extends lets documents inherit a shared base, apply local overrides, and render partials while retaining the origin of resolved values.
+
+Use it when a team-wide default should change in one place but individual workflows still need exceptions. Provenance makes it possible to explain why a final setting won instead of guessing from several files.
 
 ```mermaid
 flowchart LR
-    Input["Base documents and overrides"] --> Work["Resolve and merge"]
-    Work --> Output["Configuration with provenance"]
+    Need["Shared base plus local exceptions"] --> Work["Resolve inheritance and merge<br/>with provenance"]
+    Work --> Result["Final configuration with an<br/>explainable origin"]
 ```
 
 ## Get started

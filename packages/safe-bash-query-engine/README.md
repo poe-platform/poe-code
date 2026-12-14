@@ -1,6 +1,8 @@
 # Structured data queries
 
-Transform JSON and supported structured formats with jq-style filters. Safe Bash’s jq and restricted yq profile share a parser, decimal values, interpreter, and query sessions.
+Let a script select the useful part of a structured response instead of carrying the entire document into the next step. This engine evaluates jq-style filters for Safe Bash's jq and restricted yq profile.
+
+Command authors share the parser, decimal values, interpreter, and query sessions, so common query behavior does not need to be implemented separately for each input format. The supported language profile below defines which filters a workflow can rely on.
 
 ```mermaid
 flowchart LR

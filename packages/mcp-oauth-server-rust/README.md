@@ -1,11 +1,13 @@
 # MCP OAuth Server Rust
 
-Add an OAuth authorization server to an MCP application. Register public clients, require PKCE, issue audience-bound access tokens, and rotate refresh tokens using storage and consent flows owned by your application. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Give clients a supported way to obtain credentials for your MCP service while keeping user consent in your application. This private Rust authorization server implements registration, PKCE code exchange, audience-bound tokens, refresh rotation, and revocation.
+
+Use it when opting into the native server core for a host that already owns users, signing keys, and durable storage. The protocol machinery connects those pieces; it does not replace the application's authorization decision.
 
 ```mermaid
 flowchart LR
-    Input["Client and user consent"] --> Work["PKCE authorization exchange in Rust"]
-    Work --> Output["Access and refresh tokens"]
+    Need["Client requests access to your MCP service"] --> Work["Your consent flow and the<br/>native token exchange"]
+    Work --> Result["Client receives credentials<br/>for the approved resource"]
 ```
 
 ## What you can do

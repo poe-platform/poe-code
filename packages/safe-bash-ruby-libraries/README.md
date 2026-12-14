@@ -1,6 +1,8 @@
 # Ruby libraries for virtual scripts
 
-Create CSV, PNG, ZIP, HTML, and XML output with ordinary Ruby gems. The host selects prepared libraries; scripts use `require` without installing gems or reaching the network.
+Let a Ruby script produce a CSV export, image, archive, or markup document using prepared libraries. The host selects the gems ahead of time, and the script uses ordinary `require` calls without installing packages during the task.
+
+Use these bundles when document work should stay in Safe Bash's virtual workspace and the selected Ruby runtime needs its dependencies supplied by the application.
 
 ```mermaid
 flowchart LR

@@ -1,11 +1,13 @@
 # Office Package Rust
 
-Inspect and assemble Office document parts, parse their XML, and write deterministic ZIP packages. Use the same Rust layer for OOXML packaging and DrawingML geometry.
+Build an Office document from its parts instead of hand-assembling ZIP entries and XML relationships in every writer. The Rust package provides packaging, XML, and DrawingML geometry primitives shared by the document engines.
+
+Use it beneath a native DOCX or other OOXML exporter. The writer can work with named parts and shared geometry, then serialize a deterministic package for the recipient's Office application.
 
 ```mermaid
 flowchart LR
-    Input["Office XML and binary parts"] --> Work["Package and geometry model"]
-    Work --> Output["Office ZIP bytes"]
+    Need["XML, images, and other document parts"] --> Work["Assemble the package and shared geometry"]
+    Work --> Result["Serialize an Office ZIP document"]
 ```
 
 ## Get started

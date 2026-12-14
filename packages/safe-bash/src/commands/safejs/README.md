@@ -1,6 +1,8 @@
 # SafeJS compatibility adapter
 
-Run JavaScript through the older SafeJS registration names while sharing the current node command implementation. Supply a SafeJS runtime when that interpreter is required, or use the command's embedded runtime path.
+Keep code using the older SafeJS registration names connected to the current `node` command implementation. This adapter saves existing integrations from replacing their registration calls just to share the maintained command path.
+
+Supply a SafeJS runtime when that interpreter is required, or use the command's embedded runtime path. The adapter does not add a separate `safejs` shell command.
 
 ```mermaid
 flowchart LR

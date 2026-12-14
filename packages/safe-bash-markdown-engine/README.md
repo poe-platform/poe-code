@@ -1,6 +1,8 @@
 # Structural Markdown parsing
 
-Turn Markdown into blocks and inline nodes for document conversion and queries. The parser preserves source positions and resolves inline references after collecting document-wide definitions.
+Work with a Markdown document's headings, paragraphs, and inline content as structure instead of scanning raw text. This parser supplies blocks and nodes for converters and queries while retaining source positions for results that need to point back to the document.
+
+Document-wide reference collection lets a consumer resolve links defined elsewhere in the file. Use it as the parsing layer for a document tool, before deciding how to render or query the content.
 
 ```mermaid
 flowchart LR

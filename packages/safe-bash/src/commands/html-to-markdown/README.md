@@ -1,11 +1,11 @@
 # html-to-markdown
 
-Convert HTML into Markdown for readable documents and agent context.
+Give an agent readable page content instead of raw HTML markup. `html-to-markdown` turns supported HTML into Markdown that can be inspected, saved as a document, or passed to the next text-processing step.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["html-to-markdown"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["HTML page content"] --> Work["html-to-markdown"]
+    Work --> Output["Readable Markdown for a document or prompt"]
 ```
 
 ## Use it in Safe Bash

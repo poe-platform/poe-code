@@ -1,6 +1,8 @@
 # CSV parsing and column selection
 
-Read CSV incrementally, select columns, and write rows while accounting for bytes and work. Safe Bash’s CSV tools share this parser, dialect handling, and text-decoding support.
+Extract useful columns from a CSV export without mistaking quoted commas or embedded newlines for record boundaries. This engine reads rows incrementally and shares CSV dialect handling, text decoding, and writing across Safe Bash's CSV tools.
+
+Use it to build a column selector or a row-processing command with explicit byte and work accounting, rather than duplicating a CSV parser for each tool.
 
 ```mermaid
 flowchart LR

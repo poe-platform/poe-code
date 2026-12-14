@@ -1,11 +1,11 @@
 # Byte encoding and inspection
 
-Translate bytes to textual encodings or inspect their numeric representation.
+Carry binary bytes through a text-only field, recover encoded content, or inspect bytes that do not display as text. These commands make encoding and byte inspection available directly in a shell pipeline.
 
 ```mermaid
 flowchart LR
-    Input["Byte stream"] --> Work["Byte encoding and inspection"]
-    Work --> Output["Encoded bytes or digest"]
+    Input["Binary or encoded content"] --> Work["Encode, decode, or inspect bytes"]
+    Work --> Output["Text-safe content or recovered binary bytes"]
 ```
 
 ## Use the commands

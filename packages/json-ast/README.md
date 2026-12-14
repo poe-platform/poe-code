@@ -1,11 +1,15 @@
 # Backed JSON
 
-Parse and replay large JSON documents without building a complete JavaScript object tree. Store strings, containers, and indexes in caller-provided storage and read results in bounded chunks.
+Work through a large JSON document without first turning every object and string into a resident JavaScript tree. Backed JSON stores its parsed representation in caller-provided storage, then exposes selected values and serialized chunks on demand.
+
+Use it in a query or conversion pipeline that can keep working data outside the process. The application chooses the backing and limits; a memory filesystem still keeps those bytes in RAM.
 
 ```mermaid
 flowchart LR
-    Input["JSON chunks"] --> Work["Backed tree and key index"]
-    Work --> Output["Scalar reads or serialized chunks"]
+    Input["Large JSON arriving in chunks"] --> Parse["Parse into caller-backed storage"]
+    Parse --> Read["Read only the selected values"]
+    Parse --> Replay["Replay serialized chunks"]
+    Host["Application chooses backing and limits"] --> Parse
 ```
 
 ## Get started

@@ -1,6 +1,8 @@
 # PowerPoint engine compatibility entrypoint
 
-Use the existing PPTX engine import path for presentation inspection, editing, and publication. This small workspace re-exports the engine from the PPTX command package.
+Keep an existing PPTX engine integration working while using the implementation owned by the PPTX command package. This compatibility entrypoint re-exports presentation inspection, editing, and publication APIs through the established import path.
+
+It is useful to consumers that already depend on that path: they can continue calling the shared implementation without adding a second presentation engine.
 
 ```mermaid
 flowchart LR

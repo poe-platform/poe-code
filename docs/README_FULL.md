@@ -1,6 +1,8 @@
 # Choose your Poe Code workflow
 
-Configure coding agents, run them from a terminal or application, and compose longer workflows from reusable packages. This guide points you to the interface that fits your task.
+Start with a single coding task, then add automation as the work demands it. Poe Code gives you terminal commands for direct runs, an SDK for application integration, and workflow packages for ordered steps or repeated attempts.
+
+This guide helps you choose which interface fits the job: launch an installed agent, stream progress into your application, or let a runner carry a longer task forward without manually sending every follow-up.
 
 ```mermaid
 flowchart LR

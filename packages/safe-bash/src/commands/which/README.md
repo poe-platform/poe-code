@@ -1,11 +1,11 @@
 # which
 
-Find commands using the invocation search path and the shell command registry.
+Check which command a script will resolve before trying to run it. `which` uses the invocation's search path and shell registry, helping diagnose missing tools or a command name that resolves differently than expected.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["which"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["Command name and invocation path"] --> Work["which"]
+    Work --> Output["Resolved command or a missing-tool result"]
 ```
 
 ## Use it in Safe Bash

@@ -1,11 +1,13 @@
 # Toolcraft Design Rust
 
-Give terminal applications a consistent visual language. Compose themed text, tables, Markdown, prompts, dashboards, and explorers using shared layout and rendering components. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Keep a native-backed CLI's prompts, progress, and output visually consistent. This private design package supplies shared terminal layout, themed text, tables, Markdown, dashboards, and explorers through native bindings.
+
+Use it when several commands should feel like parts of one application rather than separate terminal scripts. Shared cancellation and output-writer contracts also let host interfaces embed the supported components without reimplementing their interaction rules.
 
 ```mermaid
 flowchart LR
-    Input["Application content"] --> Work["Theme and UI components in Rust"]
-    Work --> Output["Terminal or static rendering"]
+    Need["Several commands need a coherent interface"] --> Work["Use shared themes, layouts,<br/>and interaction components"]
+    Work --> Result["Users recognize status,<br/>choices, and results across<br/>commands"]
 ```
 
 ## What you can do

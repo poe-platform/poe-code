@@ -1,11 +1,11 @@
 # Byte commands
 
-Encode, inspect, checksum, compress, and copy byte streams through one command family.
+Prepare binary data for its next destination: encode it for a text field, checksum it for verification, or compress it for storage. This command family brings those operations into shell pipelines over your virtual files.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files or stdin"] --> Work["Byte commands"]
-    Work --> Output["Streams or virtual files"]
+    Input["Binary workflow data"] --> Work["Encode, checksum, compress, or copy"]
+    Work --> Output["Bytes prepared for their next destination"]
 ```
 
 ## Register the family

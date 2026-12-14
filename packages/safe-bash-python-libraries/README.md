@@ -1,6 +1,8 @@
 # Python libraries for document workflows
 
-Create Word documents, spreadsheets, PDFs, and images with ordinary Python imports. Select wheel bundles in your application; scripts use the included packages without downloading or installing anything from the network.
+Give Python document scripts their dependencies before the task starts. These wheel bundles support Word, spreadsheet, PDF, and image workflows through ordinary imports, avoiding a network install inside each run.
+
+Use them with the supported Pyodide worker when an agent needs document libraries in its virtual workspace. The default bundled CPython WASI interpreter cannot load these wheels; the runtime choice matters as much as the selected bundle.
 
 ```mermaid
 flowchart LR

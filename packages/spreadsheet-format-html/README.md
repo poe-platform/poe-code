@@ -1,11 +1,13 @@
 # HTML Spreadsheet Tables
 
-Import HTML tables and export spreadsheets as HTML or XHTML. Compose this module with other spreadsheet formats for browser-friendly table conversion.
+Turn a web-style table into spreadsheet data, or publish workbook cells as an HTML table. This format module connects HTML and XHTML to the same engine used for other spreadsheet conversions.
+
+Use it when a workflow receives tabular HTML or needs a browser-readable export. Pair it with the relevant input or output format so table conversion can reuse existing workbook edits and rendering choices.
 
 ```mermaid
 flowchart LR
-    Input["HTML table or workbook"] --> Work["Spreadsheet engine"]
-    Work --> Output["Workbook, HTML, or XHTML"]
+    Need["HTML table or a workbook to publish"] --> Work["Use the shared table and cell model"]
+    Work --> Result["Spreadsheet data or a browser-readable table"]
 ```
 
 ## What you can do

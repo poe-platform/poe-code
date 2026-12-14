@@ -1,11 +1,13 @@
 # Providers
 
-Choose model providers and authentication strategies from declarative definitions. Resolve credentials and API shapes without hard-coding provider branches into each command.
+Add a model provider once, then let commands discover how to authenticate and which API shape it supports. Providers keeps that information in declarative definitions so login, selection, and agent configuration can agree.
+
+Use it when expanding the available models would otherwise add provider-specific branches to every command. The registry supplies selection and credential resolution; each definition stays focused on the provider's actual differences.
 
 ```mermaid
 flowchart LR
-    Input["Provider and agent requirements"] --> Work["Registry and authentication strategy"]
-    Work --> Output["Credentials and API endpoint"]
+    Need["User selects a provider for an agent"] --> Work["Resolve declared API support<br/>and authentication"]
+    Work --> Result["Configure calls with the<br/>matching endpoint and<br/>credential"]
 ```
 
 ## Shape

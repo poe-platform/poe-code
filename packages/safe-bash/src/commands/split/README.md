@@ -1,11 +1,11 @@
 # split
 
-Split a virtual file or byte stream into smaller files for later processing.
+Break a large input into smaller files that later steps can process individually. `split` accepts virtual files or byte streams, so chunking can sit directly between data preparation and per-file processing in a shell workflow.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["split"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["A file or incoming byte stream"] --> Work["split"]
+    Work --> Output["Smaller files for separate processing"]
 ```
 
 ## Use it in Safe Bash

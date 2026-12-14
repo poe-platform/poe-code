@@ -1,11 +1,15 @@
 # Toolcraft Code Mode
 
-Let an agent discover and call a large Toolcraft command tree through three compact meta-tools. Run multi-step tool logic in SafeJS so intermediate values can stay inside a script.
+Give an agent a large tool library without putting every command schema in its prompt. Toolcraft Code Mode exposes search, schema lookup, and execution as three meta-tools, then lets a SafeJS script coordinate the selected commands.
+
+Use it for tasks that fetch, filter, and combine several tool results before returning an answer. Intermediate values can stay in the script, reducing the need to send each one back through another model turn. Your existing Toolcraft definitions remain the source of the available operations.
 
 ```mermaid
 flowchart LR
-    Input["Agent script"] --> Work["SafeJS meta-tools"]
-    Work --> Output["Toolcraft commands"]
+    Agent["Agent has a multi-step task"] --> Search["Search the tool catalog"]
+    Search --> Schemas["Load only the needed schemas"]
+    Schemas --> Script["Script calls tools and combines results"]
+    Script --> Return["Return the answer-relevant values"]
 ```
 
 ## Why

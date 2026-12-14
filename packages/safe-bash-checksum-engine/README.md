@@ -1,6 +1,8 @@
 # Hashes and cryptographic byte primitives
 
-Compute digests over byte values or streams using the same Rust implementation in native and WebAssembly consumers. Safe Bash uses this engine for checksum commands, archive integrity, and cryptographic operations.
+Check whether an artifact's bytes match an expected digest, or compute a checksum as data arrives. Streaming input lets file and archive workflows calculate digests without first collecting the entire payload into one value.
+
+Safe Bash's checksum commands and archive readers share the Rust implementation with native and WebAssembly consumers. The engine also exposes cryptographic byte primitives for callers that need more than a file digest.
 
 ```mermaid
 flowchart LR

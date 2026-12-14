@@ -1,11 +1,13 @@
 # Agent Definitions Rust
 
-Resolve coding-agent names and aliases through one shared catalog. Discover supported commands, configuration paths, binary names, and branding without duplicating provider tables in your application. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Keep agent selection consistent across native launchers and configuration tools. This Rust catalog resolves names and aliases into the binary, paths, and capabilities needed to act on a supported coding agent.
+
+Use its native bindings when a Rust-backed integration needs to reject an unsupported command or explain a misspelled agent name. One catalog supplies those decisions instead of separate agent tables in each consumer; this remains a private implementation.
 
 ```mermaid
 flowchart LR
-    Input["Agent name or alias"] --> Work["Agent catalog in Rust"]
-    Work --> Output["Definition and capabilities"]
+    Need["Agent name supplied by a user"] --> Work["Resolve aliases and check<br/>requested capability"]
+    Work --> Result["Launch or configure the supported agent"]
 ```
 
 ## What you can do

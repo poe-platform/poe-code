@@ -1,11 +1,13 @@
 # Providers Rust
 
-Choose model providers and authentication strategies from declarative definitions. Resolve credentials and API shapes without hard-coding provider branches into each command. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Resolve a model provider's credentials and endpoint from one declared definition in a native-backed integration. This private Rust registry keeps provider capabilities and authentication strategies together instead of spreading special cases through commands.
+
+Use it when a launcher must determine whether a provider supports an agent's API shape and then obtain the correct credential. Host-specific authentication behavior remains supplied through the supported strategies.
 
 ```mermaid
 flowchart LR
-    Input["Provider and agent requirements"] --> Work["Registry and authentication strategy in Rust"]
-    Work --> Output["Credentials and API endpoint"]
+    Need["Agent needs a model API and credentials"] --> Work["Select the provider definition<br/>and auth strategy"]
+    Work --> Result["Use the matching endpoint and credential"]
 ```
 
 ## What you can do

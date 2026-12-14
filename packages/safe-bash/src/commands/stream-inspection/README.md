@@ -1,11 +1,11 @@
 # Stream inspection
 
-Inspect text and binary streams with line reversal, tab expansion, wrapping, and printable-string extraction.
+Make awkward output easier to inspect. Reverse line order to see later records first, expand tabs or wrap long lines for reading, and extract printable strings from binary data before deciding which file tool to use next.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files or stdin"] --> Work["Stream inspection"]
-    Work --> Output["Streams or virtual files"]
+    Input["Long lines, logs, or binary content"] --> Work["Reorder, wrap, expand, or extract strings"]
+    Work --> Output["Output that is easier to inspect"]
 ```
 
 ## Register the family

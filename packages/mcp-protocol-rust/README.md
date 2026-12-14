@@ -1,11 +1,13 @@
 # MCP Protocol JSON
 
-Parse and serialize MCP JSON messages in Rust with explicit byte, nesting, and value limits. Preserve JavaScript UTF-16 strings, including lone surrogates, across the protocol boundary.
+Carry MCP values across a Rust and JavaScript boundary without silently changing their strings or object semantics. This JSON layer preserves UTF-16 code units, parses protocol bytes, and serializes messages with explicit size, depth, and value limits.
+
+Use it beneath a native MCP client or server that needs predictable admission and shared protocol errors. It centralizes the wire rules so each endpoint can focus on the operation being requested.
 
 ```mermaid
 flowchart LR
-    Input["JSON message bytes"] --> Work["Bounded parser"]
-    Work --> Output["Protocol values"]
+    Need["MCP message crossing a native boundary"] --> Work["Validate JSON and preserve protocol values"]
+    Work --> Result["Deliver the same values to the handler"]
 ```
 
 ## What you can do

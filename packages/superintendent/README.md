@@ -1,11 +1,18 @@
 # Superintendent
 
-Run a task through builder, inspector, and superintendent rounds. Keep the plan and task board in Markdown while agents implement, review, and decide what needs another pass.
+Carry an implementation plan through building, inspection, and owner review. Superintendent coordinates those rounds against a Markdown plan and task board, with an owner decision before the normal loop marks the work complete.
+
+Use it when a task needs separate agents to implement, inspect, and decide what still needs work. Findings feed the next decision, while the board keeps the requested work and current progress visible outside the conversations.
 
 ```mermaid
 flowchart LR
-    Input["Plan and task board"] --> Work["Builder and inspectors"]
-    Work --> Output["Superintendent decision"]
+    Plan["Plan and task board"] --> Builder["Builder implements"]
+    Builder --> Inspectors["Inspectors review the work"]
+    Inspectors --> Decision["Superintendent evaluates findings"]
+    Decision -->|Another pass needed| Builder
+    Decision -->|Request review| Owner["Owner reviews completion"]
+    Owner -->|Approve completion| Result["Completed task board"]
+    Owner -->|Request changes| Decision
 ```
 
 ## Package overview

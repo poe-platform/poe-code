@@ -1,6 +1,8 @@
 # Read-only filesystem
 
-Expose files to readers while refusing mutations through the view. Preserve the backing provider's read handles, streaming, and cancellation behavior.
+Give a workflow reference files it can inspect without granting writes through that filesystem view. The read-only adapter rejects mutations while preserving the backing provider's reads, streaming, and cancellation.
+
+Use it for inputs a task should consult but not edit. The restriction applies through this view; other access to the backing storage remains the host's responsibility.
 
 ```mermaid
 flowchart LR

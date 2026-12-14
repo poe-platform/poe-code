@@ -1,11 +1,13 @@
 # Terminal PNG MCP
 
-Give an MCP client a tool for turning ANSI terminal output into a PNG image. Capture styled output with optional padding and terminal window chrome.
+Let an MCP client turn terminal output into an image it can inspect or share. The rendering tool accepts ANSI text and returns a PNG with the terminal colors and layout, plus optional padding and window chrome.
+
+Use it for a visual check of help text, a status table, or an agent's CLI output. The client can request the image directly instead of orchestrating a separate screenshot workflow.
 
 ```mermaid
 flowchart LR
-    Input["ANSI text in MCP request"] --> Work["Terminal renderer"]
-    Work --> Output["PNG image content"]
+    Need["ANSI output from a command or report"] --> Work["Call the terminal image tool over MCP"]
+    Work --> Result["Inspect or share the rendered PNG"]
 ```
 
 ## Usage

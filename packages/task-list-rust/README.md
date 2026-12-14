@@ -1,11 +1,13 @@
 # Task List Rust
 
-Manage task lists through one API backed by Markdown, YAML, or GitHub. Define states and events once, then use the same transitions across storage backends. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Keep task-state rules consistent when a native workflow uses files or GitHub for storage. This private Rust package validates events and transitions while exposing the task-list API over Markdown, YAML, and supported GitHub backends.
+
+Use it when a runner must know which actions are currently allowed before updating a task. Guards and lifecycle callbacks stay with the application, so changing storage does not require changing the workflow's state machine.
 
 ```mermaid
 flowchart LR
-    Input["Task operation"] --> Work["State machine in Rust"]
-    Work --> Output["Configured task storage"]
+    Need["Task receives a workflow event"] --> Work["Validate the transition and<br/>run host callbacks"]
+    Work --> Result["Persist the new state in the<br/>selected backend"]
 ```
 
 ## What you can do

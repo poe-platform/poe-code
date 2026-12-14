@@ -1,6 +1,8 @@
 # S3 filesystem
 
-Use an S3 bucket as a filesystem for shell commands and scripts. Supply transport and credentials explicitly and choose the namespace guarantees your workflow requires.
+Run file-oriented workflows over data in an S3 bucket without first copying the whole bucket into a local workspace. This adapter presents object storage through the filesystem interface used by shell commands and scripts.
+
+The application supplies transport and credentials and chooses the namespace policy. Check the provider's supported guarantees before relying on operations that expect local-filesystem semantics.
 
 ```mermaid
 flowchart LR

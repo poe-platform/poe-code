@@ -1,11 +1,13 @@
 # Remote Execution
 
-Run commands and transfer files through authenticated execution services. Compose portable clients with explicit credentials and transports, and use Node server adapters where host execution is required.
+Run a task where its tools and workspace live, even when the caller is a browser or another portable host. Remote Execution provides authenticated clients for commands and file transfer, plus Node server adapters for hosts that perform the execution.
+
+Use it to connect an agent UI to a provisioned execution environment. Credentials, transport, filesystem authority, and native tools are explicit inputs, so the client can request work without embedding those host capabilities itself.
 
 ```mermaid
 flowchart LR
-    Input["Command or workspace files"] --> Work["Authenticated execution endpoint"]
-    Work --> Output["Output and file changes"]
+    Need["Portable app submits a task<br/>and workspace data"] --> Work["Authenticated service executes on its host"]
+    Work --> Result["Stream output and transfer the<br/>resulting files"]
 ```
 
 ## Get started

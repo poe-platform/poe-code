@@ -1,11 +1,13 @@
 # Package Lint
 
-Check that workspace dependencies, bundled packages, and release wiring agree. Get an offline report of packaging mistakes before they reach consumers.
+Catch a package that works in the checkout but is wired incorrectly for consumers. Package Lint checks workspace dependencies, bundles, and release declarations offline, then reports the specific rule and manifest that need attention.
+
+Use it before shipping a workspace or updating package boundaries. A focused rule or JSON output can fit into an existing packaging check without publishing anything to discover the mistake.
 
 ```mermaid
 flowchart LR
-    Input["Workspace manifests"] --> Work["Dependency and package checks"]
-    Work --> Output["Actionable violations"]
+    Need["Workspace manifests before a release"] --> Work["Check dependency, bundle, and<br/>publication wiring"]
+    Work --> Result["Fix concrete packaging<br/>violations before delivery"]
 ```
 
 ## Usage

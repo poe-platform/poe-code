@@ -1,6 +1,8 @@
 # Dates and calendars for virtual shells
 
-Parse human date expressions and format calendar values in a chosen timezone. Safe Bash’s date and calendar commands share this engine so scripts can work with UTC, fixed offsets, IANA zones, and POSIX daylight-saving rules.
+Generate timestamps and calendar reports in the timezone a workflow actually needs. Safe Bash's date and calendar commands share this engine for human date expressions, UTC, fixed offsets, IANA zones, and POSIX daylight-saving rules.
+
+Use it when a report must follow a customer's local day or a script must emit UTC timestamps. Command implementations can reuse date interpretation and formatting instead of maintaining separate timezone logic.
 
 ```mermaid
 flowchart LR

@@ -1,11 +1,13 @@
 # Poe Spawn for Python
 
-Run Poe Code agents from Python with only the standard library. Stream structured events and collect results while the SDK manages the poe-code subprocess.
+Add coding-agent tasks to a Python program without writing subprocess and event-stream plumbing. Poe Spawn for Python starts `poe-code`, yields structured progress events, and collects the final result using only the Python standard library.
+
+Use it in an evaluation script, automation job, or Python dashboard that already coordinates other work. Python owns the surrounding workflow while the installed Poe Code CLI handles the selected agent.
 
 ```mermaid
 flowchart LR
-    Input["Python prompt"] --> Work["poe-code spawn"]
-    Work --> Output["Typed events and result"]
+    Need["Python workflow submits a task"] --> Work["Run poe-code and decode its event stream"]
+    Work --> Result["React to progress and collect<br/>the final result"]
 ```
 
 ## Usage

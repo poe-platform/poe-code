@@ -1,6 +1,8 @@
 # SQLite on caller-owned storage
 
-Run SQLite over a virtual filesystem in Node or Cloudflare Workers. Use private snapshots for reads and transactions, then publish changes only while the original database and sidecars still match.
+Query and update a SQLite database where your application's virtual files already live, including Node and Cloudflare Workers. This engine connects SQLite to caller-owned storage, so database workflows do not require moving the file to a host filesystem first.
+
+Read and transaction helpers work on private snapshots. Before publishing an update, they check that the original database and sidecars still match, helping a caller detect intervening changes instead of overwriting them with an older snapshot.
 
 ```mermaid
 flowchart LR

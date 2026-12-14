@@ -1,6 +1,8 @@
 # Streaming archive compression
 
-Compress and decompress byte streams for Safe Bash’s compression tools and archive readers. Shared Rust codecs keep gzip, bzip2, XZ/LZMA, and Zstandard behavior aligned across native and portable consumers.
+Feed compressed files into a processing pipeline, or compress its output for storage and transfer. This engine handles gzip, bzip2, XZ/LZMA, and Zstandard streams, saving command and archive authors from implementing codec state across chunks.
+
+Native and WebAssembly consumers share the Rust codecs, so the same compression layer can serve a local application and a portable file-processing tool.
 
 ```mermaid
 flowchart LR

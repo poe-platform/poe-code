@@ -1,11 +1,13 @@
 # Terminal PNG MCP Rust
 
-Give an MCP client a tool for turning ANSI terminal output into a PNG image. Capture styled output with optional padding and terminal window chrome. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Show an MCP agent how a terminal transcript looks, including its colors and layout. This private native server wraps terminal rendering as one tool that returns PNG image content.
+
+Use it when a visual review needs more than plain text, such as checking aligned columns or highlighted messages. The client supplies ANSI output and receives the rendered image without managing its own font and rasterization pipeline.
 
 ```mermaid
 flowchart LR
-    Input["ANSI text in MCP request"] --> Work["Terminal renderer in Rust"]
-    Work --> Output["PNG image content"]
+    Need["Client has ANSI output to inspect visually"] --> Work["Render through the native MCP tool"]
+    Work --> Result["Review the terminal layout as a PNG"]
 ```
 
 ## What you can do

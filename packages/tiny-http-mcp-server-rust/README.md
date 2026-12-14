@@ -1,11 +1,13 @@
 # Tiny HTTP MCP Server Rust
 
-Expose tools, prompts, and resources over Streamable HTTP. Run a standalone server, mount Express middleware, or handle requests in a Fetch host with the same MCP surface. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Expose application tools to remote MCP clients through a native protocol core. This private Rust implementation serves tools, resources, and prompts over HTTP while JavaScript handlers keep the application behavior.
+
+Use it when deliberately adopting the native server beneath an existing Node host or middleware stack. The server supplies supported request, session, and response handling; the host still owns authentication policy and the tool operations.
 
 ```mermaid
 flowchart LR
-    Input["HTTP MCP request"] --> Work["Tools, prompts, and resources in Rust"]
-    Work --> Output["JSON or streamed response"]
+    Need["Remote client discovers your<br/>application tools"] --> Work["Native protocol core<br/>dispatches to host handlers"]
+    Work --> Result["Return tool content over HTTP or SSE"]
 ```
 
 ## What you can do

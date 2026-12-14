@@ -1,11 +1,11 @@
 # Grep aliases
 
-Use familiar search spellings for extended patterns, fixed strings, and recursive matching.
+Keep familiar search commands in scripts that expect `egrep`, `fgrep`, or recursive grep spellings. These aliases select extended patterns, literal strings, or recursive matching without requiring the caller to rewrite each invocation.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files or stdin"] --> Work["Grep aliases"]
-    Work --> Output["Streams or virtual files"]
+    Input["Script using a familiar grep alias"] --> Work["Select the corresponding search mode"]
+    Work --> Output["Matches without rewriting the invocation"]
 ```
 
 ## Register the family

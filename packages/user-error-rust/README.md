@@ -1,11 +1,13 @@
 # User Error Rust
 
-Report recoverable mistakes with clear messages and optional recovery hints. Give CLI and SDK consumers a shared error type they can distinguish from unexpected failures. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Turn a recoverable failure in native-backed tooling into guidance a caller can use. This private Rust package provides the shared `UserError` shape with a message, optional hint, and original cause, plus recognition across bundles.
+
+Use it when invalid input or missing setup should lead to a useful next step. CLI and SDK layers can identify the expected error and choose their presentation without losing the underlying cause.
 
 ```mermaid
 flowchart LR
-    Input["Expected user mistake"] --> Work["UserError and optional hint in Rust"]
-    Work --> Output["Actionable message"]
+    Need["User input or setup prevents an operation"] --> Work["Attach a clear message and recovery hint"]
+    Work --> Result["Caller can explain what to fix next"]
 ```
 
 ## What you can do

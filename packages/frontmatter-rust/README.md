@@ -1,11 +1,13 @@
 # Frontmatter Rust
 
-Read and update YAML metadata at the start of a Markdown document while preserving its body. Use structured diagnostics when an editor or workflow needs precise error locations. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Treat Markdown documents as editable workflow records without touching their prose when metadata changes. This private Rust parser separates YAML frontmatter from the body and reports structured diagnostics with source locations.
+
+Use it to update a task's state or validate document settings in a native host. Consumers get parsed metadata and precise errors instead of having to reconstruct header boundaries and line positions themselves.
 
 ```mermaid
 flowchart LR
-    Input["Markdown with YAML header"] --> Work["Parse or update frontmatter in Rust"]
-    Work --> Output["Metadata and original body"]
+    Need["Markdown task with YAML settings"] --> Work["Read or update the header in Rust"]
+    Work --> Result["Use validated metadata while<br/>retaining the body"]
 ```
 
 ## What you can do

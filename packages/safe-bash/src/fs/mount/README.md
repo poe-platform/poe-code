@@ -1,11 +1,11 @@
 # Mounted filesystems
 
-Compose multiple filesystem providers into one virtual tree. Route different paths to memory, remote storage, or read-only views.
+Give a script one directory tree even when its files come from different places. Mount memory, remote storage, or read-only views at chosen paths so commands can address them through ordinary filenames instead of separate storage-specific APIs.
 
 ```mermaid
 flowchart LR
-    Input["Mount routes"] --> Work["SafeFS adapter"]
-    Work --> Output["Selected backing provider"]
+    Input["Task files, shared data, and reference storage"] --> Work["Mount each provider at a path"]
+    Work --> Output["One directory tree for shell workflows"]
 ```
 
 `createMountFuseFileSystem` composes native cores with explicit routes:

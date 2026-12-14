@@ -1,6 +1,8 @@
 # Search virtual files
 
-Run text searches over the filesystem supplied to Safe Bash. This workspace holds shared search options and matching helpers used by search commands, so applications can search agent workspaces without calling a host utility.
+Help an agent locate relevant text in the workspace it already has. Search commands use this library's shared options and matching helpers to operate on the filesystem supplied to Safe Bash, avoiding a copy to host files just to run a search utility.
+
+Use the shared engine when implementing related search behavior so file selection and matching options stay aligned across commands.
 
 ```mermaid
 flowchart LR

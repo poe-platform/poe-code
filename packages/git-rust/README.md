@@ -1,11 +1,13 @@
 # Git Rust
 
-Work with Git repositories through a native CLI or a WebAssembly engine embedded in Safe Bash. Inspect history, stage and commit changes, manage branches, and exchange repository data.
+Give a virtual workspace repository history that scripts can inspect and change. This Git engine runs as a native CLI or as WebAssembly inside Safe Bash, covering the supported commands for commits, branches, diffs, and repository exchange.
+
+Use it when an agent needs to understand an earlier change or save a new one in the filesystem its host provides. The command and transport support below defines which workflows are available; it is not a promise of every Git behavior.
 
 ```mermaid
 flowchart LR
-    Input["Git command"] --> Work["Repository engine"]
-    Work --> Output["Objects, refs, and working files"]
+    Need["Workspace files and repository history"] --> Work["Inspect changes, commit, or manage branches"]
+    Work --> Result["Recorded revisions for the next task"]
 ```
 
 ## Feature Index Card

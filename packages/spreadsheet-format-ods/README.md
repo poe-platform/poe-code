@@ -1,11 +1,13 @@
 # ODS Spreadsheets
 
-Read and write OpenDocument spreadsheets through the shared engine. Preserve supported cells, formulas, formatting, and workbook metadata while converting between selected formats.
+Exchange OpenDocument spreadsheets with the rest of your workbook workflow. The ODS module reads and writes supported cells, formulas, formatting, and metadata through Spreadsheet Engine.
+
+Use it when one user supplies an ODS file and another needs a different spreadsheet format, or when edits must be saved back to ODS. The shared model lets the same transformation work on either side of that exchange.
 
 ```mermaid
 flowchart LR
-    Input["ODS document"] --> Work["Spreadsheet model"]
-    Work --> Output["Edited ODS or selected format"]
+    Need["ODS workbook from a user"] --> Work["Read and apply shared workbook operations"]
+    Work --> Result["Save supported content as ODS<br/>or another chosen format"]
 ```
 
 ## Get started

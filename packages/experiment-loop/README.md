@@ -1,11 +1,18 @@
 # Experiment Loop
 
-Let an agent try improvements against a metric you control. Measure each change, keep or discard it through Git, record the result, and repeat.
+Let an agent explore changes while your metric decides which attempts are worth keeping. Experiment Loop runs the proposed change, measures it, records the outcome, and keeps or discards it through Git before the next attempt.
+
+Use it for a concrete optimization task with an executable score, such as reducing a measured cost or improving a benchmark result. The brief guides exploration; the metric and recorded history make the decisions inspectable.
 
 ```mermaid
 flowchart LR
-    Input["Research brief"] --> Work["Agent change and metric"]
-    Work --> Output["Keep or discard, then repeat"]
+    Goal["Brief and scoring metric"] --> Change["Agent tries a change"]
+    Change --> Measure["Measure and record the result"]
+    Measure --> Decision{"Keep this attempt?"}
+    Decision -->|Yes| Keep["Retain the change in Git"]
+    Decision -->|No| Discard["Discard the attempt"]
+    Keep --> Change
+    Discard --> Change
 ```
 
 ## Quickstart

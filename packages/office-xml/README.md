@@ -1,11 +1,13 @@
 # Backed Office XML
 
-Traverse and edit Office XML while retaining large payloads in caller-provided storage. Read exact markup spans and stage ordered edits without materializing the whole tree in JavaScript.
+Edit a large Office XML part without first building its complete tree in JavaScript memory. Backed Office XML indexes caller-owned storage, exposes node and markup reads, and stages ordered edits while preserving encoding and the byte-order mark.
+
+Use it when a document conversion needs to inspect selected structures or change a few spans while retaining the rest. The host chooses storage and budgets; individual values and backend storage retain the limits described below.
 
 ```mermaid
 flowchart LR
-    Input["XML source"] --> Work["Retained index"]
-    Work --> Output["Node reads or staged edits"]
+    Need["Large Office XML part with targeted changes"] --> Work["Traverse a retained index and<br/>stage selected edits"]
+    Work --> Result["Updated markup with untouched<br/>spans preserved"]
 ```
 
 ## What you can do

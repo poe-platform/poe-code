@@ -1,11 +1,13 @@
 # Process Runner Rust
 
-Launch host commands with streams, cancellation, and exit status. Use one runner contract for agent execution and managed process tooling. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Connect native execution policy to the Node streams your application already consumes. This private Rust implementation launches commands, preserves their output and exit status, and exposes cancellation through the shared runner contract.
+
+Use it beneath an agent launcher or host execution service that needs a common process interface and supported workspace transfers. The host still owns process authority; native and cross-platform compatibility limits are explicit below.
 
 ```mermaid
 flowchart LR
-    Input["Executable and arguments"] --> Work["Host process in Rust"]
-    Work --> Output["Streams and exit status"]
+    Need["Agent launcher requests a host command"] --> Work["Run with streams and cancellation"]
+    Work --> Result["Consume output and decide from<br/>the exit status"]
 ```
 
 ## What you can do

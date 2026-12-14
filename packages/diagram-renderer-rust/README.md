@@ -1,11 +1,13 @@
 # Diagram Renderer
 
-Turn Mermaid and Graphviz source into editable vector scenes and SVG. Reuse the same geometry in screen, Word, and PDF exports without launching a browser or graph-rendering process.
+Put the same diagram in a web preview, Word document, and PDF without redrawing it for each output. Diagram Renderer turns supported Mermaid or DOT source into a vector scene and SVG that the document writers can reuse.
+
+Use it in a report generator where diagram source is easier to maintain than exported images. Layout happens in Rust without starting a browser or a separate graph-rendering process; supported syntax and rendering limits are listed below.
 
 ```mermaid
 flowchart LR
-    Input["Mermaid or DOT source"] --> Work["Parse and lay out"]
-    Work --> Output["Vector scene and SVG"]
+    Need["Diagram source in a report"] --> Work["Lay out one reusable vector scene"]
+    Work --> Result["Preview it or include it in Word and PDF"]
 ```
 
 ## Get started

@@ -1,11 +1,13 @@
 # Image AST
 
-Decode, inspect, transform, and encode images through a sharp-compatible JavaScript API. Use byte streams and explicit storage capabilities across Node, browsers, and Workers.
+Prepare images where your application already processes files: create thumbnails, crop previews, inspect dimensions, or convert a supported format. Image AST exposes a JavaScript image pipeline across Node, browsers, and Workers, with storage supplied by the host.
+
+Use it when a document or agent workflow needs transformed image bytes rather than another image-processing service. Metadata inspection and file operations share the supplied filesystem, while the codec and resource limits below define what the pipeline can handle.
 
 ```mermaid
 flowchart LR
-    Input["Encoded image"] --> Work["Pixel pipeline"]
-    Work --> Output["Metadata or encoded image"]
+    Need["Image uploaded or found in a workspace"] --> Work["Inspect, resize, crop, or convert"]
+    Work --> Result["Thumbnail, preview, or image<br/>ready for export"]
 ```
 
 ## Get started

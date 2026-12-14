@@ -1,6 +1,8 @@
 # JavaScript in Safe Bash
 
-Run JavaScript alongside virtual files, pipelines, and registered shell commands. Select the runtime and libraries that match your application.
+Use JavaScript for the part of a shell task that needs richer data manipulation or a document library. The `node` command works alongside virtual files, pipelines, and registered commands, so the script can keep its inputs and outputs in one workspace.
+
+Your application selects the runtime and libraries. See their supported APIs before bringing an existing Node.js program into this environment.
 
 ```mermaid
 flowchart LR

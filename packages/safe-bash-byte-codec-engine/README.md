@@ -1,6 +1,8 @@
 # Streaming binary codecs
 
-Encode and decode the byte formats used by documents, images, archives, and shell commands. The Rust implementation runs directly in native consumers and through WebAssembly in Node, browsers, and Workers.
+Read the encoded bytes inside documents, images, and archives without building another set of binary codecs for each consumer. This engine supplies shared encoding and decoding operations for those file-processing workflows.
+
+The Rust implementation runs natively and through WebAssembly in Node, browsers, and Workers, letting a format reader reuse the codec when its application moves between environments.
 
 ```mermaid
 flowchart LR

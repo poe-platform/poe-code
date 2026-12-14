@@ -1,11 +1,13 @@
 # Agent Traces
 
-Read conversations from supported coding agents through a common trace model. Discover sessions, collect human prompts, and build indexes for tools that search or display agent history.
+Build agent-history features without writing a different log reader for every supported agent. Agent Traces discovers sessions and normalizes their messages, tool activity, and human prompts into one model.
+
+Use it for a conversation browser, a search index, or a tool that retrieves an earlier task. The shared representation lets those features work across the documented trace sources while retaining their source identity.
 
 ```mermaid
 flowchart LR
-    Input["Provider trace files"] --> Work["Normalize and index"]
-    Work --> Output["Sessions, messages, and prompts"]
+    Need["History from supported coding agents"] --> Work["Discover sessions and normalize records"]
+    Work --> Result["Search or display<br/>conversations through one<br/>model"]
 ```
 
 ## API

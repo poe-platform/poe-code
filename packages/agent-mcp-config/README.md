@@ -1,11 +1,13 @@
 # Agent MCP Config
 
-Connect local coding agents to MCP servers using one normalized configuration. Write each agent's native file format while preserving unrelated settings.
+Set up an MCP service across supported coding agents without writing a separate settings editor for each one. Supply one server definition; Agent MCP Config chooses the agent's configuration shape and updates the relevant entry while preserving unrelated settings.
+
+Use it in an onboarding command or integration installer. The same API can remove the server later, including only when its stored configuration still matches the one you installed.
 
 ```mermaid
 flowchart LR
-    Input["MCP server definition"] --> Work["Agent configuration writer"]
-    Work --> Output["Native MCP settings"]
+    Need["Your MCP server definition"] --> Work["Merge into the chosen agent configuration"]
+    Work --> Result["Use the service from that agent"]
 ```
 
 ## Usage

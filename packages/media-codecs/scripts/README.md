@@ -1,11 +1,13 @@
 # Reproduce the media codec runtime
 
-Reproduce the bundled media runtime from pinned sources. Use this recipe to check the exact artifact included in an application.
+Check how the media runtime shipped in an application was built. This recipe reconstructs it from pinned sources and a specified compiler, then compares the resulting bytes with the committed artifact.
+
+Use it when distributing the runtime or investigating an artifact mismatch. Recorded inputs and build settings provide a reproducible starting point instead of requiring you to reconstruct the toolchain from an opaque binary.
 
 ```mermaid
 flowchart LR
-    Source["Pinned codec sources"] --> Build["Recorded Emscripten build"]
-    Build --> Artifact["Verified runtime bytes"]
+    Need["Committed runtime whose origin<br/>you need to check"] --> Work["Rebuild pinned sources with<br/>the recorded compiler"]
+    Work --> Result["Compare the reproduced bytes<br/>with the shipped artifact"]
 ```
 
 To reproduce the committed runtime, supply an installed Emscripten 4.0.13 compiler:

@@ -1,11 +1,11 @@
 # pandoc
 
-Convert documents between supported markup and office formats with virtual-file input and output.
+Turn a document into the format its next reader needs—for example, markup for text processing or an office format for sharing. `pandoc` converts supported formats using virtual-file input and output, keeping conversion in the same workflow as content preparation.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["pandoc"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["A document in a supported format"] --> Work["pandoc"]
+    Work --> Output["A format suited to the next reader"]
 ```
 
 ## Use it in Safe Bash

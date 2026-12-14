@@ -1,11 +1,13 @@
 # timeout
 
-Put a deadline around a registered shell command while preserving its streams and exit status policy.
+Request cancellation when a registered command exceeds its time allowance. `timeout` passes through the command's streams and applies the documented exit-status policy, so a cooperative command can report a time limit through normal script control flow.
+
+Use the supported worker escalation path when termination is required; cooperative cancellation alone cannot force unresponsive code to finish.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["timeout"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["Command with a time allowance"] --> Work["Request cancellation at the deadline"]
+    Work --> Output["Status after the command settles"]
 ```
 
 ## Use it in Safe Bash

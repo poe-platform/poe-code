@@ -1,11 +1,13 @@
 # Safe Playwright
 
-Expose browser automation through a controller with host-owned browser adapters and resource limits. Manage browser acquisition, actions, and cleanup through one injectable contract.
+Give browser commands a consistent session lifecycle even when your application changes browser hosts. Safe Playwright coordinates acquisition, actions, limits, and cleanup through an adapter supplied by the host.
+
+Use it beneath an agent browser interface that needs to manage tabs and collect artifacts. The controller provides the shared behavior, while the adapter keeps the actual browser connection and authority in your application.
 
 ```mermaid
 flowchart LR
-    Input["Browser action"] --> Work["Controller and limits"]
-    Work --> Output["Host-supplied browser"]
+    Need["Agent requests an action in a<br/>named browser session"] --> Work["Controller coordinates tabs,<br/>actions, and limits"]
+    Work --> Result["Result and artifacts;<br/>session available for follow-up"]
 ```
 
 ## Get started

@@ -1,6 +1,8 @@
 # Environment command checks
 
-Check that Safe Bash's `env` command gives a child exactly the requested environment, preserves assignment order, and leaves its parent unchanged. Use this suite when changing environment handling or nested command dispatch.
+Catch environment leaks between nested commands before they make a workflow depend on an earlier step's settings. This suite checks that Safe Bash's `env` gives a child the requested environment, preserves assignment order, and leaves its parent unchanged.
+
+Use it when changing environment handling or dispatch: these cases make the expected child and parent behavior explicit, so a successful child command alone is not mistaken for correct environment handling.
 
 ```mermaid
 flowchart LR

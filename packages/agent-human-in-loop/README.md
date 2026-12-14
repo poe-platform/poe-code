@@ -1,11 +1,13 @@
 # Human in the Loop
 
-Ask a person to approve an operation before your application continues. Receive an explicit approval or decline, with an optional reason, through a pluggable UI provider.
+Pause an automated workflow at the point where a person needs to decide. Human in the Loop turns an approval request into a structured approval or decline, including an optional reason, so the workflow can respond to the answer directly.
+
+Use the supplied macOS dialog provider for local automation or plug in your own UI. The decision interface stays the same when the presentation changes.
 
 ```mermaid
 flowchart LR
-    Input["Approval request"] --> Work["Human dialog"]
-    Work --> Output["Approved or declined result"]
+    Need["Workflow reaches an approval step"] --> Work["Person reviews the operation"]
+    Work --> Result["Workflow receives approval or<br/>a decline reason"]
 ```
 
 ## API

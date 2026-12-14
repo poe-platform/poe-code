@@ -1,11 +1,13 @@
 # Tiny OAuth Test Server Rust
 
-Test OAuth clients against a local authorization server you can control. Exercise PKCE, consent, signed access tokens, refresh, and revocation without a live identity provider. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Create the token and consent conditions needed to test a native-backed OAuth integration. This private fixture supplies local authorization endpoints, signed credentials, refresh rotation, and revocation with controllable decisions.
+
+Use it to reproduce expiry, replay, or denied-consent behavior without waiting for a live provider to enter that state. Its direct token helper also supplies a known credential when the test starts after login.
 
 ```mermaid
 flowchart LR
-    Input["Test client"] --> Work["Local OAuth endpoints in Rust"]
-    Work --> Output["Signed test credentials"]
+    Need["Test needs a specific authorization state"] --> Work["Configure local consent and<br/>credential behavior"]
+    Work --> Result["Assert the client handles that<br/>state correctly"]
 ```
 
 ## What you can do

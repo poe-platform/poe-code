@@ -1,11 +1,11 @@
 # expr
 
-Evaluate arithmetic, comparisons, and string expressions in shell scripts.
+Calculate a value or test a string inside a shell workflow without adding a separate language runtime. `expr` supplies arithmetic, comparisons, and string expressions whose results can feed the next command or branch.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["expr"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["Script values and an expression"] --> Work["expr"]
+    Work --> Output["A result for the next step or branch"]
 ```
 
 ## Use it in Safe Bash

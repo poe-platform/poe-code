@@ -1,6 +1,6 @@
 # Model calls from the shell
 
-Generate text or supported media through a model provider supplied by your application. Combine model output with ordinary shell pipelines and virtual files.
+Make a model call one step in a file-processing workflow: prepare input with shell tools, generate text or supported media, then save or transform the result. Your application supplies the model provider, keeping provider access in the host's configuration while scripts compose the work.
 
 ```mermaid
 flowchart LR

@@ -1,11 +1,19 @@
 # SafeJS
 
-Run JavaScript with explicit host capabilities, execution budgets, and resumable checkpoints. Embed scripts and agent workflows while controlling the services they can call.
+Let users or agents express a multi-step workflow as JavaScript while your application chooses the services it can call. SafeJS interprets the script with explicit bindings, host modules, and execution budgets, returning a result or a checkpoint your host can retain.
+
+Use it when a sequence of tool calls needs loops, branching, or intermediate calculations that are awkward to express as separate agent turns. Values can stay inside the script, and resumable checkpoints support workflows that must continue later.
+
+The host controls exposed capabilities and their implementation. Interpreter budgets and checkpoints have documented boundaries; they do not replace resource limits or authorization in the services you provide.
 
 ```mermaid
 flowchart LR
-    Input["JavaScript and granted capabilities"] --> Work["Interpreter and budgets"]
-    Work --> Output["Result or resumable checkpoint"]
+    Script["Workflow with loops and branching"] --> Run["SafeJS execution"]
+    Host["Host grants modules and budgets"] --> Run
+    Run --> Result["Result for the application"]
+    Run --> Checkpoint["Checkpoint retained by the host"]
+    Checkpoint --> Resume["Continue the workflow later"]
+    Resume --> Run
 ```
 
 ## Quickstart

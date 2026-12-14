@@ -1,11 +1,13 @@
 # Toolcraft Landing Page
 
-Render a self-contained product landing page from structured content. Combine a headline, examples, features, and quickstart instructions into HTML with inline styling.
+Give a tool a product page without starting a separate frontend project. The renderer turns a headline, use cases, examples, features, and quickstart into self-contained HTML with inline styling.
+
+Use it to publish a small static introduction that helps visitors decide what the tool does and try it. Structured content keeps the page focused on the product, and the generated file can be hosted as a static asset.
 
 ```mermaid
 flowchart LR
-    Input["Page content"] --> Work["Landing page renderer"]
-    Work --> Output["Self-contained HTML"]
+    Need["Product copy, examples, and quickstart"] --> Work["Render a self-contained page"]
+    Work --> Result["Publish an introduction<br/>visitors can read and try"]
 ```
 
 ## Usage

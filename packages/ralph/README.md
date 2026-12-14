@@ -1,11 +1,13 @@
 # Ralph
 
-Run an agent repeatedly against a Markdown task. Set an iteration count, template the prompt, and keep progress attached to the document.
+Give a task several deliberate agent passes without manually restarting the run each time. Ralph repeats a prompt against a Markdown document, exposes the current iteration to the template, and keeps progress attached to that task.
+
+Use it for work that benefits from successive inspection and refinement under a chosen iteration count. The document remains the shared instructions and progress record as the loop advances.
 
 ```mermaid
 flowchart LR
-    Input["Markdown task"] --> Work["Agent iteration"]
-    Work --> Output["Updated task and next iteration"]
+    Need["Task document and chosen iteration count"] --> Work["Run the next templated agent pass"]
+    Work --> Result["Update progress and continue until the limit"]
 ```
 
 ## Quickstart

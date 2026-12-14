@@ -1,11 +1,11 @@
 # file
 
-Identify file content and report its likely type without launching a native file utility.
+Work out what an unfamiliar file contains before choosing an extractor or converter. `file` examines content in the virtual workspace and reports its likely type without launching a native utility; the selected reader still needs to validate the file.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["file"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["An unfamiliar workspace file"] --> Work["file"]
+    Work --> Output["A likely type to choose the next tool"]
 ```
 
 ## Use it in Safe Bash

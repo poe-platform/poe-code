@@ -1,11 +1,13 @@
 # Agent Code Review
 
-Run agent-assisted GitHub reviews with reusable reviewer profiles, resumable drafts, and explicit publication. Use it to apply a consistent review process across pull requests.
+Give pull requests the same review questions every time, and keep the findings available for inspection before publication. Agent Code Review runs named reviewer profiles, saves drafts, and resumes interrupted reviews instead of discarding the work already done.
+
+Use it for a recurring correctness, security, or maintainability review. Profiles carry the review instructions; the workflow handles pull-request context, draft recovery, and the explicit step that publishes feedback to GitHub.
 
 ```mermaid
 flowchart LR
-    Input["Pull request and reviewer profiles"] --> Work["Agent review"]
-    Work --> Output["Draft findings and publication"]
+    Need["Pull request and review criteria"] --> Work["Run reviewers and save resumable findings"]
+    Work --> Result["Inspect the draft, then publish feedback"]
 ```
 
 ## CLI

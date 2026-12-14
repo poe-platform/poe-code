@@ -1,11 +1,11 @@
 # Archive commands
 
-Create, inspect, and extract TAR and ZIP archives using virtual files.
+Bundle a workflow's files for download, inspect an incoming archive, or extract inputs for the next command. TAR and ZIP operations work in the same virtual filesystem as the rest of the script, avoiding a separate host-file export step.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files or stdin"] --> Work["Archive commands"]
-    Work --> Output["Streams or virtual files"]
+    Input["Files to bundle or an incoming archive"] --> Work["Create, inspect, or extract entries"]
+    Work --> Output["A downloadable bundle or files for the next step"]
 ```
 
 ## Register the family

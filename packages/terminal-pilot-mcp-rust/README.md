@@ -1,11 +1,13 @@
 # Terminal Pilot MCP Rust
 
-Let an MCP client operate interactive terminal applications. Create sessions, send keys, inspect screens, and wait for output through Terminal Pilot's tool interface. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Let an MCP-connected agent work through interactive prompts using the native Terminal Pilot implementation. The private server exposes session creation, key input, screen reads, and waits as tools, so the agent can observe a terminal before choosing its next action.
+
+Use it for a supported local TUI or command that cannot be driven by one non-interactive invocation. The host and platform restrictions below still apply, and the application remains responsible for granting process access.
 
 ```mermaid
 flowchart LR
-    Input["MCP tool call"] --> Work["Terminal Pilot session in Rust"]
-    Work --> Output["Interactive terminal and screen"]
+    Need["Agent needs to operate an<br/>interactive command"] --> Work["MCP tools send keys and read<br/>the native terminal"]
+    Work --> Result["Agent observes the screen<br/>before its next action"]
 ```
 
 ## What you can do

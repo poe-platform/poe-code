@@ -1,6 +1,8 @@
 # ZIP archives on virtual storage
 
-Read and update ZIP files through Safe Bash’s archive commands. The shared engine handles archive records, metadata, retained input access, and staged publication on the filesystem supplied by your application.
+Inspect an archive or update its contents while keeping the work on your application's filesystem. This engine supplies ZIP record handling, metadata, retained reads, and staged publication for Safe Bash's archive commands.
+
+Use it when implementing archive operations that need to reuse package structure and output handling. Callers can focus on which entries to read or change instead of each recreating the ZIP lifecycle.
 
 ```mermaid
 flowchart LR

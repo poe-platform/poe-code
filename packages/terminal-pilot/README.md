@@ -1,11 +1,13 @@
 # Terminal Pilot
 
-Automate interactive CLI applications through a real pseudoterminal. Send keys, navigate prompts, inspect redraws, and wait for visible output when ordinary stdin and stdout are not enough.
+Automate the parts of a CLI that expect a person at a terminal. Terminal Pilot starts a real pseudoterminal, sends named keys and text, and maintains screen snapshots so a script can navigate prompts and check the visible result.
+
+Use it to exercise a setup wizard, inspect a TUI, or let an agent operate an interactive command. Waiting for visible output gives the next action a concrete trigger instead of relying on an arbitrary delay.
 
 ```mermaid
 flowchart LR
-    Input["Input keys and actions"] --> Work["PTY application"]
-    Work --> Output["Screen snapshots and history"]
+    Need["Interactive command that needs<br/>terminal input"] --> Work["Send keys and wait for the visible state"]
+    Work --> Result["Inspect the screen and choose<br/>the next action"]
 ```
 
 ## CLI

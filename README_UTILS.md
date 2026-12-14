@@ -1,6 +1,8 @@
 # Poe Code configuration utilities
 
-See which settings Poe Code uses, edit the right configuration file, and keep agent instructions and skills in shared locations. These commands help you make a project predictable across agents and machines.
+Find out which settings an agent run will use before chasing a configuration problem. These utilities show effective Poe Code settings and open the right configuration file, so you can resolve project-versus-global differences without guessing which file won.
+
+Shared instruction and skill locations help you reuse the same project guidance across supported agents rather than maintaining a separate copy for each one.
 
 ```mermaid
 flowchart LR

@@ -1,11 +1,11 @@
 # Stream formatting
 
-Generate sequences, number lines, reverse line contents, and convert spaces to tabs.
+Shape plain-text output for its next use: attach line references for review, generate numbered inputs, reverse line contents, or adjust tab spacing. These small commands compose in pipelines, saving a script from introducing another language for simple formatting work.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files or stdin"] --> Work["Stream formatting"]
-    Work --> Output["Streams or virtual files"]
+    Input["Text or a requested numeric sequence"] --> Work["Number, generate, reverse, or adjust spacing"]
+    Work --> Output["Text shaped for the next pipeline step"]
 ```
 
 ## Register the family

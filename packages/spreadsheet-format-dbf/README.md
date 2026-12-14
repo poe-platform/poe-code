@@ -1,11 +1,13 @@
 # DBF Spreadsheet Import
 
-Import xBase tables into the shared spreadsheet model. Pair this reader with a CSV, XLSX, or other writer to convert DBF data into a format your application needs.
+Bring an xBase table into a current spreadsheet workflow. The DBF reader maps supported records into typed worksheet cells so another registered writer can export them as CSV, XLSX, or another selected format.
+
+Use it when a legacy data source still produces DBF files and downstream users need ordinary spreadsheet data. You supply the destination format instead of writing a dedicated DBF-to-destination converter.
 
 ```mermaid
 flowchart LR
-    Input["DBF table"] --> Work["Typed worksheet cells"]
-    Work --> Output["Selected output writer"]
+    Need["Legacy DBF table to reuse"] --> Work["Import records as typed worksheet cells"]
+    Work --> Result["Export through the writer your users need"]
 ```
 
 ## What you can do

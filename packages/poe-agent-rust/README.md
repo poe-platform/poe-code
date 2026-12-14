@@ -1,11 +1,13 @@
 # Poe Agent Rust
 
-Compose a coding agent from the capabilities your application needs. Add models, file tools, shell access, web tools, memory, skills, or MCP through plugins around a shared conversation runtime. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Assemble a native-backed agent runtime from the model providers and tools your application already owns. This private implementation supplies plugin registration, tool selection, conversation records, and execution primitives around host callbacks.
+
+Use it when deliberately adopting the Rust runtime to build resumable conversations or delegated tasks. Provider and callback identities stay with the host, while the runtime coordinates the supported conversation and tool lifecycle described below.
 
 ```mermaid
 flowchart LR
-    Input["Prompt and plugins"] --> Work["Agent conversation in Rust"]
-    Work --> Output["Tool actions and answer"]
+    Need["Host supplies models, tools, and a task"] --> Work["Coordinate the conversation and tool intents"]
+    Work --> Result["Retain or resume the resulting agent session"]
 ```
 
 ## What you can do

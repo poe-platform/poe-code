@@ -1,11 +1,18 @@
 # PDF AST
 
-Parse, inspect, edit, extract, and render PDFs in TypeScript. Move from low-level PDF objects to display operations and semantic text or tables through one shared model.
+Make a PDF useful beyond opening it in a viewer. PDF AST lets an application extract text and tables, fill forms, combine pages, render previews, or create and edit a document through one TypeScript model.
+
+Use it in a document workflow that needs both an answer from the file and a revised file to hand back: inspect a form, fill supported fields, then render the result for review. Buffered APIs suit simpler in-memory work; retained sources and caller-backed storage support workflows that need explicit ownership of larger data.
+
+Redaction operates on supported content structures and saves a rewritten file; previewing a black rectangle alone is not the redaction operation. The content, rendering, and memory limits below remain part of choosing the right API.
 
 ```mermaid
 flowchart LR
-    Input["PDF bytes"] --> Work["Objects, display list, and layout"]
-    Work --> Output["Edited PDF, extracted data, or PNG"]
+    PDF["PDF received by the application"] --> Model["Inspect its document model"]
+    Model --> Extract["Text and tables for downstream work"]
+    Model --> Edit["Fill forms or edit pages"]
+    Edit --> Save["Revised PDF for the recipient"]
+    Model --> Preview["Rendered pages for visual review"]
 ```
 
 ## Quick Start

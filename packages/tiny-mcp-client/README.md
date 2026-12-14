@@ -1,11 +1,13 @@
 # Tiny MCP Client
 
-Connect to MCP servers over stdio or HTTP. Discover tools and resources, make typed protocol requests, and add OAuth discovery for protected services.
+Bring MCP tools into your application through one client API. Discover what a server offers, call its tools, and read its resources over stdio or HTTP, with OAuth support for protected services.
+
+Use it when an agent or automation should reuse an existing MCP integration instead of adding another service-specific SDK. The transport handles the connection while your application decides which tool calls belong in the workflow.
 
 ```mermaid
 flowchart LR
-    Input["Your application"] --> Work["MCP client and transport"]
-    Work --> Output["MCP server"]
+    Need["Application wants a capability<br/>from an MCP server"] --> Work["Connect and discover the available tools"]
+    Work --> Result["Call a tool and consume its<br/>structured result"]
 ```
 
 ## Usage

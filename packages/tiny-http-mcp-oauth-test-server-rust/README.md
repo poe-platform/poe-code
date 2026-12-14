@@ -1,11 +1,13 @@
 # OAuth MCP Test Server Rust
 
-Exercise an MCP client's full OAuth login against a controllable local fixture. Start an HTTP MCP resource and an authorization server together, then test discovery, consent, refresh, and revocation. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Reproduce an MCP login problem with endpoints you control. This private Rust-backed fixture starts an HTTP tool service and authorization server together, letting a client exercise discovery, consent, refresh, and revocation against a known setup.
+
+Use it when testing the complete protected-tool connection rather than isolated token parsing. Direct credential helpers and controllable listener lifetimes make the desired test state accessible without a live account.
 
 ```mermaid
 flowchart LR
-    Input["MCP client"] --> Work["Local authorization server in Rust"]
-    Work --> Output["Protected MCP tools"]
+    Need["MCP client whose login<br/>behavior needs checking"] --> Work["Connect to controllable local<br/>auth and tool endpoints"]
+    Work --> Result["Verify authorization and the<br/>authenticated tool call"]
 ```
 
 ## What you can do

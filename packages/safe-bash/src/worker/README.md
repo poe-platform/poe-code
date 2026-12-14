@@ -1,11 +1,13 @@
 # Worker execution boundary
 
-Give supported timeout escalation a terminable execution boundary while keeping filesystem operations attached to the caller's configured provider.
+Give a supported timed command an execution worker that can be terminated if cooperative cancellation is not enough. The filesystem bridge keeps its file operations connected to the caller's configured provider, so timeout escalation does not require substituting a different workspace.
+
+Use this boundary for the supported `timeout -k` path and explicitly declared custom worker factories. Termination stops execution; it does not roll back effects already completed.
 
 ```mermaid
 flowchart LR
-    Input["Timed shell command"] --> Work["Worker execution and filesystem bridge"]
-    Work --> Output["Result or termination"]
+    Input["Command with timeout escalation"] --> Work["Terminable worker using your filesystem"]
+    Work --> Output["Completion, or termination after the grace period"]
 ```
 
 Node `Shell` gives `timeout -k` a terminable execution boundary. Standard

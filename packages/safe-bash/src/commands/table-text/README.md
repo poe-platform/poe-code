@@ -1,11 +1,11 @@
 # Text tables
 
-Combine rows, compare sorted lines, and join records by a key.
+Reconcile line-based exports directly in a shell workflow. Compare sorted lists to find differences, join records by a shared key, or place rows side by side without first importing the data into a spreadsheet or database.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files or stdin"] --> Work["Text tables"]
-    Work --> Output["Streams or virtual files"]
+    Input["Line-based exports"] --> Work["Compare lists, join keys, or combine rows"]
+    Work --> Output["Reconciled data for a report or next step"]
 ```
 
 ## Register the family

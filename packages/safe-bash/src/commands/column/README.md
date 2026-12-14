@@ -1,11 +1,11 @@
 # column
 
-Turn delimited text into readable columns for terminal reports.
+Make a delimited report easy to scan in terminal output. `column` aligns fields so a person or agent can compare rows without manually counting separators or padding each value.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["column"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["Delimited report rows"] --> Work["column"]
+    Work --> Output["Aligned fields for quick comparison"]
 ```
 
 ## Use it in Safe Bash

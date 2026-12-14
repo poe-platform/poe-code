@@ -1,6 +1,6 @@
 # Manual QA guides
 
-Check the behavior a user sees: navigate an interface, run a workflow, inspect the result, and verify failure handling. These checklists complement automated tests with hands-on validation.
+Catch problems that only appear when someone uses the product: unclear prompts, broken navigation, unreadable output, or a workflow that leaves the wrong result. These manual checklists walk through real interactions and failure handling so automated test success is followed by a check of the user experience.
 
 ```mermaid
 flowchart LR

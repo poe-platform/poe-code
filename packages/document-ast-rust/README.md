@@ -1,11 +1,14 @@
 # Document AST
 
-Describe rich documents once, then send the same content to Word and PDF writers. Model headings, tables, lists, links, images, and editable vector scenes independently of the output format.
+Build a report once and keep its content consistent across Word and PDF exports. Document AST represents headings, lists, tables, links, images, and vector scenes independently of either file format.
+
+Use this Rust model between your content generator and output writers. A change to a table or section happens in the shared document tree, saving each writer from needing its own version of the report-building logic.
 
 ```mermaid
 flowchart LR
-    Input["Rich document content"] --> Work["Shared document tree"]
-    Work --> Output["Word or PDF writer"]
+    Content["Report content and resources"] --> Tree["One shared document tree"]
+    Tree --> Word["DOCX writer: editable handoff"]
+    Tree --> PDF["PDF writer: paginated distribution"]
 ```
 
 ## Get started

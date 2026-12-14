@@ -1,6 +1,8 @@
 # Portable byte utilities
 
-Work with byte arrays without a Node.js `Buffer` dependency. Safe Bash commands use this small shared library to encode text, compare binary values, concatenate chunks, and measure UTF-8 payloads.
+Write byte-processing commands that can also run in browsers and Workers. This library works with standard byte arrays instead of requiring Node.js `Buffer`, so basic text encoding, binary comparison, and chunk assembly do not tie a command to Node.
+
+Use its UTF-8 measurements when a limit is expressed in bytes: a string's character count is not a reliable measure of its encoded size.
 
 ```mermaid
 flowchart LR

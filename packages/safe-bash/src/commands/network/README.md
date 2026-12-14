@@ -1,6 +1,6 @@
 # Network commands
 
-Fetch HTTP and HTTPS resources with curl and wget while your application decides which requests are authorized.
+Bring remote data into a shell pipeline without writing a custom download tool for each workflow. curl and wget use the transport and authorization policy supplied by your application, then make responses available to the script and its virtual files.
 
 ```mermaid
 flowchart LR

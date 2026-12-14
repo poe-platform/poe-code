@@ -1,11 +1,13 @@
 # Agent Stash
 
-Move your agent skills and hooks between projects and machines. Inventory local settings, sync through secret GitHub Gists or archives, and keep backups before applying changes.
+Take your agent setup with you when moving to another machine or project. Agent Stash inventories skills and hooks, packages them into an archive or secret GitHub Gist, and restores them with backups before applying changes.
+
+Use it when a useful local setup has grown beyond a few files you can remember to copy. The inventory makes the transferred configuration visible, and the backup gives you the previous local version to recover.
 
 ```mermaid
 flowchart LR
-    Input["Local skills and hooks"] --> Work["Archive or secret Gist"]
-    Work --> Output["Restored agent configuration"]
+    Need["Working skills and hooks on one machine"] --> Work["Inventory and save an archive or secret Gist"]
+    Work --> Result["Restore the setup with local backups"]
 ```
 
 ## CLI

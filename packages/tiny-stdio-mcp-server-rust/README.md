@@ -1,11 +1,13 @@
 # Tiny Stdio MCP Server Rust
 
-Turn JavaScript functions into tools an MCP client can call. Define typed inputs and return text, images, audio, or resources over a simple stdio connection. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Turn existing JavaScript handlers into MCP tools through a native protocol engine. This private Rust package supplies message sessions, schema admission, tool discovery, and structured results while the application keeps its handler callbacks.
+
+Use it when opting into the native server for a local tool process or a host-owned transport. Inputs are checked before supported handlers run, and isolated session lifetimes keep connection cleanup explicit.
 
 ```mermaid
 flowchart LR
-    Input["MCP client"] --> Work["Typed tool handlers in Rust"]
-    Work --> Output["Structured MCP content"]
+    Need["JavaScript operation to expose to an agent"] --> Work["Register its schema and<br/>handler with the native server"]
+    Work --> Result["Client discovers and calls it through MCP"]
 ```
 
 ## Get started

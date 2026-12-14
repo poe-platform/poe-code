@@ -1,11 +1,13 @@
 # Terminal Pilot Rust
 
-Automate interactive CLI applications through a real pseudoterminal. Send keys, navigate prompts, inspect redraws, and wait for visible output when ordinary stdin and stdout are not enough. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Exercise a real terminal interaction from a native-backed host. Terminal Pilot Rust keeps a screen model alongside its pseudoterminal, so automation can send keys, wait for visible output, and inspect redraws instead of guessing from a raw byte stream.
+
+Use this private implementation when checking a supported prompt flow or TUI. Screen snapshots make the observed state available to your test or agent; current platform and retention limitations are described below.
 
 ```mermaid
 flowchart LR
-    Input["Input keys and actions"] --> Work["PTY application in Rust"]
-    Work --> Output["Screen snapshots and history"]
+    Need["Prompt flow or TUI to exercise"] --> Work["Drive its PTY and track screen updates"]
+    Work --> Result["Inspect what the user would see"]
 ```
 
 ## What you can do

@@ -1,6 +1,8 @@
 # Combine line-oriented tables
 
-Compare sorted rows, join fields, and combine text files through Safe Bash’s table commands. The engine shares byte-wise comparisons, record readers, output buffering, and work accounting.
+Combine line-based exports without loading them into a spreadsheet. Safe Bash's table commands use this engine to compare sorted rows, join fields, and combine files in a shell workflow.
+
+Command implementations reuse record reading, byte-wise comparison, buffering, and work accounting. That shared machinery lets each command focus on how records should be combined.
 
 ```mermaid
 flowchart LR

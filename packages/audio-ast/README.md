@@ -1,11 +1,13 @@
 # Audio AST
 
-Inspect audio containers, edit tags, and process PCM samples without launching media tools. Work with format metadata and byte spans, or use retained reads when you only need a stream probe.
+Get the audio information a workflow needs without launching a media utility for every file. Audio AST exposes container metadata, tags, timing, and PCM operations as JavaScript data, with retained probes for cases that only need stream details.
+
+Use it to catalog recordings, update tags, or prepare samples for another stage. Metadata-only probes can skip audio payloads where supported; full parsing and processing retain the format-specific limits below.
 
 ```mermaid
 flowchart LR
-    Input["Audio bytes or retained source"] --> Work["Parse, probe, or edit"]
-    Work --> Output["Metadata, PCM, or updated audio"]
+    Need["Recording to catalog or edit"] --> Work["Read tags and timing or process samples"]
+    Work --> Result["Useful metadata or updated audio bytes"]
 ```
 
 ## What you can do

@@ -1,11 +1,13 @@
 # Media Container AST
 
-Inspect and transform media containers through structured JavaScript data. Work with tracks, timing, metadata, frames, and streams as the foundation for media commands.
+Inspect or reshape media at the container level before deciding whether pixels or samples need decoding. Media Container AST exposes tracks, timing, metadata, and byte ranges for operations such as probing, slicing, concatenation, and muxing.
+
+Use it to build media commands that need to select a segment or explain a file's streams. Retained probes can inspect supported sources without loading the complete file, and the host supplies any codec and resource capabilities the operation needs.
 
 ```mermaid
 flowchart LR
-    Input["Media container"] --> Work["Tracks, timing, and metadata"]
-    Work --> Output["Inspection or transformed media"]
+    Need["Media file to inspect or reorganize"] --> Work["Read tracks and timing; select<br/>or combine media"]
+    Work --> Result["Useful stream information or a<br/>transformed container"]
 ```
 
 ## Get started

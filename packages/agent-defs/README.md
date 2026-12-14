@@ -1,11 +1,13 @@
 # Agent Definitions
 
-Resolve coding-agent names and aliases through one shared catalog. Discover supported commands, configuration paths, binary names, and branding without duplicating provider tables in your application.
+Accept the agent name a user knows, then find the binary, configuration paths, and capabilities your application needs. Agent Definitions keeps those facts in one catalog so a launcher, settings screen, and help command do not drift into different lists of supported agents.
+
+Use it to normalize aliases, preserve an inline model choice, or explain why a particular agent cannot perform the requested command.
 
 ```mermaid
 flowchart LR
-    Input["Agent name or alias"] --> Work["Agent catalog"]
-    Work --> Output["Definition and capabilities"]
+    Need["User chooses an agent"] --> Work["Resolve its name and capabilities"]
+    Work --> Result["Consistent launch, settings, and help"]
 ```
 
 ## Usage

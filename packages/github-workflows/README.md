@@ -1,11 +1,13 @@
 # GitHub Workflows
 
-Run coding-agent automations from GitHub events using reusable Markdown prompts. Install workflow files, customize their instructions, and control which issue comments can trigger a run.
+Let a repository event start the agent work that would otherwise wait for someone to launch it. GitHub Workflows installs automations driven by reusable Markdown prompts, including issue and comment flows with explicit trigger rules.
+
+Use it to turn an eligible issue or permitted comment into a coding-agent task. Customize the prompt instructions in the repository while the workflow handles event wiring and per-run credentials.
 
 ```mermaid
 flowchart LR
-    Input["GitHub event"] --> Work["Workflow and prompt"]
-    Work --> Output["Coding-agent run"]
+    Need["Eligible issue or allowed comment"] --> Work["Apply repository prompt and trigger rules"]
+    Work --> Result["Start the configured coding-agent task"]
 ```
 
 ## Quickstart

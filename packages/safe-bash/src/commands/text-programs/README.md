@@ -1,11 +1,11 @@
 # Text programs
 
-Transform streams with sed scripts and awk programs inside the virtual shell.
+Clean up text or extract fields where the data already lives. sed scripts and awk programs let a shell workflow express repeated substitutions and record processing, avoiding a custom application tool for each small transformation.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files or stdin"] --> Work["Text programs"]
-    Work --> Output["Streams or virtual files"]
+    Input["Text needing cleanup or field extraction"] --> Work["Apply a sed script or awk program"]
+    Work --> Output["Transformed records in the same pipeline"]
 ```
 
 ## Register the family

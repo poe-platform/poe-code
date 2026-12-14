@@ -1,6 +1,8 @@
 # File metadata for shell commands
 
-Inspect virtual file attributes and present them using shell conventions. This shared engine supplies permission formatting, invocation budgets, and command helpers for Safe Bash metadata tools.
+Give virtual-file reports the permission and attribute displays shell users expect. This engine shares metadata formatting, invocation budgets, and helpers across Safe Bash's metadata commands.
+
+Use it when adding a command that inspects file attributes: the command can focus on which information to show while reusing the conventions and accounting of related tools.
 
 ```mermaid
 flowchart LR

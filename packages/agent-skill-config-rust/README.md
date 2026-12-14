@@ -1,11 +1,13 @@
 # Agent Skill Config Rust
 
-Find, install, and temporarily share skills across coding agents. Resolve project and user skill references, place them in native agent directories, and clean up run-scoped bridges. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Make existing skill instructions available to a native agent runner without teaching it every agent's directory layout. The Rust bindings resolve project and user references, install supported skills, and track temporary bridges for cleanup.
+
+Use this private package when a run selects skills by name and must place them where its agent can discover them. Project-first lookup and explicit missing-skill diagnostics keep selection understandable.
 
 ```mermaid
 flowchart LR
-    Input["Skill reference"] --> Work["Resolve and install in Rust"]
-    Work --> Output["Agent-native skill directory"]
+    Need["Skill named in a task"] --> Work["Resolve its source and target<br/>agent directory"]
+    Work --> Result["Agent discovers the requested instructions"]
 ```
 
 ## What you can do

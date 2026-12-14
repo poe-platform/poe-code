@@ -1,11 +1,13 @@
 # Tiny Stdio MCP Server
 
-Turn JavaScript functions into tools an MCP client can call. Define typed inputs and return text, images, audio, or resources over a simple stdio connection.
+Give an MCP agent access to a useful function you already have. Tiny Stdio MCP Server adds input descriptions, validation, and structured results around JavaScript handlers, then serves them over the client's subprocess connection.
+
+Use it for a local lookup, file operation, or application tool that should be discoverable by agents. Define the handler and its schema; the server takes care of the supported MCP exchange and content wrapping.
 
 ```mermaid
 flowchart LR
-    Input["MCP client"] --> Work["Typed tool handlers"]
-    Work --> Output["Structured MCP content"]
+    Need["An existing function and its inputs"] --> Work["Register a discoverable MCP tool"]
+    Work --> Result["Agent calls it and receives<br/>text or richer content"]
 ```
 
 ## Install

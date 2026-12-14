@@ -1,11 +1,13 @@
 # Agent Eval
 
-Compare coding agents on repeatable tasks. Run each task in an isolated repository clone, score the result with an oracle and optional judge, and inspect aggregate reports.
+Choose an agent or model using the tasks your team actually needs it to solve. Agent Eval runs a task matrix in separate repository clones, scores each result with your oracle and optional judge, and produces reports you can compare.
+
+Use it before changing a default agent, prompt, or model. Reusable tasks and checked solutions make the comparison repeatable; the scoring rules remain yours to define.
 
 ```mermaid
 flowchart LR
-    Input["Tasks and agent matrix"] --> Work["Isolated agent runs"]
-    Work --> Output["Scores and reports"]
+    Need["Representative tasks and candidate agents"] --> Work["Run each task and apply your scoring rules"]
+    Work --> Result["Compare results before changing defaults"]
 ```
 
 ## CLI Quickstart

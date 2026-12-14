@@ -1,11 +1,13 @@
 # Agent Skill Config
 
-Find, install, and temporarily share skills across coding agents. Resolve project and user skill references, place them in native agent directories, and clean up run-scoped bridges.
+Reuse a skill you already have when a task switches agents or projects. Agent Skill Config resolves named skills, finds the selected agent's native directory, and installs or temporarily bridges the instructions there.
+
+Use it in a task launcher that accepts skill references instead of asking users to copy folders manually. Run-scoped bridges can be cleaned up afterward, while project and user references follow the documented lookup order.
 
 ```mermaid
 flowchart LR
-    Input["Skill reference"] --> Work["Resolve and install"]
-    Work --> Output["Agent-native skill directory"]
+    Need["Task requests an existing skill"] --> Work["Resolve project or user skill and bridge it"]
+    Work --> Result["Selected agent can use the<br/>skill for this run"]
 ```
 
 ## Skill References

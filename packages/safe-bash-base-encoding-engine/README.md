@@ -1,6 +1,8 @@
 # Streaming base encodings
 
-Convert binary data to text and back through Safe Bash’s `base64`, `base32`, and `basenc` commands. The shared Rust codec keeps encoding, padding, and decoding behavior consistent across the native shell and WebAssembly consumers.
+Carry binary content through text-only fields, then recover the original bytes for the next step of a workflow. This engine powers Safe Bash’s `base64`, `base32`, and `basenc` commands with streaming codecs, so command authors do not need to buffer a complete file or implement padding and chunk boundaries themselves.
+
+Native and WebAssembly consumers use the same Rust codec. An application that accepts encoded attachments can share its encoding rules across those environments.
 
 ```mermaid
 flowchart LR

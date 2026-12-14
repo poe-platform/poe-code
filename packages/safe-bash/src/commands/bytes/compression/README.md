@@ -1,11 +1,11 @@
 # Streaming compression
 
-Compress and decompress virtual files with selectable gzip, bzip2, XZ, and Zstandard commands.
+Read compressed inputs in a pipeline or shrink generated files for transfer and storage. Choose gzip, bzip2, XZ, or Zstandard commands to match the format your workflow receives or needs to produce.
 
 ```mermaid
 flowchart LR
-    Input["Byte stream"] --> Work["Streaming compression"]
-    Work --> Output["Encoded bytes or digest"]
+    Input["Raw or compressed bytes"] --> Work["Compress or decompress in a stream"]
+    Work --> Output["Data ready for storage or processing"]
 ```
 
 ## Use the commands

@@ -1,11 +1,13 @@
 # Agent MCP Config Rust
 
-Connect local coding agents to MCP servers using one normalized configuration. Write each agent's native file format while preserving unrelated settings. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Connect supported coding agents to the same MCP service from a native configuration tool. The Rust bindings translate one server definition into the selected agent's settings while preserving unrelated configuration.
+
+This private implementation is useful for installers that need to add or remove their own server entry without taking over the whole file. Conflicts are reported, and removal can require the stored configuration to match.
 
 ```mermaid
 flowchart LR
-    Input["MCP server definition"] --> Work["Agent configuration writer in Rust"]
-    Work --> Output["Native MCP settings"]
+    Need["One MCP service to install"] --> Work["Select native agent settings<br/>and merge the entry"]
+    Work --> Result["Agent can discover the configured service"]
 ```
 
 Filesystem operations share the application's public `@poe-platform/safe-fs`

@@ -1,11 +1,11 @@
 # yq
 
-Query and update YAML documents using the supported Mike Farah command profile.
+Read a setting or update a structured YAML document without editing it as raw lines. `yq` brings the supported Mike Farah command profile into virtual-file workflows, so configuration processing can stay in a shell script.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["yq"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["YAML document and expression"] --> Work["yq"]
+    Work --> Output["Selected values or updated configuration"]
 ```
 
 ## Use it in Safe Bash

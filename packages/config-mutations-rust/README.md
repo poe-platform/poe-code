@@ -1,11 +1,13 @@
 # Config Mutations Rust
 
-Apply ordered file and configuration changes through an injected filesystem. Merge JSON, TOML, and YAML, render templates, or stage a group of edits in a transaction. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Update structured settings from a native integration without replacing the user's whole file. This private Rust package parses supported formats, applies requested mutations through SafeFS, and keeps injected filesystem ownership with the caller.
+
+Use it for an installer or setup command that needs to merge one nested value, render a file, or coordinate supported edits. Format parsing supplies the structure that text substitutions would have to infer.
 
 ```mermaid
 flowchart LR
-    Input["Requested file and config edits"] --> Work["Ordered mutations in Rust"]
-    Work --> Output["Updated files or transaction"]
+    Need["A setting or file the<br/>integration must change"] --> Work["Parse and apply the requested mutations"]
+    Work --> Result["Updated configuration with<br/>unrelated values retained"]
 ```
 
 ## Get started

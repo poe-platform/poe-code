@@ -1,11 +1,11 @@
 # Filesystem metadata commands
 
-Inspect metadata, change permissions, create temporary files, resize files, and install copies through the virtual filesystem.
+Prepare and inspect the files a script works with: read attributes, create temporary files, install copies, or change supported metadata. This command family brings familiar filesystem housekeeping into the virtual workspace, subject to the backing provider's capabilities.
 
 ```mermaid
 flowchart LR
-    Input["Virtual files or stdin"] --> Work["Filesystem metadata commands"]
-    Work --> Output["Streams or virtual files"]
+    Input["Files a workflow needs to prepare or inspect"] --> Work["Read attributes or perform supported housekeeping"]
+    Work --> Output["File information and workspace setup for the next step"]
 ```
 
 ## Register the family

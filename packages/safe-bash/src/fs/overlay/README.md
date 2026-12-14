@@ -1,11 +1,13 @@
 # Copy-on-write filesystem
 
-Give a task a writable layer over a base filesystem. Reads combine both layers while writes and removals affect the overlay view.
+Let a task edit its own view of a prepared workspace while leaving the base layer unchanged. The overlay reads from both layers and sends mutations to the writable upper layer, making it useful for trying changes against a shared starting point.
+
+Keep the base stable and the upper layer owned by the overlay. Its whiteout records belong to the live overlay instance; this is not a persistent branch or a substitute for committing changes.
 
 ```mermaid
 flowchart LR
-    Input["Upper and lower filesystems"] --> Work["SafeFS adapter"]
-    Work --> Output["Merged writable view"]
+    Input["Stable base files and a task-owned writable layer"] --> Work["Read a merged view; write to the upper layer"]
+    Work --> Output["Task changes without mutations to the base"]
 ```
 
 ## Use with Safe Bash

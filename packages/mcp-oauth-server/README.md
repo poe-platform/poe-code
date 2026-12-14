@@ -1,11 +1,13 @@
 # MCP OAuth Server
 
-Add an OAuth authorization server to an MCP application. Register public clients, require PKCE, issue audience-bound access tokens, and rotate refresh tokens using storage and consent flows owned by your application.
+Let MCP clients connect to your service through an OAuth login your application controls. MCP OAuth Server handles registration, PKCE code exchange, access tokens, refresh rotation, and revocation while you supply consent, signing keys, and durable storage.
+
+Use it when your service needs more than a shared API key. The application decides who may grant access and to which resource; the server turns that decision into the protocol responses clients expect.
 
 ```mermaid
 flowchart LR
-    Input["Client and user consent"] --> Work["PKCE authorization exchange"]
-    Work --> Output["Access and refresh tokens"]
+    Need["Client wants access to an MCP service"] --> Work["Application grants consent;<br/>server exchanges the code"]
+    Work --> Result["Client calls the approved<br/>resource with issued tokens"]
 ```
 
 ## Quick Start

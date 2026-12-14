@@ -1,6 +1,8 @@
 # Authorized HTTP transfers
 
-Give virtual shell commands HTTP access through an explicit transport and authorization policy. Safe Bash’s curl and wget share redirect handling, retries, request-body replay, response streaming, and virtual-file publication.
+Let a shell workflow fetch remote inputs and save results into its virtual workspace while your application decides which requests are allowed. This engine supplies the HTTP transfer machinery shared by Safe Bash's curl and wget.
+
+Redirects, retries, body replay, and response streaming are handled in one place. Command authors can reuse those rules instead of writing separate transfer implementations that drift apart as network cases accumulate.
 
 ```mermaid
 flowchart LR

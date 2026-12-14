@@ -1,11 +1,13 @@
 # Tesseract OCR
 
-Extract text from images and make scanned PDFs searchable. Run the Tesseract engine through Rust and asynchronous Node bindings, with English included and additional language models supplied as bytes.
+Make scanned pages searchable and image-based text available to the rest of your workflow. Tesseract OCR recognizes supported images and creates searchable PDFs through Rust and asynchronous Node bindings, with an English model included.
+
+Use it for a scanned report that an agent needs to read or a document archive that needs text extraction. Supply additional supported language models as bytes; the host controls model acquisition, processing limits, and native-runtime availability.
 
 ```mermaid
 flowchart LR
-    Input["Image or scanned PDF"] --> Work["OCR and language model"]
-    Work --> Output["Recognized text or searchable PDF"]
+    Need["Scan whose text cannot be selected"] --> Work["Recognize text with the<br/>selected language model"]
+    Work --> Result["Search the PDF or feed<br/>extracted text to another step"]
 ```
 
 ## JavaScript

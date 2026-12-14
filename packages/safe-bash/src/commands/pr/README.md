@@ -1,11 +1,11 @@
 # pr
 
-Format text into paginated columns with optional headers for printable reports.
+Arrange a long text listing into pages or columns that are easier to review and share. `pr` adds text pagination and optional headers directly in the shell, without needing a document editor for a plain-text report.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["pr"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["A long text listing"] --> Work["pr"]
+    Work --> Output["Paginated text with columns or headers"]
 ```
 
 ## Use it in Safe Bash

@@ -1,11 +1,13 @@
 # Agent Child Process
 
-Run a command, capture its result, and optionally ask an agent to follow up when it exits. Use the same working directory and cancellation signal for both steps.
+Turn a command's completion into the next agent task. Run a build, check, or other child process, capture its result, and optionally hand that result to an agent for follow-up.
+
+This is useful when a workflow should react to a command instead of making a person watch it and paste the output into a conversation. The command and follow-up share the working directory and cancellation signal.
 
 ```mermaid
 flowchart LR
-    Input["Command and arguments"] --> Work["Child process"]
-    Work --> Output["Result and optional agent follow-up"]
+    Need["Run a build or check"] --> Work["Capture completion and output"]
+    Work --> Result["Agent investigates or continues the task"]
 ```
 
 ## Get started

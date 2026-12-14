@@ -1,11 +1,13 @@
 # Excel 2003 XML Import
 
-Read legacy SpreadsheetML workbooks into the shared spreadsheet model. Pair the reader with an output module to convert Excel 2003 XML into newer formats.
+Recover useful workbook data from legacy Excel 2003 XML exports. This reader brings SpreadsheetML into the shared spreadsheet model so a registered writer can produce a newer format.
+
+Use it when an older reporting system still emits XML workbooks. The import becomes part of your normal conversion workflow rather than requiring a one-off migration script for each destination.
 
 ```mermaid
 flowchart LR
-    Input["Excel 2003 XML"] --> Work["Spreadsheet reader"]
-    Work --> Output["Workbook for another writer"]
+    Need["Legacy Excel 2003 XML export"] --> Work["Read into the shared workbook model"]
+    Work --> Result["Write a format downstream users can use"]
 ```
 
 ## Get started

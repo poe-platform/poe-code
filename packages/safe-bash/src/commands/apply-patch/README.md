@@ -1,11 +1,11 @@
 # apply_patch
 
-Apply structured patches to virtual files. Add, update, move, and remove files using a literal patch supplied through stdin or an argument.
+Let an agent describe a targeted file change as a patch instead of rewriting the whole file in its response. `apply_patch` adds, updates, moves, and removes virtual files using patch text supplied through stdin or an argument.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["apply_patch"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["Agent's patch text"] --> Work["apply_patch"]
+    Work --> Output["Targeted changes in the virtual workspace"]
 ```
 
 ## Use it in Safe Bash

@@ -1,11 +1,13 @@
 # XML AST
 
-Parse namespace-aware XML in Node, browsers, and Workers. Read elements, attributes, text, CDATA, and comments with explicit limits and no filesystem or network dependency.
+Read the meaning of XML names and values without coupling your parser to a filesystem or network service. XML AST provides namespace-aware nodes, attributes, text, and source spans across Node, browsers, and Workers.
+
+Use it in an Office reader, markup inspector, or another format adapter that receives text or chunks from its host. Shared parsing and explicit limits let that adapter focus on its document rules instead of reimplementing XML token and namespace handling.
 
 ```mermaid
 flowchart LR
-    Input["XML text or chunks"] --> Work["Namespace-aware parser"]
-    Work --> Output["XML nodes and source spans"]
+    Need["XML supplied by a document or<br/>service adapter"] --> Work["Parse namespaces, values, and source spans"]
+    Work --> Result["Inspect meaningful nodes in your application"]
 ```
 
 ## What you can do

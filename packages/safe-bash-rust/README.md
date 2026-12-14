@@ -1,6 +1,8 @@
 # Safe Bash for Rust
 
-Embed a shell and virtual command environment in a Rust application. Execute scripts against a supplied filesystem, capture results, enforce execution budgets, and connect agent tools without starting a host Bash process.
+Give a Rust application or agent a shell workflow over files you supply. A script can search, transform, and combine those files through registered commands, saving the application from implementing a separate operation for every multi-step task.
+
+The shell runs in-process without starting host Bash. Choose the filesystem, execution budgets, and tool integrations, then capture output and status through the Rust API.
 
 ```mermaid
 flowchart LR

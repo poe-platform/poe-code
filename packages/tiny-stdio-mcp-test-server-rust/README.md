@@ -1,11 +1,13 @@
 # Stdio MCP Test Server Rust
 
-Check an MCP client against predictable tools. Use a Caesar cipher and a fixed word-of-the-day response to verify transport, tool discovery, arguments, and returned content. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Check a native MCP connection with answers that are known in advance. This private fixture exposes a Caesar cipher and a fixed word-of-the-day response through its embedded Rust protocol server.
+
+Use it to separate a transport or argument problem from the behavior of a real tool. The same small requests can verify discovery, optional parameters, and returned text blocks without outside services.
 
 ```mermaid
 flowchart LR
-    Input["MCP client"] --> Work["Deterministic fixture tools in Rust"]
-    Work --> Output["Predictable responses"]
+    Need["Client connection or argument<br/>handling to check"] --> Work["Call deterministic native fixture tools"]
+    Work --> Result["Compare returned content with a known answer"]
 ```
 
 ## What you can do

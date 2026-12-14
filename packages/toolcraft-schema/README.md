@@ -1,11 +1,14 @@
 # Toolcraft Schema
 
-Describe command inputs once for TypeScript inference, runtime validation, and JSON Schema. Compose typed descriptors and share them with Standard Schema consumers.
+Define a command's inputs once and keep TypeScript types, runtime validation, and published JSON Schema in agreement. Toolcraft Schema derives those views from the same descriptors, so adding a field does not mean editing three independent contracts.
+
+Use it when a CLI, MCP tool, or SDK must accept the same values and explain invalid input consistently. Standard Schema adapters let the same definition participate in other compatible consumers.
 
 ```mermaid
 flowchart LR
-    Input["Schema descriptors"] --> Work["Validation and serialization"]
-    Work --> Output["Typed values or JSON Schema"]
+    Definition["One input definition"] --> Types["TypeScript inference for callers"]
+    Definition --> Validate["Runtime validation for handlers"]
+    Definition --> Schema["JSON Schema for tool discovery"]
 ```
 
 ## Usage

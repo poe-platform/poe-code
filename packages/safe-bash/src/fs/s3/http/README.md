@@ -1,6 +1,8 @@
 # S3 HTTP transport
 
-Connect SafeFS to S3-compatible HTTP services with explicit credentials and SigV4 signing. Keep endpoint selection, credential refresh, and network transport under application control.
+Connect the virtual S3 filesystem to the storage service your application already uses. This transport handles SigV4-signed HTTP requests while letting the host select endpoints, refresh credentials, and supply network access.
+
+Use it to avoid putting authentication and request-signing code into file-processing commands. Commands operate on the filesystem; this layer handles the S3 HTTP connection.
 
 ```mermaid
 flowchart LR

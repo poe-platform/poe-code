@@ -1,11 +1,13 @@
 # Agent Harness Tools Rust
 
-Build document-driven agent workflows with shared queues, stages, hooks, plan discovery, and run logs. These components power Pipeline, Gaslight, Ralph, Experiment, and Superintendent. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Build a native agent workflow without rebuilding its queue and document lifecycle. These private Rust bindings supply ordered work, plan discovery, stages, hooks, and run records for hosts that execute the actual agent callbacks.
+
+Use them when a custom runner must accept follow-ups while a plan is running, preserve submission order, and retain completed and pending work after cancellation. The original harness APIs remain separate; compatibility limits are described below.
 
 ```mermaid
 flowchart LR
-    Input["Plans and queued work"] --> Work["Workflow stages and hooks in Rust"]
-    Work --> Output["Results, logs, and archives"]
+    Need["Plans and follow-ups arrive during a run"] --> Work["Queue work and drive host callbacks"]
+    Work --> Result["Retain completed results and pending tasks"]
 ```
 
 Filesystem operations share the application's public `@poe-platform/safe-fs`

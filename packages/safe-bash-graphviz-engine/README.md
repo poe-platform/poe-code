@@ -1,6 +1,8 @@
 # Graph layouts for Safe Bash
 
-Turn DOT graph descriptions into diagrams through Safe Bash’s `dot` and `neato` commands. The engine connects DOT parsing, graph layout, and rendering so applications can generate dependency diagrams and relationship maps from virtual files.
+Make a dependency list or relationship graph readable without positioning every node by hand. This engine turns DOT descriptions into laid-out diagrams for Safe Bash's `dot` and `neato` commands.
+
+Applications can generate a graph description from their data, save it in the virtual workspace, and render a diagram in the same workflow. Parsing, layout, and rendering are composed here for reuse by both commands.
 
 ```mermaid
 flowchart LR

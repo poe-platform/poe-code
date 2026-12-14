@@ -1,11 +1,13 @@
 # Portable Media Codecs
 
-Decode video and audio, or encode supported audio formats, inside your application. The JavaScript runtime initializes on demand and runs without a media subprocess or network service.
+Turn encoded recordings into frames and samples that application code can inspect or transform. Portable Media Codecs initializes its runtime on demand and provides supported decoding and audio encoding without a media subprocess or network service.
+
+Use it beneath a preview, analysis, or conversion pipeline that already owns the input bytes. Your pipeline can consume the decoded media directly; the supported formats and allocation limits below determine which workloads fit.
 
 ```mermaid
 flowchart LR
-    Input["Encoded media"] --> Work["Codec runtime"]
-    Work --> Output["Video frames or audio samples"]
+    Need["Recording your application needs to process"] --> Work["Decode supported video or audio"]
+    Work --> Result["Frames and samples for preview<br/>or transformation"]
 ```
 
 ## What you can do

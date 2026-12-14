@@ -1,6 +1,8 @@
 # Investigating agent behavior
 
-Find the current implementation behind agent capabilities, configuration formats, and runtime behavior. Use the package guides to establish what is supported before comparing it with a vendor CLI or a historical observation.
+Answer questions about agent behavior using the implementation that exists today. These entrypoints help you locate current capabilities, configuration formats, and runtime behavior before relying on a vendor CLI example or an older observation.
+
+Use them to narrow an investigation to the package that owns the behavior and distinguish a supported feature from a historical experiment.
 
 ```mermaid
 flowchart LR

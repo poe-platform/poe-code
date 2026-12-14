@@ -1,11 +1,13 @@
 # Toolcraft Design
 
-Give terminal applications a consistent visual language. Compose themed text, tables, Markdown, prompts, dashboards, and explorers using shared layout and rendering components.
+Make a growing CLI feel like one application. Toolcraft Design supplies the prompts, tables, Markdown, progress indicators, dashboards, and explorers that let commands share the same colors, spacing, and interaction conventions.
+
+Use it when a new command needs a clear way to ask for input or show ongoing work. Configure the theme once and compose the shared components, instead of inventing another status style and cancellation behavior in each screen.
 
 ```mermaid
 flowchart LR
-    Input["Application content"] --> Work["Theme and UI components"]
-    Work --> Output["Terminal or static rendering"]
+    Need["Commands need input, progress,<br/>and readable results"] --> Work["Compose shared themed UI components"]
+    Work --> Result["A consistent terminal<br/>experience across the<br/>application"]
 ```
 
 ## Install

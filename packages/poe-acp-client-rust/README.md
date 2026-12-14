@@ -1,11 +1,13 @@
 # Poe ACP Client Rust
 
-Connect to Agent Client Protocol sessions and consume their updates. Use the transport, client, event parsers, and report utilities to build an agent integration. This private Rust implementation exposes native bindings; its supported surface and host requirements are described below.
+Connect a native-backed application to an ACP agent and show what it is doing as the turn runs. These private Rust bindings manage session requests, prompt updates, protocol events, and run reports while the host supplies its interactions and capabilities.
+
+Use them for a dashboard or integration that needs tools, permissions, and usage as structured events instead of terminal text. The owned subprocess has explicit disposal, and the current native compatibility limits are documented below.
 
 ```mermaid
 flowchart LR
-    Input["ACP agent connection"] --> Work["Session and prompt in Rust"]
-    Work --> Output["Messages, tools, and run report"]
+    Need["Application opens an ACP agent session"] --> Work["Send prompts and process streamed updates"]
+    Work --> Result["Display tool activity and<br/>retain a run report"]
 ```
 
 ## What you can do

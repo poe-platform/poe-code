@@ -1,11 +1,11 @@
 # tree
 
-Display a virtual directory hierarchy as a readable tree or structured JSON.
+Give an agent a map of the workspace before it opens files. `tree` shows the virtual directory hierarchy as readable text or JSON, with depth and filtering options to keep an overview focused on the part of the workspace that matters.
 
 ```mermaid
 flowchart LR
-    Input["Virtual input"] --> Work["tree"]
-    Work --> Output["Output or virtual-file changes"]
+    Input["Virtual workspace directories"] --> Work["tree"]
+    Work --> Output["A map to choose where to look next"]
 ```
 
 ## Use it in Safe Bash

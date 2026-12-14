@@ -1,11 +1,13 @@
 # Poe Code Config
 
-Resolve global and project settings through declared configuration scopes. Keep defaults, environment overrides, validation, and JSON Schema generation consistent across CLI and SDK consumers.
+Make settings behave the same whether a user chooses them globally, in a project, or through the environment. Poe Code Config resolves declared scopes, validates their values, and provides the shared read and write behavior used by CLI and SDK callers.
+
+Use it when adding another configurable command would otherwise duplicate precedence rules and file editing. A scope defines the setting once and also supports schema generation for tools that edit the configuration.
 
 ```mermaid
 flowchart LR
-    Input["Defaults and config files"] --> Work["Schema and environment resolution"]
-    Work --> Output["Resolved scope values"]
+    Need["User configures a setting at<br/>the appropriate scope"] --> Work["Apply shared precedence and validation"]
+    Work --> Result["CLI and SDK read the same effective value"]
 ```
 
 ## Config resolution order

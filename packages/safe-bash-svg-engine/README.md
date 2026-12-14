@@ -1,6 +1,8 @@
 # SVG diagrams to PDF and PNG
 
-Convert SVG diagrams into portable images or vector PDFs without a DOM, host fonts, or network requests. The renderer handles diagram primitives and keeps PDF text searchable.
+Put an SVG diagram into a downloadable PNG or a PDF report without starting a browser. This renderer works without a DOM, host fonts, or network requests, making diagram conversion usable in server and Worker workflows.
+
+PDF output keeps supported text searchable, so a generated diagram can remain useful for copying labels and finding content. The renderer targets diagram primitives; the supported subset below matters for more elaborate SVG artwork.
 
 ```mermaid
 flowchart LR

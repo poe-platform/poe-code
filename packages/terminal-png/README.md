@@ -1,11 +1,13 @@
 # Terminal PNG
 
-Turn ANSI terminal output into shareable PNG images. Preserve terminal colors and layout with bundled fonts, optional window chrome, and configurable padding.
+Share terminal output with its formatting intact. Terminal PNG turns ANSI text into an image using bundled fonts, preserving colors and layout so a command example is readable outside the terminal where it ran.
+
+Use it for documentation, a visual review, or a report that needs to show an actual CLI result. Render a saved transcript directly and choose whether to include padding or terminal window chrome.
 
 ```mermaid
 flowchart LR
-    Input["ANSI terminal text"] --> Work["Text layout and rasterization"]
-    Work --> Output["PNG image"]
+    Need["Command output worth showing to someone"] --> Work["Render text, colors, and terminal layout"]
+    Work --> Result["Share a readable PNG in docs or a review"]
 ```
 
 ## API

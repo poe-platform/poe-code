@@ -1,11 +1,13 @@
 # Spreadsheet AST
 
-Represent workbooks independently of Excel, OpenDocument, or text formats. Read and update typed cells, formulas, styles, names, and metadata using immutable snapshots and explicit storage budgets.
+Keep spreadsheet operations independent of the file format a user uploads or downloads. Spreadsheet AST represents cells, formulas, styles, and workbook metadata as immutable snapshots shared by readers, transformations, and writers.
+
+Use it when an edit should work for both Excel and OpenDocument input, or when a converter needs to hand the same workbook to several exporters. The model keeps format-specific byte handling outside that editing logic and checks the declared storage budgets.
 
 ```mermaid
 flowchart LR
-    Input["Workbook data"] --> Work["Shared spreadsheet model"]
-    Work --> Output["Edits or format writer"]
+    Need["Workbook read from any supported format"] --> Work["Inspect and update a shared immutable model"]
+    Work --> Result["Pass the edited workbook to<br/>the chosen writer"]
 ```
 
 ## What you can do

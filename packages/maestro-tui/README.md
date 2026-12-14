@@ -1,11 +1,13 @@
 # Maestro Task Browser
 
-Explore a Maestro task list in your terminal. See tasks grouped by state, read their details, and invoke available actions through the shared explorer interface.
+See which tasks need attention without opening every workflow document. Maestro Task Browser groups tasks by state in a terminal explorer, lets you read their details, and offers the actions supported by the task source.
+
+Use it while supervising a Maestro workflow: inspect progress, open the relevant task, and act from the same view. It can use a named workflow or an already-open task list supplied by your application.
 
 ```mermaid
 flowchart LR
-    Input["Workflow task list"] --> Work["Interactive explorer"]
-    Work --> Output["Task details and actions"]
+    Need["Tasks at different workflow stages"] --> Work["Browse state groups and inspect a task"]
+    Work --> Result["Choose the available action<br/>from one terminal view"]
 ```
 
 ## Get started

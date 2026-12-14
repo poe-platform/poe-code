@@ -1,6 +1,8 @@
 # Convert line endings
 
-Move text between Unix, DOS, and classic Mac newline conventions. Safe Bash’s `dos2unix` and `unix2dos` commands share conversion, encoding detection, binary checks, and staged file writes.
+Prepare text files for the platform that will consume them. This engine converts Unix, DOS, and classic Mac newlines for Safe Bash's `dos2unix` and `unix2dos`, avoiding stray carriage returns in downstream text processing.
+
+Encoding detection, binary checks, and staged writes travel with the conversion, so each command does not need to recreate the surrounding file-handling rules.
 
 ```mermaid
 flowchart LR

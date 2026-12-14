@@ -1,11 +1,11 @@
 # Streaming checksums
 
-Calculate digests and validate checksum manifests without loading complete files into memory.
+Verify that a downloaded or copied artifact has the expected bytes before using it. These commands calculate streaming digests and check checksum manifests, so a script can make verification a step in the workflow without collecting complete files in memory.
 
 ```mermaid
 flowchart LR
-    Input["Byte stream"] --> Work["Streaming checksums"]
-    Work --> Output["Encoded bytes or digest"]
+    Input["Artifact bytes and optional expected digest"] --> Work["Calculate or check a checksum"]
+    Work --> Output["Digest or verification result"]
 ```
 
 ## Use the commands

@@ -1668,7 +1668,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       if (documentBlocks && !styles) {
         tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings, defaultCompatibilityMode);
-        paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context, lists);
+        paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context, documentBlocks.addParaTableSpacing, lists);
         outlineLevels = await retainDocxOutline(xml, undefined, storage, context);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context, !!documentBlocks);
         fonts = await retainDocxFonts(xml, undefined, storage, context, theme, lists);
@@ -1678,7 +1678,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         try {
           if (documentBlocks) {
             tableProperties = await retainDocxTableProperties(xml, owner, storage, context, settings, defaultCompatibilityMode);
-            paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, lists, tableProperties.paragraphAlignments, tableProperties.overrideTableStyleFontSize, tableProperties.paragraphAfterSpacings, tableProperties.paragraphBefore, tableProperties.paragraphLineSpacing, tableProperties.paragraphRightIndents, tableProperties.paragraphHangingIndents, tableProperties.paragraphLeftIndents, tableProperties.paragraphFirstLineIndents, tableProperties.paragraphTabStops);
+            paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, documentBlocks.addParaTableSpacing, lists, tableProperties.paragraphAlignments, tableProperties.overrideTableStyleFontSize, tableProperties.paragraphAfterSpacings, tableProperties.paragraphBefore, tableProperties.paragraphLineSpacing, tableProperties.paragraphRightIndents, tableProperties.paragraphHangingIndents, tableProperties.paragraphLeftIndents, tableProperties.paragraphFirstLineIndents, tableProperties.paragraphTabStops);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks, tableProperties?.bolds, tableProperties.colors, tableProperties.sizes, tableProperties.overrideTableStyleFontSize, tableProperties.italics, tableProperties.strikes, tableProperties.underlines, tableProperties.doubleStrikes, tableProperties.shadows, tableProperties.smallCaps, tableProperties.outlines, tableProperties.verticalAligns, tableProperties.caps, tableProperties.spacings, tableProperties.scales, tableProperties.highlights, tableProperties.imprints, tableProperties.embosses, tableProperties.runShadings, tableProperties.emphases);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme, lists, tableProperties.fonts);

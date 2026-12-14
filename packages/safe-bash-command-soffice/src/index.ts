@@ -266,7 +266,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
     element.attributes.some(attribute => attribute.localName === "name" && attribute.value === "overrideTableStyleFontSizeAndJustification") &&
     element.attributes.some(attribute => attribute.localName === "uri" && attribute.value === "http://schemas.microsoft.com/office/word"));
   const overrideTableStyle = ["1", "true", "on"].includes(sizeCompatibility?.attributes.find(attribute => attribute.localName === "val")?.value ?? "");
-  const paragraphProperties = docxParagraphProperties(styleRoot, root, overrideTableStyle);
+  const autoSpacing = settingsRoot && [...pptxElements(settingsRoot, "compat")].flatMap(compat => compat.children).find(child => child.localName === "doNotUseHTMLParagraphAutoSpacing");
+  const doNotUseHTMLParagraphAutoSpacing = !!autoSpacing && [undefined, "1", "true", "on"].includes(autoSpacing.attributes.find(attribute => attribute.localName === "val")?.value);
+  const paragraphProperties = docxParagraphProperties(styleRoot, root, overrideTableStyle, doNotUseHTMLParagraphAutoSpacing);
   const styleFonts = docxStyleFonts(stylesBytes, pdf, overrideTableStyle);
   const tableProperties = docxTableProperties(styleRoot, Number(compatibility ? compatibility.attributes.find(attribute => attribute.localName === "val")?.value : 0));
   if (pdf && !pptxElements(root, "chart").next().done)

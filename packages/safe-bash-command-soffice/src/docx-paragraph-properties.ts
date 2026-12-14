@@ -3,7 +3,7 @@ import { docxParagraphLineCount } from "./docx-paragraph-spacing.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops and paragraph/section page breaks in one style walk. */
-export function docxParagraphProperties(root: XmlElement | undefined, document: XmlElement, overrideTableStyleJustification = false) {
+export function docxParagraphProperties(root: XmlElement | undefined, document: XmlElement, overrideTableStyleJustification = false, doNotUseHTMLParagraphAutoSpacing = false) {
   const child = (node: XmlElement | undefined, name: string) => node?.children.find(entry => entry.localName === name);
   const attribute = (node: XmlElement | undefined, name: string) => node?.attributes.find(entry => entry.localName === name && entry.namespace !== "http://www.w3.org/2000/xmlns/")?.value;
   const property = (node: XmlElement | undefined, name = "pageBreakBefore"): boolean | undefined => {
@@ -18,11 +18,25 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     const element = child(child(node, "pPr"), "ind");
     return [attribute(element, "start") ?? attribute(element, "left"), attribute(element, "firstLine"), attribute(element, "hanging"), attribute(element, "end") ?? attribute(element, "right")];
   };
+  const firstParagraphs = new Set<XmlElement>();
+  if (!doNotUseHTMLParagraphAutoSpacing) {
+    const pending = [document];
+    while (pending.length) {
+      const node = pending.pop()!;
+      if (node.localName === "body" || node.localName === "tc") {
+        const first = node.children.find(child => child.localName === "p" || child.localName === "tbl");
+        if (first?.localName === "p") firstParagraphs.add(first);
+      }
+      pending.push(...node.children);
+    }
+  }
   const spacing = (node: XmlElement | undefined) => {
     const element = child(child(node, "pPr"), "spacing");
     const values = ["before", "after", "line", "lineRule"].map(name => attribute(element, name));
     if (node?.localName === "p") {
-      values[0] ??= docxParagraphLineCount(attribute(element, "beforeLines"));
+      if (["1", "true", "on"].includes(attribute(element, "beforeAutospacing") ?? ""))
+        values[0] = doNotUseHTMLParagraphAutoSpacing ? "100" : firstParagraphs.has(node) ? "0" : "280";
+      else values[0] ??= docxParagraphLineCount(attribute(element, "beforeLines"));
       values[1] ??= docxParagraphLineCount(attribute(element, "afterLines"));
     }
     // An explicit auto rule without a value resets inherited spacing to single.

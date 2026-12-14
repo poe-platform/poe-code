@@ -8,7 +8,20 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops and page breaks in bounded storage. */
-export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false, tableAfterSpacings?: IntegerTable, tableBefore?: IntegerTable, tableLineSpacing?: IntegerTable, tableRightIndents?: IntegerTable, tableHangingIndents?: IntegerTable, tableLeftIndents?: IntegerTable, tableFirstLineIndents?: IntegerTable, tableTabStops?: IntegerTable) {
+export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, doNotUseHTMLParagraphAutoSpacing = false, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false, tableAfterSpacings?: IntegerTable, tableBefore?: IntegerTable, tableLineSpacing?: IntegerTable, tableRightIndents?: IntegerTable, tableHangingIndents?: IntegerTable, tableLeftIndents?: IntegerTable, tableFirstLineIndents?: IntegerTable, tableTabStops?: IntegerTable) {
+  // In HTML-compatible mode, automatic spacing is suppressed at body/cell starts.
+  const firstParagraphs = new IntegerTable(storage);
+  if (!doNotUseHTMLParagraphAutoSpacing) {
+    let first = false;
+    for await (const block of xml.elements(0, xml.count, ["body", "tc", "tbl", "p"], true, true)) {
+      const name = await xml.name(block.name);
+      if (name === "body" || name === "tc") first = true;
+      else {
+        if (first && name === "p") await firstParagraphs.set(BigInt(block.first), 1n);
+        first = false;
+      }
+    }
+  }
   const contexts = new IntegerTable(storage);
   const spacing = new IntegerTable(storage), suppressedLineNumbers = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
@@ -58,7 +71,9 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       for await (const spacing of owner.elements(properties.open + 1, properties.end, ["spacing"], true)) {
         const values = [await value(owner, spacing, "before"), await value(owner, spacing, "after"), await value(owner, spacing, "line"), await value(owner, spacing, "lineRule")];
         if (owner === xml) {
-          values[0] ??= docxParagraphLineCount(await value(owner, spacing, "beforeLines"));
+          if (["1", "true", "on"].includes(await value(owner, spacing, "beforeAutospacing") ?? ""))
+            values[0] = doNotUseHTMLParagraphAutoSpacing ? "100" : await firstParagraphs.get(BigInt(element.first)) ? "0" : "280";
+          else values[0] ??= docxParagraphLineCount(await value(owner, spacing, "beforeLines"));
           values[1] ??= docxParagraphLineCount(await value(owner, spacing, "afterLines"));
         }
         // An explicit auto rule without a value resets inherited spacing to single.

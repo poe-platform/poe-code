@@ -983,9 +983,10 @@ function computeResidentScanlineCounts(edges: readonly Edge[], scanY: number,
   for (let i = 0; i < edges.length; i++) {
     const edge = edges[i]!;
     if (rows === 4 || (edge.y0 <= scanY && edge.y1 > scanY) || (edge.y1 <= scanY && edge.y0 > scanY)) {
-      // A four-row weight means band selection already proved every edge is
-      // vertical and crosses all samples. Its x coordinate needs no interpolation.
-      const x = rows === 4 ? edge.x0 : edge.x0 + ((scanY - edge.y0) / (edge.y1 - edge.y0)) * (edge.x1 - edge.x0);
+      // Vertical edges need no interpolation even in mixed or partial bands.
+      // Keep the arithmetic path for nonfinite coordinates, which can yield NaN.
+      const x = rows === 4 || (edge.x1 - edge.x0 === 0 && Number.isFinite(edge.y0))
+        ? edge.x0 : edge.x0 + ((scanY - edge.y0) / (edge.y1 - edge.y0)) * (edge.x1 - edge.x0);
       let at = count;
       while (at && x < intersections[(at - 1) * 2]!) {
         intersections[at * 2] = intersections[(at - 1) * 2]!;

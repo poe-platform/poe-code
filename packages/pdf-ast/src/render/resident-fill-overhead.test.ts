@@ -44,6 +44,35 @@ it("uses the known x coordinate for a full vertical band", () => {
   expect(reads).toBeLessThan(14);
 });
 
+it("does not interpolate vertical crossings in a partial-height band", () => {
+  const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 8, height: 8,
+    paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {
+      segments: [{ kind: "rect", x: 1, y: 2.25, width: 6, height: 3.5 }],
+      strokeWidth: 0, fillColor: { r: 1, g: 0, b: 0 }
+    } }] };
+  const push = Array.prototype.push;
+  let reads = 0;
+  Array.prototype.push = function (...values: unknown[]) {
+    for (const value of values) {
+      if (value && typeof value === "object" && "x1" in value && "y1" in value &&
+          !Object.getOwnPropertyDescriptor(value, "y1")?.get) {
+        const y1 = value.y1;
+        Object.defineProperty(value, "y1", { configurable: true, get() { reads++; return y1; } });
+      }
+    }
+    return push.apply(this, values);
+  };
+  let pixels: Uint8Array;
+  try { pixels = renderDisplayListToBitmap(page, { scale: 1 }).data; }
+  finally { Array.prototype.push = push; }
+  const expected = new Uint8Array(8 * 8 * 4).fill(255);
+  for (let y = 2; y < 6; y++) for (let x = 1; x < 7; x++) {
+    expected[(y * 8 + x) * 4 + 1] = expected[(y * 8 + x) * 4 + 2] = y === 2 || y === 5 ? 64 : 0;
+  }
+  expect(pixels).toEqual(expected);
+  expect(reads).toBeLessThan(90);
+});
+
 it.each([true, false])("keeps collapsed and partial-band coverage local to its rows (AA=%s)", antialiasVector => {
   const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 8, height: 16,
     paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {

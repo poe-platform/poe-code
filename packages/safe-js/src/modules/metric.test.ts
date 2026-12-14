@@ -6,7 +6,10 @@ describe("makeMetricModule", () => {
   it("runs metric scripts by npm script name and parses the last non-empty stdout line", async () => {
     const npmRunner = vi.fn(async () => "progress\n41\n\n42\n");
     const metric = makeMetricModule(npmRunner);
+    const other = makeMetricModule(async () => "7\n");
 
+    expect(metric.run).not.toBe(other.run);
+    await expect(other.run("tests")).resolves.toBe(7);
     await expect(metric.run("tests")).resolves.toBe(42);
     expect(npmRunner).toHaveBeenCalledWith("metric:tests");
   });

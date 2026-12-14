@@ -27,6 +27,9 @@ describe("makeHarnessModule", () => {
       version: 1
     });
 
+    expect(module.tasks).not.toBe(module.meta.frontmatter.tasks);
+    expect(module.tasks).not.toBe(makeHarnessModule(frontmatter, module.meta).tasks);
+
     expect(module).toEqual({
       agents: {
         planner: {
@@ -222,6 +225,11 @@ describe("makeHarnessModule", () => {
         kind: "pipeline",
         version: 1
       }
+    );
+
+    const other = makeHarnessModule({ principles: ["other"] }, module.meta);
+    expect(other.applyConstraints("Build the thing.")).toBe(
+      "CONSTRAINTS (hard rules, honor all):\n- other\n\nBuild the thing."
     );
 
     expect(module.applyConstraints("Build the thing.")).toBe(

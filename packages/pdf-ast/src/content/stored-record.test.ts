@@ -24,6 +24,22 @@ function backing(capacity: number) {
   return storage;
 }
 
+it("captures resident geometry arrays without constructing array iterators", async () => {
+  const matrix = [1, 0, -0, 1, 12.5, -7], bounds = [0, 0, 20, 30];
+  const input = { matrix, bounds, nested: [matrix, bounds] };
+  const storage = backing(4096);
+  const iterator = Array.prototype[Symbol.iterator];
+  let iterations = 0, position: number;
+  Array.prototype[Symbol.iterator] = function () {
+    if (this === matrix || this === bounds || this === input.nested) iterations++;
+    return iterator.call(this);
+  };
+  try { position = await writeStoredRecord(storage, input); }
+  finally { Array.prototype[Symbol.iterator] = iterator; }
+  expect((await readStoredRecord(storage, position)).value).toEqual(input);
+  expect(iterations).toBe(0);
+});
+
 it.each(Array.from({ length: 17 }, (_, length) => length))("packs short array lengths into their tag (%i)", async length => {
   const input = Array(length).fill(2), encoded: Uint8Array[] = [];
   for (const scratch of [undefined, new Uint8Array(24)]) {

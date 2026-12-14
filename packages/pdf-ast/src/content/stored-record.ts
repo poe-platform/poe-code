@@ -81,7 +81,7 @@ function encodeSmall(value: unknown, storage: PdfPixelStorage, bytes: Uint8Array
       if (Array.isArray(value)) {
         if (value.length < 16) bytes[used++] = Tag.SmallArray + value.length;
         else { bytes[used++] = Tag.Array; view.setFloat64(used, value.length, true); used += 8; }
-        for (const child of value) if (!visit(child, depth + 1)) return false;
+        for (let i = 0; i < value.length; i++) if (!visit(value[i], depth + 1)) return false;
       } else {
         bytes[used++] = Tag.Object;
         for (const name in value) {

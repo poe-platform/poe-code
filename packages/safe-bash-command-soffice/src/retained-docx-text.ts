@@ -2052,7 +2052,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     suffix: list.suffix, alignment: list.alignment, prefixBytes: 0,
                     indent: {left: view.getFloat64(176), firstLine: view.getFloat64(184), right: view.getFloat64(168)},
                     markerStyle: {bold: list.bold ?? Boolean(markRun & 2n), italic: list.italic ?? Boolean(markRun & 4n),
-                      size: list.size ?? markSize, color: list.color ?? (rgb ? ((Number(rgb) - 1) & 0xffffff).toString(16).padStart(6, "0") : undefined),
+                      // Implicit bullet sizes inherit from the item text in ODF.
+                      size: list.size ?? (list.format === "bullet" ? undefined : markSize), color: list.color ?? (rgb ? ((Number(rgb) - 1) & 0xffffff).toString(16).padStart(6, "0") : undefined),
                       fontFamily: docxFontFamilies[Number(await fonts?.markers.get(BigInt(paragraph.first)) ?? 0n) - 1]}
                   }));
                   view.setFloat64(192, metadata.position); view.setFloat64(200, metadata.size);

@@ -2,16 +2,12 @@ import { read, utils } from "@e965/xlsx";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { createSsconvertCommand } from "./commands.js";
 import { csvFormat } from "./formats/csv.js";
 import { xlsxFormat } from "./formats/xlsx.js";
 
-vi.hoisted(() => vi.resetModules());
 // Exercise the repaired engine through the published CSV importer and real command.
-vi.mock("@poe-code/spreadsheet-engine/encoding/decode", () => import(new URL("../../spreadsheet-engine/src/encoding/decode.ts", import.meta.url).href));
-vi.mock("@poe-code/spreadsheet-engine/encoding/decode-source", () => import(new URL("../../spreadsheet-engine/src/encoding/decode-source.ts", import.meta.url).href));
-
 it.each(["csv", "xlsx"])("imports UTF-7 empty shifts into %s and preserves fallback controls", async destination => {
   const fs = createMemoryFuseFileSystem(), cleanups: (() => void | Promise<void>)[] = [];
   const command = createSsconvertCommand({ formats: [csvFormat, xlsxFormat] });

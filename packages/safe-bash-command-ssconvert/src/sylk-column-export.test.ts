@@ -6,10 +6,6 @@ import { readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { parseXml } from "@poe-code/safe-fs/xml";
 import { ssconvertCommands } from "./command.js";
 
-vi.hoisted(() => vi.resetModules());
-vi.mock("@poe-code/spreadsheet-format-xlsx", () => import(new URL("../../spreadsheet-format-xlsx/src/index.ts", import.meta.url).href));
-vi.mock("../../spreadsheet-format-xlsx/src/xlsx.js", () => import(new URL("../../xlsx-ast/src/xlsx.ts", import.meta.url).href));
-
 it.each([0, 1, 26])("exports SYLK with %i formatted columns within small cell and scratch budgets", async columns => {
   const fs = createMemoryFuseFileSystem();
   const input = new TextEncoder().encode(["ID;PQA;N;E", "P;P0.00", ...Array.from({ length: columns }, (_, i) => `F;P0;C${i + 1}`), "C;Y1;X1;K12", "E", ""].join("\r\n"));

@@ -9,13 +9,6 @@ import { ssconvertCommands as selectedCommands } from "./commands.js";
 import { csvFormat } from "./formats/csv.js";
 import { xlsxFormat } from "./formats/xlsx.js";
 
-vi.hoisted(() => vi.resetModules());
-
-// Exercise the changed leaf sources together through the real command bindings.
-vi.mock("@poe-code/spreadsheet-format-xlsx", () => import(new URL("../../spreadsheet-format-xlsx/src/index.ts", import.meta.url).href));
-vi.mock("../../spreadsheet-format-xlsx/src/xlsx.js", () => import(new URL("../../xlsx-ast/src/xlsx.ts", import.meta.url).href));
-vi.mock("@poe-code/spreadsheet-format-csv", () => import(new URL("../../spreadsheet-format-csv/src/index.ts", import.meta.url).href));
-
 it.each(["default", "selected"])("cancels active XLSX export through the %s plugin without publishing and remains usable", async mode => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("XLSX deadline");
   const marker = "CSV-TIMER-ROW-";

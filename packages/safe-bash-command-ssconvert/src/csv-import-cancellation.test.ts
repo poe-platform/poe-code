@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { CommandRegistry, createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -7,9 +7,6 @@ import { ssconvertCommands } from "./command.js";
 import { ssconvertCommands as selectedCommands } from "./commands.js";
 import { csvFormat } from "./formats/csv.js";
 import { xlsxFormat } from "./formats/xlsx.js";
-
-vi.hoisted(() => vi.resetModules());
-vi.mock("@poe-code/spreadsheet-format-csv", () => import(new URL("../../spreadsheet-format-csv/src/index.ts", import.meta.url).href));
 
 // Few cells, each below Excel's field limit: a row-count checkpoint misses this.
 const fields = Array.from({ length: 4 }, (_, row) => ` row ${row}, "quoted" é 😀\r\nCR\rLF\n ` + "text ".repeat(4000));

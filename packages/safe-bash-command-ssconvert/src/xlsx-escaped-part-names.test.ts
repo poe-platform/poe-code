@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { createZipCodec } from "@poe-code/office-package";
@@ -8,11 +8,6 @@ import { parseXml } from "@poe-code/safe-fs/xml";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { xlsxFormat } from "./formats/xlsx.js";
-
-vi.hoisted(() => vi.resetModules());
-
-vi.mock("@poe-code/spreadsheet-format-xlsx", () => import(new URL("../../spreadsheet-format-xlsx/src/index.ts", import.meta.url).href));
-vi.mock("../../spreadsheet-format-xlsx/src/xlsx.js", () => import(new URL("../../xlsx-ast/src/xlsx.ts", import.meta.url).href));
 
 for (const name of ["escaped-name", "escaped-percent"]) for (const recalc of [false, true]) for (const explicit of [false, true]) {
   it(`converts ${name} with native values (recalc=${recalc}, explicit=${explicit})`, async () => {

@@ -19,6 +19,7 @@ const text = (value: string) => escape(value).replaceAll(" ", "<text:s/>").repla
 /** Reuse the retained Word reader and ZIP codec: media, XML and indexes stay in caller storage. */
 export async function retainTextOdt(storage: PagedStorage, document: RetainedOfficeBlocks, signal: AbortSignal): Promise<ZipSealedArchive> {
   const body = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), masters = new RetainedSpans(storage, signal);
+  const labelStyles = new RetainedSpans(storage, signal);
   const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
   let serial = 0, imageCount = 0, endnoteCount = 0, hasFootnotes = false;
   const append = async (spans: RetainedSpans, value: string) => {
@@ -326,7 +327,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const marker = await iterator.next();
     await iterator.return?.();
     const run = marker.done ? undefined : marker.value;
-    const markerStyle = await style("text", `<style:text-properties fo:font-weight="${run?.bold ? "bold" : "normal"}" fo:font-style="${run?.italic ? "italic" : "normal"}"${run?.size ? ` fo:font-size="${run.size}pt"` : ""}${run?.color ? ` fo:color="#${run.color}"` : ""}${run?.fontFamily ? ` fo:font-family="${escape(run.sourceFontFamily ?? (run.fontFamily === "Helvetica" ? "Liberation Sans" : run.fontFamily === "Times-Roman" ? "Liberation Serif" : run.fontFamily === "Courier" ? "Liberation Mono" : run.fontFamily))}"` : ""}/>`);
+    // List levels resolve named character styles, unlike ordinary inline spans.
+    const markerStyle = `S${++serial}`;
+    await append(labelStyles, `<style:style style:name="${markerStyle}" style:family="text"><style:text-properties fo:font-weight="${run?.bold ? "bold" : "normal"}" fo:font-style="${run?.italic ? "italic" : "normal"}"${run?.size ? ` fo:font-size="${run.size}pt"` : ""}${run?.color ? ` fo:color="#${run.color}"` : ""}${run?.fontFamily ? ` fo:font-family="${escape(run.sourceFontFamily ?? (run.fontFamily === "Helvetica" ? "Liberation Sans" : run.fontFamily === "Times-Roman" ? "Liberation Serif" : run.fontFamily === "Courier" ? "Liberation Mono" : run.fontFamily))}"` : ""}/></style:style>`);
     const formats: Record<string, string> = {decimal: "1", upperRoman: "I", lowerRoman: "i", upperLetter: "A", lowerLetter: "a"};
     const first = list.template.indexOf("%"), last = list.template.lastIndexOf("%");
     const prefix = first < 0 ? list.template : list.template.slice(0, first), suffix = last < 0 ? "" : list.template.slice(last + 2);
@@ -513,7 +516,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     await append(body, `<text:p text:style-name="${name}"/>`);
   }
   if (columnSection) await append(body, "</text:section>");
-  const bodySpan = await body.finish(), masterSpan = await masters.finish(), styleSpan = await styles.finish();
+  const bodySpan = await body.finish(), masterSpan = await masters.finish(), styleSpan = await styles.finish(), labelStyleSpan = await labelStyles.finish();
   const codec = createZipCodec(undefined, {utcDates: true});
   const limits = {maxArchiveBytes: Infinity, maxEntryBytes: Infinity, maxTotalBytes: Infinity, maxMembers: Infinity, maxPathBytes: Infinity, maxDepth: Infinity, maxPaxBytes: Infinity, maxTextBytes: Infinity, chunkSize: 16384};
   const writer = codec.createStagedWriter(storage, limits, signal);
@@ -529,6 +532,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   })(), attributes);
   await writer.addSource("styles.xml", (async function* () {
     yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph">${document.defaultTabStop === undefined ? "" : `<style:paragraph-properties style:tab-stop-distance="${document.defaultTabStop}pt"/>`}<style:text-properties fo:font-family="Liberation Sans" fo:font-size="${document.defaultFont?.size ?? 11}pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/><style:style style:name="Graphics" style:family="graphic"/>`);
+    yield* read(labelStyleSpan);
     if (hasFootnotes || endnoteCount) {
       // Word derives the separator's height from Normal, independently of the
       // note paragraph and its runs. Writer reads the named Standard style.

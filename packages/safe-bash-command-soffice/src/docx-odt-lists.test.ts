@@ -33,7 +33,20 @@ function inspect(output: Uint8Array) {
     const name = attr(node, "style-name");
     if (name) assert.ok([...content, ...styles].some(style => attr(style, "name") === name), name);
   }
-  return content;
+  const common = styles.find(node => node.localName === "styles")!.children;
+  const automatic = [...content, ...styles.filter(node => node.localName === "automatic-styles").flatMap(node => node.children)];
+  for (const level of content.filter(node => node.localName.startsWith("list-level-style-"))) {
+    const name = attr(level, "style-name");
+    assert.equal(common.filter(node => attr(node, "name") === name).length, 1, "list labels resolve exactly one named character style");
+    assert.ok(!automatic.some(node => attr(node, "name") === name), "list label styles must not be automatic");
+  }
+  for (const span of content.filter(node => node.localName === "span")) {
+    const name = attr(span, "style-name");
+    assert.ok(content.some(node => node.localName === "style" && attr(node, "name") === name), "inline styles stay automatic");
+    assert.ok(!common.some(node => attr(node, "name") === name));
+  }
+  assert.equal(new Set(common.map(node => attr(node, "name")).filter(Boolean)).size, common.filter(node => attr(node, "name")).length);
+  return [...content, ...common];
 }
 // Recorded LibreOffice WASM 2.7.2 output: one editable decimal list, start 27,
 // three items with no literal number prefixes. Reread pixels and glyph positions match.
@@ -206,5 +219,40 @@ it("keeps Unicode bullet definitions, label formatting, nesting and surrounding 
     assert.equal(attr(marker, "color")?.toLowerCase(), "#204080");
     const alignment = [...elements(level)].find(node => node.localName === "list-level-label-alignment")!;
     assert.equal(attr(alignment, "label-followed-by"), attr(level, "level") === "1" ? "listtab" : "nothing");
+  }
+});
+
+for (const format of ["bullet", "decimal"]) it(`resolves ${format} label formatting independently of inline styles`, async () => {
+  const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const controls = [
+    ["", {}],
+    ['<w:sz w:val="16"/>', {"font-size": "8pt"}],
+    ['<w:sz w:val="36"/>', {"font-size": "18pt"}],
+    ["<w:b/>", {"font-weight": "bold"}],
+    ["<w:i/>", {"font-style": "italic"}],
+    ['<w:color w:val="FF0000"/>', {color: "#FF0000"}],
+    ['<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>', {"font-family": "Liberation Mono"}]
+  ] as const;
+  const input = createStoredZipArchive({
+    "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body>${controls.map((_, index) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${index + 1}"/></w:numPr></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:b w:val="0"/><w:i w:val="0"/><w:color w:val="0000FF"/></w:rPr><w:t>Item ${index}</w:t></w:r></w:p>`).join("")}</w:body></w:document>`),
+    "word/numbering.xml": encode(`<w:numbering xmlns:w="${w}">${controls.map(([properties], index) => `<w:abstractNum w:abstractNumId="${index}"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="${format}"/><w:lvlText w:val="${format === "bullet" ? "•" : "%1."}"/><w:rPr>${properties}</w:rPr></w:lvl></w:abstractNum><w:num w:numId="${index + 1}"><w:abstractNumId w:val="${index}"/></w:num>`).join("")}</w:numbering>`)
+  });
+  const original = input.slice(), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(input, original);
+  const content = inspect(files.get("/source.odt")!);
+  const levels = content.filter(node => node.localName.startsWith("list-level-style-"));
+  assert.equal(levels.length, controls.length);
+  for (const [index, level] of levels.entries()) {
+    const marker = content.find(node => node.localName === "style" && attr(node, "name") === attr(level, "style-name"))!;
+    assert.equal(attr(marker, "family"), "text");
+    for (const [name, value] of Object.entries(controls[index]![1])) assert.equal(attr(marker.children[0]!, name), value);
+  }
+  const spans = content.filter(node => node.localName === "span");
+  assert.deepEqual(spans.map(text), controls.map((_, index) => `Item ${index}`));
+  for (const span of spans) {
+    const properties = content.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!.children[0]!;
+    for (const [name, value] of Object.entries({"font-size": "12pt", "font-family": "Arial", "font-weight": "normal", "font-style": "normal", color: "#0000ff"})) assert.equal(attr(properties, name), value);
   }
 });

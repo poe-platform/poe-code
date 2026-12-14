@@ -5,7 +5,7 @@ import path from "node:path";
 
 const tarball = path.resolve(process.argv[2]);
 const manifest = JSON.parse(execFileSync("tar", ["-xOf", tarball, "package/package.json"], { encoding: "utf8" }));
-assert.equal(manifest.name, "@poe-platform/tiny-mcp-client");
+assert.equal(manifest.name, "tiny-mcp-client");
 assert.deepEqual(Object.keys(manifest.dependencies), ["@poe-code/safe-fs"]);
 assert.equal(manifest.publishConfig.registry, "https://registry.npmjs.org");
 mkdirSync("out", { recursive: true });
@@ -35,7 +35,7 @@ try {
     }
     writeFileSync(path.join(directory, "check.mjs"), `
       import assert from 'node:assert/strict';
-      import { McpClient, HttpTransport } from '@poe-platform/tiny-mcp-client';
+      import { McpClient, HttpTransport } from 'tiny-mcp-client';
       const methods = [];
       const client = new McpClient({ clientInfo: { name: 'anonymous-consumer', version: '1' } });
       const transport = new HttpTransport({ url: 'https://example.invalid/mcp', fetch: async (_url, init) => {

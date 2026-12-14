@@ -396,7 +396,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     };
     // Source element names start after byte zero; reserve zero for the default paragraph font.
     await runProperties.set(0n, (await inherit(defaultStyle, defaults, true)).active);
+    const story = await word(document, document.root, "hdr") || await word(document, document.root, "ftr");
     let count = 0;
+    let explicitParagraphStyle = false;
     for await (const {node, depth} of document.nodes()) {
       context.signal.throwIfAborted();
       if (++count % 256 === 0) await yieldTurn(context.signal);
@@ -441,6 +443,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (tableScale !== undefined) paragraphDefaults = (paragraphDefaults & ~(1023n << 52n)) | (tableScale << 52n);
         const selector = await child(document, await child(document, node, "pPr"), "pStyle");
         const paragraphStyle = await lookup(document, selector) ?? defaultStyle;
+        explicitParagraphStyle = Boolean(selector);
         const tableSpacing = pdf ? await tableSpacings?.get(BigInt(node.name.start)) : undefined;
         const inherited = await inherit(paragraphStyle, paragraphDefaults, true, tableSpacing === undefined ? defaultSpacing : Number(tableSpacing) - 2147483648);
         ({activeLanguage, activeRotation, boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = inherited);
@@ -490,6 +493,11 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (tableEmboss) paragraphFont = tableEmboss === 2n ? paragraphFont | (1n << 63n) : paragraphFont & ~(1n << 63n);
         await runProperties.set(BigInt(node.name.start), markSize === undefined ? paragraphFont : (paragraphFont & ~(2047n << 5n)) | (markSize << 5n));
       } else if (await word(document, node, "r")) {
+        // Field anchors without an explicit paragraph style use document character
+        // defaults, rather than the implicit Normal paragraph's character overrides.
+        if (story && !explicitParagraphStyle && await child(document, node, "fldChar")) {
+          ({activeLanguage, activeRotation, activeBrackets, activeUnderline, active, activeSpacing, activeShadow, activeImprint, activeEmphasis, activeShading, activeBorder, activeDoubleStrike, activeTurkish, activeSizeCs, activeItalicCs, activeBoldCs} = await inherit(undefined, defaults, true));
+        }
         const properties = await child(document, node, "rPr");
         // Only nonzero direct positions suppress the paragraph fallback.
         if (await baseline(document, properties) !== undefined) activePosition = 0n;
@@ -560,7 +568,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (background) active = await highlight(document, background, active);
       } else if (await word(document, node, "drawing")) {
         if (activeSpacing) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
-      } else if (await word(document, node, "t") || ["tab", "br", "cr", "oMath", "oMathPara", "footnoteRef", "endnoteRef", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) {
+      } else if (await word(document, node, "t") || ["fldChar", "tab", "br", "cr", "oMath", "oMathPara", "footnoteRef", "endnoteRef", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) {
         await runProperties.set(BigInt(node.name.start), active | 8n);
         if (activePosition) await positions.set(BigInt(node.name.start), activePosition);
         if (activeBrackets) await combineBrackets.set(BigInt(node.name.start), activeBrackets);

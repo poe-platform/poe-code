@@ -158,13 +158,14 @@ export class DocxStoryContent<Image = never> {
     this.bounds.addField(numberFormat === "ROMAN" ? "I" : numberFormat === "roman" ? "i" : "1", style);
     this.parts.push({field: name, ...(numberFormat ? {numberFormat} : {}), ...style});
   }
-  marker(type: string | undefined, style: DocxStoryStyle = {}): void {
+  marker(type: string | undefined, style?: DocxStoryStyle): void {
     if (type === "begin" && !this.field) this.field = {instruction: "", result: false, style: {...style}, styled: false};
     else if (type === "separate" && this.field && !this.field.result) {
       this.field.result = true;
     } else if (type === "end" && this.field) {
       const field = this.field; this.field = undefined;
-      this.simple(field.instruction, field.style);
+      // Real closing runs supply their resolved style; fldSimple keeps its cached-run style.
+      this.simple(field.instruction, style ?? field.style);
     } else throw new Error("Invalid or nested DOCX header/footer field");
   }
   instruction(text: string): void {

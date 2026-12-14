@@ -1109,10 +1109,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       index = element.open;
                       break;
                     }
-                    if (name === "fldChar") content.marker(await value(story, element, "fldCharType"), style);
-                    if (name === "t" || name === "instrText") {
+                    if (name === "t" || name === "instrText" || name === "fldChar") {
                       let painted = style;
-                      if (name === "t") {
+                      if (name !== "instrText") {
                         const inherited = await storyRuns?.runs.get(BigInt(element.name.start));
                         if (inherited !== undefined) {
                           style.emboss = Boolean(inherited & (1n << 63n));
@@ -1153,6 +1152,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         if (style.position !== undefined) painted = {...style, fontFamily,
                           baselineRise: docxPosition(style.position, style.size ?? 11, style.bold, style.italic, fontFamily).baselineRise};
                         else if (verticalAlign) painted = {...style, fontFamily, escapementSize: style.size ?? 11, ...docxScript(style.size ?? 11, verticalAlign, style.bold, style.italic, fontFamily, style.emphasis)};
+                      }
+                      if (name === "fldChar") {
+                        content.marker(await value(story, element, "fldCharType"), painted);
+                        index = element.end; break;
                       }
                       const add = (text: string) => name === "t" ? content.add(text, painted) : content.instruction(text);
                       const span = name === "t" ? await runText(story, element) : await retainXmlText(storage, story.xml.read(element.body), signal, false);

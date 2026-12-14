@@ -14,7 +14,8 @@ const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr
 function source(complex: boolean, cached = true, instruction = complex ? "PAGE \\* MERGEFORMAT" : "PAGE") {
   const properties = '<w:rFonts w:ascii="Courier New"/><w:sz w:val="32"/><w:b/><w:i/><w:color w:val="FF0000"/>';
   const result = cached ? run("99", properties) : "";
-  const field = complex ? `<w:r><w:rPr>${cached ? '<w:rFonts w:ascii="Arial"/><w:sz w:val="20"/>' : properties}</w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> ${instruction.slice(0, 2)}</w:instrText></w:r><w:r><w:instrText>${instruction.slice(2)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${result}<w:r><w:fldChar w:fldCharType="end"/></w:r>` : `<w:fldSimple w:instr="${instruction}">${result}</w:fldSimple>`;
+  // Complex fields bind formatting to the closing run; simple fields use the result run.
+  const field = complex ? `<w:r><w:rPr>${cached ? '<w:rFonts w:ascii="Arial"/><w:sz w:val="20"/>' : properties}</w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> ${instruction.slice(0, 2)}</w:instrText></w:r><w:r><w:instrText>${instruction.slice(2)}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${result}<w:r><w:rPr>${properties}</w:rPr><w:fldChar w:fldCharType="end"/></w:r>` : `<w:fldSimple w:instr="${instruction}">${result}</w:fldSimple>`;
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive({
     "word/document.xml": encoder.encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p>${run("First page")}</w:p><w:p><w:r><w:br w:type="page"/></w:r>${run("Second page")}</w:p><w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),

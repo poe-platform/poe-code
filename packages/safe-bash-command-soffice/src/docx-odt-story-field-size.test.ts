@@ -85,7 +85,7 @@ for (const field of ["PAGE", "NUMPAGES"] as const) it(`recalculates styled ${fie
 
 for (const mode of ["file", "command", "storage", "cancel storage", "input limit", "output limit", "cancel publication"] as const) it(`keeps sized story fields bounded and output atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = source("header", "NUMPAGES", false, 18), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = source("header", "NUMPAGES", true, 18), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "", reached = false;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {

@@ -207,6 +207,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         let properties = "";
         if (active && !active.noteLabel) {
           const brackets = docxCombineBrackets[active.combineBrackets ?? "none"];
+          const locale = active.language?.split("-");
           const size = active.footnoteReference || active.endnote ? active.citationSize ?? active.size : active.escapementSize ?? active.size;
           const verticalAlign = active.verticalAlign ?? (active.escapementSize ? (active.baselineRise ?? 0) > 0 ? "superscript" : "subscript" : undefined);
           properties = `fo:font-weight="${(active.sourceBold ?? active.bold) ? "bold" : "normal"}" fo:font-style="${active.italic ? "italic" : "normal"}"` +
@@ -235,6 +236,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (active.underline && active.underlineColor ? ` style:text-underline-color="#${active.underlineColor}"` : "") +
             (active.strike ? ' style:text-line-through-style="solid"' + (active.strike === "double" ? ' style:text-line-through-type="double"' : "") : "") + (active.smallCaps ? ' fo:font-variant="small-caps"' : "") +
             (active.caps ? ' fo:text-transform="uppercase"' : "") +
+            (locale?.length === 2 ? ` fo:language="${escape(locale[0]!)}" fo:country="${escape(locale[1]!)}"` : "") +
             (active.position ? ` style:text-position="${active.position * 50 / (size ?? 11)}% 100%"` :
               verticalAlign || nextRepeatedEndnote ? ` style:text-position="${nextRepeatedEndnote || verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
           if (active.border) {

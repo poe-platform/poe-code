@@ -621,3 +621,51 @@ it.each([false, true])("rejects truncated character fields in values and keys (l
     await expect(storedRecordMatches(storage, at, ["A"], "Z")).rejects.toThrow("Invalid capture field length");
   }
 });
+
+it.each([0, 31, 32, 33, 64])("decodes indexed borrowed records at depth %i without changing their values", async depth => {
+  const storage = backing(8192), scratch = new Uint8Array(4096);
+  let value: unknown = { data: Uint8Array.of(0, 128, 255), text: "\ud800tail", numbers: [-0, NaN, Infinity], storage };
+  for (let i = 0; i < depth; i++) value = [value];
+  const position = await writeStoredRecord(storage, value, 42, undefined, scratch);
+  const size = new DataView(scratch.buffer).getFloat64(8, true) + 16;
+  const read = storage.read;
+  storage.read = async (...args) => {
+    const bytes = await read(...args);
+    scratch.set(bytes, 3);
+    return scratch.subarray(3, 3 + bytes.length);
+  };
+  const decoded = await readStoredRecord(storage, position, undefined, size);
+  scratch.fill(0);
+  expect(decoded).toEqual({ value, next: 42 });
+});
+
+it.each([false, true])("preserves abort reasons after indexed reads (truncated: %s)", async truncated => {
+  const storage = backing(4096), scratch = new Uint8Array(4096);
+  const position = await writeStoredRecord(storage, { kind: "path" }, -1, undefined, scratch);
+  const size = new DataView(scratch.buffer).getFloat64(8, true) + 16;
+  const controller = new AbortController(), reason = new Error("stop indexed record"), read = storage.read;
+  storage.read = async (...args) => {
+    const bytes = await read(...args);
+    controller.abort(reason);
+    return truncated ? bytes.subarray(1) : bytes;
+  };
+  await expect(readStoredRecord(storage, position, controller.signal, size)).rejects.toBe(reason);
+});
+
+it("rejects mismatched indexed lengths, short reads and trailing bytes", async () => {
+  const bytes = new Uint8Array(64), view = new DataView(bytes.buffer);
+  view.setFloat64(0, -1, true); view.setFloat64(8, 1, true); bytes[16] = 10;
+  const storage: PdfPixelStorage = {
+    allocate() { throw new Error("unexpected allocation"); },
+    async write() { throw new Error("unexpected write"); },
+    async read(at, size) { return bytes.subarray(at, at + size); }
+  };
+  for (const size of [NaN, Infinity, 16, 17.5, 18, 4097])
+    await expect(readStoredRecord(storage, 0, undefined, size)).rejects.toThrow("Invalid capture length");
+  view.setFloat64(8, 2, true);
+  await expect(readStoredRecord(storage, 0, undefined, 18)).rejects.toThrow("Trailing capture bytes");
+  storage.read = async () => bytes.subarray(0, 17);
+  await expect(readStoredRecord(storage, 0, undefined, 18)).rejects.toThrow("Incomplete capture record");
+  storage.read = async () => bytes.subarray(0, 15);
+  await expect(readStoredRecord(storage, 0, undefined, 18)).rejects.toThrow("Incomplete capture header");
+});

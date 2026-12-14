@@ -1,7 +1,7 @@
 import { readStoredRecord, writeStoredRecord } from "./stored-record.js";
 import type { PdfPaintOperation, PdfPixelStorage, PdfStoredOperations } from "../ast.js";
 
-const BLOCK_BYTES = 4096, HEADER_BYTES = 40, ENTRY_BYTES = 40, ENTRIES = Math.floor((BLOCK_BYTES - HEADER_BYTES) / ENTRY_BYTES);
+const BLOCK_BYTES = 4096, HEADER_BYTES = 40, ENTRY_BYTES = 42, ENTRIES = Math.floor((BLOCK_BYTES - HEADER_BYTES) / ENTRY_BYTES);
 
 /** Bit 1: blend effects; bit 2: soft masks; bit 4: paints requiring raster composition. */
 export function operationEffects(operation: PdfPaintOperation): number {
@@ -31,7 +31,8 @@ export class StoredOperationsWriter {
   private effects = 0;
   private readonly bounds = [Infinity, Infinity, -Infinity, -Infinity];
   private readonly scratch = new Uint8Array(4096);
-  private readonly header = this.scratch.subarray(0, ENTRY_BYTES);
+  private readonly header = this.scratch.subarray(0, HEADER_BYTES);
+  private readonly entry = this.scratch.subarray(0, ENTRY_BYTES);
   private readonly view = new DataView(this.scratch.buffer);
   constructor(
     private readonly storage: PdfPixelStorage,
@@ -39,6 +40,7 @@ export class StoredOperationsWriter {
   ) {}
   async append(operation: PdfPaintOperation): Promise<void> {
     const record = await writeStoredRecord(this.storage, operation, -1, this.signal, this.scratch);
+    const recordBytes = 16 + this.view.getFloat64(8, true);
     // Record writes have settled, so their scratch can hold the index entry.
     const header = this.header, view = this.view;
     const entry = this.count % ENTRIES;
@@ -94,7 +96,9 @@ export class StoredOperationsWriter {
       view.setFloat64(8 + i * 8, bounds[i]!, true);
       this.bounds[i] = i < 2 ? Math.min(this.bounds[i]!, bounds[i]!) : Math.max(this.bounds[i]!, bounds[i]!);
     }
-    await this.storage.write(this.last + HEADER_BYTES + entry * ENTRY_BYTES, header, this.signal ? { signal: this.signal } : undefined);
+    // A two-byte size combines small record reads; zero keeps large records streamed.
+    view.setUint16(40, recordBytes <= BLOCK_BYTES ? recordBytes : 0, true);
+    await this.storage.write(this.last + HEADER_BYTES + entry * ENTRY_BYTES, this.entry, this.signal ? { signal: this.signal } : undefined);
     this.signal?.throwIfAborted();
     this.count++;
     this.effects |= operationEffects(operation);
@@ -146,7 +150,7 @@ export async function* readStoredOperations(
       const at = HEADER_BYTES + i * ENTRY_BYTES;
       if (bounds && (view.getFloat64(at + 8, true) > bounds[2] || view.getFloat64(at + 16, true) > bounds[3] ||
         view.getFloat64(at + 24, true) < bounds[0] || view.getFloat64(at + 32, true) < bounds[1])) continue;
-      const { value } = await readStoredRecord<PdfPaintOperation>(source.storage, view.getFloat64(at, true), signal);
+      const { value } = await readStoredRecord<PdfPaintOperation>(source.storage, view.getFloat64(at, true), signal, view.getUint16(at + 40, true) || undefined);
       yield value;
     }
   }

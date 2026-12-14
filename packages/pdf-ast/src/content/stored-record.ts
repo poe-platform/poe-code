@@ -193,7 +193,8 @@ function* encode(value: unknown, storage: PdfPixelStorage, bytes = new Uint8Arra
 }
 
 /** Serialize directly to caller backing with fixed-size scratch. The input and
- * decoded value still belong to the caller; neither has a second full text copy. */
+ * decoded value still belong to the caller; neither has a second full text copy.
+ * On completion, caller scratch retains the record header for capture indexing. */
 export async function writeStoredRecord(
   storage: PdfPixelStorage,
   value: unknown,
@@ -262,13 +263,15 @@ export async function writeStoredRecord(
       signal ? { signal } : undefined
     );
   signal?.throwIfAborted();
+  view.setFloat64(0, next, true);
+  view.setFloat64(8, length, true);
   return position;
 }
 
 /** Decode one resident page without async state or container-frame allocations.
  * As with encodeSmall, nesting is bounded; deeper records use the iterative path. */
-function decodeSmall(bytes: Uint8Array, view: DataView, storage: PdfPixelStorage): unknown {
-  let offset = 0, value: unknown;
+function decodeSmall(bytes: Uint8Array, view: DataView, storage: PdfPixelStorage, offset = 0): unknown {
+  let value: unknown;
   function take(count: number): number {
     if (count > bytes.length - offset) throw new Error("Invalid capture field length");
     const start = offset;
@@ -689,7 +692,24 @@ async function openStoredRecord(
   return {reader: new RecordReader(storage, position + 16, length, signal), next};
 }
 
-export async function readStoredRecord<T>(storage: PdfPixelStorage, position: number, signal?: AbortSignal): Promise<{value: T; next: number}> {
+export async function readStoredRecord<T>(storage: PdfPixelStorage, position: number, signal?: AbortSignal, recordBytes?: number): Promise<{value: T; next: number}> {
+  if (recordBytes !== undefined) {
+    signal?.throwIfAborted();
+    if (!Number.isSafeInteger(position) || position < 0) throw new RangeError("Invalid capture position");
+    if (!Number.isSafeInteger(recordBytes) || recordBytes < 17 || recordBytes > 4096 || !Number.isSafeInteger(position + recordBytes))
+      throw new RangeError("Invalid capture length");
+    const bytes = await storage.read(position, recordBytes, signal ? { signal } : undefined);
+    signal?.throwIfAborted();
+    if (bytes.length !== recordBytes) throw new Error(bytes.length < 16 ? "Incomplete capture header" : "Incomplete capture record");
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (view.getFloat64(8, true) !== recordBytes - 16) throw new RangeError("Invalid capture length");
+    const next = view.getFloat64(0, true);
+    // The capture index supplies the bounded size. Decode before suspending again,
+    // so even borrowed backing needs no intermediate payload copy or reader.
+    const value = decodeSmall(bytes, view, storage, 16);
+    if (value !== undefined) return { value: value as T, next };
+    // Unusually deep records retain the existing iterative decoder and ownership.
+  }
   const {reader, next} = await openStoredRecord(storage, position, signal);
   const value = (await reader.value()) as T;
   if (reader.remaining) throw new Error("Trailing capture bytes");

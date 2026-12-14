@@ -329,8 +329,8 @@ it("grows the text capture index linearly and skips records with bounded borrowe
     for await (const operation of readStoredOperations(snapshot, undefined, [1000, 1000, 1100, 1100])) {
       expect.fail(`Unexpected off-page ${operation.kind}`);
     }
-    expect(reads).toBeLessThanOrEqual(Math.ceil(snapshot.count / 100));
-    expect(readBytes).toBeLessThan(snapshot.count * 41);
+    expect(reads).toBeLessThanOrEqual(Math.ceil(snapshot.count / 96));
+    expect(readBytes).toBeLessThan(snapshot.count * 43);
   }
   // Full replay still includes spaces and all extraction metadata, in order.
   let count = 0;

@@ -4,7 +4,7 @@ use safe_bash_rust::{ExecOptions, Shell};
 #[test]
 fn dump_excludes_temporary_objects_and_restores_main() {
     let fixture = json::parse(
-        include_bytes!("../../safe-bash-command-sqlite3/src/dump-temporary-case.json"),
+        include_bytes!("../../../safe-bash-command-sqlite3/src/dump-temporary-case.json"),
         Default::default(),
     )
     .unwrap();

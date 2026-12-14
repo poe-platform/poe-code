@@ -25,7 +25,7 @@ fn python(script: &str, input: &[u8]) -> Vec<u8> {
 #[test]
 fn dump_options_restore_selected_data_and_schema() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/sqlite-dump-options.json"),
+        include_bytes!("../fixtures/sqlite-dump-options.json"),
         Default::default(),
     )
     .unwrap() else {

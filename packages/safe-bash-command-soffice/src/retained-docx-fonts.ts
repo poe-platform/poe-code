@@ -6,13 +6,13 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext } from "./retained-input.js";
 
 /** Retain the rendering family and source-name span per run in caller storage. */
-export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering, tableFonts?: IntegerTable): Promise<{runs: IntegerTable; runsCs: IntegerTable; runsAsian: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
+export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering, tableFonts?: IntegerTable): Promise<{inheritedFamilies: IntegerTable; runs: IntegerTable; runsCs: IntegerTable; runsAsian: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) if (source) {
     for await (const ignored of source.elements(0, source.count, ["rFonts", "lang"], true, true)) { found = true; break; }
   }
   if (!found && !numbering) return undefined;
-  const markers = new IntegerTable(storage), fonts = new IntegerTable(storage), runsCs = new IntegerTable(storage), runsAsian = new IntegerTable(storage), paragraphStyles = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
+  const inheritedFamilies = new IntegerTable(storage), markers = new IntegerTable(storage), fonts = new IntegerTable(storage), runsCs = new IntegerTable(storage), runsAsian = new IntegerTable(storage), paragraphStyles = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const value = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
     if (!range) return undefined;
@@ -186,11 +186,13 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
         await runsCs.set(BigInt(run.first * 2 + 1), BigInt(complex.size));
       }
       if (font) {
+        // Equal font names do not make an authored run inherit its paragraph.
+        if (paragraphFont && !character.western && !direct.western) await inheritedFamilies.set(BigInt(run.first), 1n);
         await fonts.set(BigInt(run.first * 3), BigInt(docxFontFamilies.indexOf(font.family) + 1));
         await fonts.set(BigInt(run.first * 3 + 1), BigInt(font.source.position));
         await fonts.set(BigInt(run.first * 3 + 2), BigInt(font.source.size));
       }
     }
   }
-  return {runs: fonts, runsCs, runsAsian, paragraphStyles, markers};
+  return {inheritedFamilies, runs: fonts, runsCs, runsAsian, paragraphStyles, markers};
 }

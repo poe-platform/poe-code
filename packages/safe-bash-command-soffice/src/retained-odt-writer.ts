@@ -451,7 +451,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             part.escapementSize ? ` style:text-position="${(part.baselineRise ?? 0) > 0 ? "super" : "sub"} 58%"` : "") +
           (part.hidden === undefined ? "" : ` text:display="${part.hidden ? "none" : "true"}"`) +
           (part.sizeCs ? ` style:font-size-complex="${part.sizeCs}pt"` : "") +
-          (part.fontFamily ? ` fo:font-family="${escape(part.sourceFontFamily ?? (part.fontFamily === "Courier" ? "Liberation Mono" : part.fontFamily === "Times-Roman" ? "Liberation Serif" : part.fontFamily === "Helvetica" ? "Liberation Sans" : part.fontFamily))}"` : "") +
+          (part.fontFamily && !part.inheritedFamily ? ` fo:font-family="${escape(part.sourceFontFamily ?? (part.fontFamily === "Courier" ? "Liberation Mono" : part.fontFamily === "Times-Roman" ? "Liberation Serif" : part.fontFamily === "Helvetica" ? "Liberation Sans" : part.fontFamily))}"` : "") +
           (part.fontFamilyCs ? ` style:font-family-complex="${escape(part.fontFamilyCs)}"` : "") +
           (part.underline === true || part.underline === 1 || part.underline === 2 || part.underline === 3 || part.underline === 4 || part.underline === 5 || part.underline === 6 ? ` style:text-underline-style="${part.underline === 4 ? "wave" : part.underline === 5 ? "dotted" : part.underline === 6 ? "dash" : "solid"}" style:text-underline-type="${part.underline === 2 ? "double" : "single"}" style:text-underline-width="auto" style:text-underline-color="${part.underlineColor ? `#${part.underlineColor}` : "font-color"}"` : ' style:text-underline-style="none"') +
           (part.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +

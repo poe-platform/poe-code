@@ -1036,7 +1036,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const name = await story.name(token.range);
                 if (name === "r") {
                   fontFamily = docxFontFamilies[Number(await storyFonts?.runs.get(BigInt(index * 3))) - 1];
-                  style = {fontFamily, inheritedSize: Boolean(await storyRuns?.storyInheritedSizes.get(BigInt(token.range.start)))};
+                  style = {fontFamily, inheritedFamily: Boolean(await storyFonts?.inheritedFamilies.get(BigInt(index))), inheritedSize: Boolean(await storyRuns?.storyInheritedSizes.get(BigInt(token.range.start)))};
                   const csPosition = Number(await storyFonts?.runsCs.get(BigInt(index * 2)) ?? 0n);
                   const csLength = Number(await storyFonts?.runsCs.get(BigInt(index * 2 + 1)) ?? 0n);
                   if (csLength) style.fontFamilyCs = new TextDecoder().decode(await storage.read(csPosition, csLength));

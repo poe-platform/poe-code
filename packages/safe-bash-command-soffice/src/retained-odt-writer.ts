@@ -475,7 +475,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       }
       else if ("field" in part) {
         const properties = (part.size ? ` fo:font-size="${part.size}pt"` : "") +
-          (part.bold ? ' fo:font-weight="bold"' : "");
+          (part.bold ? ' fo:font-weight="bold"' : "") +
+          (part.italic === undefined ? "" : ` fo:font-style="${part.italic ? "italic" : "normal"}"`);
         const name = properties ? await style("text", `<style:text-properties${properties}/>`) : "";
         if (name) await append(masters, `<text:span text:style-name="${name}">`);
         await append(masters, part.field === "PAGE" ? `<text:page-number text:select-page="current"${part.numberFormat ? ` style:num-format="${part.numberFormat === "ROMAN" ? "I" : "i"}"` : ""}>1</text:page-number>` : "<text:page-count>1</text:page-count>");

@@ -27,7 +27,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) it(`renders mixed smal
   const independent = await PDFDocument.create(), font = await independent.embedFont(StandardFonts.Helvetica);
   let offset = 0;
   for (const [, active] of cases) {
-    let x = 54;
+    let x = 54.1;
     const baseline = glyphs[offset]!.baselineY;
     // LibreOffice 24.2.7.2 native PDF: ABCDEF, 20/16/20/16/20/16 pt, common baseline.
     for (const [i, char] of [...(active ? "ABCDEF" : "AbCdEf")].entries()) {

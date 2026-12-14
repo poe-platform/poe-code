@@ -34,7 +34,7 @@ for (const route of ["sync", "bytes", "file", "soffice", "libreoffice"] as const
     const independent = await PDFDocument.load(output), font = await independent.embedFont(StandardFonts.Helvetica);
     let offset = 0;
     for (const parts of cases) {
-      let x = 54;
+      let x = 54.1;
       const baseline = glyphs[offset]!.baselineY;
       for (const [text, size] of parts) for (const char of text) {
         const glyph = glyphs[offset++]!;

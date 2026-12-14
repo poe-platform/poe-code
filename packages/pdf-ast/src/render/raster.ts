@@ -680,7 +680,7 @@ function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, ori
     let currentX = 0, currentY = 0, firstX = 0, firstY = 0, points = 0;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, work = 0;
     const blocks = pathSegmentBlocks(segments, stored, input);
-    let block: Iterator<PdfPathSegment> | undefined, curve: Iterator<StrokePoint> | undefined;
+    let block: Iterator<PdfPathSegment> | undefined, curve: CubicPoints | undefined;
     let curveX = 0, curveY = 0, finished = false, pause = false;
     let cubic: CubicPoints | undefined;
     // A segment emits at most a closing edge and four rectangle sides. Curves
@@ -721,11 +721,10 @@ function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, ori
             pendingCount = pendingAt = 0;
             if (finished) return { done: true, value: undefined };
             if (curve) {
-              const next = curve.next();
-              if (next.done) { curve = undefined; continue; }
+              if (!curve.advance()) { curve = undefined; continue; }
               if (++work % 16384 === 0) pause = true;
-              edge(currentX, currentY, next.value[0], next.value[1]);
-              currentX = next.value[0]; currentY = next.value[1]; points++;
+              edge(currentX, currentY, curve.x, curve.y);
+              currentX = curve.x; currentY = curve.y; points++;
               if (degenerateOnly && minX < maxX && minY < maxY) {
                 currentX = curveX; currentY = curveY; curve.return?.(); curve = undefined;
               }
@@ -776,7 +775,7 @@ function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, ori
               curve = (cubic ??= new CubicPoints()).reset(currentX, currentY,
                 (segment.x1 - originX) * scale - offsetX, (pageTop - segment.y1) * scale - offsetY,
                 (segment.x2 - originX) * scale - offsetX, (pageTop - segment.y2) * scale - offsetY, curveX, curveY);
-              curve.next(); // The initial point is already currentX/currentY.
+              curve.advance(); // The initial point is already currentX/currentY.
             } else {
               if (points > 1) edge(currentX, currentY, firstX, firstY);
               finish();

@@ -937,7 +937,7 @@ export class PdfDocument {
     dictSet(this.ensureInfoDict(), "Producer", cosString(producer));
   }
 
-  setMetadata(info: PdfMetadataInfo & { readonly keywords?: readonly string[] | string | undefined }): void {
+  setMetadata(info: Omit<PdfMetadataInfo, "keywords"> & { readonly keywords?: readonly string[] | string | undefined }): void {
     if (info.title !== undefined) this.setTitle(info.title);
     if (info.author !== undefined) this.setAuthor(info.author);
     if (info.subject !== undefined) this.setSubject(info.subject);

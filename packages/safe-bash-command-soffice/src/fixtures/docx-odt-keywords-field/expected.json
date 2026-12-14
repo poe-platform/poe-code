@@ -1,0 +1,62 @@
+[
+  {
+    "name": "literal-original",
+    "original": "Before OriginalKeywords After",
+    "changed": "Before OriginalKeywords After"
+  },
+  {
+    "name": "literal-changed",
+    "original": "Before ChangedKeywords After",
+    "changed": "Before ChangedKeywords After"
+  },
+  {
+    "name": "direct-simple",
+    "original": "Before OriginalKeywords After",
+    "changed": "Before ChangedKeywords After"
+  },
+  {
+    "name": "multi-direct-simple",
+    "original": "Before Alpha, Beta, Gamma After",
+    "changed": "Before Delta, Epsilon After"
+  },
+  {
+    "name": "direct-complex",
+    "original": "Before OriginalKeywords After",
+    "changed": "Before ChangedKeywords After"
+  },
+  {
+    "name": "direct-stale",
+    "original": "Before OriginalKeywords After",
+    "changed": "Before ChangedKeywords After"
+  },
+  {
+    "name": "multi-direct-stale",
+    "original": "Before Alpha, Beta, Gamma After",
+    "changed": "Before Delta, Epsilon After"
+  },
+  {
+    "name": "property-simple",
+    "original": "Before OriginalKeywords After",
+    "changed": "Before ChangedKeywords After"
+  },
+  {
+    "name": "multi-property-simple",
+    "original": "Before Alpha, Beta, Gamma After",
+    "changed": "Before Delta, Epsilon After"
+  },
+  {
+    "name": "property-complex",
+    "original": "Before OriginalKeywords After",
+    "changed": "Before ChangedKeywords After"
+  },
+  {
+    "name": "property-stale",
+    "original": "Before OriginalKeywords After",
+    "changed": "Before ChangedKeywords After"
+  },
+  {
+    "name": "multi-property-stale",
+    "original": "Before Alpha, Beta, Gamma After",
+    "changed": "Before Delta, Epsilon After"
+  }
+]

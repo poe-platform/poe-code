@@ -437,14 +437,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (await xml.name(run.name) === "fldSimple") {
           const field = docxBodyField(await fieldValue(await xml.attribute(run, "instr")));
-          if ((field === "TITLE" || field === "SUBJECT" || field === "REVNUM" || field === "COMMENTS" || field === "AUTHOR" || field === "LASTSAVEDBY" || field === "DOCPROPERTY LASTSAVEDBY") && documentBlocks) {
+          if ((field === "KEYWORDS" || field === "TITLE" || field === "SUBJECT" || field === "REVNUM" || field === "COMMENTS" || field === "AUTHOR" || field === "LASTSAVEDBY" || field === "DOCPROPERTY LASTSAVEDBY") && documentBlocks) {
             const previous = simpleDocument;
-            simpleDocument = {name: field === "TITLE" ? "title" : field === "SUBJECT" ? "subject" : field === "REVNUM" ? "editing-cycles" : field === "COMMENTS" ? "description" : field === "AUTHOR" ? "initial-creator" : "creator", id: run.first, fixed: field === "AUTHOR" || field === "LASTSAVEDBY" || ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock")))};
+            simpleDocument = {name: field === "KEYWORDS" ? "keywords" : field === "TITLE" ? "title" : field === "SUBJECT" ? "subject" : field === "REVNUM" ? "editing-cycles" : field === "COMMENTS" ? "description" : field === "AUTHOR" ? "initial-creator" : "creator", id: run.first, fixed: field === "AUTHOR" || field === "LASTSAVEDBY" || ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock")))};
             yield* content(run);
             simpleDocument = previous;
             continue;
           }
-          if (!field || field === "TITLE" || field === "SUBJECT" || field === "REVNUM" || field === "COMMENTS" || field === "AUTHOR" || field === "LASTSAVEDBY" || field === "DOCPROPERTY LASTSAVEDBY" || !documentBlocks && field !== "PAGE") { yield* content(run); continue; }
+          if (!field || field === "KEYWORDS" || field === "TITLE" || field === "SUBJECT" || field === "REVNUM" || field === "COMMENTS" || field === "AUTHOR" || field === "LASTSAVEDBY" || field === "DOCPROPERTY LASTSAVEDBY" || !documentBlocks && field !== "PAGE") { yield* content(run); continue; }
         }
         yield run;
       }

@@ -35,10 +35,37 @@ export class QpdfJsonValues {
     for await (const text of this.text(position)) { prefix += text.slice(0, length - prefix.length); if (prefix.length === length) break; }
     return prefix;
   }
-  private async nameSkip(position: number): Promise<number> {
-    const prefix = await this.prefix(position, 3); return prefix.startsWith("n:/") ? 3 : prefix.startsWith("/") ? 1 : 0;
+  /** Byte strings keep binary names distinct from UTF-8 replacement characters. */
+  private async *name(position: number, key = true): AsyncGenerator<string> {
+    const prefix = await this.prefix(position, 3), escaped = prefix.startsWith("n:/");
+    const skip = escaped ? 3 : prefix.startsWith("/") ? 1 : !key && prefix.startsWith("n:") ? 2 : 0;
+    const encoder = new TextEncoder();
+    const decode = (text: string) => {
+      const bytes = encoder.encode(text); let result = "";
+      for (let i = 0; i < bytes.length; i++) {
+        if (escaped && bytes[i] === 35 && i + 2 < bytes.length) {
+          const hi = "0123456789abcdef".indexOf(String.fromCharCode(bytes[i + 1]!).toLowerCase());
+          const lo = "0123456789abcdef".indexOf(String.fromCharCode(bytes[i + 2]!).toLowerCase());
+          if (hi >= 0 && lo >= 0) { result += String.fromCharCode(hi * 16 + lo); i += 2; continue; }
+        }
+        result += String.fromCharCode(bytes[i]!);
+      }
+      return result;
+    };
+    let pending = "";
+    for await (const chunk of this.text(position, skip)) {
+      const text = pending + chunk; let end = text.length;
+      const last = text.charCodeAt(end - 1);
+      if (last >= 0xd800 && last <= 0xdbff) end--;
+      if (escaped) {
+        if (text[end - 1] === "#") end--;
+        else if (text[end - 2] === "#") end -= 2;
+      }
+      pending = text.slice(end);
+      if (end) yield decode(text.slice(0, end));
+    }
+    if (pending) yield decode(pending);
   }
-  private async *name(position: number): AsyncGenerator<string> { yield* this.text(position, await this.nameSkip(position)); }
   private async sameName(left: number, right: number): Promise<boolean> {
     const a = this.name(left), b = this.name(right); let x = "", y = "", aDone = false, bDone = false;
     try {
@@ -121,22 +148,17 @@ export class QpdfJsonValues {
     }
     const prefix = await this.prefix(position, 3);
     const isName = key || prefix.startsWith("n:") || prefix.startsWith("/");
-    const skip = key ? await this.nameSkip(position) : prefix.startsWith("n:/") ? 3 : prefix.startsWith("n:") || prefix.startsWith("u:") || prefix.startsWith("b:") ? 2 : prefix.startsWith("/") ? 1 : 0;
+    const skip = prefix.startsWith("u:") || prefix.startsWith("b:") ? 2 : 0;
     if (isName) {
       yield encoder.encode("/");
-      let high = "";
-      for await (const chunk of this.text(position, skip)) {
-        let text = high + chunk;
-        const last = text.charCodeAt(text.length - 1);
-        high = last >= 0xd800 && last <= 0xdbff ? text.slice(-1) : "";
-        if (high) text = text.slice(0, -1);
+      for await (const text of this.name(position, key)) {
         let slash = 1;
-        for (const bytes of serializeCosNodeChunks(cosName(text), { chunkBytes: 4096 })) {
+        const rawBytes = Uint8Array.from(text, char => char.charCodeAt(0));
+        for (const bytes of serializeCosNodeChunks(cosName("", rawBytes), { chunkBytes: 4096 })) {
           yield bytes.subarray(slash);
           slash = 0;
         }
       }
-      if (high) yield serializeCosNodeBytes(cosName(high)).subarray(1);
       return;
     }
     if (prefix.startsWith("b:")) {
@@ -194,14 +216,20 @@ export class QpdfJsonValues {
     if ((await this.tree.describe(root)).kind !== "object") return undefined;
     for (let key = Number(await this.first.get(BigInt(root)) ?? 0n); key;) {
       await this.cooperate(); const value = (await this.tree.describe(key)).end;
-      if (await this.keyEquals(key, name)) return value;
+      if (await this.nameEquals(key, name, true)) return value;
       key = Number(await this.next.get(BigInt(value)) ?? 0n);
     }
     return undefined;
   }
-  private async keyEquals(key: number, name: string): Promise<boolean> {
-    const text = await this.tree.smallText(key, name.length + 3);
-    return text !== undefined && text.slice(text.startsWith("n:/") ? 3 : text.startsWith("/") ? 1 : 0) === name;
+  async nameEquals(position: number, name: string, key = false): Promise<boolean> {
+    if (!["string", "key"].includes((await this.tree.describe(position)).kind)) return false;
+    const prefix = await this.prefix(position, 3);
+    if (!key && !prefix.startsWith("/") && !prefix.startsWith("n:")) return false;
+    const expected = new TextEncoder().encode(name); let offset = 0;
+    for await (const text of this.name(position, key)) {
+      for (let i = 0; i < text.length; i++) if (text.charCodeAt(i) !== expected[offset++]) return false;
+    }
+    return offset === expected.length;
   }
   /** Stream an imported stream dictionary with legacy filter/length handling. */
   async *streamDictionary(root: number | undefined, length: number): AsyncGenerator<Uint8Array> {
@@ -213,11 +241,10 @@ export class QpdfJsonValues {
     if (object) {
       const filter = await this.property(root!, "Filter");
       const recognized = async (position: number) => {
-        if ((await this.tree.describe(position)).kind !== "string") return false;
-        const text = await this.tree.smallText(position, 32);
-        if (text === undefined) return false;
-        const skip = text.startsWith("n:/") ? 3 : text.startsWith("n:") ? 2 : text.startsWith("/") ? 1 : 0;
-        return skip > 0 && ["FlateDecode", "ASCIIHexDecode", "ASCII85Decode", "LZWDecode", "RunLengthDecode"].includes(text.slice(skip));
+        for (const name of ["FlateDecode", "ASCIIHexDecode", "ASCII85Decode", "LZWDecode", "RunLengthDecode"]) {
+          if (await this.nameEquals(position, name)) return true;
+        }
+        return false;
       };
       if (filter !== undefined) {
         strip = await recognized(filter);
@@ -230,9 +257,9 @@ export class QpdfJsonValues {
     yield encoder.encode("<<\n"); let hasLength = false;
     for (let key = object ? Number(await this.first.get(BigInt(root!)) ?? 0n) : 0; key;) {
       await this.cooperate(); const value = (await this.tree.describe(key)).end;
-      if (!strip || !await this.keyEquals(key, "Filter") && !await this.keyEquals(key, "DecodeParms")) {
+      if (!strip || !await this.nameEquals(key, "Filter", true) && !await this.nameEquals(key, "DecodeParms", true)) {
         yield* this.scalar(key, true); yield encoder.encode(" ");
-        if (await this.keyEquals(key, "Length")) { hasLength = true; yield serializeCosNodeBytes(cosNumber(length)); }
+        if (await this.nameEquals(key, "Length", true)) { hasLength = true; yield serializeCosNodeBytes(cosNumber(length)); }
         else yield* this.chunks(value);
         yield encoder.encode("\n");
       }

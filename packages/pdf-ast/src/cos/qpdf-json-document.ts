@@ -300,11 +300,10 @@ export class QpdfJsonDocument {
                 body: { length, chunks: values.chunks(value) }
               });
               await this.remember(ref.objectNumber);
-              const type = await values.property(value, "Type"),
-                token = type === undefined ? undefined : await tree.smallText(type, 11);
+              const type = await values.property(value, "Type");
               await this.catalogs.set(
                 BigInt(ref.objectNumber),
-                token === "/Catalog" || token === "n:/Catalog" || token === "n:Catalog"
+                type !== undefined && await values.nameEquals(type, "Catalog")
                   ? BigInt(ref.generationNumber + 1)
                   : 0n
               );

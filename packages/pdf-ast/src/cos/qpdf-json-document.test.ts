@@ -251,3 +251,13 @@ it("validates dictionary values before resolving stream datafiles", async () => 
     await document.close();
   }
 });
+
+it("finds a catalog through escaped JSON type names without a trailer", async () => {
+  const fs = createMemoryFuseFileSystem(), document = new QpdfJsonDocument({ fs, directory: "/" });
+  try {
+    await document.apply(json({ objects: { "1 0 R": { value: { "n:/#54ype": "n:/#43atalog", "/Pages": "2 0 R" } }, ...pages } }));
+    expect(document.rootRef).toMatchObject({ objectNumber: 1 });
+    expect((await read(document)).cos.rootRef).toMatchObject({ objectNumber: 1 });
+  } finally { await document.close(); }
+  expect(await readFuseDirectory(fs, "/")).toEqual([]);
+});

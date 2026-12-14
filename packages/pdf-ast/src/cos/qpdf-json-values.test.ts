@@ -133,3 +133,29 @@ it("rewrites stream dictionaries after conversion while preserving key positions
     ['[1,2]', '<<\n/Length 3\n>>']
   ]) await fixture(input!, async(values,root)=>{expect(new TextDecoder().decode(await collect(values.streamDictionary(root,3)))).toBe(expected);});
 });
+
+// Recorded qpdf 11.9 JSON v2 syntax: n:/ names carry PDF #xx byte escapes.
+it.each([0, 4090, 4091, 4092, 4093, 4094, 4095, 4096])("imports binary name bytes and resolves equivalent keys after %i characters", async length => {
+  const prefix = "x".repeat(length);
+  const input = { ["n:/" + prefix + "K#80"]: "n:/legacy#e9", ["n:/" + prefix + "K#81"]: "n:/bytes#80#81#fe#ff",
+    ["/" + prefix + "K�"]: "/validé", ["/" + prefix + "ascii"]: "/hash# space",
+    ["n:/" + prefix + "same#23#20#c3#a9"]: 1, ["/" + prefix + "same# é"]: 2 };
+  const binary = (suffix: number[]) => cosName("", Uint8Array.from([...new TextEncoder().encode(prefix), ...suffix]));
+  const expected = cosDict([
+    { key: binary([75, 128]), value: cosName("", Uint8Array.from([108,101,103,97,99,121,233])) },
+    { key: binary([75, 129]), value: cosName("", Uint8Array.from([98,121,116,101,115,128,129,254,255])) },
+    { key: cosName(prefix + "K�"), value: cosName("validé") },
+    { key: cosName(prefix + "ascii"), value: cosName("hash# space") },
+    { key: cosName(prefix + "same# é"), value: cosNumber(2) }
+  ]);
+  await fixture(JSON.stringify(input), async (values, root) => {
+    expect(await collect(values.chunks(root))).toEqual(serializeCosNodeBytes(expected));
+    expect(await values.property(root, prefix + "same# é")).toBeDefined();
+  });
+});
+
+it("recognizes escaped stream keys and filter names", async () => {
+  await fixture('{"n:/#4cength":99,"n:/#46ilter":"n:/Flate#44ecode","n:/Decode#50arms":{}}', async (values, root) => {
+    expect(new TextDecoder().decode(await collect(values.streamDictionary(root, 3)))).toBe("<<\n/Length 3\n>>");
+  });
+});

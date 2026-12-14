@@ -27,6 +27,10 @@ it.each([
   ["mutation-unlink", "Installed native FUSE unlink left the renamed path"],
   ["mutation-retained-read", "Installed native FUSE retained handle lost bytes"],
   ["mutation-retained-write", "Installed native FUSE retained handle lost writes"],
+  ["replacement-path", "Installed native FUSE replacement rename lost source bytes"],
+  ["replacement-source", "Installed native FUSE replacement rename damaged the source handle"],
+  ["replacement-target", "Installed native FUSE replacement rename damaged the old destination handle"],
+  ["replacement-write", "Installed native FUSE old destination write changed the replacement"],
   ["hardlink-missing", "Installed native FUSE hard link unavailable"],
   ["hardlink-count", "Installed native FUSE hard link count did not increase"],
   ["hardlink-write", "Installed native FUSE hard link did not share writes"],
@@ -107,6 +111,34 @@ it.each([
     };
   }
   if (defect === "directory-release") releasedir.mockResolvedValue();
+  if (defect.startsWith("replacement-")) {
+    const rename = fs.rename!.bind(fs);
+    fs.rename = async (...args) => {
+      if (new TextDecoder().decode(args[1]) !== "replace-source") return rename(...args);
+      if (defect === "replacement-path") return;
+      const source = await fs.lookup(args[0], args[1]);
+      const target = await fs.lookup(args[2], args[3]);
+      try {
+        await rename(...args);
+        const read = fs.read.bind(fs);
+        if (defect === "replacement-source" || defect === "replacement-target") {
+          fs.read = (ino, fh, ...rest) => ino === (defect === "replacement-source" ? source.ino : target.ino)
+            ? Promise.resolve(new Uint8Array()) : read(ino, fh, ...rest);
+        }
+        if (defect === "replacement-write") {
+          const write = fs.write!.bind(fs);
+          fs.write = async (...args) => {
+            const written = await write(...args);
+            if (args[0] === target.ino) await writeFuseFile(fs, "/native-mutations/replace-target", args[3]);
+            return written;
+          };
+        }
+      } finally {
+        await fs.forget(source.ino, 1);
+        await fs.forget(target.ino, 1);
+      }
+    };
+  }
   if (defect.startsWith("hardlink-")) {
     const link = fs.link!.bind(fs);
     fs.link = async (...args) => {

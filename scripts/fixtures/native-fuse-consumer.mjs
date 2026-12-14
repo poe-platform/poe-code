@@ -116,6 +116,37 @@ try {
     await assert.rejects(fs.read(retained.ino, retained.fh, 0n, 1),
       error => error instanceof FsError && error.code === "EBADF", "Installed native FUSE retained handle survived release");
 
+    await writeFuseFile(fs, "/native-mutations/replace-source", replacement);
+    await writeFuseFile(fs, "/native-mutations/replace-target", original);
+    const source = await openFuseFile(fs, "/native-mutations/replace-source", { flag: "r" });
+    try {
+      const target = await openFuseFile(fs, "/native-mutations/replace-target", { flag: "r", access: "readwrite" });
+      try {
+        await renameFusePath(fs, "/native-mutations/replace-source", "/native-mutations/replace-target");
+        assert.deepEqual(await fs.read(source.ino, source.fh, 0n, 64), replacement,
+          "Installed native FUSE replacement rename damaged the source handle");
+        assert.deepEqual(await fs.read(target.ino, target.fh, 0n, 64), original,
+          "Installed native FUSE replacement rename damaged the old destination handle");
+        assert.deepEqual(await readFuseFile(fs, "/native-mutations/replace-target"), replacement,
+          "Installed native FUSE replacement rename lost source bytes");
+        await assert.rejects(readFuseFile(fs, "/native-mutations/replace-source"),
+          error => error instanceof FsError && error.code === "ENOENT", "Installed native FUSE replacement rename left the source path");
+        assert.equal((await fs.getattr(target.ino, target.fh)).nlink, 0n,
+          "Installed native FUSE replacement rename retained the old destination link");
+        assert.equal(await fs.write(target.ino, target.fh, 0n, changed), changed.length);
+        assert.deepEqual(await fs.read(target.ino, target.fh, 0n, 64), changed,
+          "Installed native FUSE old destination handle lost writes");
+        assert.deepEqual(await readFuseFile(fs, "/native-mutations/replace-target"), replacement,
+          "Installed native FUSE old destination write changed the replacement");
+      } finally {
+        await target.release();
+      }
+      await assert.rejects(fs.getattr(target.ino),
+        error => error instanceof FsError && error.code === "EBADF", "Installed native FUSE replacement rename leaked the old destination inode");
+    } finally {
+      await source.release();
+    }
+
     await mkdirFusePath(fs, "/native-mutations/confined");
     await writeFuseFile(fs, "/native-mutations/confined/file", original);
     await symlinkFusePath(fs, "/file", "/native-mutations/confined/absolute");

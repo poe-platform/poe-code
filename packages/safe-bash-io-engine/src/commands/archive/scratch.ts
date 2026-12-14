@@ -9,14 +9,19 @@ export interface ArchiveScratchScope {
   operation<Value>(action: () => Value | PromiseLike<Value>): Promise<Value>;
 }
 
-/** Anonymous retained files cannot enter archive directory snapshots or alias
- * caller paths. Each run owns one inode lookup and one read/write handle. */
+/** Small runs share a bounded memory pool. Spilled anonymous files cannot enter
+ * archive directory snapshots or alias caller paths. */
 export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPath: string): ArchiveMetadataFactory & { close(): Promise<void>; initialize(): Promise<void> } {
   const context = archiveStorageContext(scope.context);
   const { fs } = context;
   const controller = new AbortController();
   const factorySignal = AbortSignal.any([context.signal, controller.signal]);
   const active = new Set<() => Promise<void>>();
+  // Cap the entire factory, even when callers leave limits unset. Reserve half
+  // the input budget for owned read results alongside retained scratch pages.
+  const memoryLimit = Math.min(scope.limits.chunkSize, scope.limits.maxBufferedFileBytes, Math.floor(scope.limits.maxInputMemoryBytes / 2));
+  const pageSize = Math.min(1024, memoryLimit);
+  let buffered = 0;
   let parent: ResolvedFusePath | undefined;
   let initializing: Promise<void> | undefined;
   const initialize = (): Promise<void> => initializing ??= (async () => {
@@ -53,6 +58,8 @@ export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPa
     let ending: Promise<void> | undefined;
     let sealed = false;
     let size = 0;
+    const pages: Uint8Array[] = [];
+    const clearPages = () => { buffered -= pages.length * pageSize; pages.length = 0; };
     const retire = (): Promise<void> => {
       if (!ending) {
         runController.abort(new Error("ZIP scratch is closed"));
@@ -63,7 +70,7 @@ export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPa
               try { await fs.release(file.ino, file.fh); }
               finally { await fs.forget(file.ino, 1); file = undefined; }
             }
-          } finally { active.delete(retire); }
+          } finally { clearPages(); active.delete(retire); }
         });
       }
       return ending;
@@ -78,61 +85,84 @@ export function createArchiveScratchFactory(scope: ArchiveScratchScope, parentPa
       tail = pending.then(() => {}, () => {});
       return pending;
     };
-    try {
-      await operation(async () => {
-        file = await fs.createAnonymous!(parent!.ino, 0o600, { signal });
+    const write = async (bytes: Uint8Array, position: number) => {
+      for (let offset = 0; offset < bytes.length;) {
         signal.throwIfAborted();
-      });
-      return {
-        async append(bytes: Uint8Array) {
-          if (sealed) fail("ZIP scratch is sealed");
-          await operation(async () => {
-            if (bytes.length > Number.MAX_SAFE_INTEGER - size) fail("ZIP metadata scratch size overflow");
+        const chunk = bytes.subarray(offset, offset + scope.limits.chunkSize);
+        const count = await fs.write!(file!.ino, file!.fh, BigInt(position + offset), chunk, { signal });
+        if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) fail("ZIP invalid scratch write");
+        offset += count;
+      }
+    };
+    return {
+      async append(bytes: Uint8Array) {
+        if (sealed) fail("ZIP scratch is sealed");
+        await operation(async () => {
+          if (bytes.length > Number.MAX_SAFE_INTEGER - size) fail("ZIP metadata scratch size overflow");
+          if (!bytes.length) return;
+          const needed = pageSize ? Math.ceil((size + bytes.length) / pageSize) - pages.length : Infinity;
+          if (!file && pageSize && needed * pageSize <= memoryLimit - buffered) {
+            for (let index = 0; index < needed; index++) { pages.push(new Uint8Array(pageSize)); buffered += pageSize; }
             for (let offset = 0; offset < bytes.length;) {
-              signal.throwIfAborted();
-              const chunk = bytes.subarray(offset, offset + scope.limits.chunkSize);
-              const count = await fs.write!(file!.ino, file!.fh, BigInt(size + offset), chunk, { signal });
-              if (!Number.isSafeInteger(count) || count <= 0 || count > chunk.length) fail("ZIP invalid scratch write");
+              const position = size + offset;
+              const count = Math.min(bytes.length - offset, pageSize - position % pageSize);
+              pages[Math.floor(position / pageSize)]!.set(bytes.subarray(offset, offset + count), position % pageSize);
               offset += count;
             }
-            size += bytes.length;
-          });
-        },
-        async finish(): Promise<ArchiveReadSource> {
-          if (sealed) fail("ZIP scratch is sealed");
-          sealed = true;
-          return operation(async () => {
-            await fs.flush?.(file!.ino, file!.fh, { signal });
-            const stat = await fs.getattr(file!.ino, file!.fh, { signal });
-            const validate = async () => {
-              const current = await fs.getattr(file!.ino, file!.fh, stat.revision === undefined ? { signal } : { signal, expected: stat.revision }).catch(error => {
-                signal.throwIfAborted();
-                if (stat.revision !== undefined && error instanceof FsError && error.code === "EAGAIN") fail("ZIP scratch changed after sealing");
-                throw error;
-              });
-              if (current.type !== "file" || current.size !== BigInt(size)
-                || (current.revision === undefined) !== (stat.revision === undefined) || current.mtimeNs !== stat.mtimeNs
-                || current.ctimeNs !== stat.ctimeNs) fail("ZIP scratch changed after sealing");
-            };
+          } else {
+            if (!file) {
+              file = await fs.createAnonymous!(parent!.ino, 0o600, { signal });
+              signal.throwIfAborted();
+              for (let index = 0; index < pages.length; index++) await write(pages[index]!.subarray(0, Math.min(pageSize, size - index * pageSize)), index * pageSize);
+              clearPages();
+            }
+            await write(bytes, size);
+          }
+          size += bytes.length;
+        });
+      },
+      async finish(): Promise<ArchiveReadSource> {
+        if (sealed) fail("ZIP scratch is sealed");
+        sealed = true;
+        return operation(async () => {
+          if (!file) return { size, read: (offset, length) => operation(async () => {
+            if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || offset > size || length < 0) fail("ZIP invalid scratch range");
+            const bytes = new Uint8Array(Math.min(length, size - offset, scope.limits.chunkSize));
+            for (let copied = 0; copied < bytes.length;) {
+              const position = offset + copied;
+              const count = Math.min(bytes.length - copied, pageSize - position % pageSize);
+              bytes.set(pages[Math.floor(position / pageSize)]!.subarray(position % pageSize, position % pageSize + count), copied);
+              copied += count;
+            }
+            return bytes;
+          }) };
+          await fs.flush?.(file!.ino, file!.fh, { signal });
+          const stat = await fs.getattr(file!.ino, file!.fh, { signal });
+          const validate = async () => {
+            const current = await fs.getattr(file!.ino, file!.fh, stat.revision === undefined ? { signal } : { signal, expected: stat.revision }).catch(error => {
+              signal.throwIfAborted();
+              if (stat.revision !== undefined && error instanceof FsError && error.code === "EAGAIN") fail("ZIP scratch changed after sealing");
+              throw error;
+            });
+            if (current.type !== "file" || current.size !== BigInt(size)
+              || (current.revision === undefined) !== (stat.revision === undefined) || current.mtimeNs !== stat.mtimeNs
+              || current.ctimeNs !== stat.ctimeNs) fail("ZIP scratch changed after sealing");
+          };
+          await validate();
+          return { size, read: (offset, length) => operation(async () => {
+            if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || offset > size || length < 0) fail("ZIP invalid scratch range");
+            const maximum = Math.min(length, size - offset, scope.limits.chunkSize);
+            if (!maximum) return new Uint8Array();
             await validate();
-            return { size, read: (offset, length) => operation(async () => {
-              if (!Number.isSafeInteger(offset) || !Number.isSafeInteger(length) || offset < 0 || offset > size || length < 0) fail("ZIP invalid scratch range");
-              const maximum = Math.min(length, size - offset, scope.limits.chunkSize);
-              if (!maximum) return new Uint8Array();
-              await validate();
-              const bytes = await fs.read(file!.ino, file!.fh, BigInt(offset), maximum, { signal });
-              await validate();
-              if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > maximum) fail("ZIP invalid scratch read");
-              return bytes;
-            }) };
-          });
-        },
-        close: retire,
-      };
-    } catch (error) {
-      try { await retire(); } catch (cleanupError) { throw new AggregateError([error, cleanupError], "ZIP scratch acquisition and cleanup failed"); }
-      throw error;
-    }
+            const bytes = await fs.read(file!.ino, file!.fh, BigInt(offset), maximum, { signal });
+            await validate();
+            if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length > maximum) fail("ZIP invalid scratch read");
+            return bytes;
+          }) };
+        });
+      },
+      close: retire,
+    };
   };
   return Object.assign(create, { close, initialize });
 }

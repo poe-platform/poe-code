@@ -15,7 +15,7 @@ test("archive scratch owns anonymous inode storage through sealing and close", a
   } };
   const context: CommandContext = { fs, signal: new AbortController().signal, command: "test",
     args: [], cwd: "/", env: {}, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } };
-  const factory = createArchiveScratchFactory({ context, limits: DEFAULT_ARCHIVE_LIMITS,
+  const factory = createArchiveScratchFactory({ context, limits: { ...DEFAULT_ARCHIVE_LIMITS, maxBufferedFileBytes: 1 },
     async operation(action) { return action(); } }, "/");
   try {
     const spool = await factory();

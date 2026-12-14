@@ -128,3 +128,24 @@ for (const range of ["2", "2,1,2"]) it(`keeps independent comment objects on sel
   assert.equal(refs.size, pdf.getPageCount(), "repeated pages own separate editable comments");
   assert.ok(pdf.catalog.lookup(PDFName.of("StructTreeRoot"), PDFDict));
 });
+
+it("keeps async byte API comment anchors at painted range endpoints on each page", async () => {
+  const {runSofficeCli} = await import("./index.js");
+  const source = document(), original = source.slice();
+  const files = new Map([["/input.docx", source]]);
+  const result = await runSofficeCli(["--convert-to", "pdf", "/input.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/input.docx"), original);
+  const output = files.get("/input.pdf")!, pdf = await PDFDocument.load(output), parsed = PdfDocument.load(output);
+  assert.equal(pdf.getPageCount(), 2);
+  for (const [index, page] of pdf.getPages().entries()) {
+    const annotations = page.node.Annots()!;
+    assert.equal(annotations.size(), 1);
+    const rect = annotations.lookup(0, PDFDict).lookup(PDFName.of("Rect"), PDFArray);
+    const glyphs = parsed.getPage(index).evaluateDisplayList().glyphs;
+    const label = glyphs.map(glyph => glyph.unicode).join("");
+    const end = index === 0 ? label.indexOf("MARKER") + 5 : label.indexOf("END") + 2;
+    assert.ok(Math.abs(rect.lookup(0, PDFNumber).asNumber() - glyphs[end]!.bbox[2]) < 0.01,
+      "comment follows the painted endpoint, including the body text origin offset");
+  }
+});

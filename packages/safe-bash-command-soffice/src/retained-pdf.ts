@@ -1832,8 +1832,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       };
       const emitComments = async (offset: number) => {
         while (comment && !comment.done && comment.value.offset <= offset) {
-          const left = frameTransform ? frameTransform[0]! * x + frameTransform[2]! * y + frameTransform[4]! : x;
-          const top = frameTransform ? frameTransform[1]! * x + frameTransform[3]! * y + frameTransform[5]! : y;
+          const paintX = x + textOriginOffset;
+          const left = frameTransform ? frameTransform[0]! * paintX + frameTransform[2]! * y + frameTransform[4]! : paintX;
+          const top = frameTransform ? frameTransform[1]! * paintX + frameTransform[3]! * y + frameTransform[5]! : y;
           await pdf.comment(comment.value, left, top + ascent - 16);
           comment = await comments!.next();
         }

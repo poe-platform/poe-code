@@ -1011,6 +1011,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
         }
         if (element.localName === "t") { content.add(element.text, style); return; }
         if (element.localName === "noBreakHyphen") { content.add("\u2011", style); return; }
+        if (element.localName === "softHyphen") { content.add("\u00ad", style); return; }
         if (element.localName === "fldSimple") {
           content.marker("begin", style);
           content.instruction(attribute(element, "instr") ?? "");

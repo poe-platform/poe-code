@@ -20,7 +20,26 @@ pub struct AllocationScope {
     failed: AtomicBool,
 }
 
+/// A temporary admission that leaves the scope's retained allocations charged.
+#[must_use]
+pub struct AllocationReservation<'a> {
+    scope: &'a AllocationScope,
+    bytes: usize,
+}
+
+impl Drop for AllocationReservation<'_> {
+    fn drop(&mut self) {
+        self.scope.allocated_bytes.fetch_sub(self.bytes, Ordering::Relaxed);
+        self.scope.guard.release(self.bytes);
+    }
+}
+
 impl AllocationScope {
+    pub fn reserve_temporary(&self, bytes: usize) -> Result<AllocationReservation<'_>, String> {
+        self.reserve(bytes)?;
+        Ok(AllocationReservation { scope: self, bytes })
+    }
+
     pub fn reserve(&self, bytes: usize) -> Result<(), String> {
         if self.failed() { return Err("PDF working-memory byte limit exceeded".into()); }
         if let Err(error) = self.guard.try_reserve(bytes) {
@@ -144,6 +163,50 @@ mod tests {
         }
         assert_eq!(guard.current_bytes(), 24);
         drop(first);
+        assert_eq!(guard.current_bytes(), 0);
+    }
+
+    #[test]
+    fn temporary_reservations_share_live_capacity_and_preserve_retained_allocations() {
+        let guard = AllocationGuard::new(32);
+        let memory = guard.scope();
+        memory.reserve(8).unwrap();
+        let other = guard.scope();
+        other.reserve(4).unwrap();
+        let first = memory.reserve_temporary(12).unwrap();
+        let second = memory.reserve_temporary(8).unwrap();
+        assert_eq!(guard.current_bytes(), 32);
+        assert!(other.reserve_temporary(1).is_err());
+        assert!(other.failed());
+        drop(first);
+        assert_eq!(guard.current_bytes(), 20);
+        let replacement = memory.reserve_temporary(12).unwrap();
+        drop(second);
+        assert_eq!(guard.current_bytes(), 24);
+        drop(replacement);
+        assert_eq!(guard.current_bytes(), 12);
+        drop(memory);
+        assert_eq!(guard.current_bytes(), 4);
+        drop(other);
+        assert_eq!(guard.current_bytes(), 0);
+    }
+
+    #[test]
+    fn temporary_reservations_release_on_error_without_clearing_failure() {
+        let guard = AllocationGuard::new(32);
+        let memory = guard.scope();
+        memory.reserve(8).unwrap();
+        let result = (|| -> Result<(), String> {
+            let _scratch = memory.reserve_temporary(24)?;
+            memory.reserve(1)?;
+            Ok(())
+        })();
+        assert!(result.is_err());
+        assert_eq!(guard.current_bytes(), 8);
+        assert!(memory.failed());
+        assert!(memory.reserve_temporary(1).is_err());
+        assert!(memory.reserve(1).is_err());
+        drop(memory);
         assert_eq!(guard.current_bytes(), 0);
     }
 

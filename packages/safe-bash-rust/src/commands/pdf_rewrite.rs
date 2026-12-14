@@ -29,14 +29,19 @@ pub(super) fn encode(v: &Value<'_>, out: &mut Vec<u8>) -> Result<(), String> {
 }
 
 pub(super) fn write_stream(out:&mut Vec<u8>,mut dict:Value,bytes:&[u8],mode:Option<bool>,limit:usize,memory:&super::Memory)->Result<(),String>{
-    if let Some(memory) = memory { memory.reserve(bytes.len().saturating_mul(4).saturating_add(dict.allocation_bytes()).saturating_add(if mode == Some(true) { 2 * 1024 * 1024 } else { 1024 }))?; }
+    // Keep the output and dictionary allowance until the operation finishes.
+    if let Some(memory) = memory { memory.reserve(bytes.len().saturating_mul(4).saturating_add(dict.allocation_bytes()).saturating_add(1024))?; }
     let compressed;
     let mut data=bytes;
     if let Some(compress)=mode {
         let Value::Dict(ref mut fields)=dict else{return Err(INVALID.into())};
         fields.retain(|(k,_)|!matches!(k.as_ref(),b"Filter"|b"DecodeParms"));
         if compress {
-            compressed=crate::commands::codecs::zlib_compress(bytes);
+            // The encoder workspace dies when compression returns.
+            compressed = {
+                let _scratch = memory.as_ref().map(|memory| memory.reserve_temporary(2 * 1024 * 1024)).transpose()?;
+                crate::commands::codecs::zlib_compress(bytes)
+            };
             data=&compressed;
             set(fields,b"Filter",Value::Word(b"/FlateDecode".as_slice().into()));
         }

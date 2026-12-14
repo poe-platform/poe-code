@@ -326,3 +326,93 @@ fn split_and_burst_preserve_all_destinations_when_later_admission_fails() {
         assert!(failures > 0 && successes > 0, "{command}: {failures} failures/{successes} successes");
     }
 }
+
+#[test]
+fn sequential_stream_compression_reuses_scratch_without_retiring_output() {
+    let guard = crate::budget::AllocationGuard::new(16 * 1024 * 1024);
+    let held = guard.scope();
+    held.reserve(4096).unwrap();
+    let memory = Some(guard.scope());
+    let mut output = Vec::new();
+    for _ in 0..8 {
+        super::pdf_rewrite::write_stream(
+            &mut output, Value::Dict(Vec::new()), b"q Q", Some(true), 16384, &memory,
+        ).unwrap();
+        assert!(guard.current_bytes() >= 4096 + output.len());
+        assert!(guard.current_bytes() < 65536, "retired compressor remains charged: {}", guard.current_bytes());
+    }
+    let retained = guard.current_bytes();
+    let error = super::pdf_rewrite::write_stream(
+        &mut output, Value::Dict(Vec::new()), b"q Q", Some(true), 0, &memory,
+    ).unwrap_err();
+    assert_eq!(error, "PDF output byte limit exceeded");
+    assert!(guard.current_bytes() >= retained);
+    assert!(guard.current_bytes() < 65536);
+    drop(memory);
+    assert_eq!(guard.current_bytes(), 4096);
+    drop(held);
+    assert_eq!(guard.current_bytes(), 0);
+}
+
+#[test]
+fn qpdf_and_pdftk_compress_sequential_streams_with_bounded_live_memory() {
+    let mut bodies = vec![
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Count 8 /Kids [3 0 R 5 0 R 7 0 R 9 0 R 11 0 R 13 0 R 15 0 R 17 0 R] >>".to_vec(),
+    ];
+    for page in 0..8 {
+        bodies.push(format!("<< /Type /Page /Parent 2 0 R /Resources << >> /MediaBox [0 0 10 10] /Contents {} 0 R >>", 4 + page * 2).into_bytes());
+        bodies.push(b"<< /Length 24 >>\nstream\n0 0 1 rg 0 0 10 10 re f\n\nendstream".to_vec());
+    }
+    let input = super::pdf_copy::write_objects(&bodies, 16384).unwrap();
+    for (command, args) in [
+        ("qpdf", vec!["in.pdf", "out.pdf"]),
+        ("pdftk", vec!["in.pdf", "output", "out.pdf", "compress"]),
+    ] {
+        let args: Vec<String> = args.into_iter().map(String::from).collect();
+        let (shell, _) = crate::Shell::with_memory_fs();
+        let fs = shell.fs().as_ref();
+        run_fuse_future(write_fuse_file(fs, b"/in.pdf", &input, &Default::default())).unwrap();
+        for (maximum, held_bytes, cancelled, output_limit, succeeds) in [
+            (16 * 1024 * 1024, 0, false, 16384, true),
+            (16 * 1024 * 1024, 15 * 1024 * 1024, false, 16384, false),
+            (1024 * 1024, 0, false, 16384, false),
+            (16 * 1024 * 1024, 4096, false, 128, false),
+            (16 * 1024 * 1024, 4096, true, 16384, false),
+        ] {
+            let budget = crate::ExecutionBudget::new(crate::ShellLimits {
+                max_memory_bytes: maximum,
+                max_output_bytes: output_limit,
+                ..Default::default()
+            }, None);
+            let held = budget.alloc_guard.scope();
+            held.reserve(held_bytes).unwrap();
+            if cancelled { budget.cancel_token.cancel(); }
+            for _ in 0..2 {
+                run_fuse_future(write_fuse_file(fs, b"/out.pdf", b"KEEP", &Default::default())).unwrap();
+                let result = super::super::cmd_media_doc(command, &args, "", "/", fs, &budget);
+                assert_eq!(result.exit_code == 0, succeeds, "{command}/{maximum}/{held_bytes}: {}", result.stderr);
+                assert_eq!(budget.alloc_guard.current_bytes(), held_bytes);
+                let output = run_fuse_future(read_fuse_file(fs, b"/out.pdf", &Default::default())).unwrap();
+                if succeeds {
+                    assert_eq!(output.windows(12).filter(|w| *w == b"/FlateDecode").count(), 8);
+                    let (mut objects, _) = super::index(&output, "", true, &Default::default(), None).unwrap();
+                    for page in 0..8 {
+                        let id = (4 + page * 2, 0);
+                        let (mut dict, cursor) = objects.object(id).unwrap();
+                        let raw = objects.raw_stream(id, &mut dict, cursor).unwrap();
+                        assert_eq!(objects.decode(&dict, raw).unwrap().as_ref(), b"0 0 1 rg 0 0 10 10 re f\n");
+                    }
+                } else {
+                    assert_eq!(output, b"KEEP");
+                    if !cancelled && output_limit == 16384 {
+                        assert!(result.stderr.contains("Memory budget exceeded") || result.stderr.contains("working-memory"), "{}", result.stderr);
+                    }
+                }
+                assert_eq!(run_fuse_future(read_fuse_file(fs, b"/in.pdf", &Default::default())).unwrap(), input);
+            }
+            drop(held);
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+        }
+    }
+}

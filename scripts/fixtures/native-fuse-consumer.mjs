@@ -18,6 +18,31 @@ try {
       "Installed native FUSE positioned read returned the wrong bytes");
     assert.deepEqual(await fs.read(file.ino, file.fh, 0n, expected.length), new Uint8Array(expected),
       "Installed native FUSE reads must retain independent offsets");
+    const foreign = await openRealFuseFileSystem(process.cwd());
+    try {
+      const own = await openFuseFile(foreign, "/package.json", { flag: "r" });
+      try {
+        const directory = await fs.opendir(fs.root);
+        try {
+          await assert.rejects(foreign.getattr(file.ino),
+            error => error instanceof FsError && error.code === "EBADF", "Installed native FUSE accepted a foreign inode");
+          await assert.rejects(foreign.read(own.ino, file.fh, 0n, expected.length),
+            error => error instanceof FsError && error.code === "EBADF", "Installed native FUSE accepted a foreign file handle");
+          await assert.rejects(foreign.readdir(foreign.root, directory, 0n, 1),
+            error => error instanceof FsError && error.code === "EBADF", "Installed native FUSE accepted a foreign directory handle");
+          assert.deepEqual(await foreign.read(own.ino, own.fh, 0n, expected.length), new Uint8Array(expected),
+            "Installed native FUSE foreign token rejection damaged the receiving filesystem");
+        } finally {
+          await fs.releasedir(fs.root, directory);
+        }
+      } finally {
+        await own.release();
+      }
+    } finally {
+      await foreign.destroy();
+    }
+    assert.deepEqual(await fs.read(file.ino, file.fh, 0n, expected.length), new Uint8Array(expected),
+      "Installed native FUSE foreign token rejection damaged the owning filesystem");
   } finally {
     await file.release();
   }

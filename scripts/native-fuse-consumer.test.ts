@@ -12,6 +12,9 @@ it.each([
   ["valid", ""],
   ["seek", "Installed native FUSE seek returned the wrong size"],
   ["read", "Installed native FUSE positioned read returned the wrong bytes"],
+  ["foreign-inode", "Installed native FUSE accepted a foreign inode"],
+  ["foreign-file", "Installed native FUSE accepted a foreign file handle"],
+  ["foreign-directory", "Installed native FUSE accepted a foreign directory handle"],
   ["cancel-read", "Installed native FUSE read must preserve cancellation identity"],
   ["cancel-write", "Installed native FUSE write must preserve cancellation identity"],
   ["cancel-directory", "Installed native FUSE directory read must preserve cancellation identity"],
@@ -122,12 +125,31 @@ it.each([
       } satisfies Partial<typeof original>;
     });
   }
-  const open = vi.fn(async () => fs);
+  const foreignFileSystems: ReturnType<typeof createMemoryFuseFileSystem>[] = [];
+  const open = vi.fn(async () => {
+    if (open.mock.calls.length === 1) return fs;
+    const foreign = createMemoryFuseFileSystem();
+    foreignFileSystems.push(foreign);
+    vi.spyOn(foreign, "destroy");
+    await writeFuseFile(foreign, "/package.json", expected);
+    if (defect === "foreign-inode") {
+      const getattr = foreign.getattr.bind(foreign);
+      foreign.getattr = async (...args) => {
+        try { return await getattr(...args); }
+        catch { return fs.getattr(...args); }
+      };
+    }
+    if (defect === "foreign-file") foreign.read = async () => new Uint8Array(expected);
+    if (defect === "foreign-directory") foreign.readdir = async () => ({ entries: [], eof: true });
+    return foreign;
+  });
   vi.doMock("node:fs/promises", () => ({ readFile: async () => expected, readdir: async () => ["package.json", "second"] }));
   vi.doMock("@poe-platform/safe-fs/node", () => ({ openRealFuseFileSystem: open }));
   if (defect === "valid") await import("./fixtures/native-fuse-consumer.mjs");
   else await expect(import("./fixtures/native-fuse-consumer.mjs")).rejects.toThrow(message);
-  expect(open).toHaveBeenCalledExactlyOnceWith(process.cwd());
+  expect(open).toHaveBeenCalledWith(process.cwd());
+  if (defect === "valid" || defect.startsWith("foreign-")) expect(open).toHaveBeenCalledTimes(2);
+  for (const foreign of foreignFileSystems) expect(foreign.destroy).toHaveBeenCalledOnce();
   expect(release).toHaveBeenCalled();
   if (defect === "valid" || defect.startsWith("directory-") || defect.startsWith("mutation-")) expect(releasedir).toHaveBeenCalled();
   expect(destroy).toHaveBeenCalledOnce();

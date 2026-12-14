@@ -75,6 +75,32 @@ it(`keeps surrounding paragraphs and table in column ${column + 1} (${route})`, 
   assert.ok(beforeY > firstY); assert.equal(firstY - lastY, 100); assert.ok(lastY - afterY > 80);
   assert.ok(display.glyphs.every(g => g.bbox[0] >= left && g.bbox[2] <= left + 144));
 });
+// Recorded LibreOffice 2.7.2: two consecutive breaks in an empty paragraph
+// put Before at x=234.1pt (column 2). Also cover more breaks and split runs.
+for (const route of ["sync", "bytes"] as const) for (const count of [2, 3])
+for (const separateRuns of [false, true])
+it(`collapses ${count} empty-paragraph column breaks (${route}, separateRuns=${separateRuns})`, async () => {
+  const breaks = Array(count).fill('<w:br w:type="column"/>').join(separateRuns ? '</w:r><w:r>' : "");
+  const before = `<w:p><w:r>${breaks}</w:r></w:p>` + paragraph("Before");
+  const display = (await convert(fixture(3, false, 5000, before, paragraph("After"), 1440, 360), route))!;
+  const text = display.glyphs.map(g => g.unicode).join("");
+  assert.equal(text, "BeforeA1B1A2B2After");
+  for (const label of ["Before", "A1", "A2", "After"])
+    assert.equal(display.glyphs[text.indexOf(label)]!.matrix[4], label === "Before" || label === "After" ? 234.1 : 234);
+  for (const label of ["B1", "B2"]) assert.equal(display.glyphs[text.indexOf(label)]!.matrix[4], 282);
+  const beforeY = display.glyphs[0]!.baselineY, firstY = display.glyphs[6]!.baselineY, lastY = display.glyphs[10]!.baselineY, afterY = display.glyphs[14]!.baselineY;
+  assert.ok(beforeY > firstY); assert.equal(firstY - lastY, 100); assert.ok(lastY - afterY > 80);
+  assert.ok(display.glyphs.every(g => g.bbox[0] >= 234 && g.bbox[2] <= 378));
+});
+for (const route of ["sync", "bytes"] as const)
+it(`preserves column breaks separated by text in one paragraph (${route})`, async () => {
+  const before = paragraph('First</w:t><w:br w:type="column"/><w:t>Second</w:t><w:br w:type="column"/><w:t>Before');
+  const display = (await convert(fixture(3, false, 5000, before, paragraph("After"), 1440, 360), route))!;
+  const text = display.glyphs.map(g => g.unicode).join("");
+  assert.equal(text, "FirstSecondBeforeA1B1A2B2After");
+  for (const [label, x] of [["First", 72.1], ["Second", 234.1], ["Before", 396.1], ["A1", 396], ["A2", 396], ["After", 396.1]] as const)
+    assert.equal(display.glyphs[text.indexOf(label)]!.matrix[4], x);
+});
 for (const route of routes) it(`rejects floating column tables atomically (${route})`, async () => {
   await convert(fixture(2, false, 5000, "", "", 1800, 720, '<w:tblpPr w:horzAnchor="page" w:tblpX="1800"/>'), route, false);
 });

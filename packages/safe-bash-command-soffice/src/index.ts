@@ -935,7 +935,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           text += marker;
           if (footnoteHeight(pendingFootnotes) > height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
         }
-        else if (run.localName === "br" && ["page", "column"].includes(attribute(run, "type") ?? "")) { flush(); blocks.push({kind: attribute(run, "type") === "column" ? "columnBreak" : "pageBreak"}); }
+        else if (run.localName === "br" && ["page", "column"].includes(attribute(run, "type") ?? "")) {
+          const kind = attribute(run, "type") === "column" ? "columnBreak" : "pageBreak";
+          // Repeated content-free column breaks within a paragraph advance once.
+          if (pdf && kind === "columnBreak" && !text && blocks.length > firstBlock && blocks.at(-1)?.kind === "columnBreak") continue;
+          flush(); blocks.push({kind});
+        }
         else if (run.localName === "br" || run.localName === "cr") text += "\n";
         else if (run.localName === "drawing" || run.localName === "pict") {
           const previousImage = !text && blocks.length > firstBlock ? blocks.at(-1) : undefined;

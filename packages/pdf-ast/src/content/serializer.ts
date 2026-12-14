@@ -1,3 +1,4 @@
+import type { PdfMemoryArena } from "../memory-budget.js";
 import { formatPdfNumber, type PdfContentNode, type PdfCosNode, type PdfPathSegment, type PdfTextCommand } from "../ast.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import type { PdfIndexStorage } from "../cos/object-index.js";
@@ -11,11 +12,14 @@ function fmtNum(n: number): string {
   return formatPdfNumber(Number(n.toFixed(6)));
 }
 
-function fmtNode(node: PdfCosNode): string {
-  return bytesToString(serializeCosNodeBytes(node));
+function fmtNode(node: PdfCosNode, memory?: PdfMemoryArena): string {
+  const bytes = serializeCosNodeBytes(node, 0, Infinity, memory);
+  memory?.retain(bytes.length * 8);
+  return bytesToString(bytes);
 }
 
-function serializeTextCommand(cmd: PdfTextCommand): string {
+function serializeTextCommand(cmd: PdfTextCommand, memory?: PdfMemoryArena): string {
+  memory?.retain(1024 + (cmd.kind === "font" ? cmd.fontName.length * 8 : 0));
   switch (cmd.kind) {
     case "font":
       return `/${cmd.fontName} ${fmtNum(cmd.size)} Tf`;
@@ -38,11 +42,11 @@ function serializeTextCommand(cmd: PdfTextCommand): string {
     case "rise":
       return `${fmtNum(cmd.rise)} Ts`;
     case "show-text":
-      return `${fmtNode(cmd.token)} Tj`;
+      return `${fmtNode(cmd.token, memory)} Tj`;
     case "show-text-array":
-      return `[${cmd.items.map(fmtNode).join(" ")}] TJ`;
+      return `[${cmd.items.map(item => fmtNode(item, memory)).join(" ")}] TJ`;
     case "state-op":
-      return cmd.operands.length === 0 ? cmd.operator : `${cmd.operands.map(fmtNode).join(" ")} ${cmd.operator}`;
+      return cmd.operands.length === 0 ? cmd.operator : `${cmd.operands.map(item => fmtNode(item, memory)).join(" ")} ${cmd.operator}`;
   }
 }
 
@@ -64,8 +68,10 @@ function serializePathSegment(seg: PdfPathSegment): string {
 export function serializeContentNodesToLines(
   nodes: readonly PdfContentNode[],
   inBt: { open: boolean } = { open: false },
-  isRoot = true
+  isRoot = true,
+  memory?: PdfMemoryArena
 ): string[] {
+  memory?.retain(nodes.length * 256);
   const lines: string[] = [];
   const closeBtIfOpen = () => {
     if (inBt.open) {
@@ -78,20 +84,21 @@ export function serializeContentNodesToLines(
       case "graphics-group":
         closeBtIfOpen();
         lines.push("q");
-        lines.push(...serializeContentNodesToLines(node.ops, { open: false }, true));
+        lines.push(...serializeContentNodesToLines(node.ops, { open: false }, true, memory));
         lines.push("Q");
         break;
       case "marked-content":
+        memory?.retain(node.tag.length * 8 + (typeof node.properties === "string" ? node.properties.length * 8 : 0));
         if (node.properties !== undefined) {
           const propStr =
             typeof node.properties === "string"
               ? `/${node.properties}`
-              : fmtNode(node.properties);
+              : fmtNode(node.properties, memory);
           lines.push(`/${node.tag} ${propStr} BDC`);
         } else {
           lines.push(`/${node.tag} BMC`);
         }
-        lines.push(...serializeContentNodesToLines(node.children, inBt, false));
+        lines.push(...serializeContentNodesToLines(node.children, inBt, false, memory));
         lines.push("EMC");
         break;
       case "text-object":
@@ -104,11 +111,12 @@ export function serializeContentNodesToLines(
           inBt.open = true;
         }
         for (const cmd of node.commands) {
-          lines.push(serializeTextCommand(cmd));
+          lines.push(serializeTextCommand(cmd, memory));
         }
         if (node.end) closeBtIfOpen();
         break;
       case "path-op":
+        memory?.retain(node.segments.length * 1024);
         closeBtIfOpen();
         for (const seg of node.segments) {
           lines.push(serializePathSegment(seg));
@@ -119,14 +127,16 @@ export function serializeContentNodesToLines(
         lines.push(node.paint);
         break;
       case "xobject":
+        memory?.retain(node.name.length * 8);
         closeBtIfOpen();
         lines.push(`/${node.name} Do`);
         break;
       case "inline-image": {
+        memory?.retain(node.data.length * 8);
         closeBtIfOpen();
         const entryParts: string[] = [];
         for (const entry of node.dict.entries) {
-          entryParts.push(`/${entry.key.decoded} ${fmtNode(entry.value)}`);
+          entryParts.push(`/${entry.key.decoded} ${fmtNode(entry.value, memory)}`);
         }
         lines.push(`BI ${entryParts.join(" ")} ID`);
         lines.push(bytesToString(node.data));
@@ -138,7 +148,7 @@ export function serializeContentNodesToLines(
         if (node.operands.length === 0) {
           lines.push(node.operator);
         } else {
-          lines.push(`${node.operands.map(fmtNode).join(" ")} ${node.operator}`);
+          lines.push(`${node.operands.map(item => fmtNode(item, memory)).join(" ")} ${node.operator}`);
         }
         break;
       }
@@ -150,8 +160,10 @@ export function serializeContentNodesToLines(
   return lines;
 }
 
-export function serializeContentAst(nodes: readonly PdfContentNode[]): Uint8Array {
-  return stringToBytes(serializeContentNodesToLines(nodes).join("\n"));
+export function serializeContentAst(nodes: readonly PdfContentNode[], memory?: PdfMemoryArena): Uint8Array {
+  const lines = serializeContentNodesToLines(nodes, undefined, true, memory);
+  memory?.retain(lines.reduce((total, line) => total + line.length + 1, 0) * 4);
+  return stringToBytes(lines.join("\n"));
 }
 
 /** Serialize flattened parser events with caller-backed group state. Borrowed

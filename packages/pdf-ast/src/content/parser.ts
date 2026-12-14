@@ -17,6 +17,7 @@ import {
   type PdfTextCommand,
 } from "../ast.js";
 import type { PdfFileSource } from "../source.js";
+import type { PdfMemoryArena } from "../memory-budget.js";
 import { parseContentOperators, type PdfContentOperator } from "./operator-parser.js";
 
 const PATH_PAINT_OPS = new Set(["S", "s", "f", "F", "f*", "B", "B*", "b", "b*", "n"]);
@@ -405,7 +406,8 @@ export function* parseContentEvents(bytes: Uint8Array, options: { splitText?: bo
   } finally { work.return(); operators.return(undefined); }
 }
 
-export function parseContentStream(bytes: Uint8Array): PdfContentNode[] {
+export function parseContentStream(bytes: Uint8Array, memory?: PdfMemoryArena): PdfContentNode[] {
+  memory?.retain(bytes.length * 256); // Conservative token/tree storage, admitted before parsing.
   const rootNodes: PdfContentNode[] = [];
   const graphics: PdfContentNode[][] = [rootNodes];
   const marked: Extract<PdfContentNode, { kind: "marked-content" }>[] = [];

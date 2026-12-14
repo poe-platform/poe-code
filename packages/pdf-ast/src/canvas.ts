@@ -409,7 +409,7 @@ export class PdfPage {
       return this.cachedContentAst;
     }
     const merged = this.getRawContentStream();
-    this.cachedContentAst = parseContentStream(merged);
+    this.cachedContentAst = parseContentStream(merged, this.cosDoc.memory);
     this.cachedContentsNode = currentContents;
     return this.cachedContentAst;
   }
@@ -429,6 +429,7 @@ export class PdfPage {
       }
     }
     const totalLen = chunks.reduce((s, c) => s + c.length, 0);
+    this.cosDoc.memory?.retain(totalLen);
     const merged = new Uint8Array(totalLen);
     let offset = 0;
     for (const c of chunks) {
@@ -439,10 +440,11 @@ export class PdfPage {
   }
 
   setRawContentStream(bytesOrText: Uint8Array | string, compress = true): void {
+    if (typeof bytesOrText === "string") this.cosDoc.memory?.retain(bytesOrText.length * 4);
     const bytes = typeof bytesOrText === "string" ? new TextEncoder().encode(bytesOrText) : bytesOrText;
-    this.cachedContentAst = parseContentStream(bytes);
+    this.cachedContentAst = parseContentStream(bytes, this.cosDoc.memory);
     this.isolatedInitialStream = false;
-    const stm = cosStream(bytes, { compress });
+    const stm = cosStream(bytes, { compress, memory: this.cosDoc.memory });
     this.replaceContentStream(stm);
     this.cachedContentsNode = dictGet(this.pageDict, "Contents");
   }
@@ -460,8 +462,8 @@ export class PdfPage {
 
   setContentAst(nodes: PdfContentNode[], compress = true): void {
     this.cachedContentAst = [...nodes];
-    const bytes = serializeContentAst(this.cachedContentAst);
-    const streamObj = cosStream(bytes, { compress });
+    const bytes = serializeContentAst(this.cachedContentAst, this.cosDoc.memory);
+    const streamObj = cosStream(bytes, { compress, memory: this.cosDoc.memory });
     this.replaceContentStream(streamObj);
     this.cachedContentsNode = dictGet(this.pageDict, "Contents");
   }
@@ -657,6 +659,7 @@ export class PdfPage {
         rgbBytes = bmp.data;
       }
       const streamObj = cosStream(rgbBytes, {
+        memory: this.cosDoc.memory,
         dict: cosDict({
           Type: cosName("XObject"),
           Subtype: cosName("Image"),
@@ -750,7 +753,7 @@ export class PdfPage {
       resourcesDict: resources,
       options: { ...options, fontName },
     });
-    const replacement = this.cosDoc.allocateObject(cosStream(serializeContentAst(redactedNodes), { compress: true }));
+    const replacement = this.cosDoc.allocateObject(cosStream(serializeContentAst(redactedNodes, this.cosDoc.memory), { compress: true, memory: this.cosDoc.memory }));
     dictSet(this.pageDict, "Contents", replacement);
     this.cachedContentAst = redactedNodes;
     this.cachedContentsNode = replacement;
@@ -772,7 +775,7 @@ export class PdfPage {
         step = work.next(this.cosDoc.resolve(request.kind === "catalog" ? this.cosDoc.rootRef : request.node));
       } else if (request.kind === "dictionary-entry" || request.kind === "dictionary-value" || request.kind === "dictionary-merge" || request.kind === "array-reference" || request.kind === "array-item") throw new TypeError("Stored visibility requires asynchronous evaluation");
       else if (request.kind === "appearance-content") {
-        appearance = parseContentStream(this.cosDoc.decodeStream(request.stream));
+        appearance = parseContentStream(this.cosDoc.decodeStream(request.stream), this.cosDoc.memory);
         step = work.next(appearance.length > 0);
       } else {
         baseNodes.push(request.stream ? { kind: "graphics-group", ...(request.resources ? { resources: request.resources } : {}), ops: [...request.nodes, ...appearance] } : request.nodes[0]!);

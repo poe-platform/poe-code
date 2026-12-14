@@ -224,7 +224,7 @@ export class PdfDocument {
   insertPage(index: number, size: readonly [number, number] = [612, 792]): PdfPage {
     const catalog = this.cos.resolveDict(this.cos.rootRef);
     const pagesRef = catalog ? dictGet(catalog, "Pages") : undefined;
-    const contentStreamRef = this.cos.allocateObject(cosStream(new Uint8Array(0), { compress: true }));
+    const contentStreamRef = this.cos.allocateObject(cosStream(new Uint8Array(0), { compress: true, memory: this.cos.memory }));
     const pageDict = cosDict({
       Type: cosName("Page"),
       Parent: pagesRef?.kind === "ref" ? pagesRef : undefined,
@@ -722,6 +722,7 @@ export class PdfDocument {
 
   embedRgbImage(width: number, height: number, rgbBytes: Uint8Array): PdfImageHandle {
     const streamObj = cosStream(rgbBytes, {
+      memory: this.cos.memory,
       dict: cosDict({
         Type: cosName("XObject"),
         Subtype: cosName("Image"),
@@ -758,6 +759,7 @@ export class PdfDocument {
     const alphaBytes = hasTransparency ? aBuf : undefined;
     if (alphaBytes) {
       const smaskStream = cosStream(alphaBytes, {
+        memory: this.cos.memory,
         dict: cosDict({
           Type: cosName("XObject"),
           Subtype: cosName("Image"),
@@ -770,6 +772,7 @@ export class PdfDocument {
       });
       const smaskRef = this.cos.allocateObject(smaskStream);
       const streamObj = cosStream(rgbBytes, {
+      memory: this.cos.memory,
         dict: cosDict({
           Type: cosName("XObject"),
           Subtype: cosName("Image"),
@@ -819,6 +822,7 @@ export class PdfDocument {
     }
     const csName = components === 1 ? "DeviceGray" : components === 4 ? "DeviceCMYK" : "DeviceRGB";
     const streamObj = cosStream(jpegBytes, {
+      memory: this.cos.memory,
       dict: cosDict({
         Type: cosName("XObject"),
         Subtype: cosName("Image"),

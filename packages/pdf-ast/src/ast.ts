@@ -1,5 +1,6 @@
 export { cosNull, cosBool, formatPdfNumber, cosNumber, cosArray, cosRef } from "./cos/values.js";
 import { cosNumber } from "./cos/values.js";
+import type { PdfMemoryArena } from "./memory-budget.js";
 import { encodeFlate } from "./cos/filters.js";
 
 export interface ByteSpan {
@@ -575,14 +576,15 @@ export function cosDict(
 
 export function cosStream(
   dataOrDict: Uint8Array | PdfCosDict,
-  optionsOrData: { dict?: PdfCosDict; compress?: boolean } | Uint8Array = {},
+  optionsOrData: { dict?: PdfCosDict; compress?: boolean; memory?: PdfMemoryArena | undefined } | Uint8Array = {},
   span?: ByteSpan
 ): PdfCosStream {
   const data = dataOrDict instanceof Uint8Array ? dataOrDict : (optionsOrData as Uint8Array);
-  const options: { dict?: PdfCosDict; compress?: boolean } =
+  const options: { dict?: PdfCosDict; compress?: boolean; memory?: PdfMemoryArena | undefined } =
     dataOrDict instanceof Uint8Array
-      ? (optionsOrData as { dict?: PdfCosDict; compress?: boolean })
+      ? (optionsOrData as { dict?: PdfCosDict; compress?: boolean; memory?: PdfMemoryArena | undefined })
       : { dict: dataOrDict };
+  options.memory?.retain(256 + (options.dict?.entries.length ?? 0) * 128);
   const entries = options.dict ? [...options.dict.entries] : [];
   const setEntry = (name: string, value: PdfCosNode) => {
     const idx = entries.findIndex(e => e.key.decoded === name);
@@ -590,7 +592,7 @@ export function cosStream(
     else entries.push({ key: cosName(name), value });
   };
   if (options.compress) {
-    const compressed = encodeFlate(data);
+    const compressed = encodeFlate(data, options.memory);
     setEntry("Filter", cosName("FlateDecode"));
     setEntry("Length", cosNumber(compressed.length));
     return {

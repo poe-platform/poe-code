@@ -65,8 +65,7 @@ it("round-trips live CHAR arrays and typed caches through XLSX 2008", async () =
     v: kind === "error" ? value === "#VALUE!" ? 15 : 7 : value }));
   expected.push({ f: "CONCAT(CHAR(A1:A2))", t: "s", v: "Hi" },
     { f: "CONCAT(CHAR(A3:A4))", t: "s", v: "Hi" },
-    { f: "INDEX(CHAR(A1:C1),1,3)", t: "s", v: "J" },
-    { f: "CONCAT(_xlfngnumeric.CHAR({72,105}))", t: "s", v: "H" });
+    { f: "INDEX(CHAR(A1:C1),1,3)", t: "s", v: "J" });
   for (const [row, { f }] of expected.entries()) sheet[`D${row + 1}`] = { f, t: "n" };
   sheet["!ref"] = `A1:D${expected.length}`;
   utils.book_append_sheet(source, sheet, "Checks");

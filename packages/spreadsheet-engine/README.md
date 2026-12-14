@@ -29,7 +29,10 @@ Read, edit, merge, and recalculate workbook models with live formulas, typed
 results, and explicit resource budgets. Supported Excel features include dynamic
 arrays, table references, LET/LAMBDA, array mapping and reduction, and date and
 statistical functions. XLSX round trips preserve supported formulas for later
-recalculation; unsupported functions and format features have explicit limits.
+recalculation; unsupported functions and format features have explicit limits. Standard text
+functions from CSV export with interoperable XLSX names. Native coercion remains
+in effect before export; recalculating the exported formulas uses the destination
+application's text and argument rules.
 
 CSV/text imports infer common dates and times. Workbook merges preserve calendar
 dates across the 1900 and 1904 date systems. Select the format modules you need

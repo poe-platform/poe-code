@@ -39,9 +39,7 @@ it("rejects Excel Boolean SUBSTITUTE selectors and saves live formulas with type
     ['LEFT("abc",TRUE)', "s", "a"],
     ['MID("abc",TRUE,TRUE)', "s", "a"],
     ['REPLACE("abc",TRUE,TRUE,"x")', "s", "xbc"],
-    ['FIND("a","abc",TRUE)', "n", 1],
-    ['_xlfngnumeric.SUBSTITUTE("a-b-c","-","+",TRUE)', "s", "a+b-c"],
-    ['_xlfngnumeric.SUBSTITUTE("a-b-c","","+",TRUE)', "s", "a-b-c"]
+    ['FIND("a","abc",TRUE)', "n", 1]
   ] as const;
   const sheet = utils.aoa_to_sheet([[true], [false], [1], ["1"], ["TRUE"]]);
   for (const [row, [formula]] of cases.entries()) sheet[`B${row + 1}`] = { t: "n", f: formula };
@@ -71,16 +69,14 @@ it("rejects Excel Boolean SUBSTITUTE selectors and saves live formulas with type
   }
 });
 
-it.each([gnumericGrammar, odfGrammar])("preserves native SUBSTITUTE Boolean coercion through Excel export ($id)", grammar => {
+it.each([gnumericGrammar, odfGrammar])("exports standard SUBSTITUTE without changing native Boolean coercion ($id)", grammar => {
   const position = { sheet: "s", row: 0, column: 0 };
   const source = '=SUBSTITUTE("a-b-c","-","+",TRUE)';
   const parsed = parseExpression(`=SUBSTITUTE(${['"a-b-c"', '"-"', '"+"', "TRUE"].join(grammar.arguments)})`, { grammar, position });
   if (!parsed.ok) throw new Error(parsed.diagnostic.message);
   const excel = serializeExpression(parsed.document, excelGrammar, false);
-  expect(excel).toBe('=_xlfngnumeric.SUBSTITUTE("a-b-c","-","+",TRUE)');
-  const imported = parseExpression(excel, { grammar: excelGrammar, position });
-  if (!imported.ok) throw new Error(imported.diagnostic.message);
-  const formula = serializeExpression(imported.document, gnumericGrammar, false);
+  expect(excel).toBe(source);
+  const formula = serializeExpression(parsed.document, gnumericGrammar, false);
   expect(formula).toBe(source);
   const book = recalculateWorkbook({ sheets: [{ id: "s", name: "Checks", cells: [
     { row: 0, column: 0, formula, value: { kind: "blank" } }

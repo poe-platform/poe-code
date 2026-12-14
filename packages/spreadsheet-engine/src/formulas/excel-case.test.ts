@@ -53,8 +53,6 @@ it("round-trips live Excel case formulas with exact strings and numeric LEN cach
   const sheet = utils.aoa_to_sheet([["straße"], ["AİB"]]);
   const expected: CellObject[] = cases.map(([f, v]) => ({ f, t: typeof v === "number" ? "n" : "s", v }));
   expected.push({ f: "UPPER(A1)", t: "s", v: "STRAßE" }, { f: "LOWER(A2)", t: "s", v: "aib" });
-  expected.push({ f: '_xlfngnumeric.UPPER("straße")', t: "s", v: "STRASSE" },
-    { f: '_xlfngnumeric.LOWER("İ")', t: "s", v: "i\u0307" });
   for (const [row, cell] of expected.entries()) sheet[`B${row + 1}`] = { ...cell };
   sheet["!ref"] = `A1:B${expected.length}`;
   utils.book_append_sheet(source, sheet, "Checks");

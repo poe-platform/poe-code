@@ -72,19 +72,19 @@ it.each([
   }
 });
 
-it("preserves native search semantics when exported to XLSX and recalculated", async () => {
+it("exports native search caches with standard names and distinct Excel recalculation", async () => {
   const book = { sheets: [{ id: "s", name: "Checks", cells: cases.map(([formula], row) => ({
     row, column: 0, formula: "=" + formula, value: { kind: "blank" as const }
   })) }] };
   const output = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
   const saved = read(output).Sheets.Checks!;
   const reloaded = recalculateWorkbook(await readXlsx(output, context), context, true);
-  for (const [row, [formula, , expected]] of cases.entries()) {
-    expect(saved[`A${row + 1}`]).toMatchObject({ f: "_xlfngnumeric." + formula,
+  for (const [row, [formula, excel, expected]] of cases.entries()) {
+    expect(saved[`A${row + 1}`]).toMatchObject({ f: formula,
       t: typeof expected === "number" ? "n" : "e", v: typeof expected === "number" ? expected : 15
     });
     expect(reloaded.sheets[0]!.cells.find(cell => cell.row === row)!.value).toEqual({
-      kind: typeof expected === "number" ? "number" : "error", value: expected
+      kind: typeof excel === "number" ? "number" : "error", value: excel
     });
   }
 });

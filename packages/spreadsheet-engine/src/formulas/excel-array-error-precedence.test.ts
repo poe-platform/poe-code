@@ -59,7 +59,6 @@ it.each([
   ["LEFT(NA(),{#DIV/0!,1,2})", ["#N/A", "#N/A", "#N/A"]],
   ["LEFT(#DIV/0!,NA())", ["#DIV/0!", "#DIV/0!", "#DIV/0!"]],
   ["IFNA(LEFT({1,#DIV/0!,3},NA()),99)", [99, "#DIV/0!", 99]],
-  ["_xlfngnumeric.LEFT({1,#DIV/0!,3},NA())", ["#N/A", "#N/A", "#N/A"]],
   ["_xlfngnumeric.DATE(2020,{1,#DIV/0!,3},NA())", ["#N/A", "#N/A", "#N/A"],
     "DATE(2020,{1,#DIV/0!,3},NA())", ["#N/A", "#DIV/0!", "#N/A"]],
   ["_xlfngnumeric.TEXT({1,#DIV/0!,3},NA())", ["#N/A", "#N/A", "#N/A"]]

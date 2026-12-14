@@ -36,17 +36,18 @@ it.each([
   }
 });
 
-it("retains native empty-instance semantics when saving to XLSX", async () => {
+it("saves native empty-instance caches with a standard XLSX name", async () => {
   const formula = '=SUBSTITUTE("a-b-c","-","+",)';
   const book = { sheets: [{ id: "s", name: "Checks", cells: [{ row: 0, column: 0,
     formula, value: { kind: "blank" as const }
   }] }] };
   const bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
   expect(read(bytes, { xlfn: true }).Sheets.Checks!.A1)
-    .toMatchObject({ f: '_xlfngnumeric.SUBSTITUTE("a-b-c","-","+",)', t: "s", v: "a+b+c" });
+    .toMatchObject({ f: 'SUBSTITUTE("a-b-c","-","+",)', t: "s", v: "a+b+c" });
+  // Reopening selects Excel's distinct empty-selector coercion.
   const imported = await readXlsx(bytes, context);
   expect(recalculateWorkbook(imported, context, true).sheets[0]!.cells[0]!.value)
-    .toEqual({ kind: "string", value: "a+b+c" });
+    .toEqual({ kind: "error", value: "#VALUE!" });
 });
 
 it("preserves live SUBSTITUTE formulas and typed XLSX caches (2008)", async () => {

@@ -975,7 +975,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             } finally { await relationships.xml.close(); }
             const part = path ? await names.get(await literal(path)) : undefined;
             if (!part) throw new Error(`Missing referenced DOCX ${kind}`);
-            const story = await open(part, true), lines = new DocxStoryContent<SofficeSnapshot>(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
+            const story = await open(part, !documentBlocks.preserveHiddenText), lines = new DocxStoryContent<SofficeSnapshot>(documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             const table = new DocxStoryTable(lines, documentBlocks.pageSize.width - stories.margins.left - stories.margins.right, documentBlocks.pageSize.height);
             try {
               const styleXml = styles ? await open(styles) : undefined;
@@ -1122,6 +1122,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       if (name !== "instrText") {
                         const inherited = await storyRuns?.runs.get(BigInt(element.name.start));
                         if (inherited !== undefined) {
+                          style.hidden = documentBlocks.preserveHiddenText && Boolean(inherited & (1n << 50n));
                           style.emboss = Boolean(inherited & (1n << 63n));
                           style.outline = Boolean(inherited & (1n << 62n));
                           style.caps = Boolean(inherited & 1n);

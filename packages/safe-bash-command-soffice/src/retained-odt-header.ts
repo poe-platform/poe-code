@@ -179,7 +179,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
       const alignment = (await paragraphProperties(paragraph, styles)).alignment;
       story.align(alignment === "center" || alignment === "right" ? alignment : "left");
       const resolved = await font(paragraph, "paragraph", undefined, styles);
-      let size = resolved.size ?? 12, bold = Boolean(resolved.bold), italic = Boolean(resolved.italic), underline = Boolean(resolved.underline), strike = Boolean(resolved.strike);
+      let hidden = Boolean(resolved.hidden), size = resolved.size ?? 12, bold = Boolean(resolved.bold), italic = Boolean(resolved.italic), underline = Boolean(resolved.underline), strike = Boolean(resolved.strike);
       let scope = -1;
       for (let index = paragraph.open + 1; index < paragraph.end; index++) {
         const token = await styles.token(index);
@@ -187,6 +187,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
         // Writer uses a Latin serif default when no family is authored or inherited.
         const style = {size, bold, italic, underline, strike, color: color ? (Number(color) - 1).toString(16).padStart(6, "0") : undefined, fontFamily: docxFontFamilies[Number(await families.get(BigInt(index))) - 1] ?? "Times-Roman" as const};
         if (token.kind === "text" || token.kind === "cdata") {
+          if (hidden) continue;
           const decoder = new TextDecoder();
           for await (const bytes of styles.xml.value(token.range, token.kind === "text")) story.add(decoder.decode(bytes, {stream: true}), style);
           story.add(decoder.decode(), style);
@@ -194,7 +195,7 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           const name = await styles.name(token.range), first = index;
           if (name === "page-number" || kind === "footer" && name === "page-count") {
             for await (const field of styles.elements(first, paragraph.end, [name], true)) {
-              story.simple(name === "page-count" ? "NUMPAGES" : "PAGE");
+              if (!hidden) story.simple(name === "page-count" ? "NUMPAGES" : "PAGE");
               index = field.end;
               break;
             }
@@ -203,20 +204,20 @@ export async function retainOdtHeader(contentXml: RetainedXml, stylesXml: Retain
           while (++index < paragraph.end && (await styles.token(index)).kind !== "start-end") { /* Opening attributes. */ }
           if (!(await styles.token(index)).empty) {
             const saved = new DataView(new ArrayBuffer(20));
-            saved.setFloat64(0, scope); saved.setFloat64(8, size); saved.setUint8(16, Number(bold)); saved.setUint8(17, Number(underline)); saved.setUint8(18, Number(italic)); saved.setUint8(19, Number(strike));
+            saved.setFloat64(0, scope); saved.setFloat64(8, size); saved.setUint8(16, Number(bold)); saved.setUint8(17, Number(underline)); saved.setUint8(18, Number(italic)); saved.setUint8(19, Number(strike) | (hidden ? 2 : 0));
             scope = storage.allocate(0);
             await storage.append(new Uint8Array(saved.buffer));
             if (name === "span") {
               const span = {name: token.range, first, open: index, end: index, body: {start: 0, length: 0}};
-              const resolved = await font(span, "text", {size, bold, underline, italic, strike}, styles);
-              size = resolved.size ?? size; bold = Boolean(resolved.bold); underline = Boolean(resolved.underline); italic = Boolean(resolved.italic); strike = Boolean(resolved.strike);
+              const resolved = await font(span, "text", {hidden, size, bold, underline, italic, strike}, styles);
+              hidden = Boolean(resolved.hidden); size = resolved.size ?? size; bold = Boolean(resolved.bold); underline = Boolean(resolved.underline); italic = Boolean(resolved.italic); strike = Boolean(resolved.strike);
             }
           }
-          if (name === "line-break") story.endLine();
-          if (name === "tab" || name === "s") story.add(" ", style);
+          if (!hidden && name === "line-break") story.endLine();
+          if (!hidden && (name === "tab" || name === "s")) story.add(" ", style);
         } else if (token.kind === "end-name" && scope >= 0) {
           const bytes = await storage.read(scope, 20), saved = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-          scope = saved.getFloat64(0); size = saved.getFloat64(8); bold = Boolean(saved.getUint8(16)); underline = Boolean(saved.getUint8(17)); italic = Boolean(saved.getUint8(18)); strike = Boolean(saved.getUint8(19));
+          scope = saved.getFloat64(0); size = saved.getFloat64(8); bold = Boolean(saved.getUint8(16)); underline = Boolean(saved.getUint8(17)); italic = Boolean(saved.getUint8(18)); strike = Boolean(saved.getUint8(19) & 1); hidden = Boolean(saved.getUint8(19) & 2);
         }
       }
       story.endLine();

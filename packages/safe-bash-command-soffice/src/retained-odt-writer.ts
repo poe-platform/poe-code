@@ -438,6 +438,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           ` style:font-weight-complex="${part.boldCs ? "bold" : "normal"}"` +
           ` style:font-style-complex="${part.italicCs ? "italic" : "normal"}"` +
           (part.size ? ` fo:font-size="${part.size}pt"` : "") +
+          (part.hidden ? ' text:display="none"' : "") +
           (part.sizeCs ? ` style:font-size-complex="${part.sizeCs}pt"` : "") +
           (part.fontFamily ? ` fo:font-family="${escape(part.sourceFontFamily ?? (part.fontFamily === "Courier" ? "Liberation Mono" : part.fontFamily === "Times-Roman" ? "Liberation Serif" : part.fontFamily === "Helvetica" ? "Liberation Sans" : part.fontFamily))}"` : "") +
           (part.fontFamilyCs ? ` style:font-family-complex="${escape(part.fontFamilyCs)}"` : "") +

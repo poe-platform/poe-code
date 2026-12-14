@@ -112,7 +112,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       transform = ` draw:transform="rotate (${-radians}) translate (${x}pt ${y}pt)"`;
     }
     const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`) : "";
-    await append(output, `<draw:frame draw:name="Image${index + 1}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "page" : "as-char"}" svg:width="${image.width}pt" svg:height="${image.height}pt"${transform}${position ? ` text:anchor-page-number="1" svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`);
+    await append(output, `<draw:frame draw:name="Image${index + 1}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "char" : "as-char"}" svg:width="${image.width}pt" svg:height="${image.height}pt"${transform}${position ? ` svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`);
     for (const [name, value] of [["title", image.title], ["desc", image.description]] as const) {
       if (!value?.size) continue;
       await append(output, `<svg:${name}>`);

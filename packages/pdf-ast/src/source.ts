@@ -9,7 +9,8 @@ export interface PdfFileSourceOptions {
   readonly memoryBudget?: PdfMemoryBudget;
   /** Maximum individual request and cache page size; defaults to 64 KiB. */
   readonly chunkBytes?: number;
-  /** Resident range cache budget; inherits safe-fs/storage defaultStorageCacheBytes. Must hold one page. */
+  /** Resident range cache budget; uses one page with a shared memory budget,
+   * otherwise inherits safe-fs/storage defaultStorageCacheBytes. */
   readonly cacheBytes?: number;
   /** Input admission limit, checked against the retained handle before reading. */
   readonly maxInputBytes?: number;
@@ -26,7 +27,7 @@ function nonnegativeInteger(value: number, name: string): void {
 
 function sourceLimits(options: PdfFileSourceOptions) {
   const chunkBytes = options.chunkBytes ?? 64 * 1024;
-  const cacheBytes = options.cacheBytes ?? defaultStorageCacheBytes;
+  const cacheBytes = options.cacheBytes ?? (options.memoryBudget ? chunkBytes : defaultStorageCacheBytes);
   nonnegativeInteger(chunkBytes, "chunkBytes");
   nonnegativeInteger(cacheBytes, "cacheBytes");
   if (chunkBytes === 0 || cacheBytes < chunkBytes) {

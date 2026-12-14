@@ -7,6 +7,18 @@ import { PdfFileSource } from "./source.js";
 const options = { chunkBytes: 16, cacheBytes: 32 };
 
 describe("PDF source working memory", () => {
+  it("streams beyond the allowance with default cache settings", async () => {
+    const fs = createMemoryFuseFileSystem(), memoryBudget = new PdfMemoryBudget(3 * 65536);
+    const bytes = new Uint8Array(4 * 65536).fill(37);
+    await writeFuseFile(fs, "/input", bytes);
+    const source = await PdfFileSource.open(fs, "/input", { memoryBudget });
+    try {
+      let length = 0;
+      for await (const chunk of source.stream()) { expect(chunk.every(value => value === 37)).toBe(true); length += chunk.length; }
+      expect(length).toBe(bytes.length);
+    } finally { await source.close(); await fs.destroy(); }
+    expect(memoryBudget.liveBytes).toBe(0);
+  });
   it("rejects before requesting backend bytes", async () => {
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input", new Uint8Array(64));

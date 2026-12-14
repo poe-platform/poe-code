@@ -15,10 +15,15 @@ export async function flattenRetainedRotations(document: PdfRetainedDocument, st
       if (!rotation || !page.reference) continue;
       const [x0, y0, x1, y1] = attributes.mediaBox, xSum = x0 + x1, ySum = y0 + y1;
       function point(x: number, y: number): [number, number] { return rotation === 90 ? [y, xSum - x] : rotation === 180 ? [xSum - x, ySum - y] : [ySum - y, x]; }
-      async function rectangle(node: PdfCosNode | undefined) {
+      async function rectangle(node: PdfCosNode | undefined, noRotate = false) {
         const array = (await document.lookup(node))?.value; if (array?.kind !== "array" || array.items.length < 4) return;
         const numbers = [];
         for (const item of array.items.slice(0, 4)) { const value = (await document.lookup(item))?.value; numbers.push(value?.kind === "number" ? value.value : 0); }
+        if (noRotate) {
+          // NoRotate fixes the upper-left anchor while keeping the appearance upright.
+          const [x, y] = point(Math.min(numbers[0]!, numbers[2]!), Math.max(numbers[1]!, numbers[3]!));
+          return cosArray([x, y - Math.abs(numbers[3]! - numbers[1]!), x + Math.abs(numbers[2]! - numbers[0]!), y].map(value => cosNumber(value)));
+        }
         const a = point(numbers[0]!, numbers[1]!), b = point(numbers[2]!, numbers[3]!);
         return cosArray([Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])].map(value => cosNumber(value)));
       }
@@ -60,10 +65,12 @@ export async function flattenRetainedRotations(document: PdfRetainedDocument, st
       if (annotations?.value.kind === "array") {
         for (const item of annotations.value.items) {
           const annotation = item.kind === "ref" && item.objectNumber === page.reference.objectNumber && item.generationNumber === page.reference.generationNumber ? { value: page.dict, reference: page.reference } : await document.lookup(item); if (annotation?.value.kind !== "dict" || annotation.stream) continue;
-          const mapped = await rectangle(dictGet(annotation.value, "Rect")); if (!mapped) continue;
+          const flags = (await document.lookup(dictGet(annotation.value, "F")))?.value;
+          const noRotate = flags?.kind === "number" && (flags.value & 16) !== 0;
+          const mapped = await rectangle(dictGet(annotation.value, "Rect"), noRotate); if (!mapped) continue;
           dictSet(annotation.value, "Rect", mapped);
           const ap = dictGet(annotation.value, "AP");
-          if (ap) dictSet(annotation.value, "AP", await appearance(ap));
+          if (ap && !noRotate) dictSet(annotation.value, "AP", await appearance(ap));
           if (annotation.reference) await editor.set(annotation.reference, annotation.value);
         }
         if (annotations.reference) await editor.set(annotations.reference, annotations.value);

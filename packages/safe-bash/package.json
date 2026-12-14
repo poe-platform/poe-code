@@ -708,16 +708,16 @@
           "portable": true
         },
         "safe-bash-command-pdfimages": {
-          "version": "0.0.17",
+          "version": "0.0.21",
           "dependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.64",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.248",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
           },
           "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.64",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.248",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
             "esbuild": "0.28.1",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
           },
           "portable": true
         },
@@ -1732,19 +1732,19 @@
           "portable": true
         },
         "safe-bash-command-pdftoppm": {
-          "version": "0.0.32",
+          "version": "0.0.36",
           "dependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.115",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.251",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
           },
           "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.115",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.251",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.116.tgz",
             "esbuild": "0.28.1",
             "safe-bash-command-pdftotext": "npm:@poe-platform/safe-bash-command-pdftotext@0.0.19",
             "safe-bash-command-qpdf": "npm:@poe-platform/safe-bash-command-qpdf@0.0.26",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.29"
           },
           "portable": true
         },
@@ -5067,7 +5067,7 @@
     "safe-bash-command-touch": "npm:@poe-platform/safe-bash-command-touch@0.0.15",
     "@poe-code/safe-playwright": "npm:@poe-platform/safe-playwright@0.0.12",
     "safe-bash-command-htmlq": "npm:@poe-platform/safe-bash-command-htmlq@0.0.7",
-    "safe-bash-command-pdfimages": "npm:@poe-platform/safe-bash-command-pdfimages@0.0.17",
+    "safe-bash-command-pdfimages": "npm:@poe-platform/safe-bash-command-pdfimages@0.0.21",
     "safe-bash-command-comm": "npm:@poe-platform/safe-bash-command-comm@0.0.15",
     "@poe-code/package-lint": "npm:@poe-platform/package-lint@0.0.14",
     "safe-bash-command-yes": "npm:@poe-platform/safe-bash-command-yes@0.0.16",
@@ -5110,7 +5110,7 @@
     "safe-bash-command-readlink": "npm:@poe-platform/safe-bash-command-readlink@0.0.15",
     "safe-bash-command-pr": "npm:@poe-platform/safe-bash-command-pr@0.0.16",
     "safe-bash-command-cal": "npm:@poe-platform/safe-bash-command-cal@0.0.16",
-    "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.32",
+    "safe-bash-command-pdftoppm": "npm:@poe-platform/safe-bash-command-pdftoppm@0.0.36",
     "safe-bash-command-id": "npm:@poe-platform/safe-bash-command-id@0.0.15",
     "safe-bash-command-whoami": "npm:@poe-platform/safe-bash-command-whoami@0.0.15",
     "@noble/hashes": "2.4.0",

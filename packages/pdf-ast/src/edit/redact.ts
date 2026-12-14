@@ -143,7 +143,7 @@ export function redactPageContentAst(params: {
         out.push({ ...node, commands });
         continue;
       }
-      if (node.kind === "xobject" || node.kind === "inline-image") {
+      if (node.kind === "xobject" || node.kind === "inline-image" || node.kind === "path-op") {
         const singleDl = evaluateContentStreamToDisplayList({
           pageIndex: params.pageIndex,
           width: params.width,
@@ -165,20 +165,6 @@ export function redactPageContentAst(params: {
           return regions.some(r => boxesIntersect(bbox, r));
         });
         const formGlyphHit = singleDl.glyphs.some(g => regions.some(r => boxesIntersect(g.bbox, r)));
-        if (!imgHit && !formGlyphHit) {
-          out.push(node);
-        } else removals++;
-        continue;
-      }
-      if (node.kind === "path-op") {
-        const singleDl = evaluateContentStreamToDisplayList({
-          pageIndex: params.pageIndex,
-          width: params.width,
-          height: params.height,
-          nodes: evalNodes,
-          cosDoc: params.cosDoc,
-          resourcesDict: params.resourcesDict,
-        });
         const pathHit = singleDl.paths.some(p => {
           let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
           for (const seg of p.segments) {
@@ -205,7 +191,7 @@ export function redactPageContentAst(params: {
           if (!Number.isFinite(minX)) return false;
           return regions.some(r => boxesIntersect([minX, minY, maxX, maxY], r));
         });
-        if (!pathHit) out.push(node);
+        if (!imgHit && !formGlyphHit && !pathHit) out.push(node);
         else removals++;
         continue;
       }

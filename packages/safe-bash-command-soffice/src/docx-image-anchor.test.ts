@@ -87,7 +87,7 @@ for (const mode of modes) it(`diagnoses unsupported floating picture forms atomi
     supported.replace("<wp:posOffset>3657600</wp:posOffset>", "<wp:align>center</wp:align>"),
     supported.replace('<wp:wrapNone/>', '<wp:wrapTight><wp:wrapPolygon/></wp:wrapTight>'),
     supported.replace('<wp:wrapNone/>', '<wp:wrapSquare/>'),
-    supported.replace('relativeFrom="page"><wp:posOffset>2743200', 'relativeFrom="paragraph"><wp:posOffset>2743200'),
+    supported.replace('relativeFrom="page"><wp:posOffset>2743200', 'relativeFrom="line"><wp:posOffset>2743200'),
     supported.replace('<wp:posOffset>3657600</wp:posOffset>', '<wp:posOffset><wp:align>3657600</wp:align></wp:posOffset>'),
     supported.replace('<wp:wrapNone/>', ''),
     supported.replace('simplePos="0"', 'simplePos="1"'),
@@ -136,5 +136,12 @@ for (const mode of modes) it(`rejects margin-relative pictures explicitly in PDF
   const result = await convert(mode, document(supported.replace('relativeFrom="page"', 'relativeFrom="margin"')));
   assert.equal(result.exitCode, 1);
   assert.match(result.stderr, /Unsupported DOCX floating picture: margin-relative PDF export/);
+  assert.deepEqual(result.output, result.previous);
+});
+
+for (const mode of modes) it(`rejects paragraph-relative pictures explicitly in PDF export (${mode})`, async () => {
+  const result = await convert(mode, document(supported.replace('<wp:positionV relativeFrom="page">', '<wp:positionV relativeFrom="paragraph">')));
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /Unsupported DOCX floating picture: paragraph-relative PDF export/);
   assert.deepEqual(result.output, result.previous);
 });

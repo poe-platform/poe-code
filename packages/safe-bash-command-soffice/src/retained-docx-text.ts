@@ -1768,6 +1768,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (!media && documentBlocks) throw new Error("Missing referenced DOCX image");
           if (media && documentBlocks) {
             const pagePosition = await retainedDocxImageAnchor(xml, drawing);
+            if (inCell && pagePosition?.verticalRelativeFrom === "paragraph") throw new Error("Unsupported DOCX floating picture: paragraph-relative table image");
             if (inCell && pagePosition?.horizontalRelativeFrom === "margin") throw new Error("Unsupported DOCX floating picture: margin-relative table image");
             if (inCell && pagePosition?.behindText) throw new Error("Unsupported DOCX floating picture: behind-text table image");
             let margins: {left: number; right: number} | undefined, continues = false;

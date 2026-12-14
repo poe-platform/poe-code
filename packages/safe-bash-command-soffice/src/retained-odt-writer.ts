@@ -97,7 +97,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const margin = margins && (margins[side] ?? 0);
       if (margin !== undefined) graphicProperties += ` fo:margin-${side}="${margin}pt"`;
     }
-    if (position) graphicProperties += ` style:horizontal-pos="from-left" style:horizontal-rel="${position.horizontalRelativeFrom === "margin" ? "page-content" : "page"}" style:vertical-pos="from-top" style:vertical-rel="page" style:wrap="run-through" style:run-through="${position.behindText ? "background" : "foreground"}"`;
+    if (position) graphicProperties += ` style:horizontal-pos="from-left" style:horizontal-rel="${position.horizontalRelativeFrom === "margin" ? "page-content" : "page"}" style:vertical-pos="from-top" style:vertical-rel="${position.verticalRelativeFrom ?? "page"}" style:wrap="run-through" style:run-through="${position.behindText ? "background" : "foreground"}"`;
     else graphicProperties += ' style:vertical-pos="top" style:vertical-rel="baseline"';
     if (image.crop?.some(edge => edge !== 0)) {
       const metadata = await readImageMetadataFromSource({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, signal);

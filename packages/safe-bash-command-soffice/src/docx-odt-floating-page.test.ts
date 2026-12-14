@@ -11,9 +11,9 @@ const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
 // Recorded Writer output anchors page-relative floating pictures to text characters.
-function document(page: number, x = 108, y = 144, behindDoc = "0", insertedPage = false, horizontal = "page", margin = 72) {
+function document(page: number, x = 108, y = 144, behindDoc = "0", insertedPage = false, horizontal = "page", margin = 72, vertical = "page") {
   const encode = (value: string) => new TextEncoder().encode(value);
-  const drawing = `<w:r><w:drawing><wp:anchor simplePos="0" behindDoc="${behindDoc}" layoutInCell="1" allowOverlap="1"><wp:positionH relativeFrom="${horizontal}"><wp:posOffset>${x * 12700}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>${y * 12700}</wp:posOffset></wp:positionV><wp:extent cx="609600" cy="304800"/><wp:wrapNone/><a:graphic><a:graphicData><a:blip r:embed="pic"/></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
+  const drawing = `<w:r><w:drawing><wp:anchor simplePos="0" behindDoc="${behindDoc}" layoutInCell="1" allowOverlap="1"><wp:positionH relativeFrom="${horizontal}"><wp:posOffset>${x * 12700}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="${vertical}"><wp:posOffset>${y * 12700}</wp:posOffset></wp:positionV><wp:extent cx="609600" cy="304800"/><wp:wrapNone/><a:graphic><a:graphicData><a:blip r:embed="pic"/></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
   const body = (insertedPage ? [0, 1, 2, 3] : [1, 2, 3]).map(n => `<w:p><w:pPr>${n > (insertedPage ? 0 : 1) ? "<w:pageBreakBefore/>" : ""}</w:pPr><w:r><w:t>Page ${n}</w:t></w:r>${n === page ? drawing : ""}</w:p>`).join("");
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="${margin * 20}" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`),
@@ -21,7 +21,7 @@ function document(page: number, x = 108, y = 144, behindDoc = "0", insertedPage 
     "word/media/pic.png": encodePng({width: 2, height: 1, data: Uint8Array.of(255, 0, 0, 255, 0, 0, 255, 255)})
   });
 }
-function inspect(output: Uint8Array, input: Uint8Array, page: number, x = 108, y = 144, behindDoc = "0", insertedPage = false, horizontal = "page", margin = 72) {
+function inspect(output: Uint8Array, input: Uint8Array, page: number, x = 108, y = 144, behindDoc = "0", insertedPage = false, horizontal = "page", margin = 72, vertical = "page") {
   const entries = readZipArchiveEntries(output), nodes = [...elements(parseXml(decode(entries.get("content.xml")), {retainContent: true}))];
   const frames = nodes.filter(node => node.localName === "frame");
   assert.equal(frames.length, 1);
@@ -38,7 +38,7 @@ function inspect(output: Uint8Array, input: Uint8Array, page: number, x = 108, y
   assert.equal(attr(properties, "horizontal-pos"), "from-left");
   assert.equal(attr(properties, "horizontal-rel"), horizontal === "margin" ? "page-content" : "page");
   assert.equal(attr(properties, "vertical-pos"), "from-top");
-  assert.equal(attr(properties, "vertical-rel"), "page");
+  assert.equal(attr(properties, "vertical-rel"), vertical);
   assert.equal(attr(properties, "wrap"), "run-through");
   assert.equal(attr(properties, "run-through"), ["1", "true"].includes(behindDoc) ? "background" : "foreground");
   for (const side of ["left", "top", "right", "bottom"]) assert.equal(attr(properties, `margin-${side}`), "0pt");
@@ -85,9 +85,9 @@ for (const page of [1, 2]) for (const y of [76, 144]) it(`keeps floating picture
     assert.deepEqual(input, original);
   }
 });
-for (const horizontal of ["page", "margin"]) for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage", "publish"] as const) it(`keeps floating-picture ODT IO bounded and publication atomic (${horizontal}, ${mode})`, async t => {
+for (const [horizontal, vertical] of [["page", "page"], ["margin", "page"], ["page", "paragraph"]] as const) for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage", "publish"] as const) it(`keeps floating-picture ODT IO bounded and publication atomic (${horizontal}, ${vertical}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(3, 108, 144, "true", false, horizontal), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
+  const input = document(3, 108, 144, "0", false, horizontal, 72, vertical), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -119,7 +119,7 @@ for (const horizontal of ["page", "margin"]) for (const mode of ["file", "comman
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      inspect(await readFuseFile(backing, "/source.odt"), input, 3, 108, 144, "true", false, horizontal);
+      inspect(await readFuseFile(backing, "/source.odt"), input, 3, 108, 144, "0", false, horizontal, 72, vertical);
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
       else await assert.rejects(async () => await pending, error => mode === "cancel" || mode === "cancel storage" || mode === "publish" ? error === failure : error instanceof RangeError);
@@ -207,8 +207,8 @@ for (const format of ["rtf", "odt"]) it(`rejects unsupported margin-relative ima
 
 // Recorded LibreOffice WASM 2.7.2 controls keep the picture on page 1 after
 // break-after=page is applied only to its owner, and delete it with that owner.
-for (const before of [0, 2]) for (const y of [24, 72]) it(`retains floating-picture ownership for recorded paragraph edits (${before}, ${y})`, async () => {
-  const entries = readZipArchiveEntries(document(1, 108, y));
+for (const vertical of ["page", "paragraph"]) for (const before of [0, 2]) for (const y of [24, 72]) it(`retains floating-picture ownership for recorded paragraph edits (${vertical}, ${before}, ${y})`, async () => {
+  const entries = readZipArchiveEntries(document(1, 108, y, "0", false, "page", 72, vertical));
   const preceding = Array.from({length: before}, (_, i) => `<w:p><w:r><w:t>Earlier paragraph ${i + 1}</w:t></w:r></w:p>`).join("");
   entries.set("word/document.xml", new TextEncoder().encode(decode(entries.get("word/document.xml")).replace("<w:body>", `<w:body>${preceding}`)));
   const input = createStoredZipArchive(Object.fromEntries(entries)), files = new Map([["/source.docx", input]]);
@@ -221,6 +221,18 @@ for (const before of [0, 2]) for (const y of [24, 72]) it(`retains floating-pict
   assert.equal(body.children.length, before + 3, "no invented picture-only paragraph");
   assert.ok(owner.children.includes(frame), "the authored paragraph directly owns its frame");
   assert.equal(attr(frame, "x"), "108pt"); assert.equal(attr(frame, "y"), `${y}pt`);
+  const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(frame, "style-name"))!;
+  const properties = style.children.find(node => node.localName === "graphic-properties")!;
+  assert.equal(attr(properties, "vertical-rel"), vertical);
+  assert.equal(attr(properties, "vertical-pos"), "from-top");
+  assert.equal(attr(properties, "horizontal-rel"), "page");
+  assert.equal(attr(frame, "anchor-type"), "char");
+  assert.equal(attr(frame, "width"), "48pt"); assert.equal(attr(frame, "height"), "24pt");
+  const output = readZipArchiveEntries(files.get("/source.odt")!);
+  const image = frame.children.find(node => node.localName === "image")!;
+  assert.deepEqual(output.get(attr(image, "href")!), entries.get("word/media/pic.png"));
+  const text = (node: XmlElement): string => node.localName === "s" ? " ".repeat(Number(attr(node, "c") ?? 1)) : node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
+  assert.deepEqual(body.children.map(text), [...Array.from({length: before}, (_, i) => `Earlier paragraph ${i + 1}`), "Page 1", "Page 2", "Page 3"]);
   body.children.splice(before, 1);
   assert.equal([...elements(body)].filter(node => node.localName === "frame").length, 0, "deleting the paragraph removes its picture");
   assert.deepEqual(files.get("/source.docx"), input);
@@ -241,4 +253,43 @@ for (const flow of ["[IMAGE]Page 1", "Before [IMAGE] After", "[IMAGE]", "Before 
     : node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
   assert.deepEqual(paragraphs.map(text), [flow, "Page 2", "Page 3"]);
   assert.equal(paragraphs[0]!.children.filter(node => node.localName === "frame").length, flow.split("[IMAGE]").length - 1);
+});
+
+for (const format of ["rtf", "odt"]) it(`rejects unsupported paragraph-relative image placement atomically (${format})`, async () => {
+  const entries = readZipArchiveEntries(document(1, 108, 24, "0", false, "page", 72, "paragraph"));
+  if (format === "odt") entries.set("word/document.xml", new TextEncoder().encode(decode(entries.get("word/document.xml"))
+    .replace("<w:body>", "<w:body><w:tbl><w:tr><w:tc>").replace("<w:sectPr>", "</w:tc></w:tr></w:tbl><w:sectPr>")));
+  const input = createStoredZipArchive(Object.fromEntries(entries)), saved = new TextEncoder().encode("previous output"), files = new Map([["/source.docx", input], [`/source.${format}`, saved]]);
+  const result = await runSofficeCli(["--convert-to", format, "/source.docx"], files);
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, format === "rtf" ? /Unsupported DOCX-to-RTF positioned or transformed image/ : /Unsupported DOCX floating picture: paragraph-relative table image/);
+  assert.deepEqual(files.get(`/source.${format}`), saved);
+  assert.deepEqual(files.get("/source.docx"), input);
+  assert.equal(files.size, 2);
+});
+
+it("keeps malformed paragraph-relative offsets and unsupported anchor modes atomic", async () => {
+  const valid = document(1, 108, 24, "0", false, "page", 72, "paragraph"), saved = new TextEncoder().encode("previous ODT");
+  for (const [before, after] of [
+    ['<wp:posOffset>304800</wp:posOffset>', '<wp:align>top</wp:align>'],
+    ['304800</wp:posOffset>', '1.5</wp:posOffset>'],
+    ['304800</wp:posOffset>', '2147483648</wp:posOffset>'],
+    ['304800</wp:posOffset>', `${"1".repeat(100)}</wp:posOffset>`],
+    ['<wp:positionV relativeFrom="paragraph">', '<wp:positionV relativeFrom="paragraph" relativeFrom="page">'],
+    ['<wp:wrapNone/>', '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV><wp:wrapNone/>'],
+    ['relativeFrom="paragraph"', 'relativeFrom="line"'],
+    ['relativeFrom="paragraph"', 'relativeFrom="margin"'],
+    ['relativeFrom="page"', 'relativeFrom="paragraph"'],
+    ['<wp:wrapNone/>', '<wp:wrapSquare/>'],
+    ['simplePos="0"', 'simplePos="1"']
+  ]) {
+    const entries = readZipArchiveEntries(valid);
+    entries.set("word/document.xml", new TextEncoder().encode(decode(entries.get("word/document.xml")).replace(before!, after!)));
+    const input = createStoredZipArchive(Object.fromEntries(entries)), files = new Map([["/source.docx", input], ["/source.odt", saved]]);
+    const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+    assert.equal(result.exitCode, 1, after);
+    assert.deepEqual(files.get("/source.odt"), saved);
+    assert.deepEqual(files.get("/source.docx"), input);
+    assert.equal(files.size, 2);
+  }
 });

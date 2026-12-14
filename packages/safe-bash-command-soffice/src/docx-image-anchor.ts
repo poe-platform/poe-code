@@ -8,6 +8,7 @@ class PageAnchor {
   private y: number | undefined;
   private wrap = false;
   private horizontalRelativeFrom: "page" | "margin" = "page";
+  private verticalRelativeFrom: "page" | "paragraph" = "page";
   private readonly behindText: boolean;
   constructor(simplePos: string | undefined, behindDoc: string | undefined) {
     if (!["0", "false"].includes(simplePos?.trim() ?? "") || !["0", "false", "1", "true"].includes(behindDoc?.trim() ?? ""))
@@ -17,13 +18,19 @@ class PageAnchor {
   element(name: string, relativeFrom?: string, offset?: string): void {
     if (name === "positionH" || name === "positionV") {
       const value = offset?.trim() ?? "", digits = value.startsWith("-") || value.startsWith("+") ? value.slice(1) : value;
-      if ((relativeFrom !== "page" && !(name === "positionH" && relativeFrom === "margin")) || (offset?.length ?? 0) > 64 || !digits || [...digits].some(c => c < "0" || c > "9") ||
+      if (name === "positionH") {
+        if (relativeFrom !== "page" && relativeFrom !== "margin") throw new Error("Unsupported DOCX floating picture: horizontal relation");
+        this.horizontalRelativeFrom = relativeFrom;
+      } else {
+        if (relativeFrom !== "page" && relativeFrom !== "paragraph") throw new Error("Unsupported DOCX floating picture: vertical relation");
+        this.verticalRelativeFrom = relativeFrom;
+      }
+      if ((offset?.length ?? 0) > 64 || !digits || [...digits].some(c => c < "0" || c > "9") ||
           !Number.isInteger(Number(value)) || Number(value) < -2147483648 || Number(value) > 2147483647)
         throw new Error("Unsupported DOCX floating picture: expected integer page offsets");
       const axis = name === "positionH" ? "x" : "y";
       if (this[axis] !== undefined) throw new Error("Unsupported DOCX floating picture: duplicate position");
       this[axis] = Number(value) / 12700;
-      if (name === "positionH") this.horizontalRelativeFrom = relativeFrom;
     } else if (name === "wrapNone" && !this.wrap) this.wrap = true;
     else if (!["simplePos", "extent", "effectExtent", "docPr", "cNvGraphicFramePr", "graphic"].includes(name))
       throw new Error(`Unsupported DOCX floating picture: ${name}`);
@@ -31,7 +38,7 @@ class PageAnchor {
   position(): NonNullable<RetainedImage["pagePosition"]> {
     if (this.x === undefined || this.y === undefined || !this.wrap)
       throw new Error("Unsupported DOCX floating picture: expected both page offsets and wrapNone");
-    return {x: this.x, y: this.y, horizontalRelativeFrom: this.horizontalRelativeFrom, behindText: this.behindText};
+    return {x: this.x, y: this.y, horizontalRelativeFrom: this.horizontalRelativeFrom, verticalRelativeFrom: this.verticalRelativeFrom, behindText: this.behindText};
   }
 }
 
@@ -51,6 +58,12 @@ export function docxImageAnchor(anchors: XmlElement[]): RetainedImage["pagePosit
 export async function retainedDocxImageAnchor(xml: OfficeXml, drawing: OfficeElement): Promise<RetainedImage["pagePosition"]> {
   let result: RetainedImage["pagePosition"];
   const attribute = async (element: OfficeElement, name: string) => {
+    let count = 0;
+    for (let index = element.first + 1; index < element.open; index++) {
+      const token = await xml.token(index);
+      if (token.kind === "attribute-name" && await xml.name(token.range) === name && ++count > 1)
+        throw new Error("Unsupported DOCX floating picture: duplicate attribute");
+    }
     const range = await xml.attribute(element, name);
     if (!range) return undefined;
     if (range.length > 64) throw new Error("Unsupported DOCX floating picture: oversized attribute");

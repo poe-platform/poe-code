@@ -13,6 +13,7 @@ function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (co
 function text(node: XmlElement): string {
   if (node.localName === "s") return " ".repeat(Number(attr(node, "c") ?? 1));
   if (node.localName === "tab") return "\t";
+  if (node.localName === "line-break") return "\n";
   return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
 }
 function source(count: number, explicit: boolean) {
@@ -59,7 +60,10 @@ for (const count of [2, 3]) for (const explicit of [false, true]) it(`retains ${
 });
 for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage"] as const) it(`retains column breaks with bounded IO and atomic output (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = source(3, true);
+  const document = decode(readZipArchiveEntries(source(3, true)).get("word/document.xml"));
+  const input = createStoredZipArchive({"word/document.xml": encode(document.replaceAll(
+    '<w:br w:type="column"/>', '<w:br w:type="column"/><w:br w:type="column"/>'
+  ))});
   const saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "";
   const write = PagedStorage.prototype.write;
@@ -108,20 +112,40 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel", 
   } finally {await backing.destroy();}
 });
 
+// LibreOffice WASM 2.7.2 records one deferred break per uninterrupted sequence.
+// Keep content/paragraph boundary controls alongside the duplicate and mixed cases.
 for (const [name, body, expected] of [
   ["inline", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["After", "column"]]],
   ["leading", '<w:p><w:r><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["", undefined], ["After", "column"]]],
   ["trailing", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/></w:r></w:p>', [["Before", undefined], ["", "column"]]],
-  ["mixed consecutive", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:br w:type="page"/><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["", "column"], ["", "page"], ["After", "column"]]],
+  ["mixed consecutive", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:br w:type="page"/><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["After", "page"]]],
+  ["leading duplicates", '<w:p><w:r><w:br w:type="column"/><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["", undefined], ["After", "column"]]],
+  ["trailing duplicates", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:br w:type="column"/></w:r></w:p>', [["Before", undefined], ["", "column"]]],
+  ["double", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["After", "column"]]],
+  ["triple", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:br w:type="column"/><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["After", "column"]]],
+  ["page then column", '<w:p><w:r><w:t>Before</w:t><w:br w:type="page"/><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["After", "page"]]],
+  ["column then page", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:br w:type="page"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["After", "page"]]],
+  ["page only", '<w:p><w:r><w:t>Before</w:t><w:br w:type="page"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["After", "page"]]],
+  ["duplicate pages", '<w:p><w:r><w:t>Before</w:t><w:br w:type="page"/><w:br w:type="page"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["After", "page"]]],
+  ["split runs", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/></w:r><w:r><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["After", "column"]]],
+  ["empty run", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/></w:r><w:r><w:rPr><w:b/></w:rPr><w:t/></w:r><w:r><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["After", "column"]]],
+  ["space between", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:t xml:space="preserve"> </w:t><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], [" ", "column"], ["After", "column"]]],
+  ["line break between", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:br/><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["\n", "column"], ["After", "column"]]],
+  ["text between", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:t>Middle</w:t><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["Middle", "column"], ["After", "column"]]],
+  ["paragraph between", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/></w:r></w:p><w:p><w:r><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["", "column"], ["After", "column"]]],
+  ["blank paragraph between", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/></w:r></w:p><w:p/><w:p><w:r><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["", "column"], ["After", "column"]]],
+  ["break-only paragraphs", '<w:p><w:r><w:br w:type="column"/></w:r></w:p><w:p><w:r><w:br w:type="column"/></w:r></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p>', [["", undefined], ["", "column"], ["After", "column"]]],
   ["authored blank", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/></w:r></w:p><w:p/><w:p><w:r><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["", "column"], ["After", undefined]]],
   ["following table", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/></w:r></w:p><w:tbl><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>', [["Before", undefined], ["Cell", "column"]]]
-] as const) it(`preserves ${name} column break placement`, async () => {
-  const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
-  const files = new Map([["/source.docx", input]]);
+] as const) it(`preserves ${name} hard break placement`, async () => {
+  const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/><w:cols w:num="3" w:space="720"/></w:sectPr></w:body></w:document>`)});
+  const original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(input, original);
   const nodes = [...elements(parseXml(decode(readZipArchiveEntries(files.get("/source.odt")!).get("content.xml")), {retainContent: true}))];
-  const bodyNode = nodes.find(node => node.localName === "text")!;
+  const bodyNode = nodes.find(node => node.localName === "section")!;
+  assert.ok(bodyNode, "Breaks must remain inside the editable column section");
   assert.deepEqual(bodyNode.children.map(node => {
     const style = nodes.find(style => style.localName === "style" && attr(style, "name") === attr(node, "style-name"))!;
     return [text(node), attr(style.children[0]!, "break-before")];

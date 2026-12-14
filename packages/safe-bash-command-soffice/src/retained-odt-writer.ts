@@ -587,8 +587,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     const pageBreak = await document.pageBreak(snapshot, block);
     if (pageBreak) {
-      // A retained marker has no line of its own. Only leading or consecutive
-      // hard breaks need an empty paragraph to keep the otherwise empty page or column.
+      // The DOCX reader collapses hard breaks within each paragraph. Leading
+      // markers and consecutive markers from separate paragraphs keep their blank line.
       if (pageBreak !== "before" && (breakBefore || !bodyStarted)) {
         await closeLists(0);
         const name = await style("paragraph", `<style:paragraph-properties${!bodyStarted ? pageNumber : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}/>`, pendingMaster);

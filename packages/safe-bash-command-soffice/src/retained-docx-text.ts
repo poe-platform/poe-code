@@ -2261,7 +2261,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         let firstSegment = true;
         for await (const segment of segments()) {
-          if (segment.pageBreak) { await documentBlocks!.addPageBreak(false, segment.pageBreak === "column"); continue; }
+          if (segment.pageBreak) { await documentBlocks!.addParagraphBreak(firstBlock!, segment.pageBreak === "column"); continue; }
           const element = segment.element;
           segmentNotes = [];
           let mixedPictures = false, hasText = false;

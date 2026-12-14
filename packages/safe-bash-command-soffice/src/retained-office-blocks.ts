@@ -551,6 +551,18 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     }
   }
   async addPageBreak(before = false, column = false): Promise<void> { await this.record(column ? 6 : before ? 5 : 4, 0, 0, 0); }
+  async addParagraphBreak(firstBlock: number, column: boolean): Promise<void> {
+    // DOCX defers hard breaks until content or paragraph end. A page break
+    // wins over a column break; empty runs do not add retained content.
+    if (this.count > firstBlock) {
+      const key = BigInt((this.count - 1) * 4), previous = await this.blocks.get(key);
+      if (previous === 4n || previous === 6n) {
+        if (!column && previous === 6n) await this.blocks.set(key, 4n);
+        return;
+      }
+    }
+    await this.record(column ? 6 : 4, 0, 0, 0);
+  }
   async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | "before" | "column" | undefined> {
     const kind = await this.blocks.get(BigInt((snapshot.firstBlock + index) * 4));
     return kind === 4n ? "always" : kind === 5n ? "before" : kind === 6n ? "column" : undefined;

@@ -479,7 +479,8 @@ jobs:
           npm config set '//npm.pkg.github.com/:_authToken' '${GH_PACKAGES_TOKEN}' --location=user
       - run: npm clean-install --ignore-scripts
       - name: Restore Pages build cache
-        uses: actions/cache@v6.1.0
+        id: pages_cache
+        uses: actions/cache/restore@v6.1.0
         with:
           path: .turbo/ci-cache/checks-v1
           key: ${{ runner.os }}-${{ runner.arch }}-pages-build-v1-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
@@ -487,7 +488,11 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-pages-build-v1-${{ hashFiles('package-lock.json') }}-
             ${{ runner.os }}-${{ runner.arch }}-pages-build-v1-
       - name: Build Pages assets
+        id: build
+        env:
+          CACHE_BEFORE: ${{ hashFiles('.turbo/ci-cache/checks-v1/*.json.gz') }}
         run: |
+          echo "cache_before=$CACHE_BEFORE" >> "$GITHUB_OUTPUT"
           npm run build:workspaces -- --workspace=@poe-code/superintendent
           npm run build:workspaces -- --workspace=@poe-code/agent-harness
           npm run codegen:plan-schemas
@@ -508,6 +513,12 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: ${{ runner.temp }}/pages
+      - name: Save changed Pages build cache
+        if: ${{ success() && steps.pages_cache.outputs.cache-hit != 'true' && steps.build.outputs.cache_before != hashFiles('.turbo/ci-cache/checks-v1/*.json.gz') }}
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: .turbo/ci-cache/checks-v1
+          key: ${{ steps.pages_cache.outputs.cache-primary-key }}
     env:
       GH_PACKAGES_TOKEN: ${{ github.token }}
       POE_CHECK_CACHE_DIR: .turbo/ci-cache/checks-v1

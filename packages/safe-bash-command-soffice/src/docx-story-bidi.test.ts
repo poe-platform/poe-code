@@ -167,7 +167,8 @@ test("retained story forms share pages with body forms at each section's page si
     assert.equal(pdf.pageCount, 2);
     for (const index of [0, 1]) {
       const page = pdf.getPage(index), glyphs = page.evaluateDisplayList().glyphs;
-      assert.equal(page.height, index ? 1000 : 792);
+      // Writer snaps 20000 twips to the 353mm paper edge, then to layout twips.
+      assert.equal(page.height, index ? 1000.65 : 792);
       assert.equal(glyphs.filter(g => g.baselineY > page.height - 60).map(g => g.unicode).join(""), "אבג");
       assert.equal(glyphs.filter(g => g.baselineY < page.height - 60).map(g => g.unicode).join(""), "שלום");
       const forms = page.cosDoc.resolveDict(dictGet(page.getResourcesDict(), "XObject"));

@@ -1,3 +1,4 @@
+import { PdfMemoryArena } from "./memory-budget.js";
 import { preparePageAppearanceSteps } from "./content/appearance.js";
 import {
   cosArray,
@@ -652,32 +653,61 @@ export class PdfPage {
       handle = image;
     } else {
       const bmp = image as { readonly width: number; readonly height: number; readonly data: Uint8Array };
-      const pixelCount = bmp.width * bmp.height;
-      let rgbBytes: Uint8Array;
-      if (bmp.data.length === pixelCount * 4) {
-        rgbBytes = new Uint8Array(pixelCount * 3);
-        for (let i = 0, j = 0; i < bmp.data.length; i += 4, j += 3) {
-          rgbBytes[j] = bmp.data[i]!;
-          rgbBytes[j + 1] = bmp.data[i + 1]!;
-          rgbBytes[j + 2] = bmp.data[i + 2]!;
+      // Keep failed image construction separate from the document's live arena.
+      const memory = new PdfMemoryArena(this.cosDoc.memory?.budget);
+      const refs: PdfCosRef[] = [];
+      try {
+        const pixelCount = bmp.width * bmp.height;
+        let rgbBytes = bmp.data;
+        let alphaBytes: Uint8Array | undefined;
+        if (bmp.data.length === pixelCount * 4) {
+          memory.retain(pixelCount * 4);
+          rgbBytes = new Uint8Array(pixelCount * 3);
+          alphaBytes = new Uint8Array(pixelCount);
+          for (let i = 0; i < pixelCount; i++) {
+            rgbBytes[i * 3] = bmp.data[i * 4]!;
+            rgbBytes[i * 3 + 1] = bmp.data[i * 4 + 1]!;
+            rgbBytes[i * 3 + 2] = bmp.data[i * 4 + 2]!;
+            alphaBytes[i] = bmp.data[i * 4 + 3]!;
+          }
         }
-      } else {
-        rgbBytes = bmp.data;
+        const streamObj = cosStream(rgbBytes, {
+          memory,
+          dict: cosDict({
+            Type: cosName("XObject"),
+            Subtype: cosName("Image"),
+            Width: cosNumber(bmp.width),
+            Height: cosNumber(bmp.height),
+            ColorSpace: cosName("DeviceRGB"),
+            BitsPerComponent: cosNumber(8),
+          }),
+          compress: true,
+        });
+        if (alphaBytes) {
+          const mask = cosStream(alphaBytes, {
+            memory,
+            dict: cosDict({
+              Type: cosName("XObject"),
+              Subtype: cosName("Image"),
+              Width: cosNumber(bmp.width),
+              Height: cosNumber(bmp.height),
+              ColorSpace: cosName("DeviceGray"),
+              BitsPerComponent: cosNumber(8),
+            }),
+            compress: true,
+          });
+          const maskRef = this.cosDoc.allocateObject(mask);
+          refs.push(maskRef);
+          dictSet(streamObj.dict, "SMask", maskRef);
+        }
+        const xobjectRef = this.cosDoc.allocateObject(streamObj);
+        refs.push(xobjectRef);
+        handle = { xobjectRef, width: bmp.width, height: bmp.height };
+      } catch (error) {
+        for (const ref of refs) this.cosDoc.objects.delete(ref.objectNumber);
+        memory.close();
+        throw error;
       }
-      const streamObj = cosStream(rgbBytes, {
-        memory: this.cosDoc.memory,
-        dict: cosDict({
-          Type: cosName("XObject"),
-          Subtype: cosName("Image"),
-          Width: cosNumber(bmp.width),
-          Height: cosNumber(bmp.height),
-          ColorSpace: cosName("DeviceRGB"),
-          BitsPerComponent: cosNumber(8),
-        }),
-        compress: true,
-      });
-      const xobjectRef = this.cosDoc.allocateObject(streamObj);
-      handle = { xobjectRef, width: bmp.width, height: bmp.height };
     }
     const w = options.width ?? handle.width;
     const h = options.height ?? handle.height;

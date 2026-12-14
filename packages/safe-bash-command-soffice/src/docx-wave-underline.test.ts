@@ -42,6 +42,7 @@ async function convert(input: Uint8Array, route: Route) {
 const waves = (display: Awaited<ReturnType<typeof convert>>) => display.paths.filter(path => path.segments[1]?.kind === "cubic");
 const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
+const patterns = ["wave", "wavyHeavy"] as const;
 
 // Recorded converter 2.7.2 / LibreOffice WASM 24.8.8.0, core
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1. Heavy waves retain every
@@ -77,37 +78,54 @@ it(`renders supplied heavy DOCX ${kind} waves (${route})`, async () => {
   }
 });
 
-for (const pattern of ["wave", "wavyHeavy"] as const) {
-
 // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2: Arial 12pt HH HH
 // in body, footnote and endnote: one 0.05pt stroke, 15 alternating curves,
 // 2.6pt half-wavelength, first control point at the current point.
 // Both renderers cover every story; file and async retain one adapter control each.
 for (const route of ["command", "sync", "file", "async"] as const)
 for (const kind of (["body", "footnote", "endnote"] as const).filter(kind => route === "command" || route === "sync" || kind === (route === "file" ? "body" : "footnote")))
-it(`renders the recorded DOCX ${kind} ${pattern} (${route})`, async () => {
+it(`renders the recorded DOCX ${kind} wave patterns (${route})`, async t => {
   const content = (underline: string) => run("Before ", font("Arial", 12)) + run("HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`) + run(" after", font("Arial", 12));
-  const actual = await convert(fixture(kind, content(pattern)), route);
   const single = await convert(fixture(kind, content("single")), route);
-  assert.deepEqual(layout(actual), layout(single));
-  assert.equal(waves(actual).length, 1, "ordinary spaces do not restart the wave");
-  const path = waves(actual)[0]!, start = path.segments[0]!;
-  assert.ok(start.kind === "move");
-  const first = actual.glyphs.find(g => g.unicode === "H")!;
-  assert.ok(Math.abs(start.x - (first.matrix[4] - (kind === "body" ? 0.1 : 0))) < 0.01);
-  assert.ok(Math.abs(start.y - first.baselineY + 1.3) < 0.001);
-  assert.equal(path.strokeWidth, pattern === "wave" ? 0.05 : 0.15);
-  assert.equal(path.segments.length, 16);
-  for (const [index, curve] of path.segments.slice(1).entries()) {
-    assert.ok(curve.kind === "cubic");
-    assert.ok(Math.abs(curve.x1 - start.x - index * 2.6) < 0.001);
-    assert.ok(Math.abs(curve.y1 - start.y) < 0.001);
-    assert.ok(Math.abs(curve.x2 - start.x - (index * 2 + 1) * 1.3) < 0.001);
-    assert.ok(Math.abs(curve.y2 - start.y - (index % 2 ? -1.3 : 1.3)) < 0.001);
-    assert.ok(Math.abs(curve.x - start.x - (index + 1) * 2.6) < 0.001);
-    assert.ok(Math.abs(curve.y - start.y) < 0.001);
-  }
+  for (const pattern of patterns)
+  await t.test(`renders the recorded DOCX ${kind} ${pattern} (${route})`, async () => {
+    const actual = await convert(fixture(kind, content(pattern)), route);
+    assert.deepEqual(layout(actual), layout(single));
+    assert.equal(waves(actual).length, 1, "ordinary spaces do not restart the wave");
+    const path = waves(actual)[0]!, start = path.segments[0]!;
+    assert.ok(start.kind === "move");
+    const first = actual.glyphs.find(g => g.unicode === "H")!;
+    assert.ok(Math.abs(start.x - (first.matrix[4] - (kind === "body" ? 0.1 : 0))) < 0.01);
+    assert.ok(Math.abs(start.y - first.baselineY + 1.3) < 0.001);
+    assert.equal(path.strokeWidth, pattern === "wave" ? 0.05 : 0.15);
+    assert.equal(path.segments.length, 16);
+    for (const [index, curve] of path.segments.slice(1).entries()) {
+      assert.ok(curve.kind === "cubic");
+      assert.ok(Math.abs(curve.x1 - start.x - index * 2.6) < 0.001);
+      assert.ok(Math.abs(curve.y1 - start.y) < 0.001);
+      assert.ok(Math.abs(curve.x2 - start.x - (index * 2 + 1) * 1.3) < 0.001);
+      assert.ok(Math.abs(curve.y2 - start.y - (index % 2 ? -1.3 : 1.3)) < 0.001);
+      assert.ok(Math.abs(curve.x - start.x - (index + 1) * 2.6) < 0.001);
+      assert.ok(Math.abs(curve.y - start.y) < 0.001);
+    }
+  });
 });
+
+for (const [route, kind] of [["command", "footnote"], ["sync", "endnote"]] as const)
+it(`restarts wave patterns only at wrapped ${kind} lines (${route})`, async t => {
+  const content = (underline: string) => run("HH HH HH HH HH HH HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`);
+  const single = await convert(fixture(kind, content("single"), "", "", 4320), route);
+  for (const pattern of patterns)
+  await t.test(`restarts ${pattern} only at wrapped ${kind} lines (${route})`, async () => {
+    const actual = await convert(fixture(kind, content(pattern), "", "", 4320), route);
+    assert.deepEqual(layout(actual), layout(single));
+    const paths = waves(actual);
+    assert.ok(paths.length > 1);
+    assert.equal(new Set(paths.map(p => p.segments[0]?.kind === "move" && p.segments[0].y)).size, paths.length);
+  });
+});
+
+for (const pattern of patterns) {
 
 // Keep each font/size and inheritance mechanism in both renderers;
 // distribute their repeated story samples across body, footnote and endnote.
@@ -152,17 +170,6 @@ for (const route of ["command", "sync"] as const) {
     assert.ok(actual.glyphs.filter(g => g.unicode === "H").every(g => g.fontSize === 12), "wave bits do not become superscript");
   });
 }
-
-for (const [route, kind] of [["command", "footnote"], ["sync", "endnote"]] as const)
-it(`restarts ${pattern} only at wrapped ${kind} lines (${route})`, async () => {
-  const content = (underline: string) => run("HH HH HH HH HH HH HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`);
-  const actual = await convert(fixture(kind, content(pattern), "", "", 4320), route);
-  const single = await convert(fixture(kind, content("single"), "", "", 4320), route);
-  assert.deepEqual(layout(actual), layout(single));
-  const paths = waves(actual);
-  assert.ok(paths.length > 1);
-  assert.equal(new Set(paths.map(p => p.segments[0]?.kind === "move" && p.segments[0].y)).size, paths.length);
-});
 
 for (const failure of ["input limit", "output limit", "cancellation"] as const)
 for (const [kind, script] of [
@@ -233,29 +240,31 @@ it(`keeps the recorded automatic script wave continuous: ${sample.name} (${route
   }
 });
 
-for (const pattern of ["wave", "wavyHeavy"] as const)
 for (const route of ["command", "sync"] as const)
 for (const script of ["superscript", "subscript"])
 for (const [kind, boundary] of [
   ["body", "spaces"], ["footnote", "style"], ["endnote", "hard space"], ["body", "wrap"]
 ] as const)
-it(`preserves ${script} ${pattern} ${boundary} boundaries in ${kind} (${route})`, async () => {
+it(`preserves ${script} wave pattern ${boundary} boundaries in ${kind} (${route})`, async t => {
   const content = (underline: string) => {
     const properties = font("Arial", 12) + `<w:vertAlign w:val="${script}"/><w:u w:val="${underline}"/>`;
     return boundary === "style" ? run("HH ", properties) + run("HH", properties + '<w:b/>')
       : run(boundary === "spaces" ? "HH   HH" : boundary === "hard space" ? "HH\u00a0HH HH" : "HH HH HH HH HH HH HH HH", properties);
   };
   const width = boundary === "wrap" ? 4320 : 12240;
-  const actual = await convert(fixture(kind, content(pattern), "", "", width), route);
   const single = await convert(fixture(kind, content("single"), "", "", width), route);
-  assert.deepEqual(layout(actual), layout(single));
-  const paths = waves(actual);
-  if (boundary === "wrap") {
-    const lines = new Set(actual.glyphs.filter(g => g.unicode === "H").map(g => Math.round(g.baselineY * 1000)));
-    assert.ok(lines.size > 1);
-    assert.equal(paths.length, lines.size, "one continuous wave per wrapped line");
-    assert.equal(new Set(paths.map(p => p.segments[0]?.kind === "move" && p.segments[0].y)).size, paths.length);
-  } else assert.equal(paths.length, boundary === "style" ? 2 : boundary === "hard space" ? 3 : 1);
+  for (const pattern of patterns)
+  await t.test(`preserves ${script} ${pattern} ${boundary} boundaries in ${kind} (${route})`, async () => {
+    const actual = await convert(fixture(kind, content(pattern), "", "", width), route);
+    assert.deepEqual(layout(actual), layout(single));
+    const paths = waves(actual);
+    if (boundary === "wrap") {
+      const lines = new Set(actual.glyphs.filter(g => g.unicode === "H").map(g => Math.round(g.baselineY * 1000)));
+      assert.ok(lines.size > 1);
+      assert.equal(paths.length, lines.size, "one continuous wave per wrapped line");
+      assert.equal(new Set(paths.map(p => p.segments[0]?.kind === "move" && p.segments[0].y)).size, paths.length);
+    } else assert.equal(paths.length, boundary === "style" ? 2 : boundary === "hard space" ? 3 : 1);
+  });
 });
 
 // Recorded LibreOffice WASM 24.8.8: Courier 24pt HH HH spans exactly

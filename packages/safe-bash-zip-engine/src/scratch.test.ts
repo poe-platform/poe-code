@@ -13,7 +13,7 @@ function fixture(fs: FuseFileSystem, cleanups: InvocationCleanup[] = [], maxArch
     signal: new AbortController().signal, stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} },
     registerCleanup(cleanup) { cleanups.push(cleanup); },
   };
-  return new ZipScope(context, settings({ limits: { chunkSize: 1024, ...(maxArchiveBytes === undefined ? {} : { maxArchiveBytes }) } }));
+  return new ZipScope(context, settings({ limits: { chunkSize: 1024, maxBufferedFileBytes: 1, ...(maxArchiveBytes === undefined ? {} : { maxArchiveBytes }) } }));
 }
 
 test("ZIP metadata scratch seals immutable ranges, bounds writes and releases early runs", async () => {
@@ -62,7 +62,7 @@ test("ZIP metadata scratch cleanup drains a staged writer and rejects further ad
   const scope = fixture(fs);
   const factory = createZipScratchFactory(scope, "/");
   const scratch = await factory();
-  const write = scratch.append(Uint8Array.of(1)).catch(error => error);
+  const write = scratch.append(Uint8Array.of(1, 2)).catch(error => error);
   await entered;
   let done = false;
   const closing = factory.close().then(() => { done = true; });
@@ -83,7 +83,7 @@ test("ZIP metadata scratch rejects an externally changed sealed anonymous run", 
   const scope = fixture(fs);
   const factory = createZipScratchFactory(scope, "/");
   const scratch = await factory();
-  await scratch.append(Uint8Array.of(1));
+  await scratch.append(Uint8Array.of(1, 2));
   const source = await scratch.finish();
   assert.deepEqual(await readFuseDirectory(memory, "/"), []);
   await core.write!(created!.ino, created!.fh, 0n, Uint8Array.of(2));
@@ -106,7 +106,8 @@ test("ZIP metadata factory cleanup drains late staging acquisition", async () =>
   } };
   const scope = fixture(fs);
   const factory = createZipScratchFactory(scope, "/");
-  const pending = factory().catch(error => error);
+  const scratch = await factory();
+  const pending = scratch.append(Uint8Array.of(1, 2)).catch(error => error);
   await entered;
   let settled = false;
   const closing = factory.close().then(() => { settled = true; });

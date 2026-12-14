@@ -69,6 +69,12 @@ function metadataIdentity(metadata, name, version) {
   };
 }
 
+function validateRelease(version, source) {
+  const versionParts = typeof version === "string" ? version.split(".") : [];
+  if (versionParts.length !== 3 || versionParts.some(part => !Number.isSafeInteger(Number(part)) || Number(part) < 0 || String(Number(part)) !== part)) throw new Error("An exact stable version is required");
+  if (typeof source !== "string" || source.length !== 40 || [...source].some(character => !"0123456789abcdef".includes(character))) throw new Error("An exact source commit is required");
+}
+
 function verifySource(attestations, identity, source, sourceRef, workflowPath) {
   const envelope = attestations.attestations?.find(attestation => attestation.predicateType === provenanceType)?.bundle?.dsseEnvelope;
   if (envelope?.payloadType !== "application/vnd.in-toto+json" || typeof envelope.payload !== "string") throw new Error(`${identity.name}: missing provenance`);
@@ -436,11 +442,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
     const [version, source] = selection.split("@");
     releases.push(...names.map(name => ({ name, version, source, workflow })));
   }
-  for (const { version, source } of releases) {
-    const versionParts = typeof version === "string" ? version.split(".") : [];
-    if (versionParts.length !== 3 || versionParts.some(part => !Number.isSafeInteger(Number(part)) || Number(part) < 0 || String(Number(part)) !== part)) throw new Error("An exact stable version is required");
-    if (typeof source !== "string" || source.length !== 40 || [...source].some(character => !"0123456789abcdef".includes(character))) throw new Error("An exact source commit is required");
-  }
+  for (const { version, source } of releases) validateRelease(version, source);
   // Let the published consumers resolve SafeFS themselves. Supplying it here
   // hides missing dependencies and peer ranges that select the wrong runtime.
   const dependencies = Object.fromEntries(releases
@@ -468,8 +470,11 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
     try {
       signal.throwIfAborted();
       log(`Verifying ${description}, attempt ${attempt}/${maxAttempts}`);
-      for (const { name, version, source, workflow } of releases) {
+      const pending = [...releases];
+      for (const { name, version, source: expectedSource, workflow, sourceRef: dependencyRef } of pending) {
         const metadata = JSON.parse((await readRegistry(`${registry}/${encodeURIComponent(name)}/${version}`, { maxBytes: 1_048_576, signal }, fetch)).toString("utf8"));
+        const source = expectedSource ?? metadata.gitHead;
+        validateRelease(version, source);
         const identity = metadataIdentity(metadata, name, version);
         if (identities.has(name) && JSON.stringify(identities.get(name)) !== JSON.stringify(identity)) throw new Error(`${name}: public archive identity changed during propagation`);
         identities.set(name, identity);
@@ -477,8 +482,16 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         const bytes = await readRegistry(identity.tarball, { maxBytes: 268_435_456, signal, onChunk: chunk => hash.update(chunk) }, fetch);
         if (`sha512-${hash.digest("base64")}` !== identity.integrity) throw new Error(`${name}: downloaded archive integrity mismatch`);
         const attestations = JSON.parse((await readRegistry(identity.attestations, { maxBytes: 4_194_304, signal }, fetch)).toString("utf8"));
-        verifySource(attestations, identity, source, sourceRef, workflow);
+        verifySource(attestations, identity, source, dependencyRef ?? sourceRef, workflow);
         log(`Downloaded ${name}@${version}: ${bytes} bytes, ${identity.integrity}, source ${source}`);
+        if (selectedPackage === "safe-js" && name === "@poe-platform/safe-js") {
+          const version = metadata.dependencies?.["@poe-platform/safe-fs"];
+          validateRelease(version, source);
+          // SafeJS keeps a separately published SafeFS pin. Verify that receipt
+          // too, while leaving npm/Bun responsible for resolving the dependency.
+          pending.push({ name: "@poe-platform/safe-fs", version,
+            workflow: ".github/workflows/release-safe.yml", sourceRef: "refs/heads/main" });
+        }
       }
       registryPending = false;
       signal.throwIfAborted();

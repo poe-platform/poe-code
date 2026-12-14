@@ -95,7 +95,7 @@ describe("published Cloudflare artifacts", () => {
 });
 
 function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs = false, withToolcraft = false, withTerminalPilot = false, withPoeCode = false) {
-  const names = selectedPackage === "safe-js" ? ["@poe-platform/safe-js"] : ["@poe-platform/safe-fs", "@poe-platform/safe-bash"];
+  const names = selectedPackage === "safe-js" ? ["@poe-platform/safe-js", "@poe-platform/safe-fs"] : ["@poe-platform/safe-fs", "@poe-platform/safe-bash"];
   if (withSafeJs) names.push("@poe-platform/safe-js");
   if (withToolcraft) names.push(...toolcraftNames);
   if (withTerminalPilot) names.push(...terminalPilotNames);
@@ -109,9 +109,11 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
     [rootFixture]: readFileSync(rootFixture, "utf8")
   })).promises;
   const metadata = names.map(name => {
-    const releaseVersion = name === "poe-code" ? rootVersion : terminalPilotNames.includes(name) ? terminalPilotVersion : toolcraftNames.includes(name) ? toolcraftVersion : withSafeJs && name === "@poe-platform/safe-js" ? safeJsVersion : version;
+    const releaseVersion = selectedPackage === "safe-js" && name === "@poe-platform/safe-fs" ? "1.0.71" : name === "poe-code" ? rootVersion : terminalPilotNames.includes(name) ? terminalPilotVersion : toolcraftNames.includes(name) ? toolcraftVersion : withSafeJs && name === "@poe-platform/safe-js" ? safeJsVersion : version;
     return {
       name, version: releaseVersion,
+      gitHead: selectedPackage === "safe-js" && name === "@poe-platform/safe-fs" ? "b".repeat(40) : source,
+      dependencies: selectedPackage === "safe-js" && name === "@poe-platform/safe-js" ? { "@poe-platform/safe-fs": "1.0.71" } : {},
       repository: { type: "git", url: `git+${repository}.git`, ...(name === "poe-code" ? {} : { directory: `packages/${name.split("/").at(-1)}` }) },
       dist: {
         tarball: `${registry}/${name}/-/${name.split("/").at(-1)}-${releaseVersion}.tgz`,
@@ -127,7 +129,7 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
     predicateType: "https://slsa.dev/provenance/v1",
     predicate: { buildDefinition: {
       externalParameters: { workflow: { repository, path: name === "poe-code" ? ".github/workflows/release.yml" : terminalPilotNames.includes(name) ? ".github/workflows/release-terminal-pilot.yml" : toolcraftNames.includes(name) ? ".github/workflows/release-toolcraft.yml" : ".github/workflows/release-safe.yml", ref: "refs/heads/main" } },
-      resolvedDependencies: [{ uri: `git+${repository}@refs/heads/main`, digest: { gitCommit: name === "poe-code" ? rootSource : terminalPilotNames.includes(name) ? terminalPilotSource : toolcraftNames.includes(name) ? toolcraftSource : withSafeJs && name === "@poe-platform/safe-js" ? safeJsSource : source } }]
+      resolvedDependencies: [{ uri: `git+${repository}@refs/heads/main`, digest: { gitCommit: selectedPackage === "safe-js" && name === "@poe-platform/safe-fs" ? "b".repeat(40) : name === "poe-code" ? rootSource : terminalPilotNames.includes(name) ? terminalPilotSource : toolcraftNames.includes(name) ? toolcraftSource : withSafeJs && name === "@poe-platform/safe-js" ? safeJsSource : source } }]
     } }
   }));
   const fetch = vi.fn(async (url: string, _options?: RequestInit) => {
@@ -168,11 +170,6 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
         await files.writeFile(join(directory, "package.json"), JSON.stringify({ ...manifest, name: item.name, version: item.version }));
       }
     }
-    if (selectedPackage === "safe-js") {
-      const directory = join(options.cwd, "node_modules/@poe-platform/safe-fs");
-      await files.mkdir(directory, { recursive: true });
-      await files.writeFile(join(directory, "package.json"), JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.71" }));
-    }
   });
   const sleep = vi.fn(async () => {});
   const log = vi.fn();
@@ -184,6 +181,45 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
 }
 
 describe("public safe-package verification", () => {
+  it("verifies the exact SafeFS archive required by standalone SafeJS without injecting it", async () => {
+    const context = fixture(false, "safe-js");
+    await context.verify({ maxAttempts: 1 });
+    const dependency = context.metadata[1];
+    expect(context.fetch).toHaveBeenCalledWith(dependency.dist.tarball, expect.anything());
+    expect(context.fetch).toHaveBeenCalledWith(dependency.dist.attestations.url, expect.anything());
+    expect(context.log.mock.calls.flat().join(" ")).toContain(`source ${dependency.gitHead}`);
+    for (const [command, args] of context.run.mock.calls) {
+      if (command === "npm" && args[0] === "install") expect(args).not.toContain("@poe-platform/safe-fs@1.0.71");
+    }
+  });
+
+  it.each(["archive", "source", "workflow", "pin"])("rejects standalone SafeJS with an invalid SafeFS %s", async defect => {
+    const context = fixture(false, "safe-js");
+    const request = context.fetch.getMockImplementation()!;
+    if (defect === "archive") context.fetch.mockImplementation(async (url, options) =>
+      url === context.metadata[1].dist.tarball ? new Response("corrupt dependency") : request(url, options));
+    if (defect === "source") context.statements[1].predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = source;
+    if (defect === "workflow") context.statements[1].predicate.buildDefinition.externalParameters.workflow.path = ".github/workflows/release.yml";
+    if (defect === "pin") context.metadata[0].dependencies["@poe-platform/safe-fs"] = "^1.0.71";
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow();
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it.each(["npm", "bun"])("rejects standalone SafeJS resolving the wrong SafeFS with %s", async installer => {
+    const context = fixture(false, "safe-js");
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      const output = await install(command, args, options);
+      if (command === installer && args[0] === "install") {
+        await context.files.writeFile(join(options.cwd, "node_modules/@poe-platform/safe-fs/package.json"),
+          JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.72" }));
+      }
+      return output;
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("installed identity differs");
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
   it.each(["npm", "bun"].flatMap(installer => ["missing", "wrong version"].map(defect => ({ installer, defect }))))(
     "rejects $installer resolving a $defect SafeFS dependency instead of supplying it", async ({ installer, defect }) => {
       const context = fixture();

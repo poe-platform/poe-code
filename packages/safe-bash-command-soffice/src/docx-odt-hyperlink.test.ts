@@ -111,7 +111,7 @@ it("streams long UTF-8 targets and labels through table cells and final runs", a
 
 for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds hyperlink ODT I/O and cleans up on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), saved = encode("previous");
-  const input = document('<w:p><w:hyperlink r:id="link" w:anchor="Chapter_2"><w:r><w:t>Open target</w:t></w:r></w:hyperlink></w:p>', "https://example.test/reference");
+  const input = document('<w:p><w:hyperlink r:id="link" w:anchor=""><w:r><w:t>Open target</w:t></w:r></w:hyperlink></w:p>', "https://example.test/reference");
   const source = mode === "storage" || mode === "success" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(input)), "word/padding.bin": new Uint8Array(9 * 1024 * 1024)}) : input;
   await writeFuseFile(fs, "/source.docx", source); await writeFuseFile(fs, "/source.odt", saved);
   const handles = new Set<unknown>();
@@ -202,8 +202,16 @@ for (const [name, query, anchors] of [
   ["query", "?download=1&mode=read", ["Chapter_2"]],
   ["reuse", "", ["Chapter_1", "Chapter_2", undefined]],
   ["reuse-reversed", "", ["Chapter_2", "Chapter_1", undefined]],
-  ["absent", "", [undefined]]
-] as const) for (const route of name === "reuse" ? ["async", "file", "command"] as const : ["async"] as const)
+  ["absent", "", [undefined]],
+  ["empty-base", "", [""]],
+  ["empty-query", "?download=1&mode=read", [""]],
+  ["empty-fragment", "#Old", [""]],
+  ["empty-trailinghash", "#", [""]],
+  ["absent-fragment", "#Old", [undefined]],
+  ["nonempty-fragment", "#Old", ["Chapter_2"]],
+  ["empty-reuse", "", ["", "Chapter_2", undefined]],
+  ["empty-reuse-reversed", "", [undefined, "Chapter_2", ""]]
+] as const) for (const route of (name === "reuse" || name === "empty-reuse") ? ["async", "file", "command"] as const : ["async"] as const)
 it(`preserves external relationship anchors and link boundaries: ${name} (${route})`, async () => {
   const uri = "https://example.test/reference" + query, labels = ["Open target", "Second", "Neutral"];
   const input = document("<w:p>" + anchors.map((anchor, index) =>

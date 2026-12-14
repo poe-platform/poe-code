@@ -607,7 +607,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
           if (linked) {
             const anchor = await xml.attribute(linked, "anchor"), target = uri;
-            if (anchor && anchor.length) uri = await retain((async function* () {
+            if (anchor && (target || anchor.length)) uri = await retain((async function* () {
               if (target) yield* read(target);
               yield encoder.encode("#");
               yield* xml.xml.value(anchor, true);

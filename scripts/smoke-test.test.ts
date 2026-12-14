@@ -1,6 +1,7 @@
 import type { ExecSyncOptions } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Volume } from "memfs";
 
@@ -53,6 +54,56 @@ afterEach(() => {
 });
 
 describe("packed smoke build selection", () => {
+  it.each(["valid", "filesystem any", "inode bigint", "handle identity", "shell any", "module any", "legacy FileSystem", "legacy FileDescriptor", "legacy FileSystemCapabilities"])(
+    "checks emitted filesystem type safety: %s", async defect => {
+      let checked = 0;
+      spawnSync.mockImplementation((_binary: string, args: string[], options: { cwd: string }) => {
+        if (!args.includes("tsconfig.declarations.json")) return { status: 0 };
+        checked++;
+        const filename = path.join(options.cwd, "declaration-consumer.mts");
+        const source = String(volume.readFileSync(filename, "utf8"));
+        const declarations = `
+          ${defect.startsWith("legacy ") ? `export interface ${defect.slice("legacy ".length)} {}` : ""}
+          declare const inode: unique symbol, file: unique symbol, directory: unique symbol;
+          type Inode = ${defect === "inode bigint" ? "bigint" : "{ readonly [inode]: true }"};
+          type File = { readonly [file]: true };
+          type Directory = ${defect === "handle identity" ? "File" : "{ readonly [directory]: true }"};
+          export interface FuseFileSystem {
+            root: Inode;
+            getattr(ino: Inode): Promise<void>;
+            open(ino: Inode, options: { access: "read" }): Promise<File>;
+            opendir(ino: Inode): Promise<Directory>;
+            read(ino: Inode, handle: File, offset: bigint, size: number): Promise<Uint8Array>;
+            readdir(ino: Inode, handle: Directory, offset: bigint, size: number): Promise<void>;
+          }
+          export declare const fs: ${defect === "filesystem any" ? "any" : "FuseFileSystem"};
+          export declare function createMemoryFuseFileSystem(): FuseFileSystem;
+          export declare class Shell {
+            constructor(options: { fs: ${defect === "shell any" ? "any" : "FuseFileSystem"} });
+          }
+          export declare function makeFsModule(options: { adapter: ${defect === "module any" ? "any" : "FuseFileSystem"} }): object;
+        `;
+        const compilerOptions: ts.CompilerOptions = {
+          strict: true, noEmit: true, types: [], target: ts.ScriptTarget.ES2022,
+          module: ts.ModuleKind.ESNext, lib: ["lib.es2022.d.ts"]
+        };
+        const host = ts.createCompilerHost(compilerOptions);
+        const getSourceFile = host.getSourceFile.bind(host);
+        host.getSourceFile = (file, languageVersion, ...rest) => file === filename
+          ? ts.createSourceFile(file, source, languageVersion, true)
+          : file === "/installed.d.ts" ? ts.createSourceFile(file, declarations, languageVersion, true)
+            : getSourceFile(file, languageVersion, ...rest);
+        host.resolveModuleNames = names => names.map(() => ({ resolvedFileName: "/installed.d.ts" }));
+        const diagnostics = ts.getPreEmitDiagnostics(ts.createProgram([filename], compilerOptions, host));
+        expect(diagnostics.every(diagnostic => diagnostic.code === 2578)).toBe(true);
+        return { status: diagnostics.length ? 1 : 0 };
+      });
+      await import("./smoke-test.js");
+      expect(checked).toBe(2);
+      expect(process.exitCode).toBe(defect === "valid" ? originalExitCode : 1);
+    }
+  );
+
   it.each(["npm", "bun"])("fails when %s cannot resolve the tarball's peers without consumer overrides", async installer => {
     const failure = new Error("Package peers do not resolve to one filesystem");
     execSync.mockImplementation((command, options) => {

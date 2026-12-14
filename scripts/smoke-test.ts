@@ -315,6 +315,29 @@ const publicFs: FuseFileSystem = fs;
 const rootFs: typeof fs = createMemoryFuseFileSystem();
 new Shell({ fs: publicFs });
 makeFsModule({ adapter: rootFs });
+// Valid inputs alone also compile when declarations erase types or handle brands.
+// @ts-expect-error Emitted filesystems must reject incomplete adapters.
+const invalidFs: typeof fs = {};
+// @ts-expect-error Inodes must remain opaque.
+await fs.getattr(1n);
+// @ts-expect-error Unbranded objects must not manufacture inodes.
+const invalidInode: typeof fs.root = {};
+const file = await fs.open(fs.root, { access: "read" });
+const directory = await fs.opendir(fs.root);
+// @ts-expect-error File reads must reject directory handles.
+await fs.read(fs.root, directory, 0n, 1);
+// @ts-expect-error Directory reads must reject file handles.
+await fs.readdir(fs.root, file, 0n, 1);
+// @ts-expect-error File handles must not be usable as inodes.
+await fs.getattr(file);
+// @ts-expect-error The root Shell must reject incomplete filesystem adapters.
+new Shell({ fs: {} });
+// @ts-expect-error The root SafeJS module must reject incomplete filesystem adapters.
+makeFsModule({ adapter: {} });
+${["poe-code/safe-fs", "poe-code/safe-fs/core", "@poe-platform/safe-fs", "@poe-platform/safe-fs/core"].flatMap((specifier, index) =>
+  ["FileSystem", "FileDescriptor", "FileSystemCapabilities"].map(name =>
+    `// @ts-expect-error The inode FUSE API must not retain the legacy ${name} export.\ntype Legacy${name}${index} = import(${JSON.stringify(specifier)}).${name};`
+  )).join("\n")}
 `);
   writeFileSync(path.join(sdkProjectDir, "tsconfig.declarations.json"), JSON.stringify({
     compilerOptions: {

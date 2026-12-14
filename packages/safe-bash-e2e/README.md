@@ -29,6 +29,40 @@ npm --workspace=safe-bash-e2e run bench -- --out-dir ../../out/safe-bash-benchma
 
 Set `SAFE_BASH_E2E_BACKEND=rust` to select Rust/Wasm. Use the benchmark CLI’s `--linux-commands` mode for native comparisons and verify exit status, output, and file effects before comparing timings.
 
+Measure remote-filesystem pressure around a command with `measureFilesystem`:
+
+```ts
+import { measureFilesystem } from "safe-bash-e2e";
+
+// Seed fixtures and warm the command before attaching to its exclusive filesystem.
+const measurement = measureFilesystem(fs, { latencyMs: 5 });
+try {
+  await runCommand();
+  await cleanupCommand();
+} finally {
+  measurement.restore();
+}
+console.log(JSON.stringify(measurement.snapshot(), null, 2));
+// Validate output and dispose the filesystem after restoring its methods.
+```
+
+The JSON reports calls and failures by operation, actual read/write bytes, transfer-size
+buckets, exact repeated read ranges, peak concurrent operations, and per-inode input
+and anonymous-scratch traffic. Publication bytes mean chunks consumed by the backend;
+they do not prove a successful commit. Child fast paths and publication are included
+in aggregates but have no per-inode attribution. Paths are first observed spellings.
+File and range detail each retain at most 10,000 entries; truncation is explicit and
+aggregate call/byte counts remain complete. Repeated ranges identify opportunities
+to investigate, not proof that a read was redundant across mutations or handles.
+
+`latencyMs` adds a simulated delay to each asynchronous filesystem method. These
+are API calls, not database-query counts; backend caching, batching, and internal
+queries require separate backend instrumentation. Inclusive operation timings can
+overlap. Wrapping methods adds overhead and changes promise identity and synchronous
+fast-path behavior, so compare outputs with an uninstrumented run and keep native
+timings separate. Use an exclusively owned filesystem and await all work before
+restoring it; fixture setup and validation otherwise inflate the reported traffic.
+
 ## Behavior and limits
 
 This is an optional on-demand suite; it is not part of the default unit or release pipeline. Native comparisons require the relevant tools. Rust/Wasm cases with supplied filesystems or JavaScript commands require WebAssembly Promise Integration; Node 24 uses `--experimental-wasm-jspi`. `SAFE_BASH_E2E_FORCE_NATIVE=0` permits the TypeScript companion. Benchmarks describe the measured workload and environment, not universal speed or compatibility.

@@ -23,6 +23,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
   };
   const themeFonts: {major?: string | undefined; minor?: string | undefined} = {};
   const asianThemeFonts: {majorEastAsia?: string | undefined; minorEastAsia?: string | undefined} = {};
+  const complexThemeFonts: {majorBidi?: string | undefined; minorBidi?: string | undefined} = {};
   // Theme language, not run language, selects the supplemental Asian face.
   const asianScript = new Map([
     ["zh-cn", "Hans"], ["zh-sg", "Hans"], ["zh-hans", "Hans"],
@@ -33,6 +34,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     for await (const group of theme.elements(0, theme.count, [name + "Font"])) {
       for await (const latin of theme.elements(group.open + 1, group.end, ["latin"], true)) themeFonts[name] = await value(theme, latin, "typeface");
       for await (const asian of theme.elements(group.open + 1, group.end, ["ea"], true)) asianThemeFonts[`${name}EastAsia`] = await value(theme, asian, "typeface");
+      for await (const complex of theme.elements(group.open + 1, group.end, ["cs"], true)) complexThemeFonts[`${name}Bidi`] = await value(theme, complex, "typeface");
       if (asianScript) for await (const font of theme.elements(group.open + 1, group.end, ["font"], true)) {
         if (await value(theme, font, "script") !== asianScript) continue;
         const family = await value(theme, font, "typeface");
@@ -67,7 +69,8 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
         const asianTheme = await value(owner, font, "eastAsiaTheme");
         const asian = (asianTheme === "majorEastAsia" || asianTheme === "minorEastAsia" ? asianThemeFonts[asianTheme] : undefined) || await value(owner, font, "eastAsia");
         if (asian !== undefined) result.asian = await key(asian);
-        const complex = await value(owner, font, "cs");
+        const complexTheme = await value(owner, font, "cstheme");
+        const complex = (complexTheme === "majorBidi" || complexTheme === "minorBidi" ? complexThemeFonts[complexTheme] : undefined) || await value(owner, font, "cs");
         if (complex !== undefined) result.complex = await key(complex);
       }
       for await (const language of owner.elements(property.open + 1, property.end, ["lang"], true)) {

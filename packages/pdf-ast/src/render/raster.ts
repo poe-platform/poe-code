@@ -668,21 +668,23 @@ function *projectStrokeSubpaths(segments: readonly PdfPathSegment[], pageHeight:
 }
 
 /** Replayable fill geometry. Only the current segment and cubic subdivision
- * stack are resident; each scanline can traverse edges without a path copy. */
-function screenFillEdges(segments: readonly PdfPathSegment[], toScreen: (x: number, y: number) => StrokePoint, stored?: PdfStoredPath, input?: RasterImageInput, degenerateOnly = false, collapsed?: Edge[]): Iterable<Edge | undefined> {
+ * stack are resident; each scanline can traverse edges without a path copy.
+ * Project directly into scalar endpoints, preserving the subtraction/multiplication
+ * order without allocating intermediate point pairs for every segment. */
+function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, originX: number, pageTop: number,
+  offsetX: number, offsetY: number, stored?: PdfStoredPath, input?: RasterImageInput, degenerateOnly = false, collapsed?: Edge[]): Iterable<Edge | undefined> {
   return { *[Symbol.iterator]() {
-    let current: StrokePoint = [0, 0], first: StrokePoint | undefined;
-    let points = 0;
+    let currentX = 0, currentY = 0, firstX = 0, firstY = 0, points = 0;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, work = 0;
-    function edge(a: StrokePoint, b: StrokePoint): Edge | undefined {
+    function edge(x0: number, y0: number, x1: number, y1: number): Edge | undefined {
       if (degenerateOnly || collapsed) {
         // Once a subpath spans both axes it cannot become collapsed later.
         if (!(minX < maxX && minY < maxY)) {
-          minX = Math.min(minX, a[0], b[0]); maxX = Math.max(maxX, a[0], b[0]);
-          minY = Math.min(minY, a[1], b[1]); maxY = Math.max(maxY, a[1], b[1]);
+          minX = Math.min(minX, x0, x1); maxX = Math.max(maxX, x0, x1);
+          minY = Math.min(minY, y0, y1); maxY = Math.max(maxY, y0, y1);
         }
       }
-      if (!degenerateOnly) return { x0: a[0], y0: a[1], x1: b[0], y1: b[1] };
+      if (!degenerateOnly) return { x0, y0, x1, y1 };
     }
     function finish(): Edge | undefined {
       let result: Edge | undefined;
@@ -702,47 +704,55 @@ function screenFillEdges(segments: readonly PdfPathSegment[], toScreen: (x: numb
       if (!segment) { yield; continue; }
       if (++work % 16384 === 0) yield;
       if (segment.kind === "move" || segment.kind === "rect") {
-        if (first && points > 1) { const closing = edge(current, first); if (closing) yield closing; }
+        if (points > 1) { const closing = edge(currentX, currentY, firstX, firstY); if (closing) yield closing; }
         { const collapsed = finish(); if (collapsed) yield collapsed; }
-        current = toScreen(segment.x, segment.y); first = current; points = 1;
+        currentX = (segment.x - originX) * scale - offsetX;
+        currentY = (pageTop - segment.y) * scale - offsetY;
+        firstX = currentX; firstY = currentY; points = 1;
         if (segment.kind === "rect") {
-          const second = toScreen(segment.x + segment.width, segment.y), third = toScreen(segment.x + segment.width, segment.y + segment.height), fourth = toScreen(segment.x, segment.y + segment.height);
-          for (const [a, b] of [[current, second], [second, third], [third, fourth], [fourth, current]] as const) {
-            const side = edge(a, b); if (side) yield side;
+          const right = (segment.x + segment.width - originX) * scale - offsetX;
+          const top = (pageTop - (segment.y + segment.height)) * scale - offsetY;
+          for (let side = 0; side < 4; side++) {
+            const next = edge(side === 0 || side === 3 ? currentX : right, side < 2 ? currentY : top,
+              side < 2 ? right : currentX, side === 0 || side === 3 ? currentY : top);
+            if (next) yield next;
           }
           { const collapsed = finish(); if (collapsed) yield collapsed; }
-          first = undefined; points = 0;
+          points = 0;
         }
       } else if (segment.kind === "line") {
-        if (!first) {first = current; points = 1;}
-        const next = toScreen(segment.x, segment.y), side = edge(current, next);
+        if (!points) { firstX = currentX; firstY = currentY; points = 1; }
+        const x = (segment.x - originX) * scale - offsetX, y = (pageTop - segment.y) * scale - offsetY;
+        const side = edge(currentX, currentY, x, y);
         if (side) yield side;
-        current = next; points++;
+        currentX = x; currentY = y; points++;
       } else if (segment.kind === "cubic") {
-        if (!first) {first = current; points = 1;}
-        const a = toScreen(segment.x1, segment.y1), b = toScreen(segment.x2, segment.y2), end = toScreen(segment.x, segment.y);
+        if (!points) { firstX = currentX; firstY = currentY; points = 1; }
+        const x = (segment.x - originX) * scale - offsetX, y = (pageTop - segment.y) * scale - offsetY;
         // Once flattened points span both axes, later curves cannot make this
         // subpath collapsed. The ordinary fill still subdivides every curve.
         if (degenerateOnly && minX < maxX && minY < maxY) {
-          current = end; points++; continue;
+          currentX = x; currentY = y; points++; continue;
         }
         let initial = true;
-        for (const next of flattenCubicPoints(current[0], current[1], a[0], a[1], b[0], b[1], end[0], end[1])) {
+        for (const next of flattenCubicPoints(currentX, currentY,
+          (segment.x1 - originX) * scale - offsetX, (pageTop - segment.y1) * scale - offsetY,
+          (segment.x2 - originX) * scale - offsetX, (pageTop - segment.y2) * scale - offsetY, x, y)) {
           if (initial) {initial = false; continue;}
           if (++work % 16384 === 0) yield;
-          const side = edge(current, next);
+          const side = edge(currentX, currentY, next[0], next[1]);
           if (side) yield side;
-          current = next; points++;
-          if (degenerateOnly && minX < maxX && minY < maxY) { current = end; break; }
+          currentX = next[0]; currentY = next[1]; points++;
+          if (degenerateOnly && minX < maxX && minY < maxY) { currentX = x; currentY = y; break; }
         }
       } else {
-        if (first && points > 1) { const closing = edge(current, first); if (closing) yield closing; }
+        if (points > 1) { const closing = edge(currentX, currentY, firstX, firstY); if (closing) yield closing; }
         { const collapsed = finish(); if (collapsed) yield collapsed; }
-        if (first) current = first;
-        first = undefined; points = 0;
+        if (points) { currentX = firstX; currentY = firstY; }
+        points = 0;
       }
     }
-    if (first && points > 1) { const closing = edge(current, first); if (closing) yield closing; }
+    if (points > 1) { const closing = edge(currentX, currentY, firstX, firstY); if (closing) yield closing; }
     { const collapsed = finish(); if (collapsed) yield collapsed; }
   }};
 }
@@ -1477,7 +1487,6 @@ function *renderDisplayListLayerSteps(
   const [originX, originY] = displayList.origin ?? [0, 0];
   const pageTop = originY + displayList.height;
   const offsetX = window?.x ?? 0, offsetY = window?.y ?? 0;
-  const toScreen = (x: number, y: number): StrokePoint => [(x - originX) * scale - offsetX, (pageTop - y) * scale - offsetY];
   const width = window?.width ?? Math.max(1, Math.ceil(displayList.width * scale));
   const height = window?.height ?? Math.max(1, Math.ceil(displayList.height * scale));
   for (const op of paintOperations(displayList)) {
@@ -1585,7 +1594,7 @@ function *renderDisplayListLayerSteps(
     const strokeMode = options.thinLineMode === "shape" ? "none" : options.thinLineMode;
     if (operation.kind === "path") {
       const path = operation.value;
-      if (path.fillColor) fillEdges = yield* cacheEdgesSteps(screenFillEdges(path.segments, toScreen, path.storedSegments, images, false, collapsed), path.storedSegments?.storage, images);
+      if (path.fillColor) fillEdges = yield* cacheEdgesSteps(screenFillEdges(path.segments, scale, originX, pageTop, offsetX, offsetY, path.storedSegments, images, false, collapsed), path.storedSegments?.storage, images);
       if (path.strokeColor) outlineEdges = yield* cacheEdgesSteps(strokeEdges(strokeContourPoints(path, displayList.height, scale, originX, originY, offsetX, offsetY, images, strokeMode)), path.storedSegments?.storage, images);
       if ((!fillEdges || Array.isArray(fillEdges)) && (!outlineEdges || Array.isArray(outlineEdges))) {
         // Cull using actual fill and stroke outlines, including caps and joins,
@@ -1626,7 +1635,7 @@ function *renderDisplayListLayerSteps(
         if (!clip) { yield; continue; }
         if (++work % 16384 === 0) yield;
         const { segments, fillRule } = "segments" in clip ? clip : { segments: clip, fillRule: "nonzero" as const };
-        (yield* fillMaskScanline4x4Steps(clipMask, width, height, screenFillEdges(segments, toScreen, "segments" in clip ? clip.storedSegments : undefined, images), fillRule, !firstClip));
+        (yield* fillMaskScanline4x4Steps(clipMask, width, height, screenFillEdges(segments, scale, originX, pageTop, offsetX, offsetY, "segments" in clip ? clip.storedSegments : undefined, images), fillRule, !firstClip));
         firstClip = false;
       }
       cachedClips = clips;
@@ -1680,7 +1689,7 @@ function *renderDisplayListLayerSteps(
         const edges = fillEdges!;
         const clipScreen: [number, number, number, number] | undefined = path.clipRect ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
         (yield* fillEdgesScanline4x4Steps(rgba, width, height, edges, transferColor(options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.transferMaps), shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (glyphOutline ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha, undefined, undefined,
-          Array.isArray(edges) && collapsed.length <= 128 ? collapsed : screenFillEdges(path.segments, toScreen, path.storedSegments, images, true), glyphOutline && !aaTxt));
+          Array.isArray(edges) && collapsed.length <= 128 ? collapsed : screenFillEdges(path.segments, scale, originX, pageTop, offsetX, offsetY, path.storedSegments, images, true), glyphOutline && !aaTxt));
       }
       if (path.strokeColor) {
         const strokeAlpha = shapeOnly ? 1 : path.strokeAlpha ?? 1;

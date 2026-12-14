@@ -1850,19 +1850,19 @@
           "portable": true
         },
         "safe-bash-command-wkhtmltopdf": {
-          "version": "0.0.15",
+          "version": "0.0.18",
           "dependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.7",
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.75",
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
             "css-tree": "3.2.1",
             "parse5": "7.3.0",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
           },
           "devDependencies": {
-            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.7",
+            "@poe-code/pdf-ast": "npm:@poe-platform/pdf-ast@0.0.75",
             "@types/css-tree": "3.2.0",
             "esbuild": "0.28.1",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
           },
           "portable": true
         },
@@ -5081,7 +5081,7 @@
     "safe-bash-command-unrtf": "npm:@poe-platform/safe-bash-command-unrtf@0.0.15",
     "safe-bash-command-bc": "npm:@poe-platform/safe-bash-command-bc@0.0.15",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.16",
-    "safe-bash-command-wkhtmltopdf": "npm:@poe-platform/safe-bash-command-wkhtmltopdf@0.0.15",
+    "safe-bash-command-wkhtmltopdf": "npm:@poe-platform/safe-bash-command-wkhtmltopdf@0.0.18",
     "safe-bash-command-sqlite3": "npm:@poe-platform/safe-bash-command-sqlite3@0.0.17",
     "tsx": "^4.23.12",
     "safe-bash-command-tac": "npm:@poe-platform/safe-bash-command-tac@0.0.15",

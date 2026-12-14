@@ -25,6 +25,12 @@ function maximum(value: number | undefined): number {
   return Math.min(result, Number.MAX_SAFE_INTEGER);
 }
 
+/** Keep one bounded pixel scan outside the async generator's state machine. */
+function opaqueAlpha(bytes: Uint8Array, start: number, end: number): boolean {
+  for (let at = start; at < end; at += 4) if (bytes[at] !== 255) return false;
+  return true;
+}
+
 /** Document-owner orchestration around pure PNG codecs. Pixel inspection and
  * compressed-length discovery use only caller-authorized retained staging. */
 export async function* encodeRetainedPng(width: number, height: number, input: AsyncIterable<Uint8Array>, storage: PdfIndexStorage,
@@ -44,9 +50,15 @@ export async function* encodeRetainedPng(width: number, height: number, input: A
   async function* inspect(): AsyncGenerator<Uint8Array> {
     for await (const bytes of readBytes(input, signal)) {
       if (bytes.length > Number.MAX_SAFE_INTEGER - inputBytes) throw new PdfError("E_LIMIT", "PNG input byte limit exceeded");
-      if (opaque) for (let at = (3 - inputBytes % 4 + 4) % 4; at < bytes.length; at += 4) {
-        if (bytes[at] !== 255) { opaque = false; break; }
-        if (++inspected % 262144 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
+      if (opaque) for (let at = (3 - inputBytes % 4 + 4) % 4; at < bytes.length;) {
+        const end = Math.min(bytes.length, at + (262144 - inspected) * 4);
+        if (!opaqueAlpha(bytes, at, end)) { opaque = false; break; }
+        inspected += Math.ceil((end - at) / 4);
+        at = end;
+        if (inspected === 262144) {
+          inspected = 0;
+          await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted();
+        }
       }
       const take = Math.max(0, Math.min(bytes.length, expected - inputBytes)); inputBytes += bytes.length;
       if (take) yield bytes.subarray(0, take);

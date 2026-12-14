@@ -10,6 +10,41 @@ import { encodeRetainedPng } from "./retained-png.js";
 import { framePngChunks } from "./png-stream.js";
 import { crc32 } from "node:zlib";
 
+it.each([0, 1, 2, 3])("checks alpha across an inspection-budget boundary with %i leading bytes", async leading => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  const data = new Uint8Array(262145 * 4).fill(255);
+  data[data.length - 1] = 254;
+  async function* input() {
+    yield data.subarray(0, leading);
+    yield data.subarray(leading);
+  }
+  try {
+    await expect(async () => {
+      for await (const bytes of encodeRetainedPng(262145, 1, input(), { fs, directory: "/scratch" }, { alpha: "opaque" })) void bytes;
+    }).rejects.toThrow("transparency");
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  } finally { await fs.destroy(); }
+});
+
+it("cancels at the inspection budget before reading the next alpha byte", async () => {
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  const controller = new AbortController(), reason = new Error("stop alpha inspection");
+  const data = new Uint8Array(262145 * 4).fill(255);
+  data[data.length - 1] = 254;
+  async function* input() {
+    setTimeout(() => controller.abort(reason), 0);
+    yield data;
+  }
+  try {
+    await expect(async () => {
+      for await (const bytes of encodeRetainedPng(262145, 1, input(), { fs, directory: "/scratch" }, { alpha: "opaque", signal: controller.signal })) void bytes;
+    }).rejects.toBe(reason);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  } finally { await fs.destroy(); }
+});
+
 it.each([[1, 31], [7, 131], [16384, 131073], [65536, 131073], [65536, 0]])(
   "frames PNG checksums like zlib with %i-byte output chunks and %i IDAT bytes", async (chunkBytes, length) => {
     const payload = Uint8Array.from({length}, (_, i) => i * 197 + 11);

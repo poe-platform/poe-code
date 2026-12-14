@@ -88,9 +88,15 @@ if (key === "release") return async (...args: Parameters<FuseFileSystem["release
     const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
   } });
   const args = ["in.pdf", "--json=2", "--json-stream-data=inline", ...(mode === "sink" ? [] : ["out.json"])], carrier = createCommandArguments(args);
-  const expected = mode === "late-decode" ? await runQpdfCli(args, new Map([["in.pdf", input]])).catch(error => error as Error) : undefined;
-  await assert.rejects(async () => createQpdfCommand({ limits: { maxInputBytes: mode === "input-limit" ? 1 : Infinity, maxOutputBytes: mode === "output-limit" ? 1 : Infinity } }).execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal,
-    stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write() { writes++; if (mode === "sink") throw reason; } }, stderr: { async write() {} } }), error => mode.endsWith("limit") ? error instanceof Error && error.message.toLowerCase().includes("limit") : mode === "late-decode" ? error instanceof Error && expected instanceof Error && error.message === expected.message : error === reason);
+  const stderr: Uint8Array[] = [];
+  const execute = async () => createQpdfCommand({ limits: { maxInputBytes: mode === "input-limit" ? 1 : Infinity, maxOutputBytes: mode === "output-limit" ? 1 : Infinity } }).execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: controller.signal,
+    stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write() { writes++; if (mode === "sink") throw reason; } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
+  if (mode === "late-decode") {
+    const expected = await runQpdfCli(args, new Map([["in.pdf", input]]));
+    assert.equal(expected.exitCode, 2); assert.equal((await execute()).exitCode, 2);
+    assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
+    assert.equal(expected.stderr, "qpdf: Unsupported PDF filter: UnsupportedJsonFilter\n");
+  } else await assert.rejects(execute, error => mode.endsWith("limit") ? error instanceof Error && error.message.toLowerCase().includes("limit") : error === reason);
   if (mode === "input-limit") assert.equal(reads, 0); assert.equal(published, 0); assert.equal(writes, mode === "sink" ? 1 : 0); assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.json")), "original"); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });
 
@@ -122,16 +128,17 @@ for (const title of ["chapter", "", "decode-first"]) it(`matches buffered JSON f
   const doc = PdfDocument.create(); doc.addPage(); doc.addPage();
   dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "Outlines", cosDict({ First: cosDict({ Title: cosString(title), Dest: cosArray([cosNumber(1.9), cosName("Fit")]) }) }));
   if (title === "decode-first") { const stream = cosStream(new Uint8Array(10), { compress: false }); dictSet(stream.dict, "Filter", cosName("UnsupportedFirstFilter")); doc.cos.allocateObject(stream); }
-  const input = doc.save(), args = ["in.pdf", "--json=2", "--json-stream-data=inline"], expected = await runQpdfCli(args, new Map([["in.pdf", input]])).catch(error => error as Error);
+  const input = doc.save(), args = ["in.pdf", "--json=2", "--json-stream-data=inline"], expected = await runQpdfCli(args, new Map([["in.pdf", input]]));
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input); const carrier = createCommandArguments(args); let writes = 0;
-  const chunks: Uint8Array[] = [];
+  const chunks: Uint8Array[] = [], stderr: Uint8Array[] = [];
   const execute = async () => createQpdfCommand().execute({ command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: fs, signal: new AbortController().signal,
-    stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { writes++; chunks.push(bytes.slice()); } }, stderr: { async write() {} } });
+    stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write(bytes) { writes++; chunks.push(bytes.slice()); } }, stderr: { async write(bytes) { stderr.push(bytes.slice()); } } });
   if (title === "decode-first") {
-    await assert.rejects(execute, error => error instanceof Error && expected instanceof Error && error.message === expected.message);
+    assert.equal(expected.exitCode, 2); assert.equal((await execute()).exitCode, 2);
+    assert.equal(Buffer.concat(stderr).toString(), expected.stderr);
+    assert.equal(expected.stderr, "qpdf: Unsupported PDF filter: UnsupportedFirstFilter\n");
     assert.equal(writes, 0);
   } else {
-    assert.ok(!(expected instanceof Error));
     assert.equal((await execute()).exitCode, 0);
     const actual = JSON.parse(Buffer.concat(chunks).toString());
     assert.deepEqual(actual, JSON.parse(expected.stdout));

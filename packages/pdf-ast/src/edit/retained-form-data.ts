@@ -62,11 +62,24 @@ export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfInd
     await text.load(source);const prefix=await text.prefix();
     if(prefix==="%FDF-"||(await text.indexOf("/FDF")>=0&&await text.indexOf("/Fields")>=0))await parseRetainedFdf(source,storage,set,signal);
     else if(prefix.startsWith("<")||await text.indexOf("<fields")>=0){
-      let position=0,head=-1,field="";
+      let position=0,head=-1,field="",valueTag="",value="";
       while(position<text.length){
-        await checkpoint();const lt=await text.indexOf("<",position);if(lt<0)break;const gt=await text.indexOf(">",lt+1);if(gt<0)break;
+        await checkpoint();const lt=await text.indexOf("<",position);if(lt<0)break;
+        if(valueTag)value+=decodeFormDataEntities(await text.read(position,lt));
+        const marker=await text.read(lt,Math.min(text.length,lt+9)),cdata=marker.startsWith("<![CDATA["),comment=marker.startsWith("<!--"),instruction=marker.startsWith("<?");
+        if(cdata||comment||instruction){
+          const start=lt+(cdata?9:comment?4:2),end=await text.indexOf(cdata?"]]>" :comment?"-->":"?>",start);
+          if(end<0)break;
+          if(cdata&&valueTag)value+=await text.read(start,end);
+          position=end+(instruction?2:3);continue;
+        }
+        const gt=await text.indexOf(">",lt+1);if(gt<0)break;
         const raw=(await text.read(lt+1,gt)).trim();position=gt+1;
         if(raw.startsWith("?")||raw.startsWith("!"))continue;
+        if(valueTag){
+          if(raw.startsWith("/")&&raw.slice(1).trim()===valueTag){if(field)await set(field,value?[value]:[],true);valueTag="";value="";}
+          continue;
+        }
         if(raw.startsWith("/")){
           const closeTag=raw.slice(1).trim();
           if(closeTag.slice(closeTag.indexOf(":")+1).toLowerCase()==="field"&&head!==-1){const row=(await readStoredRecord<{field:string;previous:number}>(state,head,signal)).value;field=row.field;head=row.previous;}continue;
@@ -77,7 +90,7 @@ export async function* parseRetainedFormData(source:PdfFileSource,storage:PdfInd
           if(!selfClosing){head=await appendStoredRecord(state,{field,previous:head},-1,signal);field=field&&part?`${field}.${part}`:field||part;}
         }else if(name==="value"&&selfClosing&&head!==-1){if(field)await set(field,[],true);
         }else if(name==="value"&&!selfClosing&&head!==-1){
-          const closingTag=`</${qualifiedName.slice(0, qualifiedName.indexOf(":") + 1)}value>`,close=await text.indexOf(closingTag,position);if(close>=0){const value=decodeFormDataEntities(await text.read(position,close));if(field)await set(field,value?[value]:[],true);position=close+closingTag.length;}
+          valueTag=`${qualifiedName.slice(0,qualifiedName.indexOf(":")+1)}value`;
         }
       }
     }else{

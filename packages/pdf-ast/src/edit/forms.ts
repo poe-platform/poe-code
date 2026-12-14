@@ -791,16 +791,41 @@ function extractAttributeValue(tagBody: string, attrName: string): string | unde
 
 function parseXfdfString(text: string, out: Map<string, string | boolean | string[]>): void {
   const fieldStack: string[] = [];
+  let valueTag = "", value = "";
   let pos = 0;
   while (pos < text.length) {
     const lt = text.indexOf("<", pos);
     if (lt === -1) break;
+    if (valueTag) value += decodeFormDataEntities(text.slice(pos, lt));
+    const cdata = text.startsWith("<![CDATA[", lt);
+    const comment = text.startsWith("<!--", lt);
+    const instruction = text.startsWith("<?", lt);
+    if (cdata || comment || instruction) {
+      const start = lt + (cdata ? 9 : comment ? 4 : 2);
+      const end = text.indexOf(cdata ? "]]>" : comment ? "-->" : "?>", start);
+      if (end === -1) break;
+      if (cdata && valueTag) value += text.slice(start, end);
+      pos = end + (instruction ? 2 : 3);
+      continue;
+    }
     const gt = text.indexOf(">", lt + 1);
     if (gt === -1) break;
     const rawTag = text.slice(lt + 1, gt).trim();
     pos = gt + 1;
 
     if (rawTag.startsWith("?") || rawTag.startsWith("!")) continue;
+    if (valueTag) {
+      if (rawTag.startsWith("/") && rawTag.slice(1).trim() === valueTag) {
+        const name = fieldStack.filter(Boolean).join(".");
+        if (name) {
+          const previous = out.get(name);
+          out.set(name, [...(Array.isArray(previous) ? previous : []), ...(value ? [value] : [])]);
+        }
+        valueTag = "";
+        value = "";
+      }
+      continue;
+    }
     if (rawTag.startsWith("/")) {
       const closeTag = rawTag.slice(1).trim();
       const closeName = closeTag.slice(closeTag.indexOf(":") + 1).toLowerCase();
@@ -824,17 +849,7 @@ function parseXfdfString(text: string, out: Map<string, string | boolean | strin
       const name = fieldStack.filter(Boolean).join("."), previous = out.get(name);
       if (name) out.set(name, Array.isArray(previous) ? previous : []);
     } else if (tagName === "value" && !selfClosing && fieldStack.length > 0) {
-      const closingTag = `</${qualifiedName.slice(0, qualifiedName.indexOf(":") + 1)}value>`;
-      const closeVal = text.indexOf(closingTag, pos);
-      if (closeVal !== -1) {
-        const rawVal = decodeFormDataEntities(text.slice(pos, closeVal));
-        const fullFieldName = fieldStack.filter(Boolean).join(".");
-        if (fullFieldName) {
-          const prev = out.get(fullFieldName);
-          out.set(fullFieldName, [...(Array.isArray(prev) ? prev : []), ...(rawVal ? [rawVal] : [])]);
-        }
-        pos = closeVal + closingTag.length;
-      }
+      valueTag = `${qualifiedName.slice(0, qualifiedName.indexOf(":") + 1)}value`;
     }
   }
 }

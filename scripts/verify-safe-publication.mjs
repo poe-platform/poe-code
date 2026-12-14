@@ -263,6 +263,8 @@ import * as contracts from "@poe-platform/safe-bash/contracts/command";
 import * as values from "@poe-platform/safe-bash/contracts/value";
 import { createExiftoolCommand, createExiftoolArguments } from "@poe-platform/safe-bash/commands/exiftool";
 import { createWkhtmltopdfCommand } from "@poe-platform/safe-bash/commands/wkhtmltopdf";
+import { baseAgentCommands } from "@poe-platform/safe-bash/registry";
+import { trashCommands } from "@poe-platform/safe-bash/commands/trash";
 assert.equal(typeof safeFs.createMemoryFuseFileSystem, "function");
 assert.equal(typeof safeBash.Shell, "function");
 // The Node entry adds its worker-backed timeout policy to the portable shell.
@@ -280,6 +282,66 @@ assert.equal(raw.args[0], raw.args[1]);
 assert.deepEqual([...raw.bytes(0)], [255]);
 assert.deepEqual([...raw.bytes(1)], [254]);
 assert.throws(() => contracts.getCommandArguments({ args: [...raw.args], argumentValues: raw }), safeBash.CommandArgumentIdentityError);
+// Standalone releases must preserve ordinary removal even with trash installed.
+const removalFs = safeFs.createMemoryFuseFileSystem();
+const removalShell = new safeBash.Shell({ fs: removalFs });
+try {
+  const trashCalls = [];
+  removalFs.trashPut = async (parent, name) => {
+    assert.equal(parent, removalFs.root);
+    assert.equal(new TextDecoder().decode(name), "trash-file");
+    trashCalls.push("put");
+    await safeFs.renameFusePath(removalFs, "/trash-file", "/trashed-file");
+  };
+  removalFs.trashList = async directory => {
+    assert.equal(directory, removalFs.root);
+    trashCalls.push("list");
+    return [{ item: "trashed-file", path: "/trash-file", deletionDate: "2026-12-01" }];
+  };
+  removalFs.trashRestore = async (directory, item) => {
+    assert.equal(directory, removalFs.root);
+    assert.equal(item, "trashed-file");
+    trashCalls.push("restore");
+    await safeFs.renameFusePath(removalFs, "/trashed-file", "/trash-file");
+  };
+  try {
+    removalShell.use(baseAgentCommands()).use(trashCommands({ replace: true }));
+    await safeFs.writeFuseFile(removalFs, "/remove-file", new TextEncoder().encode("remove"));
+    await safeFs.mkdirFusePath(removalFs, "/remove-directory/nested", { recursive: true });
+    await safeFs.writeFuseFile(removalFs, "/remove-directory/nested/file", new TextEncoder().encode("remove tree"));
+    for (const [command, filename] of [
+      ["rm /remove-file", "/remove-file"],
+      ["rm -rf /remove-directory", "/remove-directory"]
+    ]) {
+      const result = await removalShell.exec(command);
+      assert.equal(result.exitCode, 0, command + ": " + result.stderr);
+      assert.equal(result.stdout, "", command);
+      assert.equal(result.stderr, "", command);
+      assert.deepEqual(trashCalls, [], "Ordinary rm must not invoke trash");
+      await assert.rejects(safeFs.readFuseFile(removalFs, filename),
+        error => error instanceof safeFs.FsError && error.code === "ENOENT", "Ordinary rm must remove " + filename);
+    }
+    await safeFs.writeFuseFile(removalFs, "/trash-file", new TextEncoder().encode("restore me"));
+    const trashed = await removalShell.exec("trash-put /trash-file");
+    assert.equal(trashed.exitCode, 0, trashed.stderr);
+    assert.deepEqual(trashCalls, ["put"], "Explicit trash must invoke filesystem trash");
+    await assert.rejects(safeFs.readFuseFile(removalFs, "/trash-file"),
+      error => error instanceof safeFs.FsError && error.code === "ENOENT");
+    assert.equal(new TextDecoder().decode(await safeFs.readFuseFile(removalFs, "/trashed-file")), "restore me");
+    const listed = await removalShell.exec("trash-list");
+    assert.equal(listed.exitCode, 0, listed.stderr);
+    assert.equal(listed.stdout, "trashed-file\\t2026-12-01\\t/trash-file\\n");
+    const restored = await removalShell.exec("trash-restore trashed-file");
+    assert.equal(restored.exitCode, 0, restored.stderr);
+    assert.deepEqual(trashCalls, ["put", "list", "restore"]);
+  } finally {
+    await removalShell.dispose();
+  }
+  assert.equal(new TextDecoder().decode(await safeFs.readFuseFile(removalFs, "/trash-file")), "restore me",
+    "Shell disposal must preserve the caller's filesystem and restored contents");
+} finally {
+  await removalFs.destroy();
+}
 `;
 
 const safeJsSmoke = `

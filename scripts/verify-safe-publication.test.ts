@@ -183,6 +183,62 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
 }
 
 describe("public safe-package verification", () => {
+  it.each([
+    ["valid", ""],
+    ["rm /remove-file", "Ordinary rm must remove"],
+    ["rm -rf /remove-directory", "Ordinary rm must remove"],
+    ["trash-put /trash-file", "Explicit trash must invoke"],
+    ["rm invokes trash", "Ordinary rm must not invoke trash"]
+  ])("checks standalone shell removal semantics: %s", async (defect, message) => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    const { Shell } = await import("@poe-platform/safe-bash");
+    const exec = Shell.prototype.exec;
+    const spy = vi.spyOn(Shell.prototype, "exec").mockImplementation(async function (...args) {
+      if (args[0] === defect) return { exitCode: 0, stdout: "", stderr: "" };
+      if (defect === "rm invokes trash" && args[0] === "rm /remove-file") {
+        await exec.call(this, "trash-list");
+      }
+      return exec.apply(this, args);
+    });
+    let checked = 0;
+    context.run.mockImplementation(async (command, args, options) => {
+      const output = await install(command, args, options);
+      if (command !== process.execPath || !args.includes("--eval")) return output;
+      checked++;
+      const source = args.at(-1)!;
+      const modules = new Map<string, unknown>([["./fuse-consumer.mjs", {}]]);
+      for (const statement of ts.createSourceFile("smoke.mjs", source, ts.ScriptTarget.ESNext, true).statements) {
+        if (ts.isImportDeclaration(statement) && ts.isStringLiteral(statement.moduleSpecifier)) {
+          const specifier = statement.moduleSpecifier.text;
+          modules.set(specifier, await import(specifier));
+        }
+      }
+      const compiled = ts.transpileModule(source, { compilerOptions: {
+        module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true
+      } }).outputText;
+      const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+      await new AsyncFunction("require", "exports", compiled)((specifier: string) => {
+        if (!modules.has(specifier)) throw new Error(`Unexpected smoke import: ${specifier}`);
+        return modules.get(specifier);
+      }, {});
+      return output;
+    });
+    try {
+      if (defect === "valid") {
+        await context.verify({ maxAttempts: 1 });
+        expect(checked).toBe(2);
+      } else {
+        await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow(message);
+        expect(checked).toBe(1);
+        expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+      }
+    } finally {
+      spy.mockRestore();
+    }
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
   it.each(["safe-bash", "safe-js", "cohort"].flatMap(selectedPackage =>
     (selectedPackage === "cohort"
       ? ["valid", "root filesystem any", "root shell any", "root module any", "toolcraft filesystem any", "installer filesystem any"]

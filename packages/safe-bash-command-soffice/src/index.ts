@@ -5,7 +5,7 @@ import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx
 import {docxBidiText} from "./docx-bidi.js";
 import {drawDocxBidiLine} from "./docx-bidi-pdf.js";
 import { docxFitWidth } from "./docx-pdf-font.js";
-import { docxFitSpacing } from "./docx-run-size.js";
+import { docxFitSpacing, sameDocxRunProperties } from "./docx-run-size.js";
 import { sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
 import { docxTextShadow, docxUnderlineShadow } from "./docx-shadow.js";

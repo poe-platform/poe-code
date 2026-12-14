@@ -1,6 +1,15 @@
 import type {OfficeElement, OfficeXml} from "./retained-office-xml.js";
 import type {RetainedImage} from "./retained-blocks.js";
 
+// DrawingML flat-cap preset lengths, second-dot counts and gaps, in line-width percent.
+// Recorded from LibreOffice's named ODF dash definitions.
+export const docxPictureDashes = {
+  dash: [400, 0, 300], dot: [100, 0, 300], lgDash: [800, 0, 300],
+  dashDot: [400, 1, 300], lgDashDot: [800, 1, 300], lgDashDotDot: [800, 2, 300],
+  sysDot: [100, 0, 100], sysDash: [300, 0, 100],
+  sysDashDot: [300, 1, 100], sysDashDotDot: [300, 2, 100]
+} as const;
+
 /** Rotation retains glow on Draw shapes; glow alone never changes Writer identity. */
 export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement, rotation: number): Promise<Pick<RetainedImage, "shadow" | "softEdgeRadius" | "glow" | "border" | "stroke">> {
   const result: {shadow?: RetainedImage["shadow"]; softEdgeRadius?: number; glow?: RetainedImage["glow"]; border?: RetainedImage["border"]; stroke?: RetainedImage["stroke"]} = {};
@@ -69,11 +78,16 @@ export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement, r
         const width = await integer(line, "w", 0);
         if (width < 0 || width > 20116800) throw new Error("Invalid DOCX picture border width");
         if (!rotation && !width) continue;
+        let preset: keyof typeof docxPictureDashes | undefined;
         if (rotation) {
-          let solid = true;
-          for await (const dash of xml.elements(line.open + 1, line.end, ["prstDash", "custDash"], true))
-            if (await xml.name(dash.name) === "custDash" || await attribute(dash, "val") !== "solid") solid = false;
-          if (!solid) continue;
+          let supported = true;
+          for await (const dash of xml.elements(line.open + 1, line.end, ["prstDash", "custDash"], true)) {
+            const value = await attribute(dash, "val");
+            if (await xml.name(dash.name) === "custDash") supported = false;
+            else if (value && Object.hasOwn(docxPictureDashes, value)) preset = value as keyof typeof docxPictureDashes;
+            else if (value !== "solid") supported = false;
+          }
+          if (!supported) continue;
         }
         for await (const fill of xml.elements(line.open + 1, line.end, ["noFill", "solidFill"], true)) {
           if (await xml.name(fill.name) === "noFill") break;
@@ -90,7 +104,7 @@ export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement, r
                 opacity = value / 1000;
               }
               // Zero width is a Draw hairline; even zero opacity retains the stroke.
-              result.stroke = {width: Math.round(width / 360) / 100, color: Number.parseInt(rgb, 16), opacity};
+              result.stroke = {width: Math.round(width / 360) / 100, color: Number.parseInt(rgb, 16), opacity, preset};
             } else result.border = {width: Math.round(width / 360) * 72 / 2540, color: Number.parseInt(rgb, 16)};
             break;
           }

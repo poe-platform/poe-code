@@ -37,6 +37,6 @@ Supported inputs include DOCX, ODT, ODS, ODP, XLSX, PPTX, CSV, HTML, Markdown, p
 
 PDF export supports selected page ranges, watermarks, tagged Writer documents, and PDF/A-1b, PDF/A-2b, and PDF/A-3b filters. Presentation export supports selected charts, hidden-slide selection, and notes pages. DOCX charts fail PDF export explicitly. Ordinary PDF password encryption is unsupported; use a PDF encryption command after conversion.
 
-DOCX-to-ODT conversion preserves editable outer shadows on unrotated inline pictures, including RGB color, opacity, offsets, blur radius, and foreground paint order. Original image bytes, dimensions, and margins stay intact.
+DOCX-to-ODT conversion preserves editable outer shadows on unrotated inline pictures, including RGB color, opacity, offsets, blur radius, and foreground paint order. Rotated pictures retain all ten preset dashed outlines as editable named ODT strokes, including distinct patterns within one document. Original image bytes, dimensions, and margins stay intact.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

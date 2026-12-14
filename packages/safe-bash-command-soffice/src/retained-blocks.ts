@@ -131,7 +131,7 @@ export interface RetainedTable {
 
 export interface RetainedImage {
   /** Editable Draw stroke width in millimeters and opacity in percent. */
-  readonly stroke?: {readonly width: number; readonly color: number; readonly opacity: number} | undefined;
+  readonly stroke?: {readonly width: number; readonly color: number; readonly opacity: number; readonly preset?: keyof typeof import("./docx-image-effects.js").docxPictureDashes | undefined} | undefined;
   /** Editable Writer border width in points. */
   readonly border?: {readonly width: number; readonly color: number} | undefined;
   /** Editable Draw glow radius in millimeters and transparency in percent. */

@@ -3,6 +3,7 @@ import {createZipCodec, type ZipSealedArchive} from "@poe-code/office-package";
 import {readImageMetadataFromSource} from "@poe-code/image-ast";
 import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {yieldTurn} from "safe-bash-contracts/yield";
+import {docxPictureDashes} from "./docx-image-effects.js";
 import {odtPictureMargins} from "./odt-picture-margins.js";
 import {docxCombineBrackets} from "./docx-combine-brackets.js";
 import {resolveDocxTableBorder} from "./docx-table-borders.js";
@@ -60,6 +61,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   const labelStyles = new RetainedSpans(storage, signal), paragraphStyles = new IntegerTable(storage), storyParagraphStyles = new IntegerTable(storage);
   const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
   let serial = 0, imageCount = 0, endnoteCount = 0, hasFootnotes = false, hasTables = false, hasStories = false;
+  const pictureDashes = new Set<keyof typeof docxPictureDashes>();
   const gutterAtTop = document.stories?.gutterAtTop;
   const append = async (spans: RetainedSpans, value: string) => {
     for (let offset = 0; offset < value.length;) {
@@ -112,8 +114,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     if (image.border) graphicProperties += ` fo:border="${image.border.width.toFixed(2)}pt solid #${image.border.color.toString(16).padStart(6, "0")}"`;
     if (image.stroke) {
-      const {width, color, opacity} = image.stroke;
-      graphicProperties += ` draw:stroke="solid" svg:stroke-width="${width}mm" svg:stroke-color="#${color.toString(16).padStart(6, "0")}"`;
+      const {width, color, opacity, preset} = image.stroke;
+      if (preset) {
+        pictureDashes.add(preset);
+        graphicProperties += ` draw:stroke-dash="PictureDash_${preset}"`;
+      }
+      graphicProperties += ` draw:stroke="${preset ? "dash" : "solid"}" svg:stroke-width="${width}mm" svg:stroke-color="#${color.toString(16).padStart(6, "0")}"`;
       if (opacity !== 100) graphicProperties += ` svg:stroke-opacity="${opacity}%"`;
     }
     if (image.shadow) {
@@ -838,6 +844,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   })(), attributes);
   await writer.addSource("styles.xml", (async function* () {
     yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph">${document.defaultTabStop === undefined ? "" : `<style:paragraph-properties style:tab-stop-distance="${document.defaultTabStop}pt"/>`}<style:text-properties fo:font-family="Liberation Sans" fo:font-size="${document.defaultFont?.size ?? 11}pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/><style:style style:name="Graphics" style:family="graphic"/>`);
+    for (const preset of pictureDashes) {
+      signal.throwIfAborted();
+      const [length, dots, distance] = docxPictureDashes[preset];
+      yield encoder.encode(`<draw:stroke-dash draw:name="PictureDash_${preset}" draw:style="rect" draw:dots1="1" draw:dots1-length="${length}%"${dots ? ` draw:dots2="${dots}" draw:dots2-length="100%"` : ""} draw:distance="${distance}%"/>`);
+    }
     yield* read(labelStyleSpan);
     const definitions = document.characterStyleDefinitions;
     for (let offset = 0; definitions && offset < definitions.size; offset += 32) {

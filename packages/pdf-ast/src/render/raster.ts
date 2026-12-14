@@ -2265,7 +2265,8 @@ function svgPageStart(displayList:Pick<PdfDisplayList,"width"|"height"|"origin"|
     `<svg xmlns="http://www.w3.org/2000/svg" width="${options.dimensionUnit === "pt" ? `${vbW}pt` : outW}" height="${options.dimensionUnit === "pt" ? `${vbH}pt` : outH}" viewBox="${vbX} ${vbY} ${vbW} ${vbH}">`,
   ];
   if (!options.transparent) {
-    parts.push(`  <rect x="${vbX}" y="${vbY}" width="${vbW}" height="${vbH}" fill="#ffffff"/>`);
+    const bg = options.background ?? { r: 1, g: 1, b: 1 };
+    parts.push(`  <rect x="${vbX}" y="${vbY}" width="${vbW}" height="${vbH}" fill="rgb(${Math.round(bg.r * 255)},${Math.round(bg.g * 255)},${Math.round(bg.b * 255)})"/>`);
   }
   parts.push('<g style="isolation:isolate">');
   if (displayList.rotation || originX || originY || (displayList.userUnit ?? 1) !== 1) {

@@ -377,7 +377,12 @@ export class PdfRetainedDecodedImage {
               if (stencil && fill) for (let x = 0; x < width; x++) {
                 if (x > 0 && x % 16384 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
                 const at = x * 4;
-                if (row[at] === 0) { row[at] = Math.max(0, Math.min(255, Math.round(fill.r * 255))); row[at + 1] = Math.max(0, Math.min(255, Math.round(fill.g * 255))); row[at + 2] = Math.max(0, Math.min(255, Math.round(fill.b * 255))); row[at + 3] = Math.max(0, Math.min(255, Math.round(fill.alpha * 255))); } else row[at + 3] = 0;
+                // Preserve paint RGB under transparent coverage, including in
+                // the packed palette consumed by Splash's independent filters.
+                row[at + 3] = row[at] === 0 ? Math.max(0, Math.min(255, Math.round(fill.alpha * 255))) : 0;
+                row[at] = Math.max(0, Math.min(255, Math.round(fill.r * 255)));
+                row[at + 1] = Math.max(0, Math.min(255, Math.round(fill.g * 255)));
+                row[at + 2] = Math.max(0, Math.min(255, Math.round(fill.b * 255)));
               }
               yield row;
             }

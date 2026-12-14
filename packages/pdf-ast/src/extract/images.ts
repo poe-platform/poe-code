@@ -902,14 +902,12 @@ function *applyStencilFillColorSteps(
   const pixelCount = width * height;
   for (let p = 0; p < pixelCount; p++) {
     if (++work % 16384 === 0) yield;
-    if (rgba[p * 4] === 0) {
-      rgba[p * 4] = rByte;
-      rgba[p * 4 + 1] = gByte;
-      rgba[p * 4 + 2] = bByte;
-      rgba[p * 4 + 3] = aByte;
-    } else {
-      rgba[p * 4 + 3] = 0;
-    }
+    // A stencil carries coverage, not image color. Keep its paint RGB even
+    // under zero alpha so Splash's separate color/alpha filters cannot add white.
+    rgba[p * 4 + 3] = rgba[p * 4] === 0 ? aByte : 0;
+    rgba[p * 4] = rByte;
+    rgba[p * 4 + 1] = gByte;
+    rgba[p * 4 + 2] = bByte;
   }
 }
 

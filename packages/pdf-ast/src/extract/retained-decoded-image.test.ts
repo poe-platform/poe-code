@@ -99,7 +99,7 @@ it.each([false,true])("paints retained JBIG2 stencils with caller alpha, inverte
       const pixels=await collect(image.rows());
       for(let at=0;at<source.length;at+=4){
         const painted=inverted?source[at]===255:source[at]===0;
-        expect([...pixels.subarray(at,at+4)]).toEqual(painted?[51,153,204,128]:[255,255,255,0]);
+        expect([...pixels.subarray(at,at+4)]).toEqual([51,153,204,painted?128:0]);
       }
     }finally{await image.close();}
   }finally{await f.close();}
@@ -134,7 +134,7 @@ it("propagates staging failures instead of treating them as malformed filter rec
 it("applies stencil fill and Decode before emitting owned rows", async () => {
   const f = await open(new Uint8Array([128, 64]), cosDict({ ImageMask: { kind: "boolean", value: true }, BitsPerComponent: cosNumber(1), Decode: cosArray([cosNumber(1), cosNumber(0)]) }));
   const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { fillColor: { r: 1, g: 0.5, b: 0, alpha: 0.5 } });
-  expect(await collect(image.rows())).toEqual(new Uint8Array([255,128,0,128,255,255,255,0,255,255,255,0,255,128,0,128])); await image.close(); await f.close();
+  expect(await collect(image.rows())).toEqual(new Uint8Array([255,128,0,128,255,128,0,0,255,128,0,0,255,128,0,128])); await image.close(); await f.close();
 });
 it("preserves input read failures without retrying raw input", async () => {
   const f = await open(new Uint8Array(12), cosDict());

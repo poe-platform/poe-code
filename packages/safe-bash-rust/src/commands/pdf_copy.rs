@@ -1710,6 +1710,57 @@ impl<'a> Copy<'_, 'a> {
     }
 
     fn value(&mut self, value: &Value<'a>, out: &mut Vec<u8>, depth: usize) -> Option<()> {
+        // Only inline arrays/dictionaries contribute to syntax depth. Indirect
+        // objects use a budgeted worklist; ids are registered before traversal
+        // so cycles terminate and shared resources retain one output identity.
+        let mut pending = Vec::new();
+        self.inline_value(value, out, depth, &mut pending)?;
+        while let Some((id, n)) = pending.pop() {
+            let (mut v, mut cursor) = self.objects.object(id)?;
+            if self.selected_fields.contains_key(&id) {
+                self.output.pdftk_fields.as_mut()?.insert(id, n);
+                if let Some(Value::Array(kids)) = v.get(b"Kids").and_then(|v| self.objects.resolve(v))
+                    && let Value::Dict(entries) = &mut v {
+                    set(entries, b"Kids", Value::Array(kids.into_iter().filter(|kid| kid.reference().is_some_and(|id| self.selected_fields.contains_key(&id))).collect()));
+                }
+            }
+            let mut body = Vec::new();
+            cursor.skip();
+            if cursor.0.starts_with(b"stream") {
+                let stream = self.objects.raw_stream(id, &mut v, cursor)?;
+                // Retain references from the original dictionary, including an indirect /Length.
+                if matches!(&v, Value::Dict(entries) if entries.iter().any(|(k, v)| k.as_ref() == b"Length" && matches!(v, Value::Ref(_) | Value::Dict(_) | Value::Array(_))))
+                {
+                    self.inline_value(&v, &mut body, 0, &mut pending)?;
+                    body.clear();
+                }
+                v.set_stream_length(stream.len())?;
+                self.inline_value(&v, &mut body, 0, &mut pending)?;
+                if stream.len() > self.output.remaining.checked_sub(body.len())? {
+                    return None;
+                }
+                self.objects.tokens.reserve(stream.len().saturating_mul(4).saturating_add(1024))?;
+                body.extend_from_slice(b"\nstream\n");
+                body.extend_from_slice(&stream);
+                body.extend_from_slice(b"\nendstream");
+            } else if cursor.0.starts_with(b"endobj") {
+                self.inline_value(&v, &mut body, 0, &mut pending)?;
+            } else {
+                return None;
+            }
+            self.output.remaining = self.output.remaining.checked_sub(body.len())?;
+            self.output.bodies[n - 1] = body;
+        }
+        Some(())
+    }
+
+    fn inline_value(
+        &mut self,
+        value: &Value<'a>,
+        out: &mut Vec<u8>,
+        depth: usize,
+        pending: &mut Vec<(ObjectId, usize)>,
+    ) -> Option<()> {
         self.objects.tokens.reserve(value.allocation_bytes())?;
         if depth > 128 { return None; }
         // Visit inline dictionaries too: encode_value's callback only sees references.
@@ -1717,7 +1768,7 @@ impl<'a> Copy<'_, 'a> {
             match value {
                 Value::Array(items) => {
                     out.extend_from_slice(b"[ ");
-                    for item in items { self.value(item, out, depth + 1)?; out.push(b' '); }
+                    for item in items { self.inline_value(item, out, depth + 1, pending)?; out.push(b' '); }
                     out.push(b']');
                     return Some(());
                 }
@@ -1742,7 +1793,7 @@ impl<'a> Copy<'_, 'a> {
                             }
                         }
                         let resolved = target.as_ref().filter(|v| matches!(v, Value::Array(_))).unwrap_or(original);
-                        self.value(resolved, out, depth + 1)?; out.push(b'\n');
+                        self.inline_value(resolved, out, depth + 1, pending)?; out.push(b'\n');
                     }
                     out.extend_from_slice(b">>");
                     return Some(());
@@ -1750,49 +1801,17 @@ impl<'a> Copy<'_, 'a> {
                 _ => (),
             }
         }
-        encode_value(value, out, depth, &mut |id, out, depth| {
+        encode_value(value, out, depth, &mut |id, out, _| {
             if let Some(n) = self.output.pdftk_destinations.get(id).or_else(|| self.ids.get(id)).or_else(|| self.output.pdftk_fields.as_ref().and_then(|fields| fields.get(id))) {
                 write!(out, "{n} 0 R").ok()?;
             } else if self.tree.contains_key(id) {
                 out.extend_from_slice(b"null");
             } else {
+                self.objects.tokens.reserve(std::mem::size_of::<(ObjectId, usize)>().saturating_mul(2))?;
                 let n = self.output.bodies.len() + 1;
                 self.ids.insert(*id, n);
                 self.output.bodies.push(vec![]);
-                let (mut v, mut cursor) = self.objects.object(*id)?;
-                if self.selected_fields.contains_key(id) {
-                    self.output.pdftk_fields.as_mut()?.insert(*id, n);
-                    if let Some(Value::Array(kids)) = v.get(b"Kids").and_then(|v| self.objects.resolve(v))
-                        && let Value::Dict(entries) = &mut v {
-                        set(entries, b"Kids", Value::Array(kids.into_iter().filter(|kid| kid.reference().is_some_and(|id| self.selected_fields.contains_key(&id))).collect()));
-                    }
-                }
-                let mut body = Vec::new();
-                cursor.skip();
-                if cursor.0.starts_with(b"stream") {
-                    let stream = self.objects.raw_stream(*id, &mut v, cursor)?;
-                    // Clone references in source order, including an indirect /Length.
-                    if matches!(&v, Value::Dict(entries) if entries.iter().any(|(k, v)| k.as_ref() == b"Length" && matches!(v, Value::Ref(_) | Value::Dict(_) | Value::Array(_))))
-                    {
-                        self.value(&v, &mut body, depth + 1)?;
-                        body.clear();
-                    }
-                    v.set_stream_length(stream.len())?;
-                    self.value(&v, &mut body, depth + 1)?;
-                    if stream.len() > self.output.remaining.checked_sub(body.len())? {
-                        return None;
-                    }
-                    self.objects.tokens.reserve(stream.len().saturating_mul(4).saturating_add(1024))?;
-                    body.extend_from_slice(b"\nstream\n");
-                    body.extend_from_slice(&stream);
-                    body.extend_from_slice(b"\nendstream");
-                } else if cursor.0.starts_with(b"endobj") {
-                    self.value(&v, &mut body, depth + 1)?;
-                } else {
-                    return None;
-                }
-                self.output.remaining = self.output.remaining.checked_sub(body.len())?;
-                self.output.bodies[n - 1] = body;
+                pending.push((*id, n));
                 write!(out, "{n} 0 R").ok()?;
             }
             Some(())

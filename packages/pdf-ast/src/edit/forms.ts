@@ -867,185 +867,99 @@ function decodeTokenString(tok: CosToken): string {
 }
 
 function parseFdfCosNodes(bytes: Uint8Array, out: Map<string, string | boolean | string[]>): void {
-  const tokens = tokenizeCos(bytes);
-
-  // Index indirect objects `N G obj << ... >> endobj` so `/Fields` and `/Kids` indirect refs (`N G R`) resolve hierarchically
-  const objDictStarts = new Map<number, number>();
-  const childRefObjs = new Set<number>();
+  const tokens = tokenizeCos(bytes), objects = new Map<string, number>(), ends = new Map<number, number>();
+  const nesting: number[] = [];
   for (let i = 0; i < tokens.length; i++) {
-    const t0 = tokens[i];
-    const t1 = tokens[i + 1];
-    const t2 = tokens[i + 2];
-    const t3 = tokens[i + 3];
-    if (
-      t0?.kind === "number" &&
-      t1?.kind === "number" &&
-      t2?.kind === "keyword" &&
-      t2.value === "obj" &&
-      t3?.kind === "dict-start"
-    ) {
-      objDictStarts.set(t0.value, i + 4);
-    }
-    if (t0?.kind === "name" && t0.decoded === "Kids" && t1?.kind === "array-start") {
-      let k = i + 2;
-      let depth = 1;
-      while (k < tokens.length && depth > 0) {
-        const tk = tokens[k]!;
-        if (tk.kind === "array-start") depth++;
-        else if (tk.kind === "array-end") depth--;
-        else if (
-          depth === 1 &&
-          tk.kind === "number" &&
-          tokens[k + 1]?.kind === "number" &&
-          tokens[k + 2]?.kind === "keyword" &&
-          (tokens[k + 2] as { value?: string }).value === "R"
-        ) {
-          childRefObjs.add(tk.value);
-          k += 2;
-        }
-        k++;
-      }
+    const a = tokens[i]!, b = tokens[i + 1], c = tokens[i + 2];
+    if (a.kind === "number" && b?.kind === "number" && c?.kind === "keyword" && c.value === "obj") objects.set(`${a.value}:${b.value}`, i + 3);
+    if (a.kind === "dict-start" || a.kind === "array-start") nesting.push(i);
+    else if (a.kind === "dict-end" || a.kind === "array-end") {
+      const start = nesting.pop();
+      if (start !== undefined) ends.set(start, i + 1);
     }
   }
+  function reference(index: number): string | undefined {
+    const a = tokens[index], b = tokens[index + 1], c = tokens[index + 2];
+    return a?.kind === "number" && b?.kind === "number" && c?.kind === "keyword" && c.value === "R" ? `${a.value}:${b.value}` : undefined;
+  }
+  function skip(index: number): number {
+    const token = tokens[index];
+    return token?.kind === "dict-start" || token?.kind === "array-start" ? ends.get(index) ?? tokens.length : index + (reference(index) === undefined ? 1 : 3);
+  }
+  function resolve(index: number): number {
+    const ref = reference(index);
+    return ref === undefined ? index : objects.get(ref) ?? -1;
+  }
+  function entry(index: number, key: string): number {
+    index = resolve(index);
+    if (tokens[index]?.kind !== "dict-start") return -1;
+    let found = -1;
+    for (let i = index + 1, end = skip(index) - 1; i < end;) {
+      const token = tokens[i++];
+      if (token?.kind !== "name") { i = skip(i - 1); continue; }
+      if (token.decoded === key) found = i;
+      i = skip(i);
+    }
+    return found;
+  }
 
-  const visitedObjs = new Set<number>();
-  let idx = 0;
+  // A selected trailer is authoritative, including missing or empty Fields.
+  let root = -1, fields = -1;
+  for (let i = 0; i < tokens.length; i = skip(i)) {
+    const token = tokens[i];
+    if (token?.kind === "keyword" && token.value === "trailer") {
+      const candidate = entry(i + 1, "Root");
+      if (candidate >= 0) root = candidate;
+    }
+  }
+  if (root >= 0) fields = entry(entry(root, "FDF"), "Fields");
+  else {
+    // Accept existing abbreviated FDF catalogs without a trailer.
+    for (let i = 0; i < tokens.length && fields < 0; i = skip(i)) {
+      if (tokens[i]?.kind !== "dict-start") continue;
+      fields = entry(entry(i, "FDF"), "Fields");
+      if (fields < 0) fields = entry(i, "Fields");
+    }
+  }
+  const structured = root >= 0 || fields >= 0;
+  const pending: Array<{ index: number; end: number; prefix: string }> = [];
+  const visited = new Set<number>();
+  if (structured) {
+    const array = resolve(fields);
+    if (tokens[array]?.kind === "array-start") pending.push({ index: array + 1, end: skip(array) - 1, prefix: "" });
+  } else pending.push({ index: 0, end: tokens.length, prefix: "" });
 
-  const parseDictAt = (prefix: string) => {
-    let partialName = "";
-    let hasValue = false;
-    let val: string | boolean | string[] = "";
-    const deferredChildren: Array<{ startIdx: number; endIdx: number; refObjs: number[] }> = [];
-
-    while (idx < tokens.length) {
-      const tok = tokens[idx++]!;
-      if (tok.kind === "dict-end") break;
-      if (tok.kind === "dict-start") {
-        const curPrefix = prefix && partialName ? `${prefix}.${partialName}` : partialName || prefix;
-        parseDictAt(curPrefix);
-        continue;
-      }
-      if (tok.kind === "name") {
-        const key = tok.decoded;
-        if (key === "T") {
-          const valTok = tokens[idx];
-          if (valTok && (valTok.kind === "string" || valTok.kind === "hex-string" || valTok.kind === "name")) {
-            partialName = decodeTokenString(valTok);
-            idx++;
-          }
-        } else if (key === "V") {
-          const valTok = tokens[idx];
-          if (valTok) {
-            if (valTok.kind === "string" || valTok.kind === "hex-string") {
-              val = [decodeTokenString(valTok)];
-              hasValue = true;
-              idx++;
-            } else if (valTok.kind === "name") {
-              if (valTok.decoded === "Off") val = false;
-              else if (valTok.decoded === "Yes" || valTok.decoded === "On") val = true;
-              else val = valTok.decoded;
-              hasValue = true;
-              idx++;
-            } else if (valTok.kind === "boolean") {
-              val = valTok.value;
-              hasValue = true;
-              idx++;
-            } else if (valTok.kind === "number") {
-              val = String(valTok.value);
-              hasValue = true;
-              idx++;
-            } else if (valTok.kind === "array-start") {
-              idx++;
-              const arrVals: string[] = [];
-              let depth = 1;
-              while (idx < tokens.length && depth > 0) {
-                const tk = tokens[idx++]!;
-                if (tk.kind === "array-start") depth++;
-                else if (tk.kind === "array-end") depth--;
-                else if (depth === 1 && (tk.kind === "string" || tk.kind === "hex-string" || tk.kind === "name")) {
-                  arrVals.push(decodeTokenString(tk));
-                }
-              }
-              val = arrVals;
-              hasValue = true;
-            }
-          }
-        } else if (key === "Kids" || key === "Fields") {
-          if (tokens[idx]?.kind === "array-start") {
-            idx++;
-            const arrStart = idx;
-            const refObjs: number[] = [];
-            let depth = 1;
-            while (idx < tokens.length && depth > 0) {
-              const t = tokens[idx++]!;
-              if (t.kind === "array-start") depth++;
-              else if (t.kind === "array-end") depth--;
-              else if (
-                depth === 1 &&
-                t.kind === "number" &&
-                tokens[idx]?.kind === "number" &&
-                tokens[idx + 1]?.kind === "keyword" &&
-                (tokens[idx + 1] as { value?: string }).value === "R"
-              ) {
-                refObjs.push(t.value);
-                idx += 2;
-              }
-            }
-            deferredChildren.push({ startIdx: arrStart, endIdx: idx - 1, refObjs });
-          }
+  while (pending.length) {
+    const frame = pending.pop()!;
+    if (frame.index >= frame.end) continue;
+    const index = resolve(frame.index), token = tokens[index];
+    pending.push({ ...frame, index: skip(frame.index) });
+    if (token?.kind !== "dict-start" || visited.has(index)) continue;
+    visited.add(index);
+    const nameToken = tokens[resolve(entry(index, "T"))];
+    const partial = nameToken ? decodeTokenString(nameToken) : "";
+    const name = frame.prefix && partial ? `${frame.prefix}.${partial}` : frame.prefix || partial;
+    const valueIndex = resolve(entry(index, "V")), value = tokens[valueIndex];
+    if (name && value) {
+      if (value.kind === "string" || value.kind === "hex-string") out.set(name, [decodeTokenString(value)]);
+      else if (value.kind === "name") out.set(name, value.decoded === "Off" ? false : value.decoded === "Yes" || value.decoded === "On" ? true : value.decoded);
+      else if (value.kind === "boolean" || value.kind === "number") out.set(name, value.kind === "number" ? String(value.value) : value.value);
+      else if (value.kind === "array-start") {
+        const values: string[] = [];
+        for (let i = valueIndex + 1, end = skip(valueIndex) - 1; i < end; i = skip(i)) {
+          const item = tokens[resolve(i)];
+          if (item?.kind === "string" || item?.kind === "hex-string" || item?.kind === "name") values.push(decodeTokenString(item));
         }
+        out.set(name, values);
       }
     }
-
-    const fullName = prefix && partialName ? `${prefix}.${partialName}` : partialName || prefix;
-    if (fullName && hasValue) {
-      out.set(fullName, val);
-    }
-
-    const savedIdx = idx;
-    for (const child of deferredChildren) {
-      idx = child.startIdx;
-      while (idx < child.endIdx) {
-        const t = tokens[idx++]!;
-        if (t.kind === "dict-start") {
-          parseDictAt(fullName);
-        }
+    const kids = resolve(entry(index, "Kids"));
+    if (tokens[kids]?.kind === "array-start") pending.push({ index: kids + 1, end: skip(kids) - 1, prefix: name });
+    if (!structured) {
+      // Retain permissive standalone dictionaries, including nested dictionaries.
+      for (let i = index + 1, end = skip(index) - 1; i < end; i = skip(i)) {
+        if (tokens[i]?.kind === "dict-start") pending.push({ index: i, end: skip(i), prefix: name });
       }
-      for (const refObjNum of child.refObjs) {
-        const dictStart = objDictStarts.get(refObjNum);
-        if (dictStart !== undefined && !visitedObjs.has(refObjNum)) {
-          visitedObjs.add(refObjNum);
-          idx = dictStart;
-          parseDictAt(fullName);
-        }
-      }
-    }
-    idx = savedIdx;
-  };
-
-  while (idx < tokens.length) {
-    const t0 = tokens[idx];
-    const t1 = tokens[idx + 1];
-    const t2 = tokens[idx + 2];
-    if (
-      t0?.kind === "number" &&
-      t1?.kind === "number" &&
-      t2?.kind === "keyword" &&
-      t2.value === "obj"
-    ) {
-      const objNum = t0.value;
-      if (childRefObjs.has(objNum) || visitedObjs.has(objNum)) {
-        idx += 3;
-        while (idx < tokens.length) {
-          const tk = tokens[idx++]!;
-          if (tk.kind === "keyword" && tk.value === "endobj") break;
-        }
-        continue;
-      }
-    }
-    const tok = tokens[idx++]!;
-    if (tok.kind === "dict-start") {
-      parseDictAt("");
     }
   }
 }

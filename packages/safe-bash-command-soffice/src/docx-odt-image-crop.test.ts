@@ -39,7 +39,7 @@ function inspect(output: Uint8Array, input: Uint8Array, expected: readonly numbe
     const lengths = value.slice(5, -1).split(",").map(part => {assert.ok(part.trim().endsWith("pt")); return Number(part.trim().slice(0, -2));});
     assert.equal(lengths.length, 4);
     lengths.forEach((length, index) => assert.ok(Math.abs(length - expected[index]!) < 0.02, `${length} != ${expected[index]}`));
-  } else assert.equal(clip, undefined);
+  } else assert.equal(clip && attr(clip, "clip"), undefined);
   const image = frame.children.find(node => node.localName === "image")!;
   const original = [...readZipArchiveEntries(input)].find(([path]) => path.startsWith("word/media/"))![1];
   assert.deepEqual(entries.get(attr(image, "href")!), original);

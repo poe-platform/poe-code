@@ -2154,7 +2154,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (active?.highlight) await highlight(wordSpacing, active, paintSize, rise);
                 x += wordSpacing;
               }
-              if (runBox) runBox.right = x - Math.max(0, tracking);
+              if (runBox) runBox.right = x + layoutLoss - Math.max(0, tracking);
               if (wordSpacing) await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
               if (rise) await pdf.append("0 Ts\n");
             }
@@ -2303,7 +2303,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     paintedCharacter = part.text.slice(-1); paintedSize = part.size; firstCharacter = false;
                   }
                   // Positive tracking advances the next glyph, but stays outside the border.
-                  if (runBox && part.text) runBox.right = x - Math.max(0, tracking);
+                  if (runBox && part.text) runBox.right = x + layoutLoss - Math.max(0, tracking);
                   if (active?.underline === 3) {
                     const metrics = docxSingleUnderline(part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
                     const linePaint = active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;

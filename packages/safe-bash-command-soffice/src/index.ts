@@ -2271,7 +2271,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 x = rotationPaint.x + rotation.width - advance;
               }
               x += advance;
-              if (runBox) runBox.right = x - Math.max(0, tracking);
+              if (runBox) runBox.right = x + layoutLoss - Math.max(0, tracking);
               if (active && offset + 1 === active.end) x += active.markerAdvance ?? 0;
               offset++;
             }
@@ -2424,7 +2424,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   x += advance;
                   layoutLoss += segmentLayoutLoss;
                   // Positive tracking advances the next glyph, but stays outside the border.
-                  if (runBox) runBox.right = x - Math.max(0, tracking);
+                  if (runBox) runBox.right = x + layoutLoss - Math.max(0, tracking);
                 }
               }
               if (rotation && rotationPaint) {

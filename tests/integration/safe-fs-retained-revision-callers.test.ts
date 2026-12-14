@@ -88,7 +88,7 @@ for (const change of ["none", "before", "after"] as const) {
     } finally { await replay.close(); await b.core.destroy(); }
   });
   test(`archive anonymous scratch validates backend receipts: ${change}`, async () => {
-    const b = backend(), factory = createArchiveScratchFactory({ context: context(b.fs), limits: DEFAULT_ARCHIVE_LIMITS, async operation(action) { return action(); } }, "/");
+    const b = backend(), factory = createArchiveScratchFactory({ context: context(b.fs), limits: { ...DEFAULT_ARCHIVE_LIMITS, maxBufferedFileBytes: 0 }, async operation(action) { return action(); } }, "/");
     try {
       const spool = await factory(); await spool.append(Uint8Array.of(42, 42)); const source = await spool.finish();
       if (change === "before") await b.mutate();

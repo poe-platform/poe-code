@@ -1155,6 +1155,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const outline = await text.outline?.(snapshot, block);
     const bodyFit = !frame && endnoteSeparator === undefined;
     const bodyPaint = bodyFit && !bidi;
+    const discretionaryHyphens = bodyPaint && !(text instanceof RetainedPlainText);
     const retainLeadingGap = bodyFit && retainGaps;
     const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
     const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
@@ -1307,19 +1308,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const runHeight = frameMetrics
           ? frameMetrics.height
           : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, bidiFont?.font);
-        const display = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
+        const softHyphen = discretionaryHyphens && character === "\u00ad";
+        const display = softHyphen ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
         const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
         const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         const measureScript = !frame && active?.verticalAlign ? docxFitWidth : measureFit;
         const fitSize = (!frame && !active?.math ? script.layoutSize : script.size) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
-        const kern = continuesRunKerning(previousStyle, active) && active && !active.math && !active.image && !active.pageField
+        const kern = !softHyphen && continuesRunKerning(previousStyle, active) && active && !active.math && !active.image && !active.pageField
           && !previousStyle?.math && !previousStyle?.image && !previousStyle?.pageField
           && active.verticalAlign === previousStyle?.verticalAlign && active.smallCaps === previousStyle?.smallCaps && !bidi
           ? runKerning(previousCharacter, display, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * previousFitSize * (previousStyle?.horizontalScale ?? 100) / 100 : 0;
         const tracking = measureSpacing(active?.characterSpacing, fitSize);
         // Spacing belongs between glyphs. A line's final positive tracking must
         // not force the last word to wrap; the next gap owns that advance.
-        const trackingAdvance = previousCharacter && !bidi ? Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
+        const trackingAdvance = !softHyphen && previousCharacter && !bidi ? Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
           + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(previousCharacter, character, tracking) : 0) : 0;
         const markerAdvance = active && position + bytes === active.start + active.length ? active.markerAdvance ?? 0 : 0;
         const kernUnits = markerAdvance * unitScale + (bodyFit ? (kern + trackingAdvance) * unitScale : Math.round((kern + trackingAdvance) * unitScale));
@@ -1375,7 +1377,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const math = active?.start === position ? active.math : undefined;
           const image = active?.start === position ? active.image : undefined;
           if (image && wordBytes) { await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position; }
-          let units = rotation ? (position === active!.start ? rotation.width * unitScale : 0) : image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? (measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
+          let units = softHyphen ? 0 : rotation ? (position === active!.start ? rotation.width * unitScale : 0) : image ? Math.ceil((image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0)) * unitScale) : bidi ? Math.ceil(bidi.widthAt(position) * unitScale) : math ? Math.ceil(math.width * runSize * (columns || sized ? unitScale : maximum / contentWidth)) : sized ? (measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale) : columns ? docxColumnTextWidth(character, heading) : character.length;
           if (!bodyFit && (frame || !active?.verticalAlign)) units = Math.ceil(units);
           if (!afterSpace) units += kernUnits;
           if (active?.ruby && units > maximum) throw new Error("Unsupported DOCX ruby: wider than the text column");
@@ -2298,6 +2300,22 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               let firstCharacter = true, drawnOffset = offset;
               const draw = async (value: string) => {
                 if (!value) return;
+                if (discretionaryHyphens && value.includes("\u00ad")) {
+                  const parts = value.split("\u00ad");
+                  for (const [index, part] of parts.entries()) {
+                    if (index) {
+                      // An invisible soft hyphen ends a Writer layout portion.
+                      // Keep its source bytes, but neither paint nor advance a glyph.
+                      const width = x + layoutLoss - portionLeft;
+                      x = portionLeft + Math.round(width * 20) / 20;
+                      portionLeft = x; layoutLoss = 0; trackedGlyphs = undefined;
+                      paintedCharacter = ""; kernEnabled = false;
+                      await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+                    }
+                    await draw(part);
+                  }
+                  return;
+                }
                 hardBlank ||= value.includes("\u00a0");
                 if (active?.highlight && active.italic) drawnOffset += new TextEncoder().encode(value).length;
                 const parts = active?.smallCaps ? [...docxSmallCaps(value, paintSize, active.turkishCase)] : [{text: value, size: paintSize}];

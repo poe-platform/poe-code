@@ -297,7 +297,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let inheritedTurkish: boolean | undefined;
       let inheritedLanguage: bigint | undefined;
       let inheritedDoubleStrike: boolean | undefined;
-      let characterStrike: boolean | "double" | undefined;
+      let inheritedStrike: boolean | "double" | undefined;
       let inheritedBorder: bigint | undefined;
       let inheritedShading: bigint | undefined;
       let inheritedEmphasis: number | undefined;
@@ -321,12 +321,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         inheritedTurkish ??= await turkish(definitions, properties);
         inheritedLanguage ??= await language(definitions, properties);
         const styleDoubleStrike = await doubleStrike(definitions, properties);
-        inheritedDoubleStrike ??= styleDoubleStrike;
-        if (pdf && !paragraph && characterStrike === undefined) {
-          const single = await child(definitions, properties, "strike");
-          if (styleDoubleStrike !== undefined) characterStrike = styleDoubleStrike ? "double" : false;
-          else if (single) characterStrike = await enabled(definitions, single);
-        }
+        if (pdf && inheritedStrike === undefined && styleDoubleStrike !== undefined)
+          inheritedStrike = styleDoubleStrike ? "double" : false;
         inheritedBorder ??= await runBorder(definitions, properties);
         inheritedShading ??= await runShading(definitions, properties);
         const shadow = pdf && await child(definitions, properties, "shadow");
@@ -366,7 +362,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
             if (name === "caps" || name === "smallCaps") {
               caseMode ??= 0n;
               if (on && caseMode !== 1n) caseMode = bit;
-            } else if (on) active ^= bit;
+            } else if (pdf && name === "strike") inheritedStrike ??= on;
+            else if (on) active ^= bit;
           }
         }
         inheritedCase ??= caseMode;
@@ -378,9 +375,11 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (background) { active = await highlight(definitions, background, active); highlighted = true; }
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
-      // Character strike replaces the paragraph mode; retain positive single-strike toggles.
-      if (characterStrike === false) active &= ~(1n << 42n);
-      if (characterStrike !== undefined) inheritedDoubleStrike = characterStrike === "double";
+      // The nearest authored strike mode wins within a chain, including resets.
+      if (inheritedStrike !== undefined) {
+        active = inheritedStrike === true && (paragraph || !(active & (1n << 42n))) ? active | (1n << 42n) : active & ~(1n << 42n);
+        inheritedDoubleStrike = inheritedStrike === "double";
+      }
       // The nearest case setting wins within a chain; only character layers toggle.
       if (inheritedCase !== undefined) active = (active & ~17n) | (paragraph ? inheritedCase : (active ^ inheritedCase) & inheritedCase);
       // Character relief replaces the paragraph mode; retain positive style toggles.

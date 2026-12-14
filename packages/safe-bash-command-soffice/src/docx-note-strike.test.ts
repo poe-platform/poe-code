@@ -44,7 +44,7 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
     ["character basedOn", style("Base", "<w:strike/>") + style("Target", "", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
     ["paragraph reset", style("Note", "<w:strike/>", "", "paragraph"), '<w:pStyle w:val="Note"/>', '<w:strike w:val="0"/>', true, false],
     ["character reset", style("Target", "<w:strike/>"), "", '<w:rStyle w:val="Target"/><w:strike w:val="false"/>', false, false],
-    ["style toggle", style("Base", "<w:strike/>") + style("Target", "<w:strike/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, false],
+    ["repeated style strike", style("Base", "<w:strike/>") + style("Target", "<w:strike/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
     ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:strike/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:strike w:val="off"/>', true, false]
   ] as const) it(`${kind} retains ${name} on exactly its note runs (${mode})`, async () => {
     const page = await convert(fixture(kind, properties, definitions, paragraph), mode);

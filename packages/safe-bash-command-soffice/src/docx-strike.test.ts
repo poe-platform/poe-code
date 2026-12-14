@@ -298,7 +298,7 @@ it(`inherits body single strike with style precedence and resets (${mode})`, asy
     ['<w:pStyle w:val="Child"/>', "", true],
     ['<w:pStyle w:val="Selected"/>', "", true],
     ["", '<w:rStyle w:val="Off"/>', false],
-    ["", '<w:rStyle w:val="On"/>', true],
+    ["", '<w:rStyle w:val="On"/>', false],
     ["", '<w:strike w:val="0"/>', false],
     ["", '<w:strike w:val="false"/>', false],
     ["", '<w:strike w:val="off"/>', false],

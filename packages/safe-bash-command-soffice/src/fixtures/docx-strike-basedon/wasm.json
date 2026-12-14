@@ -1,0 +1,74 @@
+{
+  "cases": {
+    "paragraph-strike-strike0": "plain",
+    "paragraph-strike-strike1": "strike",
+    "paragraph-strike-dstrike0": "plain",
+    "paragraph-strike-dstrike1": "dstrike",
+    "paragraph-dstrike-strike0": "plain",
+    "paragraph-dstrike-strike1": "strike",
+    "paragraph-dstrike-dstrike0": "plain",
+    "paragraph-dstrike-dstrike1": "dstrike",
+    "character-strike-strike0": "plain",
+    "character-strike-strike1": "strike",
+    "character-strike-dstrike0": "plain",
+    "character-strike-dstrike1": "dstrike",
+    "character-dstrike-strike0": "plain",
+    "character-dstrike-strike1": "strike",
+    "character-dstrike-dstrike0": "plain",
+    "character-dstrike-dstrike1": "dstrike",
+    "paragraph-strike-dstrike0-empty-child": "plain",
+    "paragraph-strike-dstrike1-empty-child": "dstrike",
+    "character-strike-dstrike0-empty-child": "plain",
+    "character-strike-dstrike1-empty-child": "dstrike"
+  },
+  "glyphs": [
+    [
+      "M",
+      12.0,
+      90.0999984741211,
+      83.25
+    ],
+    [
+      "i",
+      12.0,
+      100.09600067138672,
+      83.25
+    ],
+    [
+      "x",
+      12.0,
+      102.76000213623047,
+      83.25
+    ],
+    [
+      " ",
+      12.0,
+      108.76000213623047,
+      83.25
+    ],
+    [
+      "A",
+      12.0,
+      112.08399963378906,
+      83.25
+    ],
+    [
+      "b",
+      12.0,
+      120.07599639892578,
+      83.25
+    ],
+    [
+      "1",
+      12.0,
+      126.74800109863281,
+      83.25
+    ],
+    [
+      "2",
+      12.0,
+      133.4199981689453,
+      83.25
+    ]
+  ]
+}

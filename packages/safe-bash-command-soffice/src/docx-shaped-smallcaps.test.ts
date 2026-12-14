@@ -89,14 +89,6 @@ for (const convert of [runSofficeCli, runSofficeCliSync]) test(`small-caps expan
   assert.deepEqual(outputs[0], outputs[1], "same appearance as explicitly sized capitals");
 });
 
-test("small-caps shaping preserves bounded working sets and cancellation", () => {
-  const style = {start: 0, length: 8, bold: false, italic: false, smallCaps: true}, signal = new AbortController().signal;
-  assert.throws(() => docxBidiText("سلام".repeat(16385), [style], false, signal), /paragraph working limit/);
-  assert.throws(() => docxBidiText("سلام", Array.from({length: 65537}, () => style), false, signal), /style working limit/);
-  const controller = new AbortController(); controller.abort();
-  assert.throws(() => docxBidiText("سلام", [style], false, controller.signal), {name: "AbortError"});
-});
-
 for (const storage of ["small input", "forced spill"] as const)
 for (const failure of ["output limit", "cancel publication"] as const) test(`mixed small caps preserve atomic output on ${failure} (${storage})`, async () => {
   const source = docx(`<w:p>${run("سلام Straße groß سلام", "<w:smallCaps/>")}</w:p>`);

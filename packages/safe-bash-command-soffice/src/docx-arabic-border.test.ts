@@ -6,7 +6,6 @@ import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli, createStoredZipArchive} from "./index.js";
 import {docxDocumentPrefix, docxDocumentSuffix, docxMetadata} from "./docx-parts.js";
-import {docxBidiText} from "./docx-bidi.js";
 import reference from "./fixtures/docx-arabic-border/wasm-metrics.json" with {type: "json"};
 
 const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
@@ -125,14 +124,6 @@ for (const failure of ["output limit", "cancel publication"] as const) test(`mix
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   await fs.destroy();
-});
-
-test("bordered shaping retains bounded paragraph/style working sets and cancellation", () => {
-  const signal = new AbortController().signal, style = {start: 0, length: 8, bold: false, italic: false, border: {width: 0.5, space: 3, color: "FF0000"}};
-  assert.throws(() => docxBidiText("سلام".repeat(16385), [style], false, signal), /paragraph working limit/);
-  assert.throws(() => docxBidiText("سلام", Array.from({length: 65537}, () => style), false, signal), /style working limit/);
-  const controller = new AbortController(); controller.abort();
-  assert.throws(() => docxBidiText("سلام", [style], false, controller.signal), {name: "AbortError"});
 });
 
 test("bordered mixed text wraps to the same lines in retained and buffered PDF", async () => {

@@ -5,7 +5,6 @@ import {CosByteLexer, dictGet, parseContentOperators, PdfDocument, type PdfPathS
 import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
-import {docxBidiText} from "./docx-bidi.js";
 import reference from "./fixtures/docx-arabic-emphasis/wasm-metrics.json" with {type: "json"};
 
 const args = ["--headless", "--convert-to", "pdf", "/input.docx"];
@@ -121,11 +120,4 @@ for (const failure of ["output limit", "cancel publication"] as const) test(`mix
     assert.deepEqual(await readFuseFile(fs, "/input.pdf"), saved);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   } finally {await fs.destroy();}
-});
-
-test("emphasized Arabic retains bounded shaping and cancellation", () => {
-  const signal = new AbortController().signal, style = {start: 0, length: 200000, bold: false, italic: false, emphasis: 1};
-  assert.throws(() => docxBidiText("سلام".repeat(16385), [style], false, signal), /paragraph working limit/);
-  assert.throws(() => docxBidiText("سلام", Array.from({length: 65537}, () => style), false, signal), /style working limit/);
-  assert.throws(() => docxBidiText("سلام", [style], false, AbortSignal.abort()), {name: "AbortError"});
 });

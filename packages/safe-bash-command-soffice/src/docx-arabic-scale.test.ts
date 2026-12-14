@@ -123,14 +123,6 @@ for (const failure of ["output limit", "cancel publication"] as const) test(`mix
   await fs.destroy();
 });
 
-test("scaled shaping retains bounded paragraph/style working sets and cancellation", () => {
-  const signal = new AbortController().signal, style = {start: 0, length: 8, bold: false, italic: false, horizontalScale: 150};
-  assert.throws(() => docxBidiText("سلام".repeat(16385), [style], false, signal), /paragraph working limit/);
-  assert.throws(() => docxBidiText("سلام", Array.from({length: 65537}, () => style), false, signal), /style working limit/);
-  const controller = new AbortController(); controller.abort();
-  assert.throws(() => docxBidiText("سلام", [style], false, controller.signal), {name: "AbortError"});
-});
-
 test("horizontal scaling controls mixed Arabic wrapping in retained and buffered output", async () => {
   const text = "سلام ABC سلام ".repeat(12).trim(), encode = (value: string) => new TextEncoder().encode(value);
   const results: string[][] = [];

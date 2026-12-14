@@ -444,7 +444,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           (part.underline === true || part.underline === 1 || part.underline === 2 || part.underline === 3 || part.underline === 4 || part.underline === 5 || part.underline === 6 ? ` style:text-underline-style="${part.underline === 4 ? "wave" : part.underline === 5 ? "dotted" : part.underline === 6 ? "dash" : "solid"}" style:text-underline-type="${part.underline === 2 ? "double" : "single"}" style:text-underline-width="auto" style:text-underline-color="${part.underlineColor ? `#${part.underlineColor}` : "font-color"}"` : ' style:text-underline-style="none"') +
           (part.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +
           (part.strike ? ` style:text-line-through-style="solid" style:text-line-through-type="${part.strike === "double" ? "double" : "single"}" style:text-line-through-width="auto"` : ' style:text-line-through-style="none"') +
-          (part.border ? odtRunBorder(part.border) : "") + "/>";
+          (part.border ? odtRunBorder(part.border) : part.borderNone ? ' loext:border="none" loext:padding="0pt"' : "") + "/>";
         // Even equal formatting boundaries affect Writer's line metrics around
         // breaks. Compare the exported properties and stream one contiguous span.
         if (properties !== textProperties) {

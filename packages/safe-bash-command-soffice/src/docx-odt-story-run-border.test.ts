@@ -51,10 +51,13 @@ function expected(style: string, border?: string, padding?: string, widths?: str
   ];
 }
 
-// Recorded LibreOffice WASM 2.7.2 header/footer controls: double reserves
-// three 1.5pt components, rather than one 1.5pt stroke.
+// Recorded LibreOffice WASM 2.7.2 header/footer controls: none/nil need
+// explicit no-paint properties, not just a separate identically styled span.
+// Double reserves three 1.5pt components, rather than one 1.5pt stroke.
 for (const [style, size, space, paint, padding, widths] of [
   ["plain", 12, 3, undefined, undefined, undefined],
+  ["none", 12, 3, "none", "0pt", undefined],
+  ["nil", 12, 3, "none", "0pt", undefined],
   ["single", 4, 0, "0.5pt solid #0044cc", "0pt", undefined],
   ["single", 4, 3, "0.5pt solid #0044cc", "3pt", undefined],
   ["single", 12, 0, "1.5pt solid #0044cc", "0pt", undefined],
@@ -79,9 +82,19 @@ it("preserves inherited story borders without bordering surrounding text", async
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(inspect(files.get("/source.odt")!), expected("double", "4.5pt double #0044cc", "3pt", "1.5pt 1.5pt 1.5pt"));
 });
-for (const mode of ["file", "command", "storage", "cancel storage"] as const) it(`keeps story character border export bounded and publication atomic (${mode})`, async t => {
+for (const reset of ["none", "nil"] as const)
+for (const inherited of [false, true]) it(`retains ${inherited ? "inherited" : "direct"} ${reset} resets of enabled story borders`, async () => {
+  const input = document(run("Before ") + run("Box", `<w:rStyle w:val="Child"/>${inherited ? "" : border(reset)}`) + run(" After"),
+    `<w:style w:type="character" w:styleId="Base"><w:rPr>${border("double")}</w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/>${inherited ? `<w:rPr>${border(reset)}</w:rPr>` : ""}</w:style>`);
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(inspect(files.get("/source.odt")!), expected(reset, "none", "0pt"));
+});
+for (const style of ["double", "none"] as const)
+for (const mode of ["file", "command", "storage", "cancel storage"] as const) it(`keeps story character border export bounded and publication atomic (${style}, ${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(run("Before ") + run("Box", border("double", 12, 3)) + run(" After")), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = document(run("Before ") + run("Box", border(style, 12, 3)) + run(" After")), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "", reached = false;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -107,7 +120,7 @@ for (const mode of ["file", "command", "storage", "cancel storage"] as const) it
     const pending = mode === "command" ? createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: controller.signal, stdin: toByteSource(""), ...io}) : runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, ...io});
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      assert.deepEqual(inspect(await readFuseFile(backing, "/source.odt")), expected("double", "4.5pt double #0044cc", "3pt", "1.5pt 1.5pt 1.5pt"));
+      assert.deepEqual(inspect(await readFuseFile(backing, "/source.odt")), style === "none" ? expected(style, "none", "0pt") : expected(style, "4.5pt double #0044cc", "3pt", "1.5pt 1.5pt 1.5pt"));
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
       else await assert.rejects(async () => await pending, error => error === failure);

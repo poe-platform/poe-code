@@ -149,6 +149,27 @@ describe("standalone public npm artifacts", () => {
       expect(fs.readFileSync(root + "/" + filename, "utf8")).toBe(contents);
     }
   });
+  it("omits unused standalone Pako bundles while retaining each modular runtime and license", () => {
+    const root = "/package", modules = root + "/dist/node_modules";
+    const owners = ["@pdf-lib/fontkit", "@pdf-lib/standard-fonts", "@pdf-lib/upng", "pdf-lib"];
+    vol.reset();
+    vol.fromJSON({ [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),
+      [modules + "/other/node_modules/pako/dist/pako.js"]: "unqualified runtime" });
+    for (const owner of owners) {
+      const pako = modules + "/" + owner + "/node_modules/pako";
+      vol.fromJSON({ [pako + "/package.json"]: JSON.stringify({ name: "pako", version: "1.0.11" }),
+        [pako + "/index.js"]: 'module.exports = require("./lib/inflate");',
+        [pako + "/lib/inflate.js"]: "modular compression runtime", [pako + "/LICENSE"]: "MIT and Zlib licenses" });
+    }
+    const expected = vol.toJSON();
+    for (const owner of owners) for (const file of ["pako.js", "pako.min.js", "pako_deflate.js", "pako_deflate.min.js", "pako_inflate.js", "pako_inflate.min.js"]) {
+      vol.fromJSON({ [modules + "/" + owner + "/node_modules/pako/dist/" + file]: "unused standalone browser bundle" });
+    }
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(expected);
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(expected);
+  });
   it.each([false, true])("omits internal media fixtures only from qualified engine versions (changed version: %s)", changedVersion => {
     const root = "/package", modules = root + "/dist/node_modules";
     const engines = [

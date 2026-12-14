@@ -83,6 +83,11 @@ export const developmentArtifactPaths = [
   "node_modules/object-inspect/test",
   "node_modules/pdf-lib/node_modules/tslib/test",
   "node_modules/pdf-lib/src",
+  // These Pako copies load index.js and lib/, never their standalone browser bundles.
+  "node_modules/@pdf-lib/fontkit/node_modules/pako/dist",
+  "node_modules/@pdf-lib/standard-fonts/node_modules/pako/dist",
+  "node_modules/@pdf-lib/upng/node_modules/pako/dist",
+  "node_modules/pdf-lib/node_modules/pako/dist",
   "node_modules/setprototypeof/test",
   "node_modules/side-channel-list/test",
   "node_modules/side-channel-map/test",

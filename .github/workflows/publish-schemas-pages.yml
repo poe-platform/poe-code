@@ -410,7 +410,6 @@ on:
       - "!scripts/workerd-safe-bash-command-xz.test.ts"
       - "!scripts/workerd-pdf-ast.test.ts"
       - "!scripts/workerd-safe-fs.test.ts"
-      - "!scripts/find-ownership.test.ts"
       - "!scripts/workerd-image-ast.test.ts"
       - "!scripts/workerd-auth-store.test.ts"
       - "!scripts/workerd-mcp-oauth.test.ts"

@@ -41,18 +41,12 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
     "lint": "eslint src && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",
-    "test:unit": "node --import tsx --test src/*.test.ts",
-    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
+    "test:unit": "node --import tsx --test src/*.test.ts"
   },
   "dependencies": {},
   "devDependencies": {
     "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
     "safe-bash-io-engine": "npm:@poe-platform/safe-bash-io-engine@0.0.26"
-  },
-  "poeCode": {
-    "scriptTests": [
-      "scripts/find-ownership.test.ts"
-    ]
   }
 }

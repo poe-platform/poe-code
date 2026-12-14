@@ -247,7 +247,7 @@ fn predictor_byte_limit_survives_a_later_decode() {
 #[test]
 fn compressed_indexes_and_recovered_object_streams_keep_the_byte_limit_cause() {
     use super::pdf_rewrite::{PageEdits, rewrite};
-    let input = super::pdf_copy::write_objects(&[
+    let input = super::pdf_copy::write_objects("1.7", &[
         format!("<< /Type /Catalog /Pages 2 0 R /Padding ({}) >>", "A".repeat(4096)).into_bytes(),
         b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>".to_vec(),
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>".to_vec(),
@@ -273,7 +273,7 @@ fn compressed_indexes_and_recovered_object_streams_keep_the_byte_limit_cause() {
 
 #[test]
 fn editing_commands_share_memory_and_retire_success_failure_and_cancel() {
-    let input = super::pdf_copy::write_objects(&[
+    let input = super::pdf_copy::write_objects("1.7", &[
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>".to_vec(),
         b"<< /Type /Page /Parent 2 0 R /Resources << >> /MediaBox [0 0 10 10] >>".to_vec(),
@@ -317,7 +317,7 @@ fn editing_commands_share_memory_and_retire_success_failure_and_cancel() {
 
 #[test]
 fn split_and_burst_preserve_all_destinations_when_later_admission_fails() {
-    let input = super::pdf_copy::write_objects(&[
+    let input = super::pdf_copy::write_objects("1.7", &[
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         b"<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>".to_vec(),
         b"<< /Type /Page /Parent 2 0 R /Resources << >> /MediaBox [0 0 10 10] >>".to_vec(),
@@ -391,7 +391,7 @@ fn qpdf_and_pdftk_compress_sequential_streams_with_bounded_live_memory() {
         bodies.push(format!("<< /Type /Page /Parent 2 0 R /Resources << >> /MediaBox [0 0 10 10] /Contents {} 0 R >>", 4 + page * 2).into_bytes());
         bodies.push(b"<< /Length 24 >>\nstream\n0 0 1 rg 0 0 10 10 re f\n\nendstream".to_vec());
     }
-    let input = super::pdf_copy::write_objects(&bodies, 16384).unwrap();
+    let input = super::pdf_copy::write_objects("1.7", &bodies, 16384).unwrap();
     for (command, args) in [
         ("qpdf", vec!["in.pdf", "out.pdf"]),
         ("pdftk", vec!["in.pdf", "output", "out.pdf", "compress"]),

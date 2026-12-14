@@ -1127,7 +1127,7 @@ pub(in super::super) fn render_html(
         bodies[0] =
             format!("<<\n/Type /Catalog\n/Pages 2 0 R\n/Outlines {root} 0 R\n>>").into_bytes();
     }
-    write_objects(&bodies, limit).map(Some).ok_or(OUTPUT_LIMIT)
+    write_objects("1.7", &bodies, limit).map(Some).ok_or(OUTPUT_LIMIT)
 }
 
 pub(super) fn write_outlines(
@@ -1270,5 +1270,5 @@ pub(in crate::commands) fn image_pdf(
         format!("<<\n/Type /Page\n/Parent 2 0 R\n/MediaBox [ 0 0 {page_w} {page_h} ]\n/Resources <<\n/Font <<\n>>\n/XObject <<\n/Im1 {image} 0 R\n>>\n>>\n/Contents 4 0 R\n>>").into_bytes(),
     ];
     bitmap.write(&mut bodies);
-    write_objects(&bodies, limit)
+    write_objects("1.7", &bodies, limit)
 }

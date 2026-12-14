@@ -346,7 +346,7 @@ pub(super) fn render_blocks(
         kids.join(" ")
     )
     .into_bytes();
-    apply_filters(write_objects(&bodies, limit)?, filter, kids.len(), limit)
+    apply_filters(write_objects("1.7", &bodies, limit)?, filter, kids.len(), limit)
 }
 
 pub(super) fn apply_filters(

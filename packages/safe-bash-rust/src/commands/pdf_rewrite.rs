@@ -99,6 +99,7 @@ fn normalize_content(data: &[u8], tokens: &mut Tokens) -> Result<Vec<u8>, String
 
 pub(in super::super) fn empty_pdf(limit: usize) -> Option<Vec<u8>> {
     write_objects(
+        "1.7",
         &[
             b"<<\n/Type /Catalog\n/Pages 2 0 R\n>>".to_vec(),
             b"<<\n/Type /Pages\n/Count 0\n/Kids [ ]\n>>".to_vec(),
@@ -302,6 +303,10 @@ pub(in super::super) fn rewrite(
         .and_then(Value::reference)
         .ok_or(INVALID)?;
     let mut catalog = objects.repair_catalog(root).ok_or(INVALID)?;
+    let original_version = super::effective_version(bytes, &catalog).ok_or(INVALID)?;
+    if edits.force_version.is_some() && let Value::Dict(fields) = &mut catalog {
+        fields.retain(|(key, _)| key.as_ref() != b"Version");
+    }
     objects.require_page_tree(root, &catalog)?;
     let mut first_new = objects.xref.keys().next_back().ok_or(INVALID)?.0.checked_add(1).ok_or(TOO_LARGE)?;
     let mut changed=BTreeMap::new();
@@ -704,10 +709,10 @@ pub(in super::super) fn rewrite(
         .0
         .checked_add(1)
         .ok_or(TOO_LARGE)?;
-    let generate = !decrypt && edits.generate_object_streams && edits.split_pages.is_none();
+    let generate = !decrypt && edits.generate_object_streams && edits.split_pages.is_none()
+        && edits.force_version.is_none_or(|version| version >= "1.5");
     let mut packed = (generate && !edits.normalize_content && !edits.qdf && !linearized).then(Packed::default);
-    let original_version = if decrypt { "1.7".into() } else { super::header_version(bytes).ok_or(INVALID)? };
-    let mut version = original_version.as_str();
+    let mut version = if decrypt { "1.7" } else { original_version.as_str() };
     if generate && super::super::parse_float_prefix(version) < 1.5 { version = "1.5"; }
     if let Some(minimum) = edits.min_version { version = version.max(minimum); }
     if let Some(forced) = edits.force_version { version = forced; }

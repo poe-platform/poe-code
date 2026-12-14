@@ -550,6 +550,7 @@ pub(in super::super) struct PageOutput {
     labels: Vec<u8>,
     attachments: Vec<(Vec<u8>, Vec<u8>)>,
     attachment_names: BTreeSet<String>,
+    version: String,
     bodies: Vec<Vec<u8>>,
     limit: usize,
     remaining: usize,
@@ -569,6 +570,7 @@ impl PageOutput {
             labels: Vec::new(),
             attachments: Vec::new(),
             attachment_names: BTreeSet::new(),
+            version: "1.7".into(),
             bodies: vec![
                 b"<<\n/Type /Catalog\n/Pages 2 0 R\n".to_vec(),
                 vec![],
@@ -655,6 +657,7 @@ impl PageOutput {
         let mut output = Self::new(limits.max_output_bytes);
         let base_source = PageSource::open(base,edits.password, edits.qpdf, edits.memory.clone()).map_err(|e|format!("{}: {}",primary.unwrap_or("empty"), if e == super::PASSWORD { "invalid password" } else { e }))?;
         if edits.qpdf {
+            output.version = super::effective_version(base, &base_source.catalog).ok_or("invalid PDF version")?;
             // Copy the primary metadata graph after page references are mapped.
             output.bodies[2] = b"null".to_vec();
         } else {
@@ -687,6 +690,10 @@ impl PageOutput {
                     })?)
                 }
             };
+            if edits.qpdf {
+                let version = super::effective_version(source.objects.bytes, &source.catalog).ok_or("invalid PDF version")?;
+                if version > output.version { output.version = version; }
+            }
             let mut indices = Vec::new();
             super::pdf_rotation::visit_range(range, source.len(), |i| {
                 available = available.checked_sub(1).ok_or("invalid page selection")?;
@@ -814,6 +821,7 @@ impl PageOutput {
         limit: usize,
     ) -> Option<Vec<u8>> {
         let mut output = Self::new(limit);
+        output.version = super::effective_version(source.objects.bytes, &source.catalog)?;
         output.set_info(source, &[b"Title", b"Author", b"Subject", b"Keywords"])?;
         output.copy_selected_labels(source, pages.clone())?;
         output.copy_pages(source, pages, false, |i| rotations.get(i).copied().flatten().map(CopyRotation::Before), None, None)?;
@@ -1236,12 +1244,13 @@ impl PageOutput {
         }
         tree.extend_from_slice(b"]\n>>");
         self.bodies[1] = tree;
-        write_objects(&self.bodies, self.limit)
+        write_objects(&self.version, &self.bodies, self.limit)
     }
 }
 
-pub(super) fn write_objects(bodies: &[Vec<u8>], limit: usize) -> Option<Vec<u8>> {
-    let mut out = b"%PDF-1.7\n%\xc2\x81\xc2\x81\xc2\x81\xc2\x81\n\n".to_vec();
+pub(super) fn write_objects(version: &str, bodies: &[Vec<u8>], limit: usize) -> Option<Vec<u8>> {
+    let mut out = format!("%PDF-{version}\n").into_bytes();
+    out.extend_from_slice(b"%\xc2\x81\xc2\x81\xc2\x81\xc2\x81\n\n");
     let mut xref = format!("xref\n0 {}\n0000000000 65535 f \n", bodies.len() + 1);
     for (i, body) in bodies.iter().enumerate() {
         use std::fmt::Write;

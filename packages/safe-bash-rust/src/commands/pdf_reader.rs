@@ -1061,6 +1061,19 @@ pub(super) fn header_version(bytes: &[u8]) -> Option<String> {
     )
 }
 
+/// A catalog version can raise, but never lower, the header's PDF version.
+fn effective_version(bytes: &[u8], catalog: &Value<'_>) -> Option<String> {
+    let mut version = header_version(bytes)?;
+    if let Some(value) = catalog.get(b"Version").and_then(Value::word).and_then(|v| v.strip_prefix(b"/"))
+        && value.len() == 3 && value[0].is_ascii_digit() && value[1] == b'.' && value[2].is_ascii_digit()
+        && let Ok(value) = std::str::from_utf8(value)
+        && value > version.as_str()
+    {
+        version = value.into();
+    }
+    Some(version)
+}
+
 fn last_xref(bytes: &[u8]) -> Option<usize> {
     let offset_pos = bytes.windows(9).rposition(|w| w == b"startxref")? + 9;
     let offset: f64 = std::str::from_utf8(Cursor(&bytes[offset_pos..]).word()?)

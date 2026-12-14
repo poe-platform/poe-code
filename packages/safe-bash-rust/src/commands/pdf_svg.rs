@@ -968,7 +968,7 @@ fn document(
     bodies.extend(mask_objects);
     bodies.extend(group_objects);
     bodies.extend(gradient_objects);
-    write_objects(&bodies, limit).ok_or_else(|| "SVG output exceeds byte limit".into())
+    write_objects("1.7", &bodies, limit).ok_or_else(|| "SVG output exceeds byte limit".into())
 
 }
 fn rasterize(pdf: &[u8], dpi: f64, limit: usize) -> Result<Vec<u8>,String> {

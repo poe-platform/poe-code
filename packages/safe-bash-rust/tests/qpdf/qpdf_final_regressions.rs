@@ -2,11 +2,11 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
-fn document() -> String {
-    let mut text = String::from("%PDF-1.4\n");
+fn document(version: &str, catalog_version: &str) -> String {
+    let mut text = format!("%PDF-{version}\n");
     let mut offsets = Vec::new();
     for (i, body) in [
-        "<< /Type /Catalog /Pages 2 0 R >>",
+        &format!("<< /Type /Catalog /Pages 2 0 R {catalog_version}>>"),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
         "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 20 20] >>",
     ]
@@ -30,7 +30,7 @@ fn document() -> String {
 #[test]
 fn qpdf_reads_the_complete_version_when_the_header_ends_at_the_probe_boundary() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    let source = document();
+    let source = document("1.4", "");
     for prefix in [1017, 1018, 1019] {
         let input = format!("{}{source}", " ".repeat(prefix));
         run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", input.as_bytes(), &Default::default())).unwrap();
@@ -43,7 +43,7 @@ fn qpdf_reads_the_complete_version_when_the_header_ends_at_the_probe_boundary() 
 #[test]
 fn qpdf_output_versions_apply_to_rewrites_and_split_pages() {
     let fs = Arc::new(MemoryVfs::new());
-    let original = document();
+    let original = document("1.4", "");
     run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", original.as_bytes(), &Default::default())).unwrap();
     let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions { cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default() });
     for (flags, version) in [
@@ -56,9 +56,7 @@ fn qpdf_output_versions_apply_to_rewrites_and_split_pages() {
             let result = shell.exec(&format!("qpdf in {flags} {} out.pdf", if split { "--split-pages" } else { "" })).unwrap();
             assert!(matches!(result.exit_code, 0 | 3), "{}", result.stderr);
             let bytes = run_fuse_future(read_fuse_file(&fs.fuse(), if split { b"/out-1.pdf" } else { b"/out.pdf" }, &Default::default())).unwrap();
-            // Split output starts at 1.7; minimum versions never lower it.
-            let expected = if split && !flags.contains("force-version") { "1.7" } else { version };
-            assert_eq!(&bytes[..8], format!("%PDF-{expected}").as_bytes(), "{flags}/{split}");
+            assert_eq!(&bytes[..8], format!("%PDF-{version}").as_bytes(), "{flags}/{split}");
         }
     }
     let before = run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap();
@@ -74,7 +72,7 @@ fn qpdf_output_versions_apply_to_rewrites_and_split_pages() {
 #[test]
 fn qpdf_distinguishes_repaired_object_offsets_from_rebuilt_cross_references() {
     let fs = Arc::new(MemoryVfs::new());
-    let original = document();
+    let original = document("1.4", "");
     let row = format!("{:010} 00000 n", original.find("3 0 obj").unwrap());
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
@@ -125,7 +123,7 @@ fn qpdf_does_not_replace_an_explicit_invalid_catalog_with_an_unreferenced_catalo
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",
-        document().replace("/Root 1 0 R", "/Root 2 0 R").as_bytes(),
+        document("1.4", "").replace("/Root 1 0 R", "/Root 2 0 R").as_bytes(),
         &Default::default(),
     ))
     .unwrap();
@@ -341,5 +339,37 @@ fn qpdf_recovery_uses_the_reconstructed_trailer_for_page_selection() {
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert!(!result.stdout.contains("\"/Info\""), "{flags}: {}", result.stdout);
     }
+    }
+}
+
+#[test]
+fn qpdf_assembly_preserves_effective_input_versions() {
+    let fs = Arc::new(MemoryVfs::new());
+    let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions { cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default() });
+    for (header, catalog, effective) in [("2.0", "", "2.0"), ("1.7", "/Version /2.0", "2.0"), ("1.4", "", "1.4")] {
+        let input = document(header, catalog);
+        run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", input.as_bytes(), &Default::default())).unwrap();
+        for (flags, expected) in [("", effective), ("--min-version=1.7", effective.max("1.7")), ("--min-version=2.0", "2.0"), ("--force-version=1.7", "1.7"), ("--object-streams=generate", effective.max("1.5")), ("--object-streams=generate --force-version=1.4", "1.4")] {
+            for operation in ["", "--pages . 1 --", "--split-pages"] {
+                let result = shell.exec(&format!("qpdf in {operation} {flags} out.pdf")).unwrap();
+                assert!(matches!(result.exit_code, 0 | 3), "{header} {catalog} {operation} {flags}: {}", result.stderr);
+                let name: &[u8] = if operation == "--split-pages" { b"/out-1.pdf" } else { b"/out.pdf" };
+                let bytes = run_fuse_future(read_fuse_file(&fs.fuse(), name, &Default::default())).unwrap();
+                assert_eq!(&bytes[..8], format!("%PDF-{expected}").as_bytes(), "{header} {catalog} {operation} {flags}");
+                if expected == "1.4" { assert!(!String::from_utf8_lossy(&bytes).contains("/ObjStm")); }
+                if expected != "2.0" { assert!(!String::from_utf8_lossy(&bytes).contains("/Version /2.0")); }
+            }
+        }
+    }
+    for (primary, secondary, override_version) in [("1.4", "2.0", ""), ("2.0", "1.4", ""), ("1.4", "1.7", "/Version /2.0")] {
+        for (name, version, catalog) in [(b"/in".as_slice(), primary, ""), (b"/other".as_slice(), secondary, override_version)] {
+            run_fuse_future(write_fuse_file(&fs.fuse(), name, document(version, catalog).as_bytes(), &Default::default())).unwrap();
+        }
+        for flags in ["--pages . 1 other 1 --", "--collate --pages . 1 other 1 --", "--pages other 1 --"] {
+            let result = shell.exec(&format!("qpdf in {flags} out.pdf")).unwrap();
+            assert!(matches!(result.exit_code, 0 | 3), "{}", result.stderr);
+            let bytes = run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap();
+            assert_eq!(&bytes[..8], b"%PDF-2.0", "{primary} {secondary} {flags}");
+        }
     }
 }

@@ -48,7 +48,7 @@ fn input(entries: &[(&[u8], &[u8], &[u8])], nested: bool) -> Vec<u8> {
         stream.extend_from_slice(b"\nendstream");
         objects.push(stream);
     }
-    super::super::pdf_copy::write_objects(&objects, 65536).unwrap()
+    super::super::pdf_copy::write_objects("1.7", &objects, 65536).unwrap()
 }
 
 fn setup(pdf: &[u8]) -> (Shell, Arc<MemoryVfs>) {
@@ -288,6 +288,7 @@ fn pdf_attachment_order_copy_and_append_keep_existing_children() {
 #[test]
 fn pdf_attachment_order_resolves_indirect_keys_without_replacing_references() {
     let pdf = super::super::pdf_copy::write_objects(
+        "1.7",
         &[
             b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
             b"<< /Type /Pages /Count 0 /Kids [] >>".to_vec(),

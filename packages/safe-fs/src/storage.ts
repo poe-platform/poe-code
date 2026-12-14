@@ -229,6 +229,13 @@ export class PagedStorage {
     return this.operation(async () => {
       const release = this.memoryBudget?.reserve(length);
       try {
+      const offset = position % this.pageBytes;
+      if (length > 0 && offset + length <= this.pageBytes) {
+        const resident = this.page(Math.floor(position / this.pageBytes));
+        const page = resident instanceof Promise ? await resident : resident;
+        // Return owned bytes directly, without an intermediate view and copy.
+        return page.bytes.slice(offset, offset + length);
+      }
       const bytes = new Uint8Array(length);
       for (let offset = 0; offset < length;) {
         const source = position + offset;

@@ -1,0 +1,87 @@
+use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
+use std::sync::Arc;
+
+fn assert_version_order(names: &[&str]) {
+    let mut shell = Shell::new(
+        Arc::new(MemoryVfs::new().fuse()),
+        ShellOptions {
+            cwd: Some("/".into()),
+            mode: BackendMode::NativeOnly,
+            ..ShellOptions::default()
+        },
+    );
+    let setup = shell
+        .exec(&format!(
+            "mkdir /items; cd /items; touch {}",
+            names.join(" ")
+        ))
+        .unwrap();
+    assert_eq!((setup.exit_code, setup.stderr.as_str()), (0, ""));
+    for flags in ["-1v", "-1vr"] {
+        let result = shell.exec(&format!("ls {flags} /items")).unwrap();
+        let mut expected = names.to_vec();
+        if flags == "-1vr" {
+            expected.reverse();
+        }
+        assert_eq!(
+            (result.exit_code, result.stderr.as_str()),
+            (0, ""),
+            "{flags}"
+        );
+        assert_eq!(result.stdout, expected.join("\n") + "\n", "{flags}");
+        assert!(!result.used_typescript_bridge);
+    }
+}
+
+#[test]
+fn version_sort_orders_runs_above_u64_max() {
+    assert_version_order(&[
+        "file2.txt",
+        "file18446744073709551615.txt",
+        "file18446744073709551616.txt",
+        "file18446744073709551617.txt",
+        "file100000000000000000000.txt",
+        "file1000000000000000000000.txt",
+        "file340282366920938463463374607431768211456.txt",
+        "file1000000000000000000000000000000000000000.txt",
+    ]);
+}
+
+#[test]
+fn version_sort_retains_small_and_u64_max_controls() {
+    assert_version_order(&[
+        "file2.txt",
+        "file9.txt",
+        "file10.txt",
+        "file18446744073709551614.txt",
+        "file18446744073709551615.txt",
+    ]);
+}
+
+#[test]
+fn version_sort_retains_leading_zero_and_suffix_order() {
+    assert_version_order(&[
+        "file0",
+        "file00",
+        "file000",
+        "file2",
+        "file02",
+        "file002",
+        "file0002.a",
+        "file2.z",
+        "file9",
+        "file10",
+    ]);
+}
+
+#[test]
+fn version_sort_compares_later_runs_after_equal_large_numbers() {
+    assert_version_order(&[
+        "release18446744073709551616-part2.txt",
+        "release00018446744073709551616-part2.txt",
+        "release18446744073709551616-part10.txt",
+        "release18446744073709551616-part18446744073709551616.txt",
+        "release18446744073709551616-part18446744073709551617.txt",
+        "release18446744073709551616-part100000000000000000000.txt",
+    ]);
+}

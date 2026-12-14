@@ -336,9 +336,9 @@ fn natural_version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
             while ib < bb.len() && bb[ib].is_ascii_digit() {
                 ib += 1;
             }
-            let na = a[sa..ia].parse::<u64>().unwrap_or(0);
-            let nb = b[sb..ib].parse::<u64>().unwrap_or(0);
-            let ord = na.cmp(&nb);
+            let na = a[sa..ia].trim_start_matches('0');
+            let nb = b[sb..ib].trim_start_matches('0');
+            let ord = na.len().cmp(&nb.len()).then_with(|| na.cmp(nb));
             if ord != std::cmp::Ordering::Equal {
                 return ord;
             }

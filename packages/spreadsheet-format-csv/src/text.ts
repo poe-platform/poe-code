@@ -5,7 +5,8 @@ import { inferTextColumns } from "./text-values.js";
 import { recalculateWorkbook } from "@poe-code/spreadsheet-engine/formulas/evaluator";
 import { parseFormula } from "@poe-code/spreadsheet-engine/workbook/updates/formula";
 import { DEFAULT_SHEET_SIZE, MAX_SHEET_SIZE } from "@poe-code/spreadsheet-ast/model";
-import { formattingLocale } from "@poe-code/spreadsheet-engine/formatting/locale";
+import { WORK_QUANTUM } from "@poe-code/spreadsheet-engine/cooperative";
+import { readTextSource } from "./text-source.js";
 
 function admit(bytes: Uint8Array, context: CapabilityContext) {
   context.signal.throwIfAborted();
@@ -39,17 +40,6 @@ export async function probeText(bytes: Uint8Array, context: CapabilityContext): 
   return true;
 }
 
-function lineEnding(text: string): { ending: NonNullable<Workbook["textExportEol"]>; unique: boolean } {
-  let cr = 0, lf = 0, crlf = 0;
-  for (let i = 0; i < text.length; i++) {
-    if (text[i] === "\r") { if (text[i + 1] === "\n") { crlf++; i++; } else cr++; }
-    else if (text[i] === "\n") lf++;
-  }
-  const max = Math.max(cr, lf, crlf);
-  return { ending: max === lf ? "\n" : max === crlf ? "\r\n" : "\r",
-    unique: [cr, lf, crlf].filter(count => count > 0).length === 1 };
-}
-
 export function trimSpace(field: string): string {
   let start = 0, end = field.length;
   while (start < end && /[\p{Z}\u0009-\u000d]/u.test(field[start]!)) start++;
@@ -57,99 +47,11 @@ export function trimSpace(field: string): string {
   return field.slice(start, end);
 }
 
-function separator(text: string, ending: string, csv: boolean, decimal: string): string {
-  // stf_parse_lines(..., 1000, FALSE) counts from one and increments before
-  // checking the limit. Do not materialize every row just to inspect this prefix.
-  const lines: string[] = [];
-  let offset = 0;
-  while (offset < text.length && lines.length < 999) {
-    const end = text.indexOf(ending, offset);
-    if (end < 0) { lines.push(text.slice(offset)); break; }
-    lines.push(text.slice(offset, end));
-    offset = end + ending.length;
-  }
-  if (csv) {
-    const line = lines.slice(1).find(l => l.startsWith('"')) ?? (lines[0]?.startsWith('"') ? lines[0] : undefined) ?? lines.find(l => l.includes('"'));
-    if (line) {
-      const start = line.indexOf('"');
-      let i = start + 1;
-      while (i < line.length) {
-        if (line[i++] === '"') { if (line[i] === '"') i++; else break; }
-      }
-      // Native advances past the first character following the closing quote.
-      if (i < line.length) i += line.codePointAt(i)! > 0xffff ? 2 : 1;
-      while (i < line.length && /[\p{Z}\u0009-\u000d]/u.test(line[i]!)) i++;
-      const punct = (c: string | undefined) => c !== undefined && c !== '"' && /[\p{P}\p{S}]/u.test(c);
-      const following = i < line.length ? String.fromCodePoint(line.codePointAt(i)!) : undefined;
-      if (punct(following)) return following!;
-      for (let j = start - 1; j >= 0; j--) {
-        if (line.charCodeAt(j) >= 0xdc00 && line.charCodeAt(j) <= 0xdfff) j--;
-        const preceding = String.fromCodePoint(line.codePointAt(j)!);
-        if (punct(preceding)) return preceding;
-      }
-    }
-    return ",";
-  }
-  const quantile = (c: string, q: number) => {
-    const counts = lines.filter(l => l.length).map(l => l.split(c).length - 1).sort((a, b) => a - b);
-    return counts[Math.min(counts.length - 1, Math.ceil(q * counts.length))] ?? 0;
-  };
-  const argumentSeparator = decimal === "," ? ";" : ",";
-  const columnSeparator = decimal === "," ? "\\" : ",";
-  if (quantile("\t", .2) >= 1 && quantile("\t", .2) >= quantile(argumentSeparator, .2) - 1) return "\t";
-  for (const c of [argumentSeparator, columnSeparator, ":", ",", ";", "|", "!", " "]) if (quantile(c, .5)) return c === " " ? " \t" : c;
-  return "";
-}
-
+/** Use the same bounded decoder and scanner for buffered and range inputs. */
 export async function readText(bytes: Uint8Array, context: CapabilityContext, encoding?: string): Promise<Workbook> {
-  admit(bytes, context);
-  // Gnumeric drops decoded NUL characters before parsing text.
-  const text = decodeText(bytes, encoding).replaceAll("\0", "");
-  context.signal.throwIfAborted();
-  const { ending, unique } = lineEnding(text);
-  const csv = context.inputFilename?.toLowerCase().endsWith(".csv") ?? false;
-  const sep = separator(text, ending, csv, formattingLocale(context.environment.locale).decimal), collapse = sep.includes(" ");
-  const separatorAt = (offset: number) => collapse ? (sep.includes(text[offset]!) ? 1 : 0) :
-    (sep.length && text.startsWith(sep, offset) ? sep.length : 0);
-  const cells: Cell[] = [];
-  const name = context.inputFilename?.slice(context.inputFilename.lastIndexOf("/") + 1) ?? "Sheet1";
-  const book: Workbook = { sheets: [{ id: "s1", name, cells }],
-    ...(unique ? { textExportEol: ending } : {}) };
-  let i = 0, row = 0, column = 0;
-  let maximumColumns = 0, rowsExceeded = false;
-  while (i < text.length) {
-    context.signal.throwIfAborted();
-    if (row >= MAX_SHEET_SIZE.rows) { rowsExceeded = true; break; }
-    if (text.startsWith(ending, i)) { i += ending.length; row++; column = 0; continue; }
-    if (collapse) { while (i < text.length && separatorAt(i)) i++; if (i === text.length || text.startsWith(ending, i)) continue; }
-    if (!csv) while (i < text.length && !text.startsWith(ending, i) && !separatorAt(i) && /[\p{Z}\u0009-\u000d]/u.test(text[i]!)) i++;
-    let field = "";
-    if (text[i] === '"') {
-      i++;
-      const parts: string[] = [];
-      let start = i;
-      while (i < text.length) {
-        if (text[i++] !== '"') continue;
-        parts.push(text.slice(start, i - 1));
-        if (text[i] === '"') { parts.push('"'); i++; start = i; }
-        else { while (i < text.length && !text.startsWith(ending, i) && !separatorAt(i)) i++; start = i; break; }
-      }
-      parts.push(text.slice(start, i)); field = parts.join("");
-    } else {
-      const start = i;
-      while (i < text.length && !text.startsWith(ending, i) && !separatorAt(i)) i++;
-      field = text.slice(start, i);
-    }
-    if (!csv) field = trimSpace(field);
-    if (field && column < MAX_SHEET_SIZE.columns) {
-      if (cells.length >= context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert cells limit exceeded");
-      cells.push({ row, column, value: { kind: "string", value: field } });
-    }
-    column++;
-    maximumColumns = Math.max(maximumColumns, column + (separatorAt(i) ? 1 : 0));
-    if (i < text.length && separatorAt(i)) { i += separatorAt(i); if (collapse) while (i < text.length && separatorAt(i)) i++; }
-  }
-  return finishTextImport(book, cells, row, column, maximumColumns, rowsExceeded, context);
+  return readTextSource({ size: bytes.length, async read(offset, maximum) {
+    return bytes.subarray(offset, offset + maximum);
+  } }, context, encoding);
 }
 
 export async function finishTextImport(book: Workbook, cells: Cell[], row: number, column: number, maximumColumns: number, rowsExceeded: boolean, context: CapabilityContext): Promise<Workbook> {
@@ -166,21 +68,28 @@ export async function finishTextImport(book: Workbook, cells: Cell[], row: numbe
     message: "Some data did not fit on the sheet and was dropped." });
   context.signal.throwIfAborted();
   const sizedBook = { ...book, sheets: [{ ...book.sheets[0]!, size }] };
-  const parsedCells: Cell[] = cells.map(cell => {
+  const parsedCells: Cell[] = [];
+  let work = 0, formulas = false;
+  for (const cell of cells) {
+    work += 1 + (cell.value.kind === "string" ? cell.value.value.length : 0);
+    if (work >= WORK_QUANTUM) { work = 0; await new Promise<void>(resolve => setTimeout(resolve, 0)); }
     context.signal.throwIfAborted();
-    if (cell.value.kind !== "string") return cell;
+    formulas ||= !!cell.formula;
+    if (cell.value.kind !== "string") { parsedCells.push(cell); continue; }
     const field = cell.value.value;
     if (field.startsWith("=") && field.length > 1) {
       const unknown = {};
       try {
-        if (parseFormula(field, sizedBook, "s1", () => { throw unknown; }, { sheet: "s1", row: cell.row, column: cell.column }))
-          return { ...cell, value: { kind: "blank" }, formula: field, formulaDirty: true };
+        if (parseFormula(field, sizedBook, "s1", () => { throw unknown; }, { sheet: "s1", row: cell.row, column: cell.column })) {
+          parsedCells.push({ ...cell, value: { kind: "blank" }, formula: field, formulaDirty: true });
+          formulas = true; continue;
+        }
       } catch (error) { if (error !== unknown) throw error; }
     }
-    return cell;
-  });
-  const inferred = { ...sizedBook, sheets: [{ ...sizedBook.sheets[0]!, cells: inferTextColumns(parsedCells, sizedBook, context, rowCount) }] };
-  return parsedCells.some(cell => cell.formula) ? recalculateWorkbook(inferred, context) : inferred;
+    parsedCells.push(cell);
+  }
+  const inferred = { ...sizedBook, sheets: [{ ...sizedBook.sheets[0]!, cells: await inferTextColumns(parsedCells, sizedBook, context, rowCount) }] };
+  return formulas ? recalculateWorkbook(inferred, context) : inferred;
 }
 
 export async function readTextAssistant(_bytes: Uint8Array, context: CapabilityContext): Promise<Workbook> {

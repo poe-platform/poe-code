@@ -1,6 +1,7 @@
 import { SsconvertError, type CapabilityContext, type RangeSource } from "@poe-code/spreadsheet-engine/contracts";
 import { decodeTextSource } from "@poe-code/spreadsheet-engine/encoding/decode-source";
 import { formattingLocale } from "@poe-code/spreadsheet-engine/formatting/locale";
+import { WORK_QUANTUM } from "@poe-code/spreadsheet-engine/cooperative";
 import { MAX_SHEET_SIZE } from "@poe-code/spreadsheet-ast/model";
 import type { Cell, Workbook } from "@poe-code/spreadsheet-ast";
 import type { WorkbookSource } from "@poe-code/spreadsheet-engine/codecs/types";
@@ -112,7 +113,16 @@ async function separator(source: AsyncIterable<string>, ending: string, csv: boo
 async function textGrammar(source: RangeSource, context: CapabilityContext, encoding?: string) {
   context.signal.throwIfAborted();
   if (source.size > context.limits.inputBytes) throw new SsconvertError("resource-limit", "ssconvert input bytes limit exceeded");
-  const decoded = decodeTextSource(source, context.signal, encoding);
+  // In-memory range reads resolve in microtasks. Give timers a turn during
+  // encoding admission as well as each grammar/scan replay, including long rows.
+  let work = 0;
+  const decoded = decodeTextSource({ size: source.size, async read(offset, maximum, options) {
+    if (work >= WORK_QUANTUM) { work = 0; await new Promise<void>(resolve => setTimeout(resolve, 0)); }
+    context.signal.throwIfAborted();
+    const bytes = await source.read(offset, maximum, options);
+    work += bytes.length;
+    return bytes;
+  } }, context.signal, encoding);
   const text = { async *[Symbol.asyncIterator]() {
     // Normalize every replay before line-ending and separator detection.
     for await (const chunk of decoded) yield chunk.replaceAll("\0", "");
@@ -207,7 +217,7 @@ export async function readTextWorkbookSource(source: RangeSource, context: Capab
       // Partial dates consult the clock; replay must not reevaluate them later.
       if (text.startsWith("=") && text.length > 1 || isPartialTextDate(text)) needsEvaluation = true;
     }
-    allRows.observe(cell); withoutHeader.observe(cell);
+    await allRows.observe(cell); await withoutHeader.observe(cell);
     next = await scan.next();
   }
   if (needsEvaluation) return undefined;
@@ -217,6 +227,6 @@ export async function readTextWorkbookSource(source: RangeSource, context: Capab
   return { metadata, async *cells(sheet) {
     if (sheet !== "s1") throw new SsconvertError("invalid-request", "Unknown text sheet");
     const cells = scanTextSource(grammar, context);
-    for await (const cell of cells) yield inference.apply(cell);
+    for await (const cell of cells) yield await inference.apply(cell);
   } };
 }

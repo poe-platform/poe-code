@@ -2,6 +2,7 @@ import type { Cell, CellValue, Workbook } from "@poe-code/spreadsheet-ast";
 import { SsconvertError, type CapabilityContext } from "@poe-code/spreadsheet-engine/contracts";
 import { formattingLocale } from "@poe-code/spreadsheet-engine/formatting/locale";
 import { inferText } from "@poe-code/spreadsheet-engine/workbook/updates/inference";
+import { WORK_QUANTUM } from "@poe-code/spreadsheet-engine/cooperative";
 
 type DateOrder = "dmy" | "mdy" | "ymd";
 type ColumnFormat = { decimal?: string; format?: string; date?: DateOrder };
@@ -65,13 +66,16 @@ export function isPartialTextDate(text: string): boolean {
   return parts.length === 2 && parts.every(p => p.length > 0 && p.length <= 2 && [...p].every(c => c >= "0" && c <= "9"));
 }
 
-function generalValue(text: string, book: Workbook, decimal: string, context: CapabilityContext): { value: CellValue; format?: string } {
+async function generalValue(text: string, book: Workbook, decimal: string, context: CapabilityContext): Promise<{ value: CellValue; format?: string }> {
   const original = inferText(text, book);
   if (text.startsWith("'") || text.startsWith("=")) return original;
   if (["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A"].includes(text))
     return { value: { kind: "error", value: text } };
-  let normalized = "";
+  let normalized = "", work = 0;
   for (const c of text) {
+    if (++work >= WORK_QUANTUM) {
+      work = 0; await new Promise<void>(resolve => setTimeout(resolve, 0)); context.signal.throwIfAborted();
+    }
     if (c === "−") normalized += "-";
     else if (/\p{Nd}/u.test(c)) {
       const code = c.codePointAt(0)!;
@@ -184,7 +188,10 @@ export function createTextColumnInference(suppliedBook: Workbook, context: Capab
   const locale = formattingLocale(context.environment.locale);
   const columns = new Map<number, ReturnType<typeof createColumnGuess>>();
   let formats: Map<number, ColumnFormat> | undefined;
-  function observe(cell: Cell): void {
+  let work = 0;
+  async function observe(cell: Cell): Promise<void> {
+    work += 1 + (cell.value.kind === "string" ? cell.value.value.length : 0);
+    if (work >= WORK_QUANTUM) { work = 0; await new Promise<void>(resolve => setTimeout(resolve, 0)); }
     context.signal.throwIfAborted();
     if (formats) throw new Error("Text column inference is finished");
     if (cell.value.kind !== "string") return;
@@ -192,7 +199,9 @@ export function createTextColumnInference(suppliedBook: Workbook, context: Capab
     if (!column) { column = createColumnGuess(book); columns.set(cell.column, column); }
     if (rowCount <= 1 || cell.row > 0) column.observe(cell.value.value);
   }
-  function apply(cell: Cell): Cell {
+  async function apply(cell: Cell): Promise<Cell> {
+    work += 1 + (cell.value.kind === "string" ? cell.value.value.length : 0);
+    if (work >= WORK_QUANTUM) { work = 0; await new Promise<void>(resolve => setTimeout(resolve, 0)); }
     context.signal.throwIfAborted();
     if (!formats) {
       formats = new Map();
@@ -208,11 +217,11 @@ export function createTextColumnInference(suppliedBook: Workbook, context: Capab
     } else if (format.date && !text.startsWith("'")) {
       const number = dateValue(text, format.date, book);
       const original = inferText(text, book);
-      inferred = number === undefined ? generalValue(text, book, locale.decimal, context) :
+      inferred = number === undefined ? await generalValue(text, book, locale.decimal, context) :
         original.value.kind === "number" && original.value.value === number &&
           [...text].some(c => c >= "A" && c <= "Z" || c >= "a" && c <= "z") ? original : { value: { kind: "number", value: number } };
     } else {
-      inferred = generalValue(text, book, locale.decimal, context);
+      inferred = await generalValue(text, book, locale.decimal, context);
       if (text.toUpperCase() === locale.trueText || text.toUpperCase() === locale.falseText)
         inferred = { value: { kind: "boolean", value: text.toUpperCase() === locale.trueText } };
     }
@@ -224,8 +233,10 @@ export function createTextColumnInference(suppliedBook: Workbook, context: Capab
 }
 
 /** Buffering convenience for callers that already retain their cells. */
-export function inferTextColumns(cells: readonly Cell[], book: Workbook, context: CapabilityContext, rowCount: number): Cell[] {
+export async function inferTextColumns(cells: readonly Cell[], book: Workbook, context: CapabilityContext, rowCount: number): Promise<Cell[]> {
   const inference = createTextColumnInference(book, context, rowCount);
-  for (const cell of cells) inference.observe(cell);
-  return cells.map(inference.apply);
+  for (const cell of cells) await inference.observe(cell);
+  const result: Cell[] = [];
+  for (const cell of cells) result.push(await inference.apply(cell));
+  return result;
 }

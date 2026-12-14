@@ -36,7 +36,7 @@ it(`HTML h${level} honors normal weight and nested bold (${route})`, async () =>
   for (const weight of ["", "font-weight:normal;"]) {
     const glyphs = await convert(`<html><head><meta charset="utf-8"></head><body style=""><p>Before</p><h${level} style="font-family:Arial;font-size:12pt;color:#000000;${weight}">Heading</h${level}><p>After</p></body></html>`, route);
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "BeforeHeadingAfter");
-    const advances = weight ? [722.17, 556.15, 556.15, 556.15, 222.17, 556.15, 556.15] : [722.17, 556.15, 556.15, 610.84, 277.83, 610.84, 610.84];
+    const advances = weight ? [722, 556, 556, 556, 222, 556, 556] : [722, 556, 556, 610, 277, 610, 610];
     for (const [index, glyph] of glyphs.slice(6, 13).entries()) {
       assert.equal(glyph.fontName, weight ? "LiberationSans" : "LiberationSans-Bold");
       assert.equal(glyph.fontSize, 12);

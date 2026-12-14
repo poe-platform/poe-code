@@ -112,7 +112,7 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
     const releaseVersion = selectedPackage === "safe-js" && name === "@poe-platform/safe-fs" ? "1.0.71" : name === "poe-code" ? rootVersion : terminalPilotNames.includes(name) ? terminalPilotVersion : toolcraftNames.includes(name) ? toolcraftVersion : withSafeJs && name === "@poe-platform/safe-js" ? safeJsVersion : version;
     return {
       name, version: releaseVersion,
-      gitHead: selectedPackage === "safe-js" && name === "@poe-platform/safe-fs" ? "b".repeat(40) : source,
+      gitHead: selectedPackage === "safe-js" && name === "@poe-platform/safe-fs" ? "b".repeat(40) : name === "poe-code" ? rootSource : terminalPilotNames.includes(name) ? terminalPilotSource : toolcraftNames.includes(name) ? toolcraftSource : withSafeJs && name === "@poe-platform/safe-js" ? safeJsSource : source,
       dependencies: selectedPackage === "safe-js" && name === "@poe-platform/safe-js" ? { "@poe-platform/safe-fs": "1.0.71" } : {},
       repository: { type: "git", url: `git+${repository}.git`, ...(name === "poe-code" ? {} : { directory: `packages/${name.split("/").at(-1)}` }) },
       dist: {
@@ -123,13 +123,13 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
     };
   });
   const metadataUrls = metadata.map(({ name, version }) => `${registry}/${encodeURIComponent(name)}/${version}`);
-  const statements = metadata.map(({ name, version }) => ({
+  const statements = metadata.map(({ name, version, gitHead }) => ({
     _type: "https://in-toto.io/Statement/v1",
     subject: [{ name: `pkg:npm/${name.replace("@", "%40")}@${version}`, digest: { sha512: digest.toString("hex") } }],
     predicateType: "https://slsa.dev/provenance/v1",
     predicate: { buildDefinition: {
       externalParameters: { workflow: { repository, path: name === "poe-code" ? ".github/workflows/release.yml" : terminalPilotNames.includes(name) ? ".github/workflows/release-terminal-pilot.yml" : toolcraftNames.includes(name) ? ".github/workflows/release-toolcraft.yml" : ".github/workflows/release-safe.yml", ref: "refs/heads/main" } },
-      resolvedDependencies: [{ uri: `git+${repository}@refs/heads/main`, digest: { gitCommit: selectedPackage === "safe-js" && name === "@poe-platform/safe-fs" ? "b".repeat(40) : name === "poe-code" ? rootSource : terminalPilotNames.includes(name) ? terminalPilotSource : toolcraftNames.includes(name) ? toolcraftSource : withSafeJs && name === "@poe-platform/safe-js" ? safeJsSource : source } }]
+      resolvedDependencies: [{ uri: `git+${repository}@refs/heads/main`, digest: { gitCommit: gitHead } }]
     } }
   }));
   const fetch = vi.fn(async (url: string, _options?: RequestInit) => {
@@ -181,6 +181,16 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
 }
 
 describe("public safe-package verification", () => {
+  it.each([...names, "@poe-platform/safe-js", ...toolcraftNames, ...terminalPilotNames, "poe-code"])(
+    "rejects %s registry metadata naming a different source than the requested release", async name => {
+      const context = fixture(false, "safe-bash", true, true, true, true);
+      context.metadata.find(item => item.name === name)!.gitHead = "c".repeat(40);
+      await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("registry source does not match");
+      expect(context.run).not.toHaveBeenCalled();
+      expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+    }
+  );
+
   it("verifies the exact SafeFS archive required by standalone SafeJS without injecting it", async () => {
     const context = fixture(false, "safe-js");
     await context.verify({ maxAttempts: 1 });

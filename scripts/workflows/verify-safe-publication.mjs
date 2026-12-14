@@ -475,6 +475,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         const metadata = JSON.parse((await readRegistry(`${registry}/${encodeURIComponent(name)}/${version}`, { maxBytes: 1_048_576, signal }, fetch)).toString("utf8"));
         const source = expectedSource ?? metadata.gitHead;
         validateRelease(version, source);
+        if (metadata.gitHead !== source) throw new Error(`${name}@${version}: registry source does not match ${source}`);
         const identity = metadataIdentity(metadata, name, version);
         if (identities.has(name) && JSON.stringify(identities.get(name)) !== JSON.stringify(identity)) throw new Error(`${name}: public archive identity changed during propagation`);
         identities.set(name, identity);

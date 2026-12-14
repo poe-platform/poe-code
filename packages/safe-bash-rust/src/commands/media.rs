@@ -1917,26 +1917,35 @@ fn format_qpdf_split_name(
 fn decode_pdftk_entities(raw: &str) -> String {
     let mut out = String::new();
     let mut rest = raw;
-    while let Some(amp) = rest.find("&#") {
+    while let Some(amp) = rest.find('&') {
         out.push_str(&rest[..amp]);
-        let after = &rest[amp + 2..];
+        let after = &rest[amp + 1..];
         if let Some(semi) = after.find(';') {
             let token = &after[..semi];
-            let cp_opt =
-                if let Some(hex) = token.strip_prefix('x').or_else(|| token.strip_prefix('X')) {
-                    u32::from_str_radix(hex, 16).ok()
-                } else {
-                    token.parse::<u32>().ok()
-                };
-            if let Some(cp) = cp_opt
-                && let Some(ch) = char::from_u32(cp)
-            {
+            let decoded = match token {
+                "amp" => Some('&'),
+                "lt" => Some('<'),
+                "gt" => Some('>'),
+                "quot" => Some('"'),
+                "apos" => Some('\''),
+                _ => token.strip_prefix('#').and_then(|number| {
+                    let cp = if let Some(hex) =
+                        number.strip_prefix('x').or_else(|| number.strip_prefix('X'))
+                    {
+                        u32::from_str_radix(hex, 16).ok()
+                    } else {
+                        number.parse::<u32>().ok()
+                    };
+                    cp.and_then(char::from_u32)
+                }),
+            };
+            if let Some(ch) = decoded {
                 out.push(ch);
                 rest = &after[semi + 1..];
                 continue;
             }
         }
-        out.push_str("&#");
+        out.push('&');
         rest = after;
     }
     out.push_str(rest);
@@ -1949,11 +1958,14 @@ fn encode_pdftk_text(s: &str, utf8: bool) -> String {
     }
     let mut out = String::new();
     for ch in s.chars() {
-        let cp = ch as u32;
-        if cp > 127 {
-            out.push_str(&format!("&#{cp};"));
-        } else {
-            out.push(ch);
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            ch if !ch.is_ascii() => out.push_str(&format!("&#{};", ch as u32)),
+            ch => out.push(ch),
         }
     }
     out

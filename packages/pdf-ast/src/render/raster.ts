@@ -1257,8 +1257,9 @@ function *fillEdgesScanline4x4Steps(
   const whiteCoverage = scratch.whiteCoverage ??= [];
   whiteCoverage.length = 0;
   let intersections: Float64Array | undefined;
-  if (Array.isArray(edges) && edges.length <= 128) {
-    const length = edges.length * 2;
+  const resident = Array.isArray(edges) ? edges : undefined;
+  if (resident && resident.length <= 128) {
+    const length = resident.length * 2;
     if (!scratch.intersections || scratch.intersections.length < length) scratch.intersections = new Float64Array(length);
     intersections = scratch.intersections;
   }
@@ -1269,7 +1270,7 @@ function *fillEdgesScanline4x4Steps(
   let verticalBand = false, bandEnd = startRow;
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
-    if (!Array.isArray(edges) && (py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
+    if (!resident && (py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
     // Resident paths have at most 128 edges. Ordinary bands cover four rows;
     // vertical crossings stay unchanged until an edge starts or ends.
     const updateBand = py >= bandEnd;
@@ -1280,8 +1281,8 @@ function *fillEdgesScanline4x4Steps(
       verticalBand = true;
       bandEnd = py + 4;
       let stableEnd = Infinity;
-      for (let i = 0; i < (edges as Edge[]).length; i++) {
-        const edge = (edges as Edge[])[i]!;
+      for (let i = 0; i < resident!.length; i++) {
+        const edge = resident![i]!;
         if (edge.y0 === edge.y1) continue;
         // Test membership before ordering endpoints: expired edges need no
         // reuse boundary, and sloped bands need only their active crossings.

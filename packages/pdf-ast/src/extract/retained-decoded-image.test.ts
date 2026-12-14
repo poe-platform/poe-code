@@ -477,3 +477,56 @@ it.each([false, true])("preserves embedded alpha in deferred JPX metadata and ro
     } finally { await image.close(); }
   } finally { await f.close(); }
 });
+
+it("keeps explicit Flate output, working and actual decoded-size admission", async () => {
+  const { encodeFlate } = await import("../cos/filters.js");
+  // The payload deliberately exceeds the declared image plane: the quota must
+  // count actual decoded bytes, not infer their size from Width and Height.
+  const bytes = encodeFlate(new Uint8Array(8192));
+  const f = await open(bytes, cosDict({ Filter: cosName("FlateDecode") }));
+  const baseline = await readFuseDirectory(f.storage.fs, "/scratch");
+  try {
+    for (const limits of [{ maxOutputBytes: 15 }, { maxWorkingBytes: 1024 }, { maxStagingBytes: 4096 }]) {
+      await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false, ...limits })).rejects.toMatchObject({ code: "E_LIMIT" });
+      expect(await readFuseDirectory(f.storage.fs, "/scratch")).toEqual(baseline);
+    }
+    // Metadata fits, but row decoding must still admit the Flate decoder state.
+    const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false, maxWorkingBytes: defaultStorageCacheBytes + 32768 });
+    await expect(collect(image.rows())).rejects.toThrow("working byte limit");
+    await image.close();
+    expect(await readFuseDirectory(f.storage.fs, "/scratch")).toEqual(baseline);
+  } finally { await f.close(); }
+});
+
+it.each(["abort", "read"])("preserves deferred Flate %s failure and cleanup", async mode => {
+  const { encodeFlate } = await import("../cos/filters.js");
+  const { PdfError } = await import("../errors.js");
+  const f = await open(encodeFlate(new Uint8Array(12)), cosDict({ Filter: cosName("FlateDecode") }));
+  const baseline = await readFuseDirectory(f.storage.fs, "/scratch");
+  const controller = new AbortController(), failure = new PdfError("E_PARSE", "image source failed");
+  try {
+    const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false, signal: controller.signal });
+    const read = vi.spyOn(PdfFileSource.prototype, "read");
+    try {
+      if (mode === "abort") controller.abort(failure);
+      else read.mockRejectedValue(failure);
+      await expect(collect(image.rows())).rejects.toBe(failure);
+    } finally { read.mockRestore(); await image.close(); }
+    expect(await readFuseDirectory(f.storage.fs, "/scratch")).toEqual(baseline);
+    const failedContents = vi.spyOn(f.image, "contents").mockImplementation(async function* () { throw failure; yield new Uint8Array(); });
+    try { await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false })).rejects.toBe(failure); }
+    finally { failedContents.mockRestore(); }
+    expect(await readFuseDirectory(f.storage.fs, "/scratch")).toEqual(baseline);
+  } finally { await f.close(); }
+});
+
+it("lists malformed Flate payload metadata and retains pixel recovery", async () => {
+  const f = await open(new Uint8Array([0, 0, 32, 64, 128]), cosDict({ Filter: cosName("FlateDecode") }));
+  try {
+    const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { applyMasks: false });
+    try {
+      expect([image.width, image.height, image.bitsPerComponent, image.color.colorSpace]).toEqual([2, 2, 8, "rgb"]);
+      expect(await collect(image.rows())).toEqual(f.expected.rgba);
+    } finally { await image.close(); }
+  } finally { await f.close(); }
+});

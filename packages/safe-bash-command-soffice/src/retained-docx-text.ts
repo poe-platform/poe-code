@@ -125,6 +125,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       documentBlocks.documentKeywords = await retainDocumentProperty(storage, core, context, "keywords", "http://schemas.openxmlformats.org/package/2006/metadata/core-properties");
       documentBlocks.documentRevision = await retainDocumentProperty(storage, core, context, "revision", "http://schemas.openxmlformats.org/package/2006/metadata/core-properties");
       documentBlocks.documentTitle = await retainDocumentProperty(storage, core, context, "title");
+      documentBlocks.documentCreated = await retainDocumentProperty(storage, core, context, "created", "http://purl.org/dc/terms/");
       documentBlocks.documentSubject = await retainDocumentProperty(storage, core, context, "subject");
       documentBlocks.documentAuthor = await retainDocumentProperty(storage, core, context, "creator");
     }

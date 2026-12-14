@@ -703,7 +703,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode("</office:automatic-styles><office:master-styles>"); yield* read(masterSpan);
     yield encoder.encode("</office:master-styles></office:document-styles>");
   })(), attributes);
-  const properties = [["dc:title", document.documentTitle], ["meta:editing-cycles", document.documentRevision]] as const;
+  const properties = [["dc:title", document.documentTitle], ["meta:editing-cycles", document.documentRevision], ["meta:creation-date", document.documentCreated]] as const;
   const hasMetadata = properties.some(([, value]) => value?.size);
   if (hasMetadata) await writer.addSource("meta.xml", (async function* () {
     yield encoder.encode('<?xml version="1.0" encoding="UTF-8"?><office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.3"><office:meta>');
@@ -712,7 +712,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       yield encoder.encode(`<${name}>`);
       const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
       for await (const bytes of read(value)) yield encoder.encode(escape(decoder.decode(bytes, {stream: true})));
-      yield encoder.encode(escape(decoder.decode()) + `</${name}>`);
+      yield encoder.encode(escape(decoder.decode()));
+      // ODF accepts the authored timezone and fractional precision. A date-only
+      // W3CDTF value denotes midnight; never interpret it in the host timezone.
+      if (name === "meta:creation-date" && value.size === 10) yield encoder.encode("T00:00:00");
+      yield encoder.encode(`</${name}>`);
     }
     yield encoder.encode("</office:meta></office:document-meta>");
   })(), attributes);

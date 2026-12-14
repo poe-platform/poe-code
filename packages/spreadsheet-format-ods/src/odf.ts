@@ -847,9 +847,12 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
     if (!Number.isSafeInteger(iterationMaximum) || iterationMaximum < 0) invalid("invalid iteration count");
     const lookup = attr(calculation, "automatic-find-labels");
     if (lookup !== undefined && !["true", "false"].includes(lookup)) invalid("invalid automatic label lookup setting");
+    const precision = attr(calculation, "precision-as-shown");
+    if (precision !== undefined && !["true", "false", "1", "0"].includes(precision)) invalid("invalid precision as shown setting");
     const defaultStyle = (styles.resolve("Default") ?? styles.defaultCell)?.style.gnumeric;
     const book: Workbook = { sheets: readOdfLabelRanges(spreadsheet, sheets, context, pkg.charge), names, dateSystem,
       ...(defaultStyle ? { view: { defaultStyle } } : {}),
+      fullPrecision: precision !== "true" && precision !== "1",
       automaticLabelLookup: lookup !== "false", calculationMode: "automatic", unsupportedRecords,
       iteration: { enabled: attr(iteration, "status") === "enable", maximum: iterationMaximum,
         tolerance: Number(attr(iteration, "maximum-difference") ?? "0.001") } };
@@ -1127,7 +1130,7 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
     }
     const iteration = book.iteration;
     const prelude = e("table:calculation-settings", { "table:null-year": 1930, "table:automatic-find-labels": String(book.automaticLabelLookup ?? false),
-      "table:case-sensitive": "false", "table:precision-as-shown": "false", "table:search-criteria-must-apply-to-whole-cell": "true",
+      "table:case-sensitive": "false", "table:precision-as-shown": String(book.fullPrecision === false), "table:search-criteria-must-apply-to-whole-cell": "true",
       "table:use-regular-expressions": "false", "table:use-wildcards": "false" },
     e("table:null-date", { "table:date-value": book.dateSystem === "1904" ? "1904-1-1" : "1899-12-30", "table:value-type": "date" }) +
       e("table:iteration", { "table:status": iteration?.enabled ? "enable" : "disable", "table:steps": iteration?.maximum ?? 100,

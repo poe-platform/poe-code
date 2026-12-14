@@ -56,9 +56,18 @@ for (const [kind, size, scoped] of [
     return prefix + (kind === "body" ? `\\pard ${content}\\par` : `{\\${kind}\\pard ${content}\\par}\\pard Body\\par`) + "}";
   };
   const actual = await convert(source(true), mode), plain = await convert(source(false), mode);
-  const layout = (display: typeof actual) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
+  // Native Writer starts a new portion when nested single underline returns
+  // to a wave. K's Arial hmtx advance is 1366/2048 em, versus 666/1000 in
+  // PDF paint. Straight underline keeps K and L in the same portion.
+  const layout = (display: typeof actual) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color,
+    advance: Number(g.advanceWidth.toFixed(6)),
+    matrix: g.matrix.filter((_, i) => i !== 4).map(n => Math.round(n * 1e6) / 1e6)}));
   const single = await convert(source(true).replaceAll("\\ulwave", "\\ul"), mode);
-  assert.deepEqual(layout(actual), layout(single), "wave preserves single underline text positions and baselines");
+  assert.deepEqual(layout(actual), layout(single), "wave preserves glyph styling, advances and baselines");
+  for (const [index, glyph] of actual.glyphs.entries()) {
+    const boundaryAdvance = scoped && glyph.unicode === "L" ? (1366 / 2048 - 666 / 1000) * size : 0;
+    assert.ok(Math.abs(glyph.matrix[4] - single.glyphs[index]!.matrix[4] - boundaryAdvance) < 0.000001, "wave restores boundary precision");
+  }
   assert.deepEqual(actual.glyphs.map(g => [g.unicode, g.fontSize, g.baselineY]), plain.glyphs.map(g => [g.unicode, g.fontSize, g.baselineY]));
   assert.equal(plain.paths.length, 0);
   const glyphs = actual.glyphs.filter(g => kind === "body" || (kind === "header" ? g.baselineY > 720 : g.baselineY < 72));

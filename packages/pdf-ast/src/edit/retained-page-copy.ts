@@ -123,10 +123,30 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
   let work = 0, pageCount = 0, copiedMetadata = options.metadata !== undefined || options.metadataSource !== undefined, formRef: ReturnType<typeof cosRef> | undefined;
   let hasInfo = options.metadata !== null;
   let opened: Promise<PdfRetainedDocument> | undefined, closing: Promise<void> | undefined;
+  // Reuse only the active source's index. Dictionaries and identity maps spill
+  // to caller storage; switching sources releases the old index and its arena.
+  let indexed: { document: PdfRetainedDocument; pages: PdfMutableObjectStore; parents: PdfMutableObjectStore; backing: PagedStorage; indices: IntegerTable; references: IntegerTable } | undefined;
+  async function closeIndex() {
+    const previous = indexed; indexed = undefined;
+    const results = await Promise.allSettled([previous?.pages.close(), previous?.parents.close(), previous?.backing.close()]);
+    for (const result of results) if (result.status === "rejected") throw result.reason;
+  }
+  async function indexPages(document: PdfRetainedDocument) {
+    if (indexed) return indexed;
+    const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
+    indexed = { document, backing, pages: new PdfMutableObjectStore(storage, { maxRecursionDepth: maximumDepth, signal }), parents: new PdfMutableObjectStore(storage, { maxRecursionDepth: maximumDepth, signal }), indices: new IntegerTable(backing), references: new IntegerTable(backing) };
+    for await (const page of document.pages()) {
+      await checkpoint();
+      await indexed.pages.set({ objectNumber: page.index + 1, generationNumber: 0, value: page.dict });
+      await indexed.references.set(BigInt(page.index), BigInt(page.reference?.objectNumber ?? 0));
+      if (page.reference) await indexed.indices.set(BigInt(page.reference.objectNumber), BigInt(page.index));
+    }
+    return indexed;
+  }
   function close(): Promise<void> {
     return closing ??= (async () => {
       const closed = await Promise.allSettled([opened?.then(document => document.close())]);
-      const resources = await Promise.allSettled([store.close(), lists.close(), formNames.close(), attachments?.close(), labels?.close(), outlines?.close()]);
+      const resources = await Promise.allSettled([store.close(), lists.close(), formNames.close(), closeIndex(), attachments?.close(), labels?.close(), outlines?.close()]);
       for (const result of [...closed, ...resources]) if (result.status === "rejected") throw result.reason;
     })();
   }
@@ -190,8 +210,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
     const sourcePages = new PdfMutableObjectStore(storage, { maxRecursionDepth: maximumDepth, signal });
     const fieldNames = new PdfNameIndex(storage, Infinity, signal);
-    const sourcePageIndices = new IntegerTable(backing);
-    const memo = new IntegerTable(backing), wanted = new IntegerTable(backing), sourceReferences = new IntegerTable(backing);
+    const memo = new IntegerTable(backing);
     const selectedFields = new Map<number, { reference: ReturnType<typeof cosRef>; dict: PdfCosDict }>(), reusedFields = new Set<number>();
     let firstSelection = 0, lastSelection = 0, sourceFailed = false;
     async function* selections() {
@@ -203,6 +222,19 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       }
     }
     async function sourceValue(node: PdfCosNode | undefined) { return (await document.lookup(node))?.value; }
+    async function sourceParent(node: PdfCosNode | undefined) {
+      if (node?.kind !== "ref") return sourceValue(node);
+      const cached = await indexed!.parents.get(node.objectNumber);
+      if (cached?.generationNumber === node.generationNumber) return cached.value;
+      const value = await sourceValue(node);
+      if (value?.kind === "dict") {
+        // Inheritance never reads Kids. Retaining just these fields avoids
+        // reparsing every sibling reference for each selected page and box.
+        await indexed!.parents.set({ objectNumber: node.objectNumber, generationNumber: node.generationNumber,
+          value: { kind: "dict", entries: value.entries.filter(entry => ["Parent", "Resources", "MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox", "Rotate"].includes(entry.key.decoded)) } });
+      }
+      return value;
+    }
     async function destination(node: PdfCosNode): Promise<PdfCosNode> {
       let value = await sourceValue(node);
       if (value?.kind !== "string" && value?.kind !== "name") return node;
@@ -229,10 +261,12 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       if (node.kind === "ref") {
         const entry = await document.crossReference.index.get(node.objectNumber, signal);
         if (!entry || entry.type === "free" || (entry.generationNumber ?? 0) !== node.generationNumber) return { kind: "null" };
-        const found = await memo.get(BigInt(node.objectNumber)) ?? (copyCatalog ? await pageMap?.get(BigInt(node.objectNumber)) : undefined);
+        const sourceIndex = copyCatalog ? undefined : await indexed?.indices.get(BigInt(node.objectNumber));
+        const found = await memo.get(BigInt(node.objectNumber)) ??
+          (copyCatalog || sourceIndex !== undefined ? await pageMap?.get(BigInt(node.objectNumber)) : undefined) ??
+          (sourceIndex === undefined ? undefined : 0n);
         if (found !== undefined) {
           if (found !== 0n) return cosRef(Number(found));
-          const sourceIndex = await sourcePageIndices.get(BigInt(node.objectNumber));
           const destination = sourceIndex === undefined ? undefined : await pageDestination?.(Number(sourceIndex));
           if (destination === undefined) return { kind: "null" };
           if (!Number.isSafeInteger(destination) || destination < 0 || destination >= maxPages) throw new RangeError("Invalid PDF page destination");
@@ -314,6 +348,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       return node;
     }
     try {
+      if (indexed?.document !== document) await closeIndex();
       const sourceCatalog = await sourceValue(document.crossReference.rootRef);
       if (options.preserveCatalog || copyCatalog || pageMap) {
         await memo.set(BigInt(document.crossReference.rootRef.objectNumber), 1n);
@@ -348,7 +383,6 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         const reserved = await pageReferences.get(BigInt(pageCount));
         const ref = reserved === undefined ? await store.allocate() : cosRef(Number(reserved));
         await pageReferences.set(BigInt(pageCount), BigInt(ref.objectNumber));
-        await wanted.set(BigInt(index), 1n);
         const position = backing.allocate(24), bytes = new Uint8Array(24), view = new DataView(bytes.buffer);
         view.setFloat64(8, index); view.setFloat64(16, ref.objectNumber); await backing.write(position, bytes);
         if (lastSelection) { const link = new Uint8Array(8); new DataView(link.buffer).setFloat64(0, position); await backing.write(lastSelection, link); }
@@ -362,24 +396,15 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       // still mark unselected page references so retained data cannot copy them.
       const needsPages = firstSelection || options.preserveCatalog || (sourceCatalog?.kind === "dict" &&
         (dictGet(sourceCatalog, "OCProperties") || dictGet(sourceCatalog, "AcroForm")));
-      for await (const page of needsPages ? document.pages() : []) {
-        await checkpoint();
-        if (page.reference) {
-          await memo.set(BigInt(page.reference.objectNumber), await pageMap?.get(BigInt(page.reference.objectNumber)) ?? 0n);
-          if (pageDestination) await sourcePageIndices.set(BigInt(page.reference.objectNumber), BigInt(page.index));
-        }
-        if (await wanted.get(BigInt(page.index)) !== undefined) {
-          await sourcePages.set({ objectNumber: page.index + 1, generationNumber: 0, value: page.dict });
-          await sourceReferences.set(BigInt(page.index), BigInt(page.reference?.objectNumber ?? 0));
-        }
-      }
+      if (needsPages) await indexPages(document);
       for await (const selection of selections()) {
-        const reference = await sourceReferences.get(BigInt(selection.index));
+        const reference = await indexed?.references.get(BigInt(selection.index));
         if (reference === undefined) throw new PdfError("E_CAPABILITY", `Page index out of bounds: ${selection.index}`);
+        await sourcePages.set((await indexed!.pages.get(selection.index + 1))!);
         if (reference > 0n) {
           // Destinations use the first copy, including earlier selection batches.
           // A global pageDestination resolver owns identities when supplied.
-          if (!pageDestination && await memo.get(reference) === 0n) await memo.set(reference, BigInt(selection.objectNumber));
+          if (!pageDestination && (await memo.get(reference) ?? await pageMap?.get(reference) ?? 0n) === 0n) await memo.set(reference, BigInt(selection.objectNumber));
           if (pageMap && await pageMap.get(reference) === undefined) await pageMap.set(reference, BigInt(selection.objectNumber));
         }
       }
@@ -417,7 +442,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           while (current) {
             await checkpoint(++depth); const node = dictGet(current, key); if (node) return sourceValue(node);
             const parent = dictGet(current, "Parent"); if (parent?.kind === "ref") { if (visited.has(parent.objectNumber)) break; visited.add(parent.objectNumber); }
-            const value = await sourceValue(parent); current = value?.kind === "dict" ? value : undefined;
+            const value = await sourceParent(parent); current = value?.kind === "dict" ? value : undefined;
           }
           return undefined;
         }
@@ -716,6 +741,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     await store.allocate(options.metadata === null ? cosDict({}) : information(options.metadata));
     if (options.metadata !== null && options.metadataSource) await saveInformation(options.metadataSource);
     for await (const source of sources) { await checkpoint(); await attachments?.append(source.document); if (options.includePageLabels) await labels?.append(source.document, pageCount); await outlines?.append(source.document, pageCount); await append(source.document, source.indices, source.resourceState, source.pageDestination, source.pageMap, source.copyCatalog, source.formState); }
+    await closeIndex();
     await outlines?.finish(store, catalog, pageCount, async index => cosRef(Number(await pageReferences!.get(BigInt(index)))));
     const attachmentNames = await attachments?.finish(store, catalog);
     const pageLabels = await labels?.finish(store, catalog);

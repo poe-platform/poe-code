@@ -929,7 +929,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           fontFamily = customMark?.fontFamily ?? fontFamily;
           const citationSize = size ?? (kind === "heading" ? 18 : 11);
           styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily, strike, underline, underlineColor, color, highlight, uri, citationSize, sizeCs, fontFamilyCs, boldCs, italicCs, footnoteReference: run.localName === "footnoteReference",
-            ...rtfSuperscript(citationSize, bold, italic, fontFamily ?? "Helvetica")});
+            size: citationSize, verticalAlign: "superscript"});
           text += marker;
           if (footnoteHeight(pendingFootnotes) > height) throw new Error("Unsupported DOCX footnotes: notes do not fit on page");
         }

@@ -673,7 +673,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           // Strike uses the low bits; keep automatic kerning in the high bit.
           if (inherited & 65536n) bytes[86] |= 128;
           if (reference) {
-            // Retain the full citation font for line layout; shrink only when reading its paint style.
+            // Retain the full citation font for line layout and automatic superscript sizing.
             bytes[88] |= 16;
             view.setFloat64(64, 0);
             view.setFloat64(72, size ?? 11);

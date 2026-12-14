@@ -53,6 +53,10 @@ for (const route of ["sync", "async", "file", "command"] as const) {
       // Existing font advances differ slightly from Writer's rounded advances.
       assert.ok(Math.abs(glyph.matrix[4] - x) < 0.3, `${char} x: ${glyph.matrix[4]} versus ${x}`);
       assert.ok(Math.abs(glyph.baselineY - y) < 0.2, `${char} baseline: ${glyph.baselineY} versus ${y}`);
+      // Body citations use the unrounded script width, including the following
+      // body glyph. Keep the absolute origin so a shifted anchor cannot hide drift.
+      if (marker.glyphs[0]![3] === 7)
+        assert.ok(Math.abs(glyph.matrix[4] - x) < 0.08, `${char} citation x: ${glyph.matrix[4]} versus ${x}`);
     }
   });
   for (const kind of ["footnote", "endnote", "list"] as const)

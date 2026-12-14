@@ -49,7 +49,7 @@ export function shapeDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], wi
     for (const border of shaped.borders) {border.left += shift; border.right += shift;}
     used += advance;
     if (used > height) throw new Error("DOCX header/footer does not fit on the page");
-    lines.push({height: advance, ascent, runs: [], shaped});
+    lines.push({height: advance, ascent, direction: paragraph.direction ?? "ltr", runs: [], shaped});
   };
   let byte = 0;
   for (const char of text) {

@@ -53,7 +53,7 @@ it(`honors first header spacing for ${expected.id} (${route})`, async () => {
     near(792 - glyph.baselineY, expected.header);
     assert.equal(glyph.fontSize, expected.size);
   }
-  near(glyphs[0]!.matrix[4], 90);
+  near(glyphs[0]!.matrix[4], 90.1);
   near(792 - glyphs[5]!.baselineY, expected.body);
   near(glyphs[5]!.baselineY - glyphs[19]!.baselineY, 25.85);
 });

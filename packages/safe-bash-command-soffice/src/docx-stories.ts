@@ -41,6 +41,8 @@ function sameStoryRunProperties(left: DocxStoryStyle, right: DocxStoryStyle): bo
 
 export type StoryBidiStyle = Omit<DocxStoryStyle, "underline" | "bold" | "italic"> & {image?: never; math?: never; start: number; length: number; end: number; bold: boolean; italic: boolean; underline: number};
 export interface DocxStoryLine<Image> {
+  /** Paragraph direction; combined table rows have no single text frame. */
+  direction?: "ltr" | "rtl";
   /** Retain paragraph context once, then reshape its wrapped spans when painting. */
   bidi?: {text: string; styles: StoryBidiStyle[]; direction: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "size" | "bold" | "italic" | "fontFamily"> | undefined};
   bidiSpan?: {start: number; end: number; width: number; x: number};
@@ -245,6 +247,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       before = Math.max(0, (part.before ?? 0) - (addParaTableSpacing ? 0 : after));
       after = part.after ?? 0;
       lines.alignment = part.alignment; lines.lineSpacing = part.lineSpacing;
+      lines.direction = part.direction ?? "ltr";
       lines.tabStops = part.tabStops ?? [];
       if (measure === docxRunWidth || measure === docxFitWidth) {
         let end = index + 1;
@@ -696,7 +699,7 @@ export class DocxStoryLines<Image = never> {
       }
       if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     }
-    this.lines.push({height, ...(ascent === undefined ? {} : {ascent}), runs: this.runs});
+    this.lines.push({height, direction: this.direction, ...(ascent === undefined ? {} : {ascent}), runs: this.runs});
     this.usedHeight += height;
     this.hasTab = false;
     this.previousCharacter = "";

@@ -3122,9 +3122,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     for (const kind of ["header", "footer"] as const) {
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
       for (const line of finalLayout[kind]) {
+        // Writer offsets LTR text by one 720dpi device pixel, after layout.
+        const textOriginOffset = line.direction === "ltr" ? bodyTextOriginOffset : 0;
         const baseline = top - (line.ascent ?? line.height - 4);
         if (line.shaped) {
-          drawDocxBidiLine(doc, page, line.shaped, finalLayout.left, baseline, 11);
+          drawDocxBidiLine(doc, page, line.shaped, finalLayout.left, baseline, 11, textOriginOffset);
           top -= line.height;
           continue;
         }
@@ -3145,7 +3147,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const color = run.color ?? "000000";
             const font = runFont(run.fontFamily, !!run.bold, !!run.italic, run.text, !!stories?.bodyFontMetrics), size = run.size ?? 11;
             const paint = {r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255};
-            const x = finalLayout.left + run.x, scale = (run.horizontalScale ?? 100) / 100;
+            const x = finalLayout.left + run.x, paintX = x + textOriginOffset, scale = (run.horizontalScale ?? 100) / 100;
             if (run.highlight && run.text) {
               const portionSize = run.escapementSize ?? size;
               const {ascent, descent} = run.position ? docxPosition(run.position, portionSize, !!run.bold, !!run.italic, run.fontFamily)
@@ -3159,12 +3161,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             if (run.shadow && !run.emboss && !run.imprint) {
               const content = page.getContentAst();
-              for (const shadow of docxTextShadow(run.text, x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning, run.layoutSize)) content.push(shadow);
+              for (const shadow of docxTextShadow(run.text, paintX, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning, run.layoutSize)) content.push(shadow);
               page.setContentAst(content);
             }
             if (run.emboss || run.imprint) {
               const content = page.getContentAst(), relief = ["000000", "FFFFFF"].includes(color.toUpperCase()) ? 0 : 192 / 255;
-              let reliefX = x, previous = "";
+              let reliefX = paintX, previous = "";
               for (const character of run.text) {
                 if (previous) reliefX += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) * scale : 0)
                   + docxPortionTracking(previous, character, docxCharacterSpacing(run.characterSpacing, size));
@@ -3186,7 +3188,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   + font.widthOfTextAtSize(previous, (run.layoutSize ?? size) - size) : 0);
               if (kern) {
                 if (segment) {
-                  const options = {x: x + advance, y: baseline, size, font, color: foreground};
+                  const options = {x: paintX + advance, y: baseline, size, font, color: foreground};
                   if (run.outline && !run.emboss && !run.imprint) drawOutlinedText(page, segment, options);
                   else page.drawText(segment, options);
                 }
@@ -3195,7 +3197,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               segment += char; previous = char;
             }
             if (segment) {
-              const options = {x: x + advance, y: baseline, size, font, color: foreground};
+              const options = {x: paintX + advance, y: baseline, size, font, color: foreground};
               if (run.outline && !run.emboss && !run.imprint) drawOutlinedText(page, segment, options);
               else page.drawText(segment, options);
             }
@@ -3204,7 +3206,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (scale !== 1) {
               const content = page.getContentAst(), drawings = content.splice(contentStart);
               content.push({kind: "graphics-group", ops: [
-                {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, x * (1 - scale), 0].map(value => cosNumber(value))}, ...drawings
+                {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, paintX * (1 - scale), 0].map(value => cosNumber(value))}, ...drawings
               ]});
               page.setContentAst(content);
             }

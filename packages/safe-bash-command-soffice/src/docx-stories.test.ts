@@ -202,7 +202,7 @@ for (const mode of modes) {
       const glyphs = page.evaluateDisplayList().glyphs;
       for (const glyph of glyphs) { assert.ok(glyph.baselineY > 0 && glyph.baselineY < 792); assert.ok(glyph.matrix[4] >= 0 && glyph.matrix[4] < 612); }
       if (stories.length) {
-        assert.equal(Math.min(...glyphs.map(glyph => glyph.matrix[4])), 90);
+        assert.equal(Math.min(...glyphs.map(glyph => glyph.matrix[4])), 90.1);
         if (stories.includes("header")) assert.ok(glyphs.some(glyph => glyph.baselineY > 740));
         if (stories.includes("footer")) assert.ok(glyphs.some(glyph => glyph.baselineY < 50));
       }

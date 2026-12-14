@@ -2564,10 +2564,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     for (const kind of ["header", "footer"] as const) {
       let top = kind === "header" ? finalLayout.headerY : finalLayout.footerY;
       for (const line of finalLayout[kind]) {
+        // Writer offsets LTR text by one 720dpi device pixel, after layout.
+        const textOriginOffset = line.direction === "ltr" ? text.bodyTextOriginOffset ?? 0 : 0;
         const baseline = top - (line.ascent ?? line.height - 4);
         if (line.shaped) {
           await pdf.append("BT\n");
-          await pdf.shapedLine(line.shaped, finalLayout.left, baseline);
+          await pdf.shapedLine(line.shaped, finalLayout.left, baseline, textOriginOffset);
           await pdf.append("ET\n");
           top -= line.height;
           continue;
@@ -2583,6 +2585,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const color = run.color ?? "000000";
             const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
             const scale = (run.horizontalScale ?? 100) / 100, size = run.size ?? 11;
+            const paintX = finalLayout.left + run.x + textOriginOffset;
             if (run.highlight && run.text) {
               const portionSize = run.escapementSize ?? size;
               const {ascent, descent} = run.position ? docxPosition(run.position, portionSize, !!run.bold, !!run.italic, run.fontFamily)
@@ -2596,7 +2599,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append(`q\n${color} rg\n${finalLayout.left + run.x} ${portionBaseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
             }
             if (run.shadow && !run.emboss && !run.imprint) {
-              for (const shadow of docxTextShadow(run.text, finalLayout.left + run.x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning, run.layoutSize)) {
+              for (const shadow of docxTextShadow(run.text, paintX, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning, run.layoutSize)) {
                 signal.throwIfAborted();
                 await pdf.append(serializeContentAst([shadow]));
               }
@@ -2604,7 +2607,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             await pdf.append(`q\n${(run.emboss || run.imprint) && rgb === "0 0 0" ? "1 1 1" : rgb} rg\nBT\n`);
             if (run.emboss || run.imprint) {
-              let x = finalLayout.left + run.x, previous = "";
+              let x = paintX, previous = "";
               for (const character of run.text) {
                 if (previous) x += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) * scale : 0)
                   + docxPortionTracking(previous, character, docxCharacterSpacing(run.characterSpacing, size));
@@ -2613,7 +2616,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 previous = character;
               }
             }
-            await pdf.append(`${scale} 0 0 1 ${finalLayout.left + run.x} ${baseline} Tm\n`);
+            await pdf.append(`${scale} 0 0 1 ${paintX} ${baseline} Tm\n`);
             if (run.outline && !run.emboss && !run.imprint) await pdf.append(`2 Tr\n0.25 w\n${rgb} RG\n1 1 1 rg\n`);
             let advance = 0, previous = "", segment = "";
             for (const char of run.text) {

@@ -1,4 +1,4 @@
-import { readFuseDirectory, readFuseFile, statFusePath, scopeFuseFileSystem, type FuseStat } from "@poe-code/safe-fs/core";
+import { readFuseDirectory, readFuseFile, statFuseChildren, statFusePath, scopeFuseFileSystem, type FuseStat } from "@poe-code/safe-fs/core";
 import { FsError, createOutputOperation, type CommandContext, type CommandDefinition, type DirectoryEntry, type OutputOperation } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-io-engine/internal";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
@@ -86,7 +86,7 @@ class Walker {
     });
   }
 
-  async walk(path: string, display: string, depth: number): Promise<Amount> {
+  async walk(path: string, display: string, depth: number, known?: FuseStat): Promise<Amount> {
     const { context, limits } = this.budget;
     this.budget.check(depth, limits.maxDepth, "depth");
     this.budget.entry();
@@ -101,7 +101,7 @@ class Walker {
     }
     let stat: FuseStat;
     try {
-      stat = await this.budget.fs(() => statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));
+      stat = known ?? await this.budget.fs(() => statFusePath(context.fs, path, { signal: context.signal, followFinal: false }));
       const following = stat.type === "symlink" && (this.args.dereference === "all" || this.args.dereference === "args" && depth === 0);
       if (following) {
         stat = await this.budget.fs(() => statFusePath(context.fs, path, { signal: context.signal }));
@@ -134,15 +134,20 @@ class Walker {
         amount = { ...amount, complete: false };
         own = { ...own, complete: false };
       }
-      else for (const entry of entries) {
-        this.budget.step();
-        const suffix = display.endsWith("/") ? "" : "/";
-        this.budget.check(path.length + entry.name.length + 1, limits.maxPathBytes, "path/name");
-        this.budget.check(display.length + suffix.length + entry.name.length, limits.maxPathBytes, "path/name");
-        const childPath = `${path.endsWith("/") ? path : path + "/"}${entry.name}`;
-        const child = await this.walk(childPath, display + suffix + entry.name, depth + 1);
-        amount = await this.add(amount, child);
-        if (this.args.separate && !child.directory) own = await this.add(own, child);
+      else {
+        // Children whose batch fails are stat'ed one by one, which reports their own errors.
+        const stats = await this.budget.fs(() => statFuseChildren(context.fs, path, entries.map(entry => entry.name), { signal: context.signal }))
+          .catch(() => { context.signal.throwIfAborted(); return []; });
+        for (const [index, entry] of entries.entries()) {
+          this.budget.step();
+          const suffix = display.endsWith("/") ? "" : "/";
+          this.budget.check(path.length + entry.name.length + 1, limits.maxPathBytes, "path/name");
+          this.budget.check(display.length + suffix.length + entry.name.length, limits.maxPathBytes, "path/name");
+          const childPath = `${path.endsWith("/") ? path : path + "/"}${entry.name}`;
+          const child = await this.walk(childPath, display + suffix + entry.name, depth + 1, stats[index]);
+          amount = await this.add(amount, child);
+          if (this.args.separate && !child.directory) own = await this.add(own, child);
+        }
       }
       this.ancestors.pop();
     }

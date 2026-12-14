@@ -41,6 +41,41 @@ it.each(["A+-B", "A+AOQ-B", "+2D3eAA-!", "+2D3eAA", "+2D0-", "+2D0", "+", "+!", 
   for (const size of [1, 2, 3, 7]) expect(await collect(source(bytes, size), "utf-7")).toBe(decodeText(bytes, "utf-7"));
 });
 
+// glibc 2.41 iconvdata/utf-7.c: empty shifts return to isxdirect;
+// only '-' is consumed as a shift terminator. These are recorded expectations.
+it.each([..."!\"#$%&'()*,.:;<=>?@[]^_`{|} \t\n\r"])("accepts an empty UTF-7 shift before %j", async terminator => {
+  const bytes = new TextEncoder().encode(`+Z3FOrA-A+${terminator}Z`);
+  const expected = `東京A${terminator}Z`;
+  expect(decodeText(bytes, "UTF-7")).toBe(expected);
+  for (const size of [1, 2, 3, 7, 16384]) expect(await collect(source(bytes, size), "UTF-7")).toBe(expected);
+});
+
+it.each([
+  ["+Z3FOrA-", "東京"], ["+Z3FOrA-A+-Z", "東京A+Z"],
+  ["+Z3FOrA-A+\\Z", "+Z3FOrA-A+\\Z"], ["+Z3FOrA-A+~Z", "+Z3FOrA-A+~Z"],
+  ["+Z3FOrB-", "+Z3FOrB-"], ["+Z3FOrA-A+A-", "+Z3FOrA-A+A-"],
+  ["+Z3FOrA-A+!+AOQ-", "東京A!ä"], ["+Z3FOrA-A+!+", "東京A!"],
+  ["+Z3FOrA-A+!+A", "東京A!"], ["+Z3FOrA-A+!+2D0", "東京A!"],
+  ["+Z3FOrA-A+!+2D3eAA", "東京A!😀"], ["+Z3FOrA-A+!+2D0-", "+Z3FOrA-A+!+2D0-"]
+])("preserves UTF-7 controls and incomplete final codepoints: %j", async (input, expected) => {
+  const bytes = new TextEncoder().encode(input!);
+  expect(decodeText(bytes, "UTF-7")).toBe(expected);
+  for (const size of [1, 2, 3, 7, 16384]) expect(await collect(source(bytes, size), "UTF-7")).toBe(expected);
+});
+
+it.each(["admission", "replay"])("cancels UTF-7 %s without selecting a fallback", async phase => {
+  const bytes = new TextEncoder().encode("+Z3FOrA-A+!Z");
+  const controller = new AbortController(), reason = new Error("cancel UTF-7");
+  let calls = 0;
+  const read = vi.fn(async (offset: number, maximum: number) => {
+    if (++calls === (phase === "admission" ? 2 : 3)) controller.abort(reason);
+    return bytes.subarray(offset, offset + maximum);
+  });
+  const iterator = decodeTextSource({ size: bytes.length, read }, controller.signal, "UTF-7")[Symbol.asyncIterator]();
+  await expect(iterator.next()).rejects.toBe(reason);
+  expect(read).toHaveBeenCalledTimes(phase === "admission" ? 2 : 3);
+});
+
 it("validates guesses before emitting text and stops range reads behind a slow consumer", async () => {
   const size = 1024 * 1024, borrowed = new Uint8Array(16384);
   let bytesRead = 0, largest = 0;

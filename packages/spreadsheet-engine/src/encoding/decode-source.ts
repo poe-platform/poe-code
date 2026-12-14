@@ -1,54 +1,11 @@
 import { SsconvertError, type RangeSource } from "../contracts.js";
 import { decodingGuesses } from "./decode.js";
 import { shiftJisDecoder } from "./shift-jis.js";
+import { utf7Decoder } from "./utf-7.js";
 import { singleByteTables } from "./tables.js";
 
 class InvalidEncoding extends Error {}
 type Decoder = (bytes: Uint8Array) => string;
-
-function utf7Decoder(): Decoder {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let shifted = false, started = false, bits = 0, accumulator = 0;
-  let unicode = new TextDecoder("utf-16be", { fatal: true, ignoreBOM: true });
-  const unit = new Uint8Array(2);
-  return bytes => {
-    let text = "";
-    for (const byte of bytes) {
-      if (byte > 127) throw new InvalidEncoding();
-      const character = String.fromCharCode(byte);
-      if (shifted) {
-        const value = alphabet.indexOf(character);
-        if (value >= 0) {
-          started = true; accumulator = accumulator * 64 + value; bits += 6;
-          if (bits >= 16) {
-            bits -= 16;
-            const value = Math.floor(accumulator / 2 ** bits);
-            unit[0] = value >> 8; unit[1] = value & 255;
-            text += unicode.decode(unit, { stream: true });
-            accumulator %= 2 ** bits;
-          }
-          continue;
-        }
-        if (!started) {
-          if (byte !== 45) throw new InvalidEncoding();
-          text += "+";
-        } else {
-          if (bits > 4 || accumulator !== 0) throw new InvalidEncoding();
-          text += unicode.decode();
-        }
-        shifted = false;
-        if (byte === 45) continue;
-      }
-      if (byte === 43) {
-        shifted = true; started = false; bits = 0; accumulator = 0;
-        unicode = new TextDecoder("utf-16be", { fatal: true, ignoreBOM: true });
-      } else text += character;
-    }
-    // An unterminated shift at EOF accepts only its complete codepoints, just
-    // like g_convert's consumed-byte result. Never flush its partial UTF-16 unit.
-    return text;
-  };
-}
 
 function decoder(label: string, header: Uint8Array): Decoder | undefined {
   label = label.toLowerCase();

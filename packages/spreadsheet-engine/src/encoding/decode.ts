@@ -2,6 +2,7 @@ import { SsconvertError } from "../contracts.js";
 import { nativeTextCharsets } from "../codecs/native-text-charsets.js";
 import { encodingName } from "./names.js";
 import { shiftJisDecoder } from "./shift-jis.js";
+import { utf7Decoder } from "./utf-7.js";
 import { singleByteTables } from "./tables.js";
 
 /** GOffice tries the override first, then detection, ASCII, UTF-8 and Latin-1. */
@@ -41,7 +42,7 @@ export function decodeText(bytes: Uint8Array, encoding?: string): string {
         return chunks.join("");
       }
       if (label === "shift_jis") return shiftJisDecoder()(bytes);
-      if (label === "utf-7" || label === "utf7") return decodeUtf7(bytes);
+      if (label === "utf-7" || label === "utf7") return utf7Decoder()(bytes);
       if (["utf-32", "utf-32le", "utf-32be", "ucs-4", "ucs-4le", "ucs-4be"].includes(label)) {
         const little = label.endsWith("le") || label === "utf-32" && !(bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 254 && bytes[3] === 255);
         const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -76,37 +77,6 @@ export function decodeText(bytes: Uint8Array, encoding?: string): string {
     } catch { /* A failed override is a guess, not a forced decoding failure. */ }
   }
   return decodeLatin1(bytes);
-}
-
-function decodeUtf7(bytes: Uint8Array): string {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  let decoded = "", i = 0;
-  while (i < bytes.length) {
-    const value = bytes[i++]!;
-    if (value > 127) throw new RangeError("Invalid UTF-7");
-    if (value !== 43) { decoded += String.fromCharCode(value); continue; }
-    if (bytes[i] === 45) { decoded += "+"; i++; continue; }
-    const start = i;
-    while (i < bytes.length && alphabet.includes(String.fromCharCode(bytes[i]!))) i++;
-    if (i === start && i < bytes.length) throw new RangeError("Invalid UTF-7");
-    const units = new Uint8Array(Math.floor((i - start) * 6 / 16) * 2);
-    let accumulator = 0, bits = 0, offset = 0;
-    for (let j = start; j < i; j++) {
-      accumulator = accumulator * 64 + alphabet.indexOf(String.fromCharCode(bytes[j]!));
-      bits += 6;
-      if (bits >= 16) {
-        bits -= 16;
-        const unit = Math.floor(accumulator / 2 ** bits);
-        units[offset++] = unit >> 8; units[offset++] = unit & 255;
-        accumulator %= 2 ** bits;
-      }
-    }
-    const complete = i < bytes.length;
-    if (complete && (bits > 4 || accumulator !== 0)) throw new RangeError("Invalid UTF-7");
-    decoded += new TextDecoder("utf-16be", { fatal: true, ignoreBOM: true }).decode(units, { stream: !complete });
-    if (bytes[i] === 45) i++;
-  }
-  return decoded;
 }
 
 function decodeLatin1(bytes: Uint8Array): string {

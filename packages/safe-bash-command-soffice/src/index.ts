@@ -834,12 +834,12 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       };
       const mixedPictures = pdf && [...pptxElements(element, "t")].some(run => run.text.length > 0);
       const fields = new DocxBodyFields();
-      const runs = [...element.children].reverse().map(run => ({run, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
+      const runs = [...element.children].reverse().map(run => ({run, owner: undefined as XmlElement | undefined, ruby: undefined as DocxRuby | undefined, combineBrackets: undefined as string | undefined, combine: false, rotation: false, autoKerning: false, bold: false, italic: false, caps: false, smallCaps: false, imprint: false, shadow: false, emboss: false, outline: false, border: undefined as DocxRunBorder | undefined, emphasis: undefined as number | undefined, horizontalScale: undefined as number | undefined, characterSpacing: undefined as number | undefined, fontFamily: undefined as DocxFontFamily | undefined, strike: false as boolean | "double", underline: 0, underlineColor: undefined as string | undefined, color: undefined as string | undefined, highlight: false as boolean | string, position: undefined as number | undefined, italicCs: false, fontFamilyCs: undefined as string | undefined, boldCs: false, sizeCs: undefined as number | undefined, size: undefined as number | undefined, baselineRise: undefined as number | undefined, verticalAlign: undefined as "superscript" | "subscript" | undefined, uri: undefined as string | undefined}));
       while (runs.length) {
         const current = runs.pop()!;
         let {run} = current;
         const {ruby} = current;
-        let {combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri} = current;
+        let {combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, baselineRise, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri} = current;
         if (pdf && run.localName === "instrText") { fields.addInstruction(run.text); continue; }
         const pageField = pdf && (run.localName === "fldSimple" && docxPageField(attribute(run, "instr") ?? "") || run.localName === "fldChar" && fields.marker(attribute(run, "fldCharType")));
         if (pageField && run.localName === "fldSimple") run = [...pptxElements(run, "r")][0] ?? run;
@@ -848,7 +848,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         if (run.localName === "r") {
           fontFamily = fonts?.resolve(element, run);
           const inherited = styleFonts(element, run);
-          ({combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, verticalAlign, underline, underlineColor, strike} = inherited);
+          ({combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, size, sizeCs, fontFamilyCs, boldCs, italicCs, color, baselineRise, verticalAlign, underline, underlineColor, strike} = inherited);
           highlight = inherited.highlight || inherited.shading || false;
           if (inherited.autoColor && inherited.shading) color = docxRunTextColor(parseInt(inherited.shading, 16));
           for (const property of run.children.find(child => child.localName === "rPr")?.children ?? []) {
@@ -883,7 +883,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           continue;
         }
         if (ruby?.size !== undefined) size = ruby.size;
-        const offset = position === undefined ? {} : position === 0 ? {verticalAlign: undefined} : {
+        const offset = position === undefined ? {baselineRise} : position === 0 ? {verticalAlign: undefined} : {
           verticalAlign: undefined,
           size: size ?? (kind === "heading" ? 18 : 11),
           position,
@@ -981,7 +981,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           flush();
           if (imageMargins && previousImage?.imageMargins) previousImage.imageContinues = true;
           blocks.push({kind: "image", imageBytes, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, imageMargins, alt, alignment: inline ? alignment : undefined});
-        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
+        } else if (run.localName !== "pPr" && run.localName !== "rPr") runs.push(...[...run.children].reverse().map(child => ({run: child, owner: run.localName === "r" ? run : current.owner, ruby, combineBrackets, combine, rotation, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, baselineRise, verticalAlign, position, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri})));
       }
       flush();
       if (blocks.length === firstBlock) blocks.push({kind, text: "", indent, lineSpacing, keepLines, paragraphFill});

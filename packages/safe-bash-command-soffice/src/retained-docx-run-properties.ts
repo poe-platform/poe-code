@@ -188,11 +188,11 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (!property) return undefined;
       const value = await attribute(owner, property, "val");
       const alignment = value ? await small(owner.text(value)) : "";
-      return alignment === "superscript" ? 1n : alignment === "subscript" ? 2n : 0n;
+      return alignment === "superscript" ? 1n : alignment === "subscript" ? 2n : alignment === "baseline" ? 3n : 0n;
     };
     // Low five bits hold flags, the next eleven hold half-point size, bit 16
     // holds automatic kerning, bits 17–41 hold RGB + 1 (0x1000001 means auto), bit 42 holds strike, bits 43–47
-    // hold the highlight palette index + 1, bits 48–49 hold vertical alignment,
+    // hold the highlight palette index + 1, bits 48–49 hold vertical alignment (3 is an explicit baseline reset),
     // bits 50 and 51 hold character rotation and combination, and bits 52–61 hold horizontal scale percent. Underline kind and RGB + 1
     // share their own table (kind above the low 25 color bits).
     // Bits 62 and 63 hold outline and emboss, independent of size, spacing and scale.

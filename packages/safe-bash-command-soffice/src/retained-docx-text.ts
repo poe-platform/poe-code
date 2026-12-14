@@ -230,7 +230,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let bold = false, italic = false, strike: boolean | "double" = false, underline = 0, size: number | undefined;
     let color: string | undefined, underlineColor: string | undefined;
     let highlight: string | false = false;
-    let verticalAlign: "superscript" | "subscript" | undefined;
+    let verticalAlign: "superscript" | "subscript" | "baseline" | undefined;
     let position: number | undefined;
     for await (const properties of xml.elements(run.open + 1, run.end, ["rPr", "ruby"])) {
       if (await xml.name(properties.name) === "ruby") break;
@@ -300,7 +300,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const enabled = !value || setting === "1" || setting === "true" || setting === "on";
         if (await xml.name(property.name) === "b") bold = enabled;
         else if (await xml.name(property.name) === "i") italic = enabled;
-        else verticalAlign = setting === "superscript" || setting === "subscript" ? setting : undefined;
+        else verticalAlign = setting === "superscript" || setting === "subscript" || setting === "baseline" ? setting : undefined;
       }
     }
     return {bold, italic, strike, underline, underlineColor, color, highlight, verticalAlign, size, position};
@@ -399,7 +399,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let size: number | undefined;
     let color: string | undefined, underlineColor: string | undefined;
     let highlight: string | false = false;
-    let verticalAlign: "superscript" | "subscript" | undefined;
+    let verticalAlign: "superscript" | "subscript" | "baseline" | undefined;
     let position: number | undefined;
     let propertiesEnd = -1;
     let pageBreaks = 0;
@@ -548,7 +548,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bold = Boolean(inherited & 2n); italic = Boolean(inherited & 4n);
           strike = await runProperties?.doubleStrikes.get(BigInt(run.name.start)) ? "double" : Boolean(inherited & (1n << 42n));
           const alignment = (inherited >> 48n & 3n);
-          verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
+          verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : alignment === 3n ? "baseline" : undefined;
           color = rgb === 0x1000001n ? automaticColor ?? "000000" : rgb ? (Number(rgb) - 1).toString(16).padStart(6, "0") : undefined;
         }
         if (documentBlocks && (table || inherited & 8n)) highlight = Object.values(docxNoteHighlightColors)[Number((inherited >> 43n) & 31n) - 1] ?? false;
@@ -632,8 +632,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             // Direct half-point offsets are distinct from automatic script alignment.
             bytes[88] |= 64;
           }
+          // A baseline reset is a real body paint boundary, with no vertical shift.
+          if (!table && !reference && !math && !image && position === undefined && verticalAlign === "baseline") bytes[90] |= 64;
           // Table script runs retain their source size for row layout.
-          if (table && !reference && !math && !image && position === undefined && verticalAlign) bytes[88] |= 32;
+          if (table && !reference && !math && !image && position === undefined && (verticalAlign === "superscript" || verticalAlign === "subscript")) bytes[88] |= 32;
           // Strike uses the low bits; keep automatic kerning in the high bit.
           if (inherited & 65536n) bytes[86] |= 128;
           if (reference) {

@@ -54,6 +54,30 @@ it(`paints embedded body font advances: ${sample.name} (${route})`, async () => 
   }
 });
 
+// Recorded native body origins: explicit baseline starts a new paint portion;
+// an omitted alignment or a zero position leaves the portion continuous.
+for (const route of ["sync", "async", "file", "command"] as const)
+it(`preserves explicit baseline reset paint boundaries (${route})`, async () => {
+  for (const property of ["", '<w:position w:val="0"/>', '<w:vertAlign w:val="baseline"/>', '<w:rStyle w:val="Reset"/>']) {
+    const input = createStoredZipArchive({
+      "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="character" w:styleId="Reset"><w:rPr><w:vertAlign w:val="baseline"/></w:rPr></w:style></w:styles>'),
+      "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${["Before ", "X", " After"].map((text, index) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${index === 1 ? property : ""}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440"/></w:sectPr></w:body></w:document>`)
+    });
+    const {glyphs} = await convert(input, route);
+    assert.equal(glyphs.map(g => g.unicode).join(""), "Before X After");
+    const reset = property.includes("baseline") || property.includes("Reset");
+    const origins = reset ? [38.7, 46.7, 50.024] : [38.652, 46.644, 49.968];
+    for (const [index, expected] of origins.entries()) {
+      const glyph = glyphs[7 + index]!;
+      assert.ok(Math.abs(glyph.matrix[4] - glyphs[0]!.matrix[4] - expected) < 0.02, `${property}: relative glyph ${index} at ${glyph.matrix[4] - glyphs[0]!.matrix[4]}, expected ${expected}`);
+      assert.equal(glyph.baselineY, glyphs[0]!.baselineY);
+      assert.equal(glyph.fontSize, 12);
+      assert.equal(glyph.fontName, "LiberationSans");
+    }
+    assert.equal(glyphs[0]!.matrix[4], 90, "independent page origin stays unchanged");
+  }
+});
+
 // Independently read with fontkit from the bundled hmtx tables (2048 UPEM),
 // for t, f, a in each face. PDF advances truncate these to units of 1/1000;
 // styled portion origins retain their original layout precision.

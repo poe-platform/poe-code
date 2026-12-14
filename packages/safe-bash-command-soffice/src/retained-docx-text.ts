@@ -1100,6 +1100,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   content.parts.push({
                     leftIndent: indent ? new DataView(indent.buffer, indent.byteOffset, indent.byteLength).getFloat64(0) : 0,
                     rightIndent: indent ? new DataView(indent.buffer, indent.byteOffset, indent.byteLength).getFloat64(16) : 0,
+                    firstLineIndent: indent ? new DataView(indent.buffer, indent.byteOffset, indent.byteLength).getFloat64(8) : 0,
                     ...(paragraphContext === undefined ? {} : {context: {style: Number(paragraphContext / 2n), enabled: paragraphContext % 2n === 1n}}),
                     ...(paragraphSize || fontLength || (paragraphRun & 6n) ? {paragraphFont: {
                       ...(paragraphSize ? {size: paragraphSize, inheritedSize: true} : {}),

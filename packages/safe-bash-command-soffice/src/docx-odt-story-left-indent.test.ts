@@ -50,7 +50,7 @@ for (const kind of ["header", "footer"] as const) it(`retains signed and inherit
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(input, original);
   assert.deepEqual(inspect(files.get("/source.odt")!), cases.flatMap(([property, left]) => [
-    {left: `${left}pt`, right: property.includes('w:right="400"') ? "20pt" : "0pt", first: undefined}, {left: "0pt", right: "0pt", first: undefined}
+    {left: `${left}pt`, right: property.includes('w:right="400"') ? "20pt" : "0pt", first: property.includes('w:firstLine="200"') ? "10pt" : property.includes('w:hanging="200"') ? "-10pt" : "0pt"}, {left: "0pt", right: "0pt", first: "0pt"}
   ]));
 });
 for (const kind of ["header", "footer"] as const) for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage"] as const) it(`keeps left-indent ODT IO bounded and publication atomic (${mode}, ${kind})`, async t => {

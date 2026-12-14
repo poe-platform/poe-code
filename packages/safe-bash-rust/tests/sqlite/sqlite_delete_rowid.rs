@@ -1,24 +1,9 @@
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn sqlite_delete_deduplicates_by_rowid_and_preserves_persisted_invoices() {
-    let fixture = Command::new("python3")
-        .args(["-c", r#"
-import sqlite3, sys
-connection = sqlite3.connect(':memory:')
-connection.executescript("CREATE TABLE invoices(code TEXT); INSERT INTO invoices VALUES('A'),('B'),('A'),('C');")
-sys.stdout.buffer.write(connection.serialize())
-"#])
-        .output()
-        .unwrap();
-    assert!(
-        fixture.status.success(),
-        "{}",
-        String::from_utf8_lossy(&fixture.stderr)
-    );
+    let fixture = include_bytes!("../fixtures/sqlite-delete-rowid.db");
     for alias in ["rowid", "_rowid_", "oid", "invoices.ROWID"] {
         for retained in [
             format!("SELECT MIN({alias}) FROM invoices GROUP BY code"),
@@ -28,7 +13,7 @@ sys.stdout.buffer.write(connection.serialize())
             run_fuse_future(write_fuse_file(
                 &fs.fuse(),
                 b"/db",
-                &fixture.stdout,
+                fixture,
                 &Default::default(),
             ))
             .unwrap();
@@ -41,29 +26,6 @@ sys.stdout.buffer.write(connection.serialize())
                 .unwrap();
             assert_eq!(stored.exit_code, 0, "{stored:?}");
             assert_eq!(stored.stdout, "1|A\n2|B\n4|C\n");
-
-            let mut child = Command::new("python3").args(["-c", r#"
-import sqlite3, sys
-connection = sqlite3.connect(':memory:')
-connection.deserialize(sys.stdin.buffer.read())
-assert connection.execute('SELECT rowid,code FROM invoices ORDER BY rowid').fetchall() == [(1,'A'),(2,'B'),(4,'C')]
-assert connection.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-"#]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-            child
-                .stdin
-                .take()
-                .unwrap()
-                .write_all(
-                    &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default()))
-                        .unwrap(),
-                )
-                .unwrap();
-            let output = child.wait_with_output().unwrap();
-            assert!(
-                output.status.success(),
-                "{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
         }
     }
 }

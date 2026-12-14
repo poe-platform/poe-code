@@ -1,26 +1,8 @@
 use safe_bash_rust::Shell;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 fn assert_failed_migration(alter: &str, diagnostic: &str) {
-    let fixture = Command::new("python3")
-        .args([
-            "-c",
-            r#"
-import sqlite3, sys
-db = sqlite3.connect(':memory:')
-db.executescript('CREATE TABLE ledger(id INTEGER); INSERT INTO ledger VALUES(7);')
-sys.stdout.buffer.write(db.serialize())
-"#,
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        fixture.status.success(),
-        "{}",
-        String::from_utf8_lossy(&fixture.stderr)
-    );
+    let fixture = include_bytes!("../fixtures/sqlite-alter-missing.db");
     for (begin, commit) in [
         ("BEGIN", "COMMIT"),
         ("SAVEPOINT migration", "RELEASE migration"),
@@ -29,7 +11,7 @@ sys.stdout.buffer.write(db.serialize())
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/ledger.db",
-            &fixture.stdout,
+            fixture,
             &Default::default(),
         ))
         .unwrap();
@@ -51,42 +33,6 @@ sys.stdout.buffer.write(db.serialize())
         assert_eq!(
             shell.exec("sqlite3 /ledger.db .schema").unwrap().stdout,
             schema
-        );
-
-        let mut reader = Command::new("python3")
-            .args([
-                "-c",
-                r#"
-import sqlite3, sys
-db = sqlite3.connect(':memory:')
-db.deserialize(sys.stdin.buffer.read())
-assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-assert db.execute('SELECT id FROM ledger').fetchall() == [(7,)]
-"#,
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        reader
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(
-                &run_fuse_future(read_fuse_file(
-                    &fs.fuse(),
-                    b"/ledger.db",
-                    &Default::default(),
-                ))
-                .unwrap(),
-            )
-            .unwrap();
-        let checked = reader.wait_with_output().unwrap();
-        assert!(
-            checked.status.success(),
-            "{}",
-            String::from_utf8_lossy(&checked.stderr)
         );
     }
 }

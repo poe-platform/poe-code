@@ -36,4 +36,6 @@ Set `limits.maxInputBytes`, `maxOutputBytes`, and `maxArgumentBytes` for finite 
 
 Use `-` for PDF stdin/stdout, `@args.txt` for one argument per line, and `--show-object` with raw or filtered stream output to inspect bytes. `--copy-encryption` and `--encryption-file-password` are unsupported and fail before processing. Caller-backed staging reduces large-buffer requirements but does not eliminate all parser memory.
 
+`--split-pages=N` resolves named links to explicit destinations. Links whose targets stay in the same output group keep their page and view coordinates; targets in other groups become null page references. URI links, remote-file destinations, and action chains retain their behavior.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

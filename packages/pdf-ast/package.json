@@ -69,7 +69,8 @@
       "scripts/pdf-flatten-resources.test.ts",
       "scripts/pdf-svg-images.test.ts",
       "scripts/pdf-pattern-memory.test.ts",
-      "scripts/pdfunite-named-destinations.test.ts"
+      "scripts/pdfunite-named-destinations.test.ts",
+      "scripts/qpdf-split-destinations.test.ts"
     ]
   },
   "devDependencies": {

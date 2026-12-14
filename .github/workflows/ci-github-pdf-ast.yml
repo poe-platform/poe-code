@@ -50,6 +50,7 @@ on:
       - scripts/pdf-flatten-resources.test.ts
       - scripts/pdf-svg-images.test.ts
       - scripts/pdf-pattern-memory.test.ts
+      - scripts/qpdf-split-destinations.test.ts
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -99,6 +100,7 @@ on:
       - scripts/pdf-flatten-resources.test.ts
       - scripts/pdf-svg-images.test.ts
       - scripts/pdf-pattern-memory.test.ts
+      - scripts/qpdf-split-destinations.test.ts
   workflow_dispatch: {}
 permissions:
   contents: read

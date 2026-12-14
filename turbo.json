@@ -1939,7 +1939,8 @@
         "$TURBO_ROOT$/packages/safe-bash-command-pdftotext/src/**",
         "$TURBO_ROOT$/scripts/pdf-flatten-resources.test.ts",
         "$TURBO_ROOT$/scripts/pdf-svg-images.test.ts",
-        "$TURBO_ROOT$/scripts/pdf-pattern-memory.test.ts"
+        "$TURBO_ROOT$/scripts/pdf-pattern-memory.test.ts",
+        "$TURBO_ROOT$/scripts/qpdf-split-destinations.test.ts"
       ]
     },
     "@poe-code/safe-fs#test:unit": {

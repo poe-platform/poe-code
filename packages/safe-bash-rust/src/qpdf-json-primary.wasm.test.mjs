@@ -70,3 +70,33 @@ for (const limit of ["maxInputBytes", "maxOutputBytes"]) test(`qpdf JSON selecti
     assert.deepEqual(await readFuseFile(bash.fs, "/in.json"), new Uint8Array(input));
   } finally { await bash.dispose(); }
 });
+
+test("PDF input caps stop compound execution and preserve files at every boundary", async () => {
+  for (const [command, bytes] of [
+    ["qpdf --json-input in --pages . 1,1 -- out.pdf", input],
+    ["qpdf in --pages . 1,1 -- out.pdf", binary],
+    ["pdftk in cat 1 1 output out.pdf", binary],
+  ]) {
+    for (const maxInputBytes of [0, 1, 100, bytes.length - 1, bytes.length, bytes.length + 100]) {
+      const bash = await createRustWasmBash({ forceNative: true, cwd: "/", files: { "/in": bytes, "/out.pdf": "KEEP" } });
+      try {
+        const namespace = await readFuseDirectory(bash.fs, "/");
+        const execution = bash.exec(`${command}; printf AFTER > /marker`, { limits: { maxInputBytes } });
+        if (maxInputBytes < bytes.length) {
+          await assert.rejects(execution, { name: "ShellLimitError", limit: "maxInputBytes" });
+          assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out.pdf")).toString(), "KEEP");
+          assert.deepEqual(await readFuseDirectory(bash.fs, "/"), namespace);
+        } else {
+          const result = await execution;
+          assert.equal(result.exitCode, 0, result.stderr);
+          assert.equal(result.stderr, "");
+          assert.equal(Buffer.from(await readFuseFile(bash.fs, "/marker")).toString(), "AFTER");
+          const output = PdfDocument.load(await readFuseFile(bash.fs, "/out.pdf"));
+          assert.equal(output.pageCount, 2);
+          for (let i = 0; i < output.pageCount; i++) assert.equal(output.getPage(i).extractText().trim(), "Round trip");
+        }
+        assert.deepEqual(await readFuseFile(bash.fs, "/in"), new Uint8Array(bytes));
+      } finally { await bash.dispose(); }
+    }
+  }
+});

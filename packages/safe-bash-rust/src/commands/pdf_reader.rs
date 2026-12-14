@@ -95,7 +95,8 @@ pub(super) fn collect_operand(
         chunk_size: Some(4096),
         ..Default::default()
     };
-    let mut stream = run_fuse_future(read_fuse_file_stream(fs, &crate::vfs::stream_string_to_bytes(path), &options))?;
+    let mut stream = run_fuse_future(read_fuse_file_stream(fs, &crate::vfs::stream_string_to_bytes(path), &options))
+        .map_err(|error| crate::commands::operand_read_error(budget, error))?;
     stream.limit_to_open_size();
     let size = if stream.stat().metadata.mode & 0o170000 == 0o100000 {
         Some(stream.stat().metadata.size)
@@ -105,7 +106,7 @@ pub(super) fn collect_operand(
         let request = size.map_or(4096, |size| size.saturating_sub(output.len() as u64).min(4096) as usize);
         memory.reserve(request)?;
         let Some(chunk) = stream.next() else { break; };
-        let chunk = chunk?;
+        let chunk = chunk.map_err(|error| crate::commands::operand_read_error(budget, error))?;
         let needed = output.len().checked_add(chunk.len()).ok_or(WORKING_MEMORY_LIMIT)?;
         if needed > output.capacity() {
             let capacity = needed.max(output.capacity().saturating_mul(2));

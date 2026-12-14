@@ -3,6 +3,33 @@ use crate::vfs::fuse_runtime::{read_fuse_file, run_fuse_future, write_fuse_file}
 use std::borrow::Cow;
 
 #[test]
+fn input_cap_failure_releases_pdf_collection_reservations() {
+    let (shell, _) = crate::Shell::with_memory_fs();
+    let fs = shell.fs().as_ref();
+    run_fuse_future(write_fuse_file(fs, b"/in", b"operand", &Default::default())).unwrap();
+    for limit in [0, 1, 6, 7, 8] {
+        let budget = crate::ExecutionBudget::new(crate::ShellLimits {
+            max_input_bytes: limit, ..Default::default()
+        }, None);
+        let held = budget.alloc_guard.scope();
+        held.reserve(32).unwrap();
+        {
+            let memory = budget.alloc_guard.scope();
+            let result = super::collect_operand(fs, &budget, &memory, "/in");
+            if limit < 7 {
+                let error = crate::ShellLimits::limit_error("maxInputBytes", limit);
+                assert_eq!(result.unwrap_err(), error);
+                assert_eq!(budget.check_exceeded().unwrap_err(), error);
+            } else {
+                assert_eq!(result.unwrap(), b"operand");
+                assert!(budget.check_exceeded().is_ok());
+            }
+        }
+        assert_eq!(budget.alloc_guard.current_bytes(), 32);
+    }
+}
+
+#[test]
 fn parser_owners_share_host_memory_and_release_on_failure() {
     let bytes = super::empty_pdf(4096).unwrap();
     let guard = crate::budget::AllocationGuard::new(65536);

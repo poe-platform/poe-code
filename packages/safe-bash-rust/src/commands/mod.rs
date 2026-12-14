@@ -102,20 +102,23 @@ fn collect_operand(
         &crate::vfs::stream_string_to_bytes(path),
         &options,
     ))
-    .map_err(|error| {
-        if error.starts_with("EFBIG: file exceeds read byte limit")
-            || error.starts_with("EFBIG: read byte limit exceeded")
-        {
-            let message =
-                budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit));
-            match error.split_once("; ") {
-                Some((_, cleanup)) => format!("{message}; {cleanup}"),
-                None => message,
-            }
-        } else {
-            error
+    .map_err(|error| operand_read_error(budget, error))
+}
+
+fn operand_read_error(budget: &ExecutionBudget, error: String) -> String {
+    if error.starts_with("EFBIG: file exceeds read byte limit")
+        || error.starts_with("EFBIG: read byte limit exceeded")
+    {
+        let message = budget.record_exceeded(crate::ShellLimits::limit_error(
+            "maxInputBytes", budget.limits.max_input_bytes,
+        ));
+        match error.split_once("; ") {
+            Some((_, cleanup)) => format!("{message}; {cleanup}"),
+            None => message,
         }
-    })
+    } else {
+        error
+    }
 }
 
 /// Read the exact revision pinned by a prepared publication target.

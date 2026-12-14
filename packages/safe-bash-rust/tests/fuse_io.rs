@@ -373,6 +373,38 @@ struct IoFs {
     cancel_after_open: Option<CancellationToken>,
     fail_admission: Option<(&'static str, CancellationToken)>,
 }
+
+#[test]
+fn pdf_input_caps_abort_execution_and_close_open_and_stream_failures() {
+    use safe_bash_rust::{BackendMode, Shell, ShellLimits, ShellOptions};
+    use std::sync::{Arc, atomic::Ordering};
+
+    let input = include_bytes!("fixtures/qpdf-json-primary.json");
+    for seekable in [true, false] {
+        for fail_release in [false, true] {
+            for limit in [0, 1, 4096, input.len() - 1] {
+                let storage = MemoryVfs::new();
+                run_fuse_future(write_fuse_file(&storage.fuse(), b"/in.json", input, &Default::default())).unwrap();
+                let mut fs = IoFs::new(&storage, true);
+                fs.info.seekable = seekable;
+                fs.fail_release = fail_release;
+                let fs = Arc::new(fs);
+                let mut shell = Shell::new(fs.clone(), ShellOptions {
+                    cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default()
+                });
+                shell.set_limits(ShellLimits { max_input_bytes: limit, ..Default::default() });
+                let result = shell.exec("qpdf --json-input /in.json --pages . 1,1 -- out.pdf; printf AFTER");
+                assert_eq!(result.unwrap_err(), ShellLimits::limit_error("maxInputBytes", limit),
+                    "seekable={seekable}, fail_release={fail_release}, limit={limit}");
+                assert_eq!(fs.reads.load(Ordering::Relaxed), if seekable { 0 } else { limit / 4096 + 1 });
+                assert_eq!(fs.releases.load(Ordering::Relaxed), 1);
+                assert_eq!(fs.forgets.load(Ordering::Relaxed), 1);
+                assert_eq!(run_fuse_future(read_fuse_file(&storage.fuse(), b"/in.json", &Default::default())).unwrap(), input);
+            }
+        }
+    }
+}
+
 impl IoFs {
     fn new(storage: &MemoryVfs, whole_file: bool) -> Self {
         Self {

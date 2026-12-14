@@ -41,6 +41,7 @@ async function convert(input: Uint8Array, route: Route) {
 const dots = (display: Awaited<ReturnType<typeof convert>>) => display.paths.filter(path => path.dashArray?.length);
 const layout = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e6) / 1e6)}));
 const font = (family: string, size: number) => `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="${size * 2}"/>`;
+const patterns = ["dotted", "dotDash", "dottedHeavy"] as const;
 
 for (const route of ["command", "sync"] as const)
 for (const [kind, family, size, singleOffset, heavyOffset, singleWidth, heavyWidth] of [
@@ -51,7 +52,7 @@ for (const [kind, family, size, singleOffset, heavyOffset, singleWidth, heavyWid
 it(`paints ${family} ${size}pt patterned portions in ${kind} (${route})`, async t => {
   const content = (underline: string) => run("Before ", font(family, size)) + run("HH\u00a0HH HH", font(family, size) + `<w:b/><w:i/><w:color w:val="0000FF"/><w:u w:val="${underline}" w:color="12ABCD"/>`) + run(" after", font(family, size));
   const single = await convert(fixture(kind, content("single")), route);
-  for (const pattern of ["dotted", "dotDash", "dottedHeavy"] as const)
+  for (const pattern of patterns)
   await t.test(`paints ${family} ${size}pt ${pattern} portions in ${kind} (${route})`, async () => {
     const actual = await convert(fixture(kind, content(pattern)), route);
     assert.deepEqual(layout(actual), layout(single));
@@ -73,7 +74,23 @@ it(`paints ${family} ${size}pt patterned portions in ${kind} (${route})`, async 
   });
 });
 
-for (const pattern of ["dotted", "dotDash", "dottedHeavy"] as const) {
+for (const route of ["command", "sync"] as const)
+for (const kind of ["body", "footnote", "endnote"] as const)
+it(`restarts patterned ${kind} underlines at wrapped lines (${route})`, async t => {
+  const content = (underline: string) => run("HH HH HH HH HH HH HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`);
+  const single = await convert(fixture(kind, content("single"), "", "", 4320), route);
+  for (const pattern of patterns)
+  await t.test(`restarts ${pattern} ${kind} underlines at wrapped lines (${route})`, async () => {
+    const actual = await convert(fixture(kind, content(pattern), "", "", 4320), route);
+    assert.deepEqual(layout(actual), layout(single));
+    const lines = new Set(actual.glyphs.filter(g => g.unicode === "H").map(g => g.baselineY));
+    assert.ok(lines.size > 1);
+    assert.equal(dots(actual).length, lines.size);
+    assert.ok(dots(actual).every(p => (p.dashPhase ?? 0) === 0));
+  });
+});
+
+for (const pattern of patterns) {
 
 // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2, core
 // d1c9e0e4e1ddeb24fe8f93e56860b3765043f8b1: top-down PDF points,
@@ -118,16 +135,6 @@ for (const route of ["command", "sync"] as const) {
     const actual = await convert(fixture(kind, run("HH HH", font("Arial", 12) + selected + (inheritance === "reset" ? '<w:u w:val="none"/>' : "")) + run("plain", '<w:u w:val="none"/>'), definitions, paragraph), route);
     assert.equal(dots(actual).length, inheritance === "reset" ? 0 : 1);
   });
-  for (const kind of ["body", "footnote", "endnote"] as const)
-  it(`restarts ${pattern} ${kind} underlines at wrapped lines (${route})`, async () => {
-    const content = (underline: string) => run("HH HH HH HH HH HH HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`);
-    const actual = await convert(fixture(kind, content(pattern), "", "", 4320), route), single = await convert(fixture(kind, content("single"), "", "", 4320), route);
-    assert.deepEqual(layout(actual), layout(single));
-    const lines = new Set(actual.glyphs.filter(g => g.unicode === "H").map(g => g.baselineY));
-    assert.ok(lines.size > 1);
-    assert.equal(dots(actual).length, lines.size);
-    assert.ok(dots(actual).every(p => (p.dashPhase ?? 0) === 0));
-  });
 }
 
 for (const kind of ["body", "footnote", "endnote"] as const)
@@ -159,31 +166,39 @@ it(`keeps ${pattern} ${kind} input and sentinel output intact on ${failure}`, as
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
 });
 
+}
+
 for (const route of ["command", "sync"] as const)
 for (const kind of ["body", "footnote", "endnote"] as const)
-it(`keeps ${pattern} ${kind} scripts independent of underline and color (${route})`, async () => {
+it(`keeps patterned ${kind} scripts independent of underline and color (${route})`, async t => {
   const content = (underline: string) => ["baseline", "superscript", "subscript"].map(script =>
     run("HH HH", font("Arial", 12) + `<w:vertAlign w:val="${script}"/><w:u w:val="${underline}" w:color="FFFFFF"/>`)
     + run("plain", font("Arial", 12) + '<w:u w:val="none"/>')).join("");
-  const actual = await convert(fixture(kind, content(pattern)), route), single = await convert(fixture(kind, content("single")), route);
-  assert.deepEqual(layout(actual), layout(single));
-  assert.equal(dots(actual).length, 3);
-  assert.ok(dots(actual).every(path => path.strokeColor?.r === 1 && path.strokeColor.g === 1 && path.strokeColor.b === 1));
-  assert.deepEqual(dots(actual).map(path => path.strokeWidth), pattern === "dottedHeavy" ? [1.3, 0.8, 0.8] : [0.6, 0.4, 0.4]);
-  assert.deepEqual(actual.glyphs.filter(g => g.unicode === "H").map(g => g.fontSize), [12, 12, 12, 12, 7, 7, 7, 7, 7, 7, 7, 7]);
+  const single = await convert(fixture(kind, content("single")), route);
+  for (const pattern of patterns)
+  await t.test(`keeps ${pattern} ${kind} scripts independent of underline and color (${route})`, async () => {
+    const actual = await convert(fixture(kind, content(pattern)), route);
+    assert.deepEqual(layout(actual), layout(single));
+    assert.equal(dots(actual).length, 3);
+    assert.ok(dots(actual).every(path => path.strokeColor?.r === 1 && path.strokeColor.g === 1 && path.strokeColor.b === 1));
+    assert.deepEqual(dots(actual).map(path => path.strokeWidth), pattern === "dottedHeavy" ? [1.3, 0.8, 0.8] : [0.6, 0.4, 0.4]);
+    assert.deepEqual(actual.glyphs.filter(g => g.unicode === "H").map(g => g.fontSize), [12, 12, 12, 12, 7, 7, 7, 7, 7, 7, 7, 7]);
+  });
 });
 
 for (const route of ["command", "sync"] as const)
-it(`scopes the ${pattern} pattern independently of other decorations (${route})`, async () => {
+it(`scopes underline patterns independently of other decorations (${route})`, async t => {
   const content = (underline: string) => ["single", "double", "words", "wave", underline, "none"].map(style =>
     run("HHHH", font("Arial", 12) + `<w:u w:val="${style}"/><w:strike/>`) + run("plain", font("Arial", 12))).join("");
-  const actual = await convert(fixture("body", content(pattern)), route), single = await convert(fixture("body", content("single")), route);
-  assert.deepEqual(layout(actual), layout(single));
-  assert.equal(dots(actual).length, 1);
-  const dotted = dots(actual)[0]!;
-  const geometry = (display: typeof actual) => display.paths.map(path => ({...path, dashArray: undefined, dashPhase: undefined, lineCap: undefined})).sort((a, b) => JSON.stringify(a.segments).localeCompare(JSON.stringify(b.segments)));
-  assert.deepEqual(geometry({...actual, paths: actual.paths.map(path => path === dotted ? {...path, strokeWidth: 0.6} : path)}), geometry(single), "only the selected underline pattern and weight change");
-  assert.ok(dotted.segments.every(segment => segment.kind === "move" || segment.kind === "line"));
+  const single = await convert(fixture("body", content("single")), route);
+  for (const pattern of patterns)
+  await t.test(`scopes the ${pattern} pattern independently of other decorations (${route})`, async () => {
+    const actual = await convert(fixture("body", content(pattern)), route);
+    assert.deepEqual(layout(actual), layout(single));
+    assert.equal(dots(actual).length, 1);
+    const dotted = dots(actual)[0]!;
+    const geometry = (display: typeof actual) => display.paths.map(path => ({...path, dashArray: undefined, dashPhase: undefined, lineCap: undefined})).sort((a, b) => JSON.stringify(a.segments).localeCompare(JSON.stringify(b.segments)));
+    assert.deepEqual(geometry({...actual, paths: actual.paths.map(path => path === dotted ? {...path, strokeWidth: 0.6} : path)}), geometry(single), "only the selected underline pattern and weight change");
+    assert.ok(dotted.segments.every(segment => segment.kind === "move" || segment.kind === "line"));
+  });
 });
-
-}

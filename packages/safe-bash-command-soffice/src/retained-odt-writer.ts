@@ -705,7 +705,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode("</office:automatic-styles><office:master-styles>"); yield* read(masterSpan);
     yield encoder.encode("</office:master-styles></office:document-styles>");
   })(), attributes);
-  const properties = [["dc:title", document.documentTitle], ["dc:subject", document.documentSubject], ["dc:description", document.documentDescription], ["meta:editing-cycles", document.documentRevision], ["meta:creation-date", document.documentCreated], ["dc:date", document.documentModified], ["dc:language", document.documentLanguage]] as const;
+  const properties = [["dc:title", document.documentTitle], ["dc:subject", document.documentSubject], ["dc:description", document.documentDescription], ["meta:initial-creator", document.documentAuthor], ["meta:editing-cycles", document.documentRevision], ["meta:creation-date", document.documentCreated], ["dc:date", document.documentModified], ["dc:language", document.documentLanguage]] as const;
   const hasMetadata = properties.some(([, value]) => value?.size);
   if (hasMetadata) await writer.addSource("meta.xml", (async function* () {
     yield encoder.encode('<?xml version="1.0" encoding="UTF-8"?><office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.3"><office:meta>');

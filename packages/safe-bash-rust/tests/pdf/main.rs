@@ -22,6 +22,7 @@ mod pdf_stream_boundary;
 mod pdf_text_colors;
 mod pdf_text_order;
 mod pdf_text_stroke;
+mod pdf_tiling_pattern;
 mod pdf_type1c_encoding;
 mod pdf_unicode_extraction;
 mod pdf_validation;

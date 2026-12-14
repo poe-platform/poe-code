@@ -140,6 +140,7 @@ struct Resources<'a> {
     fonts: BTreeMap<std::borrow::Cow<'a, [u8]>, Rc<Font>>,
     graphics: BTreeMap<std::borrow::Cow<'a, [u8]>, Value<'a>>,
     properties: BTreeMap<std::borrow::Cow<'a, [u8]>, Value<'a>>,
+    patterns: BTreeMap<std::borrow::Cow<'a, [u8]>, Value<'a>>,
     shadings: BTreeMap<std::borrow::Cow<'a, [u8]>, Value<'a>>,
     xobjects: BTreeMap<std::borrow::Cow<'a, [u8]>, super::ObjectId>,
 }
@@ -148,6 +149,7 @@ pub(super) enum Draw<'a, 'b> {
     ClearMask,
     EndForm,
     Transparency { fill: Option<f64>, stroke: Option<f64>, blend: Option<BlendMode> },
+    Pattern(Option<super::ObjectId>, bool),
     Shading(Value<'static>, Matrix),
     Image(ImageStream<'a>, Matrix, Option<&'a Value<'b>>),
     Operator(&'a [u8], &'a [Value<'b>], Matrix),
@@ -173,6 +175,10 @@ impl<'a> Resources<'a> {
         }
         if let Some(Value::Dict(entries)) = res.get(b"Properties").and_then(|v| objects.resolve(v)) {
             self.properties.extend(entries);
+        }
+        if let Some(value) = res.get(b"Pattern") {
+            let Value::Dict(entries) = objects.resolve(value)? else { return None; };
+            self.patterns.extend(entries);
         }
         if let Some(value) = res.get(b"Shading") {
             let Value::Dict(entries) = objects.resolve(value)? else { return None; };
@@ -639,6 +645,12 @@ impl<'a> PageSource<'a> {
                     }
                 }
                 emit(Draw::Operator(op, &args, st.ctm), &mut self.objects)?;
+                if matches!(op, b"scn" | b"SCN")
+                    && let Some(name) = args.last().and_then(Value::word).and_then(|v| v.strip_prefix(b"/"))
+                {
+                    let id = scopes.iter().rev().find_map(|scope| scope.patterns.get(name)).and_then(Value::reference);
+                    emit(Draw::Pattern(id, op == b"SCN"), &mut self.objects)?;
+                }
                 if op == b"sh" {
                     if args.len() != 1 { return None; }
                     let name = args[0].word()?.strip_prefix(b"/")?;

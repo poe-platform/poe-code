@@ -20,6 +20,8 @@ mod pdf_stroke;
 mod pdf_text_stroke;
 #[path = "pdf_group.rs"]
 mod pdf_group;
+#[path = "pdf_tiling_pattern.rs"]
+mod pdf_tiling_pattern;
 type Point = [f64; 2];
 #[derive(Clone, Copy, PartialEq)]
 pub(in crate::commands::archive) enum RasterBackend {
@@ -1111,6 +1113,8 @@ impl PageSource<'_> {
             work: opt.limit.saturating_mul(4),
         };
         let mut faces = std::collections::BTreeMap::new();
+        let mut pattern_base = super::ID;
+        let mut pattern: Option<std::rc::Rc<pdf_tiling_pattern::Pattern>> = None;
         let mut fill = [0.; 3];
         let mut stroke = [0.; 3];
         let mut fill_space = 1;
@@ -1125,6 +1129,11 @@ impl PageSource<'_> {
         let mut group_bytes = w.checked_mul(h)?.checked_mul(4)?;
         self.draw_page(&page, !opt.hide_annotations, !opt.hide_text, |event, objects| {
             let (op, args, ctm) = match event {
+                Draw::Pattern(id, stroke) => {
+                    if stroke || fill_space != 0 { return None; }
+                    pattern = Some(std::rc::Rc::new(pdf_tiling_pattern::Pattern::read(objects, id?)?));
+                    return Some(());
+                }
                 Draw::Shading(value, [a, b, c, d, e, f]) => {
                     let shading = pdf_shading::Shading::read(objects, &value)?;
                     let [xx, yx] = axis(a, b);
@@ -1173,6 +1182,8 @@ impl PageSource<'_> {
                     }
                     bitmap.work = bitmap.work.checked_sub(style.dash.len())?;
                     forms.push((
+                        pattern_base,
+                        pattern.clone(),
                         fill,
                         stroke,
                         fill_space,
@@ -1195,6 +1206,7 @@ impl PageSource<'_> {
                         mask,
                         bounds.is_some(),
                     ));
+                    pattern_base = [a, b, c, d, e, f];
                     if isolated.is_some() {
                         bitmap.soft_mask = None;
                         fill_alpha = 1.;
@@ -1206,7 +1218,7 @@ impl PageSource<'_> {
                 Draw::EndForm => {
                     if pending_clip.is_some() || text_clip.is_some() { return None; }
                     let (group, prior_clips, mask, clipped);
-                    (fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, paths, stack, bitmap.path_clip, pending_clip, text_clip, group, bitmap.soft_mask, prior_clips, mask, clipped) = forms.pop()?;
+                    (pattern_base, pattern, fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, paths, stack, bitmap.path_clip, pending_clip, text_clip, group, bitmap.soft_mask, prior_clips, mask, clipped) = forms.pop()?;
                     if let Some(group) = group {
                         if let Some(mask) = mask {
                             bitmap.end_soft_mask(group, mask, opt.limit, &mut group_bytes)?;
@@ -1221,6 +1233,7 @@ impl PageSource<'_> {
                 Draw::Image(stream, matrix, colors) => {
                     let mode = super::ImageRead::Raster;
                     if let Some(mut image) = Image::read(objects, stream, matrix, opt.limit, mode, colors)? {
+                        if image.stencil && fill_space == 0 { return None; }
                         if image.stencil {
                             // Convert PDF 16.16 color components to device bytes.
                             let [r, g, b] = fill.map(|c: f64| ((((c.clamp(0., 1.) * 65536.) as u32) * 255 + 32768) >> 16) as u8);
@@ -1272,6 +1285,7 @@ impl PageSource<'_> {
                     mode,
                     ..
                 } => {
+                    if fill_space == 0 || stroke_space == 0 { return None; }
                     if !opt.hide_text && !matches!(program, super::pdf_text_layout::Program::Type3(_)) && matches!(mode, 0 | 1 | 2 | 4 | 5 | 6 | 7) {
                         let outline = pdf_glyph::outline(
                             &mut faces,
@@ -1323,15 +1337,16 @@ impl PageSource<'_> {
                         return None;
                     }
                     bitmap.work = bitmap.work.checked_sub(style.dash.len())?;
-                    stack.push((fill, stroke, fill_space, stroke_space, style.clone(), fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip.clone(), bitmap.soft_mask.clone()));
+                    stack.push((pattern.clone(), fill, stroke, fill_space, stroke_space, style.clone(), fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip.clone(), bitmap.soft_mask.clone()));
                 }
                 b"Q" => {
                     if let Some(state) = stack.pop() {
-                        (fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip, bitmap.soft_mask) = state;
+                        (pattern, fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, bitmap.path_clip, bitmap.soft_mask) = state;
                     }
                 }
                 b"cs" | b"CS" => {
                     let space = match args.first()?.word()? {
+                        b"/Pattern" => 0,
                         b"/DeviceGray" => 1,
                         b"/DeviceRGB" => 3,
                         b"/DeviceCMYK" => 4,
@@ -1339,6 +1354,7 @@ impl PageSource<'_> {
                     };
                     let color = if space == 4 { device_cmyk([0., 0., 0., 1.]) } else { [0.; 3] };
                     if op == b"cs" {
+                        pattern = None;
                         (fill_space, fill) = (space, color);
                     } else {
                         (stroke_space, stroke) = (space, color);
@@ -1352,6 +1368,10 @@ impl PageSource<'_> {
                         b"k" | b"K" => 4,
                         _ => if lower { fill_space } else { stroke_space },
                     };
+                    if space == 0 {
+                        return (matches!(op, b"scn" | b"SCN") && args.len() == 1
+                            && args[0].word()?.starts_with(b"/")).then_some(());
+                    }
                     let component = |i| if opt.backend == RasterBackend::Splash { n(i) } else { cairo_component(args.get(i)?) };
                     let c = match space {
                         4 => device_cmyk([n(0)?, n(1)?, n(2)?, n(3)?]),
@@ -1359,6 +1379,7 @@ impl PageSource<'_> {
                         _ => [component(0)?; 3],
                     };
                     if lower {
+                        pattern = None;
                         (fill_space, fill) = (space, c);
                     } else {
                         (stroke_space, stroke) = (space, c);
@@ -1401,9 +1422,16 @@ impl PageSource<'_> {
                         path.push(*path.first()?);
                     }
                     if op != b"S" && op != b"s" {
-                        bitmap.paint(&paths, fill, fill_alpha, op.ends_with(b"*"), opt.antialias, true)?;
+                        if fill_space == 0 {
+                            let [a,b] = axis(1.,0.);
+                            let [c,d] = axis(0.,1.);
+                            pattern.as_ref()?.paint(&mut bitmap, &paths, op.ends_with(b"*"), super::concat(pattern_base, [a,b,c,d,tx,ty]), fill_alpha, objects)?;
+                        } else {
+                            bitmap.paint(&paths, fill, fill_alpha, op.ends_with(b"*"), opt.antialias, true)?;
+                        }
                     }
                     if !matches!(op, b"f" | b"F" | b"f*") {
+                        if stroke_space == 0 { return None; }
                         let [xx, yx] = axis(ctm[0], ctm[1]);
                         let [xy, yy] = axis(ctm[2], ctm[3]);
                         let outlines = style.outlines(&paths, [xx, yx, xy, yy], opt.backend == RasterBackend::Cairo, &mut bitmap.work)?;

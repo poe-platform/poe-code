@@ -486,6 +486,7 @@ impl PageSource<'_> {
                     if matches!(mode,1|2|5|6){let stroke=super::pdf_text_stroke::outline(&outline,&state.style,[ctm[0],ctm[1],ctm[2],ctm[3]],&mut out.work)?;let data=contours(&stroke,&mut out)?;fill(&mut out,&state,&data,state.stroke,state.stroke_alpha,false)?;}
                     return Some(());
                 }
+                Draw::Pattern(..)=>return None,
                 Draw::Shading(value,ctm)=>{
                     let shading=super::pdf_shading::Shading::read(objects,&value)?;
                     let[a,b,c,d,e,f]=ctm;let det=a*d-b*c;

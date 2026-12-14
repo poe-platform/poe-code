@@ -2248,7 +2248,24 @@ function* executeQpdfCli(
             }
           }
         }
-        const raw = page.getRawContentStream();
+        let raw = page.getRawContentStream();
+        const originalResources = page.getResourcesDict();
+        const patterns = asDict(workingDoc.cos.resolve(dictGet(originalResources, "Pattern")));
+        if (patterns?.entries.length) {
+          // Preserve the default user space and shared pattern identities inside
+          // one Form, including Forms that inherit the page's resources.
+          const resources = cosDict(Object.fromEntries(originalResources.entries.map(entry => [entry.key.decoded, entry.value])));
+          const existing = asDict(workingDoc.cos.resolve(dictGet(resources, "XObject")));
+          const forms = cosDict(existing ? Object.fromEntries(existing.entries.map(entry => [entry.key.decoded, entry.value])) : {});
+          memory?.retain(256 + (resources.entries.length + forms.entries.length) * 192);
+          let name = "QRot", suffix = 0;
+          while (dictGet(forms, name)) { yield; name = `QRot${++suffix}`; }
+          const form = workingDoc.cos.allocateObject(cosStream(raw, { dict: cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"),
+            BBox: cosArray([x0, y0, x1, y1].map(value => cosNumber(value))), Resources: originalResources
+          }), memory }));
+          dictSet(forms, name, form); dictSet(resources, "XObject", forms); dictSet(page.dict, "Resources", resources);
+          raw = enc.encode(`/${name} Do\n`);
+        }
         const pre = enc.encode(cmCmd);
         const post = enc.encode("\nQ\n");
         const combined = new Uint8Array(pre.length + raw.length + post.length);

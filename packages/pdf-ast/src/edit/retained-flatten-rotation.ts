@@ -1,6 +1,7 @@
 import { PdfMemoryArena } from "../memory-budget.js";
+import { stageDeflatedPdf } from "../cos/deflate-staging.js";
 import { RetainedContentEditor } from "./retained-content-edit.js";
-import { cosArray, cosDict, cosNumber, dictGet, dictSet, type PdfCosNode } from "../ast.js";
+import { cosArray, cosDict, cosName, cosNumber, dictGet, dictSet, type PdfCosNode } from "../ast.js";
 import type { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
@@ -116,7 +117,30 @@ export async function flattenRetainedRotations(document: PdfRetainedDocument, st
       // Persist geometry before checking content sharing, as the buffered editor does.
       await editor.set(page.reference, page.dict);
       const encoder = new TextEncoder();
-      async function* contents() { yield encoder.encode(prefix); yield* page.streamContents(); yield encoder.encode("\nQ\n"); }
+      const patterns = await document.lookup(dictGet(attributes.resources, "Pattern"));
+      let invocation: Uint8Array | undefined;
+      if (patterns?.value.kind === "dict" && patterns.value.entries.length) {
+        // A cm alone leaves patterns in the old default user space. One Form
+        // moves that default space while preserving shared/nested patterns.
+        const resources = cosDict(Object.fromEntries(attributes.resources.entries.map(entry => [entry.key.decoded, entry.value])));
+        const existing = (await document.lookup(dictGet(resources, "XObject")))?.value;
+        const forms = cosDict(existing?.kind === "dict" ? Object.fromEntries(existing.entries.map(entry => [entry.key.decoded, entry.value])) : {});
+        geometryMemory.retain(256 + (resources.entries.length + forms.entries.length) * 192);
+        let name = "QRot", suffix = 0;
+        while (dictGet(forms, name)) { await checkpoint(); name = `QRot${++suffix}`; }
+        const source = await stageDeflatedPdf(page.streamContents(), storage, signal);
+        try {
+          const reference = await store.allocate();
+          await editor.set(reference, cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"),
+            BBox: cosArray(attributes.mediaBox.map(value => cosNumber(value))), Resources: attributes.resources, Filter: cosName("FlateDecode")
+          }), { decoded: true, length: source.size, chunks: source.stream(0, source.size, signal) });
+          dictSet(forms, name, reference);
+        } finally { await source.close(); }
+        dictSet(resources, "XObject", forms);
+        dictSet(page.dict, "Resources", resources);
+        invocation = encoder.encode(`/${name} Do\n`);
+      }
+      async function* contents() { yield encoder.encode(prefix); if (invocation) yield invocation; else yield* page.streamContents(); yield encoder.encode("\nQ\n"); }
       dictSet(page.dict, "Rotate", cosNumber(0));
       await editor.replace(page, contents());
       geometryMemory.close();

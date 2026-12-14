@@ -25,6 +25,7 @@ mod qpdf_recovery_eof;
 mod qpdf_recovery_headers;
 mod qpdf_reports;
 mod qpdf_rotation_appearances;
+mod qpdf_rotation_patterns;
 mod qpdf_selection_labels;
 mod qpdf_selections;
 mod qpdf_serialization;

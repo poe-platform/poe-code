@@ -326,10 +326,83 @@ impl<'a> Objects<'a> {
                 _ => format!("q\n0 1 -1 0 {y_sum} 0 cm\n"),
             }
             .into_bytes();
+            let resources = old.get(b"Resources").and_then(|v| self.lookup_value(v));
+            let has_patterns = resources
+                .as_ref()
+                .and_then(|(_, resources)| resources.get(b"Pattern"))
+                .and_then(|v| self.lookup_value(v))
+                .is_some_and(
+                    |(_, value)| matches!(value, Value::Dict(entries) if !entries.is_empty()),
+                );
             let content = old.get(b"Contents");
-            state
-                .content(self, content, changed, &mut bytes)
-                .ok_or(BAD)?;
+            if has_patterns {
+                // Move the default user space as a whole. Rewriting individual
+                // patterns breaks identities shared with nested/inheriting Forms.
+                let mut paint = Vec::new();
+                state
+                    .content(self, content, changed, &mut paint)
+                    .ok_or(BAD)?;
+                let (_, Value::Dict(mut resources)) = resources.ok_or(BAD)? else {
+                    return Err(BAD.into());
+                };
+                let mut forms = resources
+                    .iter()
+                    .find(|(key, _)| key.as_ref() == b"XObject")
+                    .and_then(|(_, value)| self.lookup_value(value))
+                    .and_then(|(_, value)| {
+                        if let Value::Dict(fields) = value {
+                            Some(fields)
+                        } else {
+                            None
+                        }
+                    })
+                    .unwrap_or_default();
+                if let Some(memory) = &self.tokens.memory {
+                    memory.reserve(256 + (resources.len() + forms.len()) * 256)?;
+                }
+                let mut name = "QRot".to_owned();
+                let mut suffix = 0usize;
+                while forms.iter().any(|(key, _)| key.as_ref() == name.as_bytes()) {
+                    suffix = suffix.checked_add(1).ok_or(LARGE)?;
+                    name = format!("QRot{suffix}");
+                }
+                let form = Value::Dict(vec![
+                    (
+                        b"Type".as_slice().into(),
+                        Value::Word(b"/XObject".as_slice().into()),
+                    ),
+                    (
+                        b"Subtype".as_slice().into(),
+                        Value::Word(b"/Form".as_slice().into()),
+                    ),
+                    (b"BBox".as_slice().into(), rect([x0, y0, x1, y1])),
+                    (
+                        b"Resources".as_slice().into(),
+                        old.get(b"Resources").ok_or(BAD)?.clone(),
+                    ),
+                ]);
+                let mut body = Vec::new();
+                write_stream(
+                    &mut body,
+                    form,
+                    &paint,
+                    None,
+                    *remaining,
+                    &self.tokens.memory,
+                )?;
+                let reference = (*next, 0);
+                *next = next.checked_add(1).ok_or(LARGE)?;
+                *remaining = remaining.checked_sub(body.len()).ok_or(LARGE)?;
+                changed.insert(reference, body);
+                forms.push((name.clone().into_bytes().into(), Value::Ref(reference)));
+                set(&mut resources, b"XObject", Value::Dict(forms));
+                set(&mut fields, b"Resources", Value::Dict(resources));
+                bytes.extend_from_slice(format!("/{name} Do\n").as_bytes());
+            } else {
+                state
+                    .content(self, content, changed, &mut bytes)
+                    .ok_or(BAD)?;
+            }
             bytes.extend_from_slice(b"\nQ\n");
             state.replace(self, &mut fields, &bytes, changed, next, remaining, true)?;
             set(&mut fields, b"Rotate", Value::Word(b"0".as_slice().into()));

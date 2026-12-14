@@ -64,7 +64,8 @@
       "scripts/pdf-parser-memory.test.ts",
       "scripts/pdf-actual-text-spans.test.ts",
       "scripts/pdf-annotation-rotation.test.ts",
-      "scripts/pdf-inherited-crop-rotation.test.ts"
+      "scripts/pdf-inherited-crop-rotation.test.ts",
+      "scripts/pdf-pattern-rotation.test.ts"
     ]
   },
   "devDependencies": {

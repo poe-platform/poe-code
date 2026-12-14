@@ -23,9 +23,8 @@ export type OperatorRequest =
   | { kind: "pop" }
   | { kind: "operator"; value: PdfContentOperator };
 export interface ContentOperandLimits { maxNodes: number; maxDepth: number; arrayStorage?: import("../ast.js").PdfPixelStorage }
-function* token(): Work<CosToken | undefined> { return (yield { kind: "token" }) as CosToken | undefined; }
-function* byte(position: number): Work<number | undefined> { return (yield { kind: "byte", position }) as number | undefined; }
-function* parseOperandToken(tok: CosToken, limits: ContentOperandLimits, depth = 0, state = { nodes: 0 }, firstItem?: (node: PdfCosNode) => void): Work<PdfCosNode> {
+/** Scalars are complete tokens; only containers need a resumable parser. */
+function parseOperandToken(tok: CosToken, limits: ContentOperandLimits, depth = 0, state = { nodes: 0 }, firstItem?: (node: PdfCosNode) => void): PdfCosNode | Work<PdfCosNode> {
   if (++state.nodes > limits.maxNodes || depth > limits.maxDepth) throw new PdfError("E_LIMIT", "PDF content operand limit exceeded");
   switch (tok.kind) {
     case "null":
@@ -46,15 +45,16 @@ function* parseOperandToken(tok: CosToken, limits: ContentOperandLimits, depth =
       return { kind: "string", encoding: "literal", bytes: tok.bytes, ...(tok.storedBytes ? { storedBytes: tok.storedBytes } : {}), span: tok.span };
     case "hex-string":
       return { kind: "string", encoding: "hex", bytes: tok.bytes, ...(tok.storedBytes ? { storedBytes: tok.storedBytes } : {}), span: tok.span };
-    case "array-start": {
+    case "array-start": return (function* (): Work<PdfCosNode> {
       const items: PdfCosNode[] = [];
       let position = -1, previous = -1, length = 0;
       while (true) {
-        const next = (yield* token());
+        const next = (yield { kind: "token" }) as CosToken | undefined;
         if (!next || next.kind === "array-end") {
           return { kind: "array", items, ...(limits.arrayStorage ? { storedItems: { storage: limits.arrayStorage, position, length } } : {}) };
         }
-        const node = yield* parseOperandToken(next, limits, depth + 1, state);
+        const parsed = parseOperandToken(next, limits, depth + 1, state);
+        const node = "kind" in parsed ? parsed : yield* parsed;
         if (!length && !items.length) firstItem?.(node);
         if (limits.arrayStorage) {
           const at = yield { kind: "array-append", previous, node };
@@ -63,23 +63,24 @@ function* parseOperandToken(tok: CosToken, limits: ContentOperandLimits, depth =
           previous = at; length++;
         } else items.push(node);
       }
-    }
-    case "dict-start": {
+    })();
+    case "dict-start": return (function* (): Work<PdfCosNode> {
       const entries: PdfDictEntry[] = [];
       while (true) {
-        const kTok = (yield* token());
+        const kTok = (yield { kind: "token" }) as CosToken | undefined;
         if (!kTok || kTok.kind === "dict-end") break;
         if (kTok.kind !== "name") continue;
         if (++state.nodes > limits.maxNodes) throw new PdfError("E_LIMIT", "PDF content operand limit exceeded");
-        const vTok = (yield* token());
+        const vTok = (yield { kind: "token" }) as CosToken | undefined;
         if (!vTok || vTok.kind === "dict-end") break;
+        const parsed = parseOperandToken(vTok, limits, depth + 1, state);
         entries.push({
           key: { kind: "name", decoded: kTok.decoded, rawBytes: kTok.rawBytes },
-          value: (yield* parseOperandToken(vTok, limits, depth + 1, state)),
+          value: "kind" in parsed ? parsed : yield* parsed,
         });
       }
       return { kind: "dict", entries };
-    }
+    })();
     default:
       return { kind: "null" };
   }
@@ -122,23 +123,23 @@ function computeInlineImageMinBytes(entries: readonly PdfDictEntry[]): number {
 function* encodedImageEnd(filter: string | undefined, earlyChange: number, start: number, size: number): Work<number | undefined> {
   let at = start;
   if (filter === "Fl" || filter === "FlateDecode") {
-    const cmf = yield* byte(at++), flg = yield* byte(at++);
+    const cmf = (yield { kind: "byte", position: at++ }) as number | undefined, flg = (yield { kind: "byte", position: at++ }) as number | undefined;
     if (cmf === undefined || flg === undefined || (cmf & 15) !== 8 || (flg & 32) || ((cmf << 8) + flg) % 31) return;
     const body = deflateBodyLength();
     let step = body.next();
-    while (!step.done) step = body.next(at < size ? yield* byte(at++) : undefined);
+    while (!step.done) step = body.next(at < size ? (yield { kind: "byte", position: at++ }) as number | undefined : undefined);
     if (step.value !== undefined) return start + 2 + step.value + 4;
   } else if (filter === "DCT" || filter === "DCTDecode") {
-    if ((yield* byte(at++)) !== 0xff || (yield* byte(at++)) !== 0xd8) return;
+    if ((yield { kind: "byte", position: at++ }) !== 0xff || (yield { kind: "byte", position: at++ }) !== 0xd8) return;
     // JPEG segment lengths skip embedded metadata; FF00 in scan data is an escaped FF.
     while (at < size) {
-      if ((yield* byte(at++)) !== 0xff) continue;
+      if ((yield { kind: "byte", position: at++ }) !== 0xff) continue;
       let marker;
-      do { marker = yield* byte(at++); } while (marker === 0xff);
+      do { marker = (yield { kind: "byte", position: at++ }) as number | undefined; } while (marker === 0xff);
       if (marker === undefined) break;
       if (marker === 0xd9) return at;
       if (marker === 0 || marker === 1 || (marker >= 0xd0 && marker <= 0xd8)) continue;
-      const hi = yield* byte(at), lo = yield* byte(at + 1);
+      const hi = (yield { kind: "byte", position: at }) as number | undefined, lo = (yield { kind: "byte", position: at + 1 }) as number | undefined;
       if (hi === undefined || lo === undefined) break;
       const length = hi * 256 + lo;
       if (length < 2) break;
@@ -149,7 +150,7 @@ function* encodedImageEnd(filter: string | undefined, earlyChange: number, start
     // Follow code widths through the end code without expanding any phrases.
     let width = 9, next = 257, buffer = 0, bits = 0;
     while (at < size) {
-      buffer = (buffer << 8) | (yield* byte(at++))!;
+      buffer = (buffer << 8) | ((yield { kind: "byte", position: at++ }) as number);
       bits += 8;
       if (bits < width) continue;
       bits -= width;
@@ -164,27 +165,27 @@ function* encodedImageEnd(filter: string | undefined, earlyChange: number, start
     }
   } else if (filter === "RL" || filter === "RunLengthDecode") {
     while (at < size) {
-      const length = (yield* byte(at++))!;
+      const length = ((yield { kind: "byte", position: at++ }) as number);
       if (length === 128) return at;
       at += length < 128 ? length + 1 : 1;
     }
     return size;
   } else if (filter === "A85" || filter === "ASCII85Decode") {
-    while (at < size) if ((yield* byte(at++)) === 126 && (yield* byte(at)) === 62) return at + 1;
+    while (at < size) if ((yield { kind: "byte", position: at++ }) === 126 && (yield { kind: "byte", position: at }) === 62) return at + 1;
     return size;
   } else if (filter === "AHx" || filter === "ASCIIHexDecode") {
-    while (at < size) if ((yield* byte(at++)) === 62) return at;
+    while (at < size) if ((yield { kind: "byte", position: at++ }) === 62) return at;
     return size;
   }
 }
 
 function* looksLikePostEiContentStream(size: number, posAfterEi: number): Work<boolean> {
   let p = posAfterEi;
-  while (p < size && isPdfWhitespace((yield* byte(p))!)) p++;
+  while (p < size && isPdfWhitespace(((yield { kind: "byte", position: p }) as number))) p++;
   if (p >= size) return true;
   const limit = Math.min(size, p + 16);
   for (let i = p; i < limit; i++) {
-    const b = (yield* byte(i))!;
+    const b = ((yield { kind: "byte", position: i }) as number);
     if (b === 0x28 || b === 0x3c || b === 0x25) break;
     if (!isPdfWhitespace(b) && (b < 0x20 || b > 0x7e)) {
       return false;
@@ -199,11 +200,12 @@ export function* contentOperatorSteps(lexer: { offset: number }, size: number, l
   let previousWasPath = false;
   let invalidPathCount = 0;
   while (true) {
-    const tok = (yield* token());
+    const tok = (yield { kind: "token" }) as CosToken | undefined;
     if (!tok) break;
 
     if (tok.kind !== "keyword") {
-      const operand = (yield* parseOperandToken(tok, limits));
+      const parsed = parseOperandToken(tok, limits);
+      const operand = "kind" in parsed ? parsed : yield* parsed;
       if (operand.kind !== "null") operands.push(operand);
       if (operands.length > 33) throw new PdfError("E_PARSE", "Too many arguments");
       continue;
@@ -237,17 +239,18 @@ export function* contentOperatorSteps(lexer: { offset: number }, size: number, l
       let filter: string | undefined;
       let earlyChange = 1;
       while (true) {
-        const kTok = (yield* token());
+        const kTok = (yield { kind: "token" }) as CosToken | undefined;
         if (!kTok || (kTok.kind === "keyword" && kTok.value === "ID")) break;
         if (kTok.kind === "name") {
           if (++imageState.nodes > limits.maxNodes) throw new PdfError("E_LIMIT", "PDF inline image dictionary limit exceeded");
-          const vTok = (yield* token());
+          const vTok = (yield { kind: "token" }) as CosToken | undefined;
           if (!vTok || (vTok.kind === "keyword" && vTok.value === "ID")) break;
           const isFilter = kTok.decoded === "F" || kTok.decoded === "Filter";
           const isParms = kTok.decoded === "DP" || kTok.decoded === "DecodeParms";
           let first: PdfCosNode | undefined;
-          const value = yield* parseOperandToken(vTok, limits, 1, imageState,
+          const parsed = parseOperandToken(vTok, limits, 1, imageState,
             isFilter || isParms ? node => { first = node; } : undefined);
+          const value = "kind" in parsed ? parsed : yield* parsed;
           const outer = first ?? value;
           if (isFilter && outer.kind === "name") filter = outer.decoded;
           if (isParms && outer.kind === "dict") {
@@ -257,9 +260,9 @@ export function* contentOperatorSteps(lexer: { offset: number }, size: number, l
           entries.push({ key: { kind: "name", decoded: kTok.decoded, rawBytes: kTok.rawBytes }, value });
         }
       }
-      if (lexer.offset < size && (yield* byte(lexer.offset)) === 0x0d && lexer.offset + 1 < size && (yield* byte(lexer.offset + 1)) === 0x0a) {
+      if (lexer.offset < size && (yield { kind: "byte", position: lexer.offset }) === 0x0d && lexer.offset + 1 < size && (yield { kind: "byte", position: lexer.offset + 1 }) === 0x0a) {
         lexer.offset += 2;
-      } else if (lexer.offset < size && isPdfWhitespace((yield* byte(lexer.offset))!)) {
+      } else if (lexer.offset < size && isPdfWhitespace(((yield { kind: "byte", position: lexer.offset }) as number))) {
         lexer.offset++;
       }
       const dataStart = lexer.offset;
@@ -268,10 +271,10 @@ export function* contentOperatorSteps(lexer: { offset: number }, size: number, l
       let dataEnd = size;
       for (let i = knownEnd ?? (dataStart + minBytes); i + 2 < size; i++) {
         if (
-          isPdfWhitespace((yield* byte(i))!) &&
-          (yield* byte(i + 1)) === 0x45 && // E
-          (yield* byte(i + 2)) === 0x49 && // I
-          (i + 3 >= size || isPdfWhitespace((yield* byte(i + 3))!) || isPdfDelimiter((yield* byte(i + 3))!)) &&
+          isPdfWhitespace(((yield { kind: "byte", position: i }) as number)) &&
+          (yield { kind: "byte", position: i + 1 }) === 0x45 && // E
+          (yield { kind: "byte", position: i + 2 }) === 0x49 && // I
+          (i + 3 >= size || isPdfWhitespace(((yield { kind: "byte", position: i + 3 }) as number)) || isPdfDelimiter(((yield { kind: "byte", position: i + 3 }) as number))) &&
           (yield* looksLikePostEiContentStream(size, i + 3))
         ) {
           dataEnd = knownEnd ?? i;

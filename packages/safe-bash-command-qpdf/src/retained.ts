@@ -3,6 +3,7 @@ import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { checkPageTree } from "./check-page-tree.js";
 import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
 import { encryptionReport } from "./encryption-report.js";
+import { encryptedOutput } from "./encrypted-output.js";
 import { QpdfInvalidDocument, retainedQpdfDocumentError } from "./document-validation.js";
 import { applyJsonInput } from "./json-input.js";
 import { createQpdfJson, type QpdfJsonOptions } from "./json.js";
@@ -15,7 +16,7 @@ import { copyQpdfSelections, QpdfMissingInput, QpdfPasswordError } from "./selec
 import { xrefDisplayParts } from "./xref-display.js";
 import { pageDisplayParts } from "./page-display.js";
 import { displayNodeParts, encodeDisplayParts } from "./display.js";
-import { PdfMemoryBudget, PdfMutableObjectStore, QpdfJsonDocument, encryptRetainedPdfChunks, copyRetainedAttachments, editRetainedDocument, PdfDuplicateAttachment, PdfMissingAttachment, PdfError, PdfPasswordError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, saveRetainedDocumentChunks, retainedCosObjects, serializeRetainedCosDocumentChunks, cosArray, cosDict, cosName, cosNumber, cosRef, cosString, dictGet, dictSet, type PdfCosNode, type EncryptPdfOptions } from "@poe-code/pdf-ast";
+import { PdfMemoryBudget, PdfMutableObjectStore, QpdfJsonDocument, copyRetainedAttachments, editRetainedDocument, PdfDuplicateAttachment, PdfMissingAttachment, PdfError, PdfPasswordError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, saveRetainedDocumentChunks, retainedCosObjects, serializeRetainedCosDocumentChunks, cosArray, cosDict, cosName, cosNumber, cosRef, cosString, dictGet, dictSet, type PdfCosNode, type EncryptPdfOptions } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { FsError } from "safe-bash-contracts/errors";
 import { writeBytes } from "safe-bash-contracts/io";
@@ -524,19 +525,13 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
         let total = 0;
         for await (const part of parts) {
           async function* admitted() {
-            let plaintext: PdfFileSource | undefined, failed = false;
-            try {
-              let chunks = part.chunks;
-              if (outputEncryption) {
-                plaintext = await PdfFileSource.fromStream(context.fs, storage.directory, chunks, { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: limits.maxOutputBytes - total });
-                chunks = encryptRetainedPdfChunks(plaintext, storage, { ...outputEncryption, signal, maxOutputBytes: limits.maxOutputBytes - total });
-              }
-              for await (const bytes of chunks) {
-                if (bytes.length > limits.maxOutputBytes - total) throw new RangeError("Output byte limit exceeded");
-                total += bytes.length; yield bytes;
-              }
-            } catch (error) { failed = true; throw error; }
-            finally { await plaintext?.close().catch(error => { if (!failed) throw error; }); }
+            const chunks = outputEncryption
+              ? encryptedOutput(part.chunks, storage, { ...outputEncryption, signal, maxOutputBytes: limits.maxOutputBytes - total })
+              : part.chunks;
+            for await (const bytes of chunks) {
+              if (bytes.length > limits.maxOutputBytes - total) throw new RangeError("Output byte limit exceeded");
+              total += bytes.length; yield bytes;
+            }
           }
           yield { name: part.name, chunks: admitted() };
         }
@@ -553,15 +548,10 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       return await success();
     }
     const producer = saveRetainedDocumentChunks(editedGraph?.document ?? document, storage, { removeUnreferencedObjects: true, ...(editedGraph ? {} : { removeInfo, removeMetadata, removeStructure, removeAcroform, removePageLabels, rotations: rotations() }), signal, normalizeContent, decodeLevel: options.decodeLevel, ...(options.streamDataMode === "uncompress" ? { streamMode: "uncompress" } : {}), compressStreams: options.streamDataMode === "compress", qdf: options.qdf && !options.linearize, objectStreams: options.decrypt && inputEncryption ? "preserve" : options.objectStreamsMode, maxOutputBytes: limits.maxOutputBytes, ...(options.decrypt && inputEncryption && !selectionGraph ? { omitId: true } : {}), version: outputVersion, removeAdobeExtension: Boolean(options.forceVersion) || Number(outputVersion) >= 2 || Number(outputVersion) > Number(inputVersion) });
-    try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: limits.maxOutputBytes }); }
-    finally { await producer.return(undefined); }
-    if (outputEncryption) {
-      const plaintext = output, config = outputEncryption;
-      let encryptionFailed = false;
-      try { output = await PdfFileSource.fromStream(context.fs, storage.directory, encryptRetainedPdfChunks(plaintext, storage, { ...config, signal, maxOutputBytes: limits.maxOutputBytes }), { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: limits.maxOutputBytes }); }
-      catch (error) { encryptionFailed = true; throw error; }
-      finally { await plaintext.close().catch(error => { if (!encryptionFailed) throw error; }); }
-    }
+    try {
+      const chunks = outputEncryption ? encryptedOutput(producer, storage, { ...outputEncryption, signal, maxOutputBytes: limits.maxOutputBytes }) : producer;
+      output = await PdfFileSource.fromStream(context.fs, storage.directory, chunks, { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: limits.maxOutputBytes });
+    } finally { await producer.return(undefined); }
     if (destination === "-") { for await (const bytes of output.stream(0, output.size, signal)) await writeBytes(context.stdout, bytes, signal); }
     else {
       try { const path = resolvePath(context.cwd, destination); await mkdirFusePath(context.fs, resolvePath(path, ".."), { recursive: true, signal }); await publish(context, path, output.stream(0, output.size, signal), signal); }

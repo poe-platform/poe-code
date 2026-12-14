@@ -1,0 +1,8 @@
+{
+  "source": "https://www.ssa.gov/forms/ss-5.pdf",
+  "description": "Five-page SS-5 input supplied for the QDF re-encryption regression, plus its decrypted and relinearized control. US federal government form.",
+  "files": {
+    "ss5-encrypted-linear.pdf": "281da43ef49cb74103515b9a6a27c70fc429070dbf93f6758dc425d47fb8620b",
+    "ss5-clear-linear.pdf": "66842754e9567e4575a081b158c8a21990292b712dbad82967599c0d408813ac"
+  }
+}

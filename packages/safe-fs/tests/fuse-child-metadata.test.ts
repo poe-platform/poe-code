@@ -182,6 +182,11 @@ test("production stack batches child metadata and leaves mount points, failures 
     assert.deepEqual(await statFuseChildren(scoped, "/home/user/absent", ["f0"]), [undefined]);
     assert.deepEqual(f.calls, []);
     await assert.rejects(statFuseChildren(scoped, "/home/user/dir", ["f0"], { signal: AbortSignal.abort(new Error("stop")) }), { message: "stop" });
+    for (const [code, settles] of [["EACCES", true], ["ETIMEDOUT", false]] as const) {
+      const failing = { ...scoped, async statChildren() { throw new FsError(code); } };
+      if (settles) assert.deepEqual(await statFuseChildren(failing, "/home/user/dir", ["f0"]), [undefined]);
+      else await assert.rejects(statFuseChildren(failing, "/home/user/dir", ["f0"]), { code });
+    }
   } finally {
     await scoped.destroy(); await devices.destroy(); await quota.destroy(); await mount.destroy();
     await root.destroy(); await home.destroy(); await nested.destroy(); await f.core.destroy();

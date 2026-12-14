@@ -107,8 +107,9 @@ export async function statFuseChildren(fs: FuseFileSystem, directory: string, na
     for (let start = 0; start < names.length; start += 1000) {
       const batch = names.slice(start, start + 1000).map(name => encoder.encode(name));
       let page: readonly (FuseStat | FsError)[] | undefined;
+      // Per-path stat reproduces each child's own error; a timeout would only repeat.
       try { page = await statChildren.call(fs, parent.ino, batch, options); }
-      catch (error) { options.signal?.throwIfAborted(); if (!isFsError(error, "ENOTSUP")) throw error; }
+      catch (error) { options.signal?.throwIfAborted(); if (!isFsError(error) || isFsError(error, "ETIMEDOUT")) throw error; }
       options.signal?.throwIfAborted();
       if (page?.length !== batch.length) page = undefined;
       for (let index = 0; index < batch.length; index++) {

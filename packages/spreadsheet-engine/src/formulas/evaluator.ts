@@ -552,17 +552,29 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           const rows = inputs[0]!.rows.length, columns = inputs[0]!.rows[0]?.length ?? 0;
           if (inputs.some(input => input.rows.length !== rows || input.rows.some(row => row.length !== columns))) return error("#VALUE!");
           if (rows * columns > context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
-          return { kind: "matrix", rows: Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_, column) => {
-            tick();
-            let index = 0;
-            for (const parameter of parameters) { tick(); scope.set(parameter, inputs[index++]!.rows[row]![column]!); }
-            const value = evaluate(body, position, true, names, true, false, scope);
-            // MAP returns one value per position; nested arrays cannot spill here.
-            if (value.kind === "set" || value.kind === "matrix" && (value.rows.length !== 1 || value.rows[0]?.length !== 1) ||
-              value.kind === "range" && (value.sheets.length !== 1 || value.firstRow !== value.lastRow || value.firstColumn !== value.lastColumn)) return error("#CALC!");
-            const result = scalar(value, position);
-            return result.kind === "blank" ? numericResult(0) : result;
-          })) };
+          // Retain completed positions while callback evaluation or scalar reads suspend.
+          return suspend((function* (): Calculation {
+            const output: CellValue[][] = [];
+            for (let row = 0; row < rows; row++) {
+              const values: CellValue[] = [];
+              for (let column = 0; column < columns; column++) {
+                tick();
+                let index = 0;
+                for (const parameter of parameters) { tick(); scope.set(parameter, inputs[index++]!.rows[row]![column]!); }
+                const value = yield { steps: evaluateSteps(() => evaluate(body, position, true, names, true, false, scope)), depth };
+                // MAP returns one value per position; nested arrays cannot spill here.
+                if (value.kind === "set" || value.kind === "matrix" && (value.rows.length !== 1 || value.rows[0]?.length !== 1) ||
+                  value.kind === "range" && (value.sheets.length !== 1 || value.firstRow !== value.lastRow || value.firstColumn !== value.lastColumn)) {
+                  values.push(error("#CALC!"));
+                  continue;
+                }
+                const result = (yield { steps: evaluateSteps(() => scalar(value, position)), depth }) as CellValue;
+                values.push(result.kind === "blank" ? numericResult(0) : result);
+              }
+              output.push(values);
+            }
+            return { kind: "matrix", rows: output };
+          })());
         }
         let index = 0;
         for (const parameter of parameters) {

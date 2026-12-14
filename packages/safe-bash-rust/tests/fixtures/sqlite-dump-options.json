@@ -8,7 +8,8 @@
       {"sql": "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", "rows": []},
       {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
       {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": []}
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCOMMIT;\n"
   },
   {
     "name": "pattern a b",
@@ -21,7 +22,8 @@
       {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": []},
       {"sql": "SELECT * FROM a", "rows": [[42]]},
       {"sql": "SELECT * FROM b", "rows": [[43]]}
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE a(v);\nINSERT INTO \"a\" (\"v\") VALUES (42);\nCREATE TABLE b(v);\nINSERT INTO \"b\" (\"v\") VALUES (43);\nCOMMIT;\n"
   },
   {
     "name": "pattern PKG__",
@@ -33,7 +35,8 @@
       {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": [["pkg_v"]]},
       {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": []},
       {"sql": "SELECT * FROM pkg_a", "rows": [[44]]}
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE pkg_a(v);\nINSERT INTO \"pkg_a\" (\"v\") VALUES (44);\nCREATE VIEW pkg_v AS SELECT * FROM pkg_a;\nCOMMIT;\n"
   },
   {
     "name": "pattern a*",
@@ -44,7 +47,8 @@
       {"sql": "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", "rows": []},
       {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
       {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": []}
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCOMMIT;\n"
   },
   {
     "name": "pattern a% a a",
@@ -56,7 +60,8 @@
       {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
       {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": []},
       {"sql": "SELECT * FROM a", "rows": [[42]]}
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE a(v);\nINSERT INTO \"a\" (\"v\") VALUES (42);\nCOMMIT;\n"
   },
   {
     "name": "pattern \"\"",
@@ -67,7 +72,8 @@
       {"sql": "SELECT name FROM sqlite_schema WHERE type='table' ORDER BY name", "rows": []},
       {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
       {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": []}
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCOMMIT;\n"
   },
   {
     "name": "pattern pkg_a ix tr",
@@ -79,7 +85,8 @@
       {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
       {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": [["ix"], ["tr"]]},
       {"sql": "SELECT * FROM pkg_a", "rows": [[44]]}
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE pkg_a(v);\nINSERT INTO \"pkg_a\" (\"v\") VALUES (44);\nCREATE INDEX ix ON pkg_a(v);\nCREATE TRIGGER tr AFTER INSERT ON pkg_a BEGIN SELECT 1; END;\nCOMMIT;\n"
   },
   {
     "name": "pattern ix",
@@ -91,7 +98,8 @@
       {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
       {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": [["ix"]]},
       {"sql": "SELECT * FROM pkg_a", "rows": []}
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE INDEX ix ON pkg_a(v);\nCOMMIT;\n"
   },
   {
     "name": "pattern tr",
@@ -103,7 +111,8 @@
       {"sql": "SELECT name FROM sqlite_schema WHERE type='view' ORDER BY name", "rows": []},
       {"sql": "SELECT name FROM sqlite_schema WHERE type IN ('index','trigger') ORDER BY name", "rows": [["tr"]]},
       {"sql": "SELECT * FROM pkg_a", "rows": []}
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TRIGGER tr AFTER INSERT ON pkg_a BEGIN SELECT 1; END;\nCOMMIT;\n"
   },
   {
     "name": "--data-only",
@@ -116,7 +125,8 @@
       {"sql": "SELECT * FROM keyed", "rows": [[51, 9]]},
       {"sql": "SELECT * FROM no_rowid", "rows": [["key", 6]]},
       {"sql": "SELECT * FROM hidden", "rows": [["r", "u", "o"]]}
-    ]
+    ],
+    "dump": "INSERT INTO \"hidden\" (\"rowid\", \"_rowid_\", \"oid\") VALUES ('r', 'u', 'o');\nINSERT INTO \"keyed\" (\"id\", \"v\") VALUES (51, 9);\nINSERT INTO \"no_rowid\" (\"k\", \"v\") VALUES ('key', 6);\nINSERT INTO \"shadow\" (\"rowid\", \"v\") VALUES ('named', 8);\nINSERT INTO \"t\" (\"v\") VALUES (42);\n"
   },
   {
     "name": "--preserve-rowids",
@@ -131,7 +141,8 @@
       {"sql": "SELECT * FROM hidden", "rows": [["r", "u", "o"]]},
       {"sql": "SELECT rowid FROM t", "rows": [[7]]},
       {"sql": "SELECT _rowid_ FROM shadow", "rows": [[33]]}
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE hidden(rowid,_rowid_,oid);\nINSERT INTO \"hidden\" (\"rowid\", \"_rowid_\", \"oid\") VALUES ('r', 'u', 'o');\nCREATE TABLE keyed(id INTEGER PRIMARY KEY,v);\nINSERT INTO \"keyed\" (\"rowid\", \"id\", \"v\") VALUES (51, 51, 9);\nCREATE TABLE no_rowid(k TEXT PRIMARY KEY,v) WITHOUT ROWID;\nINSERT INTO \"no_rowid\" (\"k\", \"v\") VALUES ('key', 6);\nCREATE TABLE shadow(rowid TEXT,v);\nINSERT INTO \"shadow\" (\"_rowid_\", \"rowid\", \"v\") VALUES (33, 'named', 8);\nCREATE TABLE t(v);\nINSERT INTO \"t\" (\"rowid\", \"v\") VALUES (7, 42);\nCOMMIT;\n"
   },
   {
     "name": "-preserve-rowids -data-only",
@@ -146,7 +157,8 @@
       {"sql": "SELECT * FROM hidden", "rows": [["r", "u", "o"]]},
       {"sql": "SELECT rowid FROM t", "rows": [[7]]},
       {"sql": "SELECT _rowid_ FROM shadow", "rows": [[33]]}
-    ]
+    ],
+    "dump": "INSERT INTO \"hidden\" (\"rowid\", \"_rowid_\", \"oid\") VALUES ('r', 'u', 'o');\nINSERT INTO \"keyed\" (\"rowid\", \"id\", \"v\") VALUES (51, 51, 9);\nINSERT INTO \"no_rowid\" (\"k\", \"v\") VALUES ('key', 6);\nINSERT INTO \"shadow\" (\"_rowid_\", \"rowid\", \"v\") VALUES (33, 'named', 8);\nINSERT INTO \"t\" (\"rowid\", \"v\") VALUES (7, 42);\n"
   },
   {
     "name": "--data-only --preserve-rowids --nosys",
@@ -161,7 +173,8 @@
       {"sql": "SELECT * FROM hidden", "rows": [["r", "u", "o"]]},
       {"sql": "SELECT rowid FROM t", "rows": [[7]]},
       {"sql": "SELECT _rowid_ FROM shadow", "rows": [[33]]}
-    ]
+    ],
+    "dump": "INSERT INTO \"hidden\" (\"rowid\", \"_rowid_\", \"oid\") VALUES ('r', 'u', 'o');\nINSERT INTO \"keyed\" (\"rowid\", \"id\", \"v\") VALUES (51, 51, 9);\nINSERT INTO \"no_rowid\" (\"k\", \"v\") VALUES ('key', 6);\nINSERT INTO \"shadow\" (\"_rowid_\", \"rowid\", \"v\") VALUES (33, 'named', 8);\nINSERT INTO \"t\" (\"rowid\", \"v\") VALUES (7, 42);\n"
   },
   {
     "name": "newlines ",
@@ -171,7 +184,8 @@
     "checks": [
       {"sql": "SELECT * FROM lines", "rows": [["\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end"]]}
     ],
-    "literal": "\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end"
+    "literal": "\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end",
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE lines(v);\nINSERT INTO \"lines\" (\"v\") VALUES (replace(replace('\\n\\012(\\n0)(\\n1).quit(\\r1)\\r\\015(\\r0)''end','(\\r1)',char(13)),'(\\n1)',char(10)));\nCOMMIT;\n"
   },
   {
     "name": "newlines --newlines",
@@ -181,7 +195,8 @@
     "checks": [
       {"sql": "SELECT * FROM lines", "rows": [["\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end"]]}
     ],
-    "literal": "\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end"
+    "literal": "\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end",
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE lines(v);\nINSERT INTO \"lines\" (\"v\") VALUES ('\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)''end');\nCOMMIT;\n"
   },
   {
     "name": "newlines --data-only --newlines",
@@ -191,7 +206,8 @@
     "checks": [
       {"sql": "SELECT * FROM lines", "rows": [["\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end"]]}
     ],
-    "literal": "\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end"
+    "literal": "\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)'end",
+    "dump": "INSERT INTO \"lines\" (\"v\") VALUES ('\\n\\012(\\n0)\n.quit\r\\r\\015(\\r0)''end');\n"
   },
   {
     "name": "foreign key restoration",
@@ -201,7 +217,8 @@
     "checks": [
       {"sql": "SELECT * FROM a_child", "rows": [[5]]},
       {"sql": "PRAGMA foreign_key_check", "rows": []}
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE a_child(id REFERENCES z_parent(id));\nINSERT INTO \"a_child\" (\"id\") VALUES (5);\nCREATE TABLE z_parent(id INTEGER PRIMARY KEY);\nINSERT INTO \"z_parent\" (\"id\") VALUES (5);\nCOMMIT;\n"
   },
   {
     "name": "statistics ",
@@ -214,7 +231,8 @@
       {"sql": "SELECT * FROM stats", "rows": [[42]]},
       {"sql": "SELECT tbl,stat FROM sqlite_stat1", "rows": [["stats", "1"]]}
     ],
-    "absent": []
+    "absent": [],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nANALYZE sqlite_schema;\nINSERT INTO \"sqlite_stat1\" (\"tbl\", \"idx\", \"stat\") VALUES ('stats', NULL, '1');\nCREATE TABLE stats(v);\nINSERT INTO \"stats\" (\"v\") VALUES (42);\nCOMMIT;\n"
   },
   {
     "name": "statistics --nosys",
@@ -225,7 +243,8 @@
     "checks": [
       {"sql": "SELECT * FROM stats", "rows": [[42]]}
     ],
-    "absent": ["sqlite_stat1", "sqlite_stat4"]
+    "absent": ["sqlite_stat1", "sqlite_stat4"],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE stats(v);\nINSERT INTO \"stats\" (\"v\") VALUES (42);\nCOMMIT;\n"
   },
   {
     "name": "statistics --data-only --nosys",
@@ -236,7 +255,8 @@
     "checks": [
       {"sql": "SELECT * FROM stats", "rows": [[42]]}
     ],
-    "absent": ["sqlite_stat1", "sqlite_stat4"]
+    "absent": ["sqlite_stat1", "sqlite_stat4"],
+    "dump": "INSERT INTO \"stats\" (\"v\") VALUES (42);\n"
   },
   {
     "name": ".dump --invalid",
@@ -270,7 +290,8 @@
       {"sql": "SELECT rowid FROM t", "rows": [[7]]},
       {"sql": "SELECT _rowid_ FROM shadow", "rows": [[33]]}
     ],
-    "imported": true
+    "imported": true,
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE hidden(rowid,_rowid_,oid);\nINSERT INTO \"hidden\" (\"rowid\", \"_rowid_\", \"oid\") VALUES ('r', 'u', 'o');\nCREATE TABLE keyed(id INTEGER PRIMARY KEY,v);\nINSERT INTO \"keyed\" (\"rowid\", \"id\", \"v\") VALUES (51, 51, 9);\nCREATE TABLE no_rowid(k TEXT PRIMARY KEY,v) WITHOUT ROWID;\nINSERT INTO \"no_rowid\" (\"k\", \"v\") VALUES ('key', 6);\nCREATE TABLE shadow(rowid TEXT,v);\nINSERT INTO \"shadow\" (\"_rowid_\", \"rowid\", \"v\") VALUES (33, 'named', 8);\nCREATE TABLE t(v);\nINSERT INTO \"t\" (\"rowid\", \"v\") VALUES (7, 42);\nCOMMIT;\n"
   },
   {
     "name": "quoted Unicode patterns",
@@ -282,7 +303,8 @@
       {"sql": "SELECT * FROM \"a space\"", "rows": [[1]]},
       {"sql": "SELECT * FROM \"é_one\"", "rows": [[2]]}
     ],
-    "imported": true
+    "imported": true,
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE \"a space\"(v);\nINSERT INTO \"a space\" (\"v\") VALUES (1);\nCREATE TABLE \"é_one\"(v);\nINSERT INTO \"é_one\" (\"v\") VALUES (2);\nCOMMIT;\n"
   },
   {
     "name": "temporary exclusion --data-only --preserve-rowids --nosys",
@@ -292,7 +314,8 @@
     "absent": ["hidden", "private", "sqlite_parameters"],
     "checks": [
       {"sql": "SELECT rowid,id,value FROM kept", "rows": [[7, 7, "saved"]]}
-    ]
+    ],
+    "dump": "INSERT INTO \"kept\" (\"rowid\", \"id\", \"value\") VALUES (7, 7, 'saved');\n"
   },
   {
     "name": "temporary exclusion hidden% sqlite_parameters",
@@ -301,7 +324,8 @@
     "restore": "",
     "absent": ["hidden", "private", "sqlite_parameters"],
     "checks": [
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCOMMIT;\n"
   },
   {
     "name": "temporary exclusion --preserve-rowids",
@@ -311,7 +335,8 @@
     "absent": ["hidden", "private", "sqlite_parameters"],
     "checks": [
       {"sql": "SELECT rowid,id,value FROM kept", "rows": [[7, 7, "saved"]]}
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE kept(id INTEGER PRIMARY KEY, value TEXT);\nINSERT INTO \"kept\" (\"rowid\", \"id\", \"value\") VALUES (7, 7, 'saved');\nCREATE INDEX kept_idx ON kept(value);\nCREATE TRIGGER kept_tr AFTER INSERT ON kept BEGIN SELECT 1; END;\nCOMMIT;\n"
   },
   {
     "name": "explicit rowid conflicts and allocation",
@@ -320,6 +345,7 @@
     "restore": "",
     "checks": [
       {"sql": "SELECT rowid,v FROM t ORDER BY rowid", "rows": [[-2, 45], [7, 43], [8, 44]]}
-    ]
+    ],
+    "dump": "PRAGMA foreign_keys=OFF;\nBEGIN TRANSACTION;\nCREATE TABLE t(v);\nINSERT INTO \"t\" (\"rowid\", \"v\") VALUES (-2, 45);\nINSERT INTO \"t\" (\"rowid\", \"v\") VALUES (7, 43);\nINSERT INTO \"t\" (\"rowid\", \"v\") VALUES (8, 44);\nCOMMIT;\n"
   }
 ]

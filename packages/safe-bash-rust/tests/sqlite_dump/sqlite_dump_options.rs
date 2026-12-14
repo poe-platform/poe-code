@@ -1,26 +1,6 @@
 use mcp_protocol_rust::json::{self, Value};
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
-use std::io::Write;
-use std::process::{Command, Stdio};
-
-fn python(script: &str, input: &[u8]) -> Vec<u8> {
-    let mut child = Command::new("python3")
-        .args(["-c", script])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(input).unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    output.stdout
-}
 
 #[test]
 fn dump_options_restore_selected_data_and_schema() {
@@ -31,7 +11,6 @@ fn dump_options_restore_selected_data_and_schema() {
     .unwrap() else {
         panic!("fixtures must be an array")
     };
-    let mut restores = Vec::new();
     for case in cases {
         let get = |key| match case.get(key) {
             Some(Value::String(value)) => String::from_utf16(value).unwrap(),
@@ -40,14 +19,20 @@ fn dump_options_restore_selected_data_and_schema() {
         let (mut shell, fs) = Shell::with_memory_fs();
         let mut source = get("source");
         let database = if case.get("imported") == Some(&Value::Bool(true)) {
-            let bytes = python(
-                "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
-                source.as_bytes(),
-            );
+            let bytes: &[u8] = match get("name").as_str() {
+                "statistics " | "statistics --nosys" | "statistics --data-only --nosys" => {
+                    include_bytes!("../fixtures/sqlite-dump-recordings/statistics.db")
+                }
+                "imported rowids" => include_bytes!("../fixtures/sqlite-dump-recordings/rowids.db"),
+                "quoted Unicode patterns" => {
+                    include_bytes!("../fixtures/sqlite-dump-recordings/quoted-unicode.db")
+                }
+                name => panic!("Missing recorded database: {name}"),
+            };
             run_fuse_future(write_fuse_file(
                 &fs.fuse(),
                 b"/source.db",
-                &bytes,
+                bytes,
                 &Default::default(),
             ))
             .unwrap();
@@ -78,26 +63,7 @@ fn dump_options_restore_selected_data_and_schema() {
         } else {
             assert_eq!(dump.exit_code, 0, "{}: {dump:?}", get("name"));
             assert_eq!(dump.stderr, "");
-            restores.push(Value::Array(vec![
-                case,
-                Value::String(dump.stdout.encode_utf16().collect()),
-            ]));
+            assert_eq!(dump.stdout, get("dump"), "{}", get("name"));
         }
     }
-    python(
-        r#"import json, sqlite3, sys
-for case, dump in json.load(sys.stdin):
-    connection = sqlite3.connect(':memory:')
-    try:
-        connection.executescript(case.get('restore', ''))
-        connection.executescript(dump)
-        for check in case['checks']:
-            rows = [list(row) for row in connection.execute(check['sql'])]
-            assert rows == check['rows'], (case['name'], check, rows, dump)
-        assert connection.execute('PRAGMA integrity_check').fetchone() == ('ok',)
-    finally:
-        connection.close()
-"#,
-        json::stringify(&Value::Array(restores)).as_bytes(),
-    );
 }

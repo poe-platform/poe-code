@@ -1,0 +1,5 @@
+PRAGMA foreign_keys=OFF;
+BEGIN TRANSACTION;
+CREATE TABLE "select"(id INTEGER);
+INSERT INTO "select" ("id") VALUES (7);
+COMMIT;

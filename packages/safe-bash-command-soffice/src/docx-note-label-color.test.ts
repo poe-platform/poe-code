@@ -37,26 +37,28 @@ const geometry = (glyphs: Awaited<ReturnType<typeof convert>>) => glyphs.map(({u
 for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const) {
   // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2: paragraph red paints
   // both number and body; direct/character body red leaves the number black.
-  for (const [name, definitions, paragraph, body, labelRed, bodyRed, afterRed] of [
-    ["default black", "", "", "", false, false, false],
-    ["paragraph red", style("Note", red), "Note", "", true, true, true],
-    ["paragraph basedOn red", style("Base", red) + style("Note", "", "Base"), "Note", "", true, true, true],
-    ["body-only red", "", "", red, false, true, false],
-    ["character-only red", style("Red", red, "", "character"), "", '<w:rStyle w:val="Red"/>', false, true, false],
-    ["body black reset", style("Note", red), "Note", black, true, false, true],
-    ["paragraph black reset", style("Base", red) + style("Note", black, "Base"), "Note", red, false, true, false]
-  ] as const) it(`${kind} retains ${name} on its generated label and body (${mode})`, async () => {
-    const glyphs = await convert(fixture(kind, definitions, paragraph, body), mode);
+  it(`${kind} retains generated label and body colors (${mode})`, async t => {
     const control = await convert(fixture(kind), mode);
-    assert.deepEqual(geometry(glyphs), geometry(control), "color preserves numbering, fonts and geometry");
-    const text = glyphs.map(glyph => glyph.unicode).join("");
-    const start = text.indexOf("NOTE"), marker = kind === "footnote" ? "1" : "i";
-    assert.ok(start > 0, text);
-    assert.equal(text.slice(start - 1), marker + "NOTEAfter");
-    for (const [index, glyph] of glyphs.entries()) {
-      const expected = index < start - 1 ? false : index === start - 1 ? labelRed : index < start + 4 ? bodyRed : afterRed;
-      assert.deepEqual(glyph.color, {r: Number(expected), g: 0, b: 0}, `color at ${index}: ${glyph.unicode}`);
-    }
+    for (const [name, definitions, paragraph, body, labelRed, bodyRed, afterRed] of [
+      ["default black", "", "", "", false, false, false],
+      ["paragraph red", style("Note", red), "Note", "", true, true, true],
+      ["paragraph basedOn red", style("Base", red) + style("Note", "", "Base"), "Note", "", true, true, true],
+      ["body-only red", "", "", red, false, true, false],
+      ["character-only red", style("Red", red, "", "character"), "", '<w:rStyle w:val="Red"/>', false, true, false],
+      ["body black reset", style("Note", red), "Note", black, true, false, true],
+      ["paragraph black reset", style("Base", red) + style("Note", black, "Base"), "Note", red, false, true, false]
+    ] as const) await t.test(`${kind} retains ${name} on its generated label and body (${mode})`, async () => {
+      const glyphs = await convert(fixture(kind, definitions, paragraph, body), mode);
+      assert.deepEqual(geometry(glyphs), geometry(control), "color preserves numbering, fonts and geometry");
+      const text = glyphs.map(glyph => glyph.unicode).join("");
+      const start = text.indexOf("NOTE"), marker = kind === "footnote" ? "1" : "i";
+      assert.ok(start > 0, text);
+      assert.equal(text.slice(start - 1), marker + "NOTEAfter");
+      for (const [index, glyph] of glyphs.entries()) {
+        const expected = index < start - 1 ? false : index === start - 1 ? labelRed : index < start + 4 ? bodyRed : afterRed;
+        assert.deepEqual(glyph.color, {r: Number(expected), g: 0, b: 0}, `color at ${index}: ${glyph.unicode}`);
+      }
+    });
   });
   it(`${kind} preserves authored label RGB overrides (${mode})`, async () => {
     const glyphs = await convert(fixture(kind, style("Note", red), "Note", "", '<w:color w:val="0000FF"/>'), mode);

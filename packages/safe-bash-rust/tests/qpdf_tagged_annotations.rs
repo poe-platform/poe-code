@@ -18,6 +18,10 @@ fn tagged_pdf(two_pages: bool) -> Vec<u8> {
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << >> >>".to_owned(),
         );
     }
+    serialize(objects)
+}
+
+fn serialize(objects: Vec<String>) -> Vec<u8> {
     let mut pdf = "%PDF-1.7\n".to_owned();
     let mut offsets = Vec::new();
     for (i, object) in objects.iter().enumerate() {
@@ -118,21 +122,48 @@ fn assert_identity(report: &Value, tagged_pages: &[usize], structure: bool) {
         return;
     }
     let tree = resolve(objects, catalog.get("/StructTreeRoot").unwrap());
-    let element_ref = &array(tree.get("/K").unwrap())[0];
-    let element = resolve(objects, element_ref);
-    let objr = resolve(objects, element.get("/K").unwrap());
-    let page_ref = pages[tagged_pages[0]].get("object").unwrap();
-    assert_eq!(element.get("/Pg"), Some(page_ref));
-    assert_eq!(objr.get("/Pg"), Some(page_ref));
-    let page = resolve(objects, page_ref);
-    let annotations = array(resolve(objects, page.get("/Annots").unwrap()));
-    assert_eq!(
-        objr.get("/Obj"),
-        Some(&annotations[0]),
-        "OBJR must point to the page's annotation, not a detached clone"
-    );
-    let parent_tree = resolve(objects, tree.get("/ParentTree").unwrap());
-    assert_eq!(&array(parent_tree.get("/Nums").unwrap())[1], element_ref);
+    for (occurrence, &index) in tagged_pages.iter().enumerate() {
+        let element_ref = &array(tree.get("/K").unwrap())[occurrence];
+        let element = resolve(objects, element_ref);
+        let objr = resolve(objects, element.get("/K").unwrap());
+        let page_ref = pages[index].get("object").unwrap();
+        assert_eq!(element.get("/Pg"), Some(page_ref));
+        assert_eq!(objr.get("/Pg"), Some(page_ref));
+        let page = resolve(objects, page_ref);
+        let annotations = array(resolve(objects, page.get("/Annots").unwrap()));
+        assert_eq!(
+            objr.get("/Obj"),
+            Some(&annotations[0]),
+            "OBJR must point to the page's annotation, not a detached clone"
+        );
+        let parent_tree = resolve(objects, tree.get("/ParentTree").unwrap());
+        fn parent<'a>(objects: &'a Value, node: &'a Value, key: &Value) -> Option<&'a Value> {
+            let tree = resolve(objects, node);
+            if let Some(nums) = tree.get("/Nums") {
+                for pair in array(nums).as_chunks::<2>().0 {
+                    if &pair[0] == key {
+                        return Some(&pair[1]);
+                    }
+                }
+            }
+            for kid in tree.get("/Kids").map(array).unwrap_or_default() {
+                if let Some(value) = parent(objects, kid, key) {
+                    return Some(value);
+                }
+            }
+            None
+        }
+        let annotation = resolve(objects, &annotations[0]);
+        assert_eq!(
+            parent(
+                objects,
+                parent_tree,
+                annotation.get("/StructParent").unwrap()
+            ),
+            Some(element_ref)
+        );
+        assert_eq!(element.get("/P"), catalog.get("/StructTreeRoot"));
+    }
 }
 
 #[test]
@@ -150,7 +181,7 @@ fn selected_tagged_annotation_retains_catalog_identity() {
 }
 
 #[test]
-fn reordered_and_duplicated_tagged_annotations_keep_first_catalog_target() {
+fn reordered_and_duplicated_tagged_annotations_keep_distinct_structure() {
     for (selection, tagged) in [
         ("--pages . 2,1 --", vec![1]),
         ("--pages . 2,1,1 --", vec![1, 2]),
@@ -256,4 +287,203 @@ fn tagged_selection_limits_and_cancellation_preserve_output() {
             );
         }
     }
+}
+
+#[test]
+fn duplicated_marked_content_and_annotations_have_independent_parent_trees() {
+    let fixture = json::parse(
+        include_bytes!("../../../tests/fixtures/media/tagged-duplicates.json"),
+        Default::default(),
+    )
+    .unwrap();
+    let bodies = array(&fixture)
+        .iter()
+        .map(|value| {
+            let Value::String(text) = value else {
+                panic!("body")
+            };
+            String::from_utf16(text).unwrap()
+        })
+        .collect();
+    let input = serialize(bodies);
+    for (selection, indices) in [
+        ("--pages . 1,1,1 --", vec![0, 0, 0]),
+        ("--pages . 1,2,1,2 --", vec![0, 1, 0, 1]),
+        ("--pages . 2,1,2 --", vec![1, 0, 1]),
+        ("--pages . 2,1 --", vec![1, 0]),
+        ("--pages . 1 --", vec![0]),
+        ("--pages . 2 --", vec![1]),
+        ("--pages . 1,2 . 1,2 --", vec![0, 1, 0, 1]),
+        ("--collate --pages . 1,2 . 1,2 --", vec![0, 0, 1, 1]),
+    ] {
+        let (mut shell, _) = shell(&input);
+        let result = shell
+            .exec(&format!("qpdf in.pdf {selection} out.pdf"))
+            .unwrap();
+        assert_eq!(
+            (result.exit_code, result.stderr.as_str()),
+            (0, ""),
+            "{selection}"
+        );
+        assert!(!result.used_typescript_bridge);
+        let report = report(&mut shell, "out.pdf");
+        let objects = &array(report.get("qpdf").unwrap())[1];
+        let catalog = resolve(
+            objects,
+            objects
+                .get("trailer")
+                .unwrap()
+                .get("value")
+                .unwrap()
+                .get("/Root")
+                .unwrap(),
+        );
+        let root_ref = catalog.get("/StructTreeRoot").unwrap();
+        let root = resolve(objects, root_ref);
+        let mut parents = Vec::new();
+        fn number_tree<'a>(
+            objects: &'a Value,
+            node: &'a Value,
+            pairs: &mut Vec<(&'a Value, &'a Value)>,
+        ) {
+            let tree = resolve(objects, node);
+            if let Some(nums) = tree.get("/Nums") {
+                for pair in array(nums).as_chunks::<2>().0 {
+                    assert!(!pairs.iter().any(|(key, _)| key == &&pair[0]));
+                    pairs.push((&pair[0], &pair[1]));
+                }
+            }
+            for kid in tree.get("/Kids").map(array).unwrap_or_default() {
+                number_tree(objects, kid, pairs);
+            }
+        }
+        number_tree(objects, root.get("/ParentTree").unwrap(), &mut parents);
+        fn walk<'a>(
+            objects: &'a Value,
+            node: &'a Value,
+            parent: &'a Value,
+            seen: &mut Vec<&'a Value>,
+        ) {
+            let value = resolve(objects, node);
+            if let Value::Array(kids) = value {
+                for kid in kids {
+                    walk(objects, kid, parent, seen);
+                }
+            } else if value.get("/S").is_some() {
+                assert_eq!(value.get("/P"), Some(parent));
+                assert!(!seen.contains(&node));
+                seen.push(node);
+                walk(objects, value.get("/K").unwrap(), node, seen);
+            }
+        }
+        let mut seen = Vec::new();
+        walk(objects, root.get("/K").unwrap(), root_ref, &mut seen);
+        let pages = array(report.get("pages").unwrap());
+        assert_eq!(pages.len(), indices.len());
+        let mut keys = Vec::new();
+        for (index, page_info) in pages.iter().enumerate() {
+            let page_ref = page_info.get("object").unwrap();
+            let page = resolve(objects, page_ref);
+            let key = page.get("/StructParents").unwrap();
+            assert!(!keys.contains(&key));
+            keys.push(key);
+            let content = parents.iter().find(|(k, _)| *k == key).unwrap().1;
+            let element_ref = &array(resolve(objects, content))[0];
+            assert!(seen.contains(&element_ref));
+            let element = resolve(objects, element_ref);
+            assert_eq!(element.get("/Pg"), Some(page_ref));
+            let kid = resolve(objects, element.get("/K").unwrap());
+            if kid.get("/MCID").is_some() {
+                assert_eq!(kid.get("/Pg"), Some(page_ref));
+            }
+            for annotation_ref in page
+                .get("/Annots")
+                .map(|node| array(resolve(objects, node)))
+                .unwrap_or_default()
+            {
+                let annotation = resolve(objects, annotation_ref);
+                let key = annotation.get("/StructParent").unwrap();
+                assert!(!keys.contains(&key));
+                keys.push(key);
+                let element_ref = parents.iter().find(|(k, _)| *k == key).unwrap().1;
+                assert!(seen.contains(&element_ref));
+                let element = resolve(objects, element_ref);
+                assert_eq!(element.get("/Pg"), Some(page_ref));
+                let objr = resolve(objects, element.get("/K").unwrap());
+                assert_eq!(objr.get("/Pg"), Some(page_ref));
+                assert_eq!(objr.get("/Obj"), Some(annotation_ref));
+                assert_eq!(annotation.get("/P"), Some(page_ref));
+            }
+            let Value::String(stream_ref) = page.get("/Contents").unwrap() else {
+                panic!("stream reference")
+            };
+            let stream_id = String::from_utf16(stream_ref)
+                .unwrap()
+                .split_whitespace()
+                .next()
+                .unwrap()
+                .to_owned();
+            let stream = shell
+                .exec(&format!(
+                    "qpdf out.pdf --show-object={stream_id} --filtered-stream-data"
+                ))
+                .unwrap();
+            assert_eq!(stream.exit_code, 0);
+            assert!(stream.stdout.contains(if indices[index] == 0 {
+                "1 0 0 rg 10 10 30 30 re f"
+            } else {
+                "0 0 1 rg 30 30 30 30 re f"
+            }));
+        }
+    }
+}
+
+#[test]
+fn unsupported_structure_refuses_publication_but_preserves_single_selection() {
+    let fixture = json::parse(
+        include_bytes!("../../../tests/fixtures/media/tagged-duplicates.json"),
+        Default::default(),
+    )
+    .unwrap();
+    let mut bodies = array(&fixture)
+        .iter()
+        .map(|value| {
+            let Value::String(text) = value else {
+                panic!("body")
+            };
+            String::from_utf16(text).unwrap()
+        })
+        .collect::<Vec<_>>();
+    bodies[7] = bodies[7].replacen("/Type", "/IDTree << /Names [] >> /Type", 1);
+    let input = serialize(bodies);
+    let (mut shell, fs) = shell(&input);
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/out.pdf",
+        b"KEEP",
+        &Default::default(),
+    ))
+    .unwrap();
+    for destination in ["out.pdf", "-", "--replace-input"] {
+        let result = shell
+            .exec(&format!("qpdf in.pdf --pages . 1,1 -- {destination}"))
+            .unwrap();
+        assert_ne!(result.exit_code, 0);
+        assert!(
+            result.stderr.contains("duplicated PDF structure"),
+            "{}",
+            result.stderr
+        );
+        assert!(result.stdout.is_empty());
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap(),
+            b"KEEP"
+        );
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+            input
+        );
+    }
+    let result = shell.exec("qpdf in.pdf --pages . 1 -- single.pdf").unwrap();
+    assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
 }

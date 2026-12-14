@@ -47,6 +47,10 @@ const pdfBytes = doc.save({ normalizeContent: true });
 Metadata and form strings use PDFDocEncoding where possible and UTF-16BE
 otherwise, preserving Unicode characters through editing and saving.
 
+When preserving the catalog, repeated tagged pages get separate structure branches,
+ParentTree keys, and annotation references. Unsupported duplicate relationships
+raise `E_CAPABILITY` before output is produced.
+
 After `page.redact()`, saving rewrites the file and removes unreachable objects,
 including obsolete content streams and discarded image/Form resources. Affected
 marked-content spans lose their `ActualText` replacement text, and unused named

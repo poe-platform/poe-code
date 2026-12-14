@@ -16,6 +16,8 @@ pub(super) mod pdf_content_edit;
 mod pdf_externalize;
 #[path = "pdf_prune_resources.rs"]
 mod pdf_prune_resources;
+#[path = "pdf_duplicate_structure.rs"]
+mod pdf_duplicate_structure;
 #[path = "pdf_copy_form_defaults.rs"]
 mod pdf_copy_form_defaults;
 #[path = "pdf_flatten_annotations.rs"]
@@ -849,6 +851,7 @@ impl PageOutput {
             }
             copy.catalog(&source.catalog).ok_or("could not copy primary PDF catalog")?;
         }
+        output.duplicate_structure().ok_or("Cannot preserve duplicated PDF structure: unsupported tags or resource limit exceeded")?;
         output
             .finish()
             .map(Some)

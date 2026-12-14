@@ -1,3 +1,4 @@
+import { duplicateStructureSteps } from "./edit/duplicate-structure.js";
 import { mergeFormResourcesSteps, renameFormAppearance } from "./edit/form-defaults.js";
 import { applicationTrailer } from "./cos/application-trailer.js";
 import { drainWork, drainWorkAsync } from "./work.js";
@@ -270,6 +271,29 @@ export class PdfDocument {
     /** Preserve source catalog entries when extracting pages, retaining the selected form fields. */
     preserveCatalog?: boolean;
   } = {}): Generator<void, PdfPage[], void> {
+    function* repairStructure(this: PdfDocument): Generator<void, void, void> {
+      const target = this.cos.resolveDict(this.cos.rootRef)!;
+      const owners = new Map<number, PdfCosRef>();
+      for (const page of this.pages) {
+        const repair = duplicateStructureSteps(target, page.ref);
+        let step = repair.next();
+        while (!step.done) {
+          yield;
+          const request = step.value;
+          this.cos.memory?.retain(256);
+          if ("key" in request) {
+            const previous = owners.get(request.key);
+            if (!previous) owners.set(request.key, request.page);
+            step = repair.next(previous);
+          } else if ("read" in request) step = repair.next(this.cos.resolve(request.read));
+          else {
+            const ref = request.reference ?? this.cos.allocateObject(request.value);
+            if (request.reference) this.cos.setObject(ref.objectNumber, request.value, 0);
+            step = repair.next(ref);
+          }
+        }
+      }
+    }
     function* cloneItems(items: readonly PdfCosNode[]): Generator<void, PdfCosNode[], void> {
       const result: PdfCosNode[] = [];
       for (const item of items) result.push(yield* cloneNode(item));
@@ -412,6 +436,7 @@ export class PdfDocument {
         if (["Type", "Pages", "AcroForm", "PageLabels"].includes(key.decoded)) continue;
         dictSet(target, key.decoded, yield* cloneNode(value));
       }
+      yield* repairStructure.call(this);
       return [];
     }
 
@@ -753,6 +778,7 @@ export class PdfDocument {
       }
     }
 
+    if (options.preserveCatalog) yield* repairStructure.call(this);
     this.syncPageTree();
     return copiedPages;
   }

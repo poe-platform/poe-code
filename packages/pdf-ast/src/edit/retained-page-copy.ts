@@ -1,3 +1,5 @@
+import { duplicateStructureSteps } from "./duplicate-structure.js";
+import { PdfMemoryArena } from "../memory-budget.js";
 import { mergeFormResourcesSteps, renameFormAppearance } from "./form-defaults.js";
 import { applicationTrailer } from "../cos/application-trailer.js";
 import { pdfImageCodec } from "../cos/filter-stream.js";
@@ -789,6 +791,31 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       await append(source.document, source.indices, source.resourceState, source.pageDestination, source.pageMap, source.copyCatalog, source.formState);
     }
     await closeIndex();
+    const repairMemory = new PdfMemoryArena(storage.memoryBudget), structureOwners = new IntegerTable(lists);
+    try {
+      for await (const page of references(pages)) {
+        const repair = duplicateStructureSteps(catalog, page);
+        let step = repair.next();
+        while (!step.done) {
+          const request = step.value;
+          await checkpoint(request.depth);
+          repairMemory.retain(256);
+          if ("key" in request) {
+            const previous = await structureOwners.get(BigInt(request.key));
+            if (previous === undefined) await structureOwners.set(BigInt(request.key), BigInt(request.page.objectNumber));
+            step = repair.next(previous === undefined ? undefined : cosRef(Number(previous)));
+          } else if ("read" in request) {
+            let value = request.read, depth = request.depth;
+            while (value?.kind === "ref") { await checkpoint(++depth); value = (await store.get(value.objectNumber))?.value; }
+            step = repair.next(value);
+          } else {
+            const reference = request.reference ?? await store.allocate();
+            await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value: request.value });
+            step = repair.next(reference);
+          }
+        }
+      }
+    } finally { repairMemory.close(); }
     await outlines?.finish(store, catalog, pageCount, async index => cosRef(Number(await pageReferences!.get(BigInt(index)))));
     const attachmentNames = await attachments?.finish(store, catalog);
     const pageLabels = await labels?.finish(store, catalog);

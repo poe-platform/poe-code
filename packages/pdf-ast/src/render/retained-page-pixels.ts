@@ -4,7 +4,7 @@ import type { PdfRetainedPageEvaluationOptions } from "../content/retained-page.
 import { readBytes } from "@poe-code/safe-fs/contracts";
 import { PdfStagingStorage } from "../staging-budget.js";
 import { PdfError } from "../errors.js";
-import { StoredOperationsWriter } from "../content/stored-operations.js";
+import { operationEffects, StoredOperationsWriter } from "../content/stored-operations.js";
 import { getBitmapCropRect, getDisplayListCropBox, renderOperationStreamWindow, type RenderToPngOptions, type RetainedImageSamplerCache } from "./raster.js";
 
 export interface PdfRetainedPixelOptions extends Omit<RenderToPngOptions, "hideAnnotations">, PdfRetainedPageEvaluationOptions {
@@ -68,10 +68,15 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
       const paints = options.imageStorage ? new StoredOperationsWriter(options.imageStorage, signal) : undefined;
       if (paints) for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) {
         const operation = event.operation;
-        if (!event.captured && !(options.hideText && (operation.kind === "glyph" || operation.textSource))) {
+        const glyph = operation.kind === "glyph" ? operation.value : undefined;
+        const path = operation.kind === "path" ? operation.value : glyph?.outline;
+        // Empty replay bounds need no capture unless they carry compositing
+        // effects. Evaluation still applies text clipping and graphics state.
+        const unpainted = ((path && !path.fillColor && !path.strokeColor) ||
+          (glyph && (glyph.renderMode === 3 || (!glyph.outline && !glyph.unicode.trim())))) && !operationEffects(operation);
+        if (!event.captured && !unpainted && !(options.hideText && (operation.kind === "glyph" || operation.textSource))) {
           // Raster replay needs the painted outline, not the glyph's extraction
           // labels, metrics or duplicate placement. Leave fallback glyphs intact.
-          const glyph = operation.kind === "glyph" ? operation.value : undefined;
           if (glyph?.outline && glyph.renderMode !== 3 && glyph.blendMode === glyph.outline.blendMode) {
             await paints.append({ kind: "path", glyphOutline: true, textSource: operation.textSource, value: {
               ...glyph.outline, transferMaps: glyph.transferMaps, clipPaths: glyph.clipPaths,

@@ -76,3 +76,58 @@ it.each(["clip", "image clip", "soft mask", "transfer", "blend", "different blen
     }
   } finally { await fs.destroy(); }
 });
+
+it.each(["path", "glyph", "invisible", "blank"] as const)("does not stage %s operations that cannot paint", async kind => {
+  const path = { segments: [{ kind: "rect" as const, x: 1, y: 1, width: 6, height: 6 }], strokeWidth: 1 };
+  const operation: PdfPaintOperation = kind === "path" ? { kind, value: path } : { kind: "glyph", value: {
+    charCode: 32, unicode: " ", fontName: "Helvetica", fontSize: 8, bbox: [0, 0, 8, 8],
+    baselineY: 0, advanceWidth: 8, matrix: [1, 0, 0, 1, 0, 0], color: { r: 0, g: 0, b: 0 },
+    ...(kind === "blank" ? {} : { outline: { ...path, ...(kind === "invisible" ? { fillColor: { r: 1, g: 0, b: 0 } } : {}) } }),
+    ...(kind === "invisible" ? { renderMode: 3 } : {})
+  } };
+  let evaluated = 0;
+  const retained = {
+    async attributes() { return { mediaBox: [0, 0, 8, 8], cropBox: [0, 0, 8, 8], rotation: 0 }; },
+    async *evaluateSteps() { evaluated++; yield { operation, captured: false }; }
+  } as unknown as PdfRetainedPage;
+  const imageStorage: PdfPixelStorage = {
+    allocate() { throw new Error("Retained an operation that cannot paint"); },
+    async read() { throw new Error("Read an empty capture"); },
+    async write() { throw new Error("Wrote an empty capture"); }
+  };
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const image = await renderRetainedPagePixels(retained, { fs, directory: "/" }, { scale: 1, tileSize: 4, imageStorage });
+    const pixels = [];
+    for await (const chunk of image.pixels) pixels.push(...chunk);
+    expect(Uint8Array.from(pixels)).toEqual(new Uint8Array(8 * 8 * 4).fill(255));
+    expect(evaluated).toBe(1);
+  } finally { await fs.destroy(); }
+});
+
+it("preserves compositing effects carried by an unpainted outline", async () => {
+  const operations: PdfPaintOperation[] = [
+    { kind: "path", value: { segments: [], strokeWidth: 0, blendMode: "Multiply" } },
+    { kind: "path", value: { segments: [{ kind: "rect", x: 0, y: 0, width: 8, height: 8 }],
+      fillColor: { r: 0.2, g: 0.4, b: 0.6 }, fillAlpha: 0.3, strokeWidth: 0 } }
+  ];
+  const display: PdfDisplayList = { pageIndex: 0, width: 8, height: 8, rotation: 0,
+    glyphs: [], paths: [], images: [], annotations: [], operations };
+  const retained = {
+    async attributes() { return { mediaBox: [0, 0, 8, 8], cropBox: [0, 0, 8, 8], rotation: 0 }; },
+    async *evaluateSteps() { for (const operation of operations) yield { operation, captured: false }; }
+  } as unknown as PdfRetainedPage;
+  const bytes = new Uint8Array(8192); let end = 0;
+  const imageStorage: PdfPixelStorage = {
+    allocate(length) { const at = end; end += length; return at; },
+    async read(at, length) { return bytes.subarray(at, at + length); },
+    async write(at, value) { bytes.set(value, at); }
+  };
+  const fs = createMemoryFuseFileSystem();
+  try {
+    const image = await renderRetainedPagePixels(retained, { fs, directory: "/" }, { scale: 1, tileSize: 4, imageStorage });
+    const pixels = [];
+    for await (const chunk of image.pixels) pixels.push(...chunk);
+    expect(Uint8Array.from(pixels)).toEqual(renderDisplayListToBitmap(display, { scale: 1 }).data);
+  } finally { await fs.destroy(); }
+});

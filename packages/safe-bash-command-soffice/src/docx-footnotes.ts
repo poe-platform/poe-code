@@ -90,7 +90,7 @@ export function validateNoteElement(name: string, kind: "footnote" | "endnote", 
   // Complex formatting is checked against resolved text properties by the note reader.
   if (["ruby", "rubyPr", "rubyAlign", "hps", "hpsBaseText", "hpsRaise", "lid", "rt", "rubyBase"].includes(name)) return;
   if (name === "bCs" || name === "iCs" || name === "szCs") return;
-  if ([kind, "p", "r", "t", "tab", "tabs", `${kind}Ref`, "pPr", "ind", "spacing", "rPr", "pStyle", "rStyle", "rFonts", "lang", "noProof", "sz", "eastAsianLayout", "kern", "caps", "smallCaps", "w", "position", "b", "i", "color", "strike", "dstrike", "highlight", "shd", "outline", "shadow", "emboss", "imprint", "em"].includes(name)) return;
+  if ([kind, "p", "r", "t", "noBreakHyphen", "tab", "tabs", `${kind}Ref`, "pPr", "ind", "spacing", "rPr", "pStyle", "rStyle", "rFonts", "lang", "noProof", "sz", "eastAsianLayout", "kern", "caps", "smallCaps", "w", "position", "b", "i", "color", "strike", "dstrike", "highlight", "shd", "outline", "shadow", "emboss", "imprint", "em"].includes(name)) return;
   // Hidden runs are filtered before note validation; retained resets are visible.
   if (name === "vanish" && ["0", "false", "off"].includes(value ?? "")) return;
   // A disabled run direction leaves the note's script shaping unchanged.

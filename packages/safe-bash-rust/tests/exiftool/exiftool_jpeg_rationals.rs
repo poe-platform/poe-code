@@ -12,7 +12,7 @@ fn jpeg_rational_resolution_matches_native_exiftool() {
     // All text and JSON modes below were independently checked on each JPEG.
     // No reference tools or host filesystem writes run in this test.
     let Value::Array(fixtures) = json::parse(
-        include_bytes!("fixtures/exiftool-jpeg-rationals.json"),
+        include_bytes!("../fixtures/exiftool-jpeg-rationals.json"),
         Default::default(),
     )
     .unwrap() else {

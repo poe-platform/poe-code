@@ -10,7 +10,7 @@ fn jpeg_enum_print_conversion_matches_native_exiftool() {
     // JPEGs independently seeded by native ExifTool with -<Tag>#=<number>.
     // Labels are recorded native output; no reference tools run in this test.
     let Value::Array(fixtures) = json::parse(
-        include_bytes!("fixtures/exiftool-jpeg-enums.json"),
+        include_bytes!("../fixtures/exiftool-jpeg-enums.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -104,7 +104,7 @@ fn jpeg_numeric_selectors_only_disable_conversion_for_the_selected_tag() {
     run_fuse_future(write_fuse_file(
         &*fs,
         b"/photo.jpg",
-        include_bytes!("fixtures/wpt-image-orientation/exif-orientation-1-ul.jpg"),
+        include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-1-ul.jpg"),
         &Default::default(),
     ))
     .unwrap();

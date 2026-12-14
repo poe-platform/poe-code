@@ -10,7 +10,7 @@ fn jpeg_ascii_whitespace_matches_native_exiftool() {
     // Independently native-seeded JPEGs and recorded native outputs. Include
     // ImageDescription, which preserves trailing whitespace, and leading/internal spaces.
     let Value::Array(fixtures) = json::parse(
-        include_bytes!("fixtures/exiftool-jpeg-whitespace.json"),
+        include_bytes!("../fixtures/exiftool-jpeg-whitespace.json"),
         Default::default(),
     )
     .unwrap() else {

@@ -3,7 +3,7 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
-const JPEG: &[u8] = include_bytes!("fixtures/wpt-image-orientation/exif-orientation-1-ul.jpg");
+const JPEG: &[u8] = include_bytes!("../fixtures/wpt-image-orientation/exif-orientation-1-ul.jpg");
 
 // Independent JPEG/TIFF reader: never consult the command's metadata reader.
 fn artist(bytes: &[u8]) -> Option<String> {

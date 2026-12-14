@@ -15,7 +15,7 @@ const runs = [
 function document(repeat = 1) {
   const paragraph = runs.map(([properties, text]) => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("");
   return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
-    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${paragraph.repeat(repeat)}</w:p>${repeat > 1 ? '<w:sectPr><w:pgSz w:w="12240" w:h="3400"/></w:sectPr>' : ""}</w:body></w:document>`)});
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${paragraph.repeat(repeat)}</w:p>${repeat > 1 ? '<w:sectPr><w:pgSz w:w="4320" w:h="5760"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr>' : ""}</w:body></w:document>`)});
 }
 function verify(bytes: Uint8Array, repeat = 1) {
   const pdf = PdfDocument.load(bytes);
@@ -61,7 +61,7 @@ for (const convert of [runSofficeCliSync, runSofficeCli]) for (const alignment o
   });
 }
 
-for (const convert of [runSofficeCliSync, runSofficeCli]) for (const repeat of [1, 12]) {
+for (const convert of [runSofficeCliSync, runSofficeCli]) for (const repeat of [1, 6]) {
   it(`preserves ordinary DOCX script geometry (${convert.name}, repeat=${repeat})`, async () => {
     const input = document(repeat), original = input.slice(), files = new Map([["/input.docx", input]]);
     const result = await convert(["--headless", "--convert-to", "pdf", "--outdir", "/", "/input.docx"], files);

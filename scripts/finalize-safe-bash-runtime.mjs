@@ -8,7 +8,12 @@ export function finalizeBundledRuntime(directory) {
   // Keep the calendar pair together; dependency-free leaves qualify
   // independently. Retain complete canonical packages, including types/licenses.
   const modules = path.join(directory, "dist/node_modules");
-  for (const filename of ["pdf-lib/yarn.lock", "@pdf-lib/upng/yarn.lock"]) {
+  // Retain each package's main, module, unpkg, types and licenses.
+  for (const filename of [
+    "pdf-lib/yarn.lock", "@pdf-lib/upng/yarn.lock",
+    "pdf-lib/dist/pdf-lib.js", "pdf-lib/dist/pdf-lib.esm.js", "pdf-lib/dist/pdf-lib.esm.min.js",
+    "@pdf-lib/fontkit/dist/fontkit.es.min.js", "@pdf-lib/standard-fonts/dist/standard-fonts.js"
+  ]) {
     fs.rmSync(path.join(modules, filename), { force: true });
   }
   for (const group of [

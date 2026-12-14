@@ -149,6 +149,30 @@ describe("standalone public npm artifacts", () => {
       expect(fs.readFileSync(root + "/" + filename, "utf8")).toBe(contents);
     }
   });
+  it("omits unused PDF distribution variants while retaining declared runtime entries", () => {
+    const root = "/package", modules = root + "/dist/node_modules";
+    const packages = [
+      { name: "pdf-lib", main: "cjs/index.js", module: "es/index.js", unpkg: "dist/pdf-lib.min.js", types: "cjs/index.d.ts" },
+      { name: "@pdf-lib/fontkit", main: "dist/fontkit.umd.js", module: "dist/fontkit.es.js", unpkg: "dist/fontkit.umd.min.js", types: "fontkit.d.ts" },
+      { name: "@pdf-lib/standard-fonts", main: "lib/index.js", module: "es/index.js", unpkg: "dist/standard-fonts.min.js", types: "lib/index.d.ts" }
+    ];
+    const retained = { [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),
+      [modules + "/other/dist/pdf-lib.js"]: "unqualified runtime" };
+    for (const manifest of packages) Object.assign(retained, {
+      [modules + "/" + manifest.name + "/package.json"]: JSON.stringify(manifest),
+      [modules + "/" + manifest.name + "/LICENSE.md"]: "MIT license",
+      ...Object.fromEntries([manifest.main, manifest.module, manifest.unpkg, manifest.types].map(file => [modules + "/" + manifest.name + "/" + file, file]))
+    });
+    vol.reset(); vol.fromJSON(retained);
+    for (const file of ["pdf-lib/dist/pdf-lib.js", "pdf-lib/dist/pdf-lib.esm.js", "pdf-lib/dist/pdf-lib.esm.min.js",
+      "@pdf-lib/fontkit/dist/fontkit.es.min.js", "@pdf-lib/standard-fonts/dist/standard-fonts.js"]) {
+      vol.fromJSON({ [modules + "/" + file]: "unused standalone bundle" });
+    }
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(retained);
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(retained);
+  });
   it("omits PDF development lockfiles while preserving runtime and unrelated locks", () => {
     const root = "/package", modules = root + "/dist/node_modules";
     const retained = { [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),

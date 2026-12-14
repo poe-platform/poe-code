@@ -1305,7 +1305,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const paintTracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
         const trackingAdjustment = bodyFit && alignment && previousCharacter && !bidi ? (Math.max(0, docxCharacterSpacing(previousStyle?.characterSpacing, previousPaintSize))
           + (paintTracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(previousCharacter, character, paintTracking) : 0) - trackingAdvance) * unitScale : 0;
-        const glyphAdjustment = bodyFit && alignment && !bidi && !active?.verticalAlign && !active?.image && !active?.math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint)
+        // Keep established expansion metrics independent of integer body PDF widths.
+        const glyphAdjustment = bodyFit && alignment && !bidi && !active?.verticalAlign && !active?.image && !active?.math ? (docxRunWidth(display, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint && (shrinkLines || alignment === "center" || alignment === "right"))
           - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
         previousStyle = active;
         previousPaintSize = paintSize; previousFitSize = fitSize;
@@ -2021,7 +2022,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
             const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
-            const preciseLayout = preciseTracking && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+            const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
             const quantizedTracking = preciseTracking && active?.characterSpacing && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
             if (!quantizedTracking || range.space || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
             if (paintedStyle !== active) {
@@ -2076,7 +2077,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               paintedCharacter = " "; paintedSize = paintSize;
               const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
               const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, paintSize) : tracking;
-              const spaceLayoutLoss = preciseLayout
+              const spaceLayoutLoss = preciseLayout && !wordSpacing
                 ? (docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
                   - docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint)) * scale : 0;
               if ((typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && tracking < 0 && sameDocxRunProperties(previousPaintedStyle, active)) runLeft += tracking;

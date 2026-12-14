@@ -87,19 +87,21 @@ test("HTML justify inherits, respects importance and allows a left reset", () =>
   assert.deepEqual(blocks.map(block => block.alignment), ["both", undefined, "both"]);
 });
 
+for (const route of ["command", "sync"] as const)
 for (const words of [Array(28).fill("Alpha").join(" "), Array(6).fill("Alpha Beta Gamma Delta").join(" "), "Alpha Beta<br>Gamma Delta", "Alpha Beta"]) {
-  test(`HTML PDF justifies word gaps without changing glyphs or final lines: ${words.slice(0, 24)}`, async () => {
+  test(`HTML PDF justifies word gaps without changing glyphs or final lines (${route}): ${words.slice(0, 24)}`, async () => {
     const outputs = [];
     for (const alignment of ["left", "justify"]) {
       const input = new TextEncoder().encode(`<p style="font-family:Arial;font-size:12pt;text-align:${alignment};margin:0">${words}</p>`);
       const fs = createMemoryFuseFileSystem();
       await writeFuseFile(fs, "/input.html", input);
-      const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
-        ...createCommandArguments(["--convert-to", "pdf", "/input.html"]), signal: new AbortController().signal,
+      const files = new Map([["/input.html", input]]), args = ["--convert-to", "pdf", "/input.html"];
+      const result = route === "sync" ? runSofficeCliSync(args, files) : await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
+        ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: { async write() {} }, stderr: { async write() {} } });
       assert.equal(result.exitCode, 0);
-      assert.deepEqual(await readFuseFile(fs, "/input.html"), input);
-      const pdf = PdfDocument.load(await readFuseFile(fs, "/input.pdf"));
+      assert.deepEqual(route === "sync" ? files.get("/input.html") : await readFuseFile(fs, "/input.html"), input);
+      const pdf = PdfDocument.load(route === "sync" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
       assert.equal(pdf.pageCount, 1);
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
       const lines = new Map<number, (typeof glyphs)[number][]>();
@@ -112,6 +114,7 @@ for (const words of [Array(28).fill("Alpha").join(" "), Array(6).fill("Alpha Bet
         assert.ok(Math.abs(pdf.getPage(0).height - baseline - (39.6 + index * 15.85)) < 0.02);
       }
       outputs.push([...lines.values()]);
+      await fs.destroy();
     }
     const [left, justified] = outputs;
     assert.equal(justified!.length, words === "Alpha Beta" ? 1 : 2);

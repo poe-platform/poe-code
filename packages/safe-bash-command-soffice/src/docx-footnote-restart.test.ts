@@ -48,23 +48,29 @@ for (const route of ["sync", "async", "command"] as const) {
   });
   it(`restarts after automatic text wrapping, keeping both labels synchronized (${route})`, async () => {
     const pdf = (await convert(wrapped(), route))!;
-    assert.ok(pdf.pageCount > 1);
-    assert.ok(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join("").includes("Alpha1tail"));
+    assert.equal(pdf.pageCount, 2);
+    const first = pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join("");
+    assert.ok(first.includes("Alpha1tail") && first.includes("1First note"), first);
     const last = pdf.getPage(pdf.pageCount - 1).evaluateDisplayList().glyphs.map(g => g.unicode).join("");
     assert.ok(last.includes("Omega1tail") && last.includes("1Last note"), last);
+    assert.ok(first.includes("Wrapped filler words") && last.includes("Wrapped filler words"));
   });
   for (const failure of ["eachSect", "invalid"]) it(`rejects unsupported restart atomically: ${failure} (${route})`, async () => {
     await convert(wrapped(failure), route, false);
   });
 }
+// LibreOffice WASM 24.8.8 wraps this short filler across both small pages.
 function wrapped(restart = "eachPage", globalRestart?: string) {
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   const properties = (value: string) => `<w:footnotePr><w:numRestart w:val="${value}"/></w:footnotePr>`;
-  const p = (text: string, id?: number) => `<w:p><w:r><w:t>${text}</w:t>${id ? `<w:footnoteReference w:id="${id}"/><w:t>tail</w:t>` : ""}</w:r></w:p>`;
+  const p = (text: string, id?: number) => `<w:p><w:r><w:t>${text}</w:t></w:r>${id ? `<w:r><w:footnoteReference w:id="${id}"/></w:r><w:r><w:t>tail</w:t></w:r>` : ""}</w:p>`;
   return createStoredZipArchive(Object.fromEntries(Object.entries({
-    "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${p("Alpha", 1)}${p("Wrapped filler words ".repeat(200))}${p("Omega", 2)}<w:sectPr>${restart ? properties(restart) : ""}</w:sectPr></w:body></w:document>`,
+    "[Content_Types].xml": '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/></Types>',
+    "_rels/.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="document" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    "word/document.xml": `<w:document xmlns:w="${w}"><w:body>${p("Alpha", 1)}${p("Wrapped filler words ".repeat(20))}${p("Omega", 2)}<w:sectPr><w:pgSz w:w="5760" w:h="4320"/><w:pgMar w:top="720" w:bottom="720" w:left="720" w:right="720"/>${restart ? properties(restart) : ""}</w:sectPr></w:body></w:document>`,
     "word/settings.xml": `<w:settings xmlns:w="${w}">${globalRestart ? properties(globalRestart) : ""}</w:settings>`,
-    "word/_rels/document.xml.rels": '<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>',
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`,
+    "word/_rels/document.xml.rels": '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/><Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/><Relationship Id="settings" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>',
     "word/footnotes.xml": `<w:footnotes xmlns:w="${w}"><w:footnote w:id="1">${p("First note")}</w:footnote><w:footnote w:id="2">${p("Last note")}</w:footnote></w:footnotes>`
   }).map(([name, text]) => [name, encode(text)])));
 }

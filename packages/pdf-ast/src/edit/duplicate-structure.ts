@@ -104,13 +104,14 @@ export function* duplicateStructureSteps(catalog: PdfCosDict, pageRef: PdfCosRef
     visited.add(node.objectNumber);
     if (["ID", "Ref"].some(key => dictGet(value, key))) unsupported();
     const target = yield* save({ kind: "null" }, undefined, depth);
-    const kids = yield* clone(dictGet(value, "K"), target, node, pg, depth + 1);
-    if (!kids.length) return [];
+    const originalKids = yield* read(dictGet(value, "K"), depth);
+    const empty = originalKids === undefined || originalKids.kind === "null" || (originalKids.kind === "array" && !originalKids.items.length);
+    const kids = empty ? [] : yield* clone(dictGet(value, "K"), target, node, pg, depth + 1);
+    if (!kids.length && (!empty || !same(pg, owner))) return [];
     const cloned = { ...value, entries: value.entries.map(entry => ({ ...entry })) };
     dictSet(cloned, "P", parent);
     if (pg) { if (!same(pg, owner)) unsupported(); dictSet(cloned, "Pg", pageRef); }
-    const originalKids = yield* read(dictGet(value, "K"), depth);
-    dictSet(cloned, "K", originalKids?.kind === "array" ? cosArray(kids) : kids[0]!);
+    if (!empty) dictSet(cloned, "K", originalKids?.kind === "array" ? cosArray(kids) : kids[0]!);
     yield* save(cloned, target, depth); return [target];
   }
   const extra = yield* clone(dictGet(root, "K"), rootRef, rootRef);

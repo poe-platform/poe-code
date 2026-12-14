@@ -4,7 +4,7 @@ import { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { PdfMemoryBudget, cosDict, cosArray, dictSet, PdfDocument, PdfFileSource, PdfRetainedDocument, createRetainedPageCopy, dictGet, renderPdfPageToBitmap, type PdfCosNode } from "../index.js";
+import { PdfMemoryBudget, cosDict, cosArray, cosName, dictSet, PdfDocument, PdfFileSource, PdfRetainedDocument, createRetainedPageCopy, dictGet, renderPdfPageToBitmap, type PdfCosNode } from "../index.js";
 
 const objects: string[] = JSON.parse(readFileSync(new URL("../../../../tests/fixtures/media/tagged-duplicates.json", import.meta.url), "utf8"));
 const input = PdfDocument.load(new TextEncoder().encode(`%PDF-1.7\n${objects.map((body, i) => `${i + 1} 0 obj\n${body}\nendobj\n`).join("")}trailer << /Root 1 0 R >>\n%%EOF`)).save();
@@ -105,4 +105,21 @@ for (const failure of ["unsupported", "memory", "depth", "cancel"]) it(`cleans r
     expect(await readFuseDirectory(fs, "/scratch")).toEqual(before);
     expect(budget.liveBytes).toBe(0);
   } finally { spy.mockRestore(); await document.close(); await file.close(); budget.close(); await fs.destroy(); }
+});
+
+it.each([false, true])("duplicates page-associated empty structure elements (array=%s)", array => {
+  const source = PdfDocument.load(input), catalog = source.cos.resolveDict(source.cos.rootRef)!;
+  const rootRef = dictGet(catalog, "StructTreeRoot")!, root = source.cos.resolveDict(rootRef)!;
+  const empty = source.cos.allocateObject(cosDict({ Type: cosName("StructElem"), S: cosName("P"),
+    P: rootRef, Pg: source.getPage(0).ref, ...(array ? { K: cosArray([]) } : {}) }));
+  source.cos.resolveArray(dictGet(root, "K"))!.items.push(empty);
+  const target = PdfDocument.create(), pageMap = new Map();
+  for (const step of target.copyPagesFromSteps(source, [0, 0], { pageMap })) void step;
+  for (const step of target.copyPagesFromSteps(source, [], { pageMap, copyCatalog: true })) void step;
+  const copiedRoot = target.cos.resolveDict(dictGet(target.cos.resolveDict(target.cos.rootRef)!, "StructTreeRoot"))!;
+  const emptyPages = target.cos.resolveArray(dictGet(copiedRoot, "K"))!.items.flatMap(ref => {
+    const element = target.cos.resolveDict(ref)!, kids = target.cos.resolve(dictGet(element, "K"));
+    return kids === undefined || (kids.kind === "array" && !kids.items.length) ? [dictGet(element, "Pg")] : [];
+  });
+  expect(emptyPages).toEqual(target.getPages().map(page => page.ref));
 });

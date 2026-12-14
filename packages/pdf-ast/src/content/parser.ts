@@ -26,6 +26,100 @@ function numVal(node: PdfCosNode | undefined, fallback = 0): number {
   return node?.kind === "number" ? node.value : fallback;
 }
 
+/** Decode text operands outside the resumable parser state. */
+function appendTextCommand(op: string, args: readonly PdfCosNode[], currentTextCommands: PdfTextCommand[]): void {
+  switch (op) {
+    case "Tf": {
+      const fName = args[0]?.kind === "name" ? args[0].decoded : "Helvetica";
+      const fSize = numVal(args[1], 12);
+      currentTextCommands.push({ kind: "font", fontName: fName, size: fSize });
+      break;
+    }
+    case "Tm":
+      currentTextCommands.push({
+        kind: "matrix",
+        matrix: [
+          numVal(args[0], 1),
+          numVal(args[1], 0),
+          numVal(args[2], 0),
+          numVal(args[3], 1),
+          numVal(args[4], 0),
+          numVal(args[5], 0),
+        ],
+      });
+      break;
+    case "Td":
+      currentTextCommands.push({ kind: "move", tx: numVal(args[0]), ty: numVal(args[1]) });
+      break;
+    case "TD":
+      currentTextCommands.push({
+        kind: "move",
+        tx: numVal(args[0]),
+        ty: numVal(args[1]),
+        setLeading: true,
+      });
+      break;
+    case "T*":
+      currentTextCommands.push({ kind: "next-line" });
+      break;
+    case "TL":
+      currentTextCommands.push({ kind: "leading", leading: numVal(args[0]) });
+      break;
+    case "Tc":
+      currentTextCommands.push({ kind: "char-spacing", charSpace: numVal(args[0]) });
+      break;
+    case "Tw":
+      currentTextCommands.push({ kind: "word-spacing", wordSpace: numVal(args[0]) });
+      break;
+    case "Tz":
+      currentTextCommands.push({ kind: "horiz-scaling", scalePercent: numVal(args[0], 100) });
+      break;
+    case "Tr":
+      currentTextCommands.push({ kind: "render-mode", mode: numVal(args[0], 0) });
+      break;
+    case "Ts":
+      currentTextCommands.push({ kind: "rise", rise: numVal(args[0], 0) });
+      break;
+    case "Tj": {
+      if (args[0]?.kind === "string") {
+        currentTextCommands.push({ kind: "show-text", token: args[0] });
+      }
+      break;
+    }
+    case "'": {
+      currentTextCommands.push({ kind: "next-line" });
+      if (args[0]?.kind === "string") {
+        currentTextCommands.push({ kind: "show-text", token: args[0] });
+      }
+      break;
+    }
+    case "\"": {
+      currentTextCommands.push({ kind: "word-spacing", wordSpace: numVal(args[0]) });
+      currentTextCommands.push({ kind: "char-spacing", charSpace: numVal(args[1]) });
+      currentTextCommands.push({ kind: "next-line" });
+      if (args[2]?.kind === "string") {
+        currentTextCommands.push({ kind: "show-text", token: args[2] });
+      }
+      break;
+    }
+    case "TJ": {
+      if (args[0]?.kind === "array") {
+        const items: (PdfCosString | PdfCosNumber)[] = [];
+        for (const item of (args[0] as PdfCosArray).items) {
+          if (item.kind === "string" || item.kind === "number") {
+            items.push(item);
+          }
+        }
+        currentTextCommands.push({ kind: "show-text-array", items, ...(args[0].storedItems ? { storedItems: args[0].storedItems } : {}) });
+      }
+      break;
+    }
+    default:
+      currentTextCommands.push({ kind: "state-op", operator: op, operands: args });
+      break;
+  }
+}
+
 /** Borrowed inline-image bytes. The caller keeps source open through decoding. */
 export interface PdfContentRange {
   readonly kind: "range";
@@ -51,7 +145,6 @@ type ParseWork = Generator<PdfContentParseRequest, void, PdfContentParseResult>;
  * explicitly requests the original text-object grouping. */
 export function* parseContentSteps(options: { readonly splitText?: boolean; readonly storedPaths?: boolean } = {}): ParseWork {
   const splitText = options.splitText ?? true;
-  function* emit(event: PdfContentEvent): ParseWork { yield { kind: "event", event }; }
 
   let inText = false;
   let textContinuation = false;
@@ -70,12 +163,12 @@ export function* parseContentSteps(options: { readonly splitText?: boolean; read
   function* flushInTextCommands(): ParseWork {
     if (!inText) return;
     if (currentTextCommands.length > 0 || !textContinuation) {
-      yield* emit({
+      yield { kind: "event", event: {
         kind: "text-object",
         commands: currentTextCommands,
         end: false,
         ...(textContinuation ? { continuation: true } : {}),
-      });
+      } };
       currentTextCommands = [];
       textContinuation = true;
     }
@@ -89,8 +182,8 @@ export function* parseContentSteps(options: { readonly splitText?: boolean; read
     if (inlineImage) {
       yield* flushInTextCommands();
       const data = yield { kind: "inline-image", start: inlineImage.start, end: inlineImage.end };
-      if (data instanceof Uint8Array) yield* emit({ kind: "inline-image", dict: inlineImage.dict, data });
-      else if (data && "kind" in data && data.kind === "range") yield* emit({ kind: "inline-image", dict: inlineImage.dict, data });
+      if (data instanceof Uint8Array) yield { kind: "event", event: { kind: "inline-image", dict: inlineImage.dict, data } };
+      else if (data && "kind" in data && data.kind === "range") yield { kind: "event", event: { kind: "inline-image", dict: inlineImage.dict, data } };
       else throw new TypeError("Expected PDF inline-image bytes or retained range");
       continue;
     }
@@ -98,12 +191,12 @@ export function* parseContentSteps(options: { readonly splitText?: boolean; read
     if (op === "q") {
       yield* flushInTextCommands();
       const group: PdfContentNode = { kind: "graphics-group", ops: [] };
-      yield* emit({ kind: "begin-group", group });
+      yield { kind: "event", event: { kind: "begin-group", group } };
       continue;
     }
     if (op === "Q") {
       yield* flushInTextCommands();
-      yield* emit({ kind: "end-group", groupKind: "graphics-group" });
+      yield { kind: "event", event: { kind: "end-group", groupKind: "graphics-group" } };
       continue;
     }
 
@@ -134,12 +227,12 @@ export function* parseContentSteps(options: { readonly splitText?: boolean; read
         mcid,
         children: [],
       };
-      yield* emit({ kind: "begin-group", group: mcNode });
+      yield { kind: "event", event: { kind: "begin-group", group: mcNode } };
       continue;
     }
     if (op === "EMC") {
       yield* flushInTextCommands();
-      yield* emit({ kind: "end-group", groupKind: "marked-content" });
+      yield { kind: "event", event: { kind: "end-group", groupKind: "marked-content" } };
       continue;
     }
 
@@ -151,12 +244,12 @@ export function* parseContentSteps(options: { readonly splitText?: boolean; read
     }
     if (op === "ET") {
       if (inText) {
-        yield* emit({
+        yield { kind: "event", event: {
           kind: "text-object",
           commands: currentTextCommands,
           end: true,
           ...(textContinuation ? { continuation: true } : {}),
-        });
+        } };
         inText = false;
         textContinuation = false;
         currentTextCommands = [];
@@ -165,96 +258,7 @@ export function* parseContentSteps(options: { readonly splitText?: boolean; read
     }
 
     if (inText) {
-      switch (op) {
-        case "Tf": {
-          const fName = args[0]?.kind === "name" ? args[0].decoded : "Helvetica";
-          const fSize = numVal(args[1], 12);
-          currentTextCommands.push({ kind: "font", fontName: fName, size: fSize });
-          break;
-        }
-        case "Tm":
-          currentTextCommands.push({
-            kind: "matrix",
-            matrix: [
-              numVal(args[0], 1),
-              numVal(args[1], 0),
-              numVal(args[2], 0),
-              numVal(args[3], 1),
-              numVal(args[4], 0),
-              numVal(args[5], 0),
-            ],
-          });
-          break;
-        case "Td":
-          currentTextCommands.push({ kind: "move", tx: numVal(args[0]), ty: numVal(args[1]) });
-          break;
-        case "TD":
-          currentTextCommands.push({
-            kind: "move",
-            tx: numVal(args[0]),
-            ty: numVal(args[1]),
-            setLeading: true,
-          });
-          break;
-        case "T*":
-          currentTextCommands.push({ kind: "next-line" });
-          break;
-        case "TL":
-          currentTextCommands.push({ kind: "leading", leading: numVal(args[0]) });
-          break;
-        case "Tc":
-          currentTextCommands.push({ kind: "char-spacing", charSpace: numVal(args[0]) });
-          break;
-        case "Tw":
-          currentTextCommands.push({ kind: "word-spacing", wordSpace: numVal(args[0]) });
-          break;
-        case "Tz":
-          currentTextCommands.push({ kind: "horiz-scaling", scalePercent: numVal(args[0], 100) });
-          break;
-        case "Tr":
-          currentTextCommands.push({ kind: "render-mode", mode: numVal(args[0], 0) });
-          break;
-        case "Ts":
-          currentTextCommands.push({ kind: "rise", rise: numVal(args[0], 0) });
-          break;
-        case "Tj": {
-          if (args[0]?.kind === "string") {
-            currentTextCommands.push({ kind: "show-text", token: args[0] });
-          }
-          break;
-        }
-        case "'": {
-          currentTextCommands.push({ kind: "next-line" });
-          if (args[0]?.kind === "string") {
-            currentTextCommands.push({ kind: "show-text", token: args[0] });
-          }
-          break;
-        }
-        case "\"": {
-          currentTextCommands.push({ kind: "word-spacing", wordSpace: numVal(args[0]) });
-          currentTextCommands.push({ kind: "char-spacing", charSpace: numVal(args[1]) });
-          currentTextCommands.push({ kind: "next-line" });
-          if (args[2]?.kind === "string") {
-            currentTextCommands.push({ kind: "show-text", token: args[2] });
-          }
-          break;
-        }
-        case "TJ": {
-          if (args[0]?.kind === "array") {
-            const items: (PdfCosString | PdfCosNumber)[] = [];
-            for (const item of (args[0] as PdfCosArray).items) {
-              if (item.kind === "string" || item.kind === "number") {
-                items.push(item);
-              }
-            }
-            currentTextCommands.push({ kind: "show-text-array", items, ...(args[0].storedItems ? { storedItems: args[0].storedItems } : {}) });
-          }
-          break;
-        }
-        default:
-          currentTextCommands.push({ kind: "state-op", operator: op, operands: args });
-          break;
-      }
+      appendTextCommand(op, args, currentTextCommands);
       if (splitText) yield* flushInTextCommands();
       continue;
     }
@@ -355,29 +359,29 @@ export function* parseContentSteps(options: { readonly splitText?: boolean; read
     if (PATH_PAINT_OPS.has(op)) {
       const stored = options.storedPaths ? yield {kind:"finish-path"} : undefined;
       if (options.storedPaths && (!stored || !("kind" in stored) || stored.kind !== "stored-path")) throw new TypeError("Expected stored PDF path");
-      yield* emit({
+      yield { kind: "event", event: {
         kind: "path-op",
         segments: currentPathSegments,
         ...(stored && "kind" in stored && stored.kind === "stored-path" ? {storedSegments:stored} : {}),
         paint: op as "S" | "s" | "f" | "F" | "f*" | "B" | "B*" | "b" | "b*" | "n",
         clip: pendingClip,
-      });
+      } };
       currentPathSegments = [];
       pendingClip = undefined;
       continue;
     }
     if (op === "Do") {
       const name = args[0]?.kind === "name" ? args[0].decoded : "Im0";
-      yield* emit({ kind: "xobject", name });
+      yield { kind: "event", event: { kind: "xobject", name } };
       continue;
     }
 
-    yield* emit({ kind: "state-op", operator: op, operands: args });
+    yield { kind: "event", event: { kind: "state-op", operator: op, operands: args } };
   }
 
   if (inText && (currentTextCommands.length > 0 || (splitText && textContinuation))) {
-    yield* emit({ kind: "text-object", commands: currentTextCommands,
-      ...(splitText && textContinuation ? { continuation: true } : {}) });
+    yield { kind: "event", event: { kind: "text-object", commands: currentTextCommands,
+      ...(splitText && textContinuation ? { continuation: true } : {}) } };
   }
 }
 

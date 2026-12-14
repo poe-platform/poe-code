@@ -8,7 +8,7 @@ fn re2_digit_and_space_ranges_match_at_every_boundary() {
     // re2/testing/parse_test.cc: unchanged patterns and expected codepoint
     // ranges for the four digit/space shorthands. BSD-3-Clause, LICENSE.RE2.
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/re2-ascii-classes.json"),
+        include_bytes!("../fixtures/re2-ascii-classes.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -125,7 +125,7 @@ fn dynamic_digit_and_space_classes_update_captures_without_changing_excel_modes(
 fn saved_sheets_digit_and_space_helpers_upgrade_without_losing_formulas() {
     // Poe Code 2a879a38 helper expressions before ASCII digit/space support.
     let source = mcp_protocol_rust::json::parse(
-        include_bytes!("fixtures/regex-classes-legacy.json"),
+        include_bytes!("../fixtures/regex-classes-legacy.json"),
         Default::default(),
     )
     .unwrap();

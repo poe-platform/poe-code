@@ -9,7 +9,7 @@ fn original_re2_nested_repetition_and_count_errors_survive_json_and_excel() {
     // Patterns unchanged; matching lengths follow their expected rep ASTs.
     // BSD-3-Clause, LICENSE.RE2.
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/re2-repetition.json"),
+        include_bytes!("../fixtures/re2-repetition.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -169,7 +169,7 @@ fn dynamic_counts_preserve_array_errors_captures_and_recovery() {
 #[test]
 fn saved_octal_helpers_upgrade_repetition_without_changing_authored_input() {
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/regex-repetition-legacy.json"),
+        include_bytes!("../fixtures/regex-repetition-legacy.json"),
         Default::default(),
     )
     .unwrap() else {

@@ -9,8 +9,8 @@ fn excel_regex_lookups_match_original_pcre2_whitespace_cases() {
     let mut book = Spreadsheet::new();
     let mut wants = Vec::new();
     for source in [
-        include_bytes!("fixtures/pcre2-horizontal-space.json").as_slice(),
-        include_bytes!("fixtures/pcre2-vertical-space.json").as_slice(),
+        include_bytes!("../fixtures/pcre2-horizontal-space.json").as_slice(),
+        include_bytes!("../fixtures/pcre2-vertical-space.json").as_slice(),
     ] {
         let json::Value::Array(cases) = json::parse(source, Default::default()).unwrap() else {
             panic!()

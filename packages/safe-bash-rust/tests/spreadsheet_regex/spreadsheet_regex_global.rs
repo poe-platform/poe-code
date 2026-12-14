@@ -69,7 +69,7 @@ fn re2_lazy_replacement_reference_and_issue104_survive_json_and_excel() {
     // results plus all three original re2_test.cc Issue104 cases.
     // BSD-3-Clause, LICENSE.RE2. Capture syntax is converted from \\1 to $1.
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/re2-lazy-replacement.json"),
+        include_bytes!("../fixtures/re2-lazy-replacement.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -124,7 +124,7 @@ fn re2_lazy_replacement_reference_and_issue104_survive_json_and_excel() {
 fn saved_named_helpers_upgrade_replacements_without_changing_authored_input() {
     use mcp_protocol_rust::json;
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/regex-global-legacy.json"),
+        include_bytes!("../fixtures/regex-global-legacy.json"),
         Default::default(),
     )
     .unwrap() else {

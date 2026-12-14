@@ -69,7 +69,7 @@ fn excel_vertical_space_and_sheets_vertical_tabs_keep_distinct_results() {
 fn previously_saved_sheets_patterns_keep_their_dialect() {
     // Produced by Poe Code ed2be8f before vertical-space support.
     let source = mcp_protocol_rust::json::parse(
-        include_bytes!("fixtures/regex-vertical-legacy.json"),
+        include_bytes!("../fixtures/regex-vertical-legacy.json"),
         Default::default(),
     )
     .unwrap();
@@ -137,7 +137,7 @@ fn original_pcre2_vertical_space_cases_survive_json_and_excel() {
     // testdata/test{input,output}{1,5}. The original expected captures are
     // unchanged. PCRE2's LICENCE.md places testdata in the public domain.
     let json = mcp_protocol_rust::json::parse(
-        include_bytes!("fixtures/pcre2-vertical-space.json"),
+        include_bytes!("../fixtures/pcre2-vertical-space.json"),
         Default::default(),
     )
     .unwrap();

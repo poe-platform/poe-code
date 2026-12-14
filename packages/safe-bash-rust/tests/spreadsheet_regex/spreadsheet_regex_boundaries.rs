@@ -9,7 +9,7 @@ fn sheets_matches_all_original_re2_word_boundary_cases() {
     // including the non-ASCII cases. BSD-3-Clause, LICENSE.RE2. Expected
     // partial matches were evaluated with Go's standard RE2 regexp engine.
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/re2-word-boundaries.json"),
+        include_bytes!("../fixtures/re2-word-boundaries.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -62,7 +62,7 @@ fn sheets_matches_all_original_re2_word_boundary_cases() {
 fn previously_saved_sheets_word_boundaries_upgrade_without_losing_formulas() {
     // Produced by Poe Code 23a06a7f before ASCII boundary support.
     let source = mcp_protocol_rust::json::parse(
-        include_bytes!("fixtures/regex-boundaries-legacy.json"),
+        include_bytes!("../fixtures/regex-boundaries-legacy.json"),
         Default::default(),
     )
     .unwrap();

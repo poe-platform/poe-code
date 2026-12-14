@@ -1,5 +1,4 @@
-#[path = "support/spreadsheet_formula.rs"]
-mod spreadsheet_formula;
+use super::spreadsheet_formula;
 use mcp_protocol_rust::json;
 use safe_bash_rust::commands::spreadsheet::Spreadsheet;
 
@@ -10,7 +9,7 @@ fn re2_word_classes_preserve_ascii_and_case_folded_boundaries_through_excel() {
     // Unchanged RE2 parse_test.cc patterns and expected codepoint ranges:
     // 2da0056814cf180480a19f5cf811e7e1c054bf6d. BSD-3-Clause, LICENSE.RE2.
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/re2-word-classes.json"),
+        include_bytes!("../fixtures/re2-word-classes.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -215,7 +214,7 @@ fn word_class_exports_preserve_class_structure_and_quoted_escapes() {
 fn saved_word_helpers_upgrade_without_losing_authored_formulas() {
     // Stored helper expressions from Poe Code e5a5c834, before word classes.
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/regex-words-legacy.json"),
+        include_bytes!("../fixtures/regex-words-legacy.json"),
         Default::default(),
     )
     .unwrap() else {

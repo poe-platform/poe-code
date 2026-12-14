@@ -43,8 +43,8 @@ fn re2_reference_quotes_flags_and_capture_groups_survive_json_and_excel() {
         String::from_utf16(s).unwrap()
     };
     for fixture in [
-        include_bytes!("fixtures/re2-quoted-atoms.json").as_slice(),
-        include_bytes!("fixtures/re2-separated-repetitions.json").as_slice(),
+        include_bytes!("../fixtures/re2-quoted-atoms.json").as_slice(),
+        include_bytes!("../fixtures/re2-separated-repetitions.json").as_slice(),
     ] {
         let json::Value::Array(cases) = json::parse(fixture, Default::default()).unwrap() else {
             panic!()
@@ -113,7 +113,7 @@ fn re2_reference_quotes_flags_and_capture_groups_survive_json_and_excel() {
 fn saved_count_helpers_upgrade_without_changing_authored_input() {
     use mcp_protocol_rust::json;
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/regex-separators-legacy.json"),
+        include_bytes!("../fixtures/regex-separators-legacy.json"),
         Default::default(),
     )
     .unwrap() else {

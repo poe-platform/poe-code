@@ -69,7 +69,7 @@ fn all_original_re2_global_replace_cases_survive_standard_excel_export() {
     // RE2 5723bb8950318135ed9cf4fc76bed988a087f536, re2/testing/re2_test.cc.
     // BSD-3-Clause, LICENSE.RE2. Only capture references change from \n to $n.
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/re2-global-replacement.json"),
+        include_bytes!("../fixtures/re2-global-replacement.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -145,7 +145,7 @@ fn all_original_re2_global_replace_cases_survive_standard_excel_export() {
 fn saved_helpers_upgrade_without_changing_explicit_excel_calls() {
     use mcp_protocol_rust::json;
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/regex-adjacent-legacy.json"),
+        include_bytes!("../fixtures/regex-adjacent-legacy.json"),
         Default::default(),
     )
     .unwrap() else {

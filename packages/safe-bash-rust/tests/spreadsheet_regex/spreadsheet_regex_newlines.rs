@@ -12,7 +12,7 @@ fn original_pcre2_newline_matches_and_captures_survive_storage() {
     // the /s flag is expressed inline. PCRE2 places testdata in the public domain.
     use mcp_protocol_rust::json::{Value, parse};
     let Value::Array(cases) = parse(
-        include_bytes!("fixtures/pcre2-newlines.json"),
+        include_bytes!("../fixtures/pcre2-newlines.json"),
         Default::default(),
     )
     .unwrap() else {

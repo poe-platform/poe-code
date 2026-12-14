@@ -98,7 +98,7 @@ fn dynamic_octal_patterns_recalculate_arrays_and_recover_from_errors() {
 fn saved_syntax_helpers_upgrade_without_losing_authored_octal_patterns() {
     // Original expressions from Poe Code 350504f2, before octal translation.
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/regex-octal-legacy.json"),
+        include_bytes!("../fixtures/regex-octal-legacy.json"),
         Default::default(),
     )
     .unwrap() else {

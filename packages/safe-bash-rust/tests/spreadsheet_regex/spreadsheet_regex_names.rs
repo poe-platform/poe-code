@@ -74,7 +74,7 @@ fn original_re2_named_capture_parse_cases_survive_json_and_excel() {
     // RE2 2da0056814cf180480a19f5cf811e7e1c054bf6d parse_test.cc.
     // BSD-3-Clause, LICENSE.RE2. Patterns are unchanged.
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/re2-named-captures.json"),
+        include_bytes!("../fixtures/re2-named-captures.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -196,7 +196,7 @@ fn capture_names_follow_re2_unicode_categories_without_normalization_or_length_c
 fn saved_repetition_helpers_upgrade_names_without_changing_authored_input() {
     use mcp_protocol_rust::json;
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/regex-names-legacy.json"),
+        include_bytes!("../fixtures/regex-names-legacy.json"),
         Default::default(),
     )
     .unwrap() else {

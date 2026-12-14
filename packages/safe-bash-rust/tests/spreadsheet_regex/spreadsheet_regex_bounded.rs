@@ -16,7 +16,7 @@ fn text(value: &json::Value) -> String {
 #[test]
 fn original_pcre2_repeated_captures_survive_json_and_excel() {
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/pcre2-bounded-captures.json"),
+        include_bytes!("../fixtures/pcre2-bounded-captures.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -24,7 +24,7 @@ fn original_pcre2_repeated_captures_survive_json_and_excel() {
     };
     assert_eq!(cases.len(), 26);
     let json::Value::Array(unbounded) = json::parse(
-        include_bytes!("fixtures/pcre2-unbounded-captures.json"),
+        include_bytes!("../fixtures/pcre2-unbounded-captures.json"),
         Default::default(),
     )
     .unwrap() else {

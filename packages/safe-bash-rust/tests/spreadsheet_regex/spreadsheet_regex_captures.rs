@@ -16,7 +16,7 @@ fn text(value: &json::Value) -> String {
 #[test]
 fn original_pcre2_nested_captures_survive_json_and_excel() {
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/pcre2-nested-captures.json"),
+        include_bytes!("../fixtures/pcre2-nested-captures.json"),
         Default::default(),
     )
     .unwrap() else {

@@ -9,7 +9,7 @@ fn re2_invalid_operators_remain_errors_through_json_and_excel() {
     // 2da0056814cf180480a19f5cf811e7e1c054bf6d, re2/testing/parse_test.cc.
     // BSD-3-Clause, LICENSE.RE2. These are invalid with RE2 Perl syntax.
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/re2-invalid-operators.json"),
+        include_bytes!("../fixtures/re2-invalid-operators.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -255,7 +255,7 @@ fn invalid_pattern_edits_recalculate_arrays_and_recover_without_losing_formulas(
 fn old_sheets_helpers_upgrade_without_changing_explicit_excel_formulas() {
     // Original expressions from Poe Code 46c8603f, before syntax validation.
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/regex-syntax-legacy.json"),
+        include_bytes!("../fixtures/regex-syntax-legacy.json"),
         Default::default(),
     )
     .unwrap() else {

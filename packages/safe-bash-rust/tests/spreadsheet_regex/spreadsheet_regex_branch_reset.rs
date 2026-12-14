@@ -16,7 +16,7 @@ fn original_pcre2_branch_reset_cases_survive_json_and_excel() {
     // testdata/test{input,output}1. Original patterns, subjects and captures.
     // PCRE2 LICENCE.md places testdata in the public domain.
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/pcre2-branch-reset.json"),
+        include_bytes!("../fixtures/pcre2-branch-reset.json"),
         Default::default(),
     )
     .unwrap() else {

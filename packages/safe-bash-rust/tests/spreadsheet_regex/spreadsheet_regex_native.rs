@@ -1,5 +1,4 @@
-#[path = "support/spreadsheet_formula.rs"]
-mod spreadsheet_formula;
+use super::spreadsheet_formula;
 use safe_bash_rust::commands::{
     codecs::{parse_zip_archive, serialize_zip_archive},
     spreadsheet::Spreadsheet,

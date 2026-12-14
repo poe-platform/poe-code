@@ -105,7 +105,7 @@ fn bracket_formulas_recalculate_captures_replacements_queries_and_lookups() {
 #[test]
 fn pcre2_class_literals_survive_json_and_excel_reopening() {
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/pcre2-class-literals.json"),
+        include_bytes!("../fixtures/pcre2-class-literals.json"),
         json::Limits::default(),
     )
     .unwrap() else {

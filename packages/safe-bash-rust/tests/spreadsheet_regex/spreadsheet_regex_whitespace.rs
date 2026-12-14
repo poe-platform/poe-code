@@ -14,7 +14,7 @@ const LIMIT: usize = 128 * 1024 * 1024;
 #[test]
 fn pcre2_horizontal_space_captures_survive_json_and_excel_reopening() {
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/pcre2-horizontal-space.json"),
+        include_bytes!("../fixtures/pcre2-horizontal-space.json"),
         json::Limits::default(),
     )
     .unwrap() else {

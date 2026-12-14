@@ -1,5 +1,4 @@
-#[path = "support/spreadsheet_formula.rs"]
-mod spreadsheet_formula;
+use super::spreadsheet_formula;
 use safe_bash_rust::commands::spreadsheet::Spreadsheet;
 const LIMIT: usize = 128 * 1024 * 1024;
 
@@ -35,7 +34,7 @@ fn exported_class_translation_does_not_introduce_nested_brackets() {
 fn saved_posix_class_helpers_upgrade_before_export() {
     use mcp_protocol_rust::json;
     let json::Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/regex-class-scanner-legacy.json"),
+        include_bytes!("../fixtures/regex-class-scanner-legacy.json"),
         Default::default(),
     )
     .unwrap() else {

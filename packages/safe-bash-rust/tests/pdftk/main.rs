@@ -8,6 +8,7 @@ mod pdftk_font_resources;
 mod pdftk_form_alignment;
 mod pdftk_form_encoding;
 mod pdftk_form_line_endings;
+mod pdftk_info_stanzas;
 mod pdftk_internal_links;
 mod pdftk_named_destinations;
 mod pdftk_options;

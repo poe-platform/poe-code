@@ -123,6 +123,11 @@ impl Updates {
                                 .collect(),
                         );
                     }
+                    "InfoKey" => {
+                        flush(stanza, &mut fields);
+                        stanza = "InfoBegin";
+                        fields.insert(key, value);
+                    }
                     "InfoValue" if stanza == "InfoBegin" => {
                         if let Some(k) = fields.get("InfoKey").copied().filter(|k| !k.is_empty()) {
                             edits.info.push((text(k), text(value)));
@@ -132,8 +137,7 @@ impl Updates {
                     "PageMediaCropBox" => {
                         fields.insert("PageMediaCropRect", value);
                     }
-                    "InfoKey"
-                    | "BookmarkTitle"
+                    "BookmarkTitle"
                     | "BookmarkPageNumber"
                     | "BookmarkLevel"
                     | "PageLabelNumStyle"

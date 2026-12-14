@@ -1359,7 +1359,8 @@
         "$TURBO_ROOT$/packages/poe-agent-rust/build.rs",
         "$TURBO_ROOT$/packages/poe-agent-rust/src/**",
         "$TURBO_ROOT$/packages/poe-agent-rust/assets/**",
-        "$TURBO_ROOT$/packages/safe-bash-command-qpdf/src/fixtures/encryption-reports.json"
+        "$TURBO_ROOT$/packages/safe-bash-command-qpdf/src/fixtures/encryption-reports.json",
+        "$TURBO_ROOT$/packages/pdf-ast/src/fixtures/annotation-resources/**"
       ],
       "cache": false,
       "dependsOn": [
@@ -1934,7 +1935,8 @@
         "$TURBO_ROOT$/scripts/pdf-parser-memory.test.ts",
         "$TURBO_ROOT$/packages/safe-bash-command-pdftk/src/**",
         "$TURBO_ROOT$/scripts/pdf-actual-text-spans.test.ts",
-        "$TURBO_ROOT$/packages/safe-bash-command-pdftotext/src/**"
+        "$TURBO_ROOT$/packages/safe-bash-command-pdftotext/src/**",
+        "$TURBO_ROOT$/scripts/pdf-flatten-resources.test.ts"
       ]
     },
     "@poe-code/safe-fs#test:unit": {

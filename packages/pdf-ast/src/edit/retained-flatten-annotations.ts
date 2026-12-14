@@ -1,15 +1,12 @@
 import { discardUnreachableRetainedObjects } from "../cos/garbage-collection.js";
-import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { cosDict, decodePdfString, dictDelete, dictGet, dictSet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
+import { PagedStorage } from "@poe-code/safe-fs/storage";
+import { cosArray, cosDict, cosName, cosNumber, decodePdfString, dictDelete, dictGet, dictSet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import { createStandard14FontDict } from "../fonts/standard14.js";
-import { PdfNameIndex } from "../cos/name-index.js";
 import type { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
-import { appendStoredRecord, readStoredRecord } from "../content/stored-record.js";
 import { PdfFileSource } from "../source.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
 import { RetainedContentEditor } from "./retained-content-edit.js";
-import { replaceRetainedPdfName } from "./retained-name-replacement.js";
 import { drawRetainedAnnotationText } from "./retained-draw-text.js";
 
 export async function flattenRetainedAnnotations(document: PdfRetainedDocument, store: PdfMutableObjectStore, storage: PdfIndexStorage,
@@ -95,9 +92,8 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
             if (state?.kind === "name" && !normal?.stream) continue;
           }
           if (normal?.stream && normal.reference && normal.value.kind === "dict") {
-            let content = await PdfFileSource.fromStream(storage.fs, storage.directory, document.objects.decodeStream(normal.reference.objectNumber, normal.reference.generationNumber), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
-            const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal }), renames = new IntegerTable(backing), names = new PdfNameIndex(storage, Infinity, signal);
-            let appearanceFailed = false, count = 0;
+            const content = await PdfFileSource.fromStream(storage.fs, storage.directory, document.objects.decodeStream(normal.reference.objectNumber, normal.reference.generationNumber), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
+            let appearanceFailed = false;
             try {
               if (content.size) {
                 if (!appearancesIsolated) {
@@ -121,41 +117,34 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
                 const tbx0 = Math.min(...corners.map(c => c[0]!)), tby0 = Math.min(...corners.map(c => c[1]!));
                 const bw = Math.max(1e-6, Math.max(...corners.map(c => c[0]!)) - tbx0), bh = Math.max(1e-6, Math.max(...corners.map(c => c[1]!)) - tby0);
                 const scaleX = (rx1 - rx0) / bw, scaleY = (ry1 - ry0) / bh, tx = rx0 - tbx0 * scaleX, ty = ry0 - tby0 * scaleY;
-                const apResources = await dictionary(dictGet(normal.value, "Resources"));
-                if (apResources) {
-                  const root = await pageResources();
-                  for (const category of ["Font", "XObject", "ExtGState", "ColorSpace", "Pattern", "Shading", "Properties"]) {
-                    const src = await dictionary(dictGet(apResources.value, category)); if (!src) continue;
-                    let dst = await resourceDictionary(dictGet(root, category)); if (!dst) { dst = { value: cosDict({}) }; dictSet(root, category, dst.value); }
-                    for (const entry of src.value.entries) {
-                      const existing = dictGet(dst.value, entry.key.decoded);
-                      if (!existing) dictSet(dst.value, entry.key.decoded, entry.value);
-                      else if (!(existing.kind === "ref" && entry.value.kind === "ref" && existing.objectNumber === entry.value.objectNumber)) {
-                        let suffix = 1; while (dictGet(dst.value, `${entry.key.decoded}_qap${suffix}`)) suffix++;
-                        const renamed = `${entry.key.decoded}_qap${suffix}`; dictSet(dst.value, renamed, entry.value);
-                        const name = await names.intern(entry.key.decoded); if (name.added) count++;
-                        await renames.set(BigInt(name.index), BigInt(await appendStoredRecord(backing, [entry.key.decoded, renamed], -1, signal)));
-                      }
-                    }
-                  }
-                }
-                for (let index = 0; index < count; index++) {
-                  const record = await readStoredRecord<[string, string]>(backing, Number((await renames.get(BigInt(index)))!), signal);
-                  const replacement = await PdfFileSource.fromStream(storage.fs, storage.directory, replaceRetainedPdfName(content.stream(0, content.size, signal), record.value[0], record.value[1], storage, { signal }), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
-                  const previous = content; content = replacement; await previous.close();
-                }
+                // Invoke the appearance as a Form so each resource category keeps
+                // its original scope, including names shared by fonts and XObjects.
+                dictSet(normal.value, "Type", cosName("XObject"));
+                dictSet(normal.value, "Subtype", cosName("Form"));
+                dictSet(normal.value, "BBox", cosArray([Math.min(bx0, bx1), Math.min(by0, by1), Math.max(bx0, bx1), Math.max(by0, by1)].map(value => cosNumber(value))));
+                if (hasFormMatrix) dictSet(normal.value, "Matrix", cosArray(values.map(value => cosNumber(value))));
+                else dictDelete(normal.value, "Matrix");
+                dictDelete(normal.value, "Length");
+                const stream = (await store.getStream(normal.reference.objectNumber))!;
+                await editor.set(normal.reference, normal.value, { ...stream, chunks: (async function* () { yield* stream.chunks; })() });
+                const root = await pageResources();
+                let forms = await resourceDictionary(dictGet(root, "XObject"));
+                if (!forms) { forms = { value: cosDict({}) }; dictSet(root, "XObject", forms.value); }
+                let suffix = 1;
+                while (dictGet(forms.value, `QAP${suffix}`)) { signal.throwIfAborted(); suffix++; }
+                const name = `QAP${suffix}`;
+                dictSet(forms.value, name, normal.reference);
                 await saveResources();
-                const encoder = new TextEncoder(), input = content, matSuffix = hasFormMatrix ? ` ${ma} ${mb} ${mc} ${md} ${me} ${mf} cm` : "";
+                const encoder = new TextEncoder();
                 async function* chunks() {
-                  yield* page.streamContents(); yield encoder.encode(`\nq ${scaleX} 0 0 ${scaleY} ${tx} ${ty} cm${matSuffix}\n${Math.min(bx0, bx1)} ${Math.min(by0, by1)} ${Math.abs(bx1 - bx0)} ${Math.abs(by1 - by0)} re W n\n`);
-                  yield* input.stream(0, input.size, signal); yield encoder.encode("\nQ\n");
+                  yield* page.streamContents();
+                  yield encoder.encode(`\nq ${scaleX} 0 0 ${scaleY} ${tx} ${ty} cm\n/${name} Do\nQ\n`);
                 }
                 await editor.replace(page, chunks()); isolated = false;
               }
             } catch (error) { appearanceFailed = true; throw error; }
             finally {
-              const results = await Promise.allSettled([content.close(), backing.close(), names.close()]);
-              if (!appearanceFailed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
+              await content.close().catch(error => { if (!appearanceFailed) throw error; });
             }
             // A valid appearance, including an empty stream, replaces fallback text.
             continue;

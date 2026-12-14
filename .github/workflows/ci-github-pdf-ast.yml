@@ -46,6 +46,7 @@ on:
       - scripts/pdf-parser-memory.test.ts
       - packages/safe-bash-command-pdftk/src/**
       - scripts/pdf-annotation-rotation.test.ts
+      - scripts/pdf-flatten-resources.test.ts
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -91,6 +92,7 @@ on:
       - scripts/pdf-parser-memory.test.ts
       - packages/safe-bash-command-pdftk/src/**
       - scripts/pdf-annotation-rotation.test.ts
+      - scripts/pdf-flatten-resources.test.ts
   workflow_dispatch: {}
 permissions:
   contents: read

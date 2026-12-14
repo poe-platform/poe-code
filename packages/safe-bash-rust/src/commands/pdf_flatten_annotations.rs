@@ -1,12 +1,11 @@
-// qpdf paints appearance streams into page content. Their resource names live
-// in the page namespace once painted, unlike a separately invoked Form XObject.
+// Keep annotation appearances as Form XObjects with their own resource scope.
 use super::super::{
-    Cursor, Dict, pdf_rewrite::set, pdf_string, pdf_update::encode_name,
+    Cursor, Dict,
+    pdf_rewrite::{set, write_stream},
+    pdf_string,
+    pdf_update::encode_name,
 };
-use super::{
-    ObjectId, Objects, PageTree, Value, attribute,
-    pdf_stamp::{LayerState, qpdf_name},
-};
+use super::{ObjectId, Objects, PageTree, Value, attribute, pdf_stamp::LayerState};
 use std::{collections::BTreeMap, io::Write};
 
 const BAD: &str = "invalid PDF annotation";
@@ -122,7 +121,9 @@ impl<'a> LayerState<'a> {
                     continue;
                 };
                 let appearance = get(&d, b"AP").and_then(|v| self.lookup(o, bodies, v));
-                if appearance.as_ref().is_none_or(|(_, value)| matches!(value, Value::Word(word) if word.as_ref() == b"null")) {
+                if appearance.as_ref().is_none_or(
+                    |(_, value)| matches!(value, Value::Word(word) if word.as_ref() == b"null"),
+                ) {
                     keep.push(item);
                     continue;
                 }
@@ -163,12 +164,14 @@ impl<'a> LayerState<'a> {
                         break;
                     }
                     normal = self.lookup(o, bodies, &value).and_then(|(_, states)| {
-                        state.as_ref().and_then(Value::word)
+                        state
+                            .as_ref()
+                            .and_then(Value::word)
                             .and_then(|w| w.strip_prefix(b"/"))
                             .and_then(|key| states.get(key).cloned())
                     });
                 }
-                if let Some((n, dict, mut paint)) = appearance_stream {
+                if let Some((n, dict, paint)) = appearance_stream {
                     self.decoded.insert(n);
                     if !paint.is_empty() {
                         let bbox = array(o, dict.get(b"BBox"));
@@ -198,68 +201,79 @@ impl<'a> LayerState<'a> {
                         let (xmin, bw) = bounds(|p| p.0);
                         let (ymin, bh) = bounds(|p| p.1);
                         let (sx, sy) = (w / bw, h / bh);
-                        if let Some((_, Value::Dict(src))) = dict
-                            .get(b"Resources")
-                            .and_then(|v| self.lookup(o, bodies, v))
-                        {
-                            let (owner, mut root) = self.resources(o, tree, &page, bodies);
-                            let mut renames: Vec<(String, String)> = vec![];
-                            for key in [
-                                b"Font".as_slice(),
-                                b"XObject",
-                                b"ExtGState",
-                                b"ColorSpace",
-                                b"Pattern",
-                                b"Shading",
-                                b"Properties",
-                            ] {
-                                let Some((_, Value::Dict(entries))) =
-                                    get(&src, key).and_then(|v| self.lookup(o, bodies, v))
-                                else {
-                                    continue;
-                                };
-                                let (cat, mut dst) =
-                                    match get(&root, key).and_then(|v| self.lookup(o, bodies, v)) {
-                                        Some((r, Value::Dict(d))) => (r, d),
-                                        _ => (None, vec![]),
-                                    };
-                                for (k, v) in entries {
-                                    let original = pdf_string::name(&k);
-                                    let existing =
-                                        dst.iter().find(|(k, _)| pdf_string::name(k) == original);
-                                    if let Some((_, old)) = existing {
-                                        if matches!((old.reference(),v.reference()),(Some(a),Some(b)) if a.0==b.0)
-                                        {
-                                            continue;
-                                        }
-                                        let mut i = 1;
-                                        let alias = loop {
-                                            let s = format!("{original}_qap{i}");
-                                            o.tokens.consume(dst.len()).ok_or(LARGE)?;
-                                            if !dst.iter().any(|(k, _)| pdf_string::name(k) == s) {
-                                                break s;
-                                            }
-                                            i += 1
-                                        };
-                                        dst.push((encode_name(&alias).into(), v));
-                                        if let Some((_, a)) =
-                                            renames.iter_mut().find(|(k, _)| *k == original)
-                                        {
-                                            *a = alias
-                                        } else {
-                                            renames.push((original, alias))
-                                        }
-                                    } else {
-                                        dst.push((k, v))
-                                    }
-                                }
-                                self.save_dict(cat, dst, &mut root, key);
-                            }
-                            self.save_dict(owner, root, &mut page, b"Resources");
-                            for (old, new) in renames {
-                                paint = qpdf_name(&paint, &old, &new, *left)?;
-                            }
+                        // A Form preserves both resource categories and operand meaning;
+                        // no names inside its content or nested resources need rewriting.
+                        let Value::Dict(mut fields) = dict else {
+                            return Err(BAD.into());
+                        };
+                        set(
+                            &mut fields,
+                            b"Type",
+                            Value::Word(b"/XObject".as_slice().into()),
+                        );
+                        set(
+                            &mut fields,
+                            b"Subtype",
+                            Value::Word(b"/Form".as_slice().into()),
+                        );
+                        set(
+                            &mut fields,
+                            b"BBox",
+                            Value::Array(
+                                [
+                                    b(0, 0.).min(b(2, w.max(1.))),
+                                    b(1, 0.).min(b(3, h.max(1.))),
+                                    b(0, 0.).max(b(2, w.max(1.))),
+                                    b(1, 0.).max(b(3, h.max(1.))),
+                                ]
+                                .map(|n| Value::Word(number(n).into_bytes().into()))
+                                .to_vec(),
+                            ),
+                        );
+                        if m.len() == 6 {
+                            set(
+                                &mut fields,
+                                b"Matrix",
+                                Value::Array(
+                                    [a, bm, c, d, e, f]
+                                        .map(|n| Value::Word(number(n).into_bytes().into()))
+                                        .to_vec(),
+                                ),
+                            );
+                        } else {
+                            fields.retain(|(key, _)| key.as_ref() != b"Matrix");
                         }
+                        let mut body = vec![];
+                        let available = *left + bodies.get(&n).map_or(0, Vec::len);
+                        write_stream(
+                            &mut body,
+                            Value::Dict(fields),
+                            &paint,
+                            Some(true),
+                            available,
+                            &o.tokens.memory,
+                        )?;
+                        *left = available.checked_sub(body.len()).ok_or(LARGE)?;
+                        bodies.insert(n, body);
+                        let (owner, mut root) = self.resources(o, tree, &page, bodies);
+                        let (category, mut forms) =
+                            match get(&root, b"XObject").and_then(|v| self.lookup(o, bodies, v)) {
+                                Some((owner, Value::Dict(forms))) => (owner, forms),
+                                _ => (None, vec![]),
+                            };
+                        let mut suffix = 1;
+                        let name = loop {
+                            let name = format!("QAP{suffix}");
+                            o.tokens.consume(forms.len()).ok_or(LARGE)?;
+                            if !forms.iter().any(|(key, _)| pdf_string::name(key) == name) {
+                                break name;
+                            }
+                            suffix += 1;
+                        };
+                        forms.push((encode_name(&name).into(), Value::Ref(n)));
+                        *self.counts.entry(n).or_default() += 1;
+                        self.save_dict(category, forms, &mut root, b"XObject");
+                        self.save_dict(owner, root, &mut page, b"Resources");
                         let mut bytes = vec![];
                         if !appearances_isolated {
                             bytes.extend_from_slice(b"q\n");
@@ -281,27 +295,10 @@ impl<'a> LayerState<'a> {
                             number(y - ymin * sy)
                         )
                         .unwrap();
-                        if m.len() == 6 {
-                            write!(bytes, " {} cm", [a, bm, c, d, e, f].map(number).join(" "))
-                                .unwrap()
-                        }
-                        // Inlining a Form must retain its implicit BBox clip in
-                        // form coordinates, after applying the appearance matrix.
-                        write!(
-                            bytes,
-                            " {} {} {} {} re W n",
-                            number(b(0, 0.)),
-                            number(b(1, 0.)),
-                            number(b(2, w.max(1.)) - b(0, 0.)),
-                            number(b(3, h.max(1.)) - b(1, 0.))
-                        )
-                        .unwrap();
-                        if bytes.len().saturating_add(paint.len()) > *left {
+                        write!(bytes, "\n/{name} Do\nQ\n").unwrap();
+                        if bytes.len() > *left {
                             return Err(LARGE.into());
                         }
-                        bytes.push(b'\n');
-                        bytes.extend(paint);
-                        bytes.extend_from_slice(b"\nQ\n");
                         self.replace(o, &mut page, &bytes, bodies, next, left, true)?;
                         continue;
                     }

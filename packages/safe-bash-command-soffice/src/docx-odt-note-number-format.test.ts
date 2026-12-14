@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {it} from "node:test";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
@@ -9,6 +10,10 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
+function text(node: XmlElement): string {
+  if (node.localName === "s") return " ";
+  return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
+}
 type Kind = "footnote" | "endnote";
 function fixture(kind: Kind, section?: string, settings?: string, count = 2) {
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -85,3 +90,42 @@ for (const kind of ["footnote", "endnote"] as const) {
     await convert(fixture(kind, "unknown"), route, false);
   });
 }
+
+for (const route of ["async", "file", "command"] as const) it(`retains unnumbered endnote bodies and empty automatic citations (${route})`, async () => {
+  check((await convert(fixture("endnote", "none"), route))!, "endnote", {source: "none", odt: "", labels: ["", ""]});
+});
+
+// Recorded WASM exports retain semantic notes with empty citations and num-format="".
+for (const variant of ["one", "two", "bold", "unicode", "decimal"]) it(`retains the supplied ${variant} endnotes and their formatting`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-endnote-none/odt-unnumbered-endnotes-${variant}.docx`, import.meta.url)));
+  const result = (await convert(input))!;
+  const notes = result.content.filter(node => node.localName === "note");
+  assert.equal(new Set(notes.map(node => attr(node, "id"))).size, variant === "one" ? 1 : 2);
+  assert.deepEqual(notes.map(node => node.children[0]!.text), notes.map((_, i) => variant === "decimal" ? String(i + 1) : ""));
+  assert.ok(notes.every(node => attr(node.children[0]!, "label") === undefined));
+  const configuration = result.styles.find(node => node.localName === "notes-configuration" && attr(node, "note-class") === "endnote")!;
+  assert.equal(attr(configuration, "num-format"), variant === "decimal" ? "1" : "");
+  for (const [index, note] of notes.entries()) {
+    const paragraphs = note.children[1]!.children;
+    assert.equal(paragraphs.length, 2);
+    assert.deepEqual(paragraphs.map(text), [index ? "Before Note two After" : variant === "unicode" ? "café naïve – résumé Abc xyz After" : "Before Abc xyz After", "Second paragraph"]);
+    const firstSpan = paragraphs[0]!.children[0]!;
+    const style = result.content.find(node => attr(node, "name") === attr(firstSpan, "style-name"))!;
+    assert.equal(attr(style.children[0]!, "font-weight"), variant === "bold" && !index ? "bold" : "normal");
+    const bodyParagraph = result.content.find(node => node.localName === "text")!.children[index]!;
+    assert.ok([...elements(bodyParagraph)].includes(note));
+  }
+});
+for (const placement of ["start", "end", "alone", "adjacent", "repeated"]) it(`retains zero-width endnote anchors at ${placement}`, async () => {
+  const parts = Object.fromEntries(readZipArchiveEntries(fixture("endnote", "none")));
+  const reference = '<w:endnoteReference w:id="2"/>';
+  const body = placement === "start" ? reference + '<w:t>Body</w:t>' : placement === "end" ? '<w:t>Body</w:t>' + reference : placement === "alone" ? reference : reference + `<w:endnoteReference w:id="${placement === "repeated" ? 2 : 1}"/>`;
+  parts["word/document.xml"] = encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r>${body}</w:r></w:p><w:sectPr><w:endnotePr><w:numFmt w:val="none"/></w:endnotePr></w:sectPr></w:body></w:document>`);
+  const result = (await convert(createStoredZipArchive(parts)))!;
+  const notes = result.content.filter(node => node.localName === "note");
+  assert.deepEqual(notes.map(node => [...elements(node.children[1]!)].map(child => child.text).join("")), placement === "adjacent" ? ["Note1", "Note2"] : ["Note1"]);
+  assert.ok(notes.every(node => node.children[0]!.text === ""));
+  const references = result.content.filter(node => node.localName === "note-ref");
+  assert.equal(references.length, placement === "repeated" ? 1 : 0);
+  if (references.length) {assert.equal(attr(references[0]!, "ref-name"), attr(notes[0]!, "id")); assert.equal(references[0]!.text, "");}
+});

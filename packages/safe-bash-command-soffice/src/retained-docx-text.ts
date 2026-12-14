@@ -2207,7 +2207,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             await output.add(await inlineHtml(block));
           } else {
             await closeLists();
-            if (value.size || value.comments?.size || list || plainText) {
+            let emptyEndnote = false;
+            if (!value.size && value.styles?.size) {
+              for await (const reference of xml.elements(element.open + 1, element.end, ["endnoteReference"], true)) {
+                emptyEndnote = await xml.name(reference.name) === "endnoteReference";
+                if (emptyEndnote) break;
+              }
+            }
+            if (value.size || emptyEndnote || value.comments?.size || list || plainText) {
               const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
               const marker = documentBlocks && list?.marker && (list.caps ?? Boolean(inherited & 1n))
                 ? docxDisplayUppercase(list.marker, list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)))) : list?.marker;

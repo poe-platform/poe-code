@@ -155,6 +155,77 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       if (current?.uri) await append(output, "</text:a>");
       opened = false;
     };
+    const activate = async (active: typeof current) => {
+      if (active !== current) {
+        const nextRepeatedEndnote = active?.endnote ? Boolean(await endnotes.get(BigInt(active.endnote.id))) : false;
+        let properties = "";
+        if (active && !active.noteLabel) {
+          const size = active.footnoteReference || active.endnote ? active.citationSize ?? active.size : active.escapementSize ?? active.size;
+          const verticalAlign = active.verticalAlign ?? (active.escapementSize ? (active.baselineRise ?? 0) > 0 ? "superscript" : "subscript" : undefined);
+          properties = `fo:font-weight="${(active.sourceBold ?? active.bold) ? "bold" : "normal"}" fo:font-style="${active.italic ? "italic" : "normal"}"` +
+            (active.fontFamily ? ` fo:font-family="${escape(active.sourceFontFamily ?? (active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : active.fontFamily === "Helvetica" ? "Liberation Sans" : active.fontFamily))}"` : "") +
+            (size ? ` fo:font-size="${size}pt"` : "") + (active.color ? ` fo:color="#${active.color}"` : "") +
+            (active.characterSpacing ? ` fo:letter-spacing="${active.characterSpacing / 20}pt"` : "") +
+            (active.horizontalScale ? ` style:text-scale="${active.horizontalScale}%"` : "") +
+            (active.outline ? ' style:text-outline="true"' : "") +
+            (active.shadow ? ' fo:text-shadow="1pt 1pt"' : "") +
+            (active.imprint ? ' style:font-relief="engraved"' : active.emboss ? ' style:font-relief="embossed"' : "") +
+            (active.highlight ? ' fo:background-color="#FFFF00"' : "") + (active.underline ? ` style:text-underline-style="${active.underline === 4 ? "wave" : active.underline === 5 ? "dotted" : active.underline === 6 ? "dash" : "solid"}" style:text-underline-type="${active.underline === 2 ? "double" : "single"}"` : "") +
+            (active.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +
+            (active.underline && active.underlineColor ? ` style:text-underline-color="#${active.underlineColor}"` : "") +
+            (active.strike ? ' style:text-line-through-style="solid"' + (active.strike === "double" ? ' style:text-line-through-type="double"' : "") : "") + (active.smallCaps ? ' fo:font-variant="small-caps"' : "") +
+            (active.caps ? ' fo:text-transform="uppercase"' : "") +
+            (active.position ? ` style:text-position="${active.position * 50 / (size ?? 11)}% 100%"` :
+              verticalAlign || nextRepeatedEndnote ? ` style:text-position="${nextRepeatedEndnote || verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
+        }
+        // Keep ordinary adjacent text in one span when its exported formatting is identical.
+        const coalesced = opened && properties === currentProperties &&
+          !current?.image && !active?.image && !current?.uri && !active?.uri && !current?.pageField && !active?.pageField &&
+          !current?.footnoteReference && !active?.footnoteReference && !current?.endnote && !active?.endnote;
+        if (!coalesced) await close();
+        current = active;
+        repeatedEndnote = nextRepeatedEndnote;
+        currentProperties = properties;
+        if (!coalesced) {
+          if (active?.uri) {
+            await append(output, '<text:a text:style-name="Hyperlink" text:visited-style-name="Hyperlink" xlink:type="simple" xlink:href="');
+            const uriDecoder = new TextDecoder("utf-8", {ignoreBOM: true});
+            for await (const bytes of read(active.uri)) {
+              await append(output, escape(uriDecoder.decode(bytes, {stream: true})));
+              await yieldTurn(signal);
+            }
+            await append(output, `${escape(uriDecoder.decode())}">`);
+          }
+          if (active && !active.noteLabel) {
+            const name = await style("text", `<style:text-properties ${properties}/>`);
+            await append(output, `<text:span text:style-name="${name}">`); opened = true;
+            if (active.endnote) {
+              if (repeatedEndnote) await append(output, `<text:note-ref text:ref-name="Endnote${active.endnote.id}" text:reference-format="text">`);
+              else {
+                await endnotes.set(BigInt(active.endnote.id), 1n); endnoteCount++;
+                await append(output, `<text:note text:id="Endnote${active.endnote.id}" text:note-class="endnote"><text:note-citation${active.customNoteLabel === undefined ? "" : ` text:label="${escape(active.customNoteLabel)}"`}>`);
+              }
+            } else if (active.footnoteReference) {
+              hasFootnotes = true;
+              await append(output, `<text:note text:id="Footnote${++serial}" text:note-class="footnote"><text:note-citation${active.customNoteLabel === undefined ? "" : ` text:label="${escape(active.customNoteLabel)}"`}>`);
+            }
+          }
+          if (active?.pageField === "PAGE") await append(output, '<text:page-number text:select-page="current">');
+          else if (active?.pageField === "NUMPAGES") await append(output, "<text:page-count>");
+        }
+        if (active?.image) await picture(output, active.image);
+      }
+    };
+    const advanceRuns = async () => {
+      while (!run.done && run.value.start + run.value.length <= position) {
+        // Empty citations still own a semantic anchor, including at paragraph end.
+        if (run.value.start === position && run.value.length === 0 && run.value.endnote) {
+          await activate(run.value);
+          await close(); current = undefined; repeatedEndnote = false;
+        }
+        run = await iterator.next();
+      }
+    };
     const insertPictures = async () => {
       while (pictures && !pictures.next.done && pictures.next.value.textOffset <= pictures.offset + position) {
         await close(); current = undefined; repeatedEndnote = false;
@@ -168,67 +239,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         position += offset;
         while (offset < bytes.length) {
           await insertPictures();
-          while (!run.done && run.value.start + run.value.length <= position) run = await iterator.next();
+          await advanceRuns();
           const active = !run.done && run.value.start <= position ? run.value : undefined;
-          if (active !== current) {
-            const nextRepeatedEndnote = active?.endnote ? Boolean(await endnotes.get(BigInt(active.endnote.id))) : false;
-            let properties = "";
-            if (active && !active.noteLabel) {
-              const size = active.footnoteReference || active.endnote ? active.citationSize ?? active.size : active.escapementSize ?? active.size;
-              const verticalAlign = active.verticalAlign ?? (active.escapementSize ? (active.baselineRise ?? 0) > 0 ? "superscript" : "subscript" : undefined);
-              properties = `fo:font-weight="${(active.sourceBold ?? active.bold) ? "bold" : "normal"}" fo:font-style="${active.italic ? "italic" : "normal"}"` +
-                (active.fontFamily ? ` fo:font-family="${escape(active.sourceFontFamily ?? (active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : active.fontFamily === "Helvetica" ? "Liberation Sans" : active.fontFamily))}"` : "") +
-                (size ? ` fo:font-size="${size}pt"` : "") + (active.color ? ` fo:color="#${active.color}"` : "") +
-                (active.characterSpacing ? ` fo:letter-spacing="${active.characterSpacing / 20}pt"` : "") +
-                (active.horizontalScale ? ` style:text-scale="${active.horizontalScale}%"` : "") +
-                (active.outline ? ' style:text-outline="true"' : "") +
-                (active.shadow ? ' fo:text-shadow="1pt 1pt"' : "") +
-                (active.imprint ? ' style:font-relief="engraved"' : active.emboss ? ' style:font-relief="embossed"' : "") +
-                (active.highlight ? ' fo:background-color="#FFFF00"' : "") + (active.underline ? ` style:text-underline-style="${active.underline === 4 ? "wave" : active.underline === 5 ? "dotted" : active.underline === 6 ? "dash" : "solid"}" style:text-underline-type="${active.underline === 2 ? "double" : "single"}"` : "") +
-                (active.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +
-                (active.underline && active.underlineColor ? ` style:text-underline-color="#${active.underlineColor}"` : "") +
-                (active.strike ? ' style:text-line-through-style="solid"' + (active.strike === "double" ? ' style:text-line-through-type="double"' : "") : "") + (active.smallCaps ? ' fo:font-variant="small-caps"' : "") +
-                (active.caps ? ' fo:text-transform="uppercase"' : "") +
-                (active.position ? ` style:text-position="${active.position * 50 / (size ?? 11)}% 100%"` :
-                  verticalAlign || nextRepeatedEndnote ? ` style:text-position="${nextRepeatedEndnote || verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
-            }
-            // Keep ordinary adjacent text in one span when its exported formatting is identical.
-            const coalesced = opened && properties === currentProperties &&
-              !current?.image && !active?.image && !current?.uri && !active?.uri && !current?.pageField && !active?.pageField &&
-              !current?.footnoteReference && !active?.footnoteReference && !current?.endnote && !active?.endnote;
-            if (!coalesced) await close();
-            current = active;
-            repeatedEndnote = nextRepeatedEndnote;
-            currentProperties = properties;
-            if (!coalesced) {
-              if (active?.uri) {
-                await append(output, '<text:a text:style-name="Hyperlink" text:visited-style-name="Hyperlink" xlink:type="simple" xlink:href="');
-                const uriDecoder = new TextDecoder("utf-8", {ignoreBOM: true});
-                for await (const bytes of read(active.uri)) {
-                  await append(output, escape(uriDecoder.decode(bytes, {stream: true})));
-                  await yieldTurn(signal);
-                }
-                await append(output, `${escape(uriDecoder.decode())}">`);
-              }
-              if (active && !active.noteLabel) {
-                const name = await style("text", `<style:text-properties ${properties}/>`);
-                await append(output, `<text:span text:style-name="${name}">`); opened = true;
-                if (active.endnote) {
-                  if (repeatedEndnote) await append(output, `<text:note-ref text:ref-name="Endnote${active.endnote.id}" text:reference-format="text">`);
-                  else {
-                    await endnotes.set(BigInt(active.endnote.id), 1n); endnoteCount++;
-                    await append(output, `<text:note text:id="Endnote${active.endnote.id}" text:note-class="endnote"><text:note-citation${active.customNoteLabel === undefined ? "" : ` text:label="${escape(active.customNoteLabel)}"`}>`);
-                  }
-                } else if (active.footnoteReference) {
-                  hasFootnotes = true;
-                  await append(output, `<text:note text:id="Footnote${++serial}" text:note-class="footnote"><text:note-citation${active.customNoteLabel === undefined ? "" : ` text:label="${escape(active.customNoteLabel)}"`}>`);
-                }
-              }
-              if (active?.pageField === "PAGE") await append(output, '<text:page-number text:select-page="current">');
-              else if (active?.pageField === "NUMPAGES") await append(output, "<text:page-count>");
-            }
-            if (active?.image) await picture(output, active.image);
-          }
+          await activate(active);
           const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position,
             pictures && !pictures.next.done ? pictures.next.value.textOffset - pictures.offset - position : Infinity);
           if (!active?.noteLabel && !active?.image) await append(output, text(decoder.decode(bytes.subarray(offset, offset + count), {stream: true})));
@@ -237,6 +250,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await yieldTurn(signal);
       }
       await insertPictures();
+      await advanceRuns();
       await close();
       if (pictures) pictures.offset += position;
     } finally { await iterator.return?.(); }
@@ -522,7 +536,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (endnoteCount) yield encoder.encode('<style:style style:name="EndnoteSymbol" style:family="text"/><style:style style:name="EndnoteAnchor" style:family="text"><style:text-properties style:text-position="super 58%"/></style:style>');
     for (const kind of ["footnote", "endnote"] as const) {
       if (kind === "footnote" ? !hasFootnotes : !endnoteCount) continue;
-      const formats: Record<string, string> = {decimal: "1", upperRoman: "I", lowerRoman: "i", upperLetter: "A", lowerLetter: "a"};
+      const formats: Record<string, string> = {none: "", decimal: "1", upperRoman: "I", lowerRoman: "i", upperLetter: "A", lowerLetter: "a"};
       const numbering = document.noteNumbering[kind];
       const format = formats[numbering?.format ?? ""] ?? (kind === "endnote" ? "i" : "1");
       yield encoder.encode(`<text:notes-configuration text:note-class="${kind}"${kind === "endnote" ? ' text:citation-style-name="EndnoteSymbol" text:citation-body-style-name="EndnoteAnchor"' : ""} style:num-format="${format}"${format === "A" || format === "a" ? ' style:num-letter-sync="true"' : ""} text:start-value="${Math.max(0, (numbering?.start ?? 1) - 1)}"${kind === "footnote" ? ` text:start-numbering-at="${numbering?.restart === "eachPage" ? "page" : "document"}"` : ""}/>`);

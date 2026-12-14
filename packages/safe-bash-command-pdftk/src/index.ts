@@ -1046,7 +1046,8 @@ function attachmentBasename(name: string): string {
 function unpackFilesFromDocument(
   doc: PdfDocument,
   outDir: string,
-  files: Map<string, Uint8Array>
+  files: Map<string, Uint8Array>,
+  includePages = true
 ): void {
   const cleanDir = outDir.endsWith("/") ? outDir.slice(0, -1) : outDir;
   const writeSpecDict = (specDict: PdfCosDict, fallbackName = "attachment.bin") => {
@@ -1091,6 +1092,7 @@ function unpackFilesFromDocument(
     }
   }
 
+  if (!includePages) return;
   for (let p = 0; p < doc.pageCount; p++) {
     const pageAfArr = doc.cos.resolveArray(dictGet(doc.getPage(p).pageDict, "AF"));
     if (pageAfArr) {
@@ -1586,11 +1588,12 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             const d = handles.get(sel.handle) ?? primaryDoc;
             usedDocs.add(d);
         }
+        // Page attachments already travel with the copied pages; merge only catalog files.
         const unpackedMap = new Map<string, Uint8Array>();
         for (const d of usedDocs) {
             if (++cooperativeWork % 64 === 0)
                 yield;
-            unpackFilesFromDocument(d, ".", unpackedMap);
+            unpackFilesFromDocument(d, ".", unpackedMap, false);
         }
         if (unpackedMap.size > 0) {
             attachFilesToDocument(resultDoc, [...unpackedMap.keys()], unpackedMap);

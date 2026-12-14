@@ -5,7 +5,7 @@ type Storage = ConstructorParameters<typeof PdfMutableObjectStore>[0];
 
 /** Decode all attachments into one sequential spool before publication. The
  * mutable index holds only names and ranges, never a second copy of payloads. */
-export async function* retainedUnpack(document: PdfRetainedDocument, storage: Storage, directory: string, inputNames: Iterable<string>, signal: AbortSignal, includeSentinel = false): AsyncGenerator<{ path: string; chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array> }> {
+export async function* retainedUnpack(document: PdfRetainedDocument, storage: Storage, directory: string, inputNames: Iterable<string>, signal: AbortSignal, includeSentinel = false, includePages = true): AsyncGenerator<{ path: string; chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array> }> {
   const names = new PdfNameIndex(storage, Infinity, signal), outputs = new PdfMutableObjectStore(storage, { signal });
   const stack = new PdfMutableObjectStore(storage, { signal }), backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), seen = new IntegerTable(backing);
   const cleanDir = directory.endsWith("/") ? directory.slice(0, -1) : directory;
@@ -53,6 +53,7 @@ export async function* retainedUnpack(document: PdfRetainedDocument, storage: St
       }
       yield* associated(dictGet(root, "AF"));
     }
+    if (!includePages) return;
     for await (const page of document.pages()) {
       yield* associated(dictGet(page.dict, "AF"));
       const annotations = await resolve(dictGet(page.dict, "Annots"));

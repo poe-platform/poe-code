@@ -358,7 +358,7 @@ impl<'a> PageSource<'a> {
         })
     }
 
-    fn attachments(&mut self, qpdf: bool) -> Option<Vec<Attachment>> {
+    fn attachments(&mut self, qpdf: bool, include_pages: bool) -> Option<Vec<Attachment>> {
         let names = self
             .catalog
             .get(b"Names")
@@ -404,6 +404,7 @@ impl<'a> PageSource<'a> {
             &mut specs,
         );
         for (index, id) in self.pages.iter().enumerate() {
+            if !include_pages { break; }
             let page = self.objects.page_dict(*id, &self.tree)?;
             let prefix = format!("page{}", index + 1);
             if !qpdf {
@@ -460,7 +461,7 @@ impl<'a> PageSource<'a> {
     ) -> Option<Option<String>> {
         let mut seen = BTreeSet::new();
         let mut listing = String::new();
-        for file in self.attachments(true)? {
+        for file in self.attachments(true, true)? {
             if !self.objects.xref.contains_key(&file.stream) {
                 continue;
             }
@@ -501,10 +502,10 @@ impl<'a> PageSource<'a> {
         Some(show.is_none().then_some(listing))
     }
 
-    pub(in super::super) fn read_attachments(&mut self,pdftk:bool) -> Option<Vec<(String, Vec<u8>)>> {
+    pub(in super::super) fn read_attachments(&mut self,pdftk:bool,include_pages:bool) -> Option<Vec<(String, Vec<u8>)>> {
         let mut locations = BTreeMap::new();
         let mut result: Vec<(String,Vec<u8>)> = Vec::new();
-        for file in self.attachments(false)? {
+        for file in self.attachments(false, include_pages)? {
             let mut name = super::pdf_string::decode(&file.filename);
             if pdftk {name = super::super::pdftk_attachment_leaf(&name)?.to_owned();}
             match locations.entry(name.clone()) {
@@ -973,7 +974,7 @@ impl PageOutput {
                 .get_mut(key.as_str())
                 .ok_or(INVALID)?
                 .0
-                .read_attachments(true)
+                .read_attachments(true, false)
                 .ok_or(INVALID)?
             {
                 let encoded = crate::commands::codecs::zlib_compress(&bytes);
@@ -1085,7 +1086,7 @@ impl PageOutput {
                 filename: name,
                 stream: id,
                 ..
-            } in source.attachments(false)?
+            } in source.attachments(false, true)?
             {
                 if !self
                     .attachment_names

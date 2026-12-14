@@ -9817,7 +9817,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                 let Ok(mut source) = pdf_reader::PageSource::open(bytes, password, false, Some(memory.clone())) else {
                     return err_out("Error: Invalid attachment source\n", 1);
                 };
-                let Some(files) = source.read_attachments(true) else {
+                let Some(files) = source.read_attachments(true, true) else {
                     return err_out("Error: Invalid embedded attachment\n", 1);
                 };
                 files
@@ -10096,7 +10096,7 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
     }
     let source = pdf_reader::PageSource::open(&b,password, false, None);
     let attachments = if let Ok(mut source) = source {
-        let Some(files) = source.read_attachments(false) else {
+        let Some(files) = source.read_attachments(false, true) else {
             return err_out("PDF Error: Invalid embedded file stream\n", 1);
         };
         files

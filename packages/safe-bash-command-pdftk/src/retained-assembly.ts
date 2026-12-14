@@ -108,9 +108,10 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
       position++;
     }
     copy = await createRetainedPageCopy(sources(), storage, { signal, metadataSource: key => primary.streamInfoValue(key) });
+    // Page attachments already travel with the copied pages; merge only catalog files.
     for (const input of used) {
       await checkpoint(); const source = await document(input);
-      for await (const file of retainedUnpack(source, storage, ".", [], signal, true)) {
+      for await (const file of retainedUnpack(source, storage, ".", [], signal, true, false)) {
         const name = await names.intern(file.path); if (name.added) attachmentCount++;
         // The extractor supplies decoded chunks; size them on caller storage
         // before replacing a prior file with the same leaf name.

@@ -46,15 +46,13 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
   const rounding = options.dpiX !== undefined || options.dpiY !== undefined || options.dpi !== undefined ? Math.ceil : Math.round;
   // Multiply by DPI before dividing: 792 * (150 / 72) exceeds 1650 by one ULP.
   const extent = (points: number, scale: number, dpi?: number) => rounding(dpi === undefined ? points * scale : points * dpi / 72);
-  const width = Math.max(1, extent(geometry.width, scaleX, dpiX)), height = Math.max(1, extent(geometry.height, scaleX, dpiX));
-  const resample = Math.abs(scaleX - scaleY) > 1e-6;
-  const targetHeight = resample ? Math.max(1, extent(geometry.height, scaleY, dpiY)) : height;
+  const width = Math.max(1, extent(geometry.width, scaleX, dpiX)), height = Math.max(1, extent(geometry.height, scaleY, dpiY));
   if (![scaleX, scaleY].every(value => Number.isFinite(value) && value > 0)
-    || ![width, height, targetHeight, width * height * 4, width * targetHeight * 4].every(Number.isSafeInteger)) throw new RangeError("Invalid retained raster dimensions");
-  let crop = { x: 0, y: 0, width, height: targetHeight };
+    || ![width, height, width * height * 4].every(Number.isSafeInteger)) throw new RangeError("Invalid retained raster dimensions");
+  let crop = { x: 0, y: 0, width, height };
   if (options.useCropBox) {
     const box = getDisplayListCropBox({ ...geometry, cropBox: [attributes.cropBox[0] - geometry.origin[0], attributes.cropBox[1] - geometry.origin[1], attributes.cropBox[2] - geometry.origin[0], attributes.cropBox[3] - geometry.origin[1]] });
-    crop = getBitmapCropRect(width, targetHeight, { x: box[0] * scaleX, y: (geometry.height - box[3]) * scaleY, width: extent(box[2] - box[0], scaleX, dpiX), height: extent(box[3] - box[1], scaleY, dpiY) });
+    crop = getBitmapCropRect(width, height, { x: box[0] * scaleX, y: (geometry.height - box[3]) * scaleY, width: extent(box[2] - box[0], scaleX, dpiX), height: extent(box[3] - box[1], scaleY, dpiY) });
   }
   const rotation = attributes.rotation, quarter = rotation === 90 || rotation === 270;
   const rotated = { width: quarter ? crop.height : crop.width, height: quarter ? crop.width : crop.height };
@@ -93,25 +91,12 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
         signal?.throwIfAborted();
       }
       const stored = paints?.snapshot();
-      const sampleX = (x: number) => resample ? Math.min(width - 1, Math.floor(((crop.x + x) / width) * width)) : crop.x + x;
-      const sampleY = (y: number) => resample ? Math.min(height - 1, Math.floor(((crop.y + y) / targetHeight) * height)) : crop.y + y;
-      const sourceX = (x: number, y: number) => sampleX(rotation === 90 ? y : rotation === 180 ? crop.width - 1 - x : rotation === 270 ? crop.width - 1 - y : x);
-      const sourceY = (x: number, y: number) => sampleY(rotation === 90 ? crop.height - 1 - x : rotation === 180 ? crop.height - 1 - y : rotation === 270 ? x : y);
-      // Find the output interval sampling a source window, using the same
-      // rounding as pixel sampling, including fractional DPI edges.
-      const boundary = (end: number, at: number, sample: (value: number) => number) => {
-        let start = 0;
-        while (start < end) {
-          const middle = start + Math.floor((end - start) / 2);
-          if (sample(middle) < at) start = middle + 1;
-          else end = middle;
-        }
-        return start;
-      };
+      const sourceX = (x: number, y: number) => crop.x + (rotation === 90 ? y : rotation === 180 ? crop.width - 1 - x : rotation === 270 ? crop.width - 1 - y : x);
+      const sourceY = (x: number, y: number) => crop.y + (rotation === 90 ? crop.height - 1 - x : rotation === 180 ? crop.height - 1 - y : rotation === 270 ? x : y);
       const chunk = new Uint8Array(chunkBytes - chunkBytes % 4);
       // An unrotated full-width window is already in output order. Stream it
       // directly instead of reserving a second band and halving the window.
-      const direct = rotation === 0 && !resample && output.width <= tileSize * tileSize;
+      const direct = rotation === 0 && output.width <= tileSize * tileSize;
       // The removed spool left four I/O chunks available in the admitted scratch.
       // Share those with the band/window pair without increasing either the
       // window area or total driver budget (two bands plus two I/O chunks).
@@ -136,8 +121,8 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
           const windowHeight = Math.min(endY - Math.min(ay, zy), Math.floor(windowPixels / windowWidth));
           for (let ty = Math.min(ay, zy); ty < endY; ty += windowHeight) for (let tx = Math.min(ax, zx); tx < endX; tx += windowWidth) {
             const tw = Math.min(windowWidth, endX - tx), th = Math.min(windowHeight, endY - ty);
-            const left = boundary(crop.width, tx, sampleX), right = boundary(crop.width, tx + tw, sampleX);
-            const top = boundary(crop.height, ty, sampleY), bottom = boundary(crop.height, ty + th, sampleY);
+            const left = Math.max(0, tx - crop.x), right = Math.min(crop.width, tx + tw - crop.x);
+            const top = Math.max(0, ty - crop.y), bottom = Math.min(crop.height, ty + th - crop.y);
             const x0 = Math.max(bx, rotation === 90 ? crop.height - bottom : rotation === 180 ? crop.width - right : rotation === 270 ? top : left);
             const x1 = Math.min(bx + bw, rotation === 90 ? crop.height - top : rotation === 180 ? crop.width - left : rotation === 270 ? bottom : right);
             const y0 = Math.max(by, rotation === 90 ? left : rotation === 180 ? crop.height - bottom : rotation === 270 ? crop.width - right : top);
@@ -147,9 +132,9 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
             signal?.throwIfAborted();
             const tile = await renderOperationStreamWindow(geometry, stored ?? async function* () {
               for await (const event of page.evaluateSteps(shared, { ...options, glyphsAsPaths: true, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) if (!event.captured) yield event.operation;
-            }, { x: tx, y: ty, width: tw, height: th }, { ...options, scale: scaleX, dpiX }, samplerCache);
+            }, { x: tx, y: ty, width: tw, height: th }, { ...options, scale: scaleX, dpiX, dpiY: dpiY ?? scaleY * 72 }, samplerCache);
             if (direct) buffer = tile.data;
-            else if (rotation === 0 && !resample) {
+            else if (rotation === 0) {
               for (let dy = y0; dy < y1; dy++) {
                 signal?.throwIfAborted();
                 const at = ((crop.y + dy - ty) * tw + crop.x + x0 - tx) * 4;

@@ -677,7 +677,7 @@ function *projectStrokeSubpaths(segments: readonly PdfPathSegment[], pageHeight:
  * Project directly into scalar endpoints, preserving the subtraction/multiplication
  * order without allocating intermediate point pairs for every segment. */
 function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, originX: number, pageTop: number,
-  offsetX: number, offsetY: number, stored?: PdfStoredPath, input?: RasterImageInput, degenerateOnly = false, collapsed?: Edge[]): Iterable<Edge | undefined> {
+  offsetX: number, offsetY: number, stored?: PdfStoredPath, input?: RasterImageInput, degenerateOnly = false, collapsed?: Edge[], scaleY = scale): Iterable<Edge | undefined> {
   return { [Symbol.iterator](): IterableIterator<Edge | undefined> {
     let currentX = 0, currentY = 0, firstX = 0, firstY = 0, points = 0;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, work = 0;
@@ -749,11 +749,11 @@ function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, ori
               if (points > 1) edge(currentX, currentY, firstX, firstY);
               finish();
               currentX = (segment.x - originX) * scale - offsetX;
-              currentY = (pageTop - segment.y) * scale - offsetY;
+              currentY = (pageTop - segment.y) * scaleY - offsetY;
               firstX = currentX; firstY = currentY; points = 1;
               if (segment.kind === "rect") {
                 const right = (segment.x + segment.width - originX) * scale - offsetX;
-                const top = (pageTop - (segment.y + segment.height)) * scale - offsetY;
+                const top = (pageTop - (segment.y + segment.height)) * scaleY - offsetY;
                 for (let side = 0; side < 4; side++) {
                   edge(side === 0 || side === 3 ? currentX : right, side < 2 ? currentY : top,
                     side < 2 ? right : currentX, side === 0 || side === 3 ? currentY : top);
@@ -762,21 +762,21 @@ function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, ori
               }
             } else if (segment.kind === "line") {
               if (!points) { firstX = currentX; firstY = currentY; points = 1; }
-              const x = (segment.x - originX) * scale - offsetX, y = (pageTop - segment.y) * scale - offsetY;
+              const x = (segment.x - originX) * scale - offsetX, y = (pageTop - segment.y) * scaleY - offsetY;
               edge(currentX, currentY, x, y);
               currentX = x; currentY = y; points++;
             } else if (segment.kind === "cubic") {
               if (!points) { firstX = currentX; firstY = currentY; points = 1; }
               curveX = (segment.x - originX) * scale - offsetX;
-              curveY = (pageTop - segment.y) * scale - offsetY;
+              curveY = (pageTop - segment.y) * scaleY - offsetY;
               // Later curves cannot make an already two-dimensional subpath
               // collapsed. The ordinary fill still subdivides every curve.
               if (degenerateOnly && minX < maxX && minY < maxY) {
                 currentX = curveX; currentY = curveY; points++; continue;
               }
               curve = (cubic ??= new CubicPoints()).reset(currentX, currentY,
-                (segment.x1 - originX) * scale - offsetX, (pageTop - segment.y1) * scale - offsetY,
-                (segment.x2 - originX) * scale - offsetX, (pageTop - segment.y2) * scale - offsetY, curveX, curveY);
+                (segment.x1 - originX) * scale - offsetX, (pageTop - segment.y1) * scaleY - offsetY,
+                (segment.x2 - originX) * scale - offsetX, (pageTop - segment.y2) * scaleY - offsetY, curveX, curveY);
               curve.advance(); // The initial point is already currentX/currentY.
             } else {
               if (points > 1) edge(currentX, currentY, firstX, firstY);
@@ -806,13 +806,14 @@ function inverseStrokeMatrix(matrix: NonNullable<PdfEvaluatedPath["strokeMatrix"
 
 // Adapted from PDF.js CanvasGraphics.getScaleForStroking/rescaleAndStroke.
 // See THIRD_PARTY_NOTICES.md (Mozilla Foundation, Apache-2.0).
-function prepareStroke(path: PdfEvaluatedPath, scale: number, thinLineMode?: RenderToPngOptions["thinLineMode"]) {
+function prepareStroke(path: PdfEvaluatedPath, scale: number, thinLineMode?: RenderToPngOptions["thinLineMode"], verticalScale = scale) {
   const matrix: [number, number, number, number, number, number] = path.strokeMatrix
     ? [...path.strokeMatrix] : [1, 0, 0, 1, 0, 0];
   const [a, b, c, d] = matrix;
-  const area = Math.abs(a * d - b * c) * scale * scale;
+  const area = Math.abs(a * d - b * c) * scale * verticalScale;
   if (!(area > 0) || !Number.isFinite(area)) return undefined;
-  const normX = Math.hypot(a, b) * scale, normY = Math.hypot(c, d) * scale;
+  const normX = scale === verticalScale ? Math.hypot(a, b) * scale : Math.hypot(a * scale, b * verticalScale);
+  const normY = scale === verticalScale ? Math.hypot(c, d) * scale : Math.hypot(c * scale, d * verticalScale);
   // Explicit none preserves nonzero subpixel widths; zero-width hairlines
   // still cover a device pixel. Unspecified mode keeps the PDF.js default.
   let width = path.strokeWidth || 1;
@@ -838,22 +839,22 @@ function prepareStroke(path: PdfEvaluatedPath, scale: number, thinLineMode?: Ren
   return { matrix, width, dashArray, dashPhase, storedDashScale };
 }
 
-function strokeContourPoints(path: PdfEvaluatedPath, pageHeight: number, scale: number, originX = 0, originY = 0, offsetX = 0, offsetY = 0, images?: RasterImageInput, thinLineMode?: RenderToPngOptions["thinLineMode"]): Iterable<StrokePoint | undefined | null> {
-  const stroke = prepareStroke(path, scale, thinLineMode);
+function strokeContourPoints(path: PdfEvaluatedPath, pageHeight: number, scale: number, originX = 0, originY = 0, offsetX = 0, offsetY = 0, images?: RasterImageInput, thinLineMode?: RenderToPngOptions["thinLineMode"], scaleY = scale): Iterable<StrokePoint | undefined | null> {
+  const stroke = prepareStroke(path, scale, thinLineMode, scaleY);
   if (!stroke) return [];
   const inverse = inverseStrokeMatrix(stroke.matrix);
   if (!inverse) return [];
   const [a, b, c, d, e, f] = stroke.matrix;
   // The Frobenius norm bounds the largest device stretch, retaining AGG's
   // device-pixel flatness for curves and round caps even under shear.
-  const strokeScale = scale * Math.hypot(a, b, c, d);
+  const strokeScale = scale === scaleY ? scale * Math.hypot(a, b, c, d) : Math.hypot(a * scale, b * scaleY, c * scale, d * scaleY);
   const project = (x: number, y: number): StrokePoint => [
     (inverse[0]! * x + inverse[2]! * y + inverse[4]!) * strokeScale,
     (inverse[1]! * x + inverse[3]! * y + inverse[5]!) * strokeScale,
   ];
   const toScreen = ([x, y]: StrokePoint): StrokePoint => [
     (a * x / strokeScale + c * y / strokeScale + e - originX) * scale - offsetX,
-    (pageHeight + originY - b * x / strokeScale - d * y / strokeScale - f) * scale - offsetY,
+    (pageHeight + originY - b * x / strokeScale - d * y / strokeScale - f) * scaleY - offsetY,
   ];
   const paths = { [Symbol.iterator]: () => projectStrokeSubpaths(path.segments, pageHeight, scale, project, path.storedSegments, images) };
   if (path.storedDash && !images) throw new TypeError("Stored dash patterns require the asynchronous renderer");
@@ -1505,15 +1506,15 @@ function paintOperations(displayList: PdfDisplayList): readonly PdfPaintOperatio
 
 // PDF.js _prepareSMaskCanvas/_bakeSMaskCanvas: composite the group's backdrop
 // before converting luminosity, then apply the 256-entry transfer function.
-function *renderSoftMaskSteps(mask: PdfSoftMask, displayList: PdfDisplayList, scale: number, window?: PdfCropRect, images?: RasterImageInput, cairoSolidColors?: boolean): Generator<void, RgbaBitmap, void> {
+function *renderSoftMaskSteps(mask: PdfSoftMask, displayList: PdfDisplayList, scale: number, window?: PdfCropRect, images?: RasterImageInput, cairoSolidColors?: boolean, scaleY = scale): Generator<void, RgbaBitmap, void> {
   const bitmap = (yield* renderDisplayListLayerSteps({
     ...displayList, rotation: 0, glyphs: [], paths: [], images: [], operations: mask.operations,
-  }, { scale, transparent: true, cairoSolidColors }, scale, undefined, window, undefined, images, mask.storedOperations));
-  yield* applySoftMaskPixelsSteps(mask, bitmap, displayList, scale, window);
+  }, { scale, transparent: true, cairoSolidColors }, scale, undefined, window, undefined, images, mask.storedOperations, false, false, scaleY));
+  yield* applySoftMaskPixelsSteps(mask, bitmap, displayList, scale, window, scaleY);
   return bitmap;
 }
 
-function *applySoftMaskPixelsSteps(mask: PdfSoftMask, bitmap: RgbaBitmap, page: Pick<PdfDisplayList, "height" | "origin">, scale: number, window?: PdfCropRect): Generator<void, void, void> {
+function *applySoftMaskPixelsSteps(mask: PdfSoftMask, bitmap: RgbaBitmap, page: Pick<PdfDisplayList, "height" | "origin">, scale: number, window?: PdfCropRect, scaleY = scale): Generator<void, void, void> {
   const { data, width } = bitmap;
   const [originX, originY] = page.origin ?? [0, 0];
   const bounds = mask.bounds;
@@ -1535,7 +1536,7 @@ function *applySoftMaskPixelsSteps(mask: PdfSoftMask, bitmap: RgbaBitmap, page: 
     if (mask.subtype === "Alpha" && bounds) {
       const pixel = i / 4;
       const x = originX + ((window?.x ?? 0) + pixel % width + 0.5) / scale;
-      const y = originY + page.height - ((window?.y ?? 0) + Math.floor(pixel / width) + 0.5) / scale;
+      const y = originY + page.height - ((window?.y ?? 0) + Math.floor(pixel / width) + 0.5) / scaleY;
       if (x < bounds[0] || x >= bounds[2] || y < bounds[1] || y >= bounds[3]) value = outsideAlpha;
     }
     data[i] = data[i + 1] = data[i + 2] = 0;
@@ -1614,7 +1615,7 @@ function cairoColor(color: PdfRgbColor): PdfRgbColor {
 function* paintImageSteps(bitmap: RgbaBitmap, img: PdfEvaluatedImage,
   page: Pick<PdfDisplayList, "height" | "origin">, scale: number, window: PdfCropRect | undefined,
   images: RasterImageInput | undefined, clipMask: Uint8Array | undefined,
-  groupAlpha: Float32Array | undefined, splashImageSampling: boolean, work: number): Generator<void, number, void> {
+  groupAlpha: Float32Array | undefined, splashImageSampling: boolean, work: number, scaleY = scale): Generator<void, number, void> {
   const { data: rgba, width, height } = bitmap;
   const [originX, originY] = page.origin ?? [0, 0], pageTop = originY + page.height;
   const offsetX = window?.x ?? 0, offsetY = window?.y ?? 0;
@@ -1626,14 +1627,14 @@ function* paintImageSteps(bitmap: RgbaBitmap, img: PdfEvaluatedImage,
   const cornersPdfX = [e, a + e, a + c + e, c + e];
   const cornersPdfY = [f, b + f, b + d + f, d + f];
   const cornersPx = cornersPdfX.map(cx => (cx - originX) * scale - offsetX);
-  const cornersPy = cornersPdfY.map(cy => (pageTop - cy) * scale - offsetY);
+  const cornersPy = cornersPdfY.map(cy => (pageTop - cy) * scaleY - offsetY);
   // Poppler paints both endpoint pixels of axis-aligned images, including
   // fractional edges whose pixel centers lie outside the image rectangle.
   const axisAligned = (b === 0 && c === 0) || (a === 0 && d === 0);
   const clipMinPx = img.clipRect ? Math.floor((img.clipRect[0] - originX) * scale) - offsetX : 0;
   const clipMaxPx = img.clipRect ? Math.ceil((img.clipRect[2] - originX) * scale) - offsetX - 1 : width - 1;
-  const clipMinPy = img.clipRect ? Math.floor((pageTop - img.clipRect[3]) * scale) - offsetY : 0;
-  const clipMaxPy = img.clipRect ? Math.ceil((pageTop - img.clipRect[1]) * scale) - offsetY - 1 : height - 1;
+  const clipMinPy = img.clipRect ? Math.floor((pageTop - img.clipRect[3]) * scaleY) - offsetY : 0;
+  const clipMaxPy = img.clipRect ? Math.ceil((pageTop - img.clipRect[1]) * scaleY) - offsetY - 1 : height - 1;
   const left = Math.floor(cornersPx[0]!), top = Math.floor(cornersPy[3]!);
   const right = Math.floor(cornersPx[1]!), bottom = Math.floor(cornersPy[0]!);
   const dx = img.width / (right - left + 1), dy = img.height / (bottom - top + 1);
@@ -1648,7 +1649,8 @@ function* paintImageSteps(bitmap: RgbaBitmap, img: PdfEvaluatedImage,
 
   // Measure source-pixel footprints through the inverse transform so that
   // rotations/reflections reduce the appropriate source axis.
-  const widthScale = Math.hypot(d, c) * img.width / Math.abs(det * scale), heightScale = Math.hypot(b, a) * img.height / Math.abs(det * scale);
+  const widthScale = scale === scaleY ? Math.hypot(d, c) * img.width / Math.abs(det * scale) : Math.hypot(d / scale, c / scaleY) * img.width / Math.abs(det);
+  const heightScale = scale === scaleY ? Math.hypot(b, a) * img.height / Math.abs(det * scale) : Math.hypot(b / scale, a / scaleY) * img.height / Math.abs(det);
   let sampler: RetainedImageSampler | undefined;
   if (img.storedRgba) {
     images!.request = {kind:"prepare",image:img,widthScale:splashDown ? 1 : widthScale,heightScale:splashDown ? 1 : heightScale}; yield;
@@ -1658,15 +1660,15 @@ function* paintImageSteps(bitmap: RgbaBitmap, img: PdfEvaluatedImage,
   // As in PDF.js getImageSmoothingEnabled, smooth downscaling even when
   // Interpolate is absent. The largest singular value detects enlargement
   // under skew as well as ordinary axis-aligned scaling.
-  const ax = a * scale / img.width, ay = b * scale / img.width;
-  const bx = c * scale / img.height, by = d * scale / img.height;
+  const ax = a * scale / img.width, ay = b * scaleY / img.width;
+  const bx = c * scale / img.height, by = d * scaleY / img.height;
   const s1 = ax * ax + ay * ay, s2 = bx * bx + by * by, cross = ax * bx + ay * by;
   const smooth = Math.fround((s1 + s2 + Math.hypot(s1 - s2, 2 * cross)) / 2) <= 1;
   const sample = new Float64Array(4);
 
   for (let py = minPy, sy = (minPy - top) * dy; py <= maxPy; py++, sy += dy) {
     if (++work % 16384 === 0) yield;
-    const yPdf = pageTop - (py + offsetY + 0.5) / scale;
+    const yPdf = pageTop - (py + offsetY + 0.5) / scaleY;
     if (img.clipRect && (yPdf < img.clipRect[1] || yPdf > img.clipRect[3])) continue;
     const dyPdf = yPdf - f;
     for (let px = minPx, sx = (minPx - left) * dx; px <= maxPx; px++, sx += dx) {
@@ -1729,14 +1731,15 @@ function *renderDisplayListLayerSteps(
   images?: RasterImageInput,
   storedOperations?: PdfStoredOperations,
   knockout = false,
-  shapeOnly = false
+  shapeOnly = false,
+  scaleY = scale
 ): Generator<void, RgbaBitmap, void> {
   let work = 0;
   const [originX, originY] = displayList.origin ?? [0, 0];
   const pageTop = originY + displayList.height;
   const offsetX = window?.x ?? 0, offsetY = window?.y ?? 0;
   const width = window?.width ?? Math.max(1, Math.ceil(displayList.width * scale));
-  const height = window?.height ?? Math.max(1, Math.ceil(displayList.height * scale));
+  const height = window?.height ?? Math.max(1, Math.ceil(displayList.height * scaleY));
   for (const op of paintOperations(displayList)) {
     if (op.kind === "glyph" && !op.value.outline) {
       getStandardFontOutlines(op.value.fontName);
@@ -1824,8 +1827,8 @@ function *renderDisplayListLayerSteps(
       // Both scratch layers are bounded by the caller's raster window.
       const childList = { ...displayList, operations: [original] };
       const childOptions = { ...options, transparent: true };
-      const shape = yield* renderDisplayListLayerSteps(childList, childOptions, scale, undefined, window, undefined, images, undefined, false, true);
-      const child = yield* renderDisplayListLayerSteps(childList, childOptions, scale, backdrop, window, undefined, images);
+      const shape = yield* renderDisplayListLayerSteps(childList, childOptions, scale, undefined, window, undefined, images, undefined, false, true, scaleY);
+      const child = yield* renderDisplayListLayerSteps(childList, childOptions, scale, backdrop, window, undefined, images, undefined, false, false, scaleY);
       for (let i = 0; i < rgba.length; i += 4) {
         if (++work % 16384 === 0) yield;
         const remaining = rgba[i + 3]! / 255 * (1 - shape.data[i + 3]! / 255);
@@ -1845,8 +1848,8 @@ function *renderDisplayListLayerSteps(
     const strokeMode = options.thinLineMode === "shape" ? "none" : options.thinLineMode;
     if (operation.kind === "path") {
       const path = operation.value;
-      if (path.fillColor) fillEdges = yield* cacheEdgesSteps(screenFillEdges(path.segments, scale, originX, pageTop, offsetX, offsetY, path.storedSegments, images, false, collapsed), path.storedSegments?.storage, images);
-      if (path.strokeColor) outlineEdges = yield* cacheEdgesSteps(strokeEdges(strokeContourPoints(path, displayList.height, scale, originX, originY, offsetX, offsetY, images, strokeMode)), path.storedSegments?.storage, images);
+      if (path.fillColor) fillEdges = yield* cacheEdgesSteps(screenFillEdges(path.segments, scale, originX, pageTop, offsetX, offsetY, path.storedSegments, images, false, collapsed, scaleY), path.storedSegments?.storage, images);
+      if (path.strokeColor) outlineEdges = yield* cacheEdgesSteps(strokeEdges(strokeContourPoints(path, displayList.height, scale, originX, originY, offsetX, offsetY, images, strokeMode, scaleY)), path.storedSegments?.storage, images);
       if ((!fillEdges || Array.isArray(fillEdges)) && (!outlineEdges || Array.isArray(outlineEdges))) {
         // Cull using actual fill and stroke outlines, including caps and joins,
         // before constructing clip masks. Oversized streaming paths stay visible.
@@ -1868,12 +1871,12 @@ function *renderDisplayListLayerSteps(
       const group = operation.value;
       const bitmap = (yield* renderDisplayListLayerSteps(
         { ...displayList, operations: group.operations },
-        { ...options, transparent: true }, scale, !shapeOnly && needsGroupBackdrop(group) ? rgba : undefined, window, undefined, images, group.storedOperations, group.knockout, shapeOnly
+        { ...options, transparent: true }, scale, !shapeOnly && needsGroupBackdrop(group) ? rgba : undefined, window, undefined, images, group.storedOperations, group.knockout, shapeOnly, scaleY
       ));
       for (let i = 3; i < bitmap.data.length; i += 4) { if (++work % 16384 === 0) yield; bitmap.data[i] = Math.round(bitmap.data[i]! * (shapeOnly ? 1 : group.alpha)); }
       operation = { kind: "image", value: {
         name: "TransparencyGroup", width: bitmap.width, height: bitmap.height, decodedRgba: bitmap.data,
-        matrix: [bitmap.width / scale, 0, 0, bitmap.height / scale, originX + offsetX / scale, pageTop - (offsetY + bitmap.height) / scale],
+        matrix: [bitmap.width / scale, 0, 0, bitmap.height / scaleY, originX + offsetX / scale, pageTop - (offsetY + bitmap.height) / scaleY],
         colorSpace: "DeviceRGB", bitsPerComponent: 8, blendMode: group.blendMode, clipRect: group.clipRect,
       } };
     }
@@ -1889,7 +1892,7 @@ function *renderDisplayListLayerSteps(
         if (!clip) { yield; continue; }
         if (++work % 16384 === 0) yield;
         const { segments, fillRule } = "segments" in clip ? clip : { segments: clip, fillRule: "nonzero" as const };
-        (yield* fillMaskScanline4x4Steps(clipMask, width, height, scanline, screenFillEdges(segments, scale, originX, pageTop, offsetX, offsetY, "segments" in clip ? clip.storedSegments : undefined, images), fillRule, !firstClip));
+        (yield* fillMaskScanline4x4Steps(clipMask, width, height, scanline, screenFillEdges(segments, scale, originX, pageTop, offsetX, offsetY, "segments" in clip ? clip.storedSegments : undefined, images, false, undefined, scaleY), fillRule, !firstClip));
         firstClip = false;
       }
       cachedClips = clips;
@@ -1900,7 +1903,7 @@ function *renderDisplayListLayerSteps(
     const softMask = shapeOnly ? undefined : original.value.softMask;
     if (softMask) {
       if (softMask !== cachedSoftMask) {
-        cachedSoftMaskPixels = (yield* renderSoftMaskSteps(softMask, displayList, scale, window, images, options.cairoSolidColors)).data;
+        cachedSoftMaskPixels = (yield* renderSoftMaskSteps(softMask, displayList, scale, window, images, options.cairoSolidColors, scaleY)).data;
         cachedSoftMask = softMask;
       }
       if (clipMask) {
@@ -1919,7 +1922,7 @@ function *renderDisplayListLayerSteps(
           if (++work % 16384 === 0) yield;
           const layer = (yield* renderDisplayListLayerSteps({
             ...displayList, rotation: 0, paths: [], glyphs: [], images: [image], operations: [{ kind: "image", value: image }],
-          }, { scale, transparent: true }, scale, undefined, window, undefined, images)).data;
+          }, { scale, transparent: true }, scale, undefined, window, undefined, images, undefined, false, false, scaleY)).data;
           for (let px = 0; px < width * height; px++) { if (++work % 16384 === 0) yield; imageMask[px] = Math.round(imageMask[px]! * layer[px * 4 + 3]! / 255); }
         }
         if (imageClipMasks.size === 4) imageClipMasks.delete(imageClipMasks.keys().next().value!);
@@ -1941,20 +1944,20 @@ function *renderDisplayListLayerSteps(
       const path = operation.value;
       if (path.fillColor) {
         const edges = fillEdges!;
-        const clipScreen: [number, number, number, number] | undefined = path.clipRect ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
+        const clipScreen: [number, number, number, number] | undefined = path.clipRect ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scaleY - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scaleY - offsetY] : undefined;
         (yield* fillEdgesScanline4x4Steps(rgba, width, height, scanline, edges, transferColor(options.cairoSolidColors ? cairoColor(path.fillColor) : path.fillColor, path.transferMaps), shapeOnly ? 1 : path.fillAlpha ?? 1, path.fillRule ?? "nonzero", clipScreen, (glyphOutline ? aaTxt : aaVec), path.blendMode, clipMask, groupAlpha, undefined, undefined,
-          Array.isArray(edges) && collapsed.length <= 128 ? collapsed : screenFillEdges(path.segments, scale, originX, pageTop, offsetX, offsetY, path.storedSegments, images, true), glyphOutline && !aaTxt));
+          Array.isArray(edges) && collapsed.length <= 128 ? collapsed : screenFillEdges(path.segments, scale, originX, pageTop, offsetX, offsetY, path.storedSegments, images, true, undefined, scaleY), glyphOutline && !aaTxt));
       }
       if (path.strokeColor) {
         const strokeAlpha = shapeOnly ? 1 : path.strokeAlpha ?? 1;
         const edges = outlineEdges!;
         const clipScreen: [number, number, number, number] | undefined = path.clipRect
-          ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scale - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scale - offsetY] : undefined;
+          ? [(path.clipRect[0] - originX) * scale - offsetX, (pageTop - path.clipRect[3]) * scaleY - offsetY, (path.clipRect[2] - originX) * scale - offsetX, (pageTop - path.clipRect[1]) * scaleY - offsetY] : undefined;
         (yield* fillEdgesScanline4x4Steps(rgba, width, height, scanline, edges, transferColor(options.cairoSolidColors ? cairoColor(path.strokeColor) : path.strokeColor, path.transferMaps), strokeAlpha, "nonzero", clipScreen,
           glyphOutline ? aaTxt : aaVec, path.blendMode, clipMask, groupAlpha,
           !glyphOutline && path.strokeWidth > 0 && strokeMode === "none"
             ? [path.strokeWidth * scale * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[0], path.strokeMatrix[2]) : 1),
-              path.strokeWidth * scale * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[1], path.strokeMatrix[3]) : 1)]
+              path.strokeWidth * scaleY * (path.strokeMatrix ? Math.hypot(path.strokeMatrix[1], path.strokeMatrix[3]) : 1)]
             : undefined,
           // Splash uses the signed device x component, including under
           // rotation/reflection, and truncates opacity to eight bits.
@@ -1964,7 +1967,7 @@ function *renderDisplayListLayerSteps(
       }
     } else if (operation.kind === "image") {
       work = yield* paintImageSteps({ data: rgba, width, height }, operation.value, displayList, scale, window,
-        images, clipMask, groupAlpha, !!options.splashImageSampling && original.kind === "image", work);
+        images, clipMask, groupAlpha, !!options.splashImageSampling && original.kind === "image", work, scaleY);
     }
   }
 
@@ -2008,28 +2011,30 @@ function *renderDisplayListLayerSteps(
   return { width, height, data: rgba };
 }
 
-export type PdfRasterWindowOptions = Pick<RenderToPngOptions, "hideText" | "splashImageSampling" | "scale" | "dpi" | "dpiX" | "background" | "transparent" | "antialiasText" | "antialiasVector" | "thinLineMode">;
+export type PdfRasterWindowOptions = Pick<RenderToPngOptions, "hideText" | "splashImageSampling" | "scale" | "dpi" | "dpiX" | "dpiY" | "background" | "transparent" | "antialiasText" | "antialiasVector" | "thinLineMode">;
 
 /** Rasterize a window in the unrotated, scaled media-box pixel grid. Surface and
  * mask dimensions follow the window; evaluated operations/resources remain owned
- * by the caller. Crop, rotation and anisotropic resampling belong to the driver. */
+ * by the caller. Crop and rotation belong to the driver. */
 export function *renderDisplayListWindowSteps(displayList: PdfDisplayList, window: PdfCropRect,
   options: PdfRasterWindowOptions = {}): Generator<void, RgbaBitmap, void> {
-  const scale = rasterWindowScale(displayList, window, options);
-  return yield* renderDisplayListLayerSteps(displayList, options, scale, undefined, window);
+  const [scale, scaleY] = rasterWindowScale(displayList, window, options);
+  return yield* renderDisplayListLayerSteps(displayList, options, scale, undefined, window, undefined, undefined, undefined, false, false, scaleY);
 }
 
-function rasterWindowScale(page: Pick<PdfDisplayList, "width" | "height" | "userUnit">, window: PdfCropRect, options: PdfRasterWindowOptions): number {
+function rasterWindowScale(page: Pick<PdfDisplayList, "width" | "height" | "userUnit">, window: PdfCropRect, options: PdfRasterWindowOptions): readonly [number, number] {
   const userUnit = page.userUnit ?? 1;
   const resolution = options.dpiX ?? (options.scale === undefined ? options.dpi : undefined);
   const dpi = resolution === undefined ? undefined : resolution * userUnit;
   const scale = (options.dpiX !== undefined ? options.dpiX / 72 : options.scale ?? (options.dpi ? options.dpi / 72 : 1.5)) * userUnit;
   // Match the page driver's DPI arithmetic, including fractional scaling DPI.
   const extent = (points: number) => Math.max(1, Math.ceil(dpi === undefined ? points * scale : points * dpi / 72));
-  const width = extent(page.width), height = extent(page.height);
-  if (!Number.isFinite(scale) || scale <= 0 || ![width, height, window.x, window.y, window.width, window.height, window.x + window.width, window.y + window.height, window.width * window.height * 4].every(Number.isSafeInteger)
+  const scaleY = options.dpiY !== undefined ? options.dpiY / 72 * userUnit : scale;
+  const resolutionY = options.dpiY ?? resolution;
+  const width = extent(page.width), height = Math.max(1, Math.ceil(resolutionY === undefined ? page.height * scaleY : page.height * (resolutionY * userUnit) / 72));
+  if (![scale, scaleY].every(value => Number.isFinite(value) && value > 0) || ![width, height, window.x, window.y, window.width, window.height, window.x + window.width, window.y + window.height, window.width * window.height * 4].every(Number.isSafeInteger)
     || window.x < 0 || window.y < 0 || window.width <= 0 || window.height <= 0 || window.x + window.width > width || window.y + window.height > height) throw new RangeError("Invalid PDF raster window");
-  return scale;
+  return [scale, scaleY];
 }
 
 /** Consume a replayable operation source without collecting a page display list.
@@ -2040,7 +2045,7 @@ function rasterWindowScale(page: Pick<PdfDisplayList, "width" | "height" | "user
 export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "width" | "height" | "origin" | "userUnit">,
   operations: (() => AsyncIterable<PdfPaintOperation>) | PdfStoredOperations, window: PdfCropRect,
   options: PdfRasterWindowOptions & { readonly signal?: AbortSignal } = {}, samplerCache: RetainedImageSamplerCache = {}): Promise<RgbaBitmap> {
-  const scale = rasterWindowScale(page, window, options);
+  const [scale, scaleY] = rasterWindowScale(page, window, options);
   const { signal } = options; signal?.throwIfAborted();
   async function* cursor(operations: () => AsyncIterable<PdfPaintOperation>): AsyncGenerator<PdfPaintOperation, void, void> {
     const source = operations()[Symbol.asyncIterator](); let failed = false, pulls = 0;
@@ -2065,11 +2070,11 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
   // Pull it directly; the raster driver below checks again before painting.
   const source = typeof operations === "function" ? cursor(operations) : readStoredOperations(operations, signal, [
     (page.origin?.[0] ?? 0) + window.x / scale,
-    (page.origin?.[1] ?? 0) + page.height - (window.y + window.height) / scale,
+    (page.origin?.[1] ?? 0) + page.height - (window.y + window.height) / scaleY,
     (page.origin?.[0] ?? 0) + (window.x + window.width) / scale,
-    (page.origin?.[1] ?? 0) + page.height - window.y / scale
+    (page.origin?.[1] ?? 0) + page.height - window.y / scaleY
   ]);
-  const work = renderDisplayListLayerSteps(list, options, scale, undefined, window, input, images);
+  const work = renderDisplayListLayerSteps(list, options, scale, undefined, window, input, images, undefined, false, false, scaleY);
   let failed = false, ticks = 0, samples = 0, yieldedAt = performance.now(), sinceYield = 0;
   try {
     let step = work.next();
@@ -2111,7 +2116,6 @@ export function *renderDisplayListToBitmapSteps(
   displayList: PdfDisplayList,
   options: RenderToPngOptions = {}
 ): Generator<void, RgbaBitmap, void> {
-  let work = 0;
   const userUnit = displayList.userUnit ?? 1;
   const baseScale = options.scale ?? (options.dpi ? options.dpi / 72 : 1.5);
   const scaleX = (options.dpiX !== undefined ? options.dpiX / 72 : baseScale) * userUnit;
@@ -2123,29 +2127,8 @@ export function *renderDisplayListToBitmapSteps(
   const rounding = options.dpiX !== undefined || options.dpiY !== undefined || options.dpi !== undefined ? Math.ceil : Math.round;
   // Multiply by DPI before dividing: 792 * (150 / 72) exceeds 1650 by one ULP.
   const extent = (points: number, scale: number, dpi?: number) => rounding(dpi === undefined ? points * scale : points * dpi / 72);
-  const window = { x: 0, y: 0, width: Math.max(1, extent(displayList.width, scaleX, dpiX)), height: Math.max(1, extent(displayList.height, scaleX, dpiX)) };
-  let result = yield* renderDisplayListLayerSteps(displayList, options, scaleX, undefined, window);
-  const { width, height, data: rgba } = result;
-  if (Math.abs(scaleX - scaleY) > 1e-6) {
-    const targetW = width;
-    const targetH = Math.max(1, extent(displayList.height, scaleY, dpiY));
-    const resampled = new Uint8Array(targetW * targetH * 4);
-    for (let y = 0; y < targetH; y++) {
-    if (++work % 16384 === 0) yield;
-      const sy = Math.min(height - 1, Math.floor((y / targetH) * height));
-      for (let x = 0; x < targetW; x++) {
-    if (++work % 16384 === 0) yield;
-        const sx = Math.min(width - 1, Math.floor((x / targetW) * width));
-        const sIdx = (sy * width + sx) * 4;
-        const dIdx = (y * targetW + x) * 4;
-        resampled[dIdx] = rgba[sIdx]!;
-        resampled[dIdx + 1] = rgba[sIdx + 1]!;
-        resampled[dIdx + 2] = rgba[sIdx + 2]!;
-        resampled[dIdx + 3] = rgba[sIdx + 3]!;
-      }
-    }
-    result = { width: targetW, height: targetH, data: resampled };
-  }
+  const window = { x: 0, y: 0, width: Math.max(1, extent(displayList.width, scaleX, dpiX)), height: Math.max(1, extent(displayList.height, scaleY, dpiY)) };
+  let result = yield* renderDisplayListLayerSteps(displayList, options, scaleX, undefined, window, undefined, undefined, undefined, false, false, scaleY);
 
   if (options.useCropBox) {
     const box = getDisplayListCropBox(displayList);

@@ -10,7 +10,7 @@ import { trackAnonymousFiles } from "../packages/pdf-ast/testing/fuse.js";
 const commandSource = new URL("../packages/safe-bash-command-pdftoppm/src/index.ts", import.meta.url);
 const dependency = findPackageJSON("@poe-code/pdf-ast", commandSource)!;
 vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../packages/pdf-ast/src/index.js"));
-const { createPdftoppmCommands, runPdftoppmCli, runPdftoppmCliSync, runPdftocairoCli, runPdftocairoCliSync } = await import("../packages/safe-bash-command-pdftoppm/src/index.js");
+const { createPdftocairoCommand, createPdftoppmCommands, runPdftoppmCli, runPdftoppmCliSync, runPdftocairoCli, runPdftocairoCliSync } = await import("../packages/safe-bash-command-pdftoppm/src/index.js");
 const { createCommandArguments }: typeof import("safe-bash-contracts/command") = await import(
   join(dirname(findPackageJSON("safe-bash-contracts", commandSource)!), "dist/command.js"));
 
@@ -110,3 +110,33 @@ for (const cairo of [false, true]) {
     await retained(imagePdf(256, 256), cairo, true, failure);
   });
 }
+
+it.each([0, 90, 270] as const)("Cairo preserves painted coordinates with explicit unequal targets at rotation %i", async rotation => {
+  const doc = PdfDocument.create(), page = doc.addPage([120, 80]);
+  page.setRotation(rotation);
+  page.drawRect({ x: 10, y: 10, width: 20, height: 10, fill: { r: 1, g: 0, b: 0 } });
+  const input = doc.save(), width = rotation === 0 ? 80 : 240, height = rotation === 0 ? 240 : 80;
+  const args = ["-png", "-singlefile", "-scale-to-x", String(width), "-scale-to-y", String(height), "in.pdf", "out"];
+  const check = (bytes: Uint8Array) => {
+    const image = decodePng(bytes), bounds = [Infinity, Infinity, 0, 0];
+    expect([image.width, image.height]).toEqual([width, height]);
+    for (let i = 0; i < image.data.length; i += 4) if (image.data[i]! > 200 && image.data[i + 1]! < 30 && image.data[i + 2]! < 30) {
+      const x = i / 4 % width, y = Math.floor(i / 4 / width);
+      bounds[0] = Math.min(bounds[0]!, x); bounds[1] = Math.min(bounds[1]!, y);
+      bounds[2] = Math.max(bounds[2]!, x + 1); bounds[3] = Math.max(bounds[3]!, y + 1);
+    }
+    expect(bounds).toEqual(rotation === 90 ? [30, 7, 60, 20] : rotation === 270 ? [180, 60, 210, 73] : [7, 180, 20, 210]);
+  };
+  const files = new Map([["in.pdf", input]]);
+  expect((await runPdftocairoCli(args, files)).exitCode).toBe(0); check(files.get("out.png")!);
+  expect(runPdftocairoCliSync(args, files).exitCode).toBe(0); check(files.get("out.png")!);
+  const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/in.pdf", input);
+  const carrier = createCommandArguments(args);
+  const result = await createPdftocairoCommand().execute({
+    command: "pdftocairo", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    signal: new AbortController().signal, stdin: (async function* () {})(),
+    stdout: { async write() {} }, stderr: { async write() {} }
+  });
+  expect(result.exitCode).toBe(0); check(await readFuseFile(fs, "/out.png"));
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});

@@ -1104,6 +1104,8 @@ export interface PdfContentEvaluationOptions {
   readonly skipImages?: boolean | undefined;
   /** Text extraction still evaluates outlines used by clips, patterns and Type3 painting. */
   readonly skipGlyphOutlines?: boolean | undefined;
+  /** Raster consumers need completed outlines, without extraction-only glyph metrics. */
+  readonly glyphsAsPaths?: boolean | undefined;
   /** Original encoded glyph span and its equivalent TJ displacement for content editing. */
   readonly onTextGlyph?: ((token: PdfCosString, offset: number, byteLength: number, bbox: PdfRect, displacement: number) => void) | undefined;
   /** Intrinsic mesh geometry and shading surfaces, admitted before allocation.
@@ -2164,8 +2166,6 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               // Type3 CharProcs ignore text rendering modes other than invisible (Tr3).
               if (font?.subtype !== "Type3" && st.textRenderMode >= 4 && st.textRenderMode <= 7) hasTextClip = true;
               const totalMatrix = multiplyMatrices(tm, st.ctm);
-              const [px, py] = [totalMatrix[4], totalMatrix[5] + st.rise];
-              const effectiveFontSize = st.fontSize * Math.hypot(totalMatrix[0], totalMatrix[1]);
               let advance1000 = font
                 ? (yield* fontWidth(font, item.cid ?? item.charCode)) ?? font.defaultWidth
                 : metrics.widthsByCode[item.charCode] ?? metrics.defaultWidth;
@@ -2374,6 +2374,13 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               const spacing = st.charSpace + (item.isSpace ? st.wordSpace : 0);
               const advUser = vertical ? verticalAdvance * st.fontSize / 1000 + spacing
                 : (advance1000 * st.fontSize / 1000 + spacing) * scaleH;
+              if (params.glyphsAsPaths && !params.onTextGlyph && glyphPaint) {
+                yield* emit({ kind: "path", glyphOutline: true, value: glyphPaint });
+                tm = multiplyMatrices([1, 0, 0, 1, vertical ? 0 : advUser, vertical ? advUser : 0], tm);
+                continue;
+              }
+              const [px, py] = [totalMatrix[4], totalMatrix[5] + st.rise];
+              const effectiveFontSize = st.fontSize * Math.hypot(totalMatrix[0], totalMatrix[1]);
               // Vertical advance is independent of DW and horizontal scaling.
               const [nextX, nextY] = transformPoint(totalMatrix,
                 font?.type3TextScale !== undefined ? advUser : advance1000 * st.fontSize / 1000 * scaleH, 0);

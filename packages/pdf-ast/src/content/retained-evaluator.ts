@@ -34,6 +34,8 @@ export interface PdfRetainedEvaluationOptions extends ParseContentRangeOptions {
   /** Text extraction skips image painting except masks that can paint pattern text. */
   readonly skipImages?: boolean;
   readonly skipGlyphOutlines?: boolean;
+  /** Emit completed glyph outlines directly for raster replay. */
+  readonly glyphsAsPaths?: boolean;
   readonly maxImageBytes?: number;
   /** Raster-only Splash reduction; omit when retaining images for other uses. */
   readonly imageRasterScale?: number;
@@ -152,7 +154,7 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
     finally { await owner.close().catch(error => { if (!failed) throw error; }); }
   }
   const input = "events" in content ? (async function* () { yield* content.events; })() : cursor(content);
-  const work = evaluateContentSteps({...params,geometryStorage:options.imageStorage ?? options.pathStorage,geometrySignal:options.signal,skipImages:options.skipImages,skipGlyphOutlines:options.skipGlyphOutlines});
+  const work = evaluateContentSteps({...params,geometryStorage:options.imageStorage ?? options.pathStorage,geometrySignal:options.signal,skipImages:options.skipImages,skipGlyphOutlines:options.skipGlyphOutlines,glyphsAsPaths:options.glyphsAsPaths});
   const nested = new Map<PdfEvaluationContentSource, AsyncGenerator<PdfContentEvent, void, void>>();
   const fonts: { resources: PdfCosDict | undefined; name: string; font: ResolvedPageFont | undefined }[] = [];
   const resourceOptions = { onWarning: options.onWarning, chunkBytes, maxStagingBytes: options.maxStagingBytes ?? Infinity, onAllocation: charge, ...(signal ? { signal } : {}) };

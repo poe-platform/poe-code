@@ -66,7 +66,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
       let work = 0, yieldedAt = performance.now(), yieldedAfter = 0;
       const samplerCache: RetainedImageSamplerCache = {};
       const paints = options.imageStorage ? new StoredOperationsWriter(options.imageStorage, signal) : undefined;
-      if (paints) for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) {
+      if (paints) for await (const event of page.evaluateSteps(shared, { ...options, glyphsAsPaths: true, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) {
         const operation = event.operation;
         const glyph = operation.kind === "glyph" ? operation.value : undefined;
         const path = operation.kind === "path" ? operation.value : glyph?.outline;
@@ -74,7 +74,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
         // effects. Evaluation still applies text clipping and graphics state.
         const unpainted = ((path && !path.fillColor && !path.strokeColor) ||
           (glyph && (glyph.renderMode === 3 || (!glyph.outline && !glyph.unicode.trim())))) && !operationEffects(operation);
-        if (!event.captured && !unpainted && !(options.hideText && (operation.kind === "glyph" || operation.textSource))) {
+        if (!event.captured && !unpainted && !(options.hideText && (operation.kind === "glyph" || (operation.kind === "path" && operation.glyphOutline) || operation.textSource))) {
           // Raster replay needs the painted outline, not the glyph's extraction
           // labels, metrics or duplicate placement. Leave fallback glyphs intact.
           if (glyph?.outline && glyph.renderMode !== 3 && glyph.blendMode === glyph.outline.blendMode) {
@@ -146,7 +146,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
             if (++work % 32 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
             signal?.throwIfAborted();
             const tile = await renderOperationStreamWindow(geometry, stored ?? async function* () {
-              for await (const event of page.evaluateSteps(shared, { ...options, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) if (!event.captured) yield event.operation;
+              for await (const event of page.evaluateSteps(shared, { ...options, glyphsAsPaths: true, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) if (!event.captured) yield event.operation;
             }, { x: tx, y: ty, width: tw, height: th }, { ...options, scale: scaleX, dpiX }, samplerCache);
             if (direct) buffer = tile.data;
             else if (rotation === 0 && !resample) {

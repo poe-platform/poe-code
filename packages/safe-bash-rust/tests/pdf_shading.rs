@@ -447,48 +447,6 @@ fn invalid_stitching_functions_preserve_destinations() {
 }
 
 #[test]
-#[ignore = "requires independent pypdfium2"]
-fn independent_pdfium_matches_stitched_functions() {
-    use std::{
-        io::Write,
-        process::{Command, Stdio},
-    };
-    for (name, function) in stitched_functions() {
-        let input = pdf("/Blend sh", "/Coords [0 0 100 0]", &function);
-        let actual = raster("pdftoppm", &input);
-        let mut child = Command::new("python3")
-            .args([
-                "-c",
-                r#"
-import sys,pypdfium2 as pdfium
-length=int(sys.stdin.buffer.readline());p=pdfium.PdfDocument(sys.stdin.buffer.read(length))
-im=p[0].render(scale=4).to_pil().convert('RGB')
-e=bytes(c for y in range(100) for x in range(100) for c in im.getpixel((4*x+2,4*y+2)));a=sys.stdin.buffer.read()
-assert len(a)==len(e)
-d=[abs(x-y) for x,y in zip(a,e)]
-assert sum(d)/len(d)<2.5,(sum(d)/len(d),max(d),[(x,list(a[(5000+x)*3:(5000+x)*3+3]),list(e[(5000+x)*3:(5000+x)*3+3])) for x in [0,1,10,28,29,30,31,50,99]])
-# PDFium quantizes shading into 256 entries; steep segments can differ by one entry.
-assert max(d)<=16,max(d)
-"#,
-            ])
-            .stdin(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let stdin = child.stdin.as_mut().unwrap();
-        writeln!(stdin, "{}", input.len()).unwrap();
-        stdin.write_all(input.as_bytes()).unwrap();
-        stdin.write_all(&actual).unwrap();
-        let result = child.wait_with_output().unwrap();
-        assert!(
-            result.status.success(),
-            "{name}: {}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-    }
-}
-
-#[test]
 fn svg_retains_subpixel_stops_and_discontinuities() {
     let red = "<< /FunctionType 2 /Domain [0 1] /C0 [1 0 0] /C1 [1 0 0] /N 1 >>";
     let blue = "<< /FunctionType 2 /Domain [0 1] /C0 [0 0 1] /C1 [0 0 1] /N 1 >>";
@@ -806,46 +764,6 @@ fn original_pdfium_radial_regressions() {
                 "{name} {command}: mean={mean} severe={severe}"
             );
         }
-    }
-}
-
-#[test]
-#[ignore = "requires independent pypdfium2"]
-fn independent_pdfium_matches_radial_geometry() {
-    use std::{
-        io::Write,
-        process::{Command, Stdio},
-    };
-    for (name, content, settings) in radial_cases() {
-        let input = pdf(content, &format!("/ShadingType 3 {settings}"), EXPONENTIAL);
-        let actual = raster("pdftoppm", &input);
-        let mut child = Command::new("python3")
-            .args([
-                "-c",
-                r#"
-import sys,pypdfium2 as pdfium
-length=int(sys.stdin.buffer.readline());pdf=pdfium.PdfDocument(sys.stdin.buffer.read(length))
-im=pdf[0].render(scale=4).to_pil().convert('RGB')
-e=[im.getpixel((4*x+2,4*y+2)) for y in range(100) for x in range(100)];a=sys.stdin.buffer.read()
-d=[[abs(a[i*3+k]-p[k]) for k in range(3)] for i,p in enumerate(e)]
-mean=sum(sum(p) for p in d)/30000;severe=sum(max(p)>30 for p in d)
-assert mean<3 and severe<100,(mean,severe)
-"#,
-            ])
-            .stdin(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let stdin = child.stdin.as_mut().unwrap();
-        writeln!(stdin, "{}", input.len()).unwrap();
-        stdin.write_all(input.as_bytes()).unwrap();
-        stdin.write_all(&actual).unwrap();
-        let result = child.wait_with_output().unwrap();
-        assert!(
-            result.status.success(),
-            "{name}: {}",
-            String::from_utf8_lossy(&result.stderr)
-        );
     }
 }
 

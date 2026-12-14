@@ -9,7 +9,7 @@ export function assertInstalledImports(packageRoot, entries) {
     import { isBuiltin, registerHooks } from 'node:module';
     const root = ${JSON.stringify(packageRoot.href)};
     const manifest = JSON.parse(readFileSync(new URL('package.json', root), 'utf8'));
-    const dependencies = Object.keys(manifest.dependencies ?? {});
+    const dependencies = Object.keys({ ...manifest.dependencies, ...manifest.peerDependencies });
     registerHooks({ resolve(specifier, context, nextResolve) {
       if (context.parentURL?.startsWith(new URL('dist/', root).href)
           && !isBuiltin(specifier) && !specifier.startsWith('.') && !specifier.startsWith('#')) {

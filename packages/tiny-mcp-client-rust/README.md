@@ -1,8 +1,10 @@
 # tiny-mcp-client-rust
 
-An independent Rust MCP client with native Node bindings. Safe FS supports its
-embedded credential runtime; `tiny-stdio-mcp-server-rust` supplies its public wire
-types. Both dependencies are installed automatically. This private additive package is under development.
+An independent Rust MCP client with native Node bindings. Its embedded credential
+runtime shares the application's public `@poe-platform/safe-fs` peer (`^1.0.43`),
+so OAuth persistence uses the same filesystem types and errors as the caller.
+`tiny-stdio-mcp-server-rust` supplies its public wire types. Dependencies and the
+SafeFS peer are installed automatically. This private additive package is under development.
 
 The first checkpoint implements client JSON-RPC envelope parsing: requests,
 notifications, successful/error responses and malformed-message diagnostics.

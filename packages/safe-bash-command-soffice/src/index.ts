@@ -2177,7 +2177,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (index && !(tabStops && words[index - 1] === "\t")) {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
-              const preciseLayout = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+              const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
+              const preciseLayout = preciseTracking && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               changeRunBorder(active);
               const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const spaceSize = sized ? script.size : size, rise = active?.baselineRise ?? script.baselineRise;
@@ -2198,7 +2199,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const spaceRounding = roundBodySpaces ? (docxRunWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint)
                 - docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) / spaceSize * 1000 : 0;
               const afterSpace = roundSpace ? -Math.trunc(spaceRounding - (spacingTwips - beforeTwips) / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000 : wordSpacing;
-              const trackingLoss = preciseLayout ? docxFitSpacing(active?.characterSpacing, spaceSize) - tracking : 0;
+              const trackingLoss = preciseTracking ? docxFitSpacing(active?.characterSpacing, spaceSize) - tracking : 0;
               if (tracking < 0 && sameDocxRunProperties(previousStyle, active)) {
                 x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
                 layoutLoss += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, trackingLoss);
@@ -2271,7 +2272,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const style = styles[styleIndex];
               const active = style && style.start <= offset ? style : undefined;
-              const preciseLayout = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+              const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
+              const preciseLayout = preciseTracking && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               changeRunBorder(active);
               if (paintStyleIndex !== styleIndex) {
                 if (layoutLoss && !sameDocxRunProperties(styles[paintStyleIndex], active)) { x += layoutLoss; layoutLoss = 0; }
@@ -2329,7 +2331,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 for (const segment of active?.smallCaps ? docxSmallCaps(part, paintSize, active.turkishCase) : [{text: part, size: paintSize}]) {
                   font = runFont(active?.fontFamily, bold, italic, segment.text, bodyPaint);
                   const tracking = docxCharacterSpacing(active?.characterSpacing, segment.size);
-                  const trackingLoss = preciseLayout ? docxFitSpacing(active?.characterSpacing, segment.size) - tracking : 0;
+                  const trackingLoss = preciseTracking ? docxFitSpacing(active?.characterSpacing, segment.size) - tracking : 0;
                   const segmentLayoutLoss = (preciseLayout
                     ? (docxFitWidth(segment.text, segment.size, bold, !!italic, active?.fontFamily) - font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 : 0)
                     + Math.max(0, trackingLoss) + (tracking < 0 && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(text[offset - 1] ?? "", segment.text[0]!, trackingLoss) : 0);

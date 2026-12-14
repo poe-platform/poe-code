@@ -2017,7 +2017,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           while (offset < limit) {
             while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
-            const preciseLayout = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+            const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
+            const preciseLayout = preciseTracking && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
             if (paintedStyle !== active) {
               const sameProperties = sameDocxRunProperties(paintedStyle, active);
               const adjustment = (sameProperties ? 0 : layoutLoss) + (endnoteSeparator !== undefined || roundBodySpaces ? spacingLoss : 0);
@@ -2065,7 +2066,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (kern) { x += kern; await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`); }
               paintedCharacter = " "; paintedSize = paintSize;
               const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
-              const layoutTracking = preciseLayout ? docxFitSpacing(active?.characterSpacing, paintSize) : tracking;
+              const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, paintSize) : tracking;
               const spaceLayoutLoss = preciseLayout
                 ? (docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
                   - docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint)) * scale : 0;
@@ -2203,7 +2204,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   signal.throwIfAborted();
                   let patternLeft = x, firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
-                  const layoutTracking = preciseLayout ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
+                  const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
                   if (active?.highlight) {
                     let width = 0;
                     let previous = paintedCharacter;

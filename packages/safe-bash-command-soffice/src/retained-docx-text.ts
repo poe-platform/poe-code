@@ -1038,11 +1038,27 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 finally { await themeXml?.xml.close(); }
               }
               finally { await styleXml?.xml.close(); }
+              const storyLinks = new SpanMap(storage, signal);
+              const relPath = path!.slice(0, path!.lastIndexOf("/") + 1) + "_rels/" + path!.slice(path!.lastIndexOf("/") + 1) + ".rels";
+              const relPart = await names.get(await literal(relPath));
+              if (relPart) {
+                const linkRels = await open(relPart);
+                try {
+                  for await (const rel of linkRels.elements(0, linkRels.count, ["Relationship"], true)) {
+                    if (await value(linkRels, rel, "TargetMode") !== "External" || !(await value(linkRels, rel, "Type"))?.endsWith("/hyperlink")) continue;
+                    const id = await linkRels.attribute(rel, "Id"), target = await linkRels.attribute(rel, "Target");
+                    if (id && target) await storyLinks.set(await retain(linkRels.xml.value(id, true)), await retain(linkRels.xml.value(target, true)));
+                  }
+                } finally { await linkRels.xml.close(); }
+              }
+              let storyHref: SofficeSnapshot | undefined;
+              let hyperlinkEnd = -1;
               let style: DocxStoryStyle = {};
               let fontFamily: DocxFontFamily | undefined;
               let root = false;
               for (let index = 0; index < story.count; index++) {
                 signal.throwIfAborted();
+                if (index > hyperlinkEnd) storyHref = undefined;
                 const content = table.cell ?? lines;
                 const token = await story.token(index);
                 if (token.kind === "end-name") {
@@ -1057,7 +1073,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const name = await story.name(token.range);
                 if (name === "r") {
                   fontFamily = docxFontFamilies[Number(await storyFonts?.runs.get(BigInt(index * 3))) - 1];
-                  style = {fontFamily, inheritedFamily: Boolean(await storyFonts?.inheritedFamilies.get(BigInt(index))), inheritedSize: Boolean(await storyRuns?.storyInheritedSizes.get(BigInt(token.range.start)))};
+                  style = {storyHref, fontFamily, inheritedFamily: Boolean(await storyFonts?.inheritedFamilies.get(BigInt(index))), inheritedSize: Boolean(await storyRuns?.storyInheritedSizes.get(BigInt(token.range.start)))};
                   const csPosition = Number(await storyFonts?.runsCs.get(BigInt(index * 2)) ?? 0n);
                   const csLength = Number(await storyFonts?.runsCs.get(BigInt(index * 2 + 1)) ?? 0n);
                   if (csLength) style.fontFamilyCs = new TextDecoder().decode(await storage.read(csPosition, csLength));
@@ -1096,7 +1112,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   if (name !== (kind === "header" ? "hdr" : "ftr")) throw new Error(`Invalid DOCX ${kind} part`);
                   root = true;
                 }
-                if (name === "drawing") {
+                if (name === "hyperlink") {
+                  for await (const link of story.elements(index, story.count, [name], true)) {
+                    const id = await story.attribute(link, "id");
+                    storyHref = id ? await storyLinks.get(await retain(story.xml.value(id, true))) : undefined;
+                    if (!storyHref) throw new Error(`Unsupported DOCX ${kind} hyperlink: expected external relationship`);
+                    hyperlinkEnd = link.end;
+                    index = link.open;
+                    break;
+                  }
+                } else if (name === "drawing") {
                   for await (const drawing of story.elements(index, story.count, ["drawing"], true)) {
                     let inline = 0, blips = 0, id: string | undefined;
                     let width = 432, height = 226.8;

@@ -452,9 +452,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   const story = async (parts: DocxStories<SofficeSnapshot>["header"]) => {
     let paragraphOpen = false, tableOpen = false;
     let textProperties = "";
+    let storyHref: SofficeSnapshot | undefined;
     for (const part of parts) {
-      if (textProperties && (!("text" in part) || part.paragraphEnd)) {
-        await append(masters, "</text:span>"); textProperties = "";
+      if (textProperties && (!("text" in part) || part.paragraphEnd || part.storyHref?.position !== storyHref?.position || part.storyHref?.size !== storyHref?.size)) {
+        await append(masters, "</text:span>" + (storyHref ? "</text:a>" : "")); textProperties = ""; storyHref = undefined;
       }
       if (tableOpen && (!("row" in part) || !part.continuesTable)) {
         await append(masters, "</table:table>");
@@ -511,6 +512,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         // breaks. Compare the exported properties and stream one contiguous span.
         if (properties !== textProperties) {
           if (textProperties) await append(masters, "</text:span>");
+          if (!textProperties && part.storyHref) {
+            storyHref = part.storyHref;
+            await append(masters, '<text:a text:style-name="Hyperlink" text:visited-style-name="Hyperlink" xlink:type="simple" xlink:href="');
+            const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+            for await (const bytes of read(storyHref)) {
+              await append(masters, escape(decoder.decode(bytes, {stream: true})));
+              await yieldTurn(signal);
+            }
+            await append(masters, `${escape(decoder.decode())}">`);
+          }
           const name = await style("text", properties);
           await append(masters, `<text:span text:style-name="${name}">`);
           textProperties = properties;
@@ -550,7 +561,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(masters, "</table:table-row>");
       }
     }
-    if (textProperties) await append(masters, "</text:span>");
+    if (textProperties) await append(masters, "</text:span>" + (storyHref ? "</text:a>" : ""));
     if (tableOpen) await append(masters, "</table:table>");
     if (paragraphOpen) await append(masters, "</text:p>");
     else if (!parts.length) await append(masters, "<text:p/>");

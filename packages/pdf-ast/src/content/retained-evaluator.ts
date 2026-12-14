@@ -260,7 +260,22 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
         case "color": reply = { kind: "color", value: await convertRetainedContentColor(document, undefined, request.name, request.components, request.resources, shared, resourceOptions) }; break;
         case "transfer-functions": reply = { kind: "transfer-functions", value: await runRetainedColorProgram(document, shared, resourceOptions, evaluateTransferMapsSteps(request.functions)) }; break;
         case "mask-parameters": reply = { kind: "mask-parameters", value: await resolveRetainedMaskParameters(document, request.mask, request.form, request.resources, shared, resourceOptions) }; break;
-        case "shading": reply = { kind: "shading", image: await renderRetainedShading(document, request.stream ? identities.get(request.stream) ?? request.stream : request.dict, request, shared, resourceOptions) }; break;
+        case "shading": {
+          let image = await renderRetainedShading(document, request.stream ? identities.get(request.stream) ?? request.stream : request.dict, request, shared, resourceOptions);
+          if (image?.decodedRgba && options.imageStorage) {
+            // Captured masks reuse this descriptor instead of serializing the
+            // same RGBA surface into every tile's operation record.
+            const { decodedRgba: bytes, ...metadata } = image;
+            const storage = options.imageStorage;
+            const position = storage.allocate(bytes.length);
+            for (let offset = 0; offset < bytes.length; offset += chunkBytes) {
+              signal?.throwIfAborted();
+              await storage.write(position + offset, bytes.subarray(offset, offset + chunkBytes), signal ? { signal } : undefined);
+            }
+            image = { ...metadata, storedRgba: { storage, position } };
+          }
+          reply = { kind: "shading", image }; break;
+        }
         case "image": reply = { kind: "decoded-image", image: await decodeImage({ dict: request.stream.dict, resources: request.resources ?? cosDict(),
           contents: selected => streamContents(request.stream, { raw: selected?.raw ?? false, stopBeforeImageCodec: selected?.native ?? false }) }, request.fillColor, request.matrix) }; break;
         case "inline-image": {

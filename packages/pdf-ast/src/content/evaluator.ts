@@ -1186,6 +1186,30 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
   const maxFormDepth = params.maxFormDepth ?? 100;
   if (!Number.isSafeInteger(maxFormDepth) || maxFormDepth < 0) throw new RangeError("Invalid maxFormDepth");
   const fonts: FontScope = [params.resourcesDict];
+  // Keep only the most recent shading surface for this traversal. Translation
+  // changes placement, not samples, when the target bounds move with the CTM.
+  // Exact comparisons deliberately miss reuse when floating-point bounds differ.
+  let lastShading: { source: PdfCosNode; request: PdfEvaluationShadingRequest; samples: number[]; image: PdfEvaluatedImage } | undefined;
+  function* shadingImage(source: PdfCosNode, request: PdfEvaluationShadingRequest): EvaluationWork<PdfEvaluatedImage | undefined> {
+    const { matrix, bounds } = request;
+    const samples = [matrix[0], matrix[1], matrix[2], matrix[3], bounds[0] - matrix[4], bounds[1] - matrix[5],
+      bounds[2] - bounds[0], bounds[3] - bounds[1], request.alpha];
+    const previous = lastShading;
+    const sameSource = previous && (source === previous.source || source.kind === "ref" && previous.source.kind === "ref" &&
+      source.objectNumber === previous.source.objectNumber && source.generationNumber === previous.source.generationNumber);
+    if (sameSource && request.blendMode === previous.request.blendMode &&
+        samples.every((value, index) => Number.isFinite(value) && value === previous.samples[index])) {
+      const [a, b, c, d, x, y] = previous.image.matrix;
+      return { ...previous.image, name: request.name,
+        matrix: [a, b, c, d, x + bounds[0] - previous.request.bounds[0], y + bounds[1] - previous.request.bounds[1]],
+        clipRect: request.clipRect ? [...request.clipRect] : undefined };
+    }
+    lastShading = undefined;
+    const rendered = yield request;
+    if (!rendered || !("kind" in rendered) || rendered.kind !== "shading") throw new TypeError("Expected a rendered PDF shading");
+    if (rendered.image) lastShading = { source, request, samples, image: rendered.image };
+    return rendered.image;
+  }
   function* selectedFont(scopes: FontScope, name: string): EvaluationWork<ResolvedPageFont | undefined> {
     for (const resources of scopes) {
       const font = yield { kind: "font", resources, name };
@@ -1421,16 +1445,15 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       }
     } else if (operator === "sh" && activeResources && ops[0]?.kind === "name") {
       const shMap = yield* resolveEvaluationDict(dictGet(activeResources, "Shading"), ["Resources", "Shading"]);
-      const shNode = shMap ? yield* resolveEvaluationNode(yield* lookupEvaluationDictionary(shMap, ops[0].decoded)) : undefined;
+      const source = shMap ? yield* lookupEvaluationDictionary(shMap, ops[0].decoded) : undefined;
+      const shNode = yield* resolveEvaluationNode(source);
       const shDict = shNode?.kind === "dict" ? shNode : shNode?.kind === "stream" ? shNode.dict : undefined;
       const shStream = shNode?.kind === "stream" ? shNode : undefined;
       if (shDict) {
         const [originX, originY] = params.origin ?? [0, 0];
         const targetBox: [number, number, number, number] = st.clipRect ?? [originX, originY, originX + params.width, originY + params.height];
-        const rendered = yield { kind: "shading", dict: shDict, matrix: st.ctm, bounds: targetBox, alpha: st.fillAlpha,
-          name: "Shading_" + ops[0].decoded, clipRect: st.clipRect ? [...st.clipRect] : undefined, stream: shStream, blendMode: st.blendMode };
-        if (!rendered || !("kind" in rendered) || rendered.kind !== "shading") throw new TypeError("Expected a rendered PDF shading");
-        const img = rendered.image;
+        const img = yield* shadingImage(source!, { kind: "shading", dict: shDict, matrix: st.ctm, bounds: targetBox, alpha: st.fillAlpha,
+          name: "Shading_" + ops[0].decoded, clipRect: st.clipRect ? [...st.clipRect] : undefined, stream: shStream, blendMode: st.blendMode });
         if (img) yield* emit({ kind: "image", value: img });
       }
     } else if (operator === "g") {
@@ -1718,13 +1741,12 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     stateStack.push(patternState);
     try {
       if (type?.kind === "number" && type.value === 2) {
-        const shading = yield* resolveEvaluationNode(dictGet(dict, "Shading"));
+        const source = dictGet(dict, "Shading");
+        const shading = yield* resolveEvaluationNode(source);
         const shadingDict = shading?.kind === "stream" ? shading.dict : shading?.kind === "dict" ? shading : undefined;
         if (!shadingDict) return false;
-        const rendered = yield { kind: "shading", dict: shadingDict, matrix, bounds, alpha: st.fillAlpha,
-          name: "PatternShading_" + st.fillPatternName, clipRect: bounds, stream: shading?.kind === "stream" ? shading : undefined, blendMode: st.blendMode };
-        if (!rendered || !("kind" in rendered) || rendered.kind !== "shading") throw new TypeError("Expected a rendered PDF pattern shading");
-        const image = rendered.image;
+        const image = yield* shadingImage(source!, { kind: "shading", dict: shadingDict, matrix, bounds, alpha: st.fillAlpha,
+          name: "PatternShading_" + st.fillPatternName, clipRect: bounds, stream: shading?.kind === "stream" ? shading : undefined, blendMode: st.blendMode });
         if (image) yield* emit({ kind: "image", value: image });
         return !!image;
       }

@@ -9636,7 +9636,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                 };
                 String::from_utf8_lossy(&ib).to_string()
             };
-            let update = pdf_reader::Updates::parse(&txt);
+            let update = pdf_reader::Updates::parse(&txt, op == "update_info_utf8");
             let (bytes, password) = &inputs[&input_order[0]];
             let out = if is_legacy_pdf(bytes) {
                 let mut doc = primary;
@@ -11188,7 +11188,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     else {
                         return err_out("PDF link limit exceeded\n", 1);
                     };
-                    links = found.into_iter().map(|(_, uri)| uri).collect::<Vec<_>>();
+                    links = found.into_iter().map(|(_, uri, _)| uri).collect::<Vec<_>>();
                     &links
                 } else {
                     &pg.urls
@@ -11505,20 +11505,25 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     }
     let (first_p, end_p) = (first_p.ceil() as usize, end_p.floor() as usize);
     let mut source = pdf_reader::PageSource::open(&raw_bytes, "", false, None).ok();
-    let dimensions = |pno| {
-        let (w, h, _) = doc
-            .page_media
-            .get(&pno)
-            .copied()
-            .unwrap_or((doc.page_w, doc.page_h, None));
-        (w.abs(), h.abs())
-    };
     let mut image_files = Vec::new();
     let mut diagnostics = String::new();
     let limit = budget.limits.max_output_bytes;
     let mut remaining = limit;
     let mut xml_fonts = BTreeMap::new();
     let mut page_content = |pno: usize| -> Result<_, &'static str> {
+        let (page_width, page_height, matrix) = source.as_mut()
+            .and_then(|s| s.display_geometry(pno))
+            .unwrap_or_else(|| {
+                let (w, h, _) = doc.page_media.get(&pno).copied()
+                    .unwrap_or((doc.page_w, doc.page_h, None));
+                (w.abs(), h.abs(), [1., 0., 0., -1., 0., h.abs()])
+            });
+        let display_bounds = |[x0, y0, x1, y1]: [f64; 4]| {
+            let [a, b, c, d, e, f] = matrix;
+            let (left, top) = (a * x0 + c * y0 + e, b * x0 + d * y0 + f);
+            let (right, bottom) = (a * x1 + c * y1 + e, b * x1 + d * y1 + f);
+            [left.min(right), top.min(bottom), left.max(right), top.max(bottom)]
+        };
         let mut fonts = Vec::new();
         let mut markup = Vec::new();
         if !ignore_images {
@@ -11561,7 +11566,6 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             };
             if let Some(source) = source.as_mut() {
                 if positioned && !xml_mode {
-                    let (width, height) = dimensions(pno);
                     let bytes = source.raster(pno, &pdf_reader::RasterOptions {
                         tiff: None, jpeg: (image_fmt == "jpg").then_some((75, "rgb")),
                         backend: pdf_reader::RasterBackend::Splash,
@@ -11570,7 +11574,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                         dpi: [72. * zoom; 2], scale: [0; 3], scale_before_rotation: false,
                         crop: [0.; 4], cropbox: false, hide_annotations: false, limit,
                     }).ok_or("PDF Error: Invalid or oversized PDF background\n")?;
-                    emit(true, 0, 0, (width * zoom).round() as usize, (height * zoom).round() as usize, bytes)
+                    emit(true, 0, 0, (page_width * zoom).round() as usize, (page_height * zoom).round() as usize, bytes)
                         .ok_or("PDF image limit exceeded\n")?;
                 } else {
                 source
@@ -11593,13 +11597,18 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                                 im.encode("PNG", limit, false)?
                             };
                             let [a, b, c, d, e, f] = im.matrix;
-                            let height = dimensions(pno).1;
                             let xs = [e, e+a, e+c, e+a+c];
                             let ys = [f, f+b, f+d, f+b+d];
-                            let left = (xs.into_iter().fold(f64::INFINITY, f64::min) * zoom + 0.5).trunc() as i64;
-                            let top = ((height - ys.into_iter().fold(f64::NEG_INFINITY, f64::max)) * zoom + 0.5).trunc() as i64;
-                            emit(false, left, top, ((a.abs()+c.abs())*zoom).round() as usize,
-                                ((b.abs()+d.abs())*zoom).round() as usize, bytes)
+                            let [x0, y0, x1, y1] = display_bounds([
+                                xs.into_iter().fold(f64::INFINITY, f64::min),
+                                ys.into_iter().fold(f64::INFINITY, f64::min),
+                                xs.into_iter().fold(f64::NEG_INFINITY, f64::max),
+                                ys.into_iter().fold(f64::NEG_INFINITY, f64::max),
+                            ]);
+                            let left = (x0 * zoom + 0.5).trunc() as i64;
+                            let top = (y0 * zoom + 0.5).trunc() as i64;
+                            emit(false, left, top, ((x1-x0)*zoom).round() as usize,
+                                ((y1-y0)*zoom).round() as usize, bytes)
                         },
                     )
                     .ok_or("PDF Error: Invalid, unsupported or oversized PDF image\n")?;
@@ -11626,15 +11635,15 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 .as_mut()
                 .and_then(|s| s.page_links(pno, budget.limits.max_input_bytes))
                 .ok_or("PDF link limit exceeded\n")?;
-            let height = dimensions(pno).1;
             let mut html_fonts = BTreeMap::new();
             let font_ids = if xml_mode { &mut xml_fonts } else { &mut html_fonts };
             for run in layout {
                 let [x0, y0, x1, y1] = run.bounds;
-                let left = (x0 * zoom).round().max(0.) as i64;
-                let top = ((height - y1) * zoom).round().max(0.) as i64;
-                let width = ((x1 - x0) * zoom).round().max(1.) as i64;
-                let height = ((y1 - y0) * zoom).round().max(1.) as i64;
+                let [left, top, right, bottom] = display_bounds(run.bounds);
+                let width = ((right - left) * zoom).round().max(1.) as i64;
+                let height = ((bottom - top) * zoom).round().max(1.) as i64;
+                let left = (left * zoom).round().max(0.) as i64;
+                let top = (top * zoom).round().max(0.) as i64;
                 let style = run.family.to_ascii_lowercase();
                 let mut inner = html_escape_str(&run.text);
                 if style.contains("italic") || style.contains("oblique") {
@@ -11643,10 +11652,17 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 if style.contains("bold") {
                     inner = format!("<b>{inner}</b>");
                 }
-                if let Some((_, uri)) = links.iter().find(|([a, b, c, d], _)| {
+                if let Some((_, uri, destination_page)) = links.iter().find(|([a, b, c, d], _, _)| {
                     x1.min(a.max(*c)) > x0.max(a.min(*c)) && y1.min(b.max(*d)) > y0.max(b.min(*d))
                 }) {
-                    inner = format!(r#"<a href="{}">{inner}</a>"#, html_escape_str(uri));
+                    let href = match destination_page {
+                        Some(page) if !xml_mode && (*page < first_p || *page > end_p) => None,
+                        Some(page) if separate_pages => Some(format!("{name}-{page}.html")),
+                        _ => Some(html_escape_str(uri)),
+                    };
+                    if let Some(href) = href {
+                        inner = format!(r#"<a href="{href}">{inner}</a>"#);
+                    }
                 }
                 let key = (run.family.to_string(), (run.size.abs() * zoom).round().max(1.) as i64, run.color);
                 let next_id = font_ids.len();
@@ -11688,7 +11704,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 });
             }
         }
-        Ok((fonts, markup))
+        Ok((page_width, page_height, fonts, markup))
     };
     let title = html_escape_str(if doc.title.is_empty() { input_path } else { &doc.title });
     let mut page_files = Vec::new();
@@ -11699,12 +11715,11 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             "<pdf2xml producer=\"@poe-code/pdf-ast\" version=\"24.08.0\">".to_string(),
         ];
         for pno in first_p..=end_p {
-            let (pw, ph) = dimensions(pno);
-            let (pw, ph) = ((pw * zoom) as i64, (ph * zoom) as i64);
-            let (fonts, markup) = match page_content(pno) {
+            let (pw, ph, fonts, markup) = match page_content(pno) {
                 Ok(page) => page,
                 Err(e) => return err_out(e, 1),
             };
+            let (pw, ph) = ((pw * zoom) as i64, (ph * zoom) as i64);
             lines.push(format!(
                 "  <page number=\"{pno}\" position=\"absolute\" top=\"0\" left=\"0\" height=\"{ph}\" width=\"{pw}\">"
             ));
@@ -11746,12 +11761,11 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         ];
         let header_len = lines.len();
         for pno in first_p..=end_p {
-            let (pw, ph) = dimensions(pno);
-            let (pw, ph) = ((pw * zoom) as i64, (ph * zoom) as i64);
-            let (fonts, markup) = match page_content(pno) {
+            let (pw, ph, fonts, markup) = match page_content(pno) {
                 Ok(page) => page,
                 Err(e) => return err_out(e, 1),
             };
+            let (pw, ph) = ((pw * zoom) as i64, (ph * zoom) as i64);
             lines.push(format!("<a name={pno}></a><a id=\"page{pno}\"></a>"));
             if positioned {
                 lines.push(format!("<div class=\"page\" id=\"page{pno}-div\" style=\"position:relative;width:{pw}px;height:{ph}px;\">"));

@@ -521,6 +521,24 @@ impl<'a> PageSource<'a> {
         Some(result)
     }
 
+    pub(in super::super) fn display_geometry(&mut self, pno: usize) -> Option<(f64, f64, Matrix)> {
+        let page = self
+            .objects
+            .page_dict(*self.pages.get(pno.checked_sub(1)?)?, &self.tree)?;
+        let [a, b, c, d] = media_box(&mut self.objects, &self.tree, &page);
+        let (x0, y0, x1, y1) = (a.min(c), b.min(d), a.max(c), b.max(d));
+        let (width, height) = (x1 - x0, y1 - y0);
+        let rotation = attribute(&mut self.objects, &self.tree, &page, b"Rotate", |_, v| v.number())
+            .unwrap_or(0.).rem_euclid(360.);
+        // PDF user space to the displayed page's top-left origin.
+        Some(match rotation {
+            90. => (height, width, [0., 1., 1., 0., -y0, -x0]),
+            180. => (width, height, [-1., 0., 0., 1., x1, -y0]),
+            270. => (height, width, [0., -1., -1., 0., y1, x1]),
+            _ => (width, height, [1., 0., 0., -1., -x0, y1]),
+        })
+    }
+
     pub(in super::super) fn len(&self) -> usize {
         self.pages.len()
     }

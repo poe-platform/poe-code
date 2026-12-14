@@ -6734,7 +6734,7 @@ fn cmd_pdfunite(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileS
         pos.push(a.clone());
         i += 1;
     }
-    if pos.len() < 3 {
+    if pos.len() < 2 {
         return err_out(
             "Usage: pdfunite [options] <PDF-sourcefile-1>..<PDF-sourcefile-n> <PDF-destfile>\n",
             99,
@@ -25636,7 +25636,7 @@ mod media_unit_tests {
     }
 
     #[test]
-    fn pdfunite_keeps_colliding_object_ids_separate_across_sources() {
+    fn pdfunite_copies_single_distinct_and_repeated_sources() {
         let fs = MemoryVfs::new().fuse();
         for (name, word) in [("a", "first"), ("b", "other")] {
             let stream = format!("<< /Length 16 >>\nstream\nBT ({word}) Tj ET\nendstream");
@@ -25653,31 +25653,50 @@ mod media_unit_tests {
             fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, &path_bytes(&format!("/{name}.pdf")), pdf.as_bytes(), &Default::default()))
                 .unwrap();
         }
-        let result = cmd_media_doc(
-            "pdfunite",
-            &media_args(&["a.pdf", "b.pdf", "merged.pdf"]),
-            "",
-            "/",
-            &fs, &crate::ExecutionBudget::default(),
-        );
-        assert_eq!(result.exit_code, 0, "{}", result.stderr);
-        let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/merged.pdf", &Default::default())).unwrap();
-        let doc = pdf_reader::read(&bytes, "", None)
-            .expect("merged PDF has a valid xref and page tree")
-            .0;
-        assert_eq!(
-            doc.pages
-                .iter()
-                .map(|p| p.text.as_str())
-                .collect::<Vec<_>>(),
-            ["first", "first", "other", "other"]
-        );
-        assert_eq!(
-            String::from_utf8_lossy(&bytes)
-                .matches("\nstream\n")
-                .count(),
-            2
-        );
+        for (args, expected, streams) in [
+            (media_args(&["a.pdf", "merged.pdf"]), vec!["first", "first"], 1),
+            (media_args(&["a.pdf", "b.pdf", "merged.pdf"]), vec!["first", "first", "other", "other"], 2),
+            (media_args(&["a.pdf", "a.pdf", "merged.pdf"]), vec!["first", "first", "first", "first"], 2),
+        ] {
+            let result = cmd_media_doc(
+                "pdfunite",
+                &args,
+                "",
+                "/",
+                &fs, &crate::ExecutionBudget::default(),
+            );
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            let bytes = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/merged.pdf", &Default::default())).unwrap();
+            let doc = pdf_reader::read(&bytes, "", None)
+                .expect("merged PDF has a valid xref and page tree")
+                .0;
+            assert_eq!(
+                doc.pages
+                    .iter()
+                    .map(|p| p.text.as_str())
+                    .collect::<Vec<_>>(),
+                expected
+            );
+            assert_eq!(
+                String::from_utf8_lossy(&bytes)
+                    .matches("\nstream\n")
+                    .count(),
+                streams
+            );
+        }
+    }
+
+    #[test]
+    fn pdfunite_rejects_incomplete_operands() {
+        let fs = MemoryVfs::new().fuse();
+        for args in [media_args(&[]), media_args(&["output.pdf"])] {
+            let result = cmd_media_doc(
+                "pdfunite", &args, "", "/", &fs, &crate::ExecutionBudget::default(),
+            );
+            assert_eq!(result.exit_code, 99);
+            assert!(result.stderr.starts_with("Usage: pdfunite "));
+            assert!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output.pdf", &Default::default())).is_err());
+        }
     }
 
     #[test]
@@ -25696,6 +25715,7 @@ mod media_unit_tests {
         fuse_io::run_fuse_future(fuse_io::symlink_fuse_path(&fs, b"existing", b"/link", &Default::default())).unwrap();
         for (cmd, args, status) in [
             ("pdfseparate", media_args(&["in.pdf", "link"]), 99),
+            ("pdfunite", media_args(&["in.pdf", "link"]), 255),
             ("pdfunite", media_args(&["in.pdf", "in.pdf", "link"]), 255),
         ] {
             let r = cmd_media_doc(cmd, &args, "", "/", &fs, &crate::ExecutionBudget::default());

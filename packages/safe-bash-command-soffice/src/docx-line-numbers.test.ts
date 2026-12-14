@@ -12,6 +12,11 @@ const fixtures = new URL("./fixtures/docx-line-numbers/", import.meta.url);
 type Glyph = [string, number, number, string, number, number[]];
 const reference: {cases: {input: string; distance?: number; pages: {wasmBody: Glyph[]; numbers: Glyph[]}[]}[]} = JSON.parse(readFileSync(new URL("reference.json", fixtures), "utf8"));
 reference.cases.push(...JSON.parse(readFileSync(new URL("default-start.json", fixtures), "utf8")).cases);
+// Recorded WASM glyphs are identical with an explicit newPage restart or none.
+for (const interval of [1, 2]) reference.cases.push({
+  ...reference.cases.find(fixture => fixture.input === `line-number-boundary-c${interval}-plain.docx`)!,
+  input: `line-number-boundary-c${interval}-restart-omitted.docx`
+});
 const geometry = (glyph: PdfPlacedGlyph) => [glyph.unicode, glyph.matrix, glyph.bbox, glyph.advanceWidth, glyph.fontName, glyph.fontSize, glyph.color];
 type Route = "command" | "file" | "async" | "sync";
 async function convert(input: Uint8Array, route: Route) {
@@ -97,7 +102,7 @@ it(`right-aligns labels across natural overflow (${route}, ${count} lines, inter
   }
   assert.equal(total, count);
 });
-for (const route of ["file", "async"] as const) for (const input of ["line-number-options-next-count2-start0-newPage.docx", "line-number-options-next-count1-start9-continuous.docx", "line-number-returned-twelve-distanceNone.docx", "line-number-boundary-c2-start-omitted.docx"]) it(`paints authored line numbers through ${route}: ${input}`, async () => {
+for (const route of ["file", "async"] as const) for (const input of ["line-number-options-next-count2-start0-newPage.docx", "line-number-options-next-count1-start9-continuous.docx", "line-number-returned-twelve-distanceNone.docx", "line-number-boundary-c2-start-omitted.docx", "line-number-boundary-c2-restart-omitted.docx"]) it(`paints authored line numbers through ${route}: ${input}`, async () => {
   const pdf = await convert(readFileSync(new URL(input, fixtures)), route);
   const expected = reference.cases.find(fixture => fixture.input === input)!;
   assert.equal(pdf.pageCount, expected.pages.length);
@@ -106,7 +111,7 @@ for (const route of ["file", "async"] as const) for (const input of ["line-numbe
 
 for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
 it(`retains bounded I/O and atomic line-number publication (${route}, ${failure})`, async () => {
-  const source = readFileSync(new URL("line-number-boundary-c1-start-omitted.docx", fixtures));
+  const source = readFileSync(new URL("line-number-boundary-c1-restart-omitted.docx", fixtures));
   // Spill enough pages to reach the injected eighth-write failure; reject small inputs before spilling.
   const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(failure === "input limit" ? 0 : defaultStorageCacheBytes + 256 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
@@ -148,7 +153,7 @@ it(`retains bounded I/O and atomic line-number publication (${route}, ${failure}
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/output/input.pdf"), saved);
     else {
       const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")), page = pdf.getPage(0);
-      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-boundary-c1-start-omitted.docx")!.pages[0]!.numbers, page.height, 0.11);
+      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-boundary-c1-restart-omitted.docx")!.pages[0]!.numbers, page.height, 0.11);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "output"]);
@@ -175,4 +180,17 @@ it("defaults only absent line-number starts and preserves authored values and di
   assert.equal(docxLineNumbering({...attributes, countBy: "0"}), undefined);
   assert.equal(docxLineNumbering({...attributes, countBy: "2"})?.interval, 2);
   assert.equal(docxLineNumbering({...attributes, restart: "continuous"})?.restart, "continuous");
+});
+
+it("defaults only absent line-number restarts and preserves authored values and disabling", () => {
+  const attributes = {countBy: "1", start: "0", distance: "180"};
+  assert.deepEqual(docxLineNumbering(attributes), {distance: 9, interval: 1, start: 0, restart: "newPage"});
+  for (const restart of ["", " ", "invalid", "newSection", "newPage "])
+    assert.equal(docxLineNumbering({...attributes, restart}), undefined, JSON.stringify(restart));
+  for (const restart of ["newPage", "continuous"])
+    assert.equal(docxLineNumbering({...attributes, restart})?.restart, restart);
+  assert.equal(docxLineNumbering({...attributes, countBy: "0"}), undefined);
+  assert.equal(docxLineNumbering({...attributes, countBy: "2"})?.interval, 2);
+  assert.equal(docxLineNumbering({...attributes, start: "9"})?.start, 9);
+  assert.deepEqual(docxLineNumbering({countBy: "1"}), {distance: 14.15, interval: 1, start: 0, restart: "newPage"});
 });

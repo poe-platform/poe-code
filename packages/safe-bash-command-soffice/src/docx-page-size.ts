@@ -52,7 +52,7 @@ export interface DocxPageSize {
 
 /** Count every physical line; the interval only controls label painting. */
 export function docxLineNumbering(attributes: Readonly<Record<string, string | undefined>>): DocxPageSize["lineNumbering"] {
-  const restart = attributes.restart;
+  const restart = attributes.restart ?? "newPage";
   if (restart !== "newPage" && restart !== "continuous") return undefined;
   const authoredStart = attributes.start?.trim() ?? "0", start = Number(authoredStart);
   if (!authoredStart || [...authoredStart].some(character => character < "0" || character > "9") || !Number.isSafeInteger(start) || start < 0) return undefined;

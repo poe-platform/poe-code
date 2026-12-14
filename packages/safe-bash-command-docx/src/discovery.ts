@@ -160,7 +160,7 @@ function details(id: string, declaration: DocxOperationSchema): string {
       const flag = [...key].map(c => c >= "A" && c <= "Z" ? "-" + c.toLowerCase() : c).join("");
       const variants = splitDocxType(field.type);
       const hasEnum = variants.some(type => type.startsWith("WD_") || type.startsWith("MSO_"));
-      const values = key === "trackChanges" ? "switch (no value)" : hasEnum ? variants.flatMap(type => type === "boolean" ? ["true", "false"] :
+      const values = (key === "trackChanges" || key === "shared") ? "switch (no value)" : hasEnum ? variants.flatMap(type => type === "boolean" ? ["true", "false"] :
         (docxValueSchema(type).properties?.name?.enum ?? [type])
           .filter(value => value !== "INHERITED" || !variants.includes("null"))).join(" | ") : field.type;
       lines.push(`  --${flag}${key === "output" ? ", -o" : ""}  ${values}${field.required ? " (required)" : ""}`);
@@ -251,7 +251,10 @@ function details(id: string, declaration: DocxOperationSchema): string {
     if (id.startsWith("notes.")) {
       lines.push("", "Note positions are one-based; stored IDs are separate from display numbering.", "Preserve document and section numbering/restart rules; no pagination or displayed-number calculation.");
       if (id === "notes.add") lines.push("--kind is required; text defaults empty. Insert into a selected body paragraph.");
-      if (id === "notes.set") lines.push("Replacing a multiply referenced body requires --shared true. Text replacement retains required note markers.");
+      if (id === "notes.set") lines.push("Replacing a multiply referenced body requires --shared, a bare switch (no value). Text replacement retains required note markers.",
+        "Example for the first footnote body, referenced from two places:",
+        "  docx notes set input.docx --kind footnote --note 1 --shared --text Revised -o updated.docx",
+        "Both references retain their IDs and point to the updated body. Omitting --shared refuses the edit.");
       if (id === "notes.remove") lines.push("Use --reference N for one shared reference or --references all for every reference.", "Remove a body only when no references remain. Required separators survive.");
       if (id === "notes.add" || id === "notes.remove") lines.push("--renumber preserve is the default; document-order reallocates storage IDs and updates their references.");
     }

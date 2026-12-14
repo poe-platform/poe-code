@@ -1,5 +1,6 @@
 import type { GlobalSettings, PageSettings } from "./settings.js";
 import { integer, float32, length, choice } from "./values.js";
+import { WkhtmltopdfError } from "./errors.js";
 interface Switch {
     readonly name: string;
     readonly short: string;
@@ -11,6 +12,11 @@ interface Switch {
 }
 // Source-derived inventory; parser admission does not qualify renderer support.
 const declarations: Switch[] = [
+    // Adapter extension: an explicit file in the caller-authorized VFS.
+    { name: "--font-file", short: "", scope: "global", arity: 1, qtPatched: false, disposition: "static", apply: (_g, _p, _a) => {
+      if (!_a[0] || _a[0] === "-") throw new WkhtmltopdfError("INVALID_VALUE", "Font requires an explicit VFS file path");
+      _g.fontFile = _a[0];
+    } },
     { name: "--help", short: "h", scope: "global", arity: 0, qtPatched: false, disposition: "static", apply: (_g, _p, _a) => { _g.action = "help"; } },
     { name: "--version", short: "V", scope: "global", arity: 0, qtPatched: false, disposition: "static", apply: (_g, _p, _a) => { _g.action = "version"; } },
     { name: "--license", short: "", scope: "global", arity: 0, qtPatched: false, disposition: "static", apply: (_g, _p, _a) => { _g.action = "license"; } },

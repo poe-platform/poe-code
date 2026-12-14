@@ -1,4 +1,4 @@
-import { createStandardFontHandle, type Standard14FontName } from "@poe-code/pdf-ast";
+import { createStandardFontHandle, type PdfFontHandle, type Standard14FontName } from "@poe-code/pdf-ast";
 import type { CssTextStyle } from "./css.js";
 
 export interface TextRun {
@@ -16,8 +16,8 @@ export interface TextLine {
 }
 
 /** Collapse spaces across inline boundaries; wrap whole words using the PDF font's advances. */
-export function* layoutTextLines(runs: TextRun[], width: number, fontName: Standard14FontName, defaultSize: number, signal: AbortSignal): Generator<void, TextLine[]> {
-  const font = createStandardFontHandle(fontName);
+export function* layoutTextLines(runs: TextRun[], width: number, fontName: Standard14FontName | PdfFontHandle, defaultSize: number, signal: AbortSignal): Generator<void, TextLine[]> {
+  const font = typeof fontName === "string" ? createStandardFontHandle(fontName) : fontName;
   const lines: TextLine[] = [];
   let line: TextLine = { runs: [], size: 0 };
   let lineWidth = 0;

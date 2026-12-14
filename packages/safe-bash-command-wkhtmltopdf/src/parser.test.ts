@@ -13,10 +13,10 @@ test("cancellation raised during argument admission preserves its exact reason",
   assert.throws(() => parseInvocation(args, { limits, signal: controller.signal }), error => error === false);
 });
 
-test("pinned inventory retains all 122 switches and scopes", () => {
-  assert.equal(switches.length, 122);
-  assert.equal(new Set(switches.map(s => s.name)).size, 122);
-  for (const [scope, count] of [["global", 35], ["page", 81], ["toc", 6]] as const) {
+test("inventory retains 122 native switches plus the font-file extension", () => {
+  assert.equal(switches.length, 123);
+  assert.equal(new Set(switches.map(s => s.name)).size, 123);
+  for (const [scope, count] of [["global", 36], ["page", 81], ["toc", 6]] as const) {
     assert.equal(switches.filter(s => s.scope === scope).length, count);
   }
 });

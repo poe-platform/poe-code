@@ -31,6 +31,8 @@ export interface StaticRenderer {
   open(request: {
     readonly job: ParsedInvocation;
     readonly inputs: readonly Uint8Array[];
+    /** Explicit font resource, loaded under the same input/resource allowance. */
+    readonly font?: Uint8Array;
     readonly signal: AbortSignal;
     readonly limits: WkhtmltopdfLimits;
     /** Shared invocation allowance. Reserve before allocating; release on retirement. */
@@ -252,6 +254,7 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
             if (batch && object.input === "-") throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Batch conversion cannot share stdin with HTML input");
             return object.input;
           });
+          if (job.global.fontFile) currentInputs.push(job.global.fontFile);
           let destination: FusePublicationTarget | undefined;
           if (job.output !== "-") {
             if (!fs.publish) throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "VFS requires conditional file publication");
@@ -267,11 +270,12 @@ export async function runWkhtmltopdf(context: WkhtmltopdfContext, options: Wkhtm
             }
           }
           const inputs: Uint8Array[] = [];
-          for (let index = 0; index < currentInputs.length; index++) inputs.push(await resources.load("vfs:input/" + index));
+          for (let index = 0; index < job.objects.length; index++) inputs.push(await resources.load("vfs:input/" + index));
+          const font = job.global.fontFile ? await resources.load("vfs:input/" + job.objects.length) : undefined;
           signal.throwIfAborted();
           opening = Promise.resolve().then(() => {
             signal.throwIfAborted();
-            return renderer.open({ job, inputs, signal, limits, ...(memoryBudget ? { memoryBudget } : {}) });
+            return renderer.open({ job, inputs, signal, limits, ...(font ? { font } : {}), ...(memoryBudget ? { memoryBudget } : {}) });
           });
           closing = undefined;
           const document = await opening;

@@ -49,7 +49,7 @@ for (const cli of [false, true]) {
       assert.equal(result.exitCode, 1);
       assert.ok(diagnostic.includes("UNSUPPORTED_CAPABILITY"), diagnostic);
       assert.ok(diagnostic.includes(code!), diagnostic);
-      assert.ok(diagnostic.includes("renderer"), diagnostic);
+      assert.ok(diagnostic.includes("--font-file"), diagnostic);
     });
   }
 }

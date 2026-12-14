@@ -5,7 +5,7 @@ export function createGlobalSettings() {
     logLevel: "info", orientation: "Portrait", pageSize: "A4", dpi: 96,
     copies: 1, collate: true, outline: true, outlineDepth: 4,
     imageDPI: 600, imageQuality: 94, useCompression: true,
-    colorMode: "color", resolution: "high", documentTitle: "",
+    colorMode: "color", resolution: "high", documentTitle: "", fontFile: "",
     marginTop: { value: -1, unit: "mm" } as Length,
     marginBottom: { value: -1, unit: "mm" } as Length,
     marginLeft: { value: 10, unit: "mm" } as Length,

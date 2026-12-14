@@ -6,6 +6,9 @@ import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import {
   PdfDocument,
   PdfMemoryBudget,
+  parseTrueTypeFont,
+  createTrueTypeFontHandle,
+  type PdfFontHandle,
   cosArray,
   cosDict,
   cosName,
@@ -496,7 +499,7 @@ function rgbColor(r: number, g: number, b: number, grayscale: boolean): PdfRgbCo
   return { r: lum, g: lum, b: lum };
 }
 
-// These Standard 14 fonts use WinAnsi; never let its lossy '?' fallback reach a PDF.
+// Reject absent glyphs before either WinAnsi substitution or a .notdef reaches a PDF.
 function* drawText(page: ReturnType<PdfDocument["addPage"]>, signal: AbortSignal, text: string, options: Parameters<typeof page.drawText>[1]): Generator<void> {
   let work = 0;
   for (const char of text) {
@@ -505,15 +508,18 @@ function* drawText(page: ReturnType<PdfDocument["addPage"]>, signal: AbortSignal
       signal.throwIfAborted();
     }
     const code = char.codePointAt(0)!;
-    if (code < 0x20 || (code >= 0x7f && code < 0xa0) || decodeWinAnsiByte(encodeWinAnsiChar(char)) !== char) {
+    const embedded = typeof options?.font === "object" ? options.font.truetype : undefined;
+    if (code < 0x20 || (code >= 0x7f && code < 0xa0) || (embedded
+      ? embedded.getGlyphId(code) === 0
+      : decodeWinAnsiByte(encodeWinAnsiChar(char)) !== char)) {
       throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY",
-        `The built-in Helvetica/Courier fonts cannot render U+${code.toString(16).toUpperCase().padStart(4, "0")}. Supply a renderer with a font covering this character/script.`);
+        `The selected font cannot render U+${code.toString(16).toUpperCase().padStart(4, "0")}. Supply --font-file with a font covering this character.`);
     }
   }
   if (options?.size !== 0) page.drawText(text, options);
 }
 
-function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<typeof resolvePageBox>, settings: PageSettings, signal: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void, LaidOutPageSpec[], void> {
+function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<typeof resolvePageBox>, settings: PageSettings, signal: AbortSignal, memoryBudget?: PdfMemoryBudget, font?: PdfFontHandle): Generator<void, LaidOutPageSpec[], void> {
     let cooperativeWork = 0;
     const pages: LaidOutPageSpec[] = [];
     let currentActions: DrawAction[] = [];
@@ -598,7 +604,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             const level = block.level ?? 1;
             const fontSize = block.textStyle?.fontSize ?? (level === 1 ? 20 : level === 2 ? 16 : level === 3 ? 14 : 12);
             const lineHeight = fontSize * 1.35;
-            const lines = (yield* layoutTextLines([{ text: block.text ?? "", style: { fontSize } }], contentWidth, "Helvetica-Bold", fontSize, signal)).map(line => line.runs.map(run => run.text).join(""));
+            const lines = (yield* layoutTextLines([{ text: block.text ?? "", style: { fontSize } }], contentWidth, font ?? "Helvetica-Bold", fontSize, signal)).map(line => line.runs.map(run => run.text).join(""));
             ensureHeight(lines.length * lineHeight + 10);
             if (block.text) {
                 memoryBudget?.reserve(256);
@@ -617,7 +623,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         x,
                         y: drawY,
                         size: fontSize,
-                        font: "Helvetica-Bold",
+                        font: font ?? "Helvetica-Bold",
                         color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.1, 0.12, 0.18, grayscale),
                     });
                 });
@@ -642,7 +648,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             continue;
         }
         if (block.kind === "paragraph") {
-            const lines = yield* layoutTextLines(block.runs ?? [], contentWidth, "Helvetica", 11, signal);
+            const lines = yield* layoutTextLines(block.runs ?? [], contentWidth, font ?? "Helvetica", 11, signal);
             let fragmentTopY = cursorY;
             const addFragmentLinks = function* (rectBottom: number): Generator<void> {
                 if (!settings.useExternalLinks || fragmentTopY === rectBottom) return;
@@ -687,7 +693,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     if (size > 0) memoryBudget?.reserve(256);
                     if (size > 0) currentActions.push(function* (page, _doc, grayscale) {
                         yield* drawText(page, signal, run.text, {
-                            x: drawX, y: drawY, size, font: "Helvetica",
+                            x: drawX, y: drawY, size, font: font ?? "Helvetica",
                             color: rgbColor(color.r, color.g, color.b, grayscale),
                         });
                     });
@@ -731,7 +737,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         x,
                         y: drawY,
                         size: fontSize,
-                        font: "Courier",
+                        font: font ?? "Courier",
                         color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.15, 0.15, 0.2, grayscale),
                     });
                 });
@@ -749,7 +755,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                     yield;
                 const prefix = block.continuation ? "" : block.ordered ? `${idx + (block.start ?? 1)}. ` : "• ";
                 const indent = (block.depth ?? 0) * 18;
-                const lines = (yield* layoutTextLines([{ text: prefix + items[idx]!, style: { fontSize } }], contentWidth - 22 - indent, "Helvetica", fontSize, signal)).map(line => line.runs.map(run => run.text).join(""));
+                const lines = (yield* layoutTextLines([{ text: prefix + items[idx]!, style: { fontSize } }], contentWidth - 22 - indent, font ?? "Helvetica", fontSize, signal)).map(line => line.runs.map(run => run.text).join(""));
                 ensureHeight(lines.length * lineHeight + 2);
                 for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
                     if (++cooperativeWork % 64 === 0)
@@ -763,7 +769,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                             x,
                             y: drawY,
                             size: fontSize,
-                            font: "Helvetica",
+                            font: font ?? "Helvetica",
                             color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.12, 0.12, 0.12, grayscale),
                         });
                     });
@@ -776,7 +782,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
         if (block.kind === "blockquote") {
             const fontSize = block.textStyle?.fontSize ?? 10.5;
             const lineHeight = fontSize * 14.5 / 10.5;
-            const lines = (yield* layoutTextLines([{ text: block.text ?? "", style: { fontSize } }], contentWidth - 18, "Helvetica-Oblique", fontSize, signal)).map(line => line.runs.map(run => run.text).join(""));
+            const lines = (yield* layoutTextLines([{ text: block.text ?? "", style: { fontSize } }], contentWidth - 18, font ?? "Helvetica-Oblique", fontSize, signal)).map(line => line.runs.map(run => run.text).join(""));
             const totalH = lines.length * lineHeight + 6;
             ensureHeight(totalH);
             const barTop = cursorY - 2;
@@ -803,7 +809,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         x,
                         y: drawY,
                         size: fontSize,
-                        font: "Helvetica-Oblique",
+                        font: font ?? "Helvetica-Oblique",
                         color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.25, 0.27, 0.32, grayscale),
                     });
                 });
@@ -838,7 +844,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                             x: contentLeft + p.x,
                             y: topBoxY - p.y,
                             size: block.textStyle?.fontSize ?? 10,
-                            font: "Helvetica",
+                            font: font ?? "Helvetica",
                             color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.1, 0.12, 0.18, grayscale),
                         });
                     }
@@ -900,7 +906,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                                 x: cellX + 5,
                                 y: contentY - fontSize,
                                 size: fontSize,
-                                font: isHeader ? "Helvetica-Bold" : "Helvetica",
+                                font: font ?? (isHeader ? "Helvetica-Bold" : "Helvetica"),
                                 color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.1, 0.1, 0.12, grayscale),
                               });
                               contentY -= lineHeight;
@@ -986,6 +992,27 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
     let cooperativeWork = 0;
     request.signal.throwIfAborted();
     const { job, inputs, signal, limits } = request;
+    let font: PdfFontHandle | undefined;
+    if (job.global.fontFile && !request.font) {
+      throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "The requested font resource was not supplied");
+    }
+    if (request.font) {
+      yield;
+      signal.throwIfAborted();
+      let retained = request.font.byteLength;
+      font = createTrueTypeFontHandle(parseTrueTypeFont(request.font, {
+        onAllocation(bytes) {
+          signal.throwIfAborted();
+          retained += bytes;
+          if (retained > limits.resources.maxRetainedBytes) {
+            throw new WkhtmltopdfError("LIMIT_EXCEEDED", "Font working memory limit exceeded");
+          }
+          memoryBudget?.reserve(bytes);
+        },
+      }));
+      yield;
+      signal.throwIfAborted();
+    }
     const decoder = new TextDecoder("utf-8", { fatal: false, ignoreBOM: true });
     const box = resolvePageBox(job.global);
     const grayscale = job.global.colorMode === "grayscale";
@@ -1008,7 +1035,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
         if (!inferredDocumentTitle && parsed.title) {
             inferredDocumentTitle = parsed.title;
         }
-        const pages = (yield* layoutObjectPagesSteps(parsed.blocks, box, obj.settings, signal, memoryBudget));
+        const pages = (yield* layoutObjectPagesSteps(parsed.blocks, box, obj.settings, signal, memoryBudget, font));
         laidOutPerObject.push(pages);
         objectMeta.push({
             title: job.global.documentTitle || parsed.title || inferredDocumentTitle || "Document",
@@ -1066,7 +1093,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
                 x: box.marginLeft,
                 y: headerY,
                 size: Math.min(10, header.fontSize || 9),
-                font: "Helvetica",
+                font: font ?? "Helvetica",
                 color: rgbColor(0.35, 0.35, 0.38, grayscale),
             });
         }
@@ -1076,7 +1103,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
                 x: Math.max(box.marginLeft, (box.width - text.length * 4.5) / 2),
                 y: headerY,
                 size: Math.min(10, header.fontSize || 9),
-                font: "Helvetica",
+                font: font ?? "Helvetica",
                 color: rgbColor(0.35, 0.35, 0.38, grayscale),
             });
         }
@@ -1086,7 +1113,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
                 x: Math.max(box.marginLeft, box.width - box.marginRight - text.length * 4.8),
                 y: headerY,
                 size: Math.min(10, header.fontSize || 9),
-                font: "Helvetica",
+                font: font ?? "Helvetica",
                 color: rgbColor(0.35, 0.35, 0.38, grayscale),
             });
         }
@@ -1112,7 +1139,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
                 x: box.marginLeft,
                 y: footerY,
                 size: Math.min(10, footer.fontSize || 9),
-                font: "Helvetica",
+                font: font ?? "Helvetica",
                 color: rgbColor(0.35, 0.35, 0.38, grayscale),
             });
         }
@@ -1122,7 +1149,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
                 x: Math.max(box.marginLeft, (box.width - text.length * 4.5) / 2),
                 y: footerY,
                 size: Math.min(10, footer.fontSize || 9),
-                font: "Helvetica",
+                font: font ?? "Helvetica",
                 color: rgbColor(0.35, 0.35, 0.38, grayscale),
             });
         }
@@ -1132,7 +1159,7 @@ function* renderPdfAstSteps(request: Parameters<StaticRenderer["open"]>[0], memo
                 x: Math.max(box.marginLeft, box.width - box.marginRight - text.length * 4.8),
                 y: footerY,
                 size: Math.min(10, footer.fontSize || 9),
-                font: "Helvetica",
+                font: font ?? "Helvetica",
                 color: rgbColor(0.35, 0.35, 0.38, grayscale),
             });
         }

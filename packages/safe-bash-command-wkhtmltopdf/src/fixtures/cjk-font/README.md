@@ -1,0 +1,3 @@
+`regular.ttf` is a test-only static weight-400 subset of [Noto Sans SC](https://github.com/google/fonts/blob/main/ofl/notosanssc/NotoSansSC%5Bwght%5D.ttf), renamed CJK Fixture Regular. It contains U+0020–U+007E, U+4E2D and U+6587. Generated with fontTools 4.69.1 `instantiateVariableFont` and `Subsetter`; licensed under the adjacent SIL OFL.
+
+The deliberately absent Japanese and emoji glyphs exercise explicit rejection. Independent PDFium and Poppler extraction of the rendered fixture returns `中文 ASCII`; qpdf syntax validation reports no errors. Visual inspection against the source font confirms the two Chinese glyphs.

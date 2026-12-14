@@ -58,6 +58,78 @@ fn appearance(
 }
 
 impl<'a> Copy<'_, 'a> {
+    pub(super) fn form_calculation_order(
+        &mut self,
+        catalog: &Value<'a>,
+        pages: &[ObjectId],
+    ) -> Option<()> {
+        if self.output.form.is_none() {
+            return Some(());
+        }
+        let Some(Value::Array(order)) = catalog
+            .get(b"AcroForm")
+            .and_then(|v| self.objects.resolve(v))
+            .and_then(|form| form.get(b"CO").and_then(|v| self.objects.resolve(v)))
+        else {
+            return Some(());
+        };
+        // A cloned action or field sibling can reference an unselected field.
+        // Admit only widgets on retained pages and their field ancestors.
+        let mut active = BTreeSet::new();
+        for &page in pages {
+            if !self.ids.contains_key(&page) {
+                continue;
+            }
+            let page = self.objects.page_dict(page, self.tree)?;
+            let Some(Value::Array(annotations)) =
+                page.get(b"Annots").and_then(|v| self.objects.resolve(v))
+            else {
+                continue;
+            };
+            for annotation in annotations {
+                let Some(widget) = self.objects.resolve(&annotation) else {
+                    continue;
+                };
+                if widget.get(b"Subtype").and_then(Value::word) != Some(b"/Widget") {
+                    continue;
+                }
+                let mut node = annotation.reference()
+                    .or_else(|| widget.get(b"Parent").and_then(Value::reference));
+                let mut depth = 0;
+                while let Some(id) = node {
+                    if active.contains(&id) {
+                        break;
+                    }
+                    if depth >= 128 {
+                        return None;
+                    }
+                    depth += 1;
+                    self.objects.tokens.reserve(std::mem::size_of::<ObjectId>() * 2)?;
+                    active.insert(id);
+                    let field = self.objects.resolve(&Value::Ref(id))?;
+                    node = field.get(b"Parent").and_then(Value::reference);
+                }
+            }
+        }
+        // The primary clone map retains the first occurrence across reordered,
+        // repeated and collated groups. Never clone new objects through /CO.
+        let mut bytes = b"[ ".to_vec();
+        for field in order {
+            if let Some(number) = field.reference()
+                .filter(|id| active.contains(id))
+                .and_then(|id| self.ids.get(&id))
+            {
+                use std::io::Write;
+                self.objects.tokens.reserve(32)?;
+                write!(bytes, "{number} 0 R ").ok()?;
+            }
+        }
+        bytes.push(b']');
+        self.output.remaining = self.output.remaining.checked_sub(bytes.len())?;
+        self.output.form.as_mut()?.defaults.push((b"CO", bytes));
+        Some(())
+    }
+
     pub(super) fn form_defaults(&mut self, source: &Value<'a>, fields: &[Value<'a>]) -> Option<()> {
         let Some(mut target) = self.output.form.take() else {
             return Some(());

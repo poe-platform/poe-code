@@ -940,6 +940,7 @@ impl PageOutput {
                     .ok_or("PDF output byte limit exceeded")?;
                 copy.output.bodies[2] = body;
             }
+            copy.form_calculation_order(&source.catalog, &source.pages).ok_or("could not copy PDF calculation order")?;
             copy.catalog(&source.catalog).ok_or("could not copy primary PDF catalog")?;
         }
         output.duplicate_structure().ok_or("Cannot preserve duplicated PDF structure: unsupported tags or resource limit exceeded")?;

@@ -2098,10 +2098,16 @@ export async function renderOperationStreamWindow(page: Pick<PdfDisplayList, "wi
             samplerCache.current = { image, widthScale: request.widthScale, heightScale: request.heightScale, sampler: images.sampler };
           }
         }
-        else { sampled = true; await request.sampler.sample(request.u,request.v,request.smooth,request.out); }
+        else {
+          sampled = true;
+          const pending = request.sampler.sample(request.u,request.v,request.smooth,request.out);
+          if (pending) await pending;
+        }
       }
       sinceYield++;
-      if ((sampled ? ++samples % 1024 === 0 : ++ticks % 32 === 0) && (sinceYield >= 1024 || performance.now() - yieldedAt >= 8)) {
+      // Check elapsed time often, but batch cheap samples between timer turns.
+      // The work ceiling still permits cancellation with a frozen Worker clock.
+      if ((sampled ? ++samples % 1024 === 0 : ++ticks % 32 === 0) && (sinceYield >= (sampled ? 16384 : 1024) || performance.now() - yieldedAt >= 8)) {
         await new Promise<void>(resolve => setTimeout(resolve, 0));
         yieldedAt = performance.now(); sinceYield = 0;
       }

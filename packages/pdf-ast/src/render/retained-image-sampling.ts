@@ -38,33 +38,42 @@ export async function prepareRetainedImageSampler(image: PdfEvaluatedImage, widt
   const {position} = source;
   if (![position, width, height, width * height * 4, position + width * height * 4].every(Number.isSafeInteger) || position < 0 || width <= 0 || height <= 0) throw new RangeError("Invalid retained PDF image dimensions");
   const cache = new Map<number, Uint8Array>(), block = {width:2,height:2,data:new Uint8Array(16)};
-  async function readPage(offset:number) {
+  // Cache hits stay synchronous all the way through the raster driver. Only
+  // storage misses suspend; each borrowed range is copied before resuming.
+  function readPage(offset:number): Uint8Array | Promise<Uint8Array> {
     signal?.throwIfAborted();
     const page = Math.floor(offset / 4096), start = page * 4096;
-    let bytes = cache.get(page);
-    if (bytes) cache.delete(page);
-    else {
-      const length = Math.min(4096, (source.palette ? Math.ceil(width * height / 8) : width * height * 4) - start);
-      const borrowed = await storage.read(source.position + start, length, signal ? {signal} : undefined); signal?.throwIfAborted();
-      if (!(borrowed instanceof Uint8Array) || borrowed.length !== length) throw new Error("Truncated retained PDF pixels");
-      bytes = new Uint8Array(borrowed);
-      if (cache.size === 4) cache.delete(cache.keys().next().value!);
+    const bytes = cache.get(page);
+    if (bytes) {
+      cache.delete(page); cache.set(page, bytes);
+      return bytes;
     }
-    cache.set(page, bytes);
-    return bytes;
+    const length = Math.min(4096, (source.palette ? Math.ceil(width * height / 8) : width * height * 4) - start);
+    return storage.read(source.position + start, length, signal ? {signal} : undefined).then(borrowed => {
+      signal?.throwIfAborted();
+      if (!(borrowed instanceof Uint8Array) || borrowed.length !== length) throw new Error("Truncated retained PDF pixels");
+      const owned = new Uint8Array(borrowed);
+      if (cache.size === 4) cache.delete(cache.keys().next().value!);
+      cache.set(page, owned);
+      return owned;
+    });
   }
-  async function pixel(x:number,y:number,out:Uint8Array,at:number) {
+  function pixel(x:number,y:number,out:Uint8Array | Float64Array,at:number): void | Promise<void> {
     const index = y * width + x, offset = source.palette ? Math.floor(index / 8) : index * 4;
-    const bytes = await readPage(offset), start = Math.floor(offset / 4096) * 4096;
+    const bytes = readPage(offset), start = Math.floor(offset / 4096) * 4096;
+    if (bytes instanceof Promise) return bytes.then(() => pixel(x,y,out,at));
     if (source.palette) {
       const color = source.palette[(bytes[offset - start]! >>> (7 - index % 8)) & 1]!;
       for (let c = 0; c < 4; c++) out[at + c] = color >>> (24 - c * 8) & 255;
-    } else out.set(bytes.subarray(offset - start, offset - start + 4), at);
+    } else for (let c = 0; c < 4; c++) out[at + c] = bytes[offset - start + c]!;
   }
-  async function linear(x:number,y:number,out:Float64Array,splash=false) {
+  function linear(x:number,y:number,out:Float64Array,splash=false,first=0): void | Promise<void> {
     x = Math.max(0, Math.min(width - 1, x)); y = Math.max(0, Math.min(height - 1, y));
     const x0 = Math.floor(x), y0 = Math.floor(y);
-    for (let j = 0; j < 2; j++) for (let i = 0; i < 2; i++) await pixel(Math.min(width - 1, x0 + i), Math.min(height - 1, y0 + j), block.data, (j * 2 + i) * 4);
+    for (let i = first; i < 4; i++) {
+      const pending = pixel(Math.min(width - 1, x0 + i % 2), Math.min(height - 1, y0 + Math.floor(i / 2)), block.data, i * 4);
+      if (pending) return pending.then(() => linear(x,y,out,splash,i + 1));
+    }
     (splash ? sampleSplashImage : sampleImageLinear)(block, x - x0, y - y0, out);
   }
   async function* sourceRows() {
@@ -145,24 +154,23 @@ export async function prepareRetainedImageSampler(image: PdfEvaluatedImage, widt
     }
     columnStart = start; rowStart = y0; rowEnd = y1;
   }
+  async function area(smooth: SplashImageArea, out: Float64Array): Promise<void> {
+    const [x0, y0, x1, y1] = smooth;
+    out.fill(0);
+    signal?.throwIfAborted();
+    for (let x = x0; x < x1;) {
+      const start = Math.floor(x / 1024) * 1024, end = Math.min(x1, start + 1024);
+      if (columnStart !== start || rowStart !== y0 || rowEnd !== y1) await sumColumns(start, y0, y1);
+      for (; x < end; x++) for (let c = 0; c < 4; c++) out[c] = out[c]! + columns![(x - start) * 4 + c]!;
+    }
+    finishSplashAverage(out, (x1 - x0) * (y1 - y0));
+  }
   return {
-    async sample(u:number,v:number,smooth:boolean | "splash" | SplashImageArea,out:Float64Array):Promise<void> {
-      if (typeof smooth === "object") {
-        const [x0, y0, x1, y1] = smooth;
-        out.fill(0);
-        signal?.throwIfAborted();
-        for (let x = x0; x < x1;) {
-          const start = Math.floor(x / 1024) * 1024, end = Math.min(x1, start + 1024);
-          if (columnStart !== start || rowStart !== y0 || rowEnd !== y1) await sumColumns(start, y0, y1);
-          for (; x < end; x++) for (let c = 0; c < 4; c++) out[c] = out[c]! + columns![(x - start) * 4 + c]!;
-        }
-        finishSplashAverage(out, (x1 - x0) * (y1 - y0));
-      } else if (smooth === "splash") await linear(u,v,out,true);
-      else if (smooth) await linear(u * width - 0.5, (1 - v) * height - 0.5, out);
-      else {
-        await pixel(Math.min(width - 1, Math.max(0, Math.floor(u * width))), Math.min(height - 1, Math.max(0, Math.floor((1 - v) * height))), block.data, 0);
-        for (let c = 0; c < 4; c++) out[c] = block.data[c]!;
-      }
+    sample(u:number,v:number,smooth:boolean | "splash" | SplashImageArea,out:Float64Array):void | Promise<void> {
+      if (typeof smooth === "object") return area(smooth,out);
+      if (smooth === "splash") return linear(u,v,out,true);
+      if (smooth) return linear(u * width - 0.5, (1 - v) * height - 0.5, out);
+      return pixel(Math.min(width - 1, Math.max(0, Math.floor(u * width))), Math.min(height - 1, Math.max(0, Math.floor((1 - v) * height))), out, 0);
     }
   };
 }

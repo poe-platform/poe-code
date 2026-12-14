@@ -26,26 +26,49 @@ export async function* serializeLinearizedRetainedChunks(store: PdfMutableObject
   const source = await PdfFileSource.fromStream(storage.fs, storage.directory,
     serializeRetainedCosDocumentChunks({ ...options, objects: objects(), onObjectWritten(number, start, end) { offsets.set(number, { start, end }); } }, storage),
     { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal, chunkBytes: Math.min(options.chunkBytes ?? 16384, 16384), maxInputBytes: options.maxOutputBytes ?? Infinity });
-  // The stage is private and complete. Parse owned copies one window at a time;
-  // receipt checks still run on every acquisition, including source cache hits.
-  let window: { start: number; bytes: Uint8Array; release: (() => void) | undefined } | undefined;
+  // The sealed stage is private. Keep at most 16 owned, aligned pages (256 KiB)
+  // across parsing and payload output; every new acquisition still checks receipts.
+  const pages = new Map<number, { bytes: Uint8Array; release: (() => void) | undefined }>();
   let objectEnd = source.size;
   const parserSource = {
     // The writer already knows each object's boundary. Stop lexer read-ahead
-    // there so small dictionaries can share the acquired window.
+    // there so small dictionaries can share the acquired pages.
     get size() { return objectEnd; }, chunkBytes: source.chunkBytes, memoryBudget: source.memoryBudget,
-    retainMemory: source.retainMemory.bind(source), stream: source.stream.bind(source),
+    retainMemory: source.retainMemory.bind(source),
     async read(position: number, length: number, readSignal?: AbortSignal): Promise<Uint8Array> {
       signal.throwIfAborted(); readSignal?.throwIfAborted();
       length = Math.min(length, source.size - position);
-      if (!window || position < window.start || position + length > window.start + window.bytes.length) {
-        window?.release?.(); window = undefined;
-        const size = Math.min(source.chunkBytes, source.size - position);
-        const release = storage.memoryBudget?.reserve(size);
-        try { window = { start: position, bytes: await source.read(position, size, readSignal ?? signal), release }; }
-        catch (error) { release?.(); throw error; }
+      const releaseResult = source.memoryBudget?.reserve(length);
+      try {
+        const result = new Uint8Array(length);
+        for (let copied = 0; copied < length;) {
+          signal.throwIfAborted(); readSignal?.throwIfAborted();
+          const start = Math.floor((position + copied) / source.chunkBytes) * source.chunkBytes;
+          let page = pages.get(start);
+          if (!page) {
+            if (pages.size === 16) {
+              const oldest = pages.keys().next().value!;
+              pages.get(oldest)!.release?.(); pages.delete(oldest);
+            }
+            const size = Math.min(source.chunkBytes, source.size - start);
+            const release = source.memoryBudget?.reserve(size);
+            try { page = { bytes: await source.read(start, size, readSignal ?? signal), release }; }
+            catch (error) { release?.(); throw error; }
+          } else pages.delete(start);
+          pages.set(start, page);
+          const offset = position + copied - start, count = Math.min(length - copied, page.bytes.length - offset);
+          result.set(page.bytes.subarray(offset, offset + count), copied);
+          copied += count;
+        }
+        return result;
+      } finally { releaseResult?.(); }
+    },
+    async *stream(position: number, length: number, readSignal?: AbortSignal): AsyncGenerator<Uint8Array, void, void> {
+      for (const end = position + length; position < end;) {
+        const bytes = await parserSource.read(position, Math.min(source.chunkBytes, end - position), readSignal);
+        yield bytes;
+        position += bytes.length;
       }
-      return window.bytes.slice(position - window.start, position - window.start + length);
     },
   };
   let failed = false;
@@ -65,11 +88,15 @@ export async function* serializeLinearizedRetainedChunks(store: PdfMutableObject
         const object = await parseCosRangeObject(parserSource, offset.start, { signal });
         if ("object" in request) step = work.next({ value: restoreStringFormats(object.value), generationNumber: object.generationNumber, ...(object.stream ? { streamLength: object.stream.end - object.stream.start } : {}) });
         else {
-          if (object.stream) yield* source.stream(object.stream.start, object.stream.end - object.stream.start, signal);
+          if (object.stream) yield* parserSource.stream(object.stream.start, object.stream.end - object.stream.start, signal);
           step = work.next();
         }
       }
     }
   } catch (error) { failed = true; throw error; }
-  finally { window?.release?.(); await source.close().catch(error => { if (!failed) throw error; }); }
+  finally {
+    for (const page of pages.values()) page.release?.();
+    pages.clear();
+    await source.close().catch(error => { if (!failed) throw error; });
+  }
 }

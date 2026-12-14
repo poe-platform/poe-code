@@ -128,6 +128,7 @@
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.17",
     "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.28",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.13",
-    "miniflare": "https://registry.npmjs.org/miniflare/-/miniflare-4.20260708.1.tgz"
+    "miniflare": "https://registry.npmjs.org/miniflare/-/miniflare-4.20260708.1.tgz",
+    "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.35"
   }
 }

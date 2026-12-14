@@ -65,7 +65,6 @@ export const excelNumericFunctionNames: Readonly<Record<string, string>> = Objec
   "EXCEL.EXACT": "EXACT",
   "EXACT": "_xlfngnumeric.EXACT",
   "EXCEL.DATE": "DATE",
-  "DATE": "_xlfngnumeric.DATE",
   "EXCEL.TEXT": "TEXT",
   "TEXT": "_xlfngnumeric.TEXT",
   "EXCEL.LEFT": "LEFT",

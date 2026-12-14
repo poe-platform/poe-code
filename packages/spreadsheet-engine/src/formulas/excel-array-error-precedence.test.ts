@@ -60,20 +60,21 @@ it.each([
   ["LEFT(#DIV/0!,NA())", ["#DIV/0!", "#DIV/0!", "#DIV/0!"]],
   ["IFNA(LEFT({1,#DIV/0!,3},NA()),99)", [99, "#DIV/0!", 99]],
   ["_xlfngnumeric.LEFT({1,#DIV/0!,3},NA())", ["#N/A", "#N/A", "#N/A"]],
-  ["_xlfngnumeric.DATE(2020,{1,#DIV/0!,3},NA())", ["#N/A", "#N/A", "#N/A"]],
+  ["_xlfngnumeric.DATE(2020,{1,#DIV/0!,3},NA())", ["#N/A", "#N/A", "#N/A"],
+    "DATE(2020,{1,#DIV/0!,3},NA())", ["#N/A", "#DIV/0!", "#N/A"]],
   ["_xlfngnumeric.TEXT({1,#DIV/0!,3},NA())", ["#N/A", "#N/A", "#N/A"]]
-] as const)("selects argument errors per cell while retaining native semantics: %s", async (formula, expected) => {
+] as const)("selects argument errors per cell while retaining native semantics: %s", async (...[formula, expected, exported, reloaded]) => {
   const sheet = utils.aoa_to_sheet([[0]]);
   utils.sheet_set_array_formula(sheet, "A1:C1", formula);
   const source = utils.book_new(); utils.book_append_sheet(source, sheet, "S");
   let book = await readXlsx(write(source, { type: "buffer", bookType: "xlsx" }), context);
   for (let pass = 0; pass < 2; pass++) {
     const calculated = recalculateWorkbook(book, context, true);
-    expect(calculated.sheets[0]!.cells.map(c => c.value)).toEqual(expected.map(value => ({
+    expect(calculated.sheets[0]!.cells.map(c => c.value)).toEqual((pass === 0 ? expected : reloaded ?? expected).map(value => ({
       kind: typeof value === "number" ? "number" : value.startsWith("#") ? "error" : "string", value
     })));
     const output = await createXlsxWriter("2008")(calculated, [], context);
-    expect(read(output).Sheets.S!.A1).toMatchObject({ f: formula, F: "A1:C1" });
+    expect(read(output).Sheets.S!.A1).toMatchObject({ f: exported ?? formula, F: "A1:C1" });
     book = await readXlsx(output, context);
   }
 });

@@ -120,7 +120,8 @@ for (const mode of ["command", "sync"] as const) {
     assert.equal(page.paths.length, 6, "two strokes across each word and the space");
     for (const path of page.paths) assert.ok(Math.abs(path.strokeWidth - size / 30) < 0.001);
     const first = page.glyphs[0]!, last = page.glyphs.at(-1)!;
-    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - first.matrix[4] - 104.028 * size / 12) < 0.001);
+    // Native PDF and original Liberation Sans hmtx integer advances agree on this span.
+    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - first.matrix[4] - 104.004 * size / 12) < 0.001);
   });
 
   for (const size of [12, 24])

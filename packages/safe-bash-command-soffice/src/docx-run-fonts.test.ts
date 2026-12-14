@@ -85,21 +85,26 @@ for (const mode of ["command", "async", "sync"] as const) {
   it(`preserves DOCX run families, style variants, resets and real advances (${mode})`, async () => {
     const runs = [
       ["Before ", "", "Helvetica"], ["Target", face("Courier New"), "LiberationMono"], [" After ", "", "Helvetica"],
-      ["Serif", face("Times New Roman"), "LiberationSerif"], ["Bold", face("Courier New") + '<w:b/>', "LiberationMono-Bold"],
-      ["Italic", face("Times New Roman") + '<w:i/>', "LiberationSerif-Italic"], ["Both", face("Courier New") + '<w:b/><w:i/>', "LiberationMono-BoldItalic"],
-      ["Reset", face("Times New Roman") + '<w:b w:val="0"/><w:i w:val="false"/>', "LiberationSerif"],
-      ["Sans", face("Arial"), "LiberationSans"], ["café €", face("Courier New"), "LiberationMono"], ["End", "", "Helvetica"]
+      ["Serif", face("Times New Roman"), "LiberationSerif", [1139, 909, 682, 569, 682]], ["Bold", face("Courier New") + '<w:b/>', "LiberationMono-Bold"],
+      ["Italic", face("Times New Roman") + '<w:i/>', "LiberationSerif-Italic", [682, 569, 1024, 569, 569, 909]], ["Both", face("Courier New") + '<w:b/><w:i/>', "LiberationMono-BoldItalic"],
+      ["Reset", face("Times New Roman") + '<w:b w:val="0"/><w:i w:val="false"/>', "LiberationSerif", [1366, 909, 797, 909, 569]],
+      ["Sans", face("Arial"), "LiberationSans", [1366, 1139, 1139, 1024]], ["café €", face("Courier New"), "LiberationMono"], ["End", "", "Helvetica"]
     ] as const;
     const result = await convert(document(`<w:p>${runs.map(([text, properties]) => run(text, properties)).join("")}</w:p>`));
     assert.equal(result.exitCode, 0, result.stderr);
     const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs;
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), runs.flatMap(([text, , font]) => Array.from(text, char => [char, font])));
     let x = 54, offset = 0;
-    for (const [text, , font] of runs) {
-      for (const char of text) {
-        assert.ok(Math.abs(glyphs[offset++]!.matrix[4] - x) < 0.002, `${font} ${char}: expected x=${x}`);
-        x += measureStandard14TextWidth(char, font === "LiberationMono" || font === "LiberationMono-Bold" || font === "LiberationMono-BoldItalic" ? "Courier" : font === "LiberationSans" ? "Helvetica" : font === "LiberationSerif" ? "Times-Roman" : font === "LiberationSerif-Italic" ? "Times-Italic" : font, 11);
+    // Original Liberation hmtx values use 2048 UPEM. Native PDF glyphs use
+    // integer 1000-unit advances; following runs retain the original fit width.
+    for (const [text, , font, units] of runs) {
+      let painted = x;
+      for (const [index, char] of [...text].entries()) {
+        assert.ok(Math.abs(glyphs[offset++]!.matrix[4] - painted) < 0.002, `${font} ${char}: expected x=${painted}`);
+        painted += units ? Math.trunc(units[index]! * 1000 / 2048) * 11 / 1000
+          : measureStandard14TextWidth(char, font === "Helvetica" ? "Helvetica" : "Courier", 11);
       }
+      x = units ? x + units.reduce((sum, advance) => sum + advance, 0) * 11 / 2048 : painted;
     }
   });
 

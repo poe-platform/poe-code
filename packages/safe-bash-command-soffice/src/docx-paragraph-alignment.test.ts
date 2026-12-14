@@ -66,10 +66,10 @@ for (const route of routes) it(`centers the default-style reference fixture (${r
   const output = await convert(input, route);
   const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
   assert.equal(glyphs.map(g => g.unicode).join(""), "Formatting marker");
-  const font = await (await PDFDocument.load(output)).embedFont(StandardFonts.Helvetica);
-  const width = [..."Formatting marker"].reduce((sum, char) => sum + font.widthOfTextAtSize(char, 11), 0);
+  // Original Liberation Sans hmtx mapped to integer PDF advances; native span 89.804pt.
+  const width = 8164 * 11 / 1000;
   assert.ok(Math.abs(glyphs[0]!.matrix[4] + width / 2 - 306) < 0.002, "centers within the section margins");
-  // WASM starts at x=261.2; its Liberation Sans metrics differ slightly from Helvetica.
+  // WASM starts at x=261.2; retain the separate absolute-origin control.
   assert.ok(Math.abs(glyphs[0]!.matrix[4] - 261.2) < 0.2, `x=${glyphs[0]!.matrix[4]}`);
 });
 
@@ -209,6 +209,8 @@ for (const route of ["sync", "soffice"] as const) it(`matches the justified refe
     const line = glyphs.filter(glyph => glyph.baselineY === baseline), last = line.at(-1)!;
     assert.equal(line.map(glyph => glyph.unicode).join(""), expected[index]);
     assert.equal(line[0]!.matrix[4], 72);
-    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - (index < 4 ? 360 : 141.15)) < (index < 4 ? 0.08 * line.filter(glyph => glyph.unicode === " ").length : 0.1));
+    // Native's final painted span is 69.047pt. Its origin is 72.1pt; the
+    // renderer's existing 72pt origin remains checked independently above.
+    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - (index < 4 ? 360 : line[0]!.matrix[4] + 69.047)) < (index < 4 ? 0.08 * line.filter(glyph => glyph.unicode === " ").length : 0.1));
   }
 });

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Volume } from "memfs";
+import { createFsFromVolume, Volume } from "memfs";
 
 const originalArguments = process.argv;
 const originalExitCode = process.exitCode;
@@ -21,7 +21,9 @@ beforeEach(() => {
   execSync.mockReset().mockImplementation(command => command.startsWith("npm query ") ? "[]" : "");
   spawnSync.mockReset().mockReturnValue({ status: 0, stdout: "", stderr: "" });
   vi.doMock("./stage-root-package.mjs", () => ({ stageRootPackage }));
-  vi.doMock("node:child_process", () => ({ execSync, spawnSync }));
+  vi.doMock("node:child_process", async importOriginal => ({
+    ...(await importOriginal<typeof import("node:child_process")>()), execSync, spawnSync
+  }));
   vi.doMock("node:fs", async (importOriginal) => ({
     ...(await importOriginal<typeof import("node:fs")>()),
     mkdirSync: (directory, options) => {
@@ -37,7 +39,7 @@ beforeEach(() => {
       ? volume.readdirSync(directory, options) : ["poe-code.tgz"]),
     readFileSync: (filename, options) => volume.existsSync(filename)
       ? volume.readFileSync(filename, options) : readFileSync(filename, options),
-    realpathSync: volume.realpathSync.bind(volume),
+    promises: createFsFromVolume(volume).promises,
     writeFileSync: volume.writeFileSync.bind(volume),
     rmSync: vi.fn()
   }));
@@ -54,6 +56,36 @@ afterEach(() => {
 });
 
 describe("packed smoke build selection", () => {
+  it.each(["npm", "bun"].flatMap(installer =>
+    ["local dependency", "linked manifest", "escaping link"].map(defect => ({ installer, defect }))))(
+    "rejects $installer installed runtime defects: $defect", async ({ installer, defect }) => {
+      spawnSync.mockImplementationOnce(() => {
+        const modules = `/smoke-owned/sdk/${installer}/node_modules`;
+        const nested = modules + "/poe-code/dist/node_modules/helper";
+        volume.mkdirSync(nested, { recursive: true });
+        if (defect === "local dependency") {
+          volume.writeFileSync(nested + "/package.json", JSON.stringify({
+            name: "helper", dependencies: { fs: "file:../../checkout/safe-fs" }
+          }));
+        } else if (defect === "linked manifest") {
+          volume.symlinkSync(modules + "/@poe-platform/safe-fs/package.json", nested + "/package.json");
+        } else {
+          volume.mkdirSync("/checkout-only", { recursive: true });
+          volume.symlinkSync("/checkout-only", nested + "/runtime");
+        }
+        return { status: 0, stdout: "", stderr: "" };
+      });
+      await expect(import("./smoke-test.js")).rejects.toThrow(
+        defect === "local dependency" ? "Local runtime dependency" :
+          defect === "linked manifest" ? "Duplicate SafeFS runtime" : "Installed link escapes node_modules"
+      );
+      const { rmSync } = await import("node:fs");
+      for (const directory of ["pack", "sdk"]) {
+        expect(rmSync).toHaveBeenCalledWith("/smoke-owned/" + directory, { recursive: true, force: true });
+      }
+    }
+  );
+
   it.each(["valid", "filesystem any", "inode bigint", "handle identity", "shell any", "module any", "legacy FileSystem", "legacy FileDescriptor", "legacy FileSystemCapabilities"])(
     "checks emitted filesystem type safety: %s", async defect => {
       let checked = 0;

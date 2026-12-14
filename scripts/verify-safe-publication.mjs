@@ -203,8 +203,11 @@ async function verifyInstalled(files, consumer, identities, installer) {
       throw new Error(`Non-public npm dependency: ${location}`);
     }
   }
+  await verifyInstalledRuntimeTree(files, path.join(consumer, "node_modules"));
+}
+
+export async function verifyInstalledRuntimeTree(files, modules) {
   // Bundled runtimes do not appear in npm's lockfile or necessarily in imports.
-  const modules = path.join(consumer, "node_modules");
   const canonical = await files.realpath(path.join(modules, "@poe-platform/safe-fs"));
   for (const entry of await files.readdir(modules, { recursive: true, withFileTypes: true })) {
     if (entry.isSymbolicLink()) {

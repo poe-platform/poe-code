@@ -382,7 +382,6 @@ on:
       - "!tests/integration/overlay-file-commands.test.ts"
       - "!tests/integration/safe-bash-command-exports.test.ts"
       - "!scripts/package-safe-bash-consumers.test.ts"
-      - "!scripts/patch-workspace-boundary.test.ts"
       - "!scripts/pdf-export-size.test.ts"
       - "!scripts/envsubst-cooperation.test.ts"
       - "!scripts/sha512sum-cooperation.test.ts"

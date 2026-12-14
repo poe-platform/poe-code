@@ -223,13 +223,14 @@ function zipLimits(context: CapabilityContext): ZipLimits {
     maxTextBytes: context.limits.workbookTextBytes ?? context.limits.inputBytes, chunkSize: 16384 };
 }
 function path(base: string, target: string): string {
-  // OPC URI paths are resolved without involving host paths or network capabilities.
-  let decoded: string;
-  try { decoded = decodeURIComponent(target); } catch { return invalid("invalid relationship URI"); }
-  if (decoded.includes("\\") || decoded.includes(":" ) || decoded.includes("?") || decoded.includes("#")
-    || [...decoded].some(c => c.charCodeAt(0) < 32)) invalid("invalid internal relationship target");
-  const components = decoded.startsWith("/") ? [] : base.split("/").slice(0, -1);
-  for (const component of decoded.split("/")) {
+  // Keep URI escapes in package identities; decode only to validate each segment.
+  const components = target.startsWith("/") ? [] : base.split("/").slice(0, -1);
+  for (const component of target.split("/")) {
+    let decoded: string;
+    try { decoded = decodeURIComponent(component); } catch { return invalid("invalid relationship URI"); }
+    if (decoded.includes("/") || decoded.includes("\\") || decoded.includes(":") || decoded.includes("?") || decoded.includes("#")
+      || [...decoded].some(c => c.charCodeAt(0) < 32)
+      || decoded !== component && (decoded === "." || decoded === "..")) invalid("invalid internal relationship target");
     if (component === "..") { if (!components.length) invalid("relationship escapes package"); components.pop(); }
     else if (component && component !== ".") components.push(component);
   }
@@ -343,7 +344,10 @@ async function openPackage(bytes: Uint8Array | RangeSource, context: CapabilityC
       const normalizedType = type.startsWith(strictRelationships + "/") ? relationships + type.slice(strictRelationships.length) : type;
       // A hyperlink fragment navigates within the workbook; it is not a package-part path.
       const fragment = normalizedType === relationships + "/hyperlink" && target.startsWith("#");
-      result.push({ id, type: normalizedType, target: external || fragment ? target : path(base, target), external });
+      let resolved = external || fragment ? target : path(base, target);
+      // Some producers store decoded Unicode/space names instead of the URI spelling.
+      if (!external && !fragment && resolved.includes("%") && !await entries.get(resolved)) resolved = decodeURIComponent(resolved);
+      result.push({ id, type: normalizedType, target: resolved, external });
     }
     return result;
   }

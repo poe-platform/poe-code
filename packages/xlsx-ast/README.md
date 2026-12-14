@@ -3,6 +3,8 @@
 Read and write XLSX workbooks using the shared spreadsheet model and explicit
 resource limits, cancellation and host capabilities. The implementation covers
 worksheet cells, formulas, styles, names, comments and workbook metadata.
+Imports accept percent-escaped package part names, including Unicode, spaces and
+literal percent signs, while rejecting unsafe paths and encoded separators.
 Extended Excel icon sets and custom icon mappings retain their ranges, priorities
 and formula thresholds through XLSX saves and cell edits.
 Threaded Excel conversations retain message IDs, reply links, timestamps and author

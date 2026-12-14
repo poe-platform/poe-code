@@ -20,7 +20,7 @@ it.each(["success", "write", "cancel", "invalid-late"])("externalizes XLSX direc
   const zip = createZipCodec(), limits = { maxArchiveBytes: Infinity, maxEntryBytes: Infinity, maxTotalBytes: Infinity,
     maxMembers: Infinity, maxPathBytes: Infinity, maxDepth: Infinity, maxPaxBytes: Infinity, maxTextBytes: Infinity, chunkSize: 16384 };
   const entries = [];
-  for (let i = 0; i < 200; i++) entries.push(await zip.makeZipEntry(i ? mode === "invalid-late" && i === 199 ? "unused/%61.xml" : `unused/${i}.xml` : "xl/workbook.xml", new Uint8Array(), {
+  for (let i = 0; i < 200; i++) entries.push(await zip.makeZipEntry(i ? mode === "invalid-late" && i === 199 ? "unused/%2f.xml" : `unused/${i}.xml` : "xl/workbook.xml", new Uint8Array(), {
     modified: new Date("2000-01-01T00:00:00Z"), mode: 0o100644, directory: false, symlink: false, compression: "store"
   }, limits, signal));
   const bytes = await zip.writeZipArchive({ entries, comment: new Uint8Array() }, limits, signal);

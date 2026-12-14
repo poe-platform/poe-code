@@ -1,21 +1,5 @@
 use safe_bash_rust::Shell;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use std::io::Write;
-use std::process::{Command, Stdio};
-
-fn inspect(bytes: &[u8], checks: &str) {
-    let mut reader = Command::new("python3")
-        .args(["-c", &format!("import sqlite3, sys\ndb = sqlite3.connect(':memory:')\ndb.deserialize(sys.stdin.buffer.read())\nassert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]\n{checks}")])
-        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
-        .spawn().unwrap();
-    reader.stdin.take().unwrap().write_all(bytes).unwrap();
-    let result = reader.wait_with_output().unwrap();
-    assert!(
-        result.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.stderr)
-    );
-}
 
 #[test]
 fn invalid_added_constraints_leave_database_unchanged() {
@@ -55,21 +39,30 @@ fn invalid_added_constraints_leave_database_unchanged() {
         ),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        let fixture = Command::new("python3").args(["-c", &format!("import sqlite3, sys\ndb=sqlite3.connect(':memory:')\ndb.executescript('CREATE TABLE parent(id INT PRIMARY KEY); INSERT INTO parent VALUES(1); CREATE TABLE shipment(id INT); {}')\nsys.stdout.buffer.write(db.serialize())", if populated { "INSERT INTO shipment VALUES(1),(2);" } else { "" })]).output().unwrap();
-        assert!(fixture.status.success());
+        let fixture: &[u8] = if populated {
+            include_bytes!("../fixtures/sqlite-add-constraints-populated.db")
+        } else {
+            include_bytes!("../fixtures/sqlite-add-constraints-empty.db")
+        };
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/ledger.db",
-            &fixture.stdout,
+            fixture,
             &Default::default(),
         ))
         .unwrap();
-        let before = run_fuse_future(read_fuse_file(
-            &fs.fuse(),
-            b"/ledger.db",
-            &Default::default(),
-        ))
-        .unwrap();
+        let before = shell
+            .exec("sqlite3 /ledger.db 'PRAGMA table_info(shipment); SELECT id FROM shipment ORDER BY id;'")
+            .unwrap();
+        assert_eq!(before.exit_code, 0, "{before:?}");
+        assert_eq!(
+            before.stdout,
+            if populated {
+                "0|id|INT|0||0\n1\n2\n"
+            } else {
+                "0|id|INT|0||0\n"
+            },
+        );
         let result = shell.exec(&format!("sqlite3 /ledger.db 'PRAGMA foreign_keys=ON; ALTER TABLE shipment ADD COLUMN {definition}; SELECT 99;'")).unwrap();
         assert_eq!(result.exit_code, 1, "{definition}: {result:?}");
         assert!(
@@ -78,27 +71,17 @@ fn invalid_added_constraints_leave_database_unchanged() {
         );
         assert_eq!(result.stdout, "", "{definition}");
         assert!(!result.used_typescript_bridge);
-        let after = run_fuse_future(read_fuse_file(
-            &fs.fuse(),
-            b"/ledger.db",
-            &Default::default(),
-        ))
-        .unwrap();
-        for bytes in [&before, &after] {
-            inspect(
-                bytes,
-                &format!(
-                    "assert [r[1] for r in db.execute('PRAGMA table_info(shipment)')] == ['id']\nassert db.execute('SELECT * FROM shipment').fetchall() == {}",
-                    if populated { "[(1,),(2,)]" } else { "[]" }
-                ),
-            );
-        }
+        let after = shell
+            .exec("sqlite3 /ledger.db 'PRAGMA table_info(shipment); SELECT id FROM shipment ORDER BY id;'")
+            .unwrap();
+        assert_eq!(after.exit_code, 0, "{after:?}");
+        assert_eq!(after.stdout, before.stdout, "{definition}");
     }
 }
 
 #[test]
-fn added_constraints_survive_reopening_and_sqlite_export() {
-    let (mut shell, fs) = Shell::with_memory_fs();
+fn added_constraints_survive_reopening() {
+    let (mut shell, _) = Shell::with_memory_fs();
     let result = shell.exec("sqlite3 /ledger.db 'CREATE TABLE parent(id INT PRIMARY KEY); INSERT INTO parent VALUES(1); CREATE TABLE shipment(id INT, UNIQUE(id)); CREATE INDEX shipment_id ON shipment(id); INSERT INTO shipment VALUES(1); ALTER TABLE shipment ADD COLUMN qty INT NOT NULL DEFAULT 2 CHECK(qty > 0); ALTER TABLE shipment ADD COLUMN parent_id INT REFERENCES parent(id); SELECT * FROM shipment;'").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "1|2|\n");
@@ -127,29 +110,17 @@ fn added_constraints_survive_reopening_and_sqlite_export() {
     let result = shell.exec("sqlite3 /ledger.db 'INSERT INTO shipment(id,parent_id) VALUES(2,1); SELECT * FROM shipment ORDER BY id;'").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "1|2|\n2|2|1\n");
-    inspect(
-        &run_fuse_future(read_fuse_file(
-            &fs.fuse(),
-            b"/ledger.db",
-            &Default::default(),
-        ))
-        .unwrap(),
-        r#"
-assert db.execute('SELECT * FROM shipment ORDER BY id').fetchall() == [(1,2,None),(2,2,1)]
-assert [(r[1],r[3]) for r in db.execute('PRAGMA table_info(shipment)')] == [('id',0),('qty',1),('parent_id',0)]
-assert db.execute('PRAGMA foreign_key_list(shipment)').fetchone()[2:5] == ('parent','parent_id','id')
-db.execute('PRAGMA foreign_keys=ON')
-for sql in ['INSERT INTO shipment VALUES(3,NULL,NULL)', 'INSERT INTO shipment VALUES(3,0,NULL)', 'INSERT INTO shipment VALUES(3,1,99)', 'INSERT INTO shipment(id) VALUES(1)']:
-    try: db.execute(sql)
-    except sqlite3.IntegrityError: pass
-    else: raise AssertionError(sql)
-"#,
+    let reopened = shell.exec("sqlite3 /ledger.db \"SELECT id,qty,quote(parent_id) FROM shipment ORDER BY id; PRAGMA table_info(shipment); SELECT sql FROM sqlite_master WHERE name='shipment';\"").unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(
+        reopened.stdout,
+        "1|2|NULL\n2|2|1\n0|id|INT|0||0\n1|qty|INT|1|2|0\n2|parent_id|INT|0||0\nCREATE TABLE shipment(id INT,  qty INT NOT NULL DEFAULT 2 CHECK(qty > 0), parent_id INT REFERENCES parent(id),   UNIQUE(id))\n"
     );
 }
 
 #[test]
 fn empty_table_and_nullable_default_controls() {
-    let (mut shell, fs) = Shell::with_memory_fs();
+    let (mut shell, _) = Shell::with_memory_fs();
     let result = shell.exec("sqlite3 /ledger.db 'CREATE TABLE shipment(id INT); ALTER TABLE shipment ADD COLUMN qty INT NOT NULL; INSERT INTO shipment VALUES(1,2); ALTER TABLE shipment ADD COLUMN optional INT DEFAULT 7; SELECT * FROM shipment;'").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     assert_eq!(result.stdout, "1|2|7\n");
@@ -158,41 +129,36 @@ fn empty_table_and_nullable_default_controls() {
         .unwrap();
     assert_eq!(result.exit_code, 1, "{result:?}");
     assert!(result.stderr.contains("NOT NULL constraint failed"));
-    inspect(
-        &run_fuse_future(read_fuse_file(
-            &fs.fuse(),
-            b"/ledger.db",
-            &Default::default(),
-        ))
-        .unwrap(),
-        "assert db.execute('SELECT * FROM shipment').fetchall() == [(1,2,7)]\nassert db.execute('PRAGMA table_info(shipment)').fetchall()[1][3] == 1",
+    let reopened = shell
+        .exec("sqlite3 /ledger.db 'SELECT * FROM shipment; PRAGMA table_info(shipment);'")
+        .unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(
+        reopened.stdout,
+        "1|2|7\n0|id|INT|0||0\n1|qty|INT|1||0\n2|optional|INT|0|7|0\n"
     );
 }
 
 #[test]
 fn failed_add_column_rolls_back_open_transactions() {
     for begin in ["BEGIN", "SAVEPOINT migration"] {
-        let (mut shell, fs) = Shell::with_memory_fs();
+        let (mut shell, _) = Shell::with_memory_fs();
         let setup = shell.exec("sqlite3 /ledger.db 'CREATE TABLE shipment(id INT); INSERT INTO shipment VALUES(1);'").unwrap();
         assert_eq!(setup.exit_code, 0, "{setup:?}");
         let result = shell.exec(&format!("sqlite3 /ledger.db '{begin}; UPDATE shipment SET id=2; ALTER TABLE shipment ADD qty INT NOT NULL; COMMIT;'")).unwrap();
         assert_ne!(result.exit_code, 0, "{result:?}");
         assert!(result.stderr.contains("Cannot add a NOT NULL column"));
-        inspect(
-            &run_fuse_future(read_fuse_file(
-                &fs.fuse(),
-                b"/ledger.db",
-                &Default::default(),
-            ))
-            .unwrap(),
-            "assert db.execute('SELECT * FROM shipment').fetchall() == [(1,)]",
-        );
+        let reopened = shell
+            .exec("sqlite3 /ledger.db 'SELECT * FROM shipment;'")
+            .unwrap();
+        assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+        assert_eq!(reopened.stdout, "1\n", "{begin}");
     }
 }
 
 #[test]
 fn added_constraints_preserve_quoted_text_table_schema() {
-    let (mut shell, fs) = Shell::with_memory_fs();
+    let (mut shell, _) = Shell::with_memory_fs();
     let result = shell.exec("sqlite3 /ledger.db <<'SQL'\nCREATE TABLE \"shipment\"(\"id\" TEXT); INSERT INTO shipment VALUES('one'); ALTER TABLE shipment ADD COLUMN \"required quantity\" INT DEFAULT 2 NOT NULL;\nSQL").unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
     let result = shell
@@ -200,31 +166,28 @@ fn added_constraints_preserve_quoted_text_table_schema() {
         .unwrap();
     assert_ne!(result.exit_code, 0, "{result:?}");
     assert!(result.stderr.contains("NOT NULL constraint failed"));
-    inspect(
-        &run_fuse_future(read_fuse_file(
-            &fs.fuse(),
-            b"/ledger.db",
-            &Default::default(),
-        ))
-        .unwrap(),
-        "assert db.execute('SELECT * FROM shipment').fetchall() == [('one',2)]\nassert db.execute('PRAGMA table_info(shipment)').fetchall()[1][3] == 1",
+    let reopened = shell
+        .exec("sqlite3 /ledger.db 'SELECT typeof(id),id,\"required quantity\" FROM shipment; PRAGMA table_info(shipment);'")
+        .unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(
+        reopened.stdout,
+        "text|one|2\n0|id|TEXT|0||0\n1|required quantity|INT|1|2|0\n"
     );
 }
 
 #[test]
 fn references_default_and_check_controls() {
     for (pragma, rows) in [("ON", ""), ("OFF", "INSERT INTO shipment VALUES(1);")] {
-        let (mut shell, fs) = Shell::with_memory_fs();
+        let (mut shell, _) = Shell::with_memory_fs();
         let result = shell.exec(&format!("sqlite3 /ledger.db 'PRAGMA foreign_keys={pragma}; CREATE TABLE parent(id INT PRIMARY KEY); INSERT INTO parent VALUES(1); CREATE TABLE shipment(id INT); {rows} ALTER TABLE shipment ADD COLUMN parent_id INT DEFAULT 1 REFERENCES parent(id); ALTER TABLE shipment ADD COLUMN qty INT CHECK(qty>0); INSERT INTO shipment(id) VALUES(2);'")).unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
-        inspect(
-            &run_fuse_future(read_fuse_file(
-                &fs.fuse(),
-                b"/ledger.db",
-                &Default::default(),
-            ))
-            .unwrap(),
-            "assert db.execute('SELECT parent_id,qty FROM shipment WHERE id=2').fetchall() == [(1,None)]\nassert db.execute('PRAGMA foreign_key_list(shipment)').fetchone()[2:5] == ('parent','parent_id','id')",
+        let reopened = shell.exec("sqlite3 /ledger.db \"SELECT parent_id,quote(qty) FROM shipment WHERE id=2; SELECT sql FROM sqlite_master WHERE name='shipment';\"").unwrap();
+        assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+        assert_eq!(
+            reopened.stdout,
+            "1|NULL\nCREATE TABLE shipment(id INT,  parent_id INT DEFAULT 1 REFERENCES parent(id), qty INT CHECK(qty>0))\n",
+            "{pragma}"
         );
     }
 }

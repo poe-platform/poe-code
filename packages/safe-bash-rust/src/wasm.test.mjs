@@ -26549,6 +26549,7 @@ test("MOV PCM decoding retains native timing in raw audio and PCM containers", a
 
 test("MOV PCM samples, packet boundaries, edits and AAC conversion match native references", async () => {
   const {readFile}=await import("node:fs/promises");
+  const {createHash}=await import("node:crypto");
   const fixture=JSON.parse(await readFile(new URL("../tests/fixtures/mov-pcm.json",import.meta.url),"utf8"));
   const sh=new RustWasmBash({cwd:"/",forceNative:true});
   try {
@@ -26564,7 +26565,7 @@ test("MOV PCM samples, packet boundaries, edits and AAC conversion match native 
     for(const c of fixture.cases) {
       const result=await sh.exec('ffmpeg -y '+c.args.join(' '));
       assert.equal(result.exitCode,0,c.name+': '+result.stderr);
-      assert.equal(Buffer.from(await readFuseFile(sh.fs, '/output')).toString('hex'),c.pcm,c.name);
+      assert.equal(createHash('sha256').update(await readFuseFile(sh.fs, '/output')).digest('hex'),c.pcmSha256,c.name);
     }
     for(const [name,rate] of [['s16le.mov',16000],['f32be.mov',16000],['s24le-96000-2.mov',96000]]) {
       await writeFuseFile(sh.fs, '/reference',Buffer.from(fixture.cases.find(c=>c.name===name+'-full').pcm,'hex'));

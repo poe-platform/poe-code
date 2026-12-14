@@ -36232,7 +36232,7 @@ mod media_unit_tests {
                 failures.push(format!("{}: {}", text("name"), result.stderr));
                 continue;
             }
-            if fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap() != hex_dec(text("pcm")) {
+            if hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap())) != text("pcmSha256") {
                 failures.push(format!("{}: samples differ", text("name")));
             }
         }

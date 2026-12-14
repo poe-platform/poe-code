@@ -1,6 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 
 afterEach(() => {
+  vi.doUnmock("poe-code/safe-fs");
   vi.doUnmock("poe-code/safe-fs/core");
   vi.doUnmock("poe-code/safe-bash/shell");
   vi.doUnmock("poe-code/safe-js/core");
@@ -10,6 +11,19 @@ afterEach(() => {
 
 it("uses the root shell with the canonical filesystem and retains caller ownership", async () => {
   await expect(import("./fixtures/root-fuse-consumer.mts")).resolves.toBeDefined();
+});
+
+it.each([
+  ["poe-code/safe-fs", "MemoryFileSystem"],
+  ["poe-code/safe-fs/core", "scopeFileSystem"],
+  ["poe-code/safe-fs/core", "openFileDescriptor"]
+])("rejects the root SDK's legacy export %s / %s", async (specifier, name) => {
+  vi.doMock(specifier, async importOriginal => ({
+    ...await importOriginal<object>(),
+    [name]: () => {}
+  }));
+  await expect(import("./fixtures/root-fuse-consumer.mts"))
+    .rejects.toThrow(`Legacy filesystem export: ${specifier} ${name}`);
 });
 
 it.each([

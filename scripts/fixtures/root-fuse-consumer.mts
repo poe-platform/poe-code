@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import * as rootExports from "poe-code/safe-fs";
+import * as coreExports from "poe-code/safe-fs/core";
 import {
   createMemoryFuseFileSystem,
   FsError,
@@ -23,6 +25,14 @@ import { baseAgentCommands } from "@poe-platform/safe-bash/registry";
 import { trashCommands } from "@poe-platform/safe-bash/commands/trash";
 import { makeFsModule, run } from "poe-code/safe-js/core";
 import { createConfigStore, defineScope } from "poe-code/config";
+
+for (const [specifier, exports] of [["poe-code/safe-fs", rootExports], ["poe-code/safe-fs/core", coreExports]] as const) {
+  for (const name of ["MemoryFileSystem", "RealFileSystem", "S3FileSystem", "WebDavFileSystem",
+    "MountFileSystem", "ReadOnlyFileSystem", "OverlayFileSystem", "ObjectAuthority",
+    "createHostFileSystem", "scopeFileSystem", "retainFileSystemCleanup", "openFileDescriptor", "compareIdentity", "compareFileVersion"]) {
+    assert.equal(name in exports, false, `Legacy filesystem export: ${specifier} ${name}`);
+  }
+}
 
 export { Shell, makeFsModule };
 export const fs: FuseFileSystem = createMemoryFuseFileSystem();

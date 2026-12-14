@@ -514,6 +514,11 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
     }
     if (options.splitPagesGroup !== undefined) {
+      const splitDocument = editedGraph?.document ?? document;
+      const catalog = (await splitDocument.lookup(splitDocument.crossReference.rootRef))?.value;
+      if (catalog?.kind === "dict" && dictGet(catalog, "StructTreeRoot")) {
+        return await diagnostic("qpdf: --split-pages cannot preserve tagged PDF structure; splitting documents with /StructTreeRoot is unsupported\n");
+      }
       if (!editedGraph) for await (const object of retainedCosObjects(document, storage, { signal })) {
         if (object.stream) for await (const ignored of object.stream.chunks) void ignored;
       }

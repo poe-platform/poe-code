@@ -32,6 +32,8 @@ console.log(result.stdout);
 
 Set `limits.maxInputBytes`, `maxOutputBytes`, and `maxArgumentBytes` for finite quotas. `limits.maxMemoryBytes` also bounds cooperating working allocations and shares the shell’s memory allowance; it is separate from filesystem backing and total process memory. Use `--password-file` when the password should be read from the virtual filesystem instead of command arguments. Transformations stage output before publication.
 
+`--split-pages` rejects documents with a `/StructTreeRoot` before writing any split files. Splitting cannot currently preserve tagged PDF structure and its page and annotation relationships, including when a group contains the entire document.
+
 Use `-` for PDF stdin/stdout, `@args.txt` for one argument per line, and `--show-object` with raw or filtered stream output to inspect bytes. `--copy-encryption` and `--encryption-file-password` are unsupported and fail before processing. Caller-backed staging reduces large-buffer requirements but does not eliminate all parser memory.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

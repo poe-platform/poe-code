@@ -1,3 +1,4 @@
+import "./pdf-cairo-png-modes.wasm.test.mjs";
 import "./tar-overwrite.wasm.test.mjs";
 import "./cp-backup-hardlinks.wasm.test.mjs";
 import "./cp-backup-source-alias.wasm.test.mjs";

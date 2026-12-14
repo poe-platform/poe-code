@@ -895,8 +895,7 @@ pub(super) fn encode(w: usize, h: usize, pixels: &[[u8; 4]], format: &str, mode:
                         packed = 0;
                     }
                 }
-                "PNG8" => raw.push(p[0]),
-                "PGM" => raw.push(lum.round() as u8),
+                "PNG8" | "PGM" => raw.push(lum.round() as u8),
                 _ => {
                     if png && mode != "rgb" {
                         let mut v = lum.round() as u8;
@@ -1441,7 +1440,16 @@ impl PageSource<'_> {
         if matches!(opt.format, "PS" | "EPS") {
             return postscript_page(w, h, &pixels, dpi, opt.format == "EPS", opt.limit);
         }
-        encode(w, h, &pixels, opt.format, opt.color, (opt.format == "PNG").then_some(dpi))
+        let format = if opt.backend == RasterBackend::Cairo && opt.format == "PNG" && !opt.transparent {
+            match opt.color {
+                "gray" => "PNG8",
+                "mono" => "PNG1",
+                _ => opt.format,
+            }
+        } else {
+            opt.format
+        };
+        encode(w, h, &pixels, format, opt.color, (opt.format == "PNG").then_some(dpi))
     }
 }
 

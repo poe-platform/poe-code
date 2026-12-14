@@ -26,3 +26,4 @@ mod pdf_unicode_extraction;
 mod pdf_validation;
 mod pdf_widgets;
 mod pdf_winansi;
+mod png_modes;

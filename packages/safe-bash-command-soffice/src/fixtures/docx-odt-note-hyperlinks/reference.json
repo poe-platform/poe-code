@@ -1,0 +1,60 @@
+{
+  "note-hyperlink-footnote-plain": [
+    [
+      "Open target",
+      "https://example.test/reference"
+    ]
+  ],
+  "note-hyperlink-footnote-query": [
+    [
+      "Open target",
+      "https://example.test/notes?q=one&n=2#Section"
+    ]
+  ],
+  "note-hyperlink-footnote-unlinked": [],
+  "note-hyperlink-footnote-collision": [
+    [
+      "Open target",
+      "https://example.test/footnote"
+    ],
+    [
+      "Second body paragraph.",
+      "https://example.test/body"
+    ]
+  ],
+  "note-hyperlink-footnote-collision-unlinked": [
+    [
+      "Second body paragraph.",
+      "https://example.test/body"
+    ]
+  ],
+  "note-hyperlink-endnote-plain": [
+    [
+      "Open target",
+      "https://example.test/reference"
+    ]
+  ],
+  "note-hyperlink-endnote-query": [
+    [
+      "Open target",
+      "https://example.test/notes?q=one&n=2#Section"
+    ]
+  ],
+  "note-hyperlink-endnote-unlinked": [],
+  "note-hyperlink-endnote-collision": [
+    [
+      "Open target",
+      "https://example.test/endnote"
+    ],
+    [
+      "Second body paragraph.",
+      "https://example.test/body"
+    ]
+  ],
+  "note-hyperlink-endnote-collision-unlinked": [
+    [
+      "Second body paragraph.",
+      "https://example.test/body"
+    ]
+  ]
+}

@@ -1349,6 +1349,19 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         } finally { await owner.xml.close(); }
         const part = path ? await names.get(await literal(path)) : undefined;
         if (!part) throw new Error(`Missing referenced DOCX ${kind}s part`);
+        const noteLinks = new SpanMap(storage, signal);
+        const relPath = path!.slice(0, path!.lastIndexOf("/") + 1) + "_rels/" + path!.slice(path!.lastIndexOf("/") + 1) + ".rels";
+        const relPart = await names.get(await literal(relPath));
+        if (relPart) {
+          const linkRels = await open(relPart);
+          try {
+            for await (const rel of linkRels.elements(0, linkRels.count, ["Relationship"], true)) {
+              if (await value(linkRels, rel, "TargetMode") !== "External" || !(await value(linkRels, rel, "Type"))?.endsWith("/hyperlink")) continue;
+              const id = await linkRels.attribute(rel, "Id"), target = await linkRels.attribute(rel, "Target");
+              if (id && target) await noteLinks.set(await retain(linkRels.xml.value(id, true)), await retain(linkRels.xml.value(target, true)));
+            }
+          } finally { await linkRels.xml.close(); }
+        }
         const noteParagraphs = new SpanMap(storage, signal);
         const notes = new SpanMap(storage, signal), noteStyles = new SpanMap(storage, signal), used = new SpanMap(storage, signal), noteXml = await open(part, !documentBlocks.preserveHiddenText);
         let noteFonts: Awaited<ReturnType<typeof retainDocxFonts>>, noteRuns: Awaited<ReturnType<typeof retainDocxRunProperties>>;
@@ -1376,7 +1389,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), paragraphs = new RetainedSpans(storage, signal);
             let markers = 0, length = 0, family = 0, labelRun = 0n, labelFamily = 0, labelDoubleStrike = false;
             let labelComplex: Pick<DocxStoryStyle, "fontFamilyCs" | "sizeCs" | "boldCs" | "italicCs"> = {};
-            let runPropertiesEnd = -1;
+            let runPropertiesEnd = -1, hyperlinkEnd = -1;
+            let noteHref: SofficeSnapshot | undefined;
             let directHidden: boolean | undefined;
             let ruby: DocxRuby | undefined, annotationSize: number | undefined, baseSize: number | undefined;
             let generatedMarker = -1, runPosition: number | undefined, fontFamilyCs: string | undefined;
@@ -1400,6 +1414,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               generatedMarker = run?.first ?? (paragraph.open === paragraph.end ? paragraph.first : paragraph.end);
             }
             for (let index = note.open + 1; index < note.end; index++) {
+              if (index > hyperlinkEnd) noteHref = undefined;
               if (kind === "endnote" && index === generatedMarker) { await content.add(await literal("\0")); length++; }
               const token = await noteXml.token(index);
               if (token.kind === "end-name" && await noteXml.name(token.range) === "ruby") {
@@ -1411,8 +1426,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (token.kind !== "start-name") continue;
               const name = await noteXml.name(token.range);
               if (name === "rPr") runPropertiesEnd = (await noteXml.elements(index, note.end, ["rPr"], true).next()).value!.end;
-              for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t" && name !== "tabs")) {
+              for await (const element of noteXml.elements(index, note.end, [name], true, name !== "t" && name !== "tabs" && name !== "hyperlink")) {
                 const setting = await value(noteXml, element, name === "br" ? "type" : "val");
+                if (name === "hyperlink") {
+                  const id = await noteXml.attribute(element, "id");
+                  noteHref = id ? await noteLinks.get(await retain(noteXml.xml.value(id, true))) : undefined;
+                  if (!noteHref) throw new Error(`Unsupported DOCX ${kind} hyperlink: expected external relationship`);
+                  hyperlinkEnd = element.end;
+                  index = element.open;
+                  break;
+                }
                 if (name !== "vanish" || !documentBlocks.preserveHiddenText) validateNoteElement(name, kind, setting);
                 if (name === "ruby") {
                   if (ruby) throw new Error("Unsupported nested DOCX ruby");
@@ -1492,6 +1515,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     })());
                   }
                   const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
+                  view.setFloat64(32, noteHref?.position ?? 0); view.setFloat64(40, noteHref?.size ?? 0);
                   const underline = await noteRuns?.underlines.get(BigInt(element.name.start)) ?? 0n;
                   view.setUint32(92, Number(underline & 33554431n));
                   view.setFloat64(0, length); view.setFloat64(8, span.size); view.setFloat64(16, Number(Boolean(properties & 2n))); view.setFloat64(24, Number(Boolean(properties & 4n))); view.setFloat64(72, ruby?.size ?? halfPoints / 2); bytes[89] = family; bytes[87] = Number(underline >> 25n);

@@ -2,6 +2,22 @@ import { expect, it, vi } from "vitest";
 import type { PdfDisplayList, PdfPaintOperation } from "../ast.js";
 import { renderDisplayListToBitmap } from "./raster.js";
 
+it("computes full-height vertical crossings once per pixel row", () => {
+  const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 8, height: 128,
+    paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {
+      segments: [{ kind: "rect", x: 0, y: 0, width: 8, height: 128 }],
+      strokeWidth: 0, fillColor: { r: 1, g: 0, b: 0 }
+    } }] };
+  const ceil = vi.spyOn(Math, "ceil");
+  let pixels: Uint8Array, calls: number;
+  try {
+    pixels = renderDisplayListToBitmap(page, { scale: 1 }).data;
+    calls = ceil.mock.calls.length;
+  } finally { ceil.mockRestore(); }
+  expect(pixels).toEqual(Uint8Array.from({ length: 8 * 128 * 4 }, (_, i) => i % 4 === 0 || i % 4 === 3 ? 255 : 0));
+  expect(calls).toBeLessThan(200);
+});
+
 it("fills resident outlines without creating iterators for each scanline band", () => {
   const operation: PdfPaintOperation = { kind: "path", value: {
     segments: [{ kind: "rect", x: 0, y: 0, width: 8, height: 128 }],

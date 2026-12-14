@@ -1187,6 +1187,7 @@ function *fillEdgesScanline4x4Steps(
   const winding = intersections ? undefined : new Float64Array(columns * 4);
   const active: Edge[] | undefined = intersections ? [] : undefined;
   let band = edges;
+  let verticalBand = false;
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
     if (!Array.isArray(edges) && (py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
@@ -1194,17 +1195,25 @@ function *fillEdgesScanline4x4Steps(
     // once per band, preserving crossing order and exact per-sample arithmetic below.
     if (active && (py - startRow) % 4 === 0) {
       active.length = 0;
+      verticalBand = true;
       for (const edge of edges as Edge[]) {
         if ((edge.y0 <= py + 3.875 && edge.y1 > py + 0.125) ||
-            (edge.y1 <= py + 3.875 && edge.y0 > py + 0.125)) active.push(edge);
+            (edge.y1 <= py + 3.875 && edge.y0 > py + 0.125)) {
+          active.push(edge);
+          if (verticalBand && (edge.x0 !== edge.x1 ||
+              !(Math.min(edge.y0, edge.y1) <= py + 0.125 && Math.max(edge.y0, edge.y1) > py + 3.875))) verticalBand = false;
+        }
       }
       band = active;
     }
     rowCounts.fill(0);
-    for (let si = 0; si < 4; si++) {
+    for (let si = 0; si < (verticalBand ? 1 : 4); si++) {
       if (intersections) computeResidentScanlineCounts(active!, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
       else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas!, winding!, rowCounts, startColumn * 4);
     }
+    // Vertical edges spanning the whole band have identical crossings at all
+    // four subpixel heights. Keep interval ties and winding in the same routine.
+    if (verticalBand && active!.length) for (let px = 0; px < columns; px++) rowCounts[px] = rowCounts[px]! * 4;
     // Splash retains faint coverage for collapsed axis-aligned fill subpaths. Apply it to
     // paint only (never clips), and union it with ordinary fill coverage so
     // overlapping subpaths do not composite the same paint more than once.

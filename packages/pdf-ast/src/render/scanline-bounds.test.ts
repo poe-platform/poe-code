@@ -19,9 +19,15 @@ it.each([false,true])("bounds raster scratch independently of path complexity (c
 for(const fillRule of ["nonzero","evenodd"] as const)it(`preserves inclusive intersections and winding for ${fillRule}`,()=>{
  let seed=1949;
  const random=()=>{seed=(seed*1664525+1013904223)>>>0;return (seed%81)/8-1;};
- for(let example=0;example<24;example++){
+ for(let example=0;example<48;example++){
   const polygons:number[][][]=[];
-  for(let shape=0;shape<5;shape++)polygons.push(Array.from({length:5},()=>[random(),random()]));
+  for(let shape=0;shape<5;shape++){
+   if(example<24)polygons.push(Array.from({length:5},()=>[random(),random()]));
+   else {
+    const x0=random(),x1=random(),y0=random(),y1=random();
+    if(x0!==x1&&y0!==y1)polygons.push([[x0,y0],[x1,y0],[x1,y1],[x0,y1]]);
+   }
+  }
   // Include zero-width and coincident boundaries exactly on the sample grid.
   polygons.push([[.125,.125],[3.125,.125],[3.125,6.875],[.125,6.875]],[[3.125,.125],[7.875,.125],[7.875,6.875],[3.125,6.875]]);
   const segments:PdfPathSegment[]=polygons.flatMap(points=>[...points.map(([x,y],i)=>({kind:i?"line" as const:"move" as const,x:x!,y:8-y!})),{kind:"close" as const}]);

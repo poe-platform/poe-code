@@ -91,7 +91,9 @@ for (const mode of modes) it(`diagnoses unsupported floating picture forms atomi
     supported.replace('<wp:posOffset>3657600</wp:posOffset>', '<wp:posOffset><wp:align>3657600</wp:align></wp:posOffset>'),
     supported.replace('<wp:wrapNone/>', ''),
     supported.replace('simplePos="0"', 'simplePos="1"'),
-    supported.replace('behindDoc="0"', 'behindDoc="1"'),
+    supported.replace('behindDoc="0"', 'behindDoc="invalid"'),
+    supported.replace('behindDoc="0"', 'behindDoc="2"'),
+    supported.replace(' behindDoc="0"', ''),
     supported.replace('3657600', 'NaN'),
     supported.replace('3657600', '1.5'),
     supported.replace('3657600', '2147483648'),
@@ -119,4 +121,13 @@ for (const mode of ["cancel", "budget"] as const) it(`keeps floating picture con
   assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
+});
+
+for (const mode of modes) it(`rejects background pictures explicitly in PDF export (${mode})`, async () => {
+  for (const behindDoc of ["1", "true"]) {
+    const result = await convert(mode, document(supported.replace('behindDoc="0"', `behindDoc="${behindDoc}"`)));
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /Unsupported DOCX floating picture: behind-text PDF export/);
+    assert.deepEqual(result.output, result.previous);
+  }
 });

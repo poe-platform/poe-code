@@ -7,9 +7,11 @@ class PageAnchor {
   private x: number | undefined;
   private y: number | undefined;
   private wrap = false;
+  private readonly behindText: boolean;
   constructor(simplePos: string | undefined, behindDoc: string | undefined) {
-    if (!["0", "false"].includes(simplePos?.trim() ?? "") || !["0", "false"].includes(behindDoc?.trim() ?? ""))
-      throw new Error("Unsupported DOCX floating picture: expected page offsets in front of text");
+    if (!["0", "false"].includes(simplePos?.trim() ?? "") || !["0", "false", "1", "true"].includes(behindDoc?.trim() ?? ""))
+      throw new Error("Unsupported DOCX floating picture: expected page offsets and boolean behindDoc");
+    this.behindText = ["1", "true"].includes(behindDoc!.trim());
   }
   element(name: string, relativeFrom?: string, offset?: string): void {
     if (name === "positionH" || name === "positionV") {
@@ -27,7 +29,7 @@ class PageAnchor {
   position(): NonNullable<RetainedImage["pagePosition"]> {
     if (this.x === undefined || this.y === undefined || !this.wrap)
       throw new Error("Unsupported DOCX floating picture: expected both page offsets and wrapNone");
-    return {x: this.x, y: this.y};
+    return {x: this.x, y: this.y, behindText: this.behindText};
   }
 }
 

@@ -611,7 +611,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     for (const [index, value] of [span.position, span.size, width, height, rotation, ...(crop ?? [0, 0, 0, 0]), pagePosition?.x ?? NaN, pagePosition?.y ?? NaN, margins?.left ?? 0, margins?.top ?? 0, margins?.right ?? 0, margins?.bottom ?? 0, Number(continues), alt?.position ?? 0, alt?.size ?? 0, title?.position ?? 0, title?.size ?? 0, description?.position ?? 0, description?.size ?? 0, cellParagraph, source].entries()) view.setFloat64(index * 8, value);
     await this.storage.write(pointer, bytes);
     await this.images.set(BigInt(this.imageCount * 3), BigInt(pointer));
-    await this.images.set(BigInt(this.imageCount * 3 + 1), BigInt(Number(flipHorizontal) + 2 * Number(flipVertical)));
+    await this.images.set(BigInt(this.imageCount * 3 + 1), BigInt(Number(flipHorizontal) + 2 * Number(flipVertical) + (pagePosition?.behindText ? 4 : 0)));
     await this.images.set(BigInt(this.imageCount * 3 + 2), BigInt(cellTextOffset ?? 0));
     if (cellTextOffset !== undefined) {
       const key = BigInt(this.cellCount * 2), count = await this.cellImages.get(key + 1n) ?? 0n;
@@ -627,8 +627,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   }
   private async readImage(index: number): Promise<RetainedImage & {textOffset: number; paragraph: number; source: number}> {
     const bytes = await this.storage.read(Number(await this.images.get(BigInt(index * 3))), 192), view = new DataView(bytes.buffer, bytes.byteOffset, 192);
-    const flips = Number(await this.images.get(BigInt(index * 3 + 1)));
-    return {source: view.getFloat64(184), paragraph: view.getFloat64(176), description: view.getFloat64(168) ? {position: view.getFloat64(160), size: view.getFloat64(168)} : undefined, title: view.getFloat64(152) ? {position: view.getFloat64(144), size: view.getFloat64(152)} : undefined, alt: view.getFloat64(136) ? {position: view.getFloat64(128), size: view.getFloat64(136)} : undefined, margins: {left: view.getFloat64(88), top: view.getFloat64(96), right: view.getFloat64(104), bottom: view.getFloat64(112)}, continues: !!view.getFloat64(120), textOffset: Number(await this.images.get(BigInt(index * 3 + 2))), pagePosition: Number.isNaN(view.getFloat64(72)) ? undefined : {x: view.getFloat64(72), y: view.getFloat64(80)}, position: view.getFloat64(0), size: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), rotation: view.getFloat64(32), flipHorizontal: !!(flips & 1), flipVertical: !!(flips & 2), crop: [view.getFloat64(40), view.getFloat64(48), view.getFloat64(56), view.getFloat64(64)]};
+    const flags = Number(await this.images.get(BigInt(index * 3 + 1)));
+    return {source: view.getFloat64(184), paragraph: view.getFloat64(176), description: view.getFloat64(168) ? {position: view.getFloat64(160), size: view.getFloat64(168)} : undefined, title: view.getFloat64(152) ? {position: view.getFloat64(144), size: view.getFloat64(152)} : undefined, alt: view.getFloat64(136) ? {position: view.getFloat64(128), size: view.getFloat64(136)} : undefined, margins: {left: view.getFloat64(88), top: view.getFloat64(96), right: view.getFloat64(104), bottom: view.getFloat64(112)}, continues: !!view.getFloat64(120), textOffset: Number(await this.images.get(BigInt(index * 3 + 2))), pagePosition: Number.isNaN(view.getFloat64(72)) ? undefined : {x: view.getFloat64(72), y: view.getFloat64(80), behindText: !!(flags & 4)}, position: view.getFloat64(0), size: view.getFloat64(8), width: view.getFloat64(16), height: view.getFloat64(24), rotation: view.getFloat64(32), flipHorizontal: !!(flags & 1), flipVertical: !!(flags & 2), crop: [view.getFloat64(40), view.getFloat64(48), view.getFloat64(56), view.getFloat64(64)]};
   }
   cellBorderModel?: "separating" | "collapsing" | undefined;
   beginTable(): void { this.tableFirst = this.rowCount; this.columns = 0; }

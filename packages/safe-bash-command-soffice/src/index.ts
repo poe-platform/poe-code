@@ -950,6 +950,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           const path = relTargets.get(id), imageBytes = path ? entries.get(path) : undefined;
           if (!imageBytes) throw new Error("Missing referenced DOCX image");
           const pagePosition = pdf ? docxImageAnchor([...pptxElements(run, "anchor")]) : undefined;
+          if (pagePosition?.behindText) throw new Error("Unsupported DOCX floating picture: behind-text PDF export");
           const inline = pdf && !pagePosition ? [...pptxElements(run, "inline")][0] : undefined;
           // Inline distance values are ignored by Writer; presence clears the default.
           const imageMargins = inline ? {

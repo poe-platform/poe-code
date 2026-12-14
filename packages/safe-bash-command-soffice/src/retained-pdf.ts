@@ -509,6 +509,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       previousAfter = 0;
     }
     if (image) {
+      if (image.pagePosition?.behindText) throw new Error("Unsupported DOCX floating picture: behind-text PDF export");
       if (measuring && stories?.balanceColumns) await balanceDisabled.set(BigInt(sectionIndex), 1n);
       if (measuring) continue;
       const retained = await retainPdfImage(storage, image, signal, losslessImages, imageQuality, maxImageResolution);

@@ -100,7 +100,7 @@ function field(instruction: string, cache: string, complex = false, locked = fal
   return complex ? `<w:r><w:fldChar w:fldCharType="begin" w:fldLock="${locked}"/></w:r><w:r><w:instrText>${escape(instruction.slice(0, 3))}</w:instrText></w:r><w:r><w:instrText>${escape(instruction.slice(3))}</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${cache}<w:r><w:fldChar w:fldCharType="end"/></w:r>`
     : `<w:fldSimple w:instr="${escape(instruction)}" w:fldLock="${locked}">${cache}</w:fldSimple>`;
 }
-for (const complex of [false, true]) it(`preserves author ranges, first cache style and fixed state regardless of locks (${complex})`, async () => {
+for (const complex of [false, true]) it(`preserves author ranges, closure style and fixed state regardless of locks (${complex})`, async () => {
   const cached = run("Stale ", "<w:b/>") + run("Cache", '<w:i/><w:color w:val="125678"/>');
   const input = document(run("Before ") + field(" author \\* MERGEFORMAT ", cached, complex) + field("AUTHOR", run("Original author"), complex, true) + run(" literal AUTHOR ") + field('DOCPROPERTY "Author"', run("Property cache"), complex) + run(" After"));
   const output = await convert(input, "map"), {fields, nodes, body} = inspect(output);
@@ -110,9 +110,9 @@ for (const complex of [false, true]) it(`preserves author ranges, first cache st
   assert.equal(body, "Before Stale CacheOriginal author literal AUTHOR Property cache After");
   const span = nodes.find(node => node.name === "text:span" && node.children.includes(fields[0]!))!;
   const properties = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!.children[0]!;
-  assert.equal(attr(properties, "fo:font-weight"), "bold");
-  assert.equal(attr(properties, "fo:font-style"), "normal");
-  assert.notEqual(attr(properties, "fo:color"), "#125678");
+  assert.equal(attr(properties, "fo:font-weight"), "normal");
+  assert.equal(attr(properties, "fo:font-style"), complex ? "normal" : "italic");
+  assert.equal(attr(properties, "fo:color") ?? "#000000", complex ? "#000000" : "#125678");
   const pdf = PdfDocument.load(await convert(output, "file", "odt", "pdf"));
   assert.equal(pdf.getPage(0).extractText().replaceAll(" ", "").trim(), body.replaceAll(" ", ""));
 });
@@ -121,7 +121,8 @@ for (const mode of ["file", "command", "storage", "cancel storage", "cancel publ
 it(`keeps author field publication bounded and atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
   const cache = "  " + "a".repeat(16381) + "🚀  R&D <draft>  ";
-  const input = document(`<w:fldSimple w:instr="AUTHOR">${run(cache)}</w:fldSimple>`), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const cached = run(cache.slice(0, 16383), "<w:b/>") + run(cache.slice(16383), "<w:i/>");
+  const input = document(field("AUTHOR", cached, mode !== "command")), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let reached = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -150,10 +151,14 @@ it(`keeps author field publication bounded and atomic (${mode})`, async t => {
       : runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, limits: mode === "input limit" ? {maxInputBytes: 10} : mode === "output limit" ? {maxOutputBytes: 100} : {}, ...io});
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      const {fields, body} = inspect(await readFuseFile(backing, "/source.odt"));
+      const {fields, body, nodes} = inspect(await readFuseFile(backing, "/source.odt"));
       assert.equal(fields.length, 1);
       assert.equal(text(fields[0]!), cache);
       assert.equal(body, cache);
+      const span = nodes.find(node => node.name === "text:span" && node.children.includes(fields[0]!))!;
+      const properties = nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!.children[0]!;
+      assert.equal(attr(properties, "fo:font-weight"), "normal");
+      assert.equal(attr(properties, "fo:font-style"), mode === "command" ? "italic" : "normal");
     } else if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
     else await assert.rejects(async () => await pending, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure);
     if (mode !== "input limit") assert.ok(reached);

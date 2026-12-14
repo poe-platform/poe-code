@@ -418,6 +418,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let pageBreaks = 0;
     const fields = new DocxBodyFields();
     let simpleDocument: typeof fields.document;
+    let fixedStyle: {id: number; position: number; start: number} | undefined;
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
       for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", ...(inlinePictures ? ["drawing"] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
@@ -481,18 +482,22 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (run.first <= propertiesEnd) continue;
       let pageField: false | "PAGE" | "NUMPAGES" = false;
       let pageFieldFormat: string | undefined;
+      let fieldEnd: typeof fields.document;
       if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
       if (name === "fldChar") {
-        pageField = fields.marker(await fieldValue(await xml.attribute(run, "fldCharType")), run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
+        const type = await fieldValue(await xml.attribute(run, "fldCharType"));
+        const previous = fields.document;
+        pageField = fields.marker(type, run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
+        if (type === "end" && previous?.fixed && !fields.document && documentBlocks?.preserveTextCase) fieldEnd = previous;
         pageFieldFormat = fields.numberFormat;
         if (!documentBlocks && pageField === "NUMPAGES") { fields.suppress = false; pageField = false; }
-        if (!pageField) continue;
+        if (!pageField && !fieldEnd) continue;
       } else if (fields.suppress) continue;
       if (name === "fldSimple") {
         const field = docxPageInstruction(await fieldValue(await xml.attribute(run, "instr")));
         if (field) { pageField = field.field; pageFieldFormat = field.numberFormat; }
       }
-      const documentField = documentBlocks ? simpleDocument ?? fields.document : undefined;
+      const documentField = documentBlocks ? fieldEnd ?? simpleDocument ?? fields.document : undefined;
       const imagePosition = name === "drawing" ? await inlineImages.get(BigInt(run.first * 2)) : undefined;
       const image = imagePosition === undefined ? undefined : {position: Number(imagePosition), size: Number(await inlineImages.get(BigInt(run.first * 2 + 1)))};
       if (name === "drawing" && image === undefined) continue;
@@ -500,7 +505,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (math && !preserveStyles) throw new Error("Unsupported DOCX equation in table");
       let span: SofficeSnapshot | undefined;
       let customMark: DocxNoteLabel | undefined;
-      if (pageField) {
+      if (fieldEnd) span = {position: 0, size: 0};
+      else if (pageField) {
         const size = fieldValues ? Number(await fieldValues.get(BigInt(run.name.start * 2 + 1))) : 0;
         span = size ? {position: Number(await fieldValues!.get(BigInt(run.name.start * 2))), size} : await literal("1");
       }
@@ -544,7 +550,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       else if (name !== "t" && name !== "sym" && run.end === run.open) span = name === "tab" ? tab : newline;
       if (!span) continue;
       if (plainText && name === "br" && await fieldValue(await xml.attribute(run, "type")) === "page") pageBreaks++;
-      const inherited = (name === "t" || table && (name === "br" || name === "cr") || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
+      const inherited = (fieldEnd || name === "t" || table && (name === "br" || name === "cr") || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
       const caps = Boolean(inherited & 1n) && !resolveNotes.has(name);
       if (caps && !documentBlocks?.preserveTextCase) {
         const turkishCase = Boolean(await runProperties?.turkishCase.get(BigInt(run.name.start)));
@@ -628,7 +634,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const boldCs = (!reference || name === "footnoteReference") && !math && !image && !pageField && Boolean(await runProperties?.boldsCs.get(BigInt(run.name.start)));
         const italicCs = (!reference || name === "footnoteReference") && !math && !image && Boolean(await runProperties?.italicsCs.get(BigInt(run.name.start)));
         const sizeCs = (!reference || name === "footnoteReference") && !math && !image && !pageField ? Number(await runProperties?.sizesCs.get(BigInt(run.name.start)) ?? 0n) / 2 : 0;
-        const languagePosition = documentBlocks?.preserveTextCase && name === "t" ? Number(await runProperties?.languages.get(BigInt(run.name.start)) ?? 0n) : 0;
+        const languagePosition = documentBlocks?.preserveTextCase && (fieldEnd || name === "t") ? Number(await runProperties?.languages.get(BigInt(run.name.start)) ?? 0n) : 0;
         const language = languagePosition ? new TextDecoder().decode(await storage.read(languagePosition, (await storage.read(languagePosition - 1, 1))[0]!)) : undefined;
         const characterStyle = documentBlocks?.preserveTextCase && !reference && !math && !image
           ? Number(await runProperties?.characterStyles.get(BigInt(run.name.start)) ?? 0n) || undefined : undefined;
@@ -695,10 +701,23 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (color) bytes.set(encoder.encode(color), 80);
           // Zero means text-color fallback; RGB+1 also preserves explicit black.
           if (underlineColor) view.setUint32(92, parseInt(underlineColor, 16) + 1);
-          const stylePosition = storage.allocate(120); await storage.write(stylePosition, bytes); await styles.add({position: stylePosition, size: 120});
+          // Fixed fields have one literal cache and one outer ODT span. Resolve
+          // its style at closure: the last simple cache run, or complex end marker.
+          // Update the retained record in place so split caches stay bounded.
+          if (documentField?.fixed && documentBlocks?.preserveTextCase) {
+            if (fixedStyle?.id !== documentField.id) {
+              fixedStyle = {id: documentField.id, position: storage.allocate(120), start: length};
+              await styles.add({position: fixedStyle.position, size: 120});
+            }
+            view.setFloat64(0, fixedStyle.start);
+            view.setFloat64(8, length + span.size - fixedStyle.start);
+            await storage.write(fixedStyle.position, bytes);
+          } else {
+            const stylePosition = storage.allocate(120); await storage.write(stylePosition, bytes); await styles.add({position: stylePosition, size: 120});
+          }
         }
       }
-      await runs.add(span); length += span.size;
+      if (!fieldEnd) { await runs.add(span); length += span.size; }
     }
     const joined = await runs.finish();
     // A standalone page break already has its paragraph's text boundary.

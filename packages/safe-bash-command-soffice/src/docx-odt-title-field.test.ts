@@ -86,8 +86,9 @@ for (const complex of [false, true]) it(`preserves title field ranges, split cac
   assert.equal(fields[0]!.content.filter(part => part.kind === "text").map(part => part.text).join(""), "Stale Cache");
   const span = nodes.find(node => node.name === "text:span" && node.children.includes(fields[0]!))!;
   const properties = nodes.find(node => node.name === "style:style" && attr(node, "name") === attr(span, "style-name"))!.children[0]!;
-  assert.equal(attr(properties, "font-weight"), "bold");
-  assert.equal(attr(properties, "font-style"), "normal");
+  assert.equal(attr(properties, "font-weight"), "normal");
+  assert.equal(attr(properties, "font-style"), complex ? "normal" : "italic");
+  assert.equal(attr(properties, "color") ?? "#000000", complex ? "#000000" : "#125678");
   const pdf = PdfDocument.load(await convert(output, "odt", "pdf"));
   assert.equal(pdf.getPage(0).extractText().replaceAll(" ", "").trim(), "BeforeStaleCacheChangedTitleliteralTITLESubjectAfter");
 });

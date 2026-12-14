@@ -99,9 +99,11 @@ for (const complex of [false, true]) it(`keeps revision ranges and split cache f
     const spans = fixed ? nodes.filter(node => node.name === "text:span" && node.children.includes(field)) : [...elements(field)].filter(node => node.name === "text:span");
     const properties = spans.map(span => nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!.children[0]!);
     assert.equal(properties.length, fixed ? 1 : 2);
-    assert.equal(attr(properties[0]!, "fo:font-weight"), "bold");
-    if (fixed) assert.equal(attr(properties[0]!, "fo:font-style"), "normal");
-    else {
+    assert.equal(attr(properties[0]!, "fo:font-weight"), fixed ? "normal" : "bold");
+    if (fixed) {
+      assert.equal(attr(properties[0]!, "fo:font-style"), complex ? "normal" : "italic");
+      assert.equal(attr(properties[0]!, "fo:color") ?? "#000000", complex ? "#000000" : "#125678");
+    } else {
       assert.equal(attr(properties[1]!, "fo:font-style"), "italic");
       assert.equal(attr(properties[1]!, "fo:color"), "#125678");
     }

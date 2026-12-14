@@ -232,8 +232,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     };
     const activate = async (active: typeof current) => {
       // Writer imports a fixed field's cache from direct character data only.
-      // Keep its first run's formatting outside the whole field, including when
-      // the DOCX cache is split across differently styled runs.
+      // Keep the retained closure formatting outside the whole field, including
+      // when its cache crosses text chunks.
       if (documentField?.fixed && documentField.id === active?.documentField?.id) return;
       if (active !== current) {
         const nextRepeatedEndnote = active?.endnote ? Boolean(await endnotes.get(BigInt(active.endnote.id))) : false;

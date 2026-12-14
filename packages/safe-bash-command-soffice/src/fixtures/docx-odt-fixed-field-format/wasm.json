@@ -1,0 +1,86 @@
+[
+  {
+    "name": "author-simple-colors",
+    "field": "initial-creator",
+    "color": "#0000cc",
+    "font-weight": "normal",
+    "font-style": "normal"
+  },
+  {
+    "name": "author-simple-weight",
+    "field": "initial-creator",
+    "color": "#000000",
+    "font-weight": "normal",
+    "font-style": "italic"
+  },
+  {
+    "name": "author-complex-colors",
+    "field": "initial-creator",
+    "color": "#000000",
+    "font-weight": "normal",
+    "font-style": "normal"
+  },
+  {
+    "name": "author-complex-weight",
+    "field": "initial-creator",
+    "color": "#000000",
+    "font-weight": "normal",
+    "font-style": "normal"
+  },
+  {
+    "name": "editor-simple-colors",
+    "field": "creator",
+    "color": "#0000cc",
+    "font-weight": "normal",
+    "font-style": "normal"
+  },
+  {
+    "name": "editor-simple-weight",
+    "field": "creator",
+    "color": "#000000",
+    "font-weight": "normal",
+    "font-style": "italic"
+  },
+  {
+    "name": "editor-complex-colors",
+    "field": "creator",
+    "color": "#000000",
+    "font-weight": "normal",
+    "font-style": "normal"
+  },
+  {
+    "name": "editor-complex-weight",
+    "field": "creator",
+    "color": "#000000",
+    "font-weight": "normal",
+    "font-style": "normal"
+  },
+  {
+    "name": "author-complex-begin-green",
+    "field": "initial-creator",
+    "color": "#000000",
+    "font-weight": "normal",
+    "font-style": "normal"
+  },
+  {
+    "name": "author-complex-end-green",
+    "field": "initial-creator",
+    "color": "#008000",
+    "font-weight": "bold",
+    "font-style": "normal"
+  },
+  {
+    "name": "editor-complex-begin-green",
+    "field": "creator",
+    "color": "#000000",
+    "font-weight": "normal",
+    "font-style": "normal"
+  },
+  {
+    "name": "editor-complex-end-green",
+    "field": "creator",
+    "color": "#008000",
+    "font-weight": "bold",
+    "font-style": "normal"
+  }
+]

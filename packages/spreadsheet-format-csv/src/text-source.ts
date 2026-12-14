@@ -59,7 +59,7 @@ const whitespace = (character: string) => /[\p{Z}\u0009-\u000d]/u.test(character
 const punctuation = (character: string) => character !== '"' && /[\p{P}\p{S}]/u.test(character);
 type Hint = { startsQuote: boolean; quote: boolean; preceding?: string; following?: string };
 
-async function separator(source: AsyncIterable<string>, ending: string, csv: boolean, decimal: string): Promise<string> {
+async function separator(source: AsyncIterable<string>, csv: boolean, decimal: string): Promise<string> {
   const argument = decimal === "," ? ";" : ",", column = decimal === "," ? "\\" : ",";
   const candidates = [...new Set(["\t", argument, column, ":", ",", ";", "|", "!", " "])];
   const counts = candidates.map(() => [] as number[]);
@@ -75,8 +75,18 @@ async function separator(source: AsyncIterable<string>, ending: string, csv: boo
     index++; length = 0; current = candidates.map(() => 0);
     hint = { startsQuote: false, quote: false }; state = "before";
   };
-  for await (const fragment of lines(source, ending)) {
-    for (const character of fragment.text) {
+  // Native stf_parse_lines uses all physical terminators for separator hints,
+  // even when the record parser later selects a dominant ending.
+  let cr = false;
+  scan: for await (const text of source) {
+    for (const character of text) {
+      if (character === "\n" && cr) { cr = false; continue; }
+      cr = character === "\r";
+      if (cr || character === "\n") {
+        finish();
+        if (index === 999) break scan;
+        continue;
+      }
       if (length++ === 0) hint.startsQuote = character === '"';
       const position = candidates.indexOf(character);
       if (position >= 0) current[position]!++;
@@ -91,7 +101,6 @@ async function separator(source: AsyncIterable<string>, ending: string, csv: boo
         state = "done";
       }
     }
-    if (fragment.end) { finish(); if (index === 999) break; }
   }
   if (length && index < 999) finish();
   if (csv) {
@@ -129,7 +138,7 @@ async function textGrammar(source: RangeSource, context: CapabilityContext, enco
   } };
   const { ending, unique } = await lineEnding(text);
   const csv = context.inputFilename?.toLowerCase().endsWith(".csv") ?? false;
-  const sep = await separator(text, ending, csv, formattingLocale(context.environment.locale).decimal);
+  const sep = await separator(text, csv, formattingLocale(context.environment.locale).decimal);
   return { text, ending, unique, csv, sep };
 }
 

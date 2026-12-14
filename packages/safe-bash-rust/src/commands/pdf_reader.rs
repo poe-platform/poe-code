@@ -1557,7 +1557,7 @@ fn read_pages<'a>(bytes: &[u8], objects: &mut Objects<'a>, trailer: Value<'a>) -
     doc.bookmarks = objects
         .outlines(&catalog, &page_ids)?
         .into_iter()
-        .map(|(title, level, index)| (title, level.to_string(), (index + 1).to_string()))
+        .map(|outline| (outline.title, outline.level.to_string(), (outline.page_index.unwrap_or(0) + 1).to_string()))
         .collect();
     Some(doc)
 }

@@ -1,5 +1,5 @@
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { cosString, decodePdfString, decodeStoredPdfString, dictSet, type PdfCosArray, type PdfCosDict, type PdfCosNode, type PdfCosRef, type PdfPixelStorage, type PdfXRefEntry } from "../ast.js";
+import { cosName, cosString, decodePdfString, decodeStoredPdfString, dictSet, type PdfCosArray, type PdfCosDict, type PdfCosNode, type PdfCosRef, type PdfPixelStorage, type PdfXRefEntry } from "../ast.js";
 import { readPdfDictionaryValue, readRawPdfDictionaryEntries } from "../content/stored-dictionary.js";
 import { appendStoredRecord, readStoredItems, StoredMetadataStack } from "../content/stored-record.js";
 import { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
@@ -11,7 +11,7 @@ import { PdfFileSource } from "../source.js";
 import { PdfError } from "../errors.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
 
-interface OutlineRecord { title: PdfCosNode; pageIndex: number | undefined; level: number }
+interface OutlineRecord { title: PdfCosNode; pageIndex: number | undefined; view: PdfCosNode[]; level: number }
 export interface PdfStreamedOutline { readonly title: () => AsyncGenerator<string, void, void>; readonly pageIndex: number | undefined; readonly level: number }
 
 /** Preserves source outline trees with caller-backed traversal, values and records. */
@@ -116,9 +116,13 @@ export class PdfMergeOutlines {
       }
       return undefined;
     };
-    const destination = async (value: PdfCosNode | undefined): Promise<number | undefined> => {
+    const destination = async (value: PdfCosNode | undefined): Promise<{ pageIndex: number; view: PdfCosNode[] } | undefined> => {
       let node = await resolve(value);
-      if (node?.kind === "dict") node = await resolve(await this.field(node, "D") ?? await this.field(node, "Dest") ?? node);
+      if (node?.kind === "dict") {
+        const action = await resolve(await this.field(node, "S"));
+        if (action?.kind === "name" && action.decoded !== "GoTo") return undefined;
+        node = await resolve(await this.field(node, "D") ?? await this.field(node, "Dest") ?? node);
+      }
       if (node?.kind === "string" || node?.kind === "name") {
         node = await resolve(await named(node));
         if (node?.kind === "dict") { const dest = await this.field(node, "D"); if (dest) node = await resolve(dest); }
@@ -130,20 +134,32 @@ export class PdfMergeOutlines {
         }
         pages = await PdfObjectIndex.build(entries(), this.storage, { duplicate: "first", signal: this.signal });
       }
-      const items = this.items(node); let first: PdfCosNode;
-      try { first = (await items.next()).value!; } finally { await items.return(undefined); }
-      if (first.kind === "ref") return (await pages.get(first.objectNumber, this.signal))?.offset;
-      const number = await resolve(first);
-      return number?.kind === "number" && number.value >= 0 && number.value < pageCount ? Math.round(number.value) : undefined;
+      const items = this.items(node), view: PdfCosNode[] = [];
+      try {
+        const first = (await items.next()).value!;
+        const number = first.kind === "ref" ? undefined : await resolve(first);
+        const pageIndex = first.kind === "ref" ? (await pages.get(first.objectNumber, this.signal))?.offset
+          : number?.kind === "number" && number.value >= 0 && number.value < pageCount ? Math.round(number.value) : undefined;
+        if (pageIndex === undefined) return undefined;
+        for await (const item of items) {
+          // A PDF view has at most a mode and four scalar coordinates. Resolve
+          // indirect scalars now, while their source document is still open.
+          if (view.length === 5) return undefined;
+          const value = await resolve(item);
+          if (!value || (view.length === 0 ? value.kind !== "name" : value.kind !== "number" && value.kind !== "null")) return undefined;
+          view.push(value);
+        }
+        return { pageIndex, view: view.length ? view : [cosName("Fit")] };
+      } finally { await items.return(undefined); }
     };
     try {
       for await (const { dict: outline, level } of this.walk(document, await this.field(outlines, "First"), true)) {
         const value = await resolve(await this.field(outline, "Title"));
         const title = value?.kind === "string" || includeNameTitles && value?.kind === "name" ? value : cosString("");
         let nonempty = false; for await (const part of this.text(title)) if (part) { nonempty = true; break; }
-        const index = await destination(await this.field(outline, "Dest") ?? await this.field(outline, "A"));
+        const dest = await destination(await this.field(outline, "Dest") ?? await this.field(outline, "A"));
         if (nonempty || includeUntitled) {
-          const position = await appendStoredRecord(this.retained, { title, pageIndex: index === undefined ? undefined : pageOffset + index, level }, this.last, this.signal);
+          const position = await appendStoredRecord(this.retained, { title, pageIndex: dest === undefined ? undefined : pageOffset + dest.pageIndex, view: dest?.view ?? [], level }, this.last, this.signal);
           if (this.first === -1) this.first = position;
           this.last = position; this.count++;
         }
@@ -165,7 +181,7 @@ export class PdfMergeOutlines {
   async finish(target: PdfMutableObjectStore, catalog: PdfCosDict, pageCount: number, page: (index: number) => Promise<PdfCosRef>): Promise<void> {
     if (!this.count || !pageCount) return;
     const root = await target.allocate();
-    type Frame = { number: number; parent: number; previous: number; first: number; last: number; count: number; title?: PdfCosNode; pageIndex?: number };
+    type Frame = { number: number; parent: number; previous: number; first: number; last: number; count: number; title?: PdfCosNode; pageIndex?: number; view?: PdfCosNode[] };
     const frames = new StoredMetadataStack<Frame>(this.retained, this.signal);
     let current: Frame = { number: root.objectNumber, parent: 0, previous: 0, first: 0, last: 0, count: 0 };
     const write = async (next?: PdfCosRef) => {
@@ -184,7 +200,11 @@ export class PdfMergeOutlines {
           }
           yield encoder.encode(`${utf16 ? ">" : ")"}\n/Parent ${frame.parent} 0 R\n`);
         }
-        if (destination) yield encoder.encode(`/Dest [ ${destination.objectNumber} ${destination.generationNumber} R /Fit ]\n`);
+        if (destination) {
+          yield encoder.encode(`/Dest [ ${destination.objectNumber} ${destination.generationNumber} R `);
+          for (const value of frame.view ?? []) { yield serializeCosNodeBytes(value); yield encoder.encode(" "); }
+          yield encoder.encode("]\n");
+        }
         if (frame.previous) yield encoder.encode(`/Prev ${frame.previous} 0 R\n`);
         if (next) yield encoder.encode(`/Next ${next.objectNumber} 0 R\n`);
         if (frame.first) yield encoder.encode(`/First ${frame.first} 0 R\n/Last ${frame.last} 0 R\n/Count ${frame.count}\n`);
@@ -206,7 +226,7 @@ export class PdfMergeOutlines {
       while (frames.length >= row.level) await ascend(frames.length === row.level ? ref : undefined);
       await frames.push(current);
       current = { number: ref.objectNumber, parent: current.number, previous: current.last, first: 0, last: 0, count: 0, title: row.title,
-        ...(row.pageIndex === undefined ? {} : { pageIndex: row.pageIndex }) };
+        ...(row.pageIndex === undefined ? {} : { pageIndex: row.pageIndex, view: row.view }) };
     }
     while (frames.length) await ascend();
     await write();

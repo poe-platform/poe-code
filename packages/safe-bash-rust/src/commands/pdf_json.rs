@@ -678,9 +678,11 @@ impl<'a> Objects<'a> {
         }
         Some(named)
     }
-    pub(super) fn destination_index(&mut self,raw:Option<&Value<'a>>,named:&BTreeMap<String,Value<'a>>,indices:&BTreeMap<usize,usize>,count:usize)->Option<usize>{
+    fn destination(&mut self,raw:Option<&Value<'a>>,named:&BTreeMap<String,Value<'a>>)->Option<Value<'a>>{
         let mut dest=self.resolve(raw?);
             if let Some(Value::Dict(_)) = &dest {
+                let action = dest.as_ref().and_then(|v| v.get(b"S")).and_then(|v| self.resolve(v));
+                if action.as_ref().and_then(Value::word).is_some_and(|v| v != b"/GoTo") { return None; }
                 dest = dest
                     .as_ref()
                     .and_then(|v| v.get(b"D").or_else(|| v.get(b"Dest")))
@@ -695,12 +697,15 @@ impl<'a> Objects<'a> {
                         .and_then(|v| self.resolve(v));
                 }
             }
-        let Value::Array(a)=dest? else{return None};
+        dest.filter(|value| matches!(value, Value::Array(_)))
+    }
+    pub(super) fn destination_index(&mut self,raw:Option<&Value<'a>>,named:&BTreeMap<String,Value<'a>>,indices:&BTreeMap<usize,usize>,count:usize)->Option<usize>{
+        let Value::Array(a)=self.destination(raw, named)? else{return None};
         let first=a.first()?;
         if let Some(id)=first.reference(){indices.get(&id.0).copied()}
         else {first.number().filter(|n|*n>=0. && *n<count as f64).map(|n|n.round() as usize)}
     }
-    pub(in super::super) fn outlines(&mut self, catalog:&Value<'a>, pages:&[ObjectId]) -> Option<Vec<(String,usize,usize)>> {
+    pub(in super::super) fn outlines(&mut self, catalog:&Value<'a>, pages:&[ObjectId]) -> Option<Vec<super::Outline>> {
         let root = catalog
             .get(b"Outlines")
             .and_then(|v| self.resolve(v));
@@ -742,8 +747,24 @@ impl<'a> Objects<'a> {
                 continue;
             }
             let dest=dict.get(b"Dest").or_else(||dict.get(b"A"));
-            let index=self.destination_index(dest,&named,&indices,pages.len()).unwrap_or(0);
-            rows.push((title,level,index));
+            let destination = self.destination(dest, &named);
+            let mut page_index = self.destination_index(destination.as_ref(), &named, &indices, pages.len());
+            let mut view = Vec::new();
+            if let Some(Value::Array(items)) = destination {
+                if items.len() > 6 { page_index = None; }
+                else if page_index.is_some() {
+                    for item in items.iter().skip(1) {
+                        let Some(value) = self.resolve(item) else { page_index = None; break; };
+                        let valid = if view.is_empty() { value.word().is_some_and(|v| v.starts_with(b"/")) }
+                            else { value.number().is_some() || value.word() == Some(b"null") };
+                        if !valid { page_index = None; break; }
+                        self.tokens.reserve(256 + value.word().map_or(0, |v| v.len()))?;
+                        view.push(value.into_owned());
+                    }
+                    if view.is_empty() { view.push(Value::Word(b"/Fit".as_slice().into())); }
+                }
+            }
+            rows.push(super::Outline { title, level, page_index, view });
         }
         Some(rows)
     }

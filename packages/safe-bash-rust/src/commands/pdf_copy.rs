@@ -27,6 +27,9 @@ mod pdf_merge_structure;
 #[cfg(test)]
 #[path = "pdf_merge_structure_tests.rs"]
 mod pdf_merge_structure_tests;
+#[cfg(test)]
+#[path = "pdf_outline_views_tests.rs"]
+mod pdf_outline_views_tests;
 #[path = "pdf_copy_form_defaults.rs"]
 mod pdf_copy_form_defaults;
 #[path = "pdf_flatten_annotations.rs"]
@@ -89,6 +92,13 @@ struct Attachment {
     key: String,
     filename: Vec<u8>,
     stream: ObjectId,
+}
+
+pub(super) struct Outline {
+    pub title: String,
+    pub level: usize,
+    pub page_index: Option<usize>,
+    pub view: Vec<Value<'static>>,
 }
 
 pub(super) type PageTree<'a> = BTreeMap<ObjectId, Option<Value<'a>>>;
@@ -620,7 +630,7 @@ pub(in super::super) struct PageOutput {
     structure: Option<usize>,
     structure_flags: [bool; 2],
     pages: Vec<usize>,
-    outlines: Vec<(String, usize, usize)>,
+    outlines: Vec<Outline>,
     labels: Vec<u8>,
     attachments: Vec<(Vec<u8>, Vec<u8>)>,
     attachment_names: BTreeSet<String>,
@@ -1188,9 +1198,10 @@ impl PageOutput {
             self.pages.push(n);
         }
         if whole_document {
-            for (title, level, page) in source.objects.outlines(&source.catalog, &source.pages)? {
-                self.remaining = self.remaining.checked_sub(title.len())?;
-                self.outlines.push((title,level,page_offset.checked_add(page)?));
+            for mut outline in source.objects.outlines(&source.catalog, &source.pages)? {
+                self.remaining = self.remaining.checked_sub(outline.title.len())?;
+                if let Some(page) = outline.page_index { outline.page_index = Some(page_offset.checked_add(page)?); }
+                self.outlines.push(outline);
             }
             for Attachment {
                 filename: name,
@@ -1359,14 +1370,23 @@ impl PageOutput {
                 Some(())
             };
             let mut title_bytes = 0;
-            for (title,level,index) in std::mem::take(&mut self.outlines) {
+            for outline in std::mem::take(&mut self.outlines) {
+                let Outline { title, level, page_index, view } = outline;
                 while stack.len() > level { ascend(&mut stack, &mut self.bodies)?; }
                 let parent = stack.last_mut()?;
                 let number = self.bodies.len() + 1;
                 let mut body = b"<<\n/Title ".to_vec();
                 super::pdf_rewrite::encode(&super::pdf_string::encode(&title), &mut body).ok()?;
-                let page = self.pages[index.min(self.pages.len()-1)];
-                write!(body,"\n/Parent {} 0 R\n/Dest [ {page} 0 R /Fit ]\n",parent.number).ok()?;
+                write!(body,"\n/Parent {} 0 R\n",parent.number).ok()?;
+                if let Some(index) = page_index {
+                    let page = self.pages[index.min(self.pages.len()-1)];
+                    write!(body, "/Dest [ {page} 0 R ").ok()?;
+                    for value in view {
+                        super::pdf_rewrite::encode(&value, &mut body).ok()?;
+                        body.push(b' ');
+                    }
+                    body.extend_from_slice(b"]\n");
+                }
                 if parent.last != 0 {
                     writeln!(self.bodies[parent.last - 1], "/Next {number} 0 R").ok()?;
                     writeln!(body, "/Prev {} 0 R", parent.last).ok()?;

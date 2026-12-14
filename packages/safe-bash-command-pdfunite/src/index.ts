@@ -1,9 +1,10 @@
+import { outlineDestination } from "./outline-destination.js";
 import { executeRetainedUnite, pdfuniteUsage as usage } from "./retained.js";
 import { drainCooperativeSteps as drainSteps } from "safe-bash-contracts/yield";
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts/command";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfDocument, PdfError, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, decodePdfString, resolveDestinationPageIndex, type PdfCosNode, type PdfCosDict } from "@poe-code/pdf-ast";
+import { PdfDocument, PdfError, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, decodePdfString, type PdfCosNode, type PdfCosDict } from "@poe-code/pdf-ast";
 
 export interface PdfuniteLimits {
   readonly maxInputBytes: number;
@@ -147,7 +148,8 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
     merged.cos.infoRef = undefined;
     const mergedOutlineItems: Array<{
         title: string;
-        targetPageIdx: number;
+        targetPageIdx: number | undefined;
+        view: PdfCosNode[];
         level: number;
     }> = [];
     const mergedAttachments: DetachedEmbeddedFile[] = [];
@@ -234,9 +236,9 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     break;
                 const tNode = srcDoc.cos.resolve(dictGet(d, "Title"));
                 const title = tNode?.kind === "string" ? decodePdfString(tNode) : "";
-                const localPage = resolveDestinationPageIndex(srcDoc, dictGet(d, "Dest") ?? dictGet(d, "A")) ?? 0;
+                const destination = outlineDestination(srcDoc, dictGet(d, "Dest") ?? dictGet(d, "A"));
                 if (title) {
-                    mergedOutlineItems.push({ title, targetPageIdx: pageOffset + localPage, level });
+                    mergedOutlineItems.push({ title, targetPageIdx: destination === undefined ? undefined : pageOffset + destination.pageIndex, view: destination?.view ?? [], level });
                 }
                 const firstChild = dictGet(d, "First");
                 if (firstChild)
@@ -267,8 +269,8 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     yield;
                 while (stack.length > bm.level) ascend();
                 const parent = stack[stack.length - 1]!;
-                const pRef = merged.getPage(Math.min(merged.pageCount - 1, Math.max(0, bm.targetPageIdx))).ref;
-                const iDict = cosDict({ Title: cosString(bm.title), Parent: parent.ref, Dest: cosArray([pRef, cosName("Fit")]) });
+                const iDict = cosDict({ Title: cosString(bm.title), Parent: parent.ref });
+                if (bm.targetPageIdx !== undefined) dictSet(iDict, "Dest", cosArray([merged.getPage(bm.targetPageIdx).ref, ...bm.view]));
                 const iRef = merged.cos.allocateObject(iDict);
                 if (parent.last) {
                     dictSet(merged.cos.resolveDict(parent.last)!, "Next", iRef);

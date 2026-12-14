@@ -12817,14 +12817,23 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             99,
         );
     }
+    if let Err(error) = budget.check_cancelled() { return err_out(&format!("pdfimages: {error}\n"), 1); }
+    let memory = budget.alloc_guard.scope();
+    let memory_error = || err_out(if quiet { "" } else { "pdfimages: PDF working-memory byte limit exceeded\n" }, 1);
     let b = if pos[0] == "-" {
+        let size = crate::vfs::stream_byte_len(stdin);
+        if size > budget.limits.max_input_bytes {
+            return err_out("pdfimages: input byte limit exceeded\n", 1);
+        }
+        if memory.reserve(stdin.len()).is_err() { return memory_error(); }
         crate::vfs::stream_string_to_bytes(stdin)
     } else {
         let full = crate::vfs::path::absolute_operand(cwd, &pos[0]);
-        let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) else {
-            return err_out(&format!("I/O Error: Couldn't open file '{}'\n", pos[0]), 1);
-        };
-        bytes
+        match pdf_reader::collect_operand(fs, budget, &memory, &full) {
+            Ok(bytes) => bytes,
+            Err(_) if memory.failed() => return memory_error(),
+            Err(error) => return err_out(&format!("pdfimages: {error}\n"), 1),
+        }
     };
     if b.is_empty() {
         return err_out("Syntax Error: Document stream is empty\n", 1);
@@ -12846,7 +12855,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             1,
         )
     };
-    let source = match pdf_reader::PageSource::open(&b, password, false, None) {
+    let source = match pdf_reader::PageSource::open(&b, password, false, Some(memory.clone())) {
         Ok(source) => Ok(source),
         Err(pdf_reader::PASSWORD) => return incorrect_password(),
         Err(pdf_reader::UNSUPPORTED) => {
@@ -12859,8 +12868,10 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 1,
             );
         }
+        Err(_) if memory.failed() => return memory_error(),
         Err(_) => {
-            let doc = PdfDoc::parse(&b, None);
+            let doc = PdfDoc::parse(&b, Some(memory.clone()));
+            if memory.failed() { return memory_error(); }
             if doc
                 .encrypted
                 .as_ref()
@@ -12886,6 +12897,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             99,
         );
     }
+    if memory.reserve(1024).is_err() { return memory_error(); }
     let doc = match source {
         Err(doc) => doc,
         Ok(mut source) => {
@@ -12899,6 +12911,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             let mut outputs = Vec::new();
             let mut remaining = budget.limits.max_output_bytes;
             for page in start_p..=end_p {
+                if let Err(error) = budget.check_cancelled() { return err_out(&format!("pdfimages: {error}\n"), 1); }
                 let mode = if list_mode {
                     pdf_reader::ImageRead::List
                 } else {
@@ -12911,6 +12924,8 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     }
                 };
                 let done = source.images(page, budget.limits.max_input_bytes, mode, |im, parent| {
+                    if budget.check_cancelled().is_err() { return None; }
+                    memory.reserve(512usize.saturating_add(pos.last().map_or(0, |s| s.len()).saturating_mul(4))).ok()?;
                     let (w, h) = (im.width, im.height);
                     if w < min_width
                         || h < min_height
@@ -12934,6 +12949,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                                 out.push_str(&name);
                                 out.push('\n');
                             }
+                            memory.reserve(bytes.capacity().saturating_mul(2)).ok()?;
                             outputs.push((name, bytes));
                             Some(())
                         };
@@ -12959,16 +12975,26 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                                 _ if im.bilevel() => ("pbm", "PBM"),
                                 _ => ("ppm", "PPM"),
                             };
-                            stage(ext, im.encode(format, budget.limits.max_input_bytes, true)?)?;
+                            // Raw rows, encoded Vec growth and PNG deflate window/hash/token storage.
+                            let working = w.saturating_mul(6).saturating_add(1).saturating_mul(h)
+                                .saturating_mul(8).saturating_add(if format == "PNG" { 1024 * 1024 } else { 4096 });
+                            let encoded = {
+                                let _encoding = memory.reserve_temporary(working).ok()?;
+                                im.encode(format, budget.limits.max_input_bytes, true)?
+                            };
+                            stage(ext, encoded)?;
                         }
                     }
                     idx += 1;
                     Some(())
                 });
+                if memory.failed() { return memory_error(); }
+                if let Err(error) = budget.check_cancelled() { return err_out(&format!("pdfimages: {error}\n"), 1); }
                 if done.is_none() {
                     return err_out("PDF Error: Invalid, unsupported or oversized PDF image\n", 1);
                 }
             }
+            if out.len() > remaining { return err_out("pdfimages: output byte limit exceeded\n", 1); }
             for (name, data) in outputs {
                 let path = crate::vfs::path::absolute_operand(cwd, &name);
                 let result = publish_media_output(fs, budget, &path, &data, false);
@@ -12983,6 +13009,7 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             return ok_out(&out);
         }
     };
+    if memory.reserve(doc.pages.iter().map(|p| p.images.len().saturating_mul(512)).sum()).is_err() { return memory_error(); }
     let mut all_imgs: Vec<(usize, u32, u32, String)> = Vec::new();
     for (pidx, pg) in doc.pages.iter().enumerate() {
         let pno = pidx + 1;
@@ -13008,11 +13035,15 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 "{pno:4}  {idx:4} image  {w:5} {h:6} rgb     3   8  {enc:<5} no      {obj_id:4}  0    72    72 128B  10%\n"
             ));
         }
+        if out.len() > budget.limits.max_output_bytes { return err_out("pdfimages: output byte limit exceeded\n", 1); }
         return ok_out(&out);
     }
     let prefix = &pos[1];
     let mut out = String::new();
+    let mut outputs = Vec::new();
+    let mut remaining = budget.limits.max_output_bytes;
     for (idx, (pno, w, h, im_fmt)) in all_imgs.iter().enumerate() {
+        if let Err(error) = budget.check_cancelled() { return err_out(&format!("pdfimages: {error}\n"), 1); }
         let is_jpg = im_fmt.eq_ignore_ascii_case("JPEG") || im_fmt.eq_ignore_ascii_case("JPG");
         let (ext, fmt) = if tiff_mode {
             ("tif", "TIFF")
@@ -13042,10 +13073,18 @@ fn cmd_pdfimages(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             cs: "sRGB".to_string(),
             exif: BTreeMap::new(),
         };
-        if let Err(error) = crate::commands::write_operand(fs, budget, &full_out, &write_image_bytes(&im), crate::vfs::fuse::FuseCreateFlag::Write) { return err_out(&format!("{error}\n"), 1); }
+        if memory.reserve(1024usize.saturating_add(full_out.len().saturating_mul(4))).is_err() { return memory_error(); }
+        let bytes = write_image_bytes(&im);
+        let Some(left) = remaining.checked_sub(bytes.len()) else { return err_out("pdfimages: output byte limit exceeded\n", 1); };
+        remaining = left;
+        outputs.push((full_out, bytes));
         if print_names {
             out.push_str(&format!("{rel_name}\n"));
         }
+    }
+    if out.len() > remaining { return err_out("pdfimages: output byte limit exceeded\n", 1); }
+    for (path, bytes) in outputs {
+        if let Err(error) = publish_media_output(fs, budget, &path, &bytes, false) { return err_out(&format!("{error}\n"), 1); }
     }
     ok_out(&out)
 }

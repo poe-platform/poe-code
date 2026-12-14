@@ -232,10 +232,13 @@ impl Image {
                 if !high.is_finite() || !(0. ..=255.).contains(&high) || high.fract() != 0. { return None; }
                 let (id, value, stream) = objects.lookup_object(&entries[3])?;
                 let lookup = if stream.is_some() {
-                    objects.decoded_stream(id?)?.into_owned()
+                    let bytes = objects.decoded_stream(id?)?;
+                    objects.tokens.reserve(bytes.len())?;
+                    bytes.into_owned()
                 } else if let Value::String { bytes, .. } = value { bytes } else { return None; };
                 let size = (high as usize + 1) * components;
                 if lookup.len() < size || lookup.len() > limit { return None; }
+                objects.tokens.reserve((high as usize + 1).saturating_mul(4))?;
                 let mut entries = Vec::with_capacity(high as usize + 1);
                 for p in lookup[..size].chunks_exact(components) {
                     entries.push(match components {
@@ -300,6 +303,17 @@ impl Image {
                 _ => {}
             }
         }
+        let memory = objects.tokens.memory.clone();
+        let extracting = matches!(mode, ImageRead::Extract { .. });
+        let native_export = matches!(mode, ImageRead::Extract { jpeg: true, .. }) && jpeg
+            || matches!(mode, ImageRead::Extract { fax: true, .. }) && fax
+            || matches!(mode, ImageRead::Extract { jbig2: true, .. }) && jbig2;
+        if extracting {
+            // Native exports copy compressed streams; decoded exports retain RGBA
+            // pixels (or packed PBM rows) through the extraction callback.
+            objects.tokens.reserve(if native_export { encoded.len().saturating_mul(2).saturating_add(1024) }
+                else { count.saturating_mul(8).saturating_add(1024) })?;
+        }
         let mut pixels = Vec::new();
         let mut native = None;
         if jbig2 && mode != ImageRead::List {
@@ -312,17 +326,25 @@ impl Image {
                 None => None,
             };
             let globals = match params.as_ref().and_then(|p| p.get(b"JBIG2Globals")) {
-                Some(v) => Some(objects.decoded_stream(v.reference()?)?.into_owned()),
+                Some(v) => {
+                    let bytes = objects.decoded_stream(v.reference()?)?;
+                    objects.tokens.reserve(bytes.len())?;
+                    Some(bytes.into_owned())
+                },
                 None => None,
             };
             if data.len().checked_add(globals.as_ref().map_or(0, Vec::len))? > limit {
                 return None;
             }
             if matches!(mode, ImageRead::Extract { jbig2: true, .. }) {
+                objects.tokens.reserve(data.len().saturating_add(globals.as_ref().map_or(0, Vec::len)))?;
                 native = Some(NativeImage::Jbig2(data.into_owned(), globals));
             } else {
                 if count > limit / 4 { return None; }
-                let rows = crate::commands::archive::jbig2::decode(&data, globals.as_deref(), width, height, limit)?;
+                let decoder_limit = if extracting { memory.as_ref().map_or(limit, |m| limit.min(m.remaining_bytes() / 2)) } else { limit };
+                let _decoder = if extracting { memory.as_ref().map(|m| m.reserve_temporary(decoder_limit.saturating_mul(2))).transpose().ok()? } else { None };
+                let rows = crate::commands::archive::jbig2::decode(&data, globals.as_deref(), width, height, decoder_limit)?;
+                drop(_decoder);
                 if format == Some("PNM") {
                     let (black_zero, black_one) = if stencil {(false, true)} else if let Some(v) = dict.get(b"Decode") {
                         let Value::Array(ranges) = objects.filter_value(v.clone())? else {return None;};
@@ -400,6 +422,7 @@ impl Image {
                 };
                 let line = if eol { "-A" } else { "-P" };
                 let polarity = if black { "-W" } else { "-B" };
+                objects.tokens.reserve(encoded.len().saturating_add(256))?;
                 native = Some(NativeImage::Fax(
                     encoded.into_owned(),
                     format!("{coding} {line} -X {columns} {polarity} -M\n"),
@@ -422,6 +445,7 @@ impl Image {
                 };
                 let stride = columns.div_ceil(8);
                 use crate::commands::archive::fax;
+                let _decoder = if extracting { memory.as_ref().map(|m| m.reserve_temporary(columns.saturating_mul(height).saturating_mul(8).saturating_add(4096))).transpose().ok()? } else { None };
                 let mut rows = fax::decode(
                     &encoded,
                     fax::Coding::Pdf { k, eol, align },
@@ -461,6 +485,7 @@ impl Image {
                 return None;
             }
             if matches!(mode, ImageRead::Extract { jpeg: true, .. }) {
+                objects.tokens.reserve(data.len())?;
                 native = Some(NativeImage::Jpeg(data.into_owned()));
             } else {
                 let parms = match dict.get(b"DecodeParms") {
@@ -477,12 +502,20 @@ impl Image {
                     .and_then(|v| v.get(b"ColorTransform"))
                     .and_then(Value::number)
                     .map(|n| n != 0.);
+                // JPEG separately bounds component planes and final pixels by
+                // its limit. Reserve both against the invocation while decoding.
+                let decoder_limit = if extracting { memory.as_ref().map_or(limit, |m| limit.min(m.remaining_bytes() / 2)) } else { limit };
+                let _decoder = if extracting { memory.as_ref().map(|m| m.reserve_temporary(decoder_limit.saturating_mul(2))).transpose().ok()? } else { None };
                 let (header, samples) = crate::commands::archive::jpeg_decode::samples(
                     &data,
-                    limit,
+                    decoder_limit,
                     crate::commands::archive::jpeg_decode::Output::Pdf(transform),
                 )
-                .ok()?;
+                .map_err(|error| {
+                    if error == "image exceeds memory budget" && extracting && let Some(memory) = &memory {
+                        let _ = memory.reserve(memory.remaining_bytes().saturating_add(1));
+                    }
+                }).ok()?;
                 if (
                     header.width as usize,
                     header.height as usize,

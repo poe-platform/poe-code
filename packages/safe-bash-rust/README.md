@@ -143,11 +143,11 @@ Inside a registered Rust command, `ctx.invoke(name, args, options, &mut stdin)` 
 `limits.maxMemoryBytes` accepts a nonnegative safe integer or `Infinity`; zero
 admits no PDF working memory. Omission retains Rust's existing 64 MiB default.
 The Wasm32 adapter saturates allowances above its 4 GiB address range instead of
-wrapping them. PDF editing admits source collection, parser and edit state,
+wrapping them. PDF editing and native `pdfimages` admit source collection, parser state,
 decoder/compressor scratch, decoded buffers and staged outputs before allocation.
-Nested edits share the invocation allowance; conservative admissions remain held
+Nested PDF commands share the invocation allowance; conservative admissions remain held
 until the command finishes and are released on success, failure or cancellation.
-Split/burst output waits until computation succeeds, preserving destinations when
+Split/burst and image extraction output wait until computation succeeds, preserving destinations when
 memory admission fails. `maxInputBytes` and `maxOutputBytes` remain independent.
 Cooperative allocation accounting does not measure process RSS or include
 filesystem backing, runtime overhead or caller-owned buffers.

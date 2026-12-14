@@ -1988,7 +1988,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const paragraphs = new RetainedSpans(storage, signal);
               const retainParagraph = async (paragraph: OfficeElement) => {
                 segmentNotes = [];
-                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill)), bytes = new Uint8Array(168), view = new DataView(bytes.buffer);
+                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill)), bytes = new Uint8Array(176), view = new DataView(bytes.buffer);
                 if (await emptyMergeParagraphs.get(BigInt(paragraph.first))) return span;
                 const spacingIndex = BigInt(paragraph.first) * 4n;
                 [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,
@@ -2016,6 +2016,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   segmentNotes = [];
                 }
                 view.setFloat64(152, span.bookmarks?.position ?? 0); view.setFloat64(160, span.bookmarks?.size ?? 0);
+                const indentPointer = await paragraphProperties?.indents.get(BigInt(paragraph.first));
+                if (indentPointer !== undefined) bytes.set(await storage.read(Number(indentPointer) + 16, 8), 168);
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };

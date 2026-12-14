@@ -491,7 +491,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             for await (const paragraph of table.sourceParagraphs!(row, column)) {
               if (!firstParagraph) await append(body, "</text:p>");
               const alignment = paragraph.alignment === "both" ? "justify" : paragraph.alignment === "right" ? "end" : paragraph.alignment === "left" ? "start" : paragraph.alignment;
-              const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${alignment}"/>`);
+              const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${alignment}" fo:margin-right="${paragraph.rightIndent ?? 0}pt"/>`);
               await append(body, `<text:p text:style-name="${name}">`);
               firstParagraph = false;
               await styledText(body, paragraph.text, paragraph.styles, paragraph.notes, 0, pictures, paragraph.bookmarks);
@@ -511,7 +511,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     } else {
       const alignment = await document.alignment(snapshot, block), indent = list?.indent ?? await document.indent(snapshot, block), spacing = await document.paragraphSpacing(snapshot, block);
       const fill = await document.paragraphFill(snapshot, block), line = await document.lineSpacing(snapshot, block);
-      const properties = `fo:text-align="${alignment ?? "left"}"` + (indent ? ` fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"` : "") +
+      const properties = `fo:text-align="${alignment ?? "left"}"` + (indent ? ` fo:margin-left="${indent.left}pt" fo:margin-right="${indent.right ?? 0}pt" fo:text-indent="${indent.firstLine}pt"` : "") +
         (spacing.before !== undefined ? ` fo:margin-top="${spacing.before}pt"` : "") + (spacing.after !== undefined ? ` fo:margin-bottom="${spacing.after}pt"` : "") +
         (fill ? ` fo:background-color="#${fill}"` : "") + (line ? line.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${line.line / 240 * 100}%`}"` : "") +
         (await document.keepNext(snapshot, block) ? ' fo:keep-with-next="always"' : "") + (await document.keepLines(snapshot, block) ? ' fo:keep-together="always"' : "") +

@@ -410,7 +410,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let propertiesEnd = -1;
     let pageBreaks = 0;
     const fields = new DocxBodyFields();
-    let simpleTitle: typeof fields.title;
+    let simpleDocument: typeof fields.document;
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
       for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", ...(inlinePictures ? ["drawing"] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
@@ -435,14 +435,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         if (await xml.name(run.name) === "fldSimple") {
           const field = docxBodyField(await fieldValue(await xml.attribute(run, "instr")));
-          if (field === "TITLE" && documentBlocks) {
-            const previous = simpleTitle;
-            simpleTitle = {id: run.first, fixed: ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock")))};
+          if ((field === "TITLE" || field === "SUBJECT") && documentBlocks) {
+            const previous = simpleDocument;
+            simpleDocument = {name: field === "TITLE" ? "title" : "subject", id: run.first, fixed: ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock")))};
             yield* content(run);
-            simpleTitle = previous;
+            simpleDocument = previous;
             continue;
           }
-          if (!field || field === "TITLE" || !documentBlocks && field !== "PAGE") { yield* content(run); continue; }
+          if (!field || field === "TITLE" || field === "SUBJECT" || !documentBlocks && field !== "PAGE") { yield* content(run); continue; }
         }
         yield run;
       }
@@ -481,9 +481,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       } else if (fields.suppress) continue;
       if (name === "fldSimple") {
         const field = docxBodyField(await fieldValue(await xml.attribute(run, "instr")));
-        if (field !== "TITLE") pageField = field;
+        if (field === "PAGE" || field === "NUMPAGES") pageField = field;
       }
-      const titleField = documentBlocks ? simpleTitle ?? fields.title : undefined;
+      const documentField = documentBlocks ? simpleDocument ?? fields.document : undefined;
       const imagePosition = name === "drawing" ? await inlineImages.get(BigInt(run.first * 2)) : undefined;
       const image = imagePosition === undefined ? undefined : {position: Number(imagePosition), size: Number(await inlineImages.get(BigInt(run.first * 2 + 1)))};
       if (name === "drawing" && image === undefined) continue;
@@ -618,7 +618,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const italicCs = (!reference || name === "footnoteReference") && !math && !image && Boolean(await runProperties?.italicsCs.get(BigInt(run.name.start)));
         const sizeCs = (!reference || name === "footnoteReference") && !math && !image && !pageField ? Number(await runProperties?.sizesCs.get(BigInt(run.name.start)) ?? 0n) / 2 : 0;
         const hidden = !!documentBlocks?.preserveHiddenText && Boolean(inherited & (1n << 50n));
-        if (titleField || hidden || caps || ruby || combine || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (documentField || hidden || caps || ruby || combine || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const endnote = name === "endnoteReference" ? await endnoteReferences.get(await literal(String(span.position))) : undefined;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
@@ -639,9 +639,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[87] = underline;
           bytes[88] = image ? 3 : 0;
           const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
-          if (!image && !math && (titleField || hidden || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
+          if (!image && !math && (documentField || hidden || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({titleField, hidden: hidden || undefined, rotation, customNoteLabel: customMark?.text, endnote: endnote ? JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))) : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({documentField, hidden: hidden || undefined, rotation, customNoteLabel: customMark?.text, endnote: endnote ? JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))) : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
           if (background && !image && !math && !(bytes[118] & 2)) {

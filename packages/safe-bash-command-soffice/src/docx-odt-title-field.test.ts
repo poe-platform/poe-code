@@ -75,7 +75,7 @@ function field(instruction: string, cache: string, complex = false, fixed = fals
 
 for (const complex of [false, true]) it(`preserves title field ranges, split cache styles, and authored locks (${complex})`, async () => {
   const cached = run("Stale ", "<w:b/>") + run("Cache", '<w:i/><w:color w:val="125678"/>');
-  const input = document(`<w:p>${run("Before ")}${field(' DOCPROPERTY "Title" \\* MERGEFORMAT ', cached, complex, true)}${field("title", run("Original Title"), complex)}${run(" literal TITLE ")}${field("DOCPROPERTY Subject", run("Subject"), complex)}${run(" After")}</w:p>`);
+  const input = document(`<w:p>${run("Before ")}${field(' DOCPROPERTY "Title" \\* MERGEFORMAT ', cached, complex, true)}${field("title", run("Original Title"), complex)}${run(" literal TITLE ")}${field("DOCPROPERTY Category", run("Subject"), complex)}${run(" After")}</w:p>`);
   const output = await convert(input), {nodes, fields, body} = inspect(output);
   assert.equal(fields.length, 2);
   assert.deepEqual(fields.map(text), ["Stale Cache", "Original Title"]);

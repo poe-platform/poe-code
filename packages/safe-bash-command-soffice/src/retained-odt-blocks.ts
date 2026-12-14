@@ -402,7 +402,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         await formats.add({position: await storage.append(style), size: style.length});
       }
     }
-    let title: {end: number; emitted: boolean} | undefined;
+    let documentField: {end: number; emitted: boolean; value: typeof blocks.documentTitle} | undefined;
     let resume: {at: number; first: number; end: number; size: typeof size; bold: typeof bold; italic: typeof italic; underline: typeof underline; strike: typeof strike; textPosition: typeof textPosition; hidden: typeof hidden} | undefined;
     for (let at = first; at < end || resume; at++) {
       if (at >= end && resume) {
@@ -411,10 +411,10 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         if (at >= end) break;
       }
       const token = await index.token(at);
-      if (title && at >= title.end) title = undefined;
-      if (token.kind === "start-name" && await index.name(token.range) === "title") {
-        for await (const field of index.elements(at, end, ["title"], true)) {
-          if (await attribute(field, "fixed") !== "true") title = {end: field.end, emitted: false};
+      if (documentField && at >= documentField.end) documentField = undefined;
+      if (token.kind === "start-name" && ["title", "subject"].includes(await index.name(token.range))) {
+        for await (const field of index.elements(at, end, ["title", "subject"], true)) {
+          if (await attribute(field, "fixed") !== "true") documentField = {end: field.end, emitted: false, value: await index.name(field.name) === "title" ? blocks.documentTitle : blocks.documentSubject};
           break;
         }
       }
@@ -619,13 +619,12 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
         last = ++length; hasTabs = true;
       } else if (citation || pageField || token.kind === "text" || pageCount || lineBreak || token.kind === "start-name" && await index.name(token.range) === "s") {
         if (hidden) { at = Math.max(at, noteEnd, fieldEnd); continue; }
-        if (title?.emitted) continue;
-        const titleValue = !!title;
-        const counted = !titleValue && token.kind === "start-name" && !citation && !lineBreak && !pageCount && !pageField;
+        if (documentField?.emitted) continue;
+        const counted = !documentField && token.kind === "start-name" && !citation && !lineBreak && !pageCount && !pageField;
         let run;
-        if (title) {
-          run = blocks.documentTitle ?? {position: 0, size: 0};
-          title.emitted = true;
+        if (documentField) {
+          run = documentField.value ?? {position: 0, size: 0};
+          documentField.emitted = true;
         } else if (citation) run = citation;
         else if (pageField) run = {position: await storage.append(Uint8Array.of(49)), size: 1};
         else if (counted) {

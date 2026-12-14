@@ -78,7 +78,7 @@ for (const route of routes) {
       for (const [index, text] of expected.entries()) {
         const run = glyphs.slice(offset, offset + text.length); offset += text.length;
         const left = 54 + Math.floor(index / 36) * (width + gap / 20);
-        assert.ok(Math.abs(run[0]!.matrix[4] - left) < 0.01);
+        assert.ok(Math.abs(run[0]!.matrix[4] - (left + 0.1)) < 0.01);
         assert.ok(run.every(g => Math.abs(g.baselineY - (709.7 - index % 36 * 17.65)) < 0.002));
         assert.ok(run.every(g => g.bbox[2] <= left + width));
       }
@@ -96,7 +96,7 @@ for (const route of routes) {
       assert.equal(glyphs.map(g => g.unicode).join(""), labels.join(""));
       let offset = 0;
       for (const [column, label] of labels.entries()) {
-        assert.equal(glyphs[offset]!.matrix[4], 54 + column * (width + 36));
+        assert.equal(glyphs[offset]!.matrix[4], 54 + column * (width + 36) + 0.1);
         assert.equal(glyphs[offset]!.baselineY, 709.7);
         offset += label.length;
       }
@@ -120,7 +120,7 @@ for (const route of routes) {
       for (const [index, paragraph] of paragraphs.entries()) {
         const run = glyphs.slice(index * paragraph.length, (index + 1) * paragraph.length);
         const left = variant === "one" || index < 25 ? 72 : 324;
-        assert.equal(run[0]!.matrix[4], left);
+        assert.equal(run[0]!.matrix[4], left + 0.1);
         assert.ok(run.every(g => g.fontSize === 12));
         assert.ok(run.every(g => Math.abs(g.baselineY - (725.15 - index % 25 * 26.8)) < 0.002));
         assert.ok(run.every(g => g.bbox[0] >= left && g.bbox[2] <= left + (variant === "one" ? 468 : 216)));
@@ -138,7 +138,7 @@ for (const route of routes) {
     let offset = 0;
     for (let i = 0; i < 40; i++) {
       const run = glyphs.slice(offset, offset + `Row ${i + 1}`.length); offset += run.length;
-      assert.equal(run[0]!.matrix[4], i < 28 ? 90 : right);
+      assert.equal(run[0]!.matrix[4], (i < 28 ? 90 : right) + 0.1);
       assert.ok(run.every(g => Math.abs(g.baselineY - (565.7 - i % 28 * 17.65)) < 0.002));
     }
   });
@@ -151,7 +151,7 @@ for (const route of routes) {
     for (const [index, text] of ["Before", "After"].entries()) {
       const glyphs = pdf.getPage(index).evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(g => g.unicode).join(""), text);
-      assert.equal(glyphs[0]!.matrix[4], 54); assert.equal(glyphs[0]!.baselineY, 709.7);
+      assert.equal(glyphs[0]!.matrix[4], 54.1); assert.equal(glyphs[0]!.baselineY, 709.7);
     }
   });
   for (const count of [3, 80]) it(`flows ${count} paragraphs through two columns (${route})`, async () => {
@@ -167,7 +167,7 @@ for (const route of routes) {
       let position = 0;
       for (let index = 0; index < 72 && offset < count; index++, offset++) {
         const run = glyphs.slice(position, position + paragraphs[offset]!.length); position += run.length;
-        assert.equal(run[0]!.matrix[4], index < 36 ? 54 : 315);
+        assert.equal(run[0]!.matrix[4], index < 36 ? 54.1 : 315.1);
         assert.ok(run.every(g => Math.abs(g.baselineY - (709.7 - index % 36 * 17.65)) < 0.002));
         assert.ok(run.every(g => g.bbox[0] >= (index < 36 ? 54 : 315) && g.bbox[2] <= (index < 36 ? 279 : 540)));
       }
@@ -183,7 +183,7 @@ for (const route of routes) {
     for (let page = 0; page < 3; page++) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(g => g.unicode).join(""), paragraphs.slice(page * 36, (page + 1) * 36).join(""));
-      assert.equal(glyphs[0]!.matrix[4], 54);
+      assert.equal(glyphs[0]!.matrix[4], 54.1);
       assert.equal(glyphs[0]!.baselineY, 709.7);
     }
   });

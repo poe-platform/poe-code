@@ -126,19 +126,19 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.ok(levels[0]! < target[0]!.baselineY && levels[1]! > target[0]!.baselineY);
     // Script positioning can split the strokes per glyph; both bands must stay continuous.
     for (const level of levels) {
-      let right = target[0]!.matrix[4];
+      let right = target[0]!.matrix[4] - 0.1;
       for (const line of decorations.filter(line => line[1] === level).sort((a, b) => a[0]! - b[0]!)) {
         assert.equal(line[3], level, "decoration stays horizontal");
         assert.ok(Math.abs(line[0]! - right) < 0.00001, "decoration has no gaps or overlaps");
         right = line[2]!;
       }
-      assert.ok(Math.abs(right - display.glyphs[12]!.matrix[4]) < 0.00001, "decoration ends before the following run");
+      assert.ok(Math.abs(right + 0.1 - display.glyphs[12]!.matrix[4]) < 0.00001, "decoration ends before the following run");
     }
     // Writer's 58% superscript size makes 20pt text 11.6pt; decoration uses that size.
     assert.ok(target.every(g => g.fontSize === 11.6 && g.fontName === "Helvetica-Bold"));
     const rect = bounds(fills[0]!);
-    assert.ok(Math.abs(rect[0]! - target[0]!.matrix[4]) < 0.00001);
-    assert.ok(Math.abs(rect[2]! - display.glyphs[12]!.matrix[4]) < 0.00001, "highlight ends where the following unhighlighted run starts");
+    assert.ok(Math.abs(rect[0]! - (target[0]!.matrix[4] - 0.1)) < 0.00001);
+    assert.ok(Math.abs(rect[2]! - (display.glyphs[12]!.matrix[4] - 0.1)) < 0.00001, "highlight ends where the following unhighlighted run starts");
     const baseline = await convert(document(`<w:p>${run("Before")}${run("Target", properties.replace('<w:vertAlign w:val="superscript"/>', ""))}${run("After")}</w:p>`));
     assert.equal(baseline.exitCode, 0, baseline.stderr);
     const control = PdfDocument.load(baseline.output).getPage(0).evaluateDisplayList();

@@ -45,7 +45,7 @@ function appearance(bytes: Uint8Array, name: keyof typeof reference) {
     const expected = reference[name][i]!;
     // Recorded WASM rectangles are in top-down page coordinates. Compare to
     // glyph origins to exclude unrelated fallback-space positioning differences.
-    const relative = [mark[0]! - glyph.matrix[4], glyph.matrix[5] - mark[3]!, mark[2]! - glyph.matrix[4], glyph.matrix[5] - mark[1]!];
+    const relative = [mark[0]! - (glyph.matrix[4] - 0.1), glyph.matrix[5] - mark[3]!, mark[2]! - (glyph.matrix[4] - 0.1), glyph.matrix[5] - mark[1]!];
     for (let k = 0; k < 4; k++) close(relative[k]!, expected[k]!, `${name}: mark ${i} edge ${k}`, 0.11);
     close(mark[2]! - mark[0]!, expected[2]! - expected[0]!, "dot width");
     close(mark[3]! - mark[1]!, expected[3]! - expected[1]!, "dot height");

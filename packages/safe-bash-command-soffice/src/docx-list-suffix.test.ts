@@ -43,7 +43,7 @@ for (const route of ['sync', 'async', 'file', 'command'] as const) {
     for (const [index, line] of lines.entries()) {
       assert.equal(line.map(g => g.unicode).join(''), `${index + 1}.${suffix === 'space' ? ' ' : ''}First`);
       const body = line.find(g => g.unicode === 'F')!, dot = line.find(g => g.unicode === '.')!;
-      const expected = suffix === 'nothing' ? dot.matrix[4] + dot.advanceWidth : suffix === 'space' ? line.find(g => g.unicode === ' ')!.matrix[4] + line.find(g => g.unicode === ' ')!.advanceWidth : 126;
+      const expected = suffix === 'nothing' ? dot.matrix[4] + dot.advanceWidth : suffix === 'space' ? line.find(g => g.unicode === ' ')!.matrix[4] + line.find(g => g.unicode === ' ')!.advanceWidth : 126.1;
       assert.ok(Math.abs(body.matrix[4] - expected) < 0.01, `${body.matrix[4]} != ${expected}`);
       assert.notEqual(body.fontName, dot.fontName, 'body style begins after the full label and suffix');
       assert.deepEqual(body.color, {r: 0.8, g: 0, b: 0});
@@ -55,7 +55,7 @@ for (const route of ['sync', 'async', 'file', 'command'] as const) {
     ['default grid', '', '', 108]
   ] as const) it(`uses ${name} tab stop for omitted suffix (${route})`, async () => {
     const glyphs = PdfDocument.load(await convert(document(undefined, tabs, levelTabs), route)).getPage(0).evaluateDisplayList().glyphs;
-    assert.equal(glyphs.find(g => g.unicode === 'F')!.matrix[4], expected);
+    assert.equal(glyphs.find(g => g.unicode === 'F')!.matrix[4], expected + 0.1);
   });
   it(`honors the selected level override's suffix (${route})`, async () => {
     const override = '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="7"/><w:lvl w:ilvl="0"><w:numFmt w:val="decimal"/><w:lvlText w:val="%1)"/><w:suff w:val="nothing"/></w:lvl></w:lvlOverride>';
@@ -68,13 +68,13 @@ for (const route of ['sync', 'async', 'file', 'command'] as const) {
     assert.equal(glyphs.map(g => g.unicode).join('').split(' ').join(''), 'é1.FirstcafésecondthirdfourthENDé2.FirstcafésecondthirdfourthEND');
     const lines = [...new Set(glyphs.map(g => g.baselineY))].map(y => glyphs.filter(g => g.baselineY === y));
     assert.ok(lines.length > 2);
-    for (const line of lines) if (line[0]!.unicode !== 'é') assert.equal(line[0]!.matrix[4], 108, 'continuation retains the paragraph indent');
+    for (const line of lines) if (line[0]!.unicode !== 'é') assert.equal(line[0]!.matrix[4], 108.1, 'continuation retains the paragraph indent');
     if (route === 'sync') return; // Comments are exported by the retained APIs.
     const pdf = await PDFDocument.load(bytes), annotations = pdf.getPage(0).node.Annots()!;
     assert.equal(annotations.size(), 2);
     for (const [index, last] of glyphs.filter(g => g.unicode === 'D').entries()) {
       const rect = annotations.lookup(index, PDFDict).lookup(PDFName.of('Rect'), PDFArray);
-      assert.ok(Math.abs(rect.lookup(0, PDFNumber).asNumber() - last.bbox[2]) < 0.1, 'comment stays at the range endpoint');
+      assert.ok(Math.abs(rect.lookup(0, PDFNumber).asNumber() - (last.bbox[2] - 0.1)) < 0.1, 'comment stays at the range endpoint');
     }
   });
 }

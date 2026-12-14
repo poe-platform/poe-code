@@ -119,6 +119,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
   });
   if (documentBlocks) {
+    documentBlocks.bodyTextOriginOffset = 0.1;
     const core = await names.get(await literal("docProps/core.xml"));
     if (core) {
       documentBlocks.documentKeywords = await retainDocumentProperty(storage, core, context, "keywords", "http://schemas.openxmlformats.org/package/2006/metadata/core-properties");

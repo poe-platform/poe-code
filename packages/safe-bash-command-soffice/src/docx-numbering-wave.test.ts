@@ -237,8 +237,8 @@ it(`paints single numbering suffixes without changing counters or wrapped text (
       assert.ok(start.kind === "move" && end.kind === "line");
       return [start.x, end.x] as const;
     }).sort((a, b) => a[0] - b[0]);
-    assert.equal(segments[0]![0], label[0]!.matrix[4]);
-    assert.ok(Math.abs(segments.at(-1)![1] - body.matrix[4]) < 0.001, "underline fills suffix and stops at body");
+    assert.ok(Math.abs(segments[0]![0] - (label[0]!.matrix[4] - 0.1)) < 0.001);
+    assert.ok(Math.abs(segments.at(-1)![1] - (body.matrix[4] - 0.1)) < 0.001, "underline fills suffix and stops at body");
     for (let i = 1; i < segments.length; i++) assert.ok(Math.abs(segments[i]![0] - segments[i - 1]![1]) < 0.001, "no undecorated gap within marker or suffix");
   }
   assert.ok(lines.length > markers.length, "body wraps");
@@ -254,10 +254,10 @@ it(`keeps inherited body decoration separate from ${underline} numbering tabs`, 
   const strokes = paths.filter(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].y - first.baselineY + 2.2) < 0.001);
   const suffix = strokes.filter(path => {
     const start = path.segments[0]!, end = path.segments.at(-1)!;
-    return start.kind === "move" && end.kind === "line" && start.x < body.matrix[4] && Math.abs(end.x - body.matrix[4]) < 0.001;
+    return start.kind === "move" && end.kind === "line" && start.x < body.matrix[4] - 0.1 && Math.abs(end.x - (body.matrix[4] - 0.1)) < 0.001;
   });
   assert.equal(suffix.length, underline === "single" ? 1 : 0, "words mode leaves tab blank");
-  assert.ok(paths.some(path => path.segments[0]?.kind === "move" && path.segments[0].x >= body.matrix[4]), "body keeps inherited underline");
+  assert.ok(paths.some(path => path.segments[0]?.kind === "move" && path.segments[0].x >= body.matrix[4] - 0.1 - 1e-10), "body keeps inherited underline");
 });
 
 for (const route of ["command", "file"] as const)
@@ -334,7 +334,7 @@ it(`uses device widths for double-wave numbered labels (${suffix}, ${route})`, a
     const strokes = actual.paths.filter(path => {
       const start = path.segments[0]!;
       return start.kind === "move" && path.segments[1]?.kind === "cubic"
-        && Math.abs(start.x - label.matrix[4]) < 0.001
+        && Math.abs(start.x - (label.matrix[4] - 0.1)) < 0.001
         && Math.abs(start.y - label.baselineY) < 2;
     });
     assert.equal(strokes.length, 2, "both waves start at the label, separately from the suffix");
@@ -342,7 +342,7 @@ it(`uses device widths for double-wave numbered labels (${suffix}, ${route})`, a
       assert.equal(path.segments.length - 1, 16);
       const end = path.segments.at(-1)!;
       assert.ok(end.kind === "cubic");
-      assert.ok(Math.abs(end.x - label.matrix[4] - 25.6) < 0.001);
+      assert.ok(Math.abs(end.x - (label.matrix[4] - 0.1) - 25.6) < 0.001);
     }
   }
 });

@@ -474,7 +474,7 @@ it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route
       // Font/PDF tracking quantization is at most 0.03pt for these sizes.
       assert.ok(ends.length && Math.max(...ends) <= 198, "wrapped underline stays inside the text area");
       // Wrapped lines may retain their trailing blank decoration; the final line has no trailing blank.
-      if (baseline === [...lines.keys()].at(-1)) assert.ok(Math.abs(Math.max(...ends) - (last.matrix[4] + last.advanceWidth - 2)) < 0.03, `terminal underline in ${style}: ${Math.max(...ends)} vs ${last.matrix[4] + last.advanceWidth - 2}`);
+      if (baseline === [...lines.keys()].at(-1)) assert.ok(Math.abs(Math.max(...ends) - (last.matrix[4] - (story === "body" ? 0.1 : 0) + last.advanceWidth - 2)) < 0.03, `terminal underline in ${style}: ${Math.max(...ends)} vs ${last.matrix[4] - (story === "body" ? 0.1 : 0) + last.advanceWidth - 2}`);
     }
     const intervals = new Map<number, number[][]>();
     for (const path of strokes) {

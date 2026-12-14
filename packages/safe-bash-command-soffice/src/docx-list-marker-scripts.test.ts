@@ -88,7 +88,7 @@ it(`keeps script inheritance, reset, fonts, alignment and wrapping: ${suffix}, $
     const rise = label[0]!.baselineY - body.baselineY;
     assert.ok(index === 3 ? Math.abs(rise) < 0.001 : index === 2 ? rise < 0 : rise > 0, `label ${index} rise ${rise}`);
     const width = (label.length + Number(suffix === "space")) * size * 0.6;
-    const expectedX = 90 - (alignment === "left" ? 0 : width / (alignment === "center" ? 2 : 1));
+    const expectedX = 90.1 - (alignment === "left" ? 0 : width / (alignment === "center" ? 2 : 1));
     assert.ok(Math.abs(label[0]!.matrix[4] - expectedX) < 0.05, `aligned label ${index}: ${label[0]!.matrix[4]} vs ${expectedX}`);
     assert.equal(body.fontSize, 11);
     assert.equal(body.fontName, "LiberationSans");
@@ -97,7 +97,7 @@ it(`keeps script inheritance, reset, fonts, alignment and wrapping: ${suffix}, $
   const bodyGlyphs = glyphs.filter(g => g.fontName === "LiberationSans");
   const lines = [...new Set(bodyGlyphs.map(g => g.baselineY))].map(y => bodyGlyphs.filter(g => g.baselineY === y));
   assert.ok(lines.length > bodies.length, "body wraps");
-  for (const line of lines.filter(line => line[0]!.unicode !== "B")) assert.equal(line[0]!.matrix[4], 108);
+  for (const line of lines.filter(line => line[0]!.unicode !== "B")) assert.equal(line[0]!.matrix[4], 108.1);
   assert.equal(bodyGlyphs.map(g => g.unicode).join("").split(" ").join(""), "BodywordswrapontoanotherlineandEND".repeat(5));
 });
 

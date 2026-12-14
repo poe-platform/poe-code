@@ -67,7 +67,7 @@ for (const buffered of [false, true]) for (const alignment of ["left", "both"]) 
       // @matbee/libreoffice-converter 2.7.2 also undershoots 132 (131.682 with its different default
       // font/line fit). Preserve our line fit: single spaces split the 18-twip
       // expansion into two 0.44pt PDF advances; multi-space gaps expand once.
-      if (expanded) assert.ok(Math.abs(right - 131.8815) < (buffered ? 0.15 : 0.003), `right edge ${right}`);
+      if (expanded) assert.ok(Math.abs(right - 131.9815) < (buffered ? 0.15 : 0.003), `right edge ${right}`);
       const expansion = [0, 0, 0.93925, 0.44, 0.44, 0, 0, 0.93925, 0.44, 0.44];
       for (let i = 1; i < line.length; i++) {
         const extra = line[i]!.matrix[4] - line[i - 1]!.matrix[4] - line[i - 1]!.advanceWidth;

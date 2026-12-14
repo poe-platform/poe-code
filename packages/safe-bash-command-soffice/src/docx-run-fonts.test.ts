@@ -38,7 +38,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.equal(pdf.pageCount, 1);
     assert.equal(glyphs.map(g => g.unicode).join(""), "Cambria marker");
     assert.ok(glyphs.every(g => g.fontName?.endsWith("Caladea-Regular")));
-    assert.equal(glyphs[0]!.matrix[4], 90);
+    assert.equal(glyphs[0]!.matrix[4], 90.1);
     assert.equal(new Set(glyphs.map(g => g.baselineY)).size, 1);
   });
 
@@ -61,7 +61,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     const result = await convert(document(`<w:p>${cases.map(([properties]) => run("Cambria marker", face("Cambria") + properties)).join("")}${run("End", face("Arial"))}</w:p>`));
     assert.equal(result.exitCode, 0, result.stderr);
     const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs;
-    let x = 54, offset = 0;
+    let x = 54.1, offset = 0;
     for (const [, style, advances] of cases) for (const [index, char] of [..."Cambria marker"].entries()) {
       const glyph = glyphs[offset++]!;
       assert.equal(glyph.unicode, char);
@@ -94,7 +94,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.equal(result.exitCode, 0, result.stderr);
     const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs;
     assert.deepEqual(glyphs.map(g => [g.unicode, g.fontName]), runs.flatMap(([text, , font]) => Array.from(text, char => [char, font])));
-    let x = 54, offset = 0;
+    let x = 54.1, offset = 0;
     // Original Liberation hmtx values use 2048 UPEM. Native PDF glyphs use
     // integer 1000-unit advances; following runs retain the original fit width.
     for (const [text, , font, units] of runs) {

@@ -55,8 +55,8 @@ test(`DOCX supplied right-${name} fixture matches reference wrapping (${mode})`,
   const lines = await convert(input, mode);
   assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("")), reference[index]);
   for (const line of lines) {
-    assert.equal(line[0]!.matrix[4], 72);
-    assert.ok(Math.max(...line.map(g => g.matrix[4] + g.advanceWidth)) <= 360 - index * 72 + 0.002);
+    assert.equal(line[0]!.matrix[4], 72.1);
+    assert.ok(Math.max(...line.map(g => g.matrix[4] + g.advanceWidth)) <= 360.1 - index * 72 + 0.002);
   }
 });
 
@@ -85,7 +85,7 @@ for (const mode of modes) for (const [name, properties, styles, expected] of [
 ] as const) test(`DOCX resolves ${name} end indentation (${mode})`, async () => {
   const lines = await convert(fixture(properties, styles), mode);
   assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("")), reference[expected]);
-  assert.ok(lines.every(line => line[0]!.matrix[4] === 72));
+  assert.ok(lines.every(line => line[0]!.matrix[4] === 72.1));
 });
 
 for (const mode of modes) for (const [attributes, first, rest, right] of [
@@ -98,8 +98,8 @@ for (const mode of modes) for (const [attributes, first, rest, right] of [
   const lines = await convert(fixture(`<w:ind ${attributes}/>`), mode);
   assert.ok(lines.length > 1);
   for (const [index, line] of lines.entries()) {
-    assert.equal(line[0]!.matrix[4], index ? rest : first);
-    assert.ok(Math.max(...line.map(g => g.matrix[4] + g.advanceWidth)) <= right + 0.002);
+    assert.equal(line[0]!.matrix[4], (index ? rest : first) + 0.1);
+    assert.ok(Math.max(...line.map(g => g.matrix[4] + g.advanceWidth)) <= right + 0.1 + 0.002);
   }
   if (right > 360) assert.ok(lines.some(line => line.some(g => g.matrix[4] > 360)));
   assert.equal(lines.flat().map(g => g.unicode).join("").split(" ").join(""), text.split(" ").join(""));

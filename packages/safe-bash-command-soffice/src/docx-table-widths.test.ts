@@ -43,7 +43,7 @@ for (const route of routes) for (const [widths, total, grid] of [
     assert.equal(display.glyphs[offset]!.matrix[4], x);
     assert.equal(display.glyphs[offset]!.baselineY, y);
   }
-  assert.equal(display.glyphs[text.indexOf("After table")]!.matrix[4], 54);
+  assert.equal(display.glyphs[text.indexOf("After table")]!.matrix[4], 54.1);
   // Explicit cell fills expose the four-inch table width without inventing borders.
   assert.deepEqual(display.paths.slice(0, 2).map(path => path.segments[0]), [
     {kind: "rect", x: 54, y: 698, width: firstWidth, height: 22},

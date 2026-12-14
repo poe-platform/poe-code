@@ -94,7 +94,7 @@ it(`renders the recorded DOCX ${kind} ${pattern} (${route})`, async () => {
   const path = waves(actual)[0]!, start = path.segments[0]!;
   assert.ok(start.kind === "move");
   const first = actual.glyphs.find(g => g.unicode === "H")!;
-  assert.ok(Math.abs(start.x - first.matrix[4]) < 0.01);
+  assert.ok(Math.abs(start.x - (first.matrix[4] - (kind === "body" ? 0.1 : 0))) < 0.01);
   assert.ok(Math.abs(start.y - first.baselineY + 1.3) < 0.001);
   assert.equal(path.strokeWidth, pattern === "wave" ? 0.05 : 0.15);
   assert.equal(path.segments.length, 16);
@@ -128,7 +128,7 @@ for (const route of ["command", "sync"] as const) {
       const start = path.segments[0]!, firstCurve = path.segments[1]!;
       assert.ok(start.kind === "move" && firstCurve.kind === "cubic");
       const first = actual.glyphs.filter(g => g.fontSize === size)[[0, 2, 3][index]!]!;
-      assert.ok(Math.abs(start.x - first.matrix[4]) < 0.03);
+      assert.ok(Math.abs(start.x - (first.matrix[4] - (kind === "body" ? 0.1 : 0))) < 0.03);
       assert.ok(start.y < first.baselineY);
       assert.deepEqual(Object.values(path.strokeColor!).map(value => Math.round(value * 255)), [18, 171, 205]);
       assert.ok(firstCurve.y2 > start.y, "each portion restarts upwards");

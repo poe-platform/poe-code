@@ -55,7 +55,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.equal(rect.x, 72); assert.equal(rect.width, 468);
     assert.equal(rect.y + rect.height, 720);
     assert.ok(Math.abs(rect.height - 24) < 3);
-    assert.equal(display.glyphs[0]!.matrix[4], 72);
+    assert.equal(display.glyphs[0]!.matrix[4], 72.1);
     assert.ok(Math.abs(display.glyphs[0]!.baselineY - 701.45) < 3);
     const paint = display.operations!.findIndex(op => op.kind === "path" && op.value.fillColor?.g === 1 && op.value.fillColor.r === 0);
     assert.ok(display.operations!.slice(paint + 1).some(op => op.kind === "glyph" && op.value.unicode === "A"));

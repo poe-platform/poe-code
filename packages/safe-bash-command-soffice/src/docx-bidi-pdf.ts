@@ -9,7 +9,7 @@ import type {DocBlock} from "./html.js";
 
 /** Keep each shaped line in a form, as in the retained writer, so extraction
  * follows authored text rather than guessing columns from individual glyphs. */
-export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]}, x: number, y: number, size: number): void {
+export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]}, x: number, y: number, size: number, textOriginOffset = 0): void {
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y)];
   for (const glyph of line.glyphs) {
@@ -29,12 +29,12 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
         {kind: "path-op", segments: [{kind: "rect", x: left, y: bottom - descent, width: glyph.advance, height: ascent + descent}], paint: "f"}
       ]});
     }
-    if (style?.emboss || style?.imprint) for (const segments of docxEmbossPaths(glyph.unicode, left, bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, 1, glyph, style.imprint ? -0.3 : 0.3))
+    if (style?.emboss || style?.imprint) for (const segments of docxEmbossPaths(glyph.unicode, left + (glyph.rotation ? 0 : textOriginOffset), bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, 1, glyph, style.imprint ? -0.3 : 0.3))
       content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
         {kind: "state-op", operator: "rg", operands: (rgb.every(value => value === 0) || rgb.every(value => value === 1) ? [0, 0, 0] : [192 / 255, 192 / 255, 192 / 255]).map(value => cosNumber(value))},
         {kind: "path-op", segments, paint: "f"}
       ]}]});
-    if (style?.shadow && !style.emboss && !style.imprint) content.push(docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left, bottom, glyph.size,
+    if (style?.shadow && !style.emboss && !style.imprint) content.push(docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left + (glyph.rotation ? 0 : textOriginOffset), bottom, glyph.size,
       docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), color ?? "000000"));
     const outlined = style?.outline && !style.emboss && !style.imprint;
     const text: PdfContentNode = {kind: "text-object", commands: [
@@ -45,7 +45,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
         {kind: "state-op" as const, operator: "w", operands: [cosNumber(0.25)]}
       ] : []),
       {kind: "font", fontName: font.name, size: glyph.size},
-      {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x, y + glyph.y + rise]},
+      {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x + (glyph.rotation ? 0 : textOriginOffset), y + glyph.y + rise]},
       {kind: "show-text", token: cosHexString(glyph.id.toString(16).padStart(4, "0"))}
     ]};
     content.push(glyph.actualText === undefined ? text : {kind: "marked-content", tag: "Span", properties: cosDict({ActualText: cosString(glyph.actualText)}), children: [text]});

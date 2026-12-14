@@ -60,7 +60,7 @@ it(`covers tracked spaces and the final advance in ${context} at ${spacing} twip
       .sort((a, b) => a.x - b.x);
     assert.ok(rects.length > 0);
     const first = rects[0]!, target = page.glyphs.find(g => g.unicode === "H")!;
-    assert.ok(Math.abs(first.x - target.matrix[4]) < 1e-9, "starts at shaded text");
+    assert.ok(Math.abs(first.x + (context === "body" ? 0.1 : 0) - target.matrix[4]) < 1e-9, "starts at shaded text");
     let right = first.x;
     for (const rect of rects) {
       assert.ok(rect.x <= right + 1e-9, `continuous background: gap ${rect.x - right}pt`);
@@ -69,6 +69,6 @@ it(`covers tracked spaces and the final advance in ${context} at ${spacing} twip
     }
     assert.ok(Math.abs(right - first.x - width) < 0.06, `background width ${right - first.x}, expected ${width}`);
     const lastH = page.glyphs.map(g => g.unicode).lastIndexOf("H");
-    assert.ok(Math.abs(right - page.glyphs[lastH + 1]!.matrix[4]) < 1e-9, "ends at the following unshaded run, including final positive tracking");
+    assert.ok(Math.abs(right + (context === "body" ? 0.1 : 0) - page.glyphs[lastH + 1]!.matrix[4]) < 1e-9, "ends at the following unshaded run, including final positive tracking");
   }
 });

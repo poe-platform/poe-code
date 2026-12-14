@@ -77,10 +77,10 @@ for (const suffix of ["space", "nothing", "tab"]) for (const alignment of ["left
     assert.ok(label.every(g => g.fontSize === 14 && g.fontName === "LiberationMono"));
     const width = (label.length + Number(suffix === "space")) * 8.4;
     const left = 90 - width / (alignment === "center" ? 2 : 1);
-    assert.ok(Math.abs(label[0]!.matrix[4] - (alignment === "left" ? 90 : left)) < 0.001);
+    assert.ok(Math.abs(label[0]!.matrix[4] - (alignment === "left" ? 90 : left) - 0.1) < 0.001);
   }
   assert.ok(lines.length > markers.length);
-  for (const line of lines.filter(line => !markers.includes(line))) assert.equal(line[0]!.matrix[4], 108);
+  for (const line of lines.filter(line => !markers.includes(line))) assert.equal(line[0]!.matrix[4], 108.1);
   assert.equal(glyphs.filter(g => g.unicode === "B").length, 6);
   assert.equal(glyphs.filter(g => g.unicode === "o").length, 30);
 });

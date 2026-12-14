@@ -48,7 +48,7 @@ it(`positions body glyphs and the following run from tracking advances: ${size}p
   const zero = reference.find(sample => sample.size === size && sample.count === count && sample.tracking === 0)!;
   assert.equal(control.map(glyph => glyph.unicode).join(""), `${"H".repeat(count)}X`);
   for (const [index, glyph] of control.entries())
-    assert.ok(Math.abs(glyph.matrix[4] - (90 + (index < count ? zero.relativeOrigins[index]! : size * 0.6 * count))) < 0.001, "unchanged zero-spacing origin");
+    assert.ok(Math.abs(glyph.matrix[4] - (90.1 + (index < count ? zero.relativeOrigins[index]! : size * 0.6 * count))) < 0.001, "unchanged zero-spacing origin");
   for (const tracking of [-20, 20]) {
     const glyphs = await convert(fixture(size, count, tracking), route);
     const sample = reference.find(sample => sample.size === size && sample.count === count && sample.tracking === tracking)!;

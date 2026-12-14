@@ -34,9 +34,9 @@ for (const mode of ["sync", "async", "command"] as const) {
     for (const stop of [4320, 7200]) {
       const chars = await glyphs(document("Left\tRight", [stop]));
       assert.equal(chars.map(g => g.unicode).join(""), "LeftRight");
-      assert.equal(chars[0]!.matrix[4], 54);
+      assert.equal(chars[0]!.matrix[4], 54.1);
       const right = chars.find(g => g.unicode === "R")!;
-      assert.equal(right.matrix[4], 54 + stop / 20);
+      assert.equal(right.matrix[4], 54.1 + stop / 20);
       assert.equal(right.baselineY, chars[0]!.baselineY);
       positions.push(right.matrix[4]);
     }
@@ -50,7 +50,7 @@ for (const mode of ["sync", "async", "command"] as const) {
       const digits = chars.slice(6), first = digits[0]!, last = digits.at(-1)!;
       const right = last.matrix[4] + last.advanceWidth;
       const anchor = alignment === "right" ? right : alignment === "center" ? (first.matrix[4] + right) / 2 : digits.find(g => g.unicode === ".")!.matrix[4];
-      assert.ok(Math.abs(anchor - 360) < 0.02, `${alignment} anchor ${anchor}`);
+      assert.ok(Math.abs(anchor - 360.1) < 0.02, `${alignment} anchor ${anchor}`);
       assert.equal(chars.map(g => g.unicode).join(""), "Anchor123.45");
       assert.equal(new Set(chars.map(g => g.baselineY)).size, 1);
     });
@@ -61,7 +61,7 @@ for (const mode of ["sync", "async", "command"] as const) {
       for (const [span, stop] of [[first, 198], [second, 342], [third, 198]] as const) {
         const start = span[0]!.matrix[4], end = span.at(-1)!.matrix[4] + span.at(-1)!.advanceWidth;
         const anchor = alignment === "center" ? (start + end) / 2 : alignment === "decimal" ? span.find(g => g.unicode === " " || g.unicode === ".")?.matrix[4] ?? end : end;
-        assert.ok(Math.abs(anchor - stop) < 0.02, `${alignment} anchor ${anchor}, expected ${stop}`);
+        assert.ok(Math.abs(anchor - (stop + 0.1)) < 0.02, `${alignment} anchor ${anchor}, expected ${stop}`);
       }
       assert.equal(new Set(chars.slice(0, 13).map(g => g.baselineY)).size, 1);
       assert.ok(third[0]!.baselineY < chars[0]!.baselineY);
@@ -79,17 +79,17 @@ for (const mode of ["sync", "async", "command"] as const) {
   it(`mixes stop alignments and continues on the half-inch grid (${mode})`, async () => {
     const chars = await glyphs(document("A\tB\tC\tD.5\tE", [1440, 2880, 5760], "", "", ["left", "center", "decimal"]));
     const at = (letter: string) => chars.find(g => g.unicode === letter)!;
-    assert.equal(at("B").matrix[4], 126);
-    assert.ok(Math.abs(at("C").matrix[4] + at("C").advanceWidth / 2 - 198) < 0.02);
-    assert.ok(Math.abs(at(".").matrix[4] - 342) < 0.02);
-    assert.equal(at("E").matrix[4], 378);
+    assert.equal(at("B").matrix[4], 126.1);
+    assert.ok(Math.abs(at("C").matrix[4] + at("C").advanceWidth / 2 - 198.1) < 0.02);
+    assert.ok(Math.abs(at(".").matrix[4] - 342.1) < 0.02);
+    assert.equal(at("E").matrix[4], 378.1);
     assert.equal(new Set(chars.map(g => g.baselineY)).size, 1);
   });
 
   it(`advances empty aligned spans to the next stop (${mode})`, async () => {
     const chars = await glyphs(document("A\t\tB", [2880, 5760], "", "", ["right", "decimal"]));
     const last = chars.at(-1)!;
-    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 342) < 0.02);
+    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 342.1) < 0.02);
     assert.equal(last.baselineY, chars[0]!.baselineY);
   });
 
@@ -100,7 +100,7 @@ for (const mode of ["sync", "async", "command"] as const) {
       for (const [axis, value] of glyph.matrix.entries()) assert.ok(Math.abs(value - plain[index]!.matrix[axis]!) < 0.001);
   });
 
-  for (const [text, expected] of [["A\tB\tC", [54, 126, 198]], ["\tA\t\tB", [126, 270]]] as const)
+  for (const [text, expected] of [["A\tB\tC", [54.1, 126.1, 198.1]], ["\tA\t\tB", [126.1, 270.1]]] as const)
     it(`advances successive and leading tabs (${mode}, ${JSON.stringify(text)})`, async () => {
       const chars = await glyphs(document(text, [4320, 1440, 2880]));
       assert.equal(chars.map(g => g.unicode).join(""), text.split("\t").join(""));
@@ -110,17 +110,17 @@ for (const mode of ["sync", "async", "command"] as const) {
 
   it(`measures stops from the margin independently of paragraph indents (${mode})`, async () => {
     const chars = await glyphs(document("Left\tRight", [4320], '<w:ind w:left="720" w:firstLine="360"/>', '<w:sectPr><w:pgMar w:left="1440" w:right="1440" w:top="1440" w:bottom="1440"/></w:sectPr>'));
-    assert.equal(chars[0]!.matrix[4], 126);
-    assert.equal(chars.find(g => g.unicode === "R")!.matrix[4], 288);
+    assert.equal(chars[0]!.matrix[4], 126.1);
+    assert.equal(chars.find(g => g.unicode === "R")!.matrix[4], 288.1);
   });
 
   it(`wraps text after a stop without losing words or resetting continuation indents (${mode})`, async () => {
     const text = "Left\t" + "word ".repeat(35) + "End";
     const chars = await glyphs(document(text, [8640], '<w:ind w:left="720" w:firstLine="360"/>'));
     assert.equal(chars.map(g => g.unicode).join("").split(" ").join(""), text.split("\t").join("").split(" ").join(""));
-    assert.equal(chars.find(g => g.unicode === "w")!.matrix[4], 486);
+    assert.equal(chars.find(g => g.unicode === "w")!.matrix[4], 486.1);
     const secondLine = chars.find(g => g.baselineY < chars[0]!.baselineY)!;
-    assert.equal(secondLine.matrix[4], 90);
+    assert.equal(secondLine.matrix[4], 90.1);
     assert.ok(chars.every(g => g.matrix[4] < 558));
   });
 
@@ -129,7 +129,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.equal(chars.map(g => g.unicode).join(""), "LeftRightAgain");
     for (const letter of ["R", "A"]) {
       const glyph = chars.find(g => g.unicode === letter)!;
-      assert.equal(glyph.matrix[4], 270);
+      assert.equal(glyph.matrix[4], 270.1);
       assert.equal(glyph.fontName, "Helvetica-Bold");
     }
     assert.ok(chars.find(g => g.unicode === "A")!.baselineY < chars[0]!.baselineY);
@@ -139,14 +139,14 @@ for (const mode of ["sync", "async", "command"] as const) {
     const chars = await glyphs(document("Left\tRight", [10000]));
     assert.equal(chars.map(g => g.unicode).join(""), "LeftRight");
     const right = chars.find(g => g.unicode === "R")!;
-    assert.equal(right.matrix[4], 54);
+    assert.equal(right.matrix[4], 54.1);
     assert.ok(right.baselineY < chars[0]!.baselineY);
   });
 
   it(`skips passed stops and continues on the default grid (${mode})`, async () => {
     const chars = await glyphs(document("Left\tRight\tEnd", [20, 1440]));
-    assert.equal(chars.find(g => g.unicode === "R")!.matrix[4], 126);
-    assert.equal(chars.find(g => g.unicode === "E")!.matrix[4], 162);
+    assert.equal(chars.find(g => g.unicode === "R")!.matrix[4], 126.1);
+    assert.equal(chars.find(g => g.unicode === "E")!.matrix[4], 162.1);
   });
 
   for (const alignment of ["left", "right", "center", "decimal"]) for (const position of ["", "NaN", "1.5", "9007199254740992"]) it(`rejects invalid stop position atomically (${mode}, ${alignment}, ${position})`, async () => {

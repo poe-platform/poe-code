@@ -53,7 +53,7 @@ function textAndPlacement(output: Uint8Array, lines: string[], left = 54) {
   let offset = 0, lastBaseline = Infinity;
   for (const line of lines) {
     const run = glyphs.slice(offset, offset + line.length); offset += line.length;
-    assert.equal(run[0]!.matrix[4], left);
+    assert.equal(run[0]!.matrix[4], left + 0.1);
     assert.ok(run[0]!.baselineY < lastBaseline);
     assert.ok(run.every(glyph => glyph.baselineY === run[0]!.baselineY));
     lastBaseline = run[0]!.baselineY;

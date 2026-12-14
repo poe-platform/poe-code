@@ -77,14 +77,14 @@ for (const route of routes) for (const alignment of ["center", "right"]) for (co
   assert.equal(markers.length, 3);
   for (const [index, line] of markers.entries()) {
     const width = (index === 0 ? 2 : 3) * 8.4 + (suffix === "space" ? 8.4 : 0);
-    const expected = 90 - width / (alignment === "center" ? 2 : 1);
+    const expected = 90.1 - width / (alignment === "center" ? 2 : 1);
     assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.01, `${line[0]!.matrix[4]} != ${expected}`);
     const body = line.find(g => g.unicode === "B")!;
-    assert.ok(Math.abs(body.matrix[4] - (suffix === "tab" ? 108 : expected + width)) < 0.01);
+    assert.ok(Math.abs(body.matrix[4] - (suffix === "tab" ? 108.1 : expected + width)) < 0.01);
     assert.equal(line[0]!.fontSize, 14);
     assert.equal(body.fontSize, 11);
   }
-  for (const line of lines) if (!line.some(g => g.unicode === ".")) assert.equal(line[0]!.matrix[4], 108);
+  for (const line of lines) if (!line.some(g => g.unicode === ".")) assert.equal(line[0]!.matrix[4], 108.1);
   assert.equal(glyphs.map(g => g.unicode).join("").split(" ").join(""), [9, 10, 11].map(n => `${n}.BodywordswrapontoanotherlineandEND`).join(""));
 });
 

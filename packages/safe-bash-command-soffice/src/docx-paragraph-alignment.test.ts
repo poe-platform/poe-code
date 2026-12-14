@@ -57,7 +57,7 @@ for (const route of ["sync", "file"] as const) for (const [label, definitions, p
     assert.equal(glyphs.map(g => g.unicode).join(""), "Formatting marker");
     const font = await (await PDFDocument.load(output)).embedFont(StandardFonts.Helvetica);
     const width = [..."Formatting marker"].reduce((sum, char) => sum + font.widthOfTextAtSize(char, 11), 0);
-    const expected = 90 + (alignment === "center" ? (432 - width) / 2 : alignment === "right" ? 432 - width : 0);
+    const expected = 90.1 + (alignment === "center" ? (432 - width) / 2 : alignment === "right" ? 432 - width : 0);
     assert.ok(Math.abs(glyphs[0]!.matrix[4] - expected) < 0.002, `x=${glyphs[0]!.matrix[4]}, expected ${expected}`);
   });
 }
@@ -68,7 +68,7 @@ for (const route of routes) it(`centers the default-style reference fixture (${r
   assert.equal(glyphs.map(g => g.unicode).join(""), "Formatting marker");
   // Original Liberation Sans hmtx mapped to integer PDF advances; native span 89.804pt.
   const width = 8164 * 11 / 1000;
-  assert.ok(Math.abs(glyphs[0]!.matrix[4] + width / 2 - 306) < 0.002, "centers within the section margins");
+  assert.ok(Math.abs(glyphs[0]!.matrix[4] + width / 2 - 306.1) < 0.002, "centers within the section margins");
   // WASM starts at x=261.2; retain the separate absolute-origin control.
   assert.ok(Math.abs(glyphs[0]!.matrix[4] - 261.2) < 0.2, `x=${glyphs[0]!.matrix[4]}`);
 });
@@ -87,7 +87,7 @@ for (const route of ["sync", "file"] as const) for (const alignment of [undefine
       // Independent Helvetica advances, without kerning (the PDF emits individual glyph advances).
       const width = [...text].reduce((sum, char) => sum + font.widthOfTextAtSize(char, 11), 0);
       const shift = index === 1 || index === 2 ? alignment === "center" ? (504 - width) / 2 : alignment === "right" ? 504 - width : 0 : 0;
-      assert.ok(Math.abs(line[0]!.matrix[4] - 54 - shift) < 0.002, `${text}: x=${line[0]!.matrix[4]}, expected ${54 + shift}`);
+      assert.ok(Math.abs(line[0]!.matrix[4] - 54.1 - shift) < 0.002, `${text}: x=${line[0]!.matrix[4]}, expected ${54.1 + shift}`);
       const baseline = [720, before ? 720 : 702.35, before ? 707.35 : 689.7, before ? 689.7 : 672.05][index];
       assert.ok(line.every(g => Math.abs(g.baselineY - baseline!) < 0.002), "alignment preserves vertical positions");
     }
@@ -111,7 +111,7 @@ for (const route of ["sync", "soffice"] as const) for (const alignment of ["cent
     assert.equal(targetLines.flat().map(g => g.unicode).join("").split(" ").join(""), "wideWWWWWWend");
     for (const line of targetLines) {
       const width = line.reduce((sum, g) => sum + fonts.get(g.fontName)!.widthOfTextAtSize(g.unicode, g.fontSize), 0);
-      const expected = 54 + (100 - width) / (alignment === "center" ? 2 : 1);
+      const expected = 54.1 + (100 - width) / (alignment === "center" ? 2 : 1);
       assert.ok(Math.abs(line[0]!.matrix[4] - expected) < 0.002, `${line[0]!.matrix[4]} != ${expected}`);
     }
   });
@@ -176,7 +176,7 @@ for (const route of ["sync", "soffice"] as const) for (const mode of ["wrapped",
     for (const [index, line] of actual.entries()) {
       const before = original[index]!;
       assert.equal(line.map(g => g.unicode).join(""), before.map(g => g.unicode).join(""));
-      assert.equal(line[0]!.matrix[4], mode === "indented" ? index === 0 ? 70 : 60 : 50);
+      assert.equal(line[0]!.matrix[4], mode === "indented" ? index === 0 ? 70.1 : 60.1 : 50.1);
       assert.deepEqual(line.map(g => [g.fontName, g.fontSize, g.color]), before.map(g => [g.fontName, g.fontSize, g.color]));
       assert.ok(line.every((glyph, i) => Math.abs(glyph.advanceWidth - before[i]!.advanceWidth) < 0.000001));
       const expansions = line.flatMap((glyph, i) => i && line[i - 1]!.unicode === " " ? [glyph.matrix[4] - line[i - 1]!.matrix[4] - (before[i]!.matrix[4] - before[i - 1]!.matrix[4])] : []);
@@ -184,7 +184,7 @@ for (const route of ["sync", "soffice"] as const) for (const mode of ["wrapped",
       const expanded = index < actual.length - 1 && !["override", "manual-suppressed"].includes(mode);
       const last = line.at(-1)!;
       const right = last.matrix[4] + fonts.get(last.fontName)!.widthOfTextAtSize(last.unicode, last.fontSize);
-      if (expanded) assert.ok(Math.abs(right - (mode === "right-indent" ? 230 : 250)) < 0.08 * expansions.length + 0.003, `right edge ${right}`);
+      if (expanded) assert.ok(Math.abs(right - (mode === "right-indent" ? 230.1 : 250.1)) < 0.08 * expansions.length + 0.003, `right edge ${right}`);
       else assert.deepEqual(line.map(g => g.matrix), before.map(g => g.matrix));
       for (let i = 1; i < line.length; i++) if (line[i - 1]!.unicode !== " " && line[i]!.unicode !== " ")
         assert.ok(Math.abs((line[i]!.matrix[4] - line[i - 1]!.matrix[4]) - (before[i]!.matrix[4] - before[i - 1]!.matrix[4])) < 0.003, "glyph advances unchanged");
@@ -208,9 +208,9 @@ for (const route of ["sync", "soffice"] as const) it(`matches the justified refe
   for (const [index, baseline] of baselines.entries()) {
     const line = glyphs.filter(glyph => glyph.baselineY === baseline), last = line.at(-1)!;
     assert.equal(line.map(glyph => glyph.unicode).join(""), expected[index]);
-    assert.equal(line[0]!.matrix[4], 72);
+    assert.equal(line[0]!.matrix[4], 72.1);
     // Native's final painted span is 69.047pt. Its origin is 72.1pt; the
     // renderer's existing 72pt origin remains checked independently above.
-    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - (index < 4 ? 360 : line[0]!.matrix[4] + 69.047)) < (index < 4 ? 0.08 * line.filter(glyph => glyph.unicode === " ").length : 0.1));
+    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - (index < 4 ? 360.1 : line[0]!.matrix[4] + 69.047)) < (index < 4 ? 0.08 * line.filter(glyph => glyph.unicode === " ").length : 0.1));
   }
 });

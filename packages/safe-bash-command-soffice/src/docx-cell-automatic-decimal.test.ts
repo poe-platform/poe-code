@@ -65,7 +65,7 @@ for (const route of ["command", "sync"] as const) {
     for (let index = 0; index < cases.length; index++) {
       const field = glyphs.slice(index * 4, index * 4 + 4);
       assert.ok(Math.abs(field[index === 4 ? 2 : 0]!.matrix[4] - (index === 4 ? 167 : 95)) < 0.02);
-      assert.equal(glyphs[cases.length * 4 + 8 + index * 4]!.matrix[4], 90);
+      assert.equal(glyphs[cases.length * 4 + 8 + index * 4]!.matrix[4], 90.1);
     }
     assert.equal(glyphs[cases.length * 4]!.matrix[4], 345);
   });

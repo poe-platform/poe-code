@@ -93,7 +93,7 @@ it(`clears immediately adjacent text (${convert.name}, ${text})`, async () => {
   assert.equal(result.exitCode, 0, result.stderr);
   const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
   assert.equal(glyphs.map(g => g.unicode).join(""), `Before${text}After`);
-  assert.ok(glyphs[5]!.bbox[2] <= glyphs[6]!.bbox[0], "negative bearing clears preceding prose");
+  assert.ok(glyphs[5]!.bbox[2] - 0.1 <= glyphs[6]!.bbox[0], "negative bearing clears preceding prose");
   assert.ok(glyphs[6]!.bbox[2] <= glyphs[7]!.bbox[0], "right overhang clears following prose");
   const expected = samples.find(sample => sample.text === text)!;
   assert.ok(Math.abs(glyphs[7]!.matrix[4] - (expected.after - 2 * 3.336)) < 0.16);

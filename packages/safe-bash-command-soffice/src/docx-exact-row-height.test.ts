@@ -54,7 +54,7 @@ for (const route of ["sync", "soffice"] as const) {
     assert.equal(result.exitCode, 0, result.stderr);
     const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
     assert.equal(display.glyphs.map(g => g.unicode).join(""), "ABetaBBetaAfter");
-    assert.deepEqual([0, 1, 5, 6, 10].map(offset => [display.glyphs[offset]!.matrix[4], display.glyphs[offset]!.baselineY]), [[59.4, 710.6], [159.4, 710.6], [59.4, 650.6], [159.4, 650.6], [54, 526]]);
+    assert.deepEqual([0, 1, 5, 6, 10].map(offset => [display.glyphs[offset]!.matrix[4], display.glyphs[offset]!.baselineY]), [[59.4, 710.6], [159.4, 710.6], [59.4, 650.6], [159.4, 650.6], [54.1, 526]]);
     // Authored fills expose both row heights and column widths without implicit borders.
     assert.deepEqual(display.paths.map(path => path.segments[0]), [
       {kind: "rect", x: 54, y: 660, width: 100, height: 60},

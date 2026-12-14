@@ -70,7 +70,7 @@ for (const route of routes) {
       let offset = 0, y = sheet.height - margin - 10.5;
       for (const line of expected) {
         const run = glyphs.slice(offset, offset + line.length); offset += line.length;
-        assert.equal(run[0]!.matrix[4], margin);
+        assert.equal(run[0]!.matrix[4], margin + 0.1);
         assert.ok(run.every(g => Math.abs(g.baselineY - y) < 0.001));
         // The font descriptor keeps fractional metrics; Writer rounds ascent to the nearest twip.
         assert.ok(run.every(g => g.bbox[0] >= margin && g.bbox[2] <= sheet.width - margin && g.bbox[1] >= margin && g.bbox[3] <= sheet.height - margin + 0.025));
@@ -92,7 +92,7 @@ for (const route of routes) {
     const glyphs = PdfDocument.load(result.output).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "BeforeTargetAfter");
     for (const [index, offset] of [0, 6, 12].entries()) {
-      assert.equal(glyphs[offset]!.matrix[4], left);
+      assert.equal(glyphs[offset]!.matrix[4], left + 0.1);
       assert.ok(Math.abs(glyphs[offset]!.baselineY - (top - index * 17.65)) < 0.002);
     }
   });
@@ -106,7 +106,7 @@ for (const route of routes) {
     let painted = "";
     for (let page = 0; page < pdf.pageCount; page++) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
-      assert.equal(glyphs[0]!.matrix[4], 108);
+      assert.equal(glyphs[0]!.matrix[4], 108.1);
       assert.equal(glyphs[0]!.baselineY, 673.7);
       for (const g of glyphs) assert.ok(g.bbox[0] >= 108 && g.bbox[2] <= 468 && g.bbox[1] >= 144 && g.bbox[3] <= 684, JSON.stringify(g.bbox));
       painted += glyphs.map(g => g.unicode).join("");

@@ -42,7 +42,8 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
 const near = (actual: number, expected: number, tolerance = 0.011) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
 
 // Recorded Matbee LibreOffice WASM 2.7.2 controls: 12pt, 144pt stop,
-// 90pt left margin, Alpha<TAB>Beta.
+// 90pt left margin, Alpha<TAB>Beta. Preserve these layout-relative leader
+// controls independently of the separately tested 0.1pt text-device origin.
 for (const route of routes) for (const [font, alignment, count, dotCount, underscoreCount, underscoreStart, underscoreAdvance, beta, y] of [
   ["Arial", "left", 28, 33, 18, 120.7, 6.276, 234, 708.75],
   ["Arial", "right", 22, 26, 14, 120.7, 6.3, 209.316, 708.75],
@@ -57,7 +58,7 @@ for (const route of routes) for (const [font, alignment, count, dotCount, unders
     const appearance = (items: typeof glyphs) => items.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize, g.color, g.baselineY]);
     assert.deepEqual(appearance(words), appearance(plain));
     assert.equal(words.map(g => g.unicode).join(""), "AlphaBeta");
-    near(words[0]!.matrix[4], 90); near(words[5]!.matrix[4], beta); near(words[0]!.baselineY, y);
+    near(words[0]!.matrix[4] - 0.1, 90); near(words[5]!.matrix[4] - 0.1, beta); near(words[0]!.baselineY, y);
     const gapStart = words[4]!.matrix[4] + words[4]!.advanceWidth, gapEnd = words[5]!.matrix[4];
     for (const glyph of fill) {
       assert.equal(glyph.fontName, font === "Arial" ? "LiberationSans" : "LiberationMono");
@@ -70,7 +71,7 @@ for (const route of routes) for (const [font, alignment, count, dotCount, unders
     // Compare every underscore origin with recorded WASM output, including the last
     // glyph: dividing the gap by the count overshoots the reference endpoint.
     if (character === "_") for (const [index, glyph] of fill.entries())
-      near(glyph.matrix[4], underscoreStart + index * underscoreAdvance, 0.05);
+      near(glyph.matrix[4] - 0.1, underscoreStart + index * underscoreAdvance, 0.05);
   }
 });
 
@@ -94,11 +95,11 @@ for (const route of routes) for (const [size, leftCount, rightCount, baseline, r
     const appearance = (items: typeof glyphs) => items.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize, g.color, g.baselineY]);
     assert.deepEqual(appearance(words), appearance(plain));
     assert.equal(words.map(g => g.unicode).join(""), "AlphaBeta");
-    near(words[0]!.matrix[4], 90); near(words[0]!.baselineY, baseline);
-    near(words[5]!.matrix[4], (alignment === "left" ? 241.3 : rightBeta) + (position - 3024) / 20, 0.16);
+    near(words[0]!.matrix[4] - 0.1, 90); near(words[0]!.baselineY, baseline);
+    near(words[5]!.matrix[4] - 0.1, (alignment === "left" ? 241.3 : rightBeta) + (position - 3024) / 20, 0.16);
     const advance = (alignment === "left" ? leftAdvances : rightAdvances)?.[position - 3023];
     for (const [index, dot] of dots.entries()) {
-      if (advance !== undefined) near(dot.matrix[4], firstDot + index * advance, 0.05);
+      if (advance !== undefined) near(dot.matrix[4] - 0.1, firstDot + index * advance, 0.05);
       assert.deepEqual(dot.matrix.slice(0, 4), plain[0]!.matrix.slice(0, 4));
       assert.equal(dot.fontName, "LiberationSans"); assert.equal(dot.fontSize, size);
       assert.equal(dot.baselineY, words[0]!.baselineY);
@@ -127,14 +128,14 @@ it(`preserves integral dotted fills at ${size}pt ${alignment} ${stop}pt (${route
     assert.equal(dots.length, expected, `margin ${margin}`);
     const appearance = (items: typeof glyphs) => items.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize, g.color, g.baselineY]);
     assert.deepEqual(appearance(words), appearance(plain));
-    near(words[0]!.matrix[4], margin);
-    near(words[5]!.matrix[4], margin + stop - (alignment === "right" ? size * 2.4 : 0));
+    near(words[0]!.matrix[4] - 0.1, margin);
+    near(words[5]!.matrix[4] - 0.1, margin + stop - (alignment === "right" ? size * 2.4 : 0));
     const advance = dots.length > 1 ? dots[1]!.matrix[4] - dots[0]!.matrix[4] : size * 0.6;
     // Integral fills retain the natural pitch. Partial fills distribute the same
     // count across the gap, including the one-twip-short and wider controls.
     if (stop === 144 || stop === 144.05 || size === 12 && stop === 151.2) near(advance, size * 0.6);
     for (const [index, dot] of dots.entries()) {
-      near(dot.matrix[4], margin + size * 3 + index * advance);
+      near(dot.matrix[4] - 0.1, margin + size * 3 + index * advance);
       assert.equal(dot.fontSize, size);
       assert.equal(dot.fontName, "LiberationMono");
       assert.equal(dot.baselineY, words[0]!.baselineY);
@@ -166,7 +167,7 @@ for (const route of ["sync", "file"] as const) for (const [leader, character] of
   const appearance = (items: typeof glyphs) => items.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize, g.color, g.baselineY]);
   assert.deepEqual(appearance(glyphs.filter(g => g.unicode !== character)), appearance(plain));
   for (const [index, glyph] of fill.entries()) {
-    near(glyph.matrix[4], first + index * advance, 0.05);
+    near(glyph.matrix[4] - 0.1, first + index * advance, 0.05);
     near(glyph.baselineY, baseline);
     assert.equal(glyph.fontSize, size);
     assert.equal(glyph.fontName, font === "Arial" ? "LiberationSans" : "LiberationMono");
@@ -179,8 +180,8 @@ for (const route of ["async", "command"] as const) for (const [leader, character
   const glyphs = await convert(document(paragraph(run("Alpha\tBeta", "Courier New", 24), tab(4800, "left", leader))), route);
   const fill = glyphs.filter(g => g.unicode === character);
   assert.equal(fill.length, 11);
-  for (const [index, glyph] of fill.entries()) near(glyph.matrix[4], 162 + index * 15.336);
-  near(glyphs.find(g => g.unicode === "B")!.matrix[4], 330);
+  for (const [index, glyph] of fill.entries()) near(glyph.matrix[4] - 0.1, 162 + index * 15.336);
+  near(glyphs.find(g => g.unicode === "B")!.matrix[4] - 0.1, 330);
 });
 
 for (const route of routes) for (const [leader, character] of [["hyphen", "-"], ["middleDot", "·"], ["underscore", "_"], ["heavy", "_"]] as const) it(`inherits ${leader} stops and resets adjacent none/dot stops without leakage (${route})`, async () => {

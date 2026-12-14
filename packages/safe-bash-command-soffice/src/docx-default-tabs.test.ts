@@ -70,26 +70,26 @@ for (const route of ["command", "sync"] as const) {
   for (const firstLine of [180, -180]) it(`anchors the grid at the margin with inherited indentation (${route}, ${firstLine})`, async () => {
     const glyphs = await convert(document("Before\tAfter", {indent: `<w:ind w:left="360" ${firstLine < 0 ? `w:hanging="${-firstLine}"` : `w:firstLine="${firstLine}"`}/>`}), route);
     assert.equal(glyphs.map(g => g.unicode).join(""), "BeforeAfter");
-    assert.equal(glyphs[0]!.matrix[4], 108 + firstLine / 20);
-    assert.equal(glyphs[6]!.matrix[4], 162);
+    assert.equal(glyphs[0]!.matrix[4], 108.1 + firstLine / 20);
+    assert.equal(glyphs[6]!.matrix[4], 162.1);
     assert.equal(glyphs[6]!.baselineY, glyphs[0]!.baselineY);
   });
   for (const width of [35, 36, 61.3, 61.4]) it(`wraps following text at a default-tab boundary (${route}, ${width}pt)`, async () => {
     const glyphs = await convert(document("A\tAfter", {width}), route);
     assert.equal(glyphs.map(g => g.unicode).join(""), "AAfter");
-    assert.equal(glyphs[1]!.matrix[4], width < 61.35 ? 90 : 126);
+    assert.equal(glyphs[1]!.matrix[4], width < 61.35 ? 90.1 : 126.1);
     assert.equal(glyphs[1]!.baselineY < glyphs[0]!.baselineY, width < 61.35);
   });
   it(`uses the authored default after explicit stops (${route})`, async () => {
     const glyphs = await convert(document("A\tB\tC\tD", {stops: '<w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs>', interval: "1440"}), route);
     assert.equal(glyphs.map(g => g.unicode).join(""), "ABCD");
-    assert.deepEqual(glyphs.map(g => g.matrix[4]), [90, 126, 162, 234]);
+    assert.deepEqual(glyphs.map(g => g.matrix[4]), [90.1, 126.1, 162.1, 234.1]);
   });
   it(`preserves spaces around tabs and empty tab spans (${route})`, async () => {
     const glyphs = await convert(document("\t\tA  \t  B", {interval: "360"}), route);
     assert.equal(glyphs.map(g => g.unicode).join(""), "A    B");
-    assert.equal(glyphs[0]!.matrix[4], 126);
-    assert.ok(Math.abs(glyphs.at(-1)!.matrix[4] - 150.67) < 0.02);
+    assert.equal(glyphs[0]!.matrix[4], 126.1);
+    assert.ok(Math.abs(glyphs.at(-1)!.matrix[4] - 150.77) < 0.02);
   });
 }
 for (const route of ["file", "command"] as const)
@@ -131,7 +131,7 @@ it(`body default tabs preserve bounded storage and atomic output: ${failure} (${
     else {
       const glyphs = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(g => g.unicode).join(""), "BeforeAfter");
-      assert.equal(glyphs[6]!.matrix[4], 162);
+      assert.equal(glyphs[6]!.matrix[4], 162.1);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
@@ -143,5 +143,5 @@ it(`uses the implicit grid with no styles or settings part (${route})`, async ()
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document ${ns}><w:body><w:p><w:r><w:tab/><w:t>After</w:t></w:r></w:p></w:body></w:document>`)});
   const glyphs = await convert(input, route);
   assert.equal(glyphs.map(g => g.unicode).join(""), "After");
-  assert.equal(glyphs[0]!.matrix[4], 90);
+  assert.equal(glyphs[0]!.matrix[4], 90.1);
 });

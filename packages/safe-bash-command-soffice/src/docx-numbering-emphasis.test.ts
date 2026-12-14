@@ -121,7 +121,7 @@ for (const [family, font, size, face] of [
       const left = Math.min(...points.map(p => p[0]!)), right = Math.max(...points.map(p => p[0]!));
       const ink = glyph.outline!.segments.flatMap(s => "x" in s ? [s.x] : []);
       // Writer offsets the shape by its full diameter from the glyph ink center.
-      close(right, (Math.min(...ink) + Math.max(...ink)) / 2, "mark placement follows glyph ink", 0.15);
+      close(right, (Math.min(...ink) + Math.max(...ink)) / 2 - 0.1, "mark placement follows glyph ink", 0.15);
       assert.ok(points.every(p => kind === "underDot" ? p[1]! < glyph.baselineY : p[1]! > glyph.baselineY), "mark stays on the selected side");
       assert.equal(mark.segments.filter(s => s.kind === "close").length, kind === "circle" ? 2 : 1);
       if (kind === "comma") assert.equal(mark.segments.filter(s => s.kind === "cubic").length, 7);

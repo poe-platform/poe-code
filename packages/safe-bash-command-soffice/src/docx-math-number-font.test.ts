@@ -44,9 +44,9 @@ for (const mode of ["command", "async", "sync"] as const) {
           const proseGlyphs = glyphs.filter(glyph => !"12345".includes(glyph.unicode));
           assert.equal(proseGlyphs.map(glyph => glyph.unicode).join(""), "BeforeAfter");
           assert.ok(proseGlyphs.every(glyph => glyph.fontName === "LiberationMono-Bold" && glyph.fontSize === size));
-          assert.ok(Math.abs(digits[0]!.matrix[4] - proseGlyphs[5]!.bbox[2]) < 0.002);
+          assert.ok(Math.abs(digits[0]!.matrix[4] - (proseGlyphs[5]!.bbox[2] - 0.1)) < 0.002);
           // The outer formula reserves the last digit's 0.2pt ink border.
-          assert.ok(Math.abs(proseGlyphs[6]!.matrix[4] - digits.at(-1)!.bbox[2] - 0.2) < 0.002);
+          assert.ok(Math.abs(proseGlyphs[6]!.matrix[4] - 0.1 - digits.at(-1)!.bbox[2] - 0.2) < 0.002);
         }
         assert.deepEqual(files.get("/input.docx"), original);
         assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);

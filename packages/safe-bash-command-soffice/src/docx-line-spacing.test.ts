@@ -77,7 +77,7 @@ for (const route of routes) {
     const offset = properties.includes('"atLeast"') ? Math.max(0, advance - 12.65) : properties.includes('"exact"') ? advance * 4 / 5 - 11 : 0;
     const expected = [720, 707.35, 689.7 - offset, 689.7 - advance - offset, 684.7 - 2 * advance, 672.05 - 2 * advance];
     glyphs.forEach((g, index) => assert.ok(Math.abs(g.baselineY - expected[index]!) < 0.002));
-    assert.ok(glyphs.every(g => g.matrix[4] === 54));
+    assert.ok(glyphs.every(g => g.matrix[4] === 54.1));
   });
 }
 
@@ -375,6 +375,6 @@ for (const height of [160, 161, 162, 163, 164, 170]) it(`fits exact lines across
   const pages = await convert(document(body), "soffice");
   assert.deepEqual(pages.map(page => page.map(glyph => glyph.unicode).join("")), expected);
   const first = pages[0]!;
-  assert.equal(first[perColumn * 3]!.matrix[4], 315);
+  assert.equal(first[perColumn * 3]!.matrix[4], 315.1);
   assert.ok(Math.abs(first[0]!.baselineY - first[perColumn * 3]!.baselineY) < 0.002);
 });

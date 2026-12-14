@@ -39,7 +39,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.ok(dots.length > 40, "expected a visible dotted fill");
     assert.ok(dots.every(g => g.unicode === "."));
     assert.deepEqual([...dotted.slice(0, 6), ...dotted.slice(number)].map(g => [g.unicode, ...g.matrix]), plain.map(g => [g.unicode, ...g.matrix]));
-    assert.equal(dotted[number]!.matrix[4], 360);
+    assert.equal(dotted[number]!.matrix[4], 360.1);
     const previous = dotted[5]!;
     assert.ok(dots[0]!.matrix[4] >= previous.matrix[4] + previous.advanceWidth - 0.001);
     // Whole-twip counts can put the fractional PDF side bearing past the anchor;
@@ -59,7 +59,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.equal(c, b + 1);
     assert.ok(d > c + 2);
     assert.equal(value.slice(d), "DE");
-    assert.deepEqual(chars.filter(g => g.unicode !== ".").map(g => [g.unicode, g.matrix[4]]), [["A", 54], ["B", 126], ["C", 198], ["D", 270], ["E", 306]]);
+    assert.deepEqual(chars.filter(g => g.unicode !== ".").map(g => [g.unicode, g.matrix[4]]), [["A", 54.1], ["B", 126.1], ["C", 198.1], ["D", 270.1], ["E", 306.1]]);
   });
 
   it(`uses the tab run's font and size for its dots (${mode})`, async () => {
@@ -69,7 +69,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.ok(dots.length > 10);
     assert.ok(dots.every(g => g.fontName === "LiberationMono-Bold" && g.fontSize === 18));
     assert.ok(dots.every(g => Math.abs(g.advanceWidth - 10.8) < 0.001), "spacing preserves the glyph width");
-    assert.equal(chars.at(-1)!.matrix[4], 270);
+    assert.equal(chars.at(-1)!.matrix[4], 270.1);
     assert.equal(chars.at(-1)!.fontName, "Helvetica");
   });
 
@@ -77,7 +77,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     const text = 'A</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Courier New"/><w:sz w:val="36"/></w:rPr><w:tab/></w:r><w:r><w:t>B';
     const chars = await glyphs(document(text, [160], "", "", ["dot"]));
     assert.equal(chars.map(g => g.unicode).join(""), "AB");
-    assert.equal(chars.at(-1)!.matrix[4], 62);
+    assert.equal(chars.at(-1)!.matrix[4], 62.1);
   });
 
   it(`fills leading and consecutive tabs and restarts leaders after a line break (${mode})`, async () => {
@@ -87,8 +87,8 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.ok(chars.slice(0, a).every(g => g.unicode === "."));
     assert.ok(chars.slice(a + 1, -1).length > 10);
     assert.ok(chars.slice(a + 1, -1).every(g => g.unicode === "."));
-    assert.equal(chars[a]!.matrix[4], 198);
-    assert.equal(chars.at(-1)!.matrix[4], 126);
+    assert.equal(chars[a]!.matrix[4], 198.1);
+    assert.equal(chars.at(-1)!.matrix[4], 126.1);
     // Recorded LibreOffice WASM single spacing for the default Arial 11pt run.
     assert.equal(chars.at(-1)!.baselineY, chars[a]!.baselineY - 12.65);
   });
@@ -98,7 +98,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     const plain = await glyphs(document("A\tB", [20000], "", "", ["none"]));
     const dots = dotted.filter(g => g.unicode === ".");
     assert.ok(dots.length > 50);
-    assert.ok(dots.every(g => g.matrix[4] >= 54 && g.matrix[4] + g.advanceWidth <= 558.001));
+    assert.ok(dots.every(g => g.matrix[4] >= 54 && g.matrix[4] + g.advanceWidth <= 558.101));
     assert.deepEqual(dotted.filter(g => g.unicode !== ".").map(g => [g.unicode, ...g.matrix]), plain.map(g => [g.unicode, ...g.matrix]));
     assert.equal(dotted.at(-1)!.baselineY, dotted[0]!.baselineY - 12.65);
   });

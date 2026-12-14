@@ -89,7 +89,7 @@ for (const route of ["sync", "bytes"] as const) {
       {count: 3, lines: ["G", "H", "I"], breaks: true}
     ]), route);
     assert.deepEqual(pages.map(page => page.glyphs.map(g => g.unicode).join("")), ["ABCD", "EF", "GHI"]);
-    assert.deepEqual(pages.map(page => page.glyphs.map(g => g.matrix[4])), [[90, 324, 90, 324], [90, 324], [90, 246, 402]]);
+    assert.deepEqual(pages.map(page => page.glyphs.map(g => g.matrix[4])), [[90.1, 324.1, 90.1, 324.1], [90.1, 324.1], [90.1, 246.1, 402.1]]);
     for (const [index, baseline] of [759.6, 759.6, 741.6, 741.6].entries()) near(pages[0]!.glyphs[index]!.baselineY, baseline);
     for (const page of pages.slice(1)) for (const glyph of page.glyphs) near(glyph.baselineY, 759.6);
   });

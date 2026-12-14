@@ -61,7 +61,7 @@ it(`sizes and centers the overbar on its italic rectangle (${mode}, ${sample.tex
     assert.equal(paths[0]!.strokeWidth, 0.4);
     assert.equal(operand.fontSize, 12);
     assert.ok(Math.abs(operand.matrix[4] - sample.origin) < 0.002);
-    assert.ok(Math.abs(glyphs[6 + sample.text.length]!.matrix[4] - sample.after) < 0.002);
+    assert.ok(Math.abs(glyphs[6 + sample.text.length]!.matrix[4] - (sample.after + 0.1)) < 0.002);
     assert.deepEqual(files.get("/input.docx"), original);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
   } finally { await fs.destroy(); }

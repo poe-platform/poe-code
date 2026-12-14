@@ -1169,6 +1169,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const maximum = columns || sized ? Math.floor(contentWidth * unitScale) : Math.max(1, Math.floor(contentWidth * (heading ? 48 : 84) / 504));
     const indent = await text.indent?.(snapshot, block);
     const rtl = await text.direction?.(snapshot, block) === "rtl";
+    // Apply the PDF device's glyph origin separately from layout and decoration.
+    const bodyTextOriginOffset = bodyFit && !rtl ? text.bodyTextOriginOffset ?? 0 : 0;
     const paragraphFill = await text.paragraphFill?.(snapshot, block);
     const paragraphBox = await text.paragraphBox?.(snapshot, block);
     // Retain only two side runs so dashes stay continuous across text lines.
@@ -1772,10 +1774,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const defaultPaint = heading ? "0.1 0.15 0.28" : "0 0 0";
       let paint = defaultPaint;
       let hasRevision = !!shaped?.glyphs.some(glyph => glyph.style?.revision);
+      // Rotated character runs retain their separate local paint coordinates.
+      let textOriginOffset = bodyTextOriginOffset;
       // DOCX start/end indentation follows paragraph direction; justification stays physical.
       const lineLeft = columnLeft() + (rtl ? (indent?.right ?? 0) + inset("left") : lineIndent(firstLine)) + (alignment === "center" || alignment === "right" ? (lineWidth(firstLine) - (shaped?.width ?? paintWidth)) / (alignment === "center" ? 2 : 1) : 0);
       if (pdf.tags && !hasInlineImages) await pdf.append(await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0)));
-      await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft} ${y} Tm\n`);
+      await pdf.append(`q\n${paint} rg\nBT\n/${heading ? "Heading" : "Body"} ${heading ? 18 : 11} Tf\n1 0 0 1 ${lineLeft + textOriginOffset} ${y} Tm\n`);
       const manualBreak = end < count && await words.get(BigInt(end * 9 + 2)) === 0n;
       const spacingWidth = lineWidth(firstLine) - justificationWidth;
       const wordSpacing = (alignment === "distribute" || alignment === "both" && end < count || shrinkLines && spacingWidth < 0) && gaps && !hasTab && !shaped && !(manualBreak && text.doNotExpandShiftReturn)
@@ -1800,7 +1804,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (border.style === "dotDotDash") await pdf.append("[8 2.5 2.5 2.5 2.5 2.5] 0 d\n0 J\n");
         for (const [x1, y1, x2, y2] of runBorderLines(border, left, right + border.width + border.space, y + ascent, y - descent))
           await pdf.append(`${x1} ${y1} m ${x2} ${y2} l S\n`);
-        await pdf.append(`Q\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+        await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         runBox = undefined;
       };
       const changeRunBorder = async (active: typeof paragraphStyle) => {
@@ -1813,7 +1817,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (!runBox) {
           runBox = {border, left: x, right: x + clearance, ascent: a, descent: d};
           x += clearance;
-          await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+          await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         } else { runBox.ascent = Math.max(runBox.ascent, a); runBox.descent = Math.max(runBox.descent, d); }
       };
       const emitBookmarks = async (offset: number) => {
@@ -1865,7 +1869,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
         await pdf.append("ET\n");
         await fillBackground(x + layoutLoss, y + rise - descent, width, ascent + descent, active);
-        await pdf.append(`BT\n${(active.horizontalScale ?? 100) / 100} 0 0 1 ${x} ${y} Tm\n`);
+        await pdf.append(`BT\n${(active.horizontalScale ?? 100) / 100} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
       };
       let patternUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; rise: number; paint: string} | undefined;
       const finishPatternUnderline = async () => {
@@ -1874,7 +1878,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const color = active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
         await pdf.append(`ET\nq\n${color} RG\n`);
         await pdf.patternUnderline(active.underline!, left, right, y + rise, docxScript(active.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size, active.bold ?? heading, !!active.italic, active.fontFamily);
-        await pdf.append(`Q\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+        await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         patternUnderline = undefined;
       };
       const addPatternUnderline = async (active: NonNullable<typeof paragraphStyle>, left: number, right: number, rise: number, paint: string) => {
@@ -1892,7 +1896,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (active.shadow && active.underline === 1) {
           await pdf.append("ET\n");
           await pdf.append(serializeContentAst(docxUnderlineShadow(active, underlineLeft, runRight + (hardBlank ? 0 : Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize))), y + rise, paintSize, heading ? "1A2647" : "000000")));
-          await pdf.append(`\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+          await pdf.append(`\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
         const doubleStrike = active.strike === "double" ? docxDoubleStrike(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
         const underline = (active.underline === 1 || active.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : undefined;
@@ -1911,11 +1915,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             await pdf.append("\n");
           }
           else await pdf.append(`${linePaint} RG\n${thickness} w\n${lineLeft} ${lineY} m\n${lineRight} ${lineY} l\nS\n`);
-          await pdf.append(`Q\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+          await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
       };
       if (shaped) {
-        await pdf.shapedLine(shaped, lineLeft, y);
+        await pdf.shapedLine(shaped, lineLeft, y, textOriginOffset);
         if (shaped.images.length) {
           await pdf.append("ET\n");
           for (const {image, x} of shaped.images) {
@@ -1966,7 +1970,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // Tab portions use whole layout twips, not the preceding Tj endpoint.
           x = layoutTabs ? Math.round((x + layoutLoss) * 20) / 20 : x + layoutLoss;
           layoutLoss = 0;
-          if (layoutTabs) await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+          if (layoutTabs) await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
           // Close a bordered label before moving to its suffix tab stop.
           if (active && active.start + active.length === offset + 1) await finishRunBorder();
           hasRevision ||= !!active?.revision;
@@ -2007,7 +2011,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await emitComments(offset);
           x = next; afterTab = true; trackedGlyphs = undefined;
           await emitComments(offset + 1);
-          await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+          await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
           continue;
         }
         const ranges = [{ start: Number(await words.get(BigInt(word * 9))), length: Number(await words.get(BigInt(word * 9 + 1))), space: false }];
@@ -2015,7 +2019,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         for (const range of ranges) {
           if (afterTab && !range.space) {
             x += layoutLoss; layoutLoss = 0; afterTab = false;
-            await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+            await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
           }
           let offset = range.start;
           const limit = range.start + range.length;
@@ -2038,7 +2042,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (endnoteSeparator !== undefined || roundBodySpaces) spacingLoss = 0;
               if (adjustment) {
                 x += adjustment;
-                await pdf.append(`${(active?.horizontalScale ?? 100) / 100} 0 0 1 ${x} ${y} Tm\n`);
+                await pdf.append(`${(active?.horizontalScale ?? 100) / 100} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               }
             }
             hasRevision ||= !!active?.revision;
@@ -2049,7 +2053,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const rotation = active?.rotation ? docxRotationMetrics(Number(await rotations.get(BigInt(active.start))) / 1_000_000, active) : undefined;
             const rotationOrigin = rotation ? x : undefined;
             if (rotation) {
-              await pdf.append(`ET\nq\n0 1 -1 0 ${x + rotation.fontAscent + y} ${y - rotation.descent - x} cm\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+              textOriginOffset = 0;
+              await pdf.append(`ET\nq\n0 1 -1 0 ${x + rotation.fontAscent + y} ${y - rotation.descent - x} cm\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             }
             const color = active?.color;
             const nextPaint = color ? [0, 2, 4].map(start => Number.parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
@@ -2059,11 +2064,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
             const runSize = active?.math ? docxMathSize : active?.size ?? size;
             const scale = (active?.horizontalScale ?? 100) / 100;
-            if (scale !== 1) await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+            if (scale !== 1) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             let runLeft = x, hardBlank = false;
             if (pdf.tags && hasInlineImages && (range.space || !active?.image)) {
               const tag = await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0));
-              if (tag) await pdf.append(`ET\n${tag}BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x} ${y} Tm\n`);
+              if (tag) await pdf.append(`ET\n${tag}BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             }
             let kernEnabled = continuesRunKerning(paintedStyle, active) && !active?.math && !active?.image && !active?.pageField
               && !paintedStyle?.math && !paintedStyle?.image && !paintedStyle?.pageField
@@ -2075,11 +2080,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const rise = active?.baselineRise ?? baselineRise;
               if (layoutLoss && active?.smallCaps && paintedSize !== paintSize) {
                 x += layoutLoss; runLeft += layoutLoss; layoutLoss = 0;
-                await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               }
               if (rise) await pdf.append(`${rise} Ts\n`);
               const kern = kernEnabled ? runKerning(paintedCharacter, " ", previousPaintedStyle?.bold ?? heading, !!previousPaintedStyle?.italic, previousPaintedStyle?.fontFamily) * paintedSize * (previousPaintedStyle?.horizontalScale ?? 100) / 100 : 0;
-              if (kern) { x += kern; await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`); }
+              if (kern) { x += kern; await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`); }
               paintedCharacter = " "; paintedSize = paintSize;
               const tracking = docxCharacterSpacing(active?.characterSpacing, paintSize);
               const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, paintSize) : tracking;
@@ -2096,13 +2101,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       + (tracking < 0 && sameDocxRunProperties(previous, active) ? layoutTracking - tracking : 0);
                     if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : (preciseLayout ? docxFitWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint))) * scale + before + Math.max(0, tracking) + trackingLoss, active, paintSize, rise);
                     x += before;
-                    await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                    await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                     x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint)) * scale;
                     if (tracking > 0) x += tracking;
                     layoutLoss += spaceLayoutLoss + trackingLoss;
                     previous = active;
                   }
-                  await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                  await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                 };
                 if (!retainGaps) await drawSpaces(" ");
                 else {
@@ -2136,11 +2141,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       const afterSpace = -Math.trunc(spaceRounding - (twips - before) / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
                       if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold, !!active.italic, active.fontFamily, false, 0, bodyPaint)) * scale + beforeSpace + afterSpace, active, paintSize, rise);
                       x += beforeSpace;
-                      await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                      await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                       x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint)) * scale;
                       x += afterSpace;
                       spacingLoss += spacing - beforeSpace - afterSpace;
-                      await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                      await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                       spaceOffset += length;
                     }
                   } else if (active?.spaceExpansion) {
@@ -2160,7 +2165,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 x += wordSpacing;
               }
               if (runBox) runBox.right = x + layoutLoss - Math.max(0, tracking);
-              if (wordSpacing) await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+              if (wordSpacing) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               if (rise) await pdf.append("0 Ts\n");
             }
             else if (active?.image) {
@@ -2183,7 +2188,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }, docxImagePdfCrop(image));
               if (pdf.tags) await pdf.append(pdf.tags.end());
               x += image.width + (image.margins?.left ?? 0) + (image.margins?.right ?? 0);
-              await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x} ${y} Tm\n`);
+              await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             }
             else if (active?.math) {
               const math = active.math, mathY = y + docxMathRise(active.math, mathAscent, mathDescent);
@@ -2194,13 +2199,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append("ET\n");
               await paintMath(math, x, mathY, defaultPaint);
               x += preciseLayout ? Math.round(math.width * runSize * 20) / 20 : math.width * runSize;
-              await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x} ${y} Tm\n`);
+              await pdf.append(`BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             } else {
               const {size: paintSize, layoutSize} = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
               if (rise) await pdf.append(`${rise} Ts\n`);
               const paintText = async (value: string, fontSize: number, paintOffset = 0) => {
-                const paintX = x + paintOffset;
+                const paintX = x + paintOffset + textOriginOffset;
                 if (quantizedTracking) await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n`);
                 if (active?.shadow && !active.emboss && !active.imprint && value) {
                   await pdf.append("ET\n");
@@ -2228,7 +2233,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   // A small-caps size change starts a new layout portion.
                   if (layoutLoss && active?.smallCaps && paintedSize !== part.size) {
                     x += layoutLoss; layoutLoss = 0;
-                    await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                    await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                   }
                   let patternLeft = x, firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
@@ -2277,7 +2282,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         // Position in points: the preceding font owns this advance,
                         // while text() selects the next run's PDF font and size.
                         x += kern;
-                        if (!quantizedTracking) await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                        if (!quantizedTracking) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                         run = "";
                       }
                       if (active.emphasis) {
@@ -2291,18 +2296,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                             else if (segment.kind === "cubic") path += `${segment.x1} ${segment.y1} ${segment.x2} ${segment.y2} ${segment.x} ${segment.y} c\n`;
                             else if (segment.kind === "close") path += "h\n";
                           }
-                          await pdf.append(`ET\nq\n${paint} rg\n${path}f*\nQ\nBT\n${scale} 0 0 1 ${x} ${y} Tm\n`);
+                          await pdf.append(`ET\nq\n${paint} rg\n${path}f*\nQ\nBT\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                         }
                       }
                       run += character; paintedCharacter = character; paintedSize = part.size;
                       if (rotation || tracking > 0 || active.emphasis || quantizedTracking) {
                         x += (await paintText(run, part.size, paintOffset)) * scale + Math.max(0, tracking);
-                        if (!quantizedTracking) await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                        if (!quantizedTracking) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                         run = "";
                       }
                     }
                     if (run) x += (await paintText(run, part.size)) * scale;
-                    if (quantizedTracking) await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                    if (quantizedTracking) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                   } else {
                     x += (await paintText(part.text, part.size)) * scale;
                     paintedCharacter = part.text.slice(-1); paintedSize = part.size; firstCharacter = false;
@@ -2314,7 +2319,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     const linePaint = active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
                     for (const [left, right] of wordUnderlineRanges(part.text, value => (!frame && active.verticalAlign ? docxFitWidth(value, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning, 0, bodyPaint)) * scale + value.length * tracking)) {
                       const bottom = y + rise - metrics.offset;
-                      await pdf.append(`ET\nq\n${linePaint} RG\n${metrics.width} w\n${patternLeft + left} ${bottom} m ${patternLeft + right} ${bottom} l S\nQ\nBT\n${scale} 0 0 1 ${x} ${y} Tm\n`);
+                      await pdf.append(`ET\nq\n${linePaint} RG\n${metrics.width} w\n${patternLeft + left} ${bottom} m ${patternLeft + right} ${bottom} l S\nQ\nBT\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                     }
                   }
                   if (typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) {
@@ -2342,7 +2347,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
             }
             if (active?.outline && !active.emboss && !active.imprint) await pdf.append(`0 Tr\n${paint} rg\n`);
-            if (scale !== 1) await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
+            if (scale !== 1) await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             if ((active?.underline || active?.strike) && !active.math && !active.image) {
               const script = docxScript(runSize, active.verticalAlign, active.bold ?? heading, !!active.italic, active.fontFamily, active.emphasis);
               // Join continued underline fragments at their contracted endpoint;
@@ -2353,12 +2358,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             if (active?.markerAdvance && end === active.start + active.length) {
               x += active.markerAdvance;
-              await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+              await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             }
             if (rotation && rotationOrigin !== undefined) {
               await finishPatternUnderline();
               x = rotationOrigin + rotation.width;
-              await pdf.append(`ET\nQ\nBT\n1 0 0 1 ${x} ${y} Tm\n`);
+              textOriginOffset = bodyTextOriginOffset;
+              await pdf.append(`ET\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               paintedCharacter = ""; paintedStyle = undefined;
             }
             if (link) link.right = x;
@@ -2390,7 +2396,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (backgroundLeft + physicalWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine)) {
               await pdf.append("ET\n");
               await fillBackground(backgroundLeft, y + rise - descent, physicalWidth, ascent + descent, active);
-              await pdf.append(`BT\n1 0 0 1 ${x} ${y} Tm\n`);
+              await pdf.append(`BT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             }
           }
           if (active && ((!frame && retainGaps) || active.revision) && (active.underline || active.strike) && !active.math && !active.image) {

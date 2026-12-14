@@ -43,14 +43,14 @@ async function convert(input: Uint8Array, mode: "sync" | "async" | "file" | "com
 
 // Recorded @matbee/libreoffice-converter 2.7.2, gitHead
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. No reference runtime in tests.
-// Keep the existing 0.1pt paragraph-origin difference separate from drift.
+// Check the text-device origin independently of justification drift.
 for (const mode of ["sync", "command"] as const) for (const {name, glyphs: expected} of reference)
 test(`DOCX body justified space rounding: ${name} (${mode})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-body-justification/${name}.docx`, import.meta.url)));
   const {glyphs} = await convert(input, mode);
   assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected.map(glyph => glyph[0]).join(""));
   const origin = glyphs[0]!.matrix[4] - Number(expected[0]![1]);
-  assert.ok(Math.abs(origin + 0.1) < 0.001);
+  assert.ok(Math.abs(origin) < 0.001);
   for (const [index, glyph] of glyphs.entries()) {
     assert.equal(glyph.fontSize, 12);
     assert.ok(glyph.fontName?.includes(name.startsWith("Arial") ? "LiberationSans" : "LiberationMono"));
@@ -82,9 +82,9 @@ for (const mode of ["sync", "command"] as const) {
     const line = glyphs.filter(glyph => glyph.baselineY === glyphs[0]!.baselineY);
     assert.equal(line.map(glyph => glyph.unicode).join(""), Array(12).fill("aa").join(" "));
     // Writer splits internal space expansion unless underlining only words.
-    assert.ok(Math.abs(line[2]!.matrix[4] - (underline === "words" ? 104.4 : 109.284)) < 0.001);
-    assert.ok(Math.abs(line[3]!.matrix[4] - (underline === "words" ? 121.392 : 121.368)) < 0.001);
-    assert.ok(Math.abs(line[33]!.matrix[4] - (underline === "words" ? 435.312 : 435.048)) < 0.001);
+    assert.ok(Math.abs(line[2]!.matrix[4] - 0.1 - (underline === "words" ? 104.4 : 109.284)) < 0.001);
+    assert.ok(Math.abs(line[3]!.matrix[4] - 0.1 - (underline === "words" ? 121.392 : 121.368)) < 0.001);
+    assert.ok(Math.abs(line[33]!.matrix[4] - 0.1 - (underline === "words" ? 435.312 : 435.048)) < 0.001);
     assert.ok(paths.length > 0);
     for (let i = 2; i < line.length; i += 3) {
       const center = (line[i - 1]!.matrix[4] + line[i - 1]!.advanceWidth + line[i + 1]!.matrix[4]) / 2;
@@ -102,9 +102,9 @@ for (const mode of ["sync", "command"] as const) {
       : boundary === "trailing" ? [["aa ", ""], [rest, color]] as const
       : [["aa", ""], [" ", color], [rest, ""]] as const;
     const {glyphs} = await convert(styledDocument(runs), mode);
-    assert.ok(Math.abs(glyphs[2]!.matrix[4] - (boundary === "trailing" ? 105.984 : 104.4)) < 0.001);
+    assert.ok(Math.abs(glyphs[2]!.matrix[4] - 0.1 - (boundary === "trailing" ? 105.984 : 104.4)) < 0.001);
     const secondWord = boundary === "leading" ? 113.184 : 113.236363636;
-    assert.ok(Math.abs(glyphs[3]!.matrix[4] - secondWord) < 0.001);
+    assert.ok(Math.abs(glyphs[3]!.matrix[4] - (secondWord + 0.1)) < 0.001);
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `${Array(12).fill("aa").join(" ")}Tail`);
   });
 }
@@ -129,5 +129,5 @@ test("DOCX preserves expansion once per retained multi-space gap", async () => {
   const line = glyphs.filter(glyph => glyph.baselineY === glyphs[0]!.baselineY);
   assert.equal(line.map(glyph => glyph.unicode).join(""), text);
   const last = line.at(-1)!;
-  assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 360) < 0.001);
+  assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 360.1) < 0.001);
 });

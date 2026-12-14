@@ -147,7 +147,7 @@ function unescapeXml(str: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: ReadonlyMap<number, number>): { renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
+function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: ReadonlyMap<number, number>): { bodyTextOriginOffset: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; blocks: DocBlock[]; width: number; height: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined } {
   const entries = readZipArchiveEntries(zipBytes);
   const docXmlBytes = entries.get("word/document.xml");
   if (!docXmlBytes) throw new Error("Invalid Word package: missing word/document.xml");
@@ -1011,7 +1011,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   if (remainingNotes) throw new Error("Unsupported DOCX footnote/endnote reference location");
   appendEndnotes(sectionEndnotes);
   appendEndnotes(endnotes);
-  return { blocks, width, height, pageBackground, stories, pageBorders, renumberFootnotes };
+  return { blocks, width, height, pageBackground, stories, pageBorders, renumberFootnotes, bodyTextOriginOffset: 0.1 };
 }
 
 function parseXlsxRows(zipBytes: Uint8Array, signal: AbortSignal, displayFormats: boolean | "standard" = false, exportFormulas = false, sheetPath?: string, entries = readZipArchiveEntries(zipBytes), textCells?: Set<string>, rightAlignedCells?: Set<string>): string[][] {
@@ -1293,7 +1293,7 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
   return slides;
 }
 
-function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, skipEmptyPages = true, twipSpacing = false, renumberFootnotes}: {renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
+function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, skipEmptyPages = true, twipSpacing = false, bodyTextOriginOffset = 0, renumberFootnotes}: {bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
   const embeddedFonts = new Map<ReturnType<typeof docxEmbeddedFont>, ReturnType<typeof doc.embedFont>>();
   let cjkFont: ReturnType<typeof doc.embedFont> | undefined;
@@ -1650,6 +1650,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const mathDescent = bidi?.textAscent ? bidi.mathDescent : textDescent;
       const bodyFit = block.endnoteSeparator === undefined && !block.pagePosition;
       const bodyPaint = bodyFit && !bidi;
+      // Writer's 720dpi PDF device moves LTR glyph paint by one pixel.
+      // Layout, backgrounds and decorations retain their authored positions.
+      const textOriginOffset = bodyFit && block.direction !== "rtl" ? bodyTextOriginOffset : 0;
       const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
       const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
       const alignment = block.alignment, unitScale = bodyFit || alignment ? 1_000_000 : 1000;
@@ -2034,11 +2037,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const bar of math.bars) page.drawLine({x1: x + bar.x * docxMathSize, x2: x + (bar.x + bar.width) * docxMathSize, y1: mathY + bar.y * docxMathSize, y2: mathY + (bar.y + (bar.rise ?? 0)) * docxMathSize, stroke: color, strokeWidth: docxMathSize * (bar.thickness ?? 0.045)});
         };
         if (shaped) {
-          drawDocxBidiLine(doc, page, shaped, lineLeft, y, size);
+          drawDocxBidiLine(doc, page, shaped, lineLeft, y, size, textOriginOffset);
           for (const object of shaped.equations) paintMath(object.math, lineLeft + object.x);
           offset = end;
         }
-        else if (!styles.length && !tabStops && !wordSpacing) page.drawText(line, {x: lineLeft, y, size, font, color});
+        else if (!styles.length && !tabStops && !wordSpacing) page.drawText(line, {x: lineLeft + textOriginOffset, y, size, font, color});
         else {
           const display = line === "\ufffc" && equations[0]?.display ? equations[0] : undefined;
           let x = display ? left() + lineIndent(lineIndex === 0) + (lineWidth(lineIndex === 0) - display.width * size) / 2 : lineLeft, link: {uri: string; left: number; right: number} | undefined;
@@ -2164,7 +2167,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 }
               }
               if (leader) {
-                page.drawText(leader, {x, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
+                page.drawText(leader, {x: x + textOriginOffset, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
                 if (leader.length > 1) {
                   const spacing = docxTabLeaderSpacing(leader.length, layoutTabs ? Math.round((next - x) * 20) / 20 : next - x, paintSize, font.widthOfTextAtSize(leader[0]!, paintSize),
                     docxFitWidth(leader[0]!, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily));
@@ -2242,13 +2245,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
-              const textOptions = {x: x + beforeSpace + expansion, y: y + rise, size: spaceSize, font, color: spaceColor};
+              const textOptions = {x: x + beforeSpace + expansion + (rotation ? 0 : textOriginOffset), y: y + rise, size: spaceSize, font, color: spaceColor};
               if (active?.outline) drawOutlinedText(page, " ", textOptions);
               else page.drawText(" ", textOptions);
               if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {
                 const scale = active.horizontalScale / 100, content = page.getContentAst(), drawing = content.pop()!;
                 content.push({kind: "graphics-group", ops: [
-                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + beforeSpace + expansion) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + beforeSpace + expansion + (rotation ? 0 : textOriginOffset)) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                 ]});
                 page.setContentAst(content);
               }
@@ -2383,7 +2386,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (tracking < 0 && sameDocxRunProperties(previousStyle, active)) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
                   previousStyle = active;
                   if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing!);
-                  const paintX = x + (quantizedTracking ? trackedGlyphs!(segment.text) : 0);
+                  const paintX = x + (rotation ? 0 : textOriginOffset) + (quantizedTracking ? trackedGlyphs!(segment.text) : 0);
                   const paint = active?.color;
                   if (active?.shadow && !active.emboss && !active.imprint) {
                     const content = page.getContentAst();
@@ -2407,7 +2410,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {
                     const scale = active.horizontalScale / 100, content = page.getContentAst(), drawing = content.pop()!;
                     content.push({kind: "graphics-group", ops: [
-                      {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, x * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                      {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + (rotation ? 0 : textOriginOffset)) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                     ]});
                     page.setContentAst(content);
                   }
@@ -3042,11 +3045,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (footnotePass >= 16) throw new Error("DOCX footnote numbering did not converge");
     yield;
     return yield* renderBlocksToPdf(renumberFootnotes(footnoteNumbers), title,
-      {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, renumberFootnotes}, doc.pageCount, footnotePass + 1);
+      {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, renumberFootnotes}, doc.pageCount, footnotePass + 1);
   }
   // Re-measure fields with enough digits for the complete page span, including numbering restarts.
   if (hasPageFields && doc.pageCount > storyPageCount)
-    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
+    return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, renumberFootnotes}, doc.pageCount, footnotePass);
   // A larger final count can wrap a story; repeat pagination only if its bounds grow.
   for (let index = 0; stories && index < doc.pageCount; index++) {
     if (!sectionPages[index]) continue;
@@ -3055,7 +3058,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     const before = docxStoryLayout(page.width, page.height, stories, index + 1, storyPageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     const after = docxStoryLayout(page.width, page.height, stories, index + 1, doc.pageCount, number, pageMargins[index], sectionPages[index], pageNumberFormat);
     if (after.top < before.top || after.bottom > before.bottom)
-      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
+      return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, renumberFootnotes}, doc.pageCount, footnotePass);
   }
   if (stories || pageBorders?.length) for (let index = 0; index < doc.pageCount; index++) {
     if (!sectionPages[index]) continue;

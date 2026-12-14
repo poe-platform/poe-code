@@ -109,7 +109,7 @@ it(`retains body break-space backgrounds at ${layout} wraps (${route})`, async (
     near(baseline, expected.baselines[index]!, 0.001);
     const line = plain.glyphs.filter(g => g.baselineY === baseline);
     assert.deepEqual(line.map(g => g.unicode).join("").split(" ").filter(Boolean), expected.lines[index]!.split(" ").filter(Boolean));
-    near(line[0]!.matrix[4], 90, 0.001);
+    near(line[0]!.matrix[4], 90.1, 0.001);
   });
   for (const background of ["shading", "highlight"]) {
     const page = (await convert(`${background}-${layout}`, route))!;

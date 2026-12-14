@@ -97,7 +97,7 @@ for (const route of ["sync", "bytes"] as const) {
   it(`keeps explicit page and column breaks inside their section (${route})`, async () => {
     const pages = await convert(document([{count: 2, lines: ["A", 'B</w:t><w:br w:type="page"/><w:t>C', "D"], breaks: true}, {count: 3, lines: ["E", "F", "G"], breaks: true}]), route);
     assert.deepEqual(pages.map(page => page.glyphs.map(g => g.unicode).join("")), ["AB", "CD", "EFG"]);
-    assert.deepEqual(pages.map(page => page.glyphs.map(g => g.matrix[4])), [[90, 324], [90, 324], [90, 246, 402]]);
+    assert.deepEqual(pages.map(page => page.glyphs.map(g => g.matrix[4])), [[90.1, 324.1], [90.1, 324.1], [90.1, 246.1, 402.1]]);
   });
 
   for (const type of ["oddPage", "evenPage", "nextColumn"]) it(`rejects unsupported ${type} transitions atomically (${route})`, async () => {

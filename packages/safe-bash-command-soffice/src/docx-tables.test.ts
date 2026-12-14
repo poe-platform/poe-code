@@ -51,7 +51,7 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
       if (fixture === "plain") {
         let start = 0;
         for (const [i, paragraph] of ["Before table", ...rows.flat(), "After table"].entries()) {
-          assert.equal(glyphs[start]!.matrix[4], 54);
+          assert.equal(glyphs[start]!.matrix[4], 54.1);
           assert.ok(Math.abs(glyphs[start]!.baselineY - (720 - i * 17.65)) < 0.002);
           start += paragraph.length;
         }

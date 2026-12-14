@@ -98,8 +98,8 @@ for (const route of ["sync", "file"] as const) it(`resolves inherited, overridde
     for (const path of covered) {
       assert.deepEqual(path.fillColor, index === 6 ? {r: 0, g: 1, b: 1} : {r: 1, g: 1, b: 0});
       const xs = [bounds(path)[0]!, bounds(path)[2]!];
-      assert.ok(Math.abs(Math.min(...xs) - label[0]!.matrix[4]) < 0.001);
-      assert.ok(Math.abs(Math.max(...xs) - (label[0]!.matrix[4] + (label.length + 1) * 8.4)) < 0.001);
+      assert.ok(Math.abs(Math.min(...xs) - (label[0]!.matrix[4] - 0.1)) < 0.001);
+      assert.ok(Math.abs(Math.max(...xs) - (label[0]!.matrix[4] - 0.1 + (label.length + 1) * 8.4)) < 0.001);
     }
   }
   assert.ok(paths.some(path => path.strokeColor), "unrelated numbering underline remains");

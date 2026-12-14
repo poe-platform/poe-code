@@ -53,7 +53,8 @@ for (const sample of measurements) it(`preserves background glyph scaling: ${sam
   assert.ok(backgrounds.length > 0);
   const rects = backgrounds.flatMap(p => p.segments.flatMap(s => s.kind === "rect" ? [s] : [])).sort((a, b) => a.x - b.x);
   assert.equal(rects.length, backgrounds.length);
-  let right = anchor.matrix[4];
+  const layoutOrigin = anchor.matrix[4] - (sample.name.includes("endnote") ? 0 : 0.1);
+  let right = layoutOrigin;
   for (const rect of rects) {
     assert.ok(Math.abs(rect.x - right) < 0.001, "continuous physical background bounds");
     assert.ok(Math.abs(rect.height - 13.75) < 0.001, "unchanged background height");
@@ -63,9 +64,9 @@ for (const sample of measurements) it(`preserves background glyph scaling: ${sam
   // The body portion uses the original 2048-UPEM hmtx (H=1479, space=569),
   // independently of the integer PDF widths. Endnote metrics are unchanged.
   const width = sample.name.includes("endnote") ? 37.992 : (4 * 1479 + 569) * 12 / 2048;
-  assert.ok(Math.abs(right - anchor.matrix[4] - width * scale) < 0.001, "background retains measured scaled width");
-  assert.ok(Math.abs(right - anchor.matrix[4] - sample.origins[last + 1]![0]! + origin[0]!) < 0.06, "background span matches recorded WASM portion");
-  assert.ok(Math.abs(right - glyphs[last + 1]!.matrix[4]) < 0.001, "background ends before the unscaled neighbor");
+  assert.ok(Math.abs(right - layoutOrigin - width * scale) < 0.001, "background retains measured scaled width");
+  assert.ok(Math.abs(right - layoutOrigin - sample.origins[last + 1]![0]! + origin[0]!) < 0.06, "background span matches recorded WASM portion");
+  assert.ok(Math.abs(right + (sample.name.includes("endnote") ? 0 : 0.1) - glyphs[last + 1]!.matrix[4]) < 0.001, "background ends before the unscaled neighbor");
   const entries = readZipArchiveEntries(input);
   for (const path of ["word/document.xml", "word/endnotes.xml"]) {
     const bytes = entries.get(path);

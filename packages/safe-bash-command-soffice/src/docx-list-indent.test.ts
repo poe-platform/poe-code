@@ -48,13 +48,13 @@ it(`inherits list indentation: ${name} (${mode})`, async () => {
   });
   const pdf = await convert(input, mode);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-  assert.equal(glyphs[0]!.matrix[4], first);
+  assert.equal(glyphs[0]!.matrix[4], first + 0.1);
   const words = glyphs.filter(g => g.unicode === "W");
   const lines = [...new Set(words.map(g => g.baselineY))];
   assert.ok(lines.length > 1, "list wraps");
-  for (const y of lines.slice(1)) assert.equal(words.find(g => g.baselineY === y)!.matrix[4], continuation);
+  for (const y of lines.slice(1)) assert.equal(words.find(g => g.baselineY === y)!.matrix[4], continuation + 0.1);
   const independent = glyphs.find(g => g.unicode === "I")!;
-  assert.equal(glyphs.find(g => g.baselineY === independent.baselineY)!.matrix[4], 180);
+  assert.equal(glyphs.find(g => g.baselineY === independent.baselineY)!.matrix[4], 180.1);
   const text = pdf.extractText();
   assert.ok(text.includes("1.1. Independent"), text);
   assert.ok(text.includes("2. Continued"), text);
@@ -71,7 +71,7 @@ for (const mode of ["sync", "soffice"] as const) it(`resolves style, level overr
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   for (const [initial, x] of [["S", 144], ["R", 162], ["L", 144], ["P", 144]] as const) {
     const text = glyphs.find(g => g.unicode === initial)!;
-    assert.equal(glyphs.find(g => g.baselineY === text.baselineY)!.matrix[4], x);
+    assert.equal(glyphs.find(g => g.baselineY === text.baselineY)!.matrix[4], x + 0.1);
   }
 });
 
@@ -105,8 +105,8 @@ for (const mode of ["sync", "soffice"] as const) it(`distinguishes direct and st
     const lines = [...new Set(words.slice(index * 20, (index + 1) * 20).map(g => g.baselineY))];
     const label = `${direct ? "direct" : "style"} numbering ${override}`;
     assert.ok(lines.length > 1, label);
-    assert.equal(glyphs.find(g => g.baselineY === lines[0])!.matrix[4], first, label);
-    for (const y of lines.slice(1)) assert.equal(words.find(g => g.baselineY === y)!.matrix[4], continuation, label);
+    assert.equal(glyphs.find(g => g.baselineY === lines[0])!.matrix[4], first + 0.1, label);
+    for (const y of lines.slice(1)) assert.equal(words.find(g => g.baselineY === y)!.matrix[4], continuation + 0.1, label);
     const firstLine = glyphs.filter(g => g.baselineY === lines[0]).map(g => g.unicode).join("");
     assert.ok(firstLine.startsWith(`${index + 1}. Word`), firstLine);
   }
@@ -133,7 +133,7 @@ for (const mode of ["sync", "soffice"] as const) it(`clears numbered style inden
   for (const [index, {first, continuation}] of cases.entries()) {
     const lines = [...new Set(words.slice(index * 20, (index + 1) * 20).map(g => g.baselineY))];
     assert.ok(lines.length > 1);
-    assert.equal(words.find(g => g.baselineY === lines[0])!.matrix[4], first);
-    for (const y of lines.slice(1)) assert.equal(words.find(g => g.baselineY === y)!.matrix[4], continuation);
+    assert.equal(words.find(g => g.baselineY === lines[0])!.matrix[4], first + 0.1);
+    for (const y of lines.slice(1)) assert.equal(words.find(g => g.baselineY === y)!.matrix[4], continuation + 0.1);
   }
 });

@@ -33,7 +33,7 @@ async function convert(input: Uint8Array, route: typeof routes[number]) {
 const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 0.011, `${actual} != ${expected}`);
 
 // Recorded LibreOffice WASM 24.8.8 (converter 2.7.2) anchors these at
-// 234.1pt; our existing page origin is 0.1pt to the left of the reference.
+// 234.1pt, including the independent 0.1pt text-device origin.
 const cases = [
   ["next-unit", "123kg", "k"], ["next-currency", "123€", "€"],
   ["next-space-unit", "123 kg", " "], ["next-prefix", "EUR123kg", "k"],
@@ -60,7 +60,7 @@ for (const route of routes) for (const [name, text, anchor] of cases) {
     const span = glyphs.slice(6), left = span[0]!.matrix[4];
     const end = span.at(-1)!.matrix[4] + span.at(-1)!.advanceWidth;
     const x = anchor === "left" ? left : anchor === "end" ? end : anchor === "center" ? (left + end) / 2 : span.find(g => g.unicode === anchor)!.matrix[4];
-    assert.ok(Math.abs(x - 234) < 0.05, `${name}: ${x} != 234`);
+    assert.ok(Math.abs(x - 234.1) < 0.05, `${name}: ${x} != 234.1`);
   });
 }
 for (const route of routes) it(`resets decimal numeric tracking at tabs, breaks and paragraphs across styles (${route})`, async () => {
@@ -71,9 +71,9 @@ for (const route of routes) it(`resets decimal numeric tracking at tabs, breaks 
     </w:body></w:document>`)});
   const glyphs = await convert(input, route);
   assert.equal(glyphs.map(g => g.unicode).join(""), "123kgEUR45€kglb");
-  near(glyphs[3]!.matrix[4], 198);
-  near(glyphs[10]!.matrix[4], 342);
-  for (const index of [13, 15]) near(glyphs[index - 1]!.matrix[4] + glyphs[index - 1]!.advanceWidth, 198);
+  near(glyphs[3]!.matrix[4], 198.1);
+  near(glyphs[10]!.matrix[4], 342.1);
+  for (const index of [13, 15]) near(glyphs[index - 1]!.matrix[4] + glyphs[index - 1]!.advanceWidth, 198.1);
   assert.equal(glyphs[2]!.fontName, "Helvetica-Bold");
   assert.equal(glyphs[3]!.fontName, "Helvetica-Bold");
 });

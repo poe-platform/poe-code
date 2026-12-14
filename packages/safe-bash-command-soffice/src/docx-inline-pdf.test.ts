@@ -104,7 +104,7 @@ it(`preserves explicit Unicode advances across DOCX font transitions (${mode})`,
   assert.equal(glyphs.map(glyph => glyph.unicode).join(""), runs.map(run => run[1]).join(""));
   let offset = 0;
   for (const [, text, name, x] of runs) {
-    assert.ok(Math.abs(glyphs[offset]!.matrix[4] - x) < 0.00001);
+    assert.ok(Math.abs(glyphs[offset]!.matrix[4] - (x + 0.1)) < 0.00001);
     assert.ok(glyphs.slice(offset, offset + text.length).every(glyph => (!glyph.unicode.trim() || glyph.fontName === name) && glyph.fontSize === 11));
     offset += text.length;
   }

@@ -167,7 +167,7 @@ export class RetainedPdf {
     await this.fillOpacity(opacity);
     await this.append(`/Form${this.formCount++} Do\nQ\n`);
   }
-  async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]}, x: number, y: number): Promise<void> {
+  async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]}, x: number, y: number, textOriginOffset = 0): Promise<void> {
     // A line form keeps PDFium from guessing vertical page flow from repeated
     // columns of individually positioned glyphs. Coordinates and fonts stay put.
     const page = this.page;
@@ -193,10 +193,10 @@ export class RetainedPdf {
         await this.append(`ET\nq\n${typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${left} ${bottom - descent} ${glyph.advance} ${ascent + descent} re f\nQ\nBT\n`);
       }
       const color = style?.color ? [0, 2, 4].map(i => parseInt(style.color!.slice(i, i + 2), 16) / 255).join(" ") : "0 0 0";
-      if (style?.emboss || style?.imprint) await this.emboss(docxEmbossPaths(glyph.unicode, left, bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, 1, {font: glyph.font, id: glyph.id}, style.imprint ? -0.3 : 0.3), color);
+      if (style?.emboss || style?.imprint) await this.emboss(docxEmbossPaths(glyph.unicode, left + (glyph.rotation ? 0 : textOriginOffset), bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, 1, {font: glyph.font, id: glyph.id}, style.imprint ? -0.3 : 0.3), color);
       if (style?.shadow && !style.emboss && !style.imprint) {
         await this.append("ET\n");
-        await this.append(serializeContentAst([docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left, bottom, glyph.size,
+        await this.append(serializeContentAst([docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left + (glyph.rotation ? 0 : textOriginOffset), bottom, glyph.size,
           docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), style.color ?? "000000")]));
         await this.append("\nBT\n");
       }
@@ -205,7 +205,7 @@ export class RetainedPdf {
         await this.append(serializeCosNodeBytes(cosString(glyph.actualText)));
         await this.append(" >> BDC\n");
       }
-      await this.append(`${style?.outline && !style.emboss && !style.imprint ? `2 Tr\n0.25 w\n${color} RG\n1 1 1` : `0 Tr\n${(style?.emboss || style?.imprint) && color === "0 0 0" ? "1 1 1" : color}`} rg\n/${resource.name} ${glyph.size} Tf\n${scale} 0 ${glyph.skew * scale} 1 ${left} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
+      await this.append(`${style?.outline && !style.emboss && !style.imprint ? `2 Tr\n0.25 w\n${color} RG\n1 1 1` : `0 Tr\n${(style?.emboss || style?.imprint) && color === "0 0 0" ? "1 1 1" : color}`} rg\n/${resource.name} ${glyph.size} Tf\n${scale} 0 ${glyph.skew * scale} 1 ${left + (glyph.rotation ? 0 : textOriginOffset)} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
       if (glyph.actualText !== undefined) await this.append("EMC\n");
       if (style?.emphasis) {
         const segments = docxEmphasisPath(glyph.unicode, style.emphasis, left, bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);

@@ -113,9 +113,9 @@ it(`keeps background and style changes separate without moving glyphs (${propert
       const rect = fills[fill++]!.segments.find(s => s.kind === "rect")!;
       assert.equal(rect.kind, "rect");
       if (rect.kind === "rect") {
-        assert.ok(Math.abs(rect.x - page.glyphs[offset]!.matrix[4]) < 1e-7);
+        assert.ok(Math.abs(rect.x + 0.1 - page.glyphs[offset]!.matrix[4]) < 1e-7);
         const next = page.glyphs[offset + run.text.length];
-        if (next) assert.ok(Math.abs(rect.x + rect.width - next.matrix[4]) < 1e-7, "background stops at the next style or unshaded text");
+        if (next) assert.ok(Math.abs(rect.x + rect.width + 0.1 - next.matrix[4]) < 1e-7, "background stops at the next style or unshaded text");
       }
     }
     offset += run.text.length;

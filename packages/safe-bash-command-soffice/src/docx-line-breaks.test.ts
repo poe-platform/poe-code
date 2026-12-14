@@ -22,8 +22,8 @@ for (const bottom of [false, true]) it(`preserves DOCX line positions (${mode}, 
   const second = pdf.getPage(secondPage ? 1 : 0).evaluateDisplayList().glyphs.filter(glyph => glyph.unicode === "S").at(-1);
   assert.ok(first); assert.ok(second);
   assert.ok(Math.abs(second.baselineY - (secondPage ? 720 - (spacing === 25.3 ? 12.65 : 0) : first.baselineY - spacing)) < 0.002);
-  assert.equal(first.matrix[4], 54);
-  if (spacing) assert.equal(second.matrix[4], 54);
+  assert.equal(first.matrix[4], 54.1);
+  if (spacing) assert.equal(second.matrix[4], 54.1);
   else assert.ok(second.matrix[4] > first.matrix[4]);
   assert.deepEqual(mode === "command" ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx"), input);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), mode === "command" ? ["doc.docx", "doc.pdf"] : ["doc.docx"]);

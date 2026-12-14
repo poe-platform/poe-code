@@ -54,7 +54,7 @@ it(`preserves DOCX paragraph geometry against one unindented control (${mode})`,
       const actual = glyphs.find(g => g.unicode === character)!;
       const expected = controlGlyphs.find(g => g.unicode === character)!;
       assert.ok(actual, character);
-      assert.equal(actual.matrix[4] - expected.matrix[4], delta);
+      assert.ok(Math.abs(actual.matrix[4] - expected.matrix[4] - delta) < 1e-10);
       assert.ok(Math.abs(actual.baselineY - (y + page * 17.65)) < 0.002);
     }
     assert.deepEqual(glyphs.filter(g => Math.abs(g.baselineY - (672.05 + page * 17.65)) < 0.002).map(g => [g.unicode, g.matrix[4]]), controlGlyphs.filter(g => Math.abs(g.baselineY - 672.05) < 0.002).map(g => [g.unicode, g.matrix[4]]));
@@ -67,8 +67,8 @@ for (const mode of [...modes, "file"] as const) it(`uses the remaining paragraph
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode === "W");
   const lines = [...new Set(glyphs.map(g => g.baselineY))];
   assert.ok(lines.length > 1);
-  assert.equal(glyphs[0]!.matrix[4], 126);
-  for (const y of lines.slice(1)) assert.equal(glyphs.find(g => g.baselineY === y)!.matrix[4], 90);
+  assert.equal(glyphs[0]!.matrix[4], 126.1);
+  for (const y of lines.slice(1)) assert.equal(glyphs.find(g => g.baselineY === y)!.matrix[4], 90.1);
   // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2, Arial 11pt,
   // Letter with 54pt margins: first/continuation/final lines contain 14/16/10.
   assert.deepEqual(lines.map(y => glyphs.filter(g => g.baselineY === y).length), [14, 16, 10]);
@@ -77,8 +77,8 @@ for (const mode of [...modes, "file"] as const) it(`uses the remaining paragraph
 for (const mode of modes) it(`keeps a paragraph's continuation indent across an explicit page break (${mode})`, async () => {
   const pdf = await convert(fixture('<w:ind w:left="720" w:firstLine="720"/>', 'Target</w:t><w:br w:type="page"/><w:t>Continuation'), mode);
   assert.equal(pdf.pageCount, 2);
-  assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.find(g => g.unicode === "T")!.matrix[4], 126);
-  assert.equal(pdf.getPage(1).evaluateDisplayList().glyphs.find(g => g.unicode === "C")!.matrix[4], 90);
+  assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.find(g => g.unicode === "T")!.matrix[4], 126.1);
+  assert.equal(pdf.getPage(1).evaluateDisplayList().glyphs.find(g => g.unicode === "C")!.matrix[4], 90.1);
 });
 
 for (const mode of modes) it(`keeps explicit zero indentation identical to absent indentation (${mode})`, async () => {
@@ -142,8 +142,8 @@ for (const mode of modes) if (mode !== "libreoffice") for (const [name, styles, 
   assert.equal(pdf.pageCount, 1);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   assert.equal(glyphs.map(g => g.unicode).join(""), "TargetContinuation");
-  assert.equal(glyphs.find(g => g.unicode === "T")!.matrix[4], 90 + first);
-  assert.equal(glyphs.find(g => g.unicode === "C")!.matrix[4], 90 + continuation);
+  assert.equal(glyphs.find(g => g.unicode === "T")!.matrix[4], 90.1 + first);
+  assert.equal(glyphs.find(g => g.unicode === "C")!.matrix[4], 90.1 + continuation);
 });
 
 for (const mode of modes) it(`applies the one-inch Normal style indent in a real DOCX (${mode})`, async () => {
@@ -151,7 +151,7 @@ for (const mode of modes) it(`applies the one-inch Normal style indent in a real
   const pdf = await convert(input, mode), glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
   assert.equal(pdf.pageCount, 1);
   assert.equal(glyphs.map(g => g.unicode).join(""), "Formatting marker");
-  assert.equal(glyphs[0]!.matrix[4], 162);
+  assert.equal(glyphs[0]!.matrix[4], 162.1);
 });
 
 for (const failure of ["invalid inherited indent", "output limit", "cancel publication"] as const)

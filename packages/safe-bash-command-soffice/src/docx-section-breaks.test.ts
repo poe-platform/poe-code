@@ -53,7 +53,7 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.ok(secondControl.length > 1);
     assert.deepEqual(pages, [...firstControl, ...secondControl], "later margins must not change preceding pages; overflow uses the incoming section");
     for (const page of pages.slice(1)) {
-      assert.equal(page.glyphs[0]!.matrix[4], 144);
+      assert.equal(page.glyphs[0]!.matrix[4], 144.1);
       // The selected 11pt sans face has a 10.3pt paragraph ascent.
       assert.equal(page.glyphs[0]!.baselineY, page.height - 108 - 10.3);
       assert.ok(page.text.includes("\n"));

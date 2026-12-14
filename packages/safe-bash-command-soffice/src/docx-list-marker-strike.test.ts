@@ -150,23 +150,23 @@ for (const [suffix, tab] of [["space", 720], ["nothing", 720], ["tab", 720], ["d
       return start.kind === "move" && Math.abs(start.y - (label[0]!.baselineY + 3.2)) < 0.001;
     });
     assert.equal(strokes.length > 0, index !== 5, `marker ${expected[index]}`);
-    const right = suffix === "tab" || suffix === "default" ? line.find(g => g.unicode === "B")!.matrix[4] : label[0]!.matrix[4] + (label.length + Number(suffix === "space")) * 8.4;
+    const right = suffix === "tab" || suffix === "default" ? line.find(g => g.unicode === "B")!.matrix[4] - 0.1 : label[0]!.matrix[4] - 0.1 + (label.length + Number(suffix === "space")) * 8.4;
     for (const stroke of strokes) {
       const [start, end] = stroke.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
       assert.ok(Math.abs(stroke.strokeWidth - 1) < 0.001);
-      assert.ok(start.x >= label[0]!.matrix[4]);
+      assert.ok(start.x >= label[0]!.matrix[4] - 0.1 - 1e-10);
       assert.ok(end.x <= right + 0.001);
     }
     if (index !== 5) {
       const endpoints = strokes.flatMap(path => path.segments.map(segment => "x" in segment ? segment.x : 0));
-      assert.ok(Math.abs(Math.min(...endpoints) - label[0]!.matrix[4]) < 0.001);
+      assert.ok(Math.abs(Math.min(...endpoints) - (label[0]!.matrix[4] - 0.1)) < 0.001);
       assert.ok(Math.abs(Math.max(...endpoints) - right) < 0.001);
     }
   }
   assert.ok(lines.length > markers.length);
   for (const line of lines.filter(line => !markers.includes(line))) {
-    assert.equal(line[0]!.matrix[4], 108);
+    assert.equal(line[0]!.matrix[4], 108.1);
     assert.ok(!paths.some(path => path.segments.some(segment => "y" in segment && Math.abs(segment.y - line[0]!.baselineY) < 3)), "no strike on wrapped body");
   }
 });

@@ -52,10 +52,10 @@ for (const route of ["sync", "command"] as const) {
       assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("")), expected);
       for (const [index, line] of lines.entries()) {
         assert.ok(line.every(g => g.fontSize === 12 && Math.abs(g.baselineY - (708.75 - index * 13.8)) < 0.01));
-        assert.equal(line[0]!.matrix[4], 90);
+        assert.equal(line[0]!.matrix[4], 90.1);
         const last = line.at(-1)!, right = last.matrix[4] + last.advanceWidth;
-        assert.ok(right <= 90 + width + 0.01, `right edge ${right}`);
-        if (alignment === "both" && index < lines.length - 1 || alignment === "distribute" && line.some(g => g.unicode === " ")) assert.ok(Math.abs(right - 90 - width) < 0.08 * line.filter(g => g.unicode === " ").length + 0.01);
+        assert.ok(right <= 90.1 + width + 0.01, `right edge ${right}`);
+        if (alignment === "both" && index < lines.length - 1 || alignment === "distribute" && line.some(g => g.unicode === " ")) assert.ok(Math.abs(right - 90.1 - width) < 0.08 * line.filter(g => g.unicode === " ").length + 0.01);
         // Ordinary final lines and single-word distributed lines keep natural spacing.
         // Visible glyphs never scale, even when interword gaps shrink.
         for (let i = 1; i < line.length; i++) if (line[i - 1]!.unicode !== " " && line[i]!.unicode !== " " || index === lines.length - 1 && alignment !== "distribute")
@@ -74,7 +74,7 @@ for (const route of ["sync", "command"] as const) {
     assert.equal(final.map(g => g.unicode).join(""), control.map(g => g.unicode).join(""));
     assert.ok(final.some(g => g.unicode === " "));
     const last = final.at(-1)!;
-    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 290) < 0.08 * final.filter(g => g.unicode === " ").length + 0.01);
+    assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 290.1) < 0.08 * final.filter(g => g.unicode === " ").length + 0.01);
     assert.ok(last.matrix[4] > control.at(-1)!.matrix[4]);
     for (const [index, glyph] of final.entries()) {
       assert.equal(glyph.baselineY, control[index]!.baselineY);
@@ -93,7 +93,7 @@ for (const route of ["sync", "command"] as const) {
     assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("")), ["One two three four five", "six seven eight nine ten."]);
     for (const [index, line] of lines.entries()) {
       const last = line.at(-1)!;
-      assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 216) < (index === 0 ? 0.08 * line.filter(g => g.unicode === " ").length : 0) + 0.01);
+      assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - 216.1) < (index === 0 ? 0.08 * line.filter(g => g.unicode === " ").length : 0) + 0.01);
     }
   });
   for (const alignment of ["both", "distribute"]) it(`preserves NBSP word ownership and ignores foreign compatibility settings (${route}, ${alignment})`, async () => {

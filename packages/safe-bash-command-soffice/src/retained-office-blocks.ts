@@ -33,6 +33,7 @@ import type { SofficeSnapshot } from "./retained-input.js";
 export class RetainedOfficeBlocks implements RetainedTextBlocks {
   renumberFootnotes?: NonNullable<RetainedTextBlocks["renumberFootnotes"]>;
   noteNumbering: Partial<Record<"footnote" | "endnote", {format: string; start: number; restart: string}>> = {};
+  bodyTextOriginOffset?: number;
   documentKeywords?: SofficeSnapshot | undefined;
   documentSubject?: SofficeSnapshot | undefined;
   documentAuthor?: SofficeSnapshot | undefined;

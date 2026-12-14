@@ -122,13 +122,13 @@ for (const mode of ["sync", "command"] as const) it(`uses actual ${family} advan
     const glyphs = (await convert(input, mode)).getPage(0).evaluateDisplayList().glyphs;
     const marker = glyphs[0]!, body = glyphs.filter(g => g.unicode === "B");
     assert.equal(body.length, 2);
-    assert.ok(Math.abs(marker.matrix[4] - markerX) < 0.03, `${suffix}/${alignment} marker ${marker.matrix[4]}`);
+    assert.ok(Math.abs(marker.matrix[4] - (markerX + 0.1)) < 0.03, `${suffix}/${alignment} marker ${marker.matrix[4]}`);
     if (suffix === "tab") {
-      assert.equal(body[0]!.matrix[4], 50);
+      assert.equal(body[0]!.matrix[4], 50.1);
       assert.ok(body[0]!.baselineY < marker.baselineY, "tab leaves too little room for the first word");
-    } else assert.ok(Math.abs(body[0]!.matrix[4] - bodyX) < 0.03, `${suffix}/${alignment} body ${body[0]!.matrix[4]}`);
+    } else assert.ok(Math.abs(body[0]!.matrix[4] - (bodyX + 0.1)) < 0.03, `${suffix}/${alignment} body ${body[0]!.matrix[4]}`);
     assert.ok(body[1]!.baselineY < marker.baselineY, "second word wraps");
-    assert.equal(body[1]!.matrix[4], 50, "wrapped body resumes paragraph indent");
+    assert.equal(body[1]!.matrix[4], 50.1, "wrapped body resumes paragraph indent");
   }
 });
 
@@ -203,7 +203,7 @@ it(`retains mapped Symbol ${code} outlines and advances (${mode})`, async () => 
       [key, typeof value === "number" ? Math.round((value - (key.startsWith("x") ? marker.matrix[4] : marker.baselineY)) * 100000) / 100000 : value])));
     assert.deepEqual(relative, reference.outline);
     assert.ok(Math.abs(line[2]!.matrix[4] - marker.matrix[4] - reference.advance) < 0.06);
-    assert.ok(Math.abs(marker.matrix[4] - 108) < 0.01);
+    assert.ok(Math.abs(marker.matrix[4] - 108.1) < 0.01);
     assert.ok(Math.abs(marker.baselineY - (709.7 - index * 24.5)) < 0.06);
   }
 });
@@ -331,7 +331,7 @@ it(`retains DejaVu Wingdings fallback ${reference.code.toString(16)} (${mode})`,
     assert.equal(createHash("sha256").update(JSON.stringify(relative)).digest("hex"), reference.renderedOutline);
     assert.ok(Math.abs(marker.baselineY - expected.baselineY) < 0.06);
     // Existing list origins differ by 0.1pt; compare the body advance separately.
-    assert.ok(Math.abs(marker.matrix[4] - (expected.markerX - 0.1)) < 0.01);
+    assert.ok(Math.abs(marker.matrix[4] - expected.markerX) < 0.01);
     assert.ok(Math.abs(line[2]!.matrix[4] - marker.matrix[4] - (expected.bodyX - expected.markerX)) < 0.06);
   }
 });

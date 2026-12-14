@@ -46,7 +46,7 @@ test(`inline image tracking matches WASM: ${name} (${route})`, async () => {
     if (!name.includes("compose")) {
       const origins = glyphs.flatMap(g => [...g.unicode].map(() => g.matrix[4]));
       assert.equal(origins.length, expected.originalGlyphX.length);
-      for (let i = 0; i < origins.length; i++) assert.ok(Math.abs(origins[i]! - expected.originalGlyphX[i]!) < 0.00001);
+      for (let i = 0; i < origins.length; i++) assert.ok(Math.abs(origins[i]! - (name.includes("-rtl-") ? 0 : 0.1) - expected.originalGlyphX[i]!) < 0.00001);
       for (const glyph of glyphs) {
         const target = expected.glyphs.find(g => g.text === glyph.unicode[0])!;
         assert.ok(Math.abs(glyph.matrix[4] - target.x) < 0.26);

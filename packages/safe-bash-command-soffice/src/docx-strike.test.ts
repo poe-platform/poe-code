@@ -161,8 +161,8 @@ for (const mode of ["command", "sync"] as const) {
         assert.ok(path.strokeColor && path.strokeWidth > 0);
         const points = path.segments.filter(s => s.kind === "move" || s.kind === "line");
         assert.equal(points.length, 2);
-        assert.ok(Math.abs(points[0]!.x - target[0]!.matrix[4]) < 0.001);
-        assert.ok(Math.abs(points[1]!.x - display.glyphs[13]!.matrix[4]) < 0.001);
+        assert.ok(Math.abs(points[0]!.x - (target[0]!.matrix[4] - 0.1)) < 0.001);
+        assert.ok(Math.abs(points[1]!.x - (display.glyphs[13]!.matrix[4] - 0.1)) < 0.001);
         assert.ok(points.every(p => p.y > target[0]!.baselineY + 1 && p.y < target[0]!.baselineY + 5));
       }
     });

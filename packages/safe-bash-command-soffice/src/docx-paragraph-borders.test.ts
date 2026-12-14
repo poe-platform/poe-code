@@ -41,8 +41,8 @@ for (const mode of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
       assert.equal(display.glyphs.map(g => g.unicode).join(""), "AbCdEfAfter paragraph");
       assert.ok(display.glyphs.slice(0, 6).every(g => g.fontSize === 20));
       assert.ok(display.glyphs.slice(6).every(g => g.fontSize === 11));
-      assert.equal(display.glyphs[0]!.matrix[4], 72);
-      assert.equal(display.glyphs[6]!.matrix[4], 72);
+      assert.equal(display.glyphs[0]!.matrix[4], 72.1);
+      assert.equal(display.glyphs[6]!.matrix[4], 72.1);
       // LibreOffice 24.2.7.2: baselines 701.45 and 670.05, red rule
       // x=72..540, y=690..693 (PDF coordinates). Allow the existing font
       // metric differences, while checking appearance independently of text.

@@ -70,7 +70,7 @@ it(`keeps surrounding paragraphs and table in column ${column + 1} (${route})`, 
   const text = display.glyphs.map(g => g.unicode).join("");
   assert.equal(text, "BeforeA1B1A2B2After");
   const left = 72 + column * 162;
-  for (const label of ["Before", "A1", "A2", "After"]) assert.equal(display.glyphs[text.indexOf(label)]!.matrix[4], left);
+  for (const label of ["Before", "A1", "A2", "After"]) assert.equal(display.glyphs[text.indexOf(label)]!.matrix[4], left + (label === "Before" || label === "After" ? 0.1 : 0));
   const beforeY = display.glyphs[0]!.baselineY, firstY = display.glyphs[6]!.baselineY, lastY = display.glyphs[10]!.baselineY, afterY = display.glyphs[14]!.baselineY;
   assert.ok(beforeY > firstY); assert.equal(firstY - lastY, 100); assert.ok(lastY - afterY > 80);
   assert.ok(display.glyphs.every(g => g.bbox[0] >= left && g.bbox[2] <= left + 144));

@@ -53,8 +53,8 @@ for (const variant of route === "file" || route === "async" ? ["direct"] : ["pla
       assert.equal(glyph.fontName.replaceAll("-", ""), variant === "times" ? "LiberationSerif" : variant === "mono" ? "LiberationMono" : "LiberationSans");
       assert.equal(glyph.baselineY, glyphs[0]!.baselineY);
     }
-    assert.ok(Math.abs(target[0]!.matrix[4] - 128.7) < 0.05);
-    assert.ok(Math.abs(glyphs[20]!.matrix[4] - 90) < 0.001);
+    assert.ok(Math.abs(target[0]!.matrix[4] - 128.8) < 0.05);
+    assert.ok(Math.abs(glyphs[20]!.matrix[4] - 90.1) < 0.001);
   });
 }
 

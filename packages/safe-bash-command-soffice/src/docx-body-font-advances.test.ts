@@ -29,7 +29,7 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM glyph origins. Normalize
-// each line independently: Writer's separate 0.1pt page-origin offset remains.
+// each line independently while checking the separate 0.1pt text-device origin.
 for (const route of ["sync", "command", "async", "file"] as const)
 for (const sample of measurements)
 if (route === "sync" || route === "command" || sample.name === "arial-t-c1")
@@ -41,7 +41,7 @@ it(`paints embedded body font advances: ${sample.name} (${route})`, async () => 
   let offset = 0;
   for (const line of sample.lines) {
     const actual = glyphs.slice(offset, offset + line.text.length);
-    assert.ok(Math.abs(actual[0]!.matrix[4] - 90) < 0.00001, "unchanged page origin");
+    assert.ok(Math.abs(actual[0]!.matrix[4] - 90.1) < 0.00001, "Writer text-device origin");
     for (const [index, glyph] of actual.entries()) {
       assert.equal(glyph.fontSize, 12);
       assert.equal(glyph.fontName.replaceAll("-", ""), sample.font);
@@ -74,7 +74,7 @@ it(`preserves explicit baseline reset paint boundaries (${route})`, async () => 
       assert.equal(glyph.fontSize, 12);
       assert.equal(glyph.fontName, "LiberationSans");
     }
-    assert.equal(glyphs[0]!.matrix[4], 90, "independent page origin stays unchanged");
+    assert.equal(glyphs[0]!.matrix[4], 90.1, "independent text-device origin");
   }
 });
 
@@ -100,7 +100,7 @@ it(`preserves mixed-face paint positions and decoration at 9 and 18pt (${route})
   for (const [line, size] of [9, 18].entries()) {
     let x = 90, layoutX = 90;
     for (const [index, face] of faces.entries()) {
-      x = layoutX;
+      x = layoutX + 0.1;
       for (const [character, advance] of face.advances.entries()) {
         const width = Math.trunc(advance * 1000 / 2048);
         const glyph = glyphs[line * faces.length * 3 + index * 3 + character]!;
@@ -119,7 +119,7 @@ it(`preserves mixed-face paint positions and decoration at 9 and 18pt (${route})
     }
     const baseline = glyphs[line * faces.length * 3]!.baselineY;
     const ends = paths.flatMap(path => path.segments.filter(segment => segment.kind === "line" && Math.abs(segment.y - baseline) < 3).map(segment => segment.kind === "line" ? segment.x : 0));
-    assert.ok(Math.abs(Math.max(...ends) - x) < 0.00001, "underline ends at the final painted advance");
+    assert.ok(Math.abs(Math.max(...ends) - (x - 0.1)) < 0.00001, "underline retains its independent layout origin and painted advance");
   }
 });
 
@@ -136,7 +136,7 @@ it(`keeps ${fixture} painting bounded and atomic on ${failure}`, async t => {
   });
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length);
-    if (new TextDecoder().decode(bytes).includes(fixture === "docx-body-tracking-layout/body" ? "103.392" : "/Embedded")) {
+    if (new TextDecoder().decode(bytes).includes(fixture === "docx-body-tracking-layout/body" ? "103.492" : "/Embedded")) {
       await this.prepare(); painted = true;
       if (failure === "cancellation") controller.abort();
       if (failure === "storage") throw new Error("font storage failed");

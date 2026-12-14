@@ -1714,7 +1714,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       let previous = element.open;
       for await (const drawing of xml.elements(element.open + 1, element.end, ["drawing", "pict"])) {
         if (inCell) {
-          textOffset += (await text({...element, open: previous, end: drawing.first})).size;
+          // Prefix scans revisit the same cell anchors as the paragraph/layout reads.
+          textOffset += (await text({...element, open: previous, end: drawing.first}, false, element, false, true)).size;
           previous = drawing.end;
         }
         let reference: XmlRange | undefined;

@@ -47,4 +47,4 @@ run-report save options.
 
 This package does not read or expose environment variables.
 
-For Workers without Node compatibility, import `AcpClient` from `@poe-code/poe-acp-client/client` and pass an injected `transport`. Process spawning remains a host capability.
+For Workers without Node compatibility, import `AcpClient` from `@poe-code/poe-acp-client/client` and pass an injected `transport`. Process spawning remains a host capability. Install the public `@poe-platform/safe-fs` peer alongside this package; the Worker entrypoint shares its path helpers with your filesystem runtime.

@@ -1,0 +1,11 @@
+{
+  "source": "SSA Form SS-5 (12-2024), supplied regression fixture; https://www.ssa.gov/forms/ss-5.pdf",
+  "originalSha256": "281da43ef49cb74103515b9a6a27c70fc429070dbf93f6758dc425d47fb8620b",
+  "controls": {
+    "decrypted.pdf": "qpdf --decrypt ss-5.pdf decrypted.pdf",
+    "clear-linear.pdf": "qpdf --linearize decrypted.pdf clear-linear.pdf",
+    "encrypted-flat.pdf": "qpdf --encrypt '' owner-demo 128 --use-aes=y -- decrypted.pdf encrypted-flat.pdf"
+  },
+  "tool": "qpdf 11.9.0",
+  "formData": "Synthetic example values in values.xfdf; expected.json records the 44 requested leaf-field values."
+}

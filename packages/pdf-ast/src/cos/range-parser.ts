@@ -7,6 +7,8 @@ import { CosRangeLexer, isPdfDelimiter, isPdfWhitespace } from "./lexer.js";
 import { StoredMetadataStack, appendStoredRecord } from "../content/stored-record.js";
 import { parseValueSteps, type ValueArrayStorage, type ValueContainer } from "./value-parser.js";
 
+type RangeSource = Pick<PdfFileSource, "size" | "chunkBytes" | "read" | "stream" | "retainMemory" | "memoryBudget">;
+
 export interface ParseCosRangeOptions extends ValueArrayStorage {
   /** Recover damaged stream lengths at the first endstream, as QPDF does. */
   readonly streamRecovery?: "qpdf";
@@ -46,14 +48,14 @@ function limit(value: number | undefined, name: string): number {
   return result;
 }
 
-async function byteAt(source: PdfFileSource, offset: number, signal?: AbortSignal): Promise<number | undefined> {
+async function byteAt(source: RangeSource, offset: number, signal?: AbortSignal): Promise<number | undefined> {
   if (offset < 0 || offset >= source.size) return undefined;
   return (await source.read(offset, 1, signal))[0];
 }
 
 // Probe only a fixed keyword, rather than lexing an arbitrarily large binary
 // token when an incorrect /Length points into the middle of a payload.
-async function keywordAt(source: PdfFileSource, offset: number, word: string, signal?: AbortSignal): Promise<number | undefined> {
+async function keywordAt(source: RangeSource, offset: number, word: string, signal?: AbortSignal): Promise<number | undefined> {
   const lexer = new CosRangeLexer(source, { start: offset, ...(signal ? { signal } : {}) });
   try {
     await lexer.skipWhitespaceAndComments();
@@ -66,7 +68,7 @@ async function keywordAt(source: PdfFileSource, offset: number, word: string, si
   } finally { lexer.close(); }
 }
 
-async function findEndstream(source: PdfFileSource, start: number, signal?: AbortSignal, streamRecovery?: ParseCosRangeOptions["streamRecovery"]): Promise<number> {
+async function findEndstream(source: RangeSource, start: number, signal?: AbortSignal, streamRecovery?: ParseCosRangeOptions["streamRecovery"]): Promise<number> {
   const marker = "endstream";
   let matched = 0;
   let position = start;
@@ -160,7 +162,7 @@ export async function parseCosRangeValue(source: Pick<PdfFileSource, "size" | "c
 /** Parse one indexed indirect object without retaining the file or its stream
  * payload. Structural nodes are bounded by maxNodes, maxTokenBytes and depth;
  * input windows use the caller's retained source cache. The caller owns source. */
-export async function parseCosRangeObject(source: PdfFileSource, offset: number, options: ParseCosRangeOptions = {}): Promise<PdfRangeObject> {
+export async function parseCosRangeObject(source: RangeSource, offset: number, options: ParseCosRangeOptions = {}): Promise<PdfRangeObject> {
   const depth = limit(options.maxRecursionDepth, "maxRecursionDepth");
   const nodes = limit(options.maxNodes, "maxNodes");
   const tokenBytes = limit(options.maxTokenBytes, "maxTokenBytes");

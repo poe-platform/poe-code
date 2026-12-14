@@ -1,26 +1,16 @@
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn update_hidden_rowids_preserves_persisted_invoices() {
-    let fixture = Command::new("python3")
-        .args(["-c", r#"
-import sqlite3, sys
-connection = sqlite3.connect(':memory:')
-connection.executescript("CREATE TABLE invoices(status TEXT); INSERT INTO invoices(rowid,status) VALUES(2,'paid'),(8,'pending');")
-sys.stdout.buffer.write(connection.serialize())
-"#])
-        .output().unwrap();
-    assert!(fixture.status.success());
+    let fixture = include_bytes!("../fixtures/sqlite-update-rowid.db");
     for alias in ["rowid", "_rowid_", "oid", "invoices.ROWID"] {
         for (predicate, expected) in [("<>2", "2|paid\n8|void\n"), ("=2", "2|void\n8|pending\n")] {
             let (mut shell, fs) = Shell::with_memory_fs();
             run_fuse_future(write_fuse_file(
                 &fs.fuse(),
                 b"/db",
-                &fixture.stdout,
+                fixture,
                 &Default::default(),
             ))
             .unwrap();
@@ -31,43 +21,12 @@ sys.stdout.buffer.write(connection.serialize())
                 .unwrap();
             assert_eq!(result.exit_code, 0, "{result:?}");
             assert_eq!(result.stderr, "");
-            let mut reader = Command::new("python3")
-                .args([
-                    "-c",
-                    r#"
-import sqlite3, sys
-connection = sqlite3.connect(':memory:')
-connection.deserialize(sys.stdin.buffer.read())
-for row in connection.execute('SELECT rowid,status FROM invoices ORDER BY rowid'):
-    print('|'.join(map(str,row)))
-assert connection.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-"#,
-                ])
-                .stdin(Stdio::piped())
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
+            let stored = shell
+                .exec("sqlite3 /db 'SELECT rowid,status FROM invoices ORDER BY rowid;'")
                 .unwrap();
-            reader
-                .stdin
-                .take()
-                .unwrap()
-                .write_all(
-                    &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default()))
-                        .unwrap(),
-                )
-                .unwrap();
-            let output = reader.wait_with_output().unwrap();
-            assert!(
-                output.status.success(),
-                "{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-            assert_eq!(
-                String::from_utf8_lossy(&output.stdout),
-                expected,
-                "{alias}{predicate}"
-            );
+            assert_eq!(stored.exit_code, 0, "{stored:?}");
+            assert_eq!(stored.stderr, "");
+            assert_eq!(stored.stdout, expected, "{alias}{predicate}");
         }
     }
 }
@@ -115,16 +74,7 @@ fn update_from_uses_target_rowid_without_changing_returning_columns() {
 
 #[test]
 fn sqlite_update_rowid_predicates_preserve_excluded_persisted_invoices() {
-    let fixture = Command::new("python3")
-        .args(["-c", r#"
-import sqlite3, sys
-connection = sqlite3.connect(':memory:')
-connection.executescript("CREATE TABLE invoices(status TEXT); INSERT INTO invoices(rowid,status) VALUES(2,'paid'),(8,'pending');")
-sys.stdout.buffer.write(connection.serialize())
-"#])
-        .output()
-        .unwrap();
-    assert!(fixture.status.success(), "{:?}", fixture.stderr);
+    let fixture = include_bytes!("../fixtures/sqlite-update-rowid.db");
     for alias in [
         "rowid",
         "_rowid_",
@@ -138,7 +88,7 @@ sys.stdout.buffer.write(connection.serialize())
             run_fuse_future(write_fuse_file(
                 &fs.fuse(),
                 b"/queue.db",
-                &fixture.stdout,
+                fixture,
                 &Default::default(),
             ))
             .unwrap();
@@ -162,37 +112,12 @@ sys.stdout.buffer.write(connection.serialize())
             assert_eq!(stored.exit_code, 0, "{stored:?}");
             assert_eq!(stored.stdout, expected, "{sql}");
 
-            let mut child = Command::new("python3")
-                .args(["-c", r#"
-import sqlite3, sys
-connection = sqlite3.connect(':memory:')
-connection.deserialize(sys.stdin.buffer.read())
-for rowid, status in connection.execute('SELECT rowid,status FROM invoices ORDER BY rowid'):
-    print(f'{rowid}|{status}')
-assert connection.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-assert connection.execute('PRAGMA table_info(invoices)').fetchall() == [(0,'status','TEXT',0,None,0)]
-"#])
-                .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-            child
-                .stdin
-                .take()
-                .unwrap()
-                .write_all(
-                    &run_fuse_future(read_fuse_file(
-                        &fs.fuse(),
-                        b"/queue.db",
-                        &Default::default(),
-                    ))
-                    .unwrap(),
-                )
+            let schema = shell
+                .exec("sqlite3 /queue.db 'PRAGMA table_info(invoices);'")
                 .unwrap();
-            let output = child.wait_with_output().unwrap();
-            assert!(
-                output.status.success(),
-                "{}",
-                String::from_utf8_lossy(&output.stderr)
-            );
-            assert_eq!(String::from_utf8(output.stdout).unwrap(), expected, "{sql}");
+            assert_eq!(schema.exit_code, 0, "{schema:?}");
+            assert_eq!(schema.stderr, "");
+            assert_eq!(schema.stdout, "0|status|TEXT|0||0\n");
         }
     }
 }

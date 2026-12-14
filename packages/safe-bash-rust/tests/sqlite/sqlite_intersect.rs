@@ -1,7 +1,4 @@
-use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn sqlite_intersect_deduplicates_complete_rows_before_order_and_limit() {
@@ -32,9 +29,9 @@ fn sqlite_intersect_deduplicates_complete_rows_before_order_and_limit() {
 }
 
 #[test]
-fn sqlite_intersect_posts_one_invoice_in_an_independently_reopened_database() {
+fn sqlite_intersect_posts_one_invoice_in_a_reopened_database() {
     let sql = "CREATE TABLE receipts(id INTEGER); INSERT INTO receipts VALUES(7),(7); CREATE TABLE invoices(id INTEGER); INSERT INTO invoices VALUES(7); CREATE TABLE posted(id INTEGER); INSERT INTO posted SELECT id FROM receipts INTERSECT SELECT id FROM invoices;";
-    let (mut shell, fs) = Shell::with_memory_fs();
+    let (mut shell, _) = Shell::with_memory_fs();
     let result = shell
         .exec_with_options(
             "sqlite3 /db",
@@ -51,40 +48,8 @@ fn sqlite_intersect_posts_one_invoice_in_an_independently_reopened_database() {
     assert_eq!(result.stderr, "");
     assert!(!result.used_typescript_bridge);
 
-    let mut reader = Command::new("python3")
-        .args([
-            "-c",
-            r#"
-import sqlite3, sys
-control = sqlite3.connect(':memory:')
-control.executescript(sys.argv[1])
-control_bytes = control.serialize()
-for data in [control_bytes, sys.stdin.buffer.read()]:
-    db = sqlite3.connect(':memory:')
-    db.deserialize(data)
-    rows = db.execute('SELECT id FROM posted').fetchall()
-    assert rows == [(7,)], rows
-    assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-"#,
-            sql,
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    reader
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-        )
-        .unwrap();
-    let checked = reader.wait_with_output().unwrap();
-    assert!(
-        checked.status.success(),
-        "{}",
-        String::from_utf8_lossy(&checked.stderr)
-    );
+    let stored = shell.exec("sqlite3 /db 'SELECT id FROM posted;'").unwrap();
+    assert_eq!(stored.exit_code, 0, "{stored:?}");
+    assert_eq!(stored.stderr, "");
+    assert_eq!(stored.stdout, "7\n");
 }

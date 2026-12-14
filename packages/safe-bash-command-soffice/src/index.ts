@@ -3124,6 +3124,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       for (const line of finalLayout[kind]) {
         // Writer offsets LTR text by one 720dpi device pixel, after layout.
         const textOriginOffset = line.direction === "ltr" ? bodyTextOriginOffset : 0;
+        // DOCX ordinary stories share body PDF widths, independently of layout.
+        const integerPaintWidths = !!stories?.bodyFontMetrics || !!stories?.headerFontMetrics && line.direction === "ltr";
         const baseline = top - (line.ascent ?? line.height - 4);
         if (line.shaped) {
           drawDocxBidiLine(doc, page, line.shaped, finalLayout.left, baseline, 11, textOriginOffset);
@@ -3146,6 +3148,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const baseline = top - (line.ascent ?? line.height - 4) + (run.baselineRise ?? 0);
             const color = run.color ?? "000000";
             const font = runFont(run.fontFamily, !!run.bold, !!run.italic, run.text, !!stories?.bodyFontMetrics), size = run.size ?? 11;
+            const paintFont = runFont(run.fontFamily, !!run.bold, !!run.italic, run.text, integerPaintWidths);
             const paint = {r: Number.parseInt(color.slice(0, 2), 16) / 255, g: Number.parseInt(color.slice(2, 4), 16) / 255, b: Number.parseInt(color.slice(4, 6), 16) / 255};
             const x = finalLayout.left + run.x, paintX = x + textOriginOffset, scale = (run.horizontalScale ?? 100) / 100;
             if (run.highlight && run.text) {
@@ -3161,7 +3164,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             if (run.shadow && !run.emboss && !run.imprint) {
               const content = page.getContentAst();
-              for (const shadow of docxTextShadow(run.text, paintX, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning, run.layoutSize)) content.push(shadow);
+              for (const shadow of docxTextShadow(run.text, paintX, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning, run.layoutSize, integerPaintWidths, !!stories?.bodyFontMetrics)) content.push(shadow);
               page.setContentAst(content);
             }
             if (run.emboss || run.imprint) {
@@ -3174,7 +3177,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   {kind: "state-op", operator: "rg", operands: [relief, relief, relief].map(value => cosNumber(value))},
                   {kind: "path-op", segments, paint: "f"}
                 ]}]});
-                reliefX += font.widthOfTextAtSize(character, run.layoutSize ?? size) * scale;
+                reliefX += (paintFont.widthOfTextAtSize(character, size) + font.widthOfTextAtSize(character, (run.layoutSize ?? size) - size)) * scale;
                 previous = character;
               }
               page.setContentAst(content);
@@ -3188,20 +3191,20 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   + font.widthOfTextAtSize(previous, (run.layoutSize ?? size) - size) : 0);
               if (kern) {
                 if (segment) {
-                  const options = {x: paintX + advance, y: baseline, size, font, color: foreground};
+                  const options = {x: paintX + advance, y: baseline, size, font: paintFont, color: foreground};
                   if (run.outline && !run.emboss && !run.imprint) drawOutlinedText(page, segment, options);
                   else page.drawText(segment, options);
                 }
-                advance += font.widthOfTextAtSize(segment, size) + kern; segment = "";
+                advance += paintFont.widthOfTextAtSize(segment, size) + kern; segment = "";
               }
               segment += char; previous = char;
             }
             if (segment) {
-              const options = {x: paintX + advance, y: baseline, size, font, color: foreground};
+              const options = {x: paintX + advance, y: baseline, size, font: paintFont, color: foreground};
               if (run.outline && !run.emboss && !run.imprint) drawOutlinedText(page, segment, options);
               else page.drawText(segment, options);
             }
-            advance += font.widthOfTextAtSize(segment, size)
+            advance += paintFont.widthOfTextAtSize(segment, size)
               + font.widthOfTextAtSize(previous, (run.layoutSize ?? size) - size);
             if (scale !== 1) {
               const content = page.getContentAst(), drawings = content.splice(contentStart);
@@ -3210,6 +3213,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               ]});
               page.setContentAst(content);
             }
+            // Decorations retain their layout widths after the glyph-only correction.
+            advance += font.widthOfTextAtSize(run.text, size) - paintFont.widthOfTextAtSize(run.text, size);
             advance *= scale;
             if (run.text) advance += Math.max(0, docxCharacterSpacing(run.characterSpacing, size));
             if (run.emphasis) {

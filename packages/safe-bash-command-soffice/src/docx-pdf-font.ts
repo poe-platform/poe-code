@@ -57,8 +57,8 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold
     const bytes = readZipArchiveEntries(Uint8Array.from(atob((style === "UnicodeBold" ? docxBoldUnicodeFontData : style === "Unicode" && family === "Courier" ? docxMonoUnicodeFontData : data && style !== "Unicode" ? data[style] : calcFontData[style]).zip), char => char.charCodeAt(0))).get("font.ttf")!;
     font = parseTrueTypeFont(bytes);
     if ((family === "Arial" || family === "Times New Roman") && style !== "Unicode" && style !== "UnicodeBold") {
-      // Body Tj widths use Writer's integer division of the embedded hmtx
-      // advances. Other stories and shaping retain their existing metrics.
+      // Simple-script painting can use Writer's integer division of embedded
+      // hmtx advances. Layout and shaping retain their existing metrics.
       const parsed = font, widths = new Map<number, number>();
       const name = docxFontName(family, style === "Bold" || style === "BoldItalic", style === "Italic" || style === "BoldItalic");
       for (let code = 32; !integerWidths && code < 256; code++) {

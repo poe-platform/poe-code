@@ -113,8 +113,10 @@ const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 function styled(kind: "header" | "footer", underline: string | undefined, wrapped = false) {
   const run = (text: string, decoration: string | undefined, properties = "") => `<w:r><w:rPr>${properties}${decoration === undefined ? "" : `<w:u w:val="${decoration}"/>`}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
   const paragraphs = [["Arial", 8, ""], ["Times New Roman", 12, "<w:b/>"], ["Courier New", 24, "<w:i/>"]].map(([family, size, face]) => {
+    // Keep the target paint portion separate in the undecorated control too:
+    // integer glyph widths differ from the layout origin of a new portion.
     const properties = `<w:rFonts w:ascii="${family}"/><w:sz w:val="${Number(size) * 2}"/><w:color w:val="006699"/>${face}`;
-    return `<w:p>${run("Before ", undefined, properties)}${run(wrapped ? "HHHH HHHH HHHH HHHH HHHH HHHH" : "HHHH", underline, properties)}${run("N", "none", properties)}${run("Z", "0", properties)}${run("F", "false", properties)}${run("O", "off", properties)}${run(" After", undefined, properties)}</w:p>`;
+    return `<w:p>${run("Before ", undefined, properties)}${run(wrapped ? "HHHH HHHH HHHH HHHH HHHH HHHH" : "HHHH", underline, properties + '<w:position w:val="0"/>')}${run("N", "none", properties)}${run("Z", "0", properties)}${run("F", "false", properties)}${run("O", "off", properties)}${run(" After", undefined, properties)}</w:p>`;
   }).join("");
   const tag = kind === "header" ? "hdr" : "ftr";
   return createStoredZipArchive(Object.fromEntries(Object.entries({

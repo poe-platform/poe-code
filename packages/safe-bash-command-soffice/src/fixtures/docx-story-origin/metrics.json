@@ -2153,7 +2153,7 @@
     "name": "header-multiglyph",
     "story": "header",
     "mode": "multiglyph",
-    "exact": false,
+    "exact": true,
     "own": [
       [
         "A",
@@ -4537,7 +4537,7 @@
     "name": "footer-multiglyph",
     "story": "footer",
     "mode": "multiglyph",
-    "exact": false,
+    "exact": true,
     "own": [
       [
         "A",

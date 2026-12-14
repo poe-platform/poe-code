@@ -87,10 +87,10 @@ it(`keeps inherited, overridden and script ${kind} fonts continuous (${route})`,
     close(glyph.baselineY - story[0]!.baselineY, index === 2 ? 4.7 : 0, "script/reset baseline", 0.051);
     assert.ok(glyph.outline?.segments.length);
     if (index) {
-      const previous = story[index - 1]!;
-      // The automatic script uses 139 twips for layout but 7pt for PDF painting.
-      const advance = (previous.bbox[2] - previous.matrix[4]) * (index === 3 ? 6.95 / 7 : 1);
-      close(glyph.matrix[4], previous.matrix[4] + advance, "adjacent runs use the layout advance", 0.01);
+      // Recorded portion origins retain layout widths; integer PDF widths
+      // can differ. Automatic script layout is 139 twips, while paint is 7pt.
+      const origins = [0, 8.664, 17.328, 22.3459, 31.0099, 38.2099, 46.8739, 56.2099, 64.8739, 74.2099];
+      close(glyph.matrix[4] - story[0]!.matrix[4], origins[index]!, "adjacent runs retain the layout origin", 0.00001);
     }
   }
 });

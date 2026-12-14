@@ -9,8 +9,8 @@ import measurements from "./fixtures/docx-story-origin/metrics.json" with {type:
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. All 26 controls are retained:
-// 17 become exact; RTL, aligned text, 24pt footer height and multi-glyph
-// advances retain their separate residuals. No native reference commands.
+// 19 are exact after the glyph-width correction; RTL, aligned text and
+// 24pt footer height retain their separate residuals. No native reference commands.
 const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-story-origin/${name}.docx`, import.meta.url)));
 for (const route of ["sync", "file", "async", "command"] as const)
 for (const sample of measurements)

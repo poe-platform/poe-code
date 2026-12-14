@@ -2566,6 +2566,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       for (const line of finalLayout[kind]) {
         // Writer offsets LTR text by one 720dpi device pixel, after layout.
         const textOriginOffset = line.direction === "ltr" ? text.bodyTextOriginOffset ?? 0 : 0;
+        // DOCX ordinary stories share body PDF widths, independently of layout.
+        const integerPaintWidths = !!stories?.bodyFontMetrics || !!stories?.headerFontMetrics && line.direction === "ltr";
         const baseline = top - (line.ascent ?? line.height - 4);
         if (line.shaped) {
           await pdf.append("BT\n");
@@ -2599,7 +2601,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append(`q\n${color} rg\n${finalLayout.left + run.x} ${portionBaseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
             }
             if (run.shadow && !run.emboss && !run.imprint) {
-              for (const shadow of docxTextShadow(run.text, paintX, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning, run.layoutSize)) {
+              for (const shadow of docxTextShadow(run.text, paintX, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning, run.layoutSize, integerPaintWidths, !!stories?.bodyFontMetrics)) {
                 signal.throwIfAborted();
                 await pdf.append(serializeContentAst([shadow]));
               }
@@ -2612,7 +2614,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (previous) x += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) * scale : 0)
                   + docxPortionTracking(previous, character, docxCharacterSpacing(run.characterSpacing, size));
                 await pdf.emboss(docxEmbossPaths(character, x, baseline, size, !!run.bold, !!run.italic, run.fontFamily, scale, undefined, run.imprint ? -0.3 : 0.3), rgb);
-                x += docxRunWidth(character, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily, false, 0, !!stories?.bodyFontMetrics) * scale;
+                x += (docxRunWidth(character, size, !!run.bold, !!run.italic, run.fontFamily, false, 0, integerPaintWidths)
+                  + docxRunWidth(character, (run.layoutSize ?? size) - size, !!run.bold, !!run.italic, run.fontFamily, false, 0, !!stories?.bodyFontMetrics)) * scale;
                 previous = character;
               }
             }
@@ -2624,14 +2627,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 + (previous ? docxPortionTracking(previous, char, docxCharacterSpacing(run.characterSpacing, size)) / size / scale
                   + docxRunWidth(previous, (run.layoutSize ?? size) - size, !!run.bold, !!run.italic, run.fontFamily, false, 0, !!stories?.bodyFontMetrics) / size : 0);
               if (kern) {
-                if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily, 0, undefined, !!stories?.bodyFontMetrics);
+                if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily, 0, undefined, integerPaintWidths);
                 await pdf.append(`[${formatPdfNumber(-kern * 1000)}] TJ\n`);
                 advance += kern * size; segment = "";
               }
               segment += char; previous = char;
             }
-            if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily, 0, undefined, !!stories?.bodyFontMetrics);
+            if (segment) advance += await pdf.text(segment, !!run.bold, size, run.italic, run.fontFamily, 0, undefined, integerPaintWidths);
             advance += docxRunWidth(previous, (run.layoutSize ?? size) - size, !!run.bold, !!run.italic, run.fontFamily, false, 0, !!stories?.bodyFontMetrics);
+            // Decorations retain their layout widths after the glyph-only correction.
+            advance += docxRunWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily, false, 0, !!stories?.bodyFontMetrics)
+              - docxRunWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily, false, 0, integerPaintWidths);
             advance *= scale;
             if (run.text) advance += Math.max(0, docxCharacterSpacing(run.characterSpacing, size));
             await pdf.append("ET\n");

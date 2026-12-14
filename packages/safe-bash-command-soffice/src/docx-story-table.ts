@@ -52,7 +52,7 @@ export class DocxStoryTable<Image = never> {
       this.cell = undefined;
     } else if (name === "tr") {
       if (!this.row || this.cell || this.row.length !== this.widths?.length) throw new Error("Unsupported DOCX header/footer incomplete table row");
-      this.story.addRow(this.row);
+      this.story.addRow(this.row, this.rows > 0);
       this.row = undefined; this.rows++;
     } else if (name === "tbl") {
       if (!this.widths || this.row || !this.rows) throw new Error("Invalid DOCX header/footer empty table");

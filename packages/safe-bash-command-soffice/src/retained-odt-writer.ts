@@ -178,9 +178,13 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     } finally { await iterator.return?.(); }
   };
   const story = async (parts: DocxStories<SofficeSnapshot>["header"]) => {
-    let paragraphOpen = false;
+    let paragraphOpen = false, tableOpen = false;
     for (const part of parts) {
-      if (!paragraphOpen && !("alignment" in part)) {
+      if (tableOpen && (!("row" in part) || !part.continuesTable)) {
+        await append(masters, "</table:table><text:p>");
+        tableOpen = false; paragraphOpen = true;
+      }
+      if (!paragraphOpen && !tableOpen && !("alignment" in part)) {
         await append(masters, "<text:p>"); paragraphOpen = true;
       }
       if ("alignment" in part) {
@@ -204,11 +208,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       else if ("field" in part) await append(masters, part.field === "PAGE" ? '<text:page-number text:select-page="current">1</text:page-number>' : "<text:page-count>1</text:page-count>");
       else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height});
       else {
-        await append(masters, `</text:p><table:table table:name="Story${++serial}"><table:table-column table:number-columns-repeated="${part.row.length}"/><table:table-row>`);
+        if (!tableOpen) {
+          await append(masters, `</text:p><table:table table:name="Story${++serial}"><table:table-column table:number-columns-repeated="${part.row.length}"/>`);
+          tableOpen = true; paragraphOpen = false;
+        }
+        await append(masters, "<table:table-row>");
         for (const cell of part.row) { await append(masters, "<table:table-cell>"); await story(cell.parts); await append(masters, "</table:table-cell>"); }
-        await append(masters, "</table:table-row></table:table><text:p>");
+        await append(masters, "</table:table-row>");
       }
     }
+    if (tableOpen) await append(masters, "</table:table>");
     await append(masters, paragraphOpen ? "</text:p>" : "<text:p/>");
   };
   const lists: {id: number; number: number; item: "list-item" | "list-header"}[] = [];

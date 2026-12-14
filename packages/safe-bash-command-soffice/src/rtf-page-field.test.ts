@@ -66,6 +66,29 @@ for (const mode of ["sync", "async", "command", "file"] as const) {
     assert.ok(glyphs.slice(8).every(g => g.fontName === "Helvetica" && g.fontSize === 12));
   });
 
+  it(`preserves cached explicit PAGE formats beside live decimal fields (${mode})`, async () => {
+    const instructions = [
+      [String.raw`PAGE \\* ROMAN`, "IV"],
+      [String.raw`PAGE \\* roman \\* MERGEFORMAT`, "iv"],
+      [String.raw`PAGE \\* alphabetic`, "d"],
+      [String.raw`PAGE \\* Arabic`, "04"],
+      [String.raw`PAGE \\* MERGEFORMAT \\* ROMAN`, "IV"],
+      [String.raw`PAGE \\* UNKNOWN`, "cached"],
+      ["PAGE".padEnd(128), "long"]
+    ];
+    const fields = instructions.map(([instruction, cached]) => String.raw`{\field{\*\fldinst ${instruction}}{\fldrslt {\b\fs36 ${cached}}}}`).join(" ");
+    const pdf = await convert(String.raw`{\rtf1 Before ${fields} after ${field}\page ${fields} after ${field}}`);
+    assert.equal(pdf.pageCount, 2);
+    const cached = instructions.map(([, value]) => value).join(" ");
+    for (let page = 0; page < 2; page++) {
+      const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
+      const start = page === 0 ? "Before " : "";
+      assert.equal(glyphs.map(g => g.unicode).join(""), `${start}${cached} after ${page + 1}`);
+      assert.ok(glyphs.slice(start.length, start.length + cached.length).filter(g => g.unicode !== " ").every(g => g.fontName === "Helvetica-Bold" && g.fontSize === 18));
+      assert.ok(glyphs.slice(start.length + cached.length).every(g => g.fontName === "Helvetica" && g.fontSize === 12));
+    }
+  });
+
   it(`evaluates RTF PAGE fields after automatic pagination (${mode})`, async () => {
     const pdf = await convert(String.raw`{\rtf1\pgnstart5\fs96 ${Array.from({length: 16}, () => String.raw`Page: ${field}\par `).join("")}}`);
     assert.ok(pdf.pageCount > 1);

@@ -1,5 +1,5 @@
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
-import { docxPageField } from "./docx-body-fields.js";
+import { docxFieldWords } from "./docx-body-fields.js";
 import { docxFontFamilies, docxRunFont } from "./docx-run-font.js";
 
 /** The RTF compatibility grammar requests bytes and group state from its caller. */
@@ -157,7 +157,9 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
         resultDepth = 0;
       }
       if (instructionDepth && depth === instructionDepth) {
-        const field = instruction.length < 128 && docxPageField(instruction);
+        const words = docxFieldWords(instruction);
+        // RTF live markers carry only decimal identity; explicit formats keep their cached result.
+        const field = instruction.length < 128 && (words.length === 1 || words.length === 3 && words[1] === "\\*" && words[2]?.toUpperCase() === "MERGEFORMAT") && words[0]?.toUpperCase();
         if (fieldDepth) yield {kind: "group-write", index: (fieldDepth - 1) * 22 + 12, value: field === "PAGE" ? 2 : field === "NUMPAGES" ? 1 : 0};
         instructionDepth = 0; instruction = "";
       }

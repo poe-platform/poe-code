@@ -38,7 +38,7 @@ for (const [targetUnit, sourceUnit, matrix, indirect] of [
       stdin: (async function* () {})(), stdout: { async write() { assert.fail("Unexpected stdout"); } },
       stderr: { async write(bytes) { assert.fail(Buffer.from(bytes).toString()); } } });
     assert.equal(result.exitCode, 0);
-    const target = `q\n${targetContent}\nQ\n`, overlay = `q\n${matrix} cm\n${sourceContent}\nQ\n`;
+    const target = `q\n${targetContent}\nQ\n`, overlay = `q\n${matrix} cm\n0 0 100 80 re W n\n${sourceContent}\nQ\n`;
     for (const bytes of [files.get("out.pdf")!, await readFuseFile(fs, "/out.pdf")]) {
       const document = PdfDocument.load(bytes), output = document.getPage(0);
       assert.equal(Buffer.from(output.getRawContentStream()).toString(), mode === "overlay" ? target + overlay : overlay + target);

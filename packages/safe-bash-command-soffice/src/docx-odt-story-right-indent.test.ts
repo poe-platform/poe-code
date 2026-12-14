@@ -49,8 +49,8 @@ for (const kind of ["header", "footer"] as const) it(`retains signed and inherit
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   assert.deepEqual(input, original);
-  assert.deepEqual(inspect(files.get("/source.odt")!), cases.flatMap(([, right]) => [
-    {right: `${right}pt`, left: undefined, first: undefined}, {right: "0pt", left: undefined, first: undefined}
+  assert.deepEqual(inspect(files.get("/source.odt")!), cases.flatMap(([property, right]) => [
+    {right: `${right}pt`, left: property.includes('w:left="400"') ? "20pt" : "0pt", first: undefined}, {right: "0pt", left: "0pt", first: undefined}
   ]));
 });
 for (const kind of ["header", "footer"] as const) for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage"] as const) it(`keeps right-indent ODT IO bounded and publication atomic (${mode}, ${kind})`, async t => {

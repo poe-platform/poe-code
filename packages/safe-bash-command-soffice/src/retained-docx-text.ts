@@ -1096,9 +1096,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const paragraphSize = Number((paragraphRun >> 5n) & 2047n) / 2;
                   const paragraphContext = await properties.contexts.get(key);
                   const indentPosition = await properties.indents.get(key);
-                  const indent = indentPosition === undefined ? undefined : await storage.read(Number(indentPosition) + 16, 8);
+                  const indent = indentPosition === undefined ? undefined : await storage.read(Number(indentPosition), 24);
                   content.parts.push({
-                    rightIndent: indent ? new DataView(indent.buffer, indent.byteOffset, indent.byteLength).getFloat64(0) : 0,
+                    leftIndent: indent ? new DataView(indent.buffer, indent.byteOffset, indent.byteLength).getFloat64(0) : 0,
+                    rightIndent: indent ? new DataView(indent.buffer, indent.byteOffset, indent.byteLength).getFloat64(16) : 0,
                     ...(paragraphContext === undefined ? {} : {context: {style: Number(paragraphContext / 2n), enabled: paragraphContext % 2n === 1n}}),
                     ...(paragraphSize || fontLength || (paragraphRun & 6n) ? {paragraphFont: {
                       ...(paragraphSize ? {size: paragraphSize, inheritedSize: true} : {}),

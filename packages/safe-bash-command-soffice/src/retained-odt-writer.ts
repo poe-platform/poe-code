@@ -490,7 +490,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           await append(labelStyles, `<style:style style:name="${parent}" style:family="paragraph">${inheritedSize ? `<style:text-properties fo:font-size="${inheritedSize}pt"/>` : ""}</style:style>`);
           if (part.context) await storyParagraphStyles.set(BigInt(part.context.style), 1n);
         }
-        const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${part.alignment}"${part.rightIndent === undefined ? "" : ` fo:margin-right="${part.rightIndent}pt"`} fo:margin-top="${part.before ?? 0}pt" fo:margin-bottom="${part.after ?? 0}pt"` +
+        const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${part.alignment}"${part.leftIndent === undefined ? "" : ` fo:margin-left="${part.leftIndent}pt"`}${part.rightIndent === undefined ? "" : ` fo:margin-right="${part.rightIndent}pt"`} fo:margin-top="${part.before ?? 0}pt" fo:margin-bottom="${part.after ?? 0}pt"` +
           (part.context ? ` style:contextual-spacing="${part.context.enabled}"` : "") +
           (line?.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${!line ? "normal" : line.rule === "exact" ? `${line.line / 20}pt` : `${Math.trunc(Math.round(line.line * 127 / 72) * 100 / 423)}%`}"`) + `><style:tab-stops>${tabs ?? ""}</style:tab-stops></style:paragraph-properties>` +
           (part.paragraphFont?.size || part.paragraphFont?.sourceFontFamily ? `<style:text-properties${part.paragraphFont.size && !inheritedSize ? ` fo:font-size="${part.paragraphFont.size}pt"` : ""}${part.paragraphFont.sourceFontFamily ? ` fo:font-family="${escape(part.paragraphFont.sourceFontFamily)}"` : ""}/>` : ""), "", parent);

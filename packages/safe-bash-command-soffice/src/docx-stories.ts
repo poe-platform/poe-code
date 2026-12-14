@@ -92,7 +92,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-export type DocxStoryPart<Image> = {rightIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image};
+export type DocxStoryPart<Image> = {leftIndent?: number; rightIndent?: number; context?: {style: number; enabled: boolean}; direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "inheritedSize" | "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; paragraphEnd?: true; bookmarks?: SofficeSnapshot} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 // Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
@@ -966,7 +966,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
           const {spacing, tabStops, direction, alignment, indent} = properties(element), font = styleFonts(element, element);
           const lineSpacing = docxLineSpacing(spacing[2], spacing[3]);
           const before = docxParagraphSpacing(spacing[0]), after = docxParagraphSpacing(spacing[1]);
-          content.parts.push({rightIndent: indent ? docxIndent(...indent).right ?? 0 : 0, direction, alignment: alignment === "center" || alignment === "right" ? alignment : "left", tabStops, ...(before === undefined ? {} : {before}), ...(after === undefined ? {} : {after}), ...(lineSpacing ? {lineSpacing} : {}), paragraphFont: {
+          content.parts.push({leftIndent: indent ? docxIndent(...indent).left : 0, rightIndent: indent ? docxIndent(...indent).right ?? 0 : 0, direction, alignment: alignment === "center" || alignment === "right" ? alignment : "left", tabStops, ...(before === undefined ? {} : {before}), ...(after === undefined ? {} : {after}), ...(lineSpacing ? {lineSpacing} : {}), paragraphFont: {
             ...(font.size === undefined ? {} : {size: font.size}), bold: font.bold, italic: font.italic,
             sourceFontFamily: fonts.resolve(element, element)
           }});

@@ -514,7 +514,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             for await (const paragraph of table.sourceParagraphs!(row, column)) {
               if (!firstParagraph) await append(body, "</text:p>");
               const alignment = paragraph.alignment === "both" ? "justify" : paragraph.alignment === "right" ? "end" : paragraph.alignment === "left" ? "start" : paragraph.alignment;
-              const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${alignment}" style:writing-mode="${paragraph.direction === "rtl" ? "rl-tb" : "lr-tb"}" fo:margin-right="${paragraph.rightIndent ?? 0}pt"/>`);
+              const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${alignment}" style:writing-mode="${paragraph.direction === "rtl" ? "rl-tb" : "lr-tb"}" fo:margin-right="${paragraph.rightIndent ?? 0}pt"` +
+                (paragraph.before !== undefined ? ` fo:margin-top="${paragraph.before}pt"` : "") + "/>");
               await append(body, `<text:p text:style-name="${name}">`);
               firstParagraph = false;
               await styledText(body, paragraph.text, paragraph.styles, paragraph.notes, 0, pictures, paragraph.bookmarks);

@@ -53,6 +53,40 @@ for (const [name, family] of [
   assert.deepEqual(inspect(files.get("/source.odt")!), [{text: name === "latin-minor" ? "ABC DEF 123." : "ABC 中文 123.", asian: family}]);
 });
 
+// Recorded supplemental selections from the same CJK-equipped WASM converter.
+for (const [name, family] of [
+  ["zhCN", "Noto Serif CJK SC"], ["zhTW", "Noto Sans CJK SC"],
+  ["jaJP", "Noto Serif CJK SC"], ["no-language", "Noto Sans CJK SC"],
+  ["missing-script", "Noto Sans CJK SC"], ["empty-ea", "Noto Serif CJK SC"],
+  ["major-zhCN", "Noto Sans CJK SC"], ["run-language-only", "Noto Sans CJK SC"]
+]) it(`resolves recorded supplemental East Asian theme control ${name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-asian-theme/eastasia-supplemental-${name}.docx`, import.meta.url)));
+  const original = input.slice(), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(inspect(files.get("/source.odt")!), [{text: "ABC 中文 123.", asian: family}]);
+  assert.deepEqual(input, original);
+});
+
+for (const [language, script, family, expected] of [
+  ["zh-SG", "Hans", "Noto Serif CJK SC", "Noto Serif CJK SC"],
+  ["zh-Hans", "Hans", "Noto Serif CJK SC", "Noto Serif CJK SC"],
+  ["ZH-hk", "Hant", "Noto Serif CJK SC", "Noto Serif CJK SC"],
+  ["zh-MO", "Hant", "Noto Serif CJK SC", "Noto Serif CJK SC"],
+  ["zh-Hant", "Hant", "Noto Serif CJK SC", "Noto Serif CJK SC"],
+  ["ko-KR", "Hang", "Noto Serif CJK SC", "Noto Serif CJK SC"],
+  ["unknown", "Hans", "Noto Serif CJK SC", "Noto Sans CJK SC"],
+  ["zh-CN", "Hans", "", "Noto Sans CJK SC"]
+]) it(`selects supplemental script ${script} for ${language} with family '${family}'`, async () => {
+  const parts = readZipArchiveEntries(new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-asian-theme/eastasia-supplemental-zhCN.docx", import.meta.url))));
+  parts.set("word/settings.xml", encode(`<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:themeFontLang w:eastAsia="${language}"/></w:settings>`));
+  parts.set("word/theme/theme1.xml", encode(decode(parts.get("word/theme/theme1.xml")).replace('<a:font script="Hans" typeface="Noto Serif CJK SC"/>', `<a:font script="${script}" typeface="${family}"/>`)));
+  const files = new Map([["/source.docx", createStoredZipArchive(Object.fromEntries(parts))]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(inspect(files.get("/source.odt")!), [{text: "ABC 中文 123.", asian: expected}]);
+});
+
 it("retains theme inheritance and direct explicit overrides independently of other slots", async () => {
   const input = document(
     run("Inherited 中文 ", "", '<w:rStyle w:val="Child"/>') +
@@ -74,7 +108,7 @@ it("retains theme inheritance and direct explicit overrides independently of oth
 for (const mode of ["file", "command", "storage", "cancel storage", "cancel publication", "input limit", "output limit"] as const)
 it(`keeps East Asian font export bounded and publication atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document(run("ABC 中文 123.", ""), '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:eastAsiaTheme="minorEastAsia"/></w:rPr></w:rPrDefault></w:docDefaults>'), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-asian-theme/eastasia-supplemental-zhCN.docx", import.meta.url))), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "", reached = false;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {

@@ -492,7 +492,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   let bodyStarted = false, pendingMaster = "", columnSection = false;
   // The first section's offset belongs to its first rendered block, not each field.
   const pageNumberStart = await document.pageNumberStartAt(snapshot, 0);
-  const pageNumber = pageNumberStart === undefined || pageNumberStart === 0 ? "" : ` style:page-number="${pageNumberStart}"`;
+  const pageNumber = pageNumberStart === undefined ? "" : ` style:page-number="${pageNumberStart}"`;
   let previousPage: DocxPageSize | undefined;
   let pageNumberFormat = "decimal";
   for (let block = 0; block < snapshot.count; block++) {

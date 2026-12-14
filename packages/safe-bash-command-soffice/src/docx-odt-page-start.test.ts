@@ -36,8 +36,8 @@ function inspect(output: Uint8Array, start: number | undefined, paragraphs = 2) 
 }
 
 // Recorded LibreOffice WASM 2.7.2 exports use a paragraph page-number of 5;
-// live PAGE fields display 5 and 6. Unset starts display 1 and 2.
-for (const complex of [false, true]) for (const start of [undefined, 1, 5, 42]) it(`retains start ${start} for ${complex ? "complex" : "simple"} PAGE fields once`, async () => {
+// live PAGE fields display 5 and 6. Explicit zero displays 0 and 1; unset displays 1 and 2.
+for (const complex of [false, true]) for (const start of [undefined, 0, 1, 5, 42]) it(`retains start ${start} for ${complex ? "complex" : "simple"} PAGE fields once`, async () => {
   const source = input(start, complex), saved = source.slice(), files = new Map([["/source.docx", source]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
@@ -45,8 +45,8 @@ for (const complex of [false, true]) for (const start of [undefined, 1, 5, 42]) 
   assert.deepEqual(source, saved);
 });
 
-for (const mode of ["file", "command", "input limit", "output limit", "cancel"] as const) it(`preserves page starts and atomic output through ${mode}`, async () => {
-  const fs = createMemoryFuseFileSystem(), source = input(5), saved = encode("previous");
+for (const start of [0, 5]) for (const mode of ["file", "command", "input limit", "output limit", "cancel"] as const) it(`preserves page starts and atomic output through ${mode} with start ${start}`, async () => {
+  const fs = createMemoryFuseFileSystem(), source = input(start), saved = encode("previous");
   const controller = new AbortController(), failure = new Error(mode);
   const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
   try {
@@ -60,7 +60,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel"] 
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0);
-      inspect(await readFuseFile(fs, "/source.odt"), 5);
+      inspect(await readFuseFile(fs, "/source.odt"), start);
     } else {
       await assert.rejects(async () => await pending, error => mode === "cancel" ? error === failure : error instanceof RangeError);
       assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);

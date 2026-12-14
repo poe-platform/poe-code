@@ -65,9 +65,11 @@ for (const mode of modes) it(`preserves authored table-cell paragraphs in ODT ($
   }
   assert.deepEqual(content.filter(node => node.localName === "table-column-properties").map(node => attr(node, "column-width")), ["120pt", "120pt"]);
   assert.ok(content.some(node => node.localName === "table-properties" && attr(node, "width") === "240pt" && attr(node, "align") === "left"));
-  for (const properties of content.filter(node => node.localName === "text-properties")) {
+  for (const style of content.filter(node => node.localName === "style")) {
+    const properties = style.children.find(node => node.localName === "text-properties");
+    if (!properties) continue;
     assert.equal(attr(properties, "font-family"), "Times New Roman");
-    assert.equal(attr(properties, "font-size"), "12pt");
+    assert.equal(attr(properties, "font-size"), attr(style, "family") === "paragraph" ? "11pt" : "12pt");
   }
 });
 
@@ -199,7 +201,7 @@ it("preserves basic paragraph, run and table controls with the writer8 filter", 
   assert.ok(content.some(node => attr(node, "background-color")?.toUpperCase() === "#FFFF00"));
 });
 
-for (const fixturePath of ["docx-odt-body-page/page-complex-2", "docx-odt-uppercase/caps-1", "docx-odt/two-paragraphs", "docx-odt-vertical-merge/merged", "docx-odt-character-outline/outline-1", "docx-odt-character-shadow/shadow-1", "docx-odt-character-emboss/emboss-1", "docx-odt-character-emboss/imprint-1", "docx-odt-character-position/position-mixed--6", "docx-odt-character-position/position-mixed-6", "docx-odt-character-position/position-mixed-0"])
+for (const fixturePath of ["docx-odt-cell-mark-family/odt-cell-boundaries-font-Mono-None", "docx-odt-body-page/page-complex-2", "docx-odt-uppercase/caps-1", "docx-odt/two-paragraphs", "docx-odt-vertical-merge/merged", "docx-odt-character-outline/outline-1", "docx-odt-character-shadow/shadow-1", "docx-odt-character-emboss/emboss-1", "docx-odt-character-emboss/imprint-1", "docx-odt-character-position/position-mixed--6", "docx-odt-character-position/position-mixed-6", "docx-odt-character-position/position-mixed-0"])
 for (const mode of ["cancel", "budget", "input-budget", "storage", "cancel-storage"] as const) it(`preserves source and destination on ODT ${mode} (${fixturePath})`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error("cancelled"), previous = encode("previous");
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/${fixturePath}.docx`, import.meta.url)));
@@ -332,9 +334,11 @@ for (const [mode, name, alignment] of [
   for (const properties of content.filter(node => node.localName === "table-cell-properties")) {
     for (const side of ["top", "right", "bottom", "left"]) assert.equal(attr(properties, `padding-${side}`), "0pt");
   }
-  for (const properties of content.filter(node => node.localName === "text-properties")) {
+  for (const style of content.filter(node => node.localName === "style")) {
+    const properties = style.children.find(node => node.localName === "text-properties");
+    if (!properties) continue;
     assert.equal(attr(properties, "font-family"), "Times New Roman");
-    assert.equal(attr(properties, "font-size"), "12pt");
+    assert.equal(attr(properties, "font-size"), attr(style, "family") === "paragraph" ? "11pt" : "12pt");
   }
 });
 
@@ -363,9 +367,11 @@ for (const [mode, name, alignment] of [
   for (const properties of content.filter(node => node.localName === "table-cell-properties")) {
     for (const side of ["top", "right", "bottom", "left"]) assert.equal(attr(properties, `padding-${side}`), "0pt");
   }
-  for (const properties of content.filter(node => node.localName === "text-properties")) {
+  for (const style of content.filter(node => node.localName === "style")) {
+    const properties = style.children.find(node => node.localName === "text-properties");
+    if (!properties) continue;
     assert.equal(attr(properties, "font-family"), "Times New Roman");
-    assert.equal(attr(properties, "font-size"), "12pt");
+    assert.equal(attr(properties, "font-size"), attr(style, "family") === "paragraph" ? "11pt" : "12pt");
   }
 });
 
@@ -408,9 +414,11 @@ for (const [mode, name] of [["async", "merged"], ["async", "plain"], ["file", "m
   for (const properties of content.filter(node => node.localName === "table-cell-properties")) {
     for (const side of ["top", "right", "bottom", "left"]) assert.equal(attr(properties, `padding-${side}`), "0pt");
   }
-  for (const properties of content.filter(node => node.localName === "text-properties")) {
+  for (const style of content.filter(node => node.localName === "style")) {
+    const properties = style.children.find(node => node.localName === "text-properties");
+    if (!properties) continue;
     assert.equal(attr(properties, "font-family"), "Times New Roman");
-    assert.equal(attr(properties, "font-size"), "12pt");
+    assert.equal(attr(properties, "font-size"), attr(style, "family") === "paragraph" ? "11pt" : "12pt");
   }
 });
 

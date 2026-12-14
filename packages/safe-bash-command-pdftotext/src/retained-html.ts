@@ -12,7 +12,7 @@ import { resolvePath } from "safe-bash-contracts/path";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { applyPopplerOutputEncoding } from "./output-encoding.js";
 import { publishPdfOutput } from "./retained-output.js";
-import { htmlNavigationBody } from "./complex-html.js";
+import { htmlNavigationBody, htmlPageHref } from "./complex-html.js";
 import { textPageGeometry } from "./text-geometry.js";
 import type { HtmlPlan } from "./html-arguments.js";
 
@@ -237,7 +237,7 @@ export async function executeRetainedHtml(context: CommandContext, plan: HtmlPla
         const pageMemory = memoryBudget ? new PdfMemoryBudget(undefined, memoryBudget) : undefined;
         try {
           const index = await page.indexText(storage, { ...(pageMemory ? { onAllocation: (bytes: number) => { pageMemory.reserve(bytes); } } : {}), textTransform, pageBounds, mode: plan.xmlMode || plan.singleDocument ? "logical" : "layout", preserveSpaces: true, preserveMirroredOrder: !plan.xmlMode && plan.singleDocument, discardInvisible: !plan.hidden, wordBreakThreshold: plan.wordBreakThreshold, retainFontNames: true, signal }); let pageFailed = false;
-          try { yield* streamHtmlPageText(doc, page, index, storage, { xml: plan.xmlMode, ...(fontIndex ? { fontIndex } : {}), flowing: !plan.singleDocument, fontFullName: plan.fontFullName, noRoundCoord: plan.noRoundCoord, zoom: plan.zoom, height, textTransform, signal, images: () => imageMarkup(number, geometry) }); }
+          try { yield* streamHtmlPageText(doc, page, index, storage, { xml: plan.xmlMode, ...(!plan.xmlMode ? { pageHref: (page: number) => htmlPageHref(page, plan.firstPage, endPage, plan.complex && !plan.noframes ? plan.outPath.slice(0, -5) : undefined) } : {}), ...(fontIndex ? { fontIndex } : {}), flowing: !plan.singleDocument, fontFullName: plan.fontFullName, noRoundCoord: plan.noRoundCoord, zoom: plan.zoom, height, textTransform, signal, images: () => imageMarkup(number, geometry) }); }
           catch (failure) { pageFailed = true; throw failure; }
           finally { await index.close().catch(failure => { if (!pageFailed) throw failure; }); }
         } finally { pageMemory?.close(); }

@@ -14,3 +14,9 @@ export function* htmlNavigationBody(stem: string, firstPage: number, lastPage: n
   }
   yield "</html>\n";
 }
+
+/** Only link to pages included in this conversion. */
+export function htmlPageHref(page: number, firstPage: number, lastPage: number, pageStem?: string): string | undefined {
+  if (page < firstPage || page > lastPage) return undefined;
+  return pageStem === undefined ? `#page${page}` : `${pageStem.slice(pageStem.lastIndexOf("/") + 1)}-${page}.html`;
+}

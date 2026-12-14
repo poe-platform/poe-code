@@ -3,7 +3,7 @@ import { htmlImageGeometry } from "./html-image-geometry.js";
 import { htmlTextRuns } from "./html-style-runs.js";
 import { htmlCreationDate } from "./html-metadata.js";
 import { textPageGeometry } from "./text-geometry.js";
-import { htmlNavigationBody } from "./complex-html.js";
+import { htmlNavigationBody, htmlPageHref } from "./complex-html.js";
 import { executeRetainedHtml } from "./retained-html.js";
 import { parseHtmlArguments, SUPPORTED_ENCODINGS } from "./html-arguments.js";
 import { escapeXml, textHtmlMetadata } from "./text-markup.js";
@@ -1102,7 +1102,9 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const extracted = page.extractPage({ textTransform, pageBounds, mode: parsed.singleDocument ? "logical" : "layout", preserveSpaces: true, preserveMirroredOrder: parsed.singleDocument, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
             const annots = extractPageAnnotations(doc.cos, page.pageDict).map(annotation => {
                 const [a, b, c, d, e, f] = textTransform, [x0, y0, x1, y1] = annotation.rect;
-                return { ...annotation, rect: [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f] as const };
+                return { ...annotation,
+                    uri: annotation.destinationPage === undefined ? annotation.uri : htmlPageHref(annotation.destinationPage, firstPage, endPage, parsed.complex && !parsed.noframes ? outPath.slice(0, -5) : undefined),
+                    rect: [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f] as const };
             });
             const pageImages = ignoreImages || parsed.singleDocument ? [] : (yield* extractDocumentImagesSteps(doc.cos, { firstPage: p, lastPage: p, signal: signal }));
             lines.push(!parsed.singleDocument ? `<a name=${p}></a><a id="page${p}"></a>` : `<a name=${p}></a><a id="page${p}"></a>\n<div class="page" id="page${p}-div" style="position:relative;width:${Math.trunc(width * zoom)}px;height:${Math.trunc(height * zoom)}px;">`);

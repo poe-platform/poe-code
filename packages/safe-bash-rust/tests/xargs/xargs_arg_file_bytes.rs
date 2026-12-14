@@ -1,4 +1,4 @@
-#[path = "support/fuse_async.rs"]
+#[path = "../support/fuse_async.rs"]
 mod fuse_async;
 
 use fuse_async::block_on;

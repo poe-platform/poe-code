@@ -369,7 +369,7 @@ jobs:
         run: |-
           node --input-type=module <<'NODE'
           import {readFileSync} from 'node:fs';
-          import {verifyNpmReceipt} from './scripts/verify-npm-receipt.mjs';
+          import {verifyNpmReceipt} from './scripts/workflows/verify-npm-receipt.mjs';
           const lock=JSON.parse(readFileSync('package-lock.json','utf8'));
           await verifyNpmReceipt({
            name:'@poe-platform/safe-fs',
@@ -394,7 +394,7 @@ jobs:
           node --input-type=module <<'NODE'
           import assert from 'node:assert/strict';
           import {existsSync,readFileSync,appendFileSync} from 'node:fs';
-          import {verifyNpmReceipt} from './scripts/verify-npm-receipt.mjs';
+          import {verifyNpmReceipt} from './scripts/workflows/verify-npm-receipt.mjs';
           const packed=existsSync('out/npm-package/pack.json')
            ? JSON.parse(readFileSync('out/npm-package/pack.json','utf8'))[0]
            : {name:'@poe-platform/'+process.env.PACKAGE,version:process.env.VERSION,integrity:process.env.INTEGRITY};

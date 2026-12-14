@@ -90,7 +90,7 @@ jobs:
           import { createHash } from 'node:crypto';
           import { readFileSync, writeFileSync } from 'node:fs';
           import path from 'node:path';
-          import { verifyNpmReceipt } from '../../scripts/verify-npm-receipt.mjs';
+          import { verifyNpmReceipt } from '../../scripts/workflows/verify-npm-receipt.mjs';
           const scratch = process.env.PUBLICATION_DIR;
           const [packed] = JSON.parse(readFileSync(path.join(scratch, 'pack.json'), 'utf8'));
           const receipt = await verifyNpmReceipt(packed, process.env.GITHUB_SHA);

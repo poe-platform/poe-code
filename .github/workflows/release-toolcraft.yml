@@ -194,7 +194,7 @@ jobs:
           import { createHash } from 'node:crypto';
           import { readFileSync, writeFileSync } from 'node:fs';
           import path from 'node:path';
-          import { verifyNpmReceipt } from '../../scripts/verify-npm-receipt.mjs';
+          import { verifyNpmReceipt } from '../../scripts/workflows/verify-npm-receipt.mjs';
           const { name } = JSON.parse(readFileSync('package.json', 'utf8'));
           const scratch = process.env.PUBLICATION_DIR;
           const [packed] = JSON.parse(readFileSync(path.join(scratch, name + '.json'), 'utf8'));

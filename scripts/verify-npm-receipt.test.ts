@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { setTimeout } from "node:timers/promises";
 import { afterEach, expect, it, vi } from "vitest";
-import { verifyNpmReceipt } from "./verify-npm-receipt.mjs";
+import { verifyNpmReceipt } from "./workflows/verify-npm-receipt.mjs";
 
 vi.mock("node:timers/promises", () => ({ setTimeout: vi.fn(async () => undefined) }));
 

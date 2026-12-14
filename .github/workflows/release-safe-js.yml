@@ -42,7 +42,7 @@ on:
       - scripts/check-cache.mjs
       - scripts/workerd-package.fixture.ts
       - tsconfig.json
-      - scripts/verify-npm-receipt.mjs
+      - scripts/workflows/verify-npm-receipt.mjs
   pull_request:
     paths:
       - packages/safe-js/**
@@ -86,7 +86,7 @@ on:
       - scripts/check-cache.mjs
       - scripts/workerd-package.fixture.ts
       - tsconfig.json
-      - scripts/verify-npm-receipt.mjs
+      - scripts/workflows/verify-npm-receipt.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

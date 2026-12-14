@@ -1098,6 +1098,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "jpeg2000-decoder"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5addae45a869f3e27c113ae790a26f323851ca82f0a7c7709f0b711fc597011a"
+
+[[package]]
 name = "js-sys"
 version = "0.3.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2128,6 +2134,7 @@ dependencies = [
  "document-ast-rust",
  "document-converter-rust",
  "docx-ast-rust",
+ "jpeg2000-decoder",
  "lua-rust",
  "mcp-protocol-rust",
  "moxcms",

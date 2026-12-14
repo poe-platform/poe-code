@@ -1,6 +1,8 @@
 // Sampled PDF images in XObjects and inline content.
 use super::super::uint;
 use super::{Matrix, ObjectId, Objects, PageSource, Value, pdf_text_layout::Draw};
+#[path = "pdf_jpx.rs"]
+mod jpx;
 
 // Count compressed bytes needed for the image rows without expanding LZW phrases.
 fn lzw_image_size(input: &[u8], mut samples: usize, early_change: f64) -> usize {
@@ -146,7 +148,15 @@ impl Image {
             Some(b"/DCTDecode" | b"/DCT")
         );
         let jbig2 = last.as_ref().and_then(Value::word) == Some(b"/JBIG2Decode");
-        if !fax && !jpeg && !jbig2 {
+        let jpx = last.as_ref().and_then(Value::word) == Some(b"/JPXDecode");
+        // Only the ordinary raster image family is qualified. In particular,
+        // pdfimages' native JPX export and embedded alpha remain unsupported.
+        if jpx && (!matches!(mode, ImageRead::Raster | ImageRead::Pixels)
+            || dict.get(b"SMaskInData").is_some_and(|v| v.number() != Some(0.))
+            || dict.get(b"ImageMask").is_some_and(|v| v.word() == Some(b"true"))) {
+            return None;
+        }
+        if !fax && !jpeg && !jbig2 && !jpx {
             for filter in &filters {
                 if !matches!(
                     objects.filter_value(filter.clone())?.word(),
@@ -175,6 +185,9 @@ impl Image {
         let mut color = if !stencil {
             Some(color_space(objects, dict.get(b"ColorSpace")?.clone(), colors)?)
         } else { dict.get(b"ColorSpace").cloned() };
+        if jpx && !matches!(color.as_ref().and_then(Value::word), Some(b"/DeviceRGB" | b"/DeviceGray")) {
+            return None;
+        }
         let mut icc = None;
         if rendering && !stencil && let Some(Value::Array(entries)) = &color
             && entries.first().and_then(Value::word) == Some(b"/ICCBased")
@@ -256,7 +269,7 @@ impl Image {
         if width == 0 || height == 0 {
             return None;
         }
-        let bits = if stencil { 1 } else { number(b"BitsPerComponent")? };
+        let bits = if stencil { 1 } else if jpx { 8 } else { number(b"BitsPerComponent")? };
         if palette.is_some() && (!matches!(bits, 1 | 2 | 4 | 8) || fax || jpeg) { return None; }
         if !matches!(bits, 1 | 2 | 4 | 8 | 16)
             || fax && (bits != 1 || components != 1)
@@ -316,7 +329,10 @@ impl Image {
         }
         let mut pixels = Vec::new();
         let mut native = None;
-        if jbig2 && mode != ImageRead::List {
+        if jpx {
+            let data = objects.decode(&dict, encoded)?;
+            pixels = jpx::decode(&data, width, height, components, limit, &memory)?;
+        } else if jbig2 && mode != ImageRead::List {
             let data = objects.decode(&dict, encoded)?;
             let params = match dict.get(b"DecodeParms") {
                 Some(v) => match objects.filter_value(v.clone())? {
@@ -643,7 +659,7 @@ impl Image {
             for pixel in &mut pixels {
                 for channel in &mut pixel[..3] { *channel = !*channel; }
             }
-        } else if (!mono_extract || jbig2) && !pixels.is_empty() {
+        } else if (!mono_extract || jbig2) && !jpx && !pixels.is_empty() {
             if let Some(v) = dict.get(b"Decode") {
                 let Value::Array(ranges) = objects.filter_value(v.clone())? else {
                     return None;

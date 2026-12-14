@@ -2,12 +2,42 @@ import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { inflateSync } from "node:zlib";
 import { RustWasmBash } from "./index.js";
 
-test("JPX failures preserve all outputs, including supported earlier pages", async () => {
+test("ordinary JPX renders natively in both commands and preserves input", async () => {
+  const bash = new RustWasmBash({ cwd: "/", forceNative: true });
+  const pdf = readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-jp2-resetprob.pdf", import.meta.url));
+  try {
+    await writeFuseFile(bash.fs, "/in.pdf", pdf);
+    for (const command of ["pdftoppm", "pdftocairo"]) {
+      await writeFuseFile(bash.fs, "/out.png", Buffer.from("KEEP"));
+      const result = await bash.exec(`${command} -png -r 72 -singlefile /in.pdf /out`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      const png = Buffer.from(await readFuseFile(bash.fs, "/out.png"));
+      assert.equal(png.readUInt32BE(16), 30);
+      assert.equal(png.readUInt32BE(20), 21);
+      const chunks = [];
+      for (let at = 8; at < png.length;) {
+        const size = png.readUInt32BE(at);
+        if (png.toString("ascii", at + 4, at + 8) === "IDAT") chunks.push(png.subarray(at + 8, at + 8 + size));
+        at += size + 12;
+      }
+      assert.ok(new Set(inflateSync(Buffer.concat(chunks))).size > 100, "sunset has varied image samples");
+      assert.deepEqual(Buffer.from(await readFuseFile(bash.fs, "/in.pdf")), pdf);
+      await writeFuseFile(bash.fs, "/out.png", Buffer.from("KEEP"));
+      await assert.rejects(bash.exec(`${command} -png -r 72 -singlefile /in.pdf /out`, { limits: { maxOutputBytes: 1 } }),
+        { name: "ShellLimitError", limit: "maxOutputBytes" });
+      assert.equal(Buffer.from(await readFuseFile(bash.fs, "/out.png")).toString(), "KEEP");
+    }
+    assert.equal(bash._companion, null);
+  } finally { await bash.dispose(); }
+});
+
+test("unsupported JPX alpha preserves all outputs, including supported earlier pages", async () => {
   const bash = new RustWasmBash({ cwd: "/", forceNative: true });
   try {
-    await writeFuseFile(bash.fs, "/jpx.pdf", readFileSync(new URL("../../pdf-ast/src/fixtures/pdfjs-jp2-resetprob.pdf", import.meta.url)));
+    await writeFuseFile(bash.fs, "/jpx.pdf", readFileSync(new URL("../../pdf-ast/src/fixtures/jpx-alpha/jpx-alpha.pdf", import.meta.url)));
     await writeFuseFile(bash.fs, "/rgb.pdf", readFileSync(new URL("../tests/fixtures/indexed/rgb-control.pdf", import.meta.url)));
     const merged = await bash.exec("qpdf --empty --pages /rgb.pdf 1 /jpx.pdf 1 -- /later.pdf");
     assert.equal(merged.exitCode, 0, merged.stderr);

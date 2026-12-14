@@ -12629,12 +12629,24 @@ pub fn cmd_pdftoppm(
         }
     };
     let mut render = |pno| {
+        if budget.check_cancelled().is_err() { return Err("PDF raster cancelled or timed out\n"); }
         if let Some(source) = source.as_mut() {
-            let output = if fmt == "SVG" {
-                source.svg(pno, &options)
-            } else {
-                source.raster(pno, &options)
+            let mut decode = || {
+                if fmt == "SVG" { source.svg(pno, &options) }
+                else { source.raster(pno, &options) }
             };
+            // JPEG 2000 checks the caller's native deadline inside packet and
+            // transform loops; its byte-derived work bound also applies on Wasm.
+            #[cfg(not(target_arch = "wasm32"))]
+            let output = if let Some(ms) = budget.remaining_timeout_ms() {
+                jpeg2000_decoder::with_decode_deadline(
+                    std::time::Instant::now() + std::time::Duration::from_millis(ms),
+                    || Ok(decode()),
+                ).ok().flatten()
+            } else { decode() };
+            #[cfg(target_arch = "wasm32")]
+            let output = decode();
+            if budget.check_cancelled().is_err() { return Err("PDF raster cancelled or timed out\n"); }
             if memory.failed() {
                 return Err("PDF working-memory byte limit exceeded\n");
             }

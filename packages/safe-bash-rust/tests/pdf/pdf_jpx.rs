@@ -2,7 +2,254 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 
 #[test]
-fn unsupported_jpx_fails_without_publishing_any_output() {
+fn ordinary_jpx_renders_through_both_public_commands() {
+    let pdf = include_bytes!("../../../pdf-ast/src/fixtures/pdfjs-jp2-resetprob.pdf");
+    let fs = MemoryVfs::new();
+    let fuse = fs.fuse();
+    run_fuse_future(write_fuse_file(&fuse, b"/in.pdf", pdf, &Default::default())).unwrap();
+    for (flags, reference) in [
+        (
+            ["-r", "72"],
+            include_bytes!("../fixtures/jpx/pdfium.png").as_slice(),
+        ),
+        (
+            ["-scale-to", "400"],
+            include_bytes!("../fixtures/jpx/poppler.png").as_slice(),
+        ),
+    ] {
+        let expected = terminal_png_rust::png::decode(reference, 1024 * 1024).unwrap();
+        for command in ["pdftoppm", "pdftocairo"] {
+            run_fuse_future(write_fuse_file(
+                &fuse,
+                b"/out.png",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
+            let budget = safe_bash_rust::ExecutionBudget::default();
+            let result = try_run_archive_command(
+                command,
+                &["-png", flags[0], flags[1], "-singlefile", "/in.pdf", "/out"].map(str::to_owned),
+                "",
+                "/",
+                &Default::default(),
+                &fuse,
+                &budget,
+            )
+            .unwrap();
+            assert_eq!(result.exit_code, 0, "{command}: {}", result.stderr);
+            let png =
+                run_fuse_future(read_fuse_file(&fuse, b"/out.png", &Default::default())).unwrap();
+            let actual = terminal_png_rust::png::decode(&png, 1024 * 1024).unwrap();
+            assert_eq!(
+                (actual.width, actual.height),
+                (expected.width, expected.height)
+            );
+            // The renderers use different resampling kernels. Compare the entire
+            // RGB image, allowing interpolation differences at the sunset edges.
+            let error: usize = actual
+                .pixels
+                .iter()
+                .zip(&expected.pixels)
+                .map(|(a, b)| {
+                    (0..3)
+                        .map(|i| usize::from(a[i].abs_diff(b[i])))
+                        .sum::<usize>()
+                })
+                .sum();
+            let mean = error as f64 / (actual.pixels.len() * 3) as f64;
+            if flags[0] == "-scale-to" {
+                assert_eq!(actual.pixels, expected.pixels, "{command}: Poppler pixels");
+            } else {
+                // PDFium stretches to 21 rows; Cairo retains the fractional
+                // page edge at 20.25 points, including its antialiased last row.
+                assert!(mean < 14., "{command} {flags:?}: mean RGB error {mean}");
+            }
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fuse, b"/in.pdf", &Default::default())).unwrap(),
+                pdf
+            );
+        }
+    }
+}
+
+#[test]
+fn jpx_limits_and_cancellation_preserve_input_and_destination() {
+    use safe_bash_rust::{ExecutionBudget, ShellLimits};
+    let pdf = include_bytes!("../../../pdf-ast/src/fixtures/pdfjs-jp2-resetprob.pdf");
+    for command in ["pdftoppm", "pdftocairo"] {
+        for (limits, cancelled, timeout) in [
+            (
+                ShellLimits {
+                    max_input_bytes: pdf.len() - 1,
+                    ..Default::default()
+                },
+                false,
+                None,
+            ),
+            (
+                ShellLimits {
+                    max_input_bytes: 4096,
+                    ..Default::default()
+                },
+                false,
+                None,
+            ),
+            (
+                ShellLimits {
+                    max_memory_bytes: 128 * 1024,
+                    ..Default::default()
+                },
+                false,
+                None,
+            ),
+            (
+                ShellLimits {
+                    max_output_bytes: 4,
+                    ..Default::default()
+                },
+                false,
+                None,
+            ),
+            (ShellLimits::default(), true, None),
+            (ShellLimits::default(), false, Some(0)),
+        ] {
+            let fs = MemoryVfs::new();
+            let fuse = fs.fuse();
+            run_fuse_future(write_fuse_file(&fuse, b"/in.pdf", pdf, &Default::default())).unwrap();
+            run_fuse_future(write_fuse_file(
+                &fuse,
+                b"/out.png",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
+            let before: Vec<_> = read_fuse_directory(&fuse, b"/", &Default::default())
+                .unwrap()
+                .into_iter()
+                .map(|entry| entry.name)
+                .collect();
+            let budget = ExecutionBudget::new(limits, timeout);
+            if cancelled {
+                budget.cancel_token.cancel();
+            }
+            let result = try_run_archive_command(
+                command,
+                &["-png", "-r", "72", "-singlefile", "/in.pdf", "/out"].map(str::to_owned),
+                "",
+                "/",
+                &Default::default(),
+                &fuse,
+                &budget,
+            )
+            .unwrap();
+            assert_ne!(result.exit_code, 0, "{command}: {:?}", budget.limits);
+            assert!(!result.stderr.is_empty());
+            assert!(result.stdout.is_empty());
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fuse, b"/out.png", &Default::default())).unwrap(),
+                b"KEEP"
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fuse, b"/in.pdf", &Default::default())).unwrap(),
+                pdf
+            );
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+            let after: Vec<_> = read_fuse_directory(&fuse, b"/", &Default::default())
+                .unwrap()
+                .into_iter()
+                .map(|entry| entry.name)
+                .collect();
+            assert_eq!(before, after, "no decoder scratch files survive");
+        }
+    }
+}
+
+#[test]
+fn jpx_malformed_and_unqualified_variants_preserve_output() {
+    let original = include_bytes!("../../../pdf-ast/src/fixtures/pdfjs-jp2-resetprob.pdf");
+    let locate = |bytes: &[u8]| {
+        original
+            .windows(bytes.len())
+            .position(|w| w == bytes)
+            .unwrap()
+    };
+    let size = locate(b"\xff\x51");
+    let color = locate(b"colr");
+    let end = locate(b"\xff\xd9");
+    let coding = locate(b"\xff\x52");
+    // Same-length edits preserve the PDF offsets and stream length, so these
+    // exercise JPEG 2000 admission rather than PDF cross-reference recovery.
+    for (name, offset, replacement) in [
+        (
+            "oversized geometry",
+            size + 6,
+            u32::MAX.to_be_bytes().to_vec(),
+        ),
+        ("dimension mismatch", size + 6, 41u32.to_be_bytes().to_vec()),
+        ("signed samples", size + 40, vec![0x87]),
+        ("unqualified color", color + 10, vec![18]),
+        ("embedded profile", color + 4, vec![2]),
+        ("missing end marker", end, vec![0, 0]),
+        (
+            "excessive layers",
+            coding + 6,
+            u16::MAX.to_be_bytes().to_vec(),
+        ),
+    ] {
+        let mut pdf = original.to_vec();
+        pdf[offset..offset + replacement.len()].copy_from_slice(&replacement);
+        let fs = MemoryVfs::new();
+        let fuse = fs.fuse();
+        run_fuse_future(write_fuse_file(
+            &fuse,
+            b"/in.pdf",
+            &pdf,
+            &Default::default(),
+        ))
+        .unwrap();
+        for command in ["pdftoppm", "pdftocairo"] {
+            run_fuse_future(write_fuse_file(
+                &fuse,
+                b"/out.png",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
+            let budget = safe_bash_rust::ExecutionBudget::default();
+            let result = try_run_archive_command(
+                command,
+                &["-png", "-r", "72", "-singlefile", "/in.pdf", "/out"].map(str::to_owned),
+                "",
+                "/",
+                &Default::default(),
+                &fuse,
+                &budget,
+            )
+            .unwrap();
+            assert_ne!(result.exit_code, 0, "{command}: {name}");
+            assert!(
+                result.stderr.contains("unsupported"),
+                "{name}: {}",
+                result.stderr
+            );
+            assert!(result.stdout.is_empty());
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fuse, b"/out.png", &Default::default())).unwrap(),
+                b"KEEP"
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fuse, b"/in.pdf", &Default::default())).unwrap(),
+                pdf
+            );
+            assert_eq!(budget.alloc_guard.current_bytes(), 0);
+        }
+    }
+}
+
+#[test]
+fn unsupported_jpx_alpha_fails_without_publishing_any_output() {
     let fs = MemoryVfs::new();
     let fuse = fs.fuse();
     let run = |command: &str, args: &[&str]| {
@@ -20,7 +267,7 @@ fn unsupported_jpx_fails_without_publishing_any_output() {
     for (path, data) in [
         (
             "/jpx.pdf",
-            include_bytes!("../../../pdf-ast/src/fixtures/pdfjs-jp2-resetprob.pdf").as_slice(),
+            include_bytes!("../../../pdf-ast/src/fixtures/jpx-alpha/jpx-alpha.pdf").as_slice(),
         ),
         (
             "/rgb.pdf",

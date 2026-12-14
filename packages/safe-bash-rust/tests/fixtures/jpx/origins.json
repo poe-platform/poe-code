@@ -1,0 +1,7 @@
+{
+  "input": "packages/pdf-ast/src/fixtures/pdfjs-jp2-resetprob.pdf",
+  "inputSha256": "582da92f1cad4fa47639e5df5c29ebba6e4ae432ba5e9283297ee6e5e88d7efa",
+  "poppler.png": "Recorded Poppler rendering, 400 x 270, scale-to 400",
+  "pdfium.png": "Recorded PDFium rendering, 30 x 21, 72 DPI",
+  "comparison": "Exact decoded RGB pixels against Poppler at 400 x 270. At 72 DPI, full-image mean absolute channel error below 14 against PDFium permits differing downsampling and fractional page-edge coverage. Native reference tools are not run by tests."
+}

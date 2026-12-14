@@ -5,7 +5,8 @@ import { writeBytes } from "safe-bash-contracts/io";
 import { commandRuntimeIdentity, getCommandArguments, type CommandContext, type CommandDefinition } from "safe-bash-contracts/command";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfDocument, PdfError } from "@poe-code/pdf-ast";
+import { selectPageLabel } from "./page-label.js";
+import { PdfDocument, PdfError, dictSet } from "@poe-code/pdf-ast";
 
 export interface PdfseparateLimits {
   readonly maxInputBytes: number;
@@ -75,6 +76,8 @@ function* runPdfseparateCliSteps(argv: readonly string[], files: Map<string, Uin
     for (let p = firstPage; p <= endPage; p++) {
         yield;
         const singleDoc = PdfDocument.create();
+        const label = yield* selectPageLabel(srcDoc, p - 1);
+        if (label) dictSet(singleDoc.cos.resolveDict(singleDoc.cos.rootRef)!, "PageLabels", label);
         yield* singleDoc.copyPagesFromSteps(srcDoc, [p - 1], { preserveInfo: true, preserveCatalog: true });
         const outPath = spec.format(p);
         const bytes = yield* singleDoc.saveSteps({ encrypt: srcDoc.cos.encryption ? { encryption: srcDoc.cos.encryption } : undefined });

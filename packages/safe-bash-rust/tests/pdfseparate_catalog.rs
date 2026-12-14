@@ -353,3 +353,94 @@ fn separation_does_not_invent_information() {
             .is_none()
     );
 }
+
+#[test]
+fn separate_rebases_effective_labels_and_rejoins_valid_number_trees() {
+    let tiny = [("u:Part-", "/D", 7.), ("u:Part-", "/D", 8.)];
+    let nested = [
+        ("u:前言-", "/r", 1.),
+        ("u:前言-", "/r", 2.),
+        ("u:前言-", "/r", 3.),
+        ("b:a720412d", "/D", 7.),
+        ("b:a720412d", "/D", 8.),
+        ("b:a720412d", "/D", 9.),
+        ("b:a720412d", "/D", 10.),
+        ("b:a720412d", "/D", 11.),
+        ("u:Annex-A-", "/A", 25.),
+        ("u:Annex-A-", "/A", 26.),
+        ("u:Annex-A-", "/A", 27.),
+        ("u:終-A", "", 1.),
+    ];
+    for (input, expected) in [
+        (
+            include_bytes!("fixtures/qpdf-split-labels-tiny.pdf").as_slice(),
+            tiny.as_slice(),
+        ),
+        (
+            include_bytes!("fixtures/qpdf-split-labels-nested.pdf").as_slice(),
+            nested.as_slice(),
+        ),
+    ] {
+        let (fs, mut shell) = shell(input);
+        let result = shell
+            .exec("pdfseparate -f 2 -l 2 in.pdf single.pdf")
+            .unwrap();
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+        assert!(!result.used_typescript_bridge);
+        let result = shell.exec("pdfseparate in.pdf page-%03d.pdf").unwrap();
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+        assert!(!result.used_typescript_bridge);
+        let names: Vec<_> = (1..=expected.len())
+            .map(|page| format!("page-{page:03}.pdf"))
+            .collect();
+        let result = shell
+            .exec(&format!("pdfunite {} joined.pdf", names.join(" ")))
+            .unwrap();
+        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
+        assert!(!result.used_typescript_bridge);
+        for (name, labels) in names
+            .iter()
+            .zip(expected.iter().map(std::slice::from_ref))
+            .chain([
+                (&"single.pdf".to_string(), &expected[1..2]),
+                (&"joined.pdf".to_string(), expected),
+            ])
+        {
+            let report = report(&mut shell, &format!("qpdf {name} --json"));
+            let pages = array(report.get("pages").unwrap());
+            assert_eq!(pages.len(), labels.len());
+            for (page, (prefix, style, start)) in pages.iter().zip(labels) {
+                let label = page.get("label").unwrap();
+                assert_eq!(text(label.get("/P").unwrap()), *prefix);
+                assert_eq!(label.get("/St"), Some(&Value::Number(*start)));
+                if style.is_empty() {
+                    assert!(label.get("/S").is_none());
+                } else {
+                    assert_eq!(text(label.get("/S").unwrap()), *style);
+                }
+            }
+            let objects = &array(report.get("qpdf").unwrap())[1];
+            let catalog = resolve(
+                objects,
+                objects
+                    .get("trailer")
+                    .unwrap()
+                    .get("value")
+                    .unwrap()
+                    .get("/Root")
+                    .unwrap(),
+            );
+            let tree = resolve(objects, catalog.get("/PageLabels").unwrap());
+            assert!(tree.get("/Kids").is_none());
+            let nums = array(tree.get("/Nums").unwrap());
+            assert_eq!(nums.len(), labels.len() * 2);
+            for (index, value) in nums.iter().step_by(2).enumerate() {
+                assert_eq!(*value, Value::Number(index as f64), "{name}");
+            }
+        }
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+            input
+        );
+    }
+}

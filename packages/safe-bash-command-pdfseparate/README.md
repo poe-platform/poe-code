@@ -29,6 +29,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Page numbers are one-based. Multiple outputs require an integer filename pattern such as `%d` or `%03d`. An out-of-range final page can leave earlier successful outputs in place before status 99. Configure `limits.maxInputBytes`, `maxOutputBytes`, `maxPages`, and `maxObjects` for explicit quotas. Omitted limits inherit the PDF engine defaults without imposing command-level file, page, or object quotas; the shell input budget still applies.
+Page numbers are one-based. Extracted pages retain their original effective page labels, including prefixes and Roman numerals, with label indices rebased to zero. Document metadata and encryption are preserved. Multiple outputs require an integer filename pattern such as `%d` or `%03d`. An out-of-range final page can leave earlier successful outputs in place before status 99. Configure `limits.maxInputBytes`, `maxOutputBytes`, `maxPages`, and `maxObjects` for explicit quotas. Omitted limits inherit the PDF engine defaults without imposing command-level file, page, or object quotas; the shell input budget still applies.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

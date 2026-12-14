@@ -42,7 +42,7 @@ for (const retained of [false, true]) {
       assert.equal(metadata?.kind, "stream", "XMP metadata stream must survive splitting");
       if (metadata?.kind === "stream") assert.deepEqual(metadata.rawBytes, xmp);
       assert.deepEqual(serializeCosNodeBytes(dictGet(output.cos.resolveDict(dictGet(copied, "MarkInfo"))!, "Marked")!), new TextEncoder().encode("true"));
-      for (const key of ["PageLabels", "PageMode", "Lang", "OutputIntents"]) assert.deepEqual(serializeCosNodeBytes(dictGet(copied, key)!), serializeCosNodeBytes(dictGet(catalog, key)!), key);
+      for (const key of ["PageMode", "Lang", "OutputIntents"]) assert.deepEqual(serializeCosNodeBytes(dictGet(copied, key)!), serializeCosNodeBytes(dictGet(catalog, key)!), key);
       const root = dictGet(copied, "StructTreeRoot"), tree = output.cos.resolveDict(root)!;
       const kids = output.cos.resolveArray(dictGet(tree, "K"))!;
       for (let index = 0; index < 2; index++) {

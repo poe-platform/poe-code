@@ -48,7 +48,7 @@ export async function executeRetainedSeparate(context: CommandContext, plan: Pdf
     const doc = document; let outputBytes = 0;
     async function* entries(): AsyncGenerator<PdfOutputEntry> {
       for (let page = plan.firstPage; page <= end; page++) {
-        const producer = copyRetainedPageChunks(doc, page - 1, storage, { preserveInfo: true, preserveCatalog: true, signal, maxOutputBytes: (limits.maxOutputBytes ?? Infinity) - outputBytes });
+        const producer = copyRetainedPageChunks(doc, page - 1, storage, { preserveInfo: true, preserveCatalog: true, selectPageLabels: true, signal, maxOutputBytes: (limits.maxOutputBytes ?? Infinity) - outputBytes });
         async function* chunks() {
           let plaintext: PdfFileSource | undefined, failed = false;
           try {

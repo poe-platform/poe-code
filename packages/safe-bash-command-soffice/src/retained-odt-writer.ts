@@ -49,7 +49,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     for (const [field, value] of [image.position, image.size, Number(png)].entries()) await images.set(BigInt(index * 3 + field), BigInt(value));
     const name = `Pictures/image${index + 1}.${png ? "png" : "jpg"}`;
     const position = image.pagePosition;
-    let graphicStyle = "";
+    let graphicProperties = image.flipHorizontal ? ' style:mirror="horizontal"' : "";
     if (image.crop?.some(edge => edge !== 0)) {
       const metadata = await readImageMetadataFromSource({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, signal);
       // ODF clips the natural bitmap size, then fits the remainder to the frame.
@@ -59,8 +59,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const width = metadata.width * 72 / (inches && resolution!.x > 0 ? resolution!.x * inches : 96);
       const height = metadata.height * 72 / (inches && resolution!.y > 0 ? resolution!.y * inches : 96);
       const [left, top, right, bottom] = image.crop;
-      graphicStyle = await style("graphic", `<style:graphic-properties fo:clip="rect(${top * height / 100000}pt, ${right * width / 100000}pt, ${bottom * height / 100000}pt, ${left * width / 100000}pt)"/>`);
+      graphicProperties += ` fo:clip="rect(${top * height / 100000}pt, ${right * width / 100000}pt, ${bottom * height / 100000}pt, ${left * width / 100000}pt)"`;
     }
+    const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`) : "";
     await append(output, `<draw:frame draw:name="Image${index + 1}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "page" : "as-char"}" svg:width="${image.width}pt" svg:height="${image.height}pt"${position ? ` text:anchor-page-number="1" svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`);
   };
   const noteBody = async (output: RetainedSpans, note: NonNullable<Exclude<FootnoteLine, string>["content"]>) => {

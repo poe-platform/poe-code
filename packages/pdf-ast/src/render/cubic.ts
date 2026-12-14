@@ -19,6 +19,7 @@ export function flattenCubicPoints(
   // Depth-first traversal retains only the pending right halves (at most 17).
   // Advance synchronously so leaf arithmetic needs no resumable generator frame.
   const pending: number[] = [];
+  let pendingLength = 0;
   let ax = x1, ay = y1, bx = x2, by = y2, cx = x3, cy = y3, dx = x4, dy = y4, level = 0;
   let started = false, remaining = true, finished = false;
   return {
@@ -58,18 +59,25 @@ export function flattenCubicPoints(
           const midx = (abcx + bcdx) / 2, midy = (abcy + bcdy) / 2;
           if (flat) point = [midx, midy];
           else {
-            pending.push(midx, midy, bcdx, bcdy, cdx, cdy, dx, dy, level + 1);
+            // The completed left half ends where its pending right half starts.
+            // Retain only the other three points and depth, reusing stack slots.
+            pending[pendingLength] = bcdx; pending[pendingLength + 1] = bcdy;
+            pending[pendingLength + 2] = cdx; pending[pendingLength + 3] = cdy;
+            pending[pendingLength + 4] = dx; pending[pendingLength + 5] = dy;
+            pending[pendingLength + 6] = level + 1;
+            pendingLength += 7;
             bx = abx; by = aby; cx = abcx; cy = abcy; dx = midx; dy = midy; level++;
             continue;
           }
         }
-        if (!pending.length) remaining = false;
+        if (!pendingLength) remaining = false;
         else {
-          level = pending.pop()!;
-          dy = pending.pop()!; dx = pending.pop()!;
-          cy = pending.pop()!; cx = pending.pop()!;
-          by = pending.pop()!; bx = pending.pop()!;
-          ay = pending.pop()!; ax = pending.pop()!;
+          pendingLength -= 7;
+          ax = dx; ay = dy;
+          bx = pending[pendingLength]!; by = pending[pendingLength + 1]!;
+          cx = pending[pendingLength + 2]!; cy = pending[pendingLength + 3]!;
+          dx = pending[pendingLength + 4]!; dy = pending[pendingLength + 5]!;
+          level = pending[pendingLength + 6]!;
         }
         if (point) return { done: false, value: point };
       }

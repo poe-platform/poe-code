@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { PdfDocument } from "../index.js";
 import vectors from "../fixtures/pdfium-agg-cubic-vectors.json" with { type: "json" };
 import { flattenCubic } from "./cubic.js";
@@ -54,4 +54,17 @@ it.each([
     points: [[1e15, 1e15], [1e15 + .25, 1e15 + .25], [1e15 + .75, 1e15 + .25], [1e15 + 1, 1e15]] }
 ])("preserves exact leaf rounding and left-to-right order for $curve", ({ curve, points }) => {
   expect(flattenCubic(...curve as [number, number, number, number, number, number, number, number])).toEqual(points);
+});
+
+it("reuses pending cubic subdivision slots instead of repeatedly shrinking the stack", () => {
+  const pop = vi.spyOn(Array.prototype, "pop");
+  let points: ReturnType<typeof flattenCubic>, removals: number;
+  try {
+    points = flattenCubic(0, 0, 0, 1000, 1000, 1000, 1000, 0);
+    removals = pop.mock.calls.length;
+  } finally { pop.mockRestore(); }
+  expect(points.length).toBeGreaterThan(32);
+  expect(points[0]).toEqual([0, 0]);
+  expect(points.at(-1)).toEqual([1000, 0]);
+  expect(removals).toBe(0);
 });

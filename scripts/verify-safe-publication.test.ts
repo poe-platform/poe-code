@@ -330,6 +330,35 @@ describe("public safe-package verification", () => {
     expect(context.run).not.toHaveBeenCalled();
   });
 
+  it.each(["safe-fs", "safe-js", "safe-bash"].flatMap(name => [
+    { name, specifier: `npm:@poe-code/${name}@1.0.0` },
+    { name, specifier: `${registry}/@poe-code/${name}/-/${name}-1.0.0.tgz` }
+  ]))("rejects a consumer alias of the old $name runtime: $specifier", async ({ name, specifier }) => {
+    const context = fixture();
+    await context.files.writeFile("/consumer.json", JSON.stringify({ dependencies: {
+      "@poe-platform/safe-bash": version, "other-runtime": specifier
+    } }));
+    await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+      .rejects.toThrow(`Consumer other-runtime: use the canonical @poe-platform/${name} package name`);
+    expect(context.run).not.toHaveBeenCalled();
+    expect(context.fetch.mock.calls.map(([url]) => url)).toEqual(context.metadata.map(item =>
+      `${registry}/${encodeURIComponent(item.name)}/${item.version}`));
+  });
+
+  it.each(["devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions"])(
+    "rejects an old filesystem alias in consumer %s", async field => {
+      const context = fixture();
+      const alias = { "other-runtime": "npm:@poe-code/safe-fs@1.0.0" };
+      await context.files.writeFile("/consumer.json", JSON.stringify({
+        dependencies: { "@poe-platform/safe-bash": version },
+        [field]: field === "overrides" ? { parent: alias } : alias
+      }));
+      await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+        .rejects.toThrow("Consumer other-runtime: use the canonical @poe-platform/safe-fs package name");
+      expect(context.run).not.toHaveBeenCalled();
+    }
+  );
+
   it.each(["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions"])(
     "rejects a consumer tarball alias in %s outside the canonical imports", async field => {
       const context = fixture();

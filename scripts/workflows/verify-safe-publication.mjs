@@ -531,8 +531,9 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
               const separator = specifier.indexOf("@", 5);
               alias = separator === -1 ? specifier.slice(4) : specifier.slice(4, separator);
             }
-            if (packageNames.includes(alias) && alias !== name) {
-              throw new Error(`Consumer ${name}: use the canonical ${alias} package name`);
+            const canonicalAlias = alias?.replace("@poe-code/", "@poe-platform/");
+            if (packageNames.includes(canonicalAlias) && (alias !== name || alias !== canonicalAlias)) {
+              throw new Error(`Consumer ${name}: use the canonical ${canonicalAlias} package name`);
             }
             if (!packageNames.includes(name)) continue;
             const identity = identities.get(name);

@@ -38,7 +38,7 @@ for (const name of ["margin-left", "margin-top", "plain"]) it(`preserves supplie
   assert.equal(attr(content.find(node => node.localName === "table-properties")!, "margin-left") ?? "0pt", "0pt");
   assert.equal(content.filter(node => node.localName === "table-row").length, 4);
   assert.deepEqual(cells.map(cell => [...elements(cell)].map(node => node.text).join("")), ["R1C1", "R1C2", "R2C1", "R2C2", "R3C1", "R3C2", "R4C1", "R4C2"]);
-  for (const style of content.filter(node => node.localName === "text-properties")) {
+  for (const style of content.filter(node => node.localName === "style" && attr(node, "family") === "text").flatMap(node => node.children.filter(child => child.localName === "text-properties"))) {
     assert.equal(attr(style, "font-family"), "Times New Roman"); assert.equal(attr(style, "font-size"), "12pt");
   }
 });

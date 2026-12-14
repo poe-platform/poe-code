@@ -528,7 +528,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${alignment}" style:writing-mode="${paragraph.direction === "rtl" ? "rl-tb" : "lr-tb"}" fo:margin-left="${paragraph.leftIndent ?? 0}pt" fo:text-indent="${paragraph.firstLineIndent ?? 0}pt" fo:margin-right="${paragraph.rightIndent ?? 0}pt"` +
                 (paragraph.before !== undefined ? ` fo:margin-top="${paragraph.before}pt"` : "") +
                 (paragraph.after !== undefined ? ` fo:margin-bottom="${paragraph.after}pt"` : "") +
-                (line ? line.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${line.line / 240 * 100}%`}"` : "") + "/>");
+                (line ? line.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${line.line / 240 * 100}%`}"` : "") + "/>" +
+                (paragraph.size ? `<style:text-properties fo:font-size="${paragraph.size}pt"/>` : ""));
               await append(body, `<text:p text:style-name="${name}">`);
               firstParagraph = false;
               await styledText(body, paragraph.text, paragraph.styles, paragraph.notes, 0, pictures, paragraph.bookmarks);

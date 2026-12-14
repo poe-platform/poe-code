@@ -36,7 +36,13 @@ const fromKelvin: Readonly<Record<string, (n: number) => number>> = {
 };
 export const engineeringExtraFunctions: Readonly<Record<string, FunctionImplementation>> = {
   ...Object.fromEntries(["CONVERT", "EXCEL.CONVERT"].map(name => [name, ((args, host) => {
-    const n = numberArg(args, 0, host), from = textArg(args, 1, host), to = textArg(args, 2, host);
+    const n = numberArg(args, 0, host);
+    let from = textArg(args, 1, host), to = textArg(args, 2, host);
+    // Excel accepts these exact pressure aliases; native names and prefixes stay unchanged.
+    if (name === "EXCEL.CONVERT") {
+      from = from === "p" ? "Pa" : from === "at" ? "atm" : from;
+      to = to === "p" ? "Pa" : to === "at" ? "atm" : to;
+    }
     const sourcePrefix = name === "EXCEL.CONVERT" ? conversionUnits.prefixes.find(([prefix]) => from === prefix + "K") : undefined;
     const destinationPrefix = name === "EXCEL.CONVERT" ? conversionUnits.prefixes.find(([prefix]) => to === prefix + "K") : undefined;
     const sourceTemperature = toKelvin[sourcePrefix ? "K" : from], destinationTemperature = fromKelvin[destinationPrefix ? "K" : to];

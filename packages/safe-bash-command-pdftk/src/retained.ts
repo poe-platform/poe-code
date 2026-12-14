@@ -8,17 +8,15 @@ import { retainedOutput } from "./retained-output.js";
 import { retainedUnpack } from "./retained-unpack.js";
 import { retainedFdf } from "./retained-fdf.js";
 import { retainedFieldReport } from "./retained-fields.js";
-import { PdfError, PdfFileSource, PdfRetainedDocument, retainedCosObjects, type PdfCosArray } from "@poe-code/pdf-ast";
+import { PdfError, PdfFileSource, PdfMemoryBudget, PdfRetainedDocument, retainedCosObjects, type PdfCosArray } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
-import { FsError } from "safe-bash-contracts/errors";
 import { writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
-import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import type { PdftkArguments } from "./arguments.js";
 import { retainedInspectionReport } from "./retained-inspection.js";
 
-export async function executeRetainedPdftk(context: CommandContext, options: PdftkArguments): Promise<{ exitCode: number }> {
-  const signal = context.signal, storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp") };
+export async function executeRetainedPdftk(context: CommandContext, options: PdftkArguments, memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined): Promise<{ exitCode: number }> {
+  const signal = context.signal, storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp"), ...(memoryBudget ? { memoryBudget } : {}) };
   const handles = new Map<string, PdftkArguments["inputs"][number]>();
   for (const input of options.inputs) { handles.set(input.handle, input); if (!handles.has("")) handles.set("", input); }
   const primary = options.inputs[0]!;
@@ -47,7 +45,7 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
     await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
     const maximum = context.inputBudget?.maxBytes ?? Infinity;
     if (options.inputs.some(input => input.file === "-") || attachmentPaths.includes("-") || overlayPath === "-" || infoPath === "-" || formPath === "-") {
-      const source = await PdfFileSource.fromStream(context.fs, storage.directory, context.stdin, { signal, maxInputBytes: maximum });
+      const source = await PdfFileSource.fromStream(context.fs, storage.directory, context.stdin, { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: maximum });
       inputs.set("-", source); total += source.size; context.inputBudget?.check(total);
     }
     for (const input of [...options.inputs, ...attachmentPaths.map(file => ({ file })), ...(overlayPath !== undefined ? [{ file: overlayPath }] : []), ...(infoPath !== undefined ? [{ file: infoPath }] : []), ...(formPath !== undefined ? [{ file: formPath }] : [])]) {
@@ -56,8 +54,8 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
       try {
         const path = resolvePath(context.cwd, input.file);
         source = input.file === infoPath
-          ? await PdfFileSource.fromStream(context.fs, storage.directory, readFuseFileStream(context.fs, path, { signal }), { signal, maxInputBytes: maximum - total })
-          : await PdfFileSource.open(context.fs, path, { signal, maxInputBytes: maximum - total });
+          ? await PdfFileSource.fromStream(context.fs, storage.directory, readFuseFileStream(context.fs, path, { signal }), { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: maximum - total })
+          : await PdfFileSource.open(context.fs, path, { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: maximum - total });
       }
       catch (error) {
         signal.throwIfAborted();
@@ -109,7 +107,7 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
     if (options.operation === "cat" || options.operation === "shuffle") {
       assembled = await assembleRetainedPdftk(document, storage, options, counts, handles, async input => PdfRetainedDocument.open(inputs.get(input.file)!, storage, { signal, recovery: "repair", ...(input.password ? { password: input.password } : {}) }), signal);
     }
-    output = await PdfFileSource.fromStream(context.fs, storage.directory, (["output", "rotate", "attach_files", "stamp", "multistamp", "background", "multibackground", "update_info", "update_info_utf8", "cat", "shuffle", "fill_form", "flatten"].includes(options.operation) ? retainedOutput(assembled?.document ?? document, storage, options, selectedId, signal, new Map([...handles].map(([handle, input]) => [handle, { pageCount: counts.get(input)! }])), counts.get(primary), attachments(), attachmentPage, overlayDocument ? [{ source: overlayDocument, mode: options.operation.includes("background") ? "underlay" : "overlay", preserveStreams: true, pages: stampPages() }] : undefined, infoSource ? { updates: retainedInfoUpdates(infoSource.stream(0, infoSource.size, signal), signal, storage), useUpdatedId: idInput === primary } : undefined, formSource) : options.operation === "generate_fdf" ? retainedFdf(document, storage, signal) : options.operation === "dump_data_fields" || options.operation === "dump_data_fields_utf8" ? retainedFieldReport(document, options.operation.endsWith("_utf8"), signal) : retainedInspectionReport(document, storage, options.operation.endsWith("_utf8"), signal, options.operation === "dump_data" || options.operation === "dump_data_utf8" ? "document" : "annotations")), { signal });
+    output = await PdfFileSource.fromStream(context.fs, storage.directory, (["output", "rotate", "attach_files", "stamp", "multistamp", "background", "multibackground", "update_info", "update_info_utf8", "cat", "shuffle", "fill_form", "flatten"].includes(options.operation) ? retainedOutput(assembled?.document ?? document, storage, options, selectedId, signal, new Map([...handles].map(([handle, input]) => [handle, { pageCount: counts.get(input)! }])), counts.get(primary), attachments(), attachmentPage, overlayDocument ? [{ source: overlayDocument, mode: options.operation.includes("background") ? "underlay" : "overlay", preserveStreams: true, pages: stampPages() }] : undefined, infoSource ? { updates: retainedInfoUpdates(infoSource.stream(0, infoSource.size, signal), signal, storage), useUpdatedId: idInput === primary } : undefined, formSource) : options.operation === "generate_fdf" ? retainedFdf(document, storage, signal) : options.operation === "dump_data_fields" || options.operation === "dump_data_fields_utf8" ? retainedFieldReport(document, options.operation.endsWith("_utf8"), signal) : retainedInspectionReport(document, storage, options.operation.endsWith("_utf8"), signal, options.operation === "dump_data" || options.operation === "dump_data_utf8" ? "document" : "annotations")), { ...(memoryBudget ? { memoryBudget } : {}), signal });
     const destination = options.outputTarget;
     if (!destination || destination === "-") for await (const bytes of output.stream(0, output.size, signal)) await writeBytes(context.stdout, bytes, signal);
     else {

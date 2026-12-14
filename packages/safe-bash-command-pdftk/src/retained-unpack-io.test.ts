@@ -65,14 +65,14 @@ it("replays unaligned duplicate ranges in filename order within the inherited ca
   await mkdirFusePath(fs, "/scratch"); await mkdirFusePath(fs, "/out"); await writeFuseFile(fs, "/in.pdf", attachmentPdf(attachments));
   const publications: string[] = [], publish = fs.publish!.bind(fs);
   vi.spyOn(fs, "publish").mockImplementation((...args) => { publications.push(new TextDecoder().decode(args[1])); return publish(...args); });
-  let peak = 0, stagedCache: Map<number, Uint8Array> | undefined;
+  let peak = 0, stagedCache: Map<number, { bytes: Uint8Array }> | undefined;
   const read = PdfFileSource.prototype.read;
   const reads = vi.spyOn(PdfFileSource.prototype, "read").mockImplementation(async function (this: PdfFileSource, ...args) {
     const bytes = await read.call(this, ...args);
     if (this.chunkBytes === 4 * MiB) {
-      const cache = Reflect.get(this, "cache") as Map<number, Uint8Array>;
+      const cache = Reflect.get(this, "cache") as Map<number, { bytes: Uint8Array }>;
       stagedCache = cache;
-      const resident = [...cache.values()].reduce((sum, page) => sum + page.length, 0);
+      const resident = [...cache.values()].reduce((sum, page) => sum + page.bytes.length, 0);
       peak = Math.max(peak, resident);
       expect(resident).toBeLessThanOrEqual(defaultStorageCacheBytes);
       expect(Reflect.get(this, "cachePages") * this.chunkBytes).toBe(defaultStorageCacheBytes);

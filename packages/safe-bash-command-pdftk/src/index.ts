@@ -16,6 +16,7 @@ import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import {
   PdfDocument,
+  PdfMemoryBudget,
   PdfError,
   cosArray,
   cosRef,
@@ -40,6 +41,7 @@ import {
 } from "@poe-code/pdf-ast";
 
 export interface PdftkLimits {
+  readonly maxMemoryBytes?: number;
   readonly maxInputBytes: number;
 }
 
@@ -1718,11 +1720,11 @@ export function runPdftkCliSync(argv: readonly string[], files: Map<string, Uint
     }
 }
 
-async function executePdftk(context: CommandContext, retainedContext: CommandContext = context): Promise<{ exitCode: number }> {
+async function executePdftk(context: CommandContext, retainedContext: CommandContext, memoryBudget: PdfMemoryBudget | undefined): Promise<{ exitCode: number }> {
   const invocation = createOutputOperation(context, { write: async () => {} });
   try {
     const parsed = await drainSteps(parsePdftkArgumentsSteps([...getCommandArguments(context).args]), invocation.signal);
-    if (parsed.options) return await executeRetainedPdftk({ ...retainedContext, signal: invocation.signal, stdout: invocation.child(context.stdout).output }, parsed.options);
+    if (parsed.options) return await executeRetainedPdftk({ ...retainedContext, signal: invocation.signal, stdout: invocation.child(context.stdout).output }, parsed.options, memoryBudget);
     context.inputBudget?.check(0);
     if (parsed.result.stderr) await writeBytes(context.stderr, new TextEncoder().encode(parsed.result.stderr), invocation.signal);
     if (parsed.result.stdout) await writeBytes(invocation.child(context.stdout).output, new TextEncoder().encode(parsed.result.stdout), invocation.signal);
@@ -1736,6 +1738,7 @@ async function executePdftk(context: CommandContext, retainedContext: CommandCon
 
 export function createPdftkCommand(options: PdftkCommandOptions = {}): CommandDefinition {
   const maxInputBytes = InputByteBudget.limit(options.limits?.maxInputBytes);
+  const maxMemoryBytes = InputByteBudget.limit(options.limits?.maxMemoryBytes);
   return Object.freeze({
     name: "pdftk",
     runtimeIdentity: commandRuntimeIdentity,
@@ -1743,7 +1746,10 @@ export function createPdftkCommand(options: PdftkCommandOptions = {}): CommandDe
     execute(context: CommandContext) {
       // Retained sources account unique input sizes before reads; replaying ranges
       // and caller staging must not charge the source budget again.
-      return new InputByteBudget(maxInputBytes).run(context, limited => executePdftk(limited, { ...context, inputBudget: limited.inputBudget! }));
+      const memoryBudget = maxMemoryBytes === Infinity
+        ? context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined
+        : new PdfMemoryBudget(maxMemoryBytes, context.memoryBudget);
+      return new InputByteBudget(maxInputBytes).run(context, limited => executePdftk(limited, { ...context, inputBudget: limited.inputBudget! }, memoryBudget));
     },
   });
 }

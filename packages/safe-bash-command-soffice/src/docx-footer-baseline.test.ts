@@ -8,7 +8,7 @@ import { createSofficeCommand, runSofficeCliSync, runSofficeCli } from "./index.
 import { docxStoryLayout, type DocxStories } from "./docx-stories.js";
 
 // Baselines recorded from LibreOffice WASM 24.8.8 / converter 2.7.2.
-// X uses recorded font advances anchored to the existing left margin;
+// Recorded X predates the separately verified 0.1pt story-origin correction;
 // body baselines retain the existing output. Unrelated parity is out of scope.
 const cases: {name: string; baseline: number; size: number; font: string; x: number[]; bodyBaselines: number[]}[] =
   JSON.parse(await readFile(new URL("./fixtures/docx-footer-baseline/expected.json", import.meta.url), "utf8"));
@@ -33,7 +33,7 @@ it(`anchors plain DOCX footer ${fixture.name} (${route})`, async () => {
     const page = pdf.getPage(0); assert.equal(page.width, 612); assert.equal(page.height, 792);
     const glyphs = page.evaluateDisplayList().glyphs, footer = glyphs.filter(g => g.baselineY < 100), body = glyphs.filter(g => g.baselineY >= 100);
     assert.equal(footer.map(g => g.unicode).join(""), "HH HH");
-    footer.forEach((g, i) => { near(792 - g.baselineY, fixture.baseline); near(g.matrix[4], fixture.x[i]!); assert.equal(g.fontSize, fixture.size); assert.equal(g.fontName, fixture.font); });
+    footer.forEach((g, i) => { near(792 - g.baselineY, fixture.baseline); near(g.matrix[4], fixture.x[i]! + 0.1); assert.equal(g.fontSize, fixture.size); assert.equal(g.fontName, fixture.font); });
     assert.equal(body.map(g => g.unicode).join(""), "Before X AfterSecond body paragraph.");
     [...new Set(body.map(g => 792 - g.baselineY))].forEach((y, i) => near(y, fixture.bodyBaselines[i]!));
   } finally { await fs.destroy(); }

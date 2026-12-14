@@ -747,8 +747,13 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     footerDescent = Math.max(footerDescent, (run.border ? run.border.width + run.border.space : 0) + (run.position !== undefined
       ? docxPosition(run.position, size, run.bold, run.italic, family).descent
       : run.emphasis ? docxEmphasisMetrics(run.emphasis, size, run.bold, run.italic, family).descent
-      : Math.round(docxFontDescent(size, run.bold, run.italic, family) * 20) / 20
-        - (run.escapementSize === undefined ? run.baselineRise ?? 0 : 0)));
+      : stories.footerDescent !== undefined || run.escapementSize !== undefined || run.baselineRise || run.border
+        ? Math.round(docxFontDescent(size, run.bold, run.italic, family) * 20) / 20
+          - (run.escapementSize === undefined ? run.baselineRise ?? 0 : 0)
+        // Ordinary DOCX portions subtract the separately device-rounded ascent
+        // from their line height; rounding raw descent can differ by a twip.
+        : docxFontHeight(size, run.bold, run.italic, family)
+          - docxParagraphAscent(size, run.bold, run.italic, family)));
   }
   for (const glyph of footer.at(-1)?.shaped?.glyphs ?? []) if (glyph.unicode.trim())
     footerDescent = Math.max(footerDescent, Math.round(docxFontDescent(glyph.size, false, false, undefined, glyph.font) * 20) / 20);

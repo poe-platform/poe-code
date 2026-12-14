@@ -1,0 +1,212 @@
+[
+  {
+    "story": "footer",
+    "family": "Arial",
+    "size": 11,
+    "font": "LiberationSans",
+    "baseline": 753.65
+  },
+  {
+    "story": "footer",
+    "family": "Arial",
+    "size": 11.5,
+    "font": "LiberationSans",
+    "baseline": 753.55
+  },
+  {
+    "story": "footer",
+    "family": "Arial",
+    "size": 12,
+    "font": "LiberationSans",
+    "baseline": 753.45
+  },
+  {
+    "story": "footer",
+    "family": "Arial",
+    "size": 12.5,
+    "font": "LiberationSans",
+    "baseline": 753.35
+  },
+  {
+    "story": "footer",
+    "family": "Arial",
+    "size": 13,
+    "font": "LiberationSans",
+    "baseline": 753.2
+  },
+  {
+    "story": "footer",
+    "family": "Arial",
+    "size": 14,
+    "font": "LiberationSans",
+    "baseline": 753.05
+  },
+  {
+    "story": "footer",
+    "family": "Arial",
+    "size": 18,
+    "font": "LiberationSans",
+    "baseline": 752.2
+  },
+  {
+    "story": "footer",
+    "family": "Arial",
+    "size": 24,
+    "font": "LiberationSans",
+    "baseline": 750.95
+  },
+  {
+    "story": "footer",
+    "family": "Arial",
+    "size": 36,
+    "font": "LiberationSans",
+    "baseline": 748.4
+  },
+  {
+    "story": "footer",
+    "family": "Times New Roman",
+    "size": 11,
+    "font": "LiberationSerif",
+    "baseline": 753.6
+  },
+  {
+    "story": "footer",
+    "family": "Times New Roman",
+    "size": 11.5,
+    "font": "LiberationSerif",
+    "baseline": 753.5
+  },
+  {
+    "story": "footer",
+    "family": "Times New Roman",
+    "size": 12,
+    "font": "LiberationSerif",
+    "baseline": 753.4
+  },
+  {
+    "story": "footer",
+    "family": "Times New Roman",
+    "size": 12.5,
+    "font": "LiberationSerif",
+    "baseline": 753.3
+  },
+  {
+    "story": "footer",
+    "family": "Times New Roman",
+    "size": 13,
+    "font": "LiberationSerif",
+    "baseline": 753.2
+  },
+  {
+    "story": "footer",
+    "family": "Times New Roman",
+    "size": 14,
+    "font": "LiberationSerif",
+    "baseline": 753.0
+  },
+  {
+    "story": "footer",
+    "family": "Times New Roman",
+    "size": 18,
+    "font": "LiberationSerif",
+    "baseline": 752.1
+  },
+  {
+    "story": "footer",
+    "family": "Times New Roman",
+    "size": 24,
+    "font": "LiberationSerif",
+    "baseline": 750.8
+  },
+  {
+    "story": "footer",
+    "family": "Times New Roman",
+    "size": 36,
+    "font": "LiberationSerif",
+    "baseline": 748.25
+  },
+  {
+    "story": "footer",
+    "family": "Courier New",
+    "size": 11,
+    "font": "LiberationMono",
+    "baseline": 752.7
+  },
+  {
+    "story": "footer",
+    "family": "Courier New",
+    "size": 11.5,
+    "font": "LiberationMono",
+    "baseline": 752.55
+  },
+  {
+    "story": "footer",
+    "family": "Courier New",
+    "size": 12,
+    "font": "LiberationMono",
+    "baseline": 752.4
+  },
+  {
+    "story": "footer",
+    "family": "Courier New",
+    "size": 12.5,
+    "font": "LiberationMono",
+    "baseline": 752.25
+  },
+  {
+    "story": "footer",
+    "family": "Courier New",
+    "size": 13,
+    "font": "LiberationMono",
+    "baseline": 752.1
+  },
+  {
+    "story": "footer",
+    "family": "Courier New",
+    "size": 14,
+    "font": "LiberationMono",
+    "baseline": 751.8
+  },
+  {
+    "story": "footer",
+    "family": "Courier New",
+    "size": 18,
+    "font": "LiberationMono",
+    "baseline": 750.6
+  },
+  {
+    "story": "footer",
+    "family": "Courier New",
+    "size": 24,
+    "font": "LiberationMono",
+    "baseline": 748.8
+  },
+  {
+    "story": "footer",
+    "family": "Courier New",
+    "size": 36,
+    "font": "LiberationMono",
+    "baseline": 745.15
+  },
+  {
+    "story": "header",
+    "family": "Arial",
+    "size": 24,
+    "font": "LiberationSans",
+    "baseline": 58.55
+  },
+  {
+    "story": "header",
+    "family": "Times New Roman",
+    "size": 24,
+    "font": "LiberationSerif",
+    "baseline": 58.4
+  },
+  {
+    "story": "header",
+    "family": "Courier New",
+    "size": 24,
+    "font": "LiberationMono",
+    "baseline": 56.0
+  }
+]

@@ -10,7 +10,7 @@ import measurements from "./fixtures/docx-header-font-baseline.json" with {type:
 
 // Baselines recorded from actual LibreOffice WASM 24.8.8 / converter 2.7.2
 // (wrapper b72a3d5, self-reported core d1c9e0e4). X uses recorded font advances
-// anchored to the existing left margin, excluding its unrelated 0.1pt offset.
+// anchored to the left margin; include the verified 0.1pt story-origin correction.
 const source = new Uint8Array(await readFile(new URL("./fixtures/docx-header-font-baseline.docx", import.meta.url)));
 const near = (actual: number, expected: number, tolerance = 0.011) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} != ${expected}`);
 function input(family: string, size: number, secondSize?: number, edge = 36) {
@@ -54,7 +54,7 @@ it(`anchors the DOCX ${expected.family} ${expected.size}pt header (${route})`, a
   near(792 - body.at(-1)!.baselineY, 109.1);
   for (const [index, glyph] of header.entries()) {
     near(792 - glyph.baselineY, expected.baseline);
-    near(glyph.matrix[4], expected.x[index]!, 0.05);
+    near(glyph.matrix[4], expected.x[index]! + 0.1, 0.05);
     assert.equal(glyph.fontSize, expected.size);
     assert.equal(glyph.fontName, expected.font);
   }

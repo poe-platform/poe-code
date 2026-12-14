@@ -1,4 +1,4 @@
-import { readlinkFusePath, realpathFusePath, resolveFusePath, statFusePath, toFsError, validatePath, type FuseInode } from "@poe-code/safe-fs/runtime-core";
+import { readlinkFusePath, realpathFusePath, resolveFusePath, statFuseChildren, statFusePath, toFsError, validatePath, type FuseInode } from "@poe-code/safe-fs/runtime-core";
 import { FsError, joinPath, type CommandDefinition, type DirectoryEntry, type FuseStat, type VirtualShellPlugin } from "safe-bash-contracts";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
@@ -426,12 +426,23 @@ export function createLsCommand(configuration: LsCommandsOptions = {}): CommandD
         const children: ListingEntry[] = [];
         let parent: Awaited<ReturnType<typeof resolveFusePath>> | undefined;
         let failed = false;
+        let batched: Map<string, FuseStat | undefined> | undefined;
         try {
+          if (needsStat) {
+            admitFilesystemModes(context, "ls", ["entry"]);
+            const statNames = names.filter(name => name !== "." && name !== "..");
+            const stats = await statFuseChildren(context.fs, path, statNames, { signal: context.signal });
+            batched = new Map(statNames.map((name, index) => [name, stats[index]]));
+          }
           for (const [index, name] of names.entries()) {
             if (index % 128 === 0) await yieldTurn(context.signal);
             const childPath = joinPath(path, name);
             const entryType = byName.get(name) ?? "directory";
-            if (needsStat || (parsed.flags.has("L") && entryType === "symlink") || (indicator === "classify" && entryType === "file")) {
+            const known = batched?.get(name);
+            if (known && !(parsed.flags.has("L") && known.type === "symlink")) {
+              validatePath(childPath, context.fs.pathLimits);
+              children.push({ path: childPath, display: name, stat: known });
+            } else if (needsStat || (parsed.flags.has("L") && entryType === "symlink") || (indicator === "classify" && entryType === "file")) {
               // Symlinked directory paths still need full follow confirmation
               // and expanded path budgets on each inspection.
               if (path === physical && name !== "." && name !== "..") parent ??= await resolveFusePath(context.fs, path, { signal: context.signal });

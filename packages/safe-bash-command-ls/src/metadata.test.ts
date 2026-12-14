@@ -59,6 +59,31 @@ for (const depth of [1, 2, 5]) test(`ls -la over 280 files walks ancestors once 
   assert.equal(ancestorLookups, 6 * depth - 1);
 });
 
+test("ls -la batches child metadata through statChildren", async () => {
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/dir/sub", { recursive: true });
+  const names = Array.from({ length: 2500 }, (_, i) => `file${String(i).padStart(4, "0")}`);
+  for (const name of names) await writeFuseFile(backing, `/dir/${name}`, new Uint8Array(1));
+  await symlinkFusePath(backing, "file000", "/dir/link");
+  const expected = await run(tracked(backing).fs, ["-la", "--time-style=+fixed", "/dir"]);
+  const host = tracked(backing);
+  const batches: number[] = [];
+  host.fs.statChildren = async (parent, children) => {
+    batches.push(children.length);
+    return Promise.all(children.map(async child => {
+      const entry = await backing.lookup(parent, child);
+      await backing.forget(entry.ino, 1);
+      return entry.attr;
+    }));
+  };
+  const result = await run(host.fs, ["-la", "--time-style=+fixed", "/dir"]);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, expected.stdout);
+  assert.deepEqual(batches, [1000, 1000, 502]);
+  assert.equal(host.names.filter(name => name.startsWith("file")).length, 0);
+  host.checkCleanup();
+});
+
 async function fixture() {
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/home/user/sub", { recursive: true });

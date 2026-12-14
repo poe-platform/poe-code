@@ -8,7 +8,7 @@ impl<'a> PageSource<'a> {
         &mut self,
         page: usize,
         limit: usize,
-    ) -> Option<Vec<([f64; 4], String)>> {
+    ) -> Option<Vec<([f64; 4], String, Option<usize>)>> {
         let obj = &mut self.objects;
         let dict = obj.page_dict(*self.pages.get(page.checked_sub(1)?)?, &self.tree)?;
         let mut links = Vec::new();
@@ -45,6 +45,7 @@ impl<'a> PageSource<'a> {
                     _ => None,
                 })
                 .unwrap_or_default();
+            let mut destination_page = None;
             if uri.is_empty() {
                 let action_dest = action
                     .as_ref()
@@ -76,10 +77,11 @@ impl<'a> PageSource<'a> {
                 else {
                     continue;
                 };
+                destination_page = Some(target + 1);
                 uri = format!("#page{}", target + 1);
             }
-            left = left.checked_sub(uri.len() + std::mem::size_of::<([f64; 4], String)>())?;
-            links.push((rect, uri));
+            left = left.checked_sub(uri.len() + std::mem::size_of::<([f64; 4], String, Option<usize>)>())?;
+            links.push((rect, uri, destination_page));
         }
         Some(links)
     }

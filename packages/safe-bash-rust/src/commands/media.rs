@@ -11188,7 +11188,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     else {
                         return err_out("PDF link limit exceeded\n", 1);
                     };
-                    links = found.into_iter().map(|(_, uri)| uri).collect::<Vec<_>>();
+                    links = found.into_iter().map(|(_, uri, _)| uri).collect::<Vec<_>>();
                     &links
                 } else {
                     &pg.urls
@@ -11654,10 +11654,17 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 if style.contains("bold") {
                     inner = format!("<b>{inner}</b>");
                 }
-                if let Some((_, uri)) = links.iter().find(|([a, b, c, d], _)| {
+                if let Some((_, uri, destination_page)) = links.iter().find(|([a, b, c, d], _, _)| {
                     x1.min(a.max(*c)) > x0.max(a.min(*c)) && y1.min(b.max(*d)) > y0.max(b.min(*d))
                 }) {
-                    inner = format!(r#"<a href="{}">{inner}</a>"#, html_escape_str(uri));
+                    let href = match destination_page {
+                        Some(page) if !xml_mode && (*page < first_p || *page > end_p) => None,
+                        Some(page) if separate_pages => Some(format!("{name}-{page}.html")),
+                        _ => Some(html_escape_str(uri)),
+                    };
+                    if let Some(href) = href {
+                        inner = format!(r#"<a href="{href}">{inner}</a>"#);
+                    }
                 }
                 let key = (run.family.to_string(), (run.size.abs() * zoom).round().max(1.) as i64, run.color);
                 let next_id = font_ids.len();

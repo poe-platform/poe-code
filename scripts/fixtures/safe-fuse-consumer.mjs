@@ -64,7 +64,7 @@ try {
   const original = await fs.lookup(fs.root, encoder.encode("file"));
   try {
     assert.ok(original.attr.revision, "Published FUSE entries need revisions");
-    assert.ok(fs.publish && fs.openSnapshot && fs.write, "Missing published FUSE capabilities");
+    assert.ok(fs.publish && fs.openSnapshot && fs.seekEnd && fs.write, "Missing published FUSE capabilities");
     const handle = await fs.open(original.ino, { access: "readwrite" });
     try {
       const foreign = createMemoryFuseFileSystem();
@@ -102,6 +102,7 @@ try {
       }
       const snapshot = await fs.openSnapshot(original.ino);
       try {
+        const captured = await fs.getattr(original.ino, snapshot);
         const published = await fs.publish(fs.root, encoder.encode("file"), (async function* () {
           yield encoder.encode("published ");
           assert.equal(decoder.decode(await readFuseFile(fs, "/file")), "original",
@@ -114,9 +115,15 @@ try {
         try {
           assert.notEqual(published.ino, original.ino, "FUSE publication must replace the inode");
           assert.equal(decoder.decode(await readFuseFile(fs, "/file")), "published contents");
-          assert.equal(await fs.write(original.ino, handle, 0n, encoder.encode("modified")), 8);
-          assert.equal(decoder.decode(await fs.read(original.ino, handle, 0n, 64)), "modified",
+          assert.equal(await fs.write(original.ino, handle, 0n, encoder.encode("modified original")), 17);
+          assert.equal(decoder.decode(await fs.read(original.ino, handle, 0n, 64)), "modified original",
             "FUSE retained handle must remain writable after replacement");
+          assert.deepEqual(await fs.getattr(original.ino, snapshot), captured,
+            "FUSE snapshot metadata changed through a retained handle");
+          assert.equal(await fs.seekEnd(original.ino, snapshot), captured.size,
+            "FUSE snapshot end position changed through a retained handle");
+          await assert.rejects(fs.write(original.ino, snapshot, 0n, encoder.encode("forbidden")),
+            error => error instanceof FsError && error.code === "EBADF", "FUSE snapshot must reject writes");
           assert.equal(decoder.decode(await fs.read(original.ino, snapshot, 0n, 64)), "original",
             "FUSE snapshot changed through a retained handle");
           assert.equal(decoder.decode(await readFuseFile(fs, "/history")), "original",

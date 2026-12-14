@@ -6,6 +6,44 @@ afterEach(() => {
   vi.resetModules();
 });
 
+it.each([
+  ["metadata", "FUSE snapshot metadata changed through a retained handle"],
+  ["end position", "FUSE snapshot end position changed through a retained handle"],
+  ["write access", "FUSE snapshot must reject writes"]
+] as const)("rejects installed snapshot failure: %s", async (failure, message) => {
+  vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("@poe-platform/safe-fs/core")>();
+    return {
+      ...original,
+      createMemoryFuseFileSystem() {
+        const fs = original.createMemoryFuseFileSystem();
+        const snapshots = new Set<Awaited<ReturnType<NonNullable<typeof fs.openSnapshot>>>>();
+        const openSnapshot = fs.openSnapshot!.bind(fs);
+        fs.openSnapshot = async (...args) => {
+          const handle = await openSnapshot(...args);
+          snapshots.add(handle);
+          return handle;
+        };
+        if (failure === "metadata") {
+          const getattr = fs.getattr.bind(fs);
+          fs.getattr = (ino, handle, options) => getattr(ino,
+            handle && snapshots.has(handle) ? undefined : handle, options);
+        } else if (failure === "end position") {
+          const seekEnd = fs.seekEnd!.bind(fs);
+          fs.seekEnd = async (ino, handle, ...args) => snapshots.has(handle)
+            ? (await fs.getattr(ino)).size : seekEnd(ino, handle, ...args);
+        } else {
+          const write = fs.write!.bind(fs);
+          fs.write = async (ino, handle, offset, bytes, ...args) => snapshots.has(handle)
+            ? bytes.byteLength : write(ino, handle, offset, bytes, ...args);
+        }
+        return fs;
+      }
+    };
+  });
+  await expect(import("./fixtures/safe-fuse-consumer.mjs")).rejects.toThrow(message);
+});
+
 it.each(["over-forget", "premature forget", "lost open pin", "leaked lookup"] as const)(
   "rejects installed lookup lifetime failure: %s", async failure => {
     vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {

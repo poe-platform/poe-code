@@ -3,6 +3,97 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 #[test]
+fn annotation_appearances_start_with_initial_page_graphics_state() {
+    for (name, input) in [
+        (
+            "ctm",
+            include_bytes!("../fixtures/qpdf-state-ctm.pdf").as_slice(),
+        ),
+        (
+            "clip",
+            include_bytes!("../fixtures/qpdf-state-clip.pdf").as_slice(),
+        ),
+        (
+            "restored",
+            include_bytes!("../fixtures/qpdf-state-restored.pdf").as_slice(),
+        ),
+        (
+            "stroke",
+            include_bytes!("../fixtures/qpdf-state-stroke.pdf").as_slice(),
+        ),
+    ] {
+        let fs = Arc::new(MemoryVfs::new());
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            input,
+            &Default::default(),
+        ))
+        .unwrap();
+        let mut shell = Shell::new(
+            Arc::new(fs.fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        for command in [
+            "qpdf input.pdf --flatten-annotations=all --stream-data=uncompress out.pdf",
+            "pdftoppm -r 72 -png -singlefile out.pdf page",
+            "convert page.png page.ppm",
+        ] {
+            let result = shell.exec(command).unwrap();
+            assert_eq!(
+                (result.exit_code, result.stderr.as_str()),
+                (0, ""),
+                "{name}: {command}"
+            );
+        }
+        let ppm = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/page.ppm",
+            &Default::default(),
+        ))
+        .unwrap();
+        let pixels = ppm.strip_prefix(b"P6\n220 140\n255\n").unwrap();
+        for (x, y) in [(25, 40), (80, 95)] {
+            assert_eq!(
+                &pixels[(y * 220 + x) * 3..(y * 220 + x + 1) * 3],
+                [0, 255, 0],
+                "{name}: appearance at {x},{y}"
+            );
+        }
+        if name == "stroke" {
+            let stroke = &pixels[(52 * 220 + 170) * 3..(52 * 220 + 171) * 3];
+            assert!(
+                stroke.iter().all(|&c| c < 90),
+                "initial black, opaque stroke: {stroke:?}"
+            );
+            assert_eq!(
+                &pixels[(56 * 220 + 170) * 3..(56 * 220 + 171) * 3],
+                [255, 255, 255],
+                "initial stroke width"
+            );
+        }
+        let output =
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap();
+        let output = String::from_utf8_lossy(&output);
+        assert!(
+            !output.contains("/Annots"),
+            "{name}: flattened annotations removed"
+        );
+        let original = shell
+            .exec("qpdf input.pdf --show-object=5 --filtered-stream-data")
+            .unwrap();
+        assert_eq!(original.exit_code, 0, "{}", original.stderr);
+        assert!(
+            output.contains(&original.stdout),
+            "{name}: original page content preserved"
+        );
+    }
+}
+
+#[test]
 fn flattening_bounded_stamp_keeps_invoice_total_visible() {
     let input = include_bytes!("../fixtures/qpdf-flatten-bounded-stamp.pdf");
     for mode in ["all", "print", "screen"] {

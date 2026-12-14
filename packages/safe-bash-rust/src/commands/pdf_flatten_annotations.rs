@@ -116,6 +116,7 @@ impl<'a> LayerState<'a> {
                 continue;
             };
             let mut keep = vec![];
+            let mut appearances_isolated = false;
             for item in items {
                 let Some((_, Value::Dict(d))) = self.lookup(o, bodies, &item) else {
                     continue;
@@ -260,8 +261,17 @@ impl<'a> LayerState<'a> {
                             }
                         }
                         let mut bytes = vec![];
+                        if !appearances_isolated {
+                            bytes.extend_from_slice(b"q\n");
+                        }
                         self.content(o, get(&page, b"Contents"), bodies, &mut bytes)
                             .ok_or(BAD)?;
+                        if !appearances_isolated {
+                            // Like TS flattening, restore the complete initial page
+                            // state (including CTM and clip) before appearances.
+                            bytes.extend_from_slice(b"\nQ\n");
+                            appearances_isolated = true;
+                        }
                         write!(
                             bytes,
                             "\nq {} 0 0 {} {} {} cm",

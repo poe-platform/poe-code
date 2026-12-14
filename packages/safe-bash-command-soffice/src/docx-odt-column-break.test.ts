@@ -130,7 +130,7 @@ for (const [name, body, expected] of [
   ["split runs", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/></w:r><w:r><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["After", "column"]]],
   ["empty run", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/></w:r><w:r><w:rPr><w:b/></w:rPr><w:t/></w:r><w:r><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["After", "column"]]],
   ["space between", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:t xml:space="preserve"> </w:t><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], [" ", "column"], ["After", "column"]]],
-  ["line break between", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:br/><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["\n", "column"], ["After", "column"]]],
+  ["line break between", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:br/><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before\n", undefined], ["After", "column"]]],
   ["text between", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/><w:t>Middle</w:t><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["Middle", "column"], ["After", "column"]]],
   ["paragraph between", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/></w:r></w:p><w:p><w:r><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["", "column"], ["After", "column"]]],
   ["blank paragraph between", '<w:p><w:r><w:t>Before</w:t><w:br w:type="column"/></w:r></w:p><w:p/><w:p><w:r><w:br w:type="column"/><w:t>After</w:t></w:r></w:p>', [["Before", undefined], ["", "column"], ["After", "column"]]],

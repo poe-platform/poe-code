@@ -549,6 +549,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       else if (name === "t" && run.end !== run.open) span = await runText(xml, run);
       else if (name !== "t" && name !== "sym" && run.end === run.open) span = name === "tab" ? tab : newline;
       if (!span) continue;
+      // Body hard breaks are handled by segments(); consumed breaks remain in
+      // the text range so surrounding runs keep their paragraph and styles.
+      if (documentBlocks && !table && name === "br" && ["page", "column"].includes(await fieldValue(await xml.attribute(run, "type")) ?? "")) continue;
       if (plainText && name === "br" && await fieldValue(await xml.attribute(run, "type")) === "page") pageBreaks++;
       const inherited = (fieldEnd || name === "t" || table && (name === "br" || name === "cr") || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
       const caps = Boolean(inherited & 1n) && !resolveNotes.has(name);
@@ -2296,25 +2299,38 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         async function* segments() {
           if (!documentBlocks) { yield {element: block, pageBreak: undefined}; return; }
           let first = block.open;
-          for await (const item of xml.elements(block.open + 1, block.end, ["drawing", "pict", "br", "oMathPara"], true)) {
+          let pending: {first: number; end: number; type: string} | undefined;
+          for await (const item of xml.elements(block.open + 1, block.end, ["drawing", "pict", "br", "cr", "oMathPara", "oMath", "t", "tab", "sym", "noBreakHyphen", "fldSimple", "fldChar", ...resolveNotes.keys()], true)) {
             const name = await xml.name(item.name);
-            let breakType: string | undefined;
-            if (name === "br") {
-              const type = await xml.attribute(item, "type");
-              if (type && type.length <= 6) {
-                breakType = "";
-                for await (const bytes of xml.xml.read(type)) breakType += new TextDecoder().decode(bytes);
-              }
+            if (name === "br" || name === "cr") {
+              const type = await fieldValue(await xml.attribute(item, "type"));
+              if (type === "page" || type === "column") {
+                // Keep one deferred hard break; page takes precedence over column.
+                pending = {first: pending?.first ?? item.first, end: item.end, type: pending?.type === "page" ? "page" : type};
+              } else pending = undefined; // A soft line consumes only pending hard breaks.
+              continue;
             }
+            if (name === "t" && !item.body.length) continue;
+            if (pending) {
+              if (pending.first > first + 1) yield {element: {...block, open: first, end: pending.first}, pageBreak: undefined};
+              yield {element: {...block, open: pending.first - 1, end: pending.end + 1}, pageBreak: pending.type};
+              first = pending.end;
+              pending = undefined;
+            }
+            if (name !== "drawing" && name !== "pict" && name !== "oMathPara") continue;
             if (paragraphPictures && name === "drawing") {
               let inline = false;
               for await (const ignored of xml.elements(item.open + 1, item.end, ["inline"])) { inline = true; break; }
               if (inline || paragraphPictures === "all") continue;
             }
-            if (name === "br" && breakType !== "page" && breakType !== "column") continue;
             if (item.first > first + 1) yield {element: {...block, open: first, end: item.first}, pageBreak: undefined};
-            yield {element: {...block, open: item.first - 1, end: item.end + 1}, pageBreak: breakType};
+            yield {element: {...block, open: item.first - 1, end: item.end + 1}, pageBreak: undefined};
             first = item.end;
+          }
+          if (pending) {
+            if (pending.first > first + 1) yield {element: {...block, open: first, end: pending.first}, pageBreak: undefined};
+            yield {element: {...block, open: pending.first - 1, end: pending.end + 1}, pageBreak: pending.type};
+            first = pending.end;
           }
           if (first < block.end) yield {element: {...block, open: first}, pageBreak: undefined};
         }

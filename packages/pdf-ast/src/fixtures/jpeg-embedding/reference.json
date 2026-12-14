@@ -1,0 +1,14 @@
+{
+  "reference": "PDFium via pypdfium2 5.15.2, 72 dpi; samples at y=16, x=0,12,20,28,36,44. CMYK conversion tolerates renderer color-management differences.",
+  "fixtures": "adobe-cmyk.jpg is the original 8x6 regression JPEG (SHA256 ad01e231517bcbbb79913266397b587b6e5d501605a55bf02582d817428668e1). The 32x8 controls were encoded with Pillow 13.0.0 quality=100 from eight-pixel-wide CMYK bands (0,0,0,0), (0,0,0,255), (255,0,0,80), (0,255,0,80). For plain-cmyk-black.jpg, complement the input channels before encoding and remove the Adobe APP14 segment to store conventional ink samples.",
+  "cases": [
+    {"file": "jpeg-embedding/adobe-cmyk.jpg", "dimensions": [8, 6], "samples": [[26, 77, 128], [255, 255, 255], [35, 31, 32], [0, 174, 239], [237, 2, 140], [26, 77, 128]]},
+    {"file": "jpeg-embedding/adobe-cmyk-black.jpg", "dimensions": [32, 8], "samples": [[26, 77, 128], [255, 255, 255], [35, 31, 32], [0, 130, 180], [174, 1, 104], [26, 77, 128]]},
+    {"file": "jpeg-embedding/plain-cmyk-black.jpg", "dimensions": [32, 8], "samples": [[26, 77, 128], [255, 255, 255], [35, 31, 32], [0, 130, 180], [174, 1, 104], [26, 77, 128]]},
+    {"file": "jpeg-RGB-0-0-17.jpg", "dimensions": [17, 13], "samples": [[26, 77, 128], [18, 107, 73], [66, 106, 111], [112, 105, 149], [159, 106, 187], [26, 77, 128]]},
+    {"file": "jpeg-RGB-1-0-17.jpg", "dimensions": [17, 13], "samples": [[26, 77, 128], [18, 107, 73], [66, 106, 111], [112, 105, 149], [159, 106, 187], [26, 77, 128]]},
+    {"file": "jpeg-L-0-0-17.jpg", "dimensions": [17, 13], "samples": [[26, 77, 128], [76, 76, 76], [94, 94, 94], [112, 112, 112], [131, 131, 131], [26, 77, 128]]},
+    {"file": "jpeg-L-1-0-17.jpg", "dimensions": [17, 13], "samples": [[26, 77, 128], [76, 76, 76], [94, 94, 94], [112, 112, 112], [131, 131, 131], [26, 77, 128]]},
+    {"file": "jpeg-rgb-direct.jpg", "dimensions": [17, 13], "samples": [[26, 77, 128], [20, 106, 74], [67, 106, 111], [114, 106, 150], [161, 106, 188], [26, 77, 128]]}
+  ]
+}

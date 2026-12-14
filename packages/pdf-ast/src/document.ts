@@ -838,6 +838,7 @@ export class PdfDocument {
     let width = 1;
     let height = 1;
     let components = 3;
+    let adobe = false;
     let pos = 2;
     while (pos + 1 < jpegBytes.length) {
       if (jpegBytes[pos] !== 0xff) {
@@ -853,11 +854,15 @@ export class PdfDocument {
       const segLen = ((jpegBytes[pos]! << 8) | jpegBytes[pos + 1]!) - 2;
       pos += 2;
       if (segLen < 0 || pos + segLen > jpegBytes.length) break;
+      if (marker === 0xee && segLen >= 12 &&
+          jpegBytes[pos] === 0x41 && jpegBytes[pos + 1] === 0x64 &&
+          jpegBytes[pos + 2] === 0x6f && jpegBytes[pos + 3] === 0x62 && jpegBytes[pos + 4] === 0x65) {
+        adobe = true;
+      }
       if ((marker === 0xc0 || marker === 0xc1 || marker === 0xc2) && segLen >= 6) {
         height = Math.max(1, (jpegBytes[pos + 1]! << 8) | jpegBytes[pos + 2]!);
         width = Math.max(1, (jpegBytes[pos + 3]! << 8) | jpegBytes[pos + 4]!);
         components = jpegBytes[pos + 5]!;
-        break;
       }
       pos += segLen;
     }
@@ -870,6 +875,9 @@ export class PdfDocument {
         Width: cosNumber(width),
         Height: cosNumber(height),
         ColorSpace: cosName(csName),
+        // Adobe CMYK and YCCK use complemented samples; DCTDecode honors
+        // APP14's color transform, while PDF Decode restores ink polarity.
+        ...(components === 4 && adobe ? { Decode: cosArray([1, 0, 1, 0, 1, 0, 1, 0].map(value => cosNumber(value))) } : {}),
         BitsPerComponent: cosNumber(8),
         Filter: cosName("DCTDecode"),
       }),

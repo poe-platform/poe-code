@@ -1,4 +1,5 @@
 import type { XmlElement } from "@poe-code/safe-fs/xml";
+import { docxParagraphBeforeLines } from "./docx-paragraph-spacing.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops and paragraph/section page breaks in one style walk. */
@@ -20,6 +21,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
   const spacing = (node: XmlElement | undefined) => {
     const element = child(child(node, "pPr"), "spacing");
     const values = ["before", "after", "line", "lineRule"].map(name => attribute(element, name));
+    if (node?.localName === "p") values[0] ??= docxParagraphBeforeLines(attribute(element, "beforeLines"));
     // An explicit auto rule without a value resets inherited spacing to single.
     if (values[3] === "auto") values[2] ??= "240";
     return values;

@@ -53,6 +53,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   doNotExpandShiftReturn = false;
   justifyLinesWithShrinking = false;
   tabOverMargin?: boolean;
+  addParaTableSpacing?: boolean;
   defaultTabStop?: number;
   defaultFont?: Pick<DocxStoryStyle, "size" | "fontFamily" | "bold" | "italic">;
   addParagraphSpacing = false;

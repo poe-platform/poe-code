@@ -1622,6 +1622,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (documentBlocks) {
         documentBlocks.defaultTabStop = 36;
         documentBlocks.tabOverMargin = true;
+        documentBlocks.addParaTableSpacing = false;
         if (settings) for await (const stop of settings.elements(0, settings.count, ["defaultTabStop"], true)) {
           const val = await settings.attribute(stop, "val");
           let value = "";
@@ -1631,11 +1632,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       }
       if (settings && documentBlocks) for await (const compat of settings.elements(0, settings.count, ["compat"], true))
-        for await (const option of settings.elements(compat.open + 1, compat.end, ["doNotExpandShiftReturn"], true)) {
+        for await (const option of settings.elements(compat.open + 1, compat.end, ["doNotExpandShiftReturn", "doNotUseHTMLParagraphAutoSpacing"], true)) {
           const val = await settings.attribute(option, "val");
           let value = "";
           if (val && val.length <= 16) for await (const bytes of settings.xml.value(val, true)) value += new TextDecoder().decode(bytes);
-          documentBlocks.doNotExpandShiftReturn = !val || ["1", "true", "on"].includes(value);
+          const enabled = !val || ["1", "true", "on"].includes(value);
+          if (await settings.name(option.name) === "doNotUseHTMLParagraphAutoSpacing") documentBlocks.addParaTableSpacing = enabled;
+          else documentBlocks.doNotExpandShiftReturn = enabled;
         }
       if (settings && documentBlocks) for await (const compat of settings.elements(0, settings.count, ["compat"], true))
         for await (const option of settings.elements(compat.open + 1, compat.end, ["compatSetting"], true)) {

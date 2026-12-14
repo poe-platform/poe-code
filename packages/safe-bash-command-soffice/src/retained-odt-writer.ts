@@ -765,7 +765,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     yield encoder.encode("</office:meta></office:document-meta>");
   })(), attributes);
-  const hasSettings = hasFootnotes || endnoteCount || gutterAtTop || hasTables || hasStories || document.tabOverMargin !== undefined;
+  const hasSettings = hasFootnotes || endnoteCount || gutterAtTop || hasTables || hasStories || document.tabOverMargin !== undefined || document.addParaTableSpacing !== undefined;
   if (hasSettings) await writer.addSource("settings.xml", (async function* () {
     // Word notes use a two-inch separator, clamped to the print width, at 60%
     // of the Normal font height. Preserve external leading so this compatibility
@@ -778,6 +778,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (hasStories) yield encoder.encode('<config:config-item config:name="HeaderSpacingBelowLastPara" config:type="boolean">true</config:config-item>');
     // Older Word modes allow italic overhang as well as tabs beyond the margin.
     if (document.tabOverMargin !== undefined) yield encoder.encode(`<config:config-item config:name="TabOverMargin" config:type="boolean">${document.tabOverMargin}</config:config-item>`);
+    // Word defaults to the larger adjacent margin, unless its compatibility
+    // flag requests addition. Keep spacing at the start of pages unchanged.
+    if (document.addParaTableSpacing !== undefined) yield encoder.encode(`<config:config-item config:name="AddParaTableSpacing" config:type="boolean">${document.addParaTableSpacing}</config:config-item><config:config-item config:name="AddParaTableSpacingAtStart" config:type="boolean">true</config:config-item>`);
     // With a settings part, omitted compatibility flags use legacy import
     // defaults. Preserve the modern defaults used by our settings-free ODTs.
     for (const [name, value] of Object.entries({

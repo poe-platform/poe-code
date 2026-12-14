@@ -7,8 +7,8 @@ and directory contents. The Safe Bash test runner discovers this suite normally.
 
 `reference.json` retains the native GNU Bash 5.3 missing-input capture and the
 readonly diagnostic derived from Bash 5.3 and glibc 2.42 sources. The readonly
-vector was not captured from a native EROFS failure. `capture-reference.mjs`
-records the original capture procedure and its pinned executable.
+vector was not captured from a native EROFS failure. The recording retains
+the executable hash, arguments and source references; tests replay it directly.
 
 Run the suite from the repository root:
 

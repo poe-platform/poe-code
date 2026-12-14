@@ -4,6 +4,7 @@ import {
   computeSafeBashShardKeys,
   partitionSafeBashTestShards,
   runCachedRunnerTests,
+  runNodeTestFiles,
   runSafeBashShardedUnitTests
 } from "../packages/safe-bash/scripts/run-sharded-unit-tests.mjs";
 
@@ -27,6 +28,63 @@ function createSafeBashFixture() {
   });
   return createFsFromVolume(volume);
 }
+
+describe("package Node test CLI", () => {
+  const root = "/repo/packages/safe-bash";
+
+  it("runs every canonical file once without consulting the package cache", async () => {
+    const fileSystem = createSafeBashFixture();
+    fileSystem.writeFileSync(`${root}/package.json`, "cache inputs must not be read");
+    const calls: string[][] = [];
+    const files = ["src/b.test.ts", "src/a.test.ts", "src/c.test.ts"];
+    expect(await runNodeTestFiles({ root, args: files, fileSystem, env: {},
+      spawn: (_command: string, args: string[]) => { calls.push(args); return { status: 0 }; }
+    })).toBe(0);
+    expect(calls).toHaveLength(2);
+    expect(calls[0]).toContain("--experimental-test-isolation=none");
+    expect(calls[1]).not.toContain("--experimental-test-isolation=none");
+    expect(calls.flatMap(args => args.filter(arg => arg.endsWith(".test.ts")))).toEqual(files);
+  });
+
+  it.each([
+    ["--test-name-pattern=real", "src/a.test.ts"],
+    ["src/a.test.ts", "--test-concurrency=4"],
+    ["src/*.test.ts"],
+    ["src/missing.test.ts"],
+    ["/repo/packages/safe-bash/src/a.test.ts"],
+    ["./src/a.test.ts"],
+    ["src/../src/a.test.ts"],
+    ["../../package.json"],
+    ["src//a.test.ts"],
+    ["src/a.test.ts", "src/a.test.ts"],
+    ["src"],
+    ["src/link.test.ts"]
+  ])("preserves ordinary Node arguments %j", async (...args) => {
+    const fileSystem = createSafeBashFixture();
+    fileSystem.symlinkSync(`${root}/src/a.test.ts`, `${root}/src/link.test.ts`);
+    const env = { PATH: "/usr/bin" };
+    const calls: unknown[][] = [];
+    expect(await runNodeTestFiles({ root, args, fileSystem, env,
+      spawn: (...call: unknown[]) => { calls.push(call); return { status: 7 }; }
+    })).toBe(7);
+    expect(calls).toEqual([[process.execPath, ["--import", "tsx", "--test", ...args], { cwd: root, stdio: "inherit", env }]]);
+  });
+
+  it("rejects empty arguments before starting a child", async () => {
+    let calls = 0;
+    await expect(runNodeTestFiles({ root, args: [], fileSystem: createSafeBashFixture(),
+      spawn: () => { calls++; return { status: 0 }; }
+    })).rejects.toThrow("No test files supplied");
+    expect(calls).toBe(0);
+  });
+
+  it("propagates ordinary Node spawn failures", async () => {
+    const error = new Error("spawn failed");
+    await expect(runNodeTestFiles({ root, args: ["--help"], fileSystem: createSafeBashFixture(),
+      spawn: () => ({ error })
+    })).rejects.toBe(error);
+  });
+});
 
 describe("safe-bash sharded unit runner", () => {
   it.each([undefined, 1, 2])("bounds independent groups with concurrency %s", async concurrency => {
@@ -427,6 +485,16 @@ describe("safe-bash sharded unit runner", () => {
     finish();
     expect(await running).toBe(7);
     expect(calls).toHaveLength(2);
+  });
+
+  it.each(["src/cooperation.test.ts", "src/ods-conversion.test.ts"])("isolates Soffice global mutations in %s", file => {
+    const fileSystem = createSafeBashFixture();
+    const root = "/repo/packages/safe-bash";
+    fileSystem.writeFileSync(`${root}/${file}`, 'Date.now = () => 0;\n');
+    expect(partitionSafeBashTestShards(root, [file, "src/a.test.ts"], { fileSystem })).toEqual([
+      { index: 0, isolate: false, files: ["src/a.test.ts"] },
+      { index: 1, isolate: true, files: [file] }
+    ]);
   });
 
   it("runs runner .test.mjs files serially with --test-concurrency=1 and caches each passing file", () => {

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { createCheckCache } from "../../../scripts/check-cache.mjs";
 import { createWorkspaceBuildPlan } from "../../../scripts/build-workspaces.mjs";
 import { discoverTests } from "./integration-inputs.mjs";
@@ -15,6 +16,8 @@ function defaultReporterArguments(args) {
 const ISOLATED_PATTERNS = /\b(?:process\s*\.\s*(?:chdir|exit)|mock\s*\.)\b/;
 // These harnesses replace process-global APIs, including through imported helpers.
 const ISOLATED_TEST_FILES = new Set([
+  "src/cooperation.test.ts",
+  "src/ods-conversion.test.ts",
   "tests/commands/expr/abort-reason-regression.test.ts",
   "tests/commands/expr/regex-lifecycle.test.ts",
   "tests/commands/network-zero-caps-review/holdout.test.ts",
@@ -365,4 +368,24 @@ export function runCachedRunnerTests({
   }
 
   return 0;
+}
+
+export async function runNodeTestFiles({ root, args, fileSystem = fs, env = process.env, spawn } = {}) {
+  assert.ok(args.length > 0, "No test files supplied");
+  const canonical = new Set(args).size === args.length && args.every(file =>
+    !file.startsWith("-") && !path.isAbsolute(file)
+    && !file.split("/").includes("..")
+    && !["*", "?", "[", "]", "{", "}", "(", ")", "!", "\\"].some(character => file.includes(character))
+    && path.relative(root, path.resolve(root, file)) === file
+    && fileSystem.statSync(path.join(root, file), { throwIfNoEntry: false })?.isFile()
+    && fileSystem.realpathSync(path.join(root, file)) === path.join(root, file));
+  if (canonical) return runSafeBashShardedUnitTests({ root, files: args, fileSystem, env, spawn, cacheStore: null });
+  const result = await (spawn ?? spawnSync)(process.execPath, ["--import", "tsx", "--test", ...args],
+    { cwd: root, stdio: "inherit", env });
+  if (result.error) throw result.error;
+  return result.status ?? 1;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  process.exitCode = await runNodeTestFiles({ root: process.cwd(), args: process.argv.slice(2) });
 }

@@ -19,6 +19,13 @@ on:
       - scripts/workerd-bundle.fixture.ts
       - scripts/workerd-package.fixture.ts
       - scripts/pandoc-r2-storage.fixture.mjs
+      - packages/safe-bash/scripts/run-sharded-unit-tests.mjs
+      - packages/safe-bash/scripts/test-reporting.mjs
+      - packages/safe-bash/scripts/integration-inputs.mjs
+      - packages/safe-bash/scripts/test-shards.mjs
+      - scripts/check-cache.mjs
+      - scripts/build-workspaces.mjs
+      - scripts/cargo-inputs.mjs
   pull_request:
     paths:
       - packages/safe-bash-command-soffice/**
@@ -37,6 +44,13 @@ on:
       - scripts/workerd-bundle.fixture.ts
       - scripts/workerd-package.fixture.ts
       - scripts/pandoc-r2-storage.fixture.mjs
+      - packages/safe-bash/scripts/run-sharded-unit-tests.mjs
+      - packages/safe-bash/scripts/test-reporting.mjs
+      - packages/safe-bash/scripts/integration-inputs.mjs
+      - packages/safe-bash/scripts/test-shards.mjs
+      - scripts/check-cache.mjs
+      - scripts/build-workspaces.mjs
+      - scripts/cargo-inputs.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

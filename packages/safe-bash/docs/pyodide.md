@@ -233,9 +233,9 @@ canonical directory writable, or use an existing canonical `/tmp`. This is not
 a host temporary-directory mount.
 
 Integration-only variables `SAFE_BASH_PYODIDE_RUNTIME_URL`,
-`SAFE_BASH_NATIVE_PYTHON`, `SAFE_BASH_PYTHON_CACHE` and
-`SAFE_BASH_PYTHON_ARTIFACT_DIR` select runtime/oracle inputs and capture destinations in the
-manual QA routes. They do not configure `pythonCommands`, `runBash` or the CLI.
+`SAFE_BASH_PYTHON_CACHE` and `SAFE_BASH_PYTHON_ARTIFACT_DIR` select runtime assets
+and capture destinations in the manual QA routes. They do not configure
+`pythonCommands`, `runBash` or the CLI.
 
 ## Installation, local wheels and offline reuse
 
@@ -748,9 +748,8 @@ node --import tsx packages/safe-bash/tests/integration/pyodide-runtime/verify.mj
 node --import tsx packages/safe-bash/tests/integration/pyodide-runtime/verify.mjs 1
 node --import tsx packages/safe-bash/tests/integration/pyodide-runtime/cancel-fs.mjs
 node --import tsx --test packages/safe-bash/tests/integration/pyodide-runtime/stdio-proof.test.mjs
-# Provision the native oracle outside tests, then select its exact executable.
-uv python install 3.14.2
-SAFE_BASH_NATIVE_PYTHON="$(uv python find 3.14.2)" node --test packages/safe-bash/tests/integration/pyodide-runtime/public-command-parity.test.mjs
+# Expected command bytes are recorded from CPython 3.14.2 and Bash.
+node --test packages/safe-bash/tests/integration/pyodide-runtime/public-command-parity.test.mjs
 node --test --test-name-pattern='retained metadata|required Python quota|composed authority|quota refusal|setup failure|cancellation and output' packages/safe-bash/tests/integration/pyodide-runtime/public-lifecycle.test.mjs
 node packages/safe-bash/tests/integration/pyodide-runtime/promise-callback.mjs
 npx --yes --package=node@24.21.0 node --experimental-wasm-stack-switching packages/safe-bash/tests/integration/pyodide-runtime/promise-callback.mjs
@@ -1720,8 +1719,7 @@ SAFE_BASH_PYTHON_CACHE="$PWD/out/pyodide-edge-rerun/cache" \
   node --test --test-concurrency=1 \
   packages/safe-bash/tests/integration/pyodide-runtime/public-documents.test.mjs \
   packages/safe-bash/tests/integration/pyodide-runtime/public-lifecycle.test.mjs
-SAFE_BASH_NATIVE_PYTHON=/Users/kjopek/.local/share/uv/python/cpython-3.14.2-macos-aarch64-none/bin/python3.14 \
-  node --test --test-concurrency=1 \
+node --test --test-concurrency=1 \
   packages/safe-bash/tests/integration/pyodide-runtime/public-command-parity.test.mjs
 ```
 

@@ -1,17 +1,15 @@
 import { createMemoryFuseFileSystem, mkdirFusePath, readFuseFile, writeFuseFile } from '@poe-platform/safe-fs/core';
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, writeFile, readFile, symlink, rm, realpath } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, isAbsolute } from 'node:path';
+import { join } from 'node:path';
+import reference from './fixtures/command-parity-cpython-3.14.2.json' with {type:'json'};
 import { Shell, agentCommands } from "@poe-platform/safe-bash";
 
 import { pythonCommands } from "@poe-platform/safe-bash/commands/python";
 import { createNodePythonWorker } from "@poe-platform/safe-bash/commands/python/node";
 
-// Opt-in integration only: host files are native oracle fixtures, never unit fixtures.
-// Assets and the exact CPython version must be installed before this suite runs.
+// Opt-in integration only: provision the pinned Pyodide assets before running.
+// Native CPython-in-Bash expectations and the zip input are recorded fixtures.
 const runtimeModuleURL = process.env.SAFE_BASH_PYODIDE_RUNTIME_URL
   ?? new URL('./node_modules/pyodide/pyodide.mjs', import.meta.url).href;
 const quote = value => "'" + value.split("'").join("'\\''") + "'";
@@ -19,67 +17,46 @@ const code = source => '-c ' + quote(source);
 const encoder = new TextEncoder();
 
 async function fixture(t) {
-  const nativePython = process.env.SAFE_BASH_NATIVE_PYTHON;
-  assert.ok(nativePython && isAbsolute(nativePython),
-    'Provision matched CPython outside tests and set SAFE_BASH_NATIVE_PYTHON to its absolute executable');
-  const root = await realpath(await mkdtemp(join(tmpdir(), 'safe-bash-python-parity-')));
-  t.after(() => rm(root, { recursive: true, force: true }));
+  const root = '/work';
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, root, { recursive: true });
-  const bin = join(root, 'bin');
-  await mkdir(bin);
-  for (const alias of ['python', 'python3']) await symlink(nativePython, join(bin, alias));
-  const env = { PATH: bin + ':/usr/bin:/bin', HOME: root, PYTHONDONTWRITEBYTECODE: '1', APPLICATION_VALUE: 'café two words' };
+  const env = { PATH: '/usr/bin:/bin', HOME: root, PYTHONDONTWRITEBYTECODE: '1', APPLICATION_VALUE: 'café two words' };
   const shell = new Shell({ fs, cwd: root, env }).use(agentCommands()).use(pythonCommands({
     createWorker: () => createNodePythonWorker({ runtimeModuleURL, trustedPython: true }),
   }));
   t.after(() => shell.dispose());
-  t.diagnostic("Node " + process.version + "; " + spawnSync("/bin/bash", ["--version"], { encoding: "utf8" }).stdout.split("\n")[0]);
   async function file(name, content, mode = 0o644) {
     const path = join(root, name);
     const bytes = typeof content === 'string' ? encoder.encode(content) : content;
-    await writeFile(path, bytes, { mode });
     await writeFuseFile(fs, path, bytes, { mode });
   }
   async function directory(name) {
-    await mkdir(join(root, name));
     await mkdirFusePath(fs, join(root, name));
   }
-  function native(command, stdin) {
-    const result = spawnSync('/bin/bash', ['--noprofile', '--norc', '-c', command], {
-      cwd: root, env, input: stdin, timeout: 30_000, maxBuffer: 4 * 1024 * 1024,
-    });
-    assert.ifError(result.error);
-    assert.equal(result.signal, null, 'Native oracle must complete without a signal');
-    return { exitCode: result.status, stdoutBytes: new Uint8Array(result.stdout), stderrBytes: new Uint8Array(result.stderr) };
-  }
-  async function compare(command, stdin, effects = []) {
-    const expected = native(command, stdin);
+  async function compare(name, command, stdin, effects = []) {
+    const expected = reference.cases[name];
+    assert.ok(expected, 'Missing recorded Python case: ' + name);
     const actual = await shell.exec(command, { stdin });
     assert.equal(actual.exitCode, expected.exitCode, command + '\n' + actual.stderr);
-    assert.deepEqual(actual.stdoutBytes, expected.stdoutBytes, command + ' stdout\nnative: '
-      + JSON.stringify(new TextDecoder().decode(expected.stdoutBytes)) + '\nsafe-bash: ' + JSON.stringify(actual.stdout));
-    assert.deepEqual(actual.stderrBytes, expected.stderrBytes, command + ' stderr\nnative: '
-      + JSON.stringify(new TextDecoder().decode(expected.stderrBytes)) + '\nsafe-bash: ' + JSON.stringify(actual.stderr));
+    assert.deepEqual(actual.stdoutBytes, Uint8Array.from(expected.stdout), command + ' stdout\nrecorded: '
+      + JSON.stringify(new TextDecoder().decode(Uint8Array.from(expected.stdout))) + '\nsafe-bash: ' + JSON.stringify(actual.stdout));
+    assert.deepEqual(actual.stderrBytes, Uint8Array.from(expected.stderr), command + ' stderr\nrecorded: '
+      + JSON.stringify(new TextDecoder().decode(Uint8Array.from(expected.stderr))) + '\nsafe-bash: ' + JSON.stringify(actual.stderr));
     for (const name of effects) assert.deepEqual(await readFuseFile(fs, join(root, name)),
-      new Uint8Array(await readFile(join(root, name))), name + ' canonical file effect');
+      Uint8Array.from(expected.files[name]), name + ' canonical file effect');
     return actual;
   }
   const versionSource = 'import sys; print(".".join(map(str,sys.version_info[:3])))';
-  const nativeVersion = native('python ' + code(versionSource));
   const guestVersion = await shell.exec('python3 ' + code(versionSource));
   assert.equal(guestVersion.exitCode, 0, guestVersion.stderr);
-  assert.deepEqual(guestVersion.stdoutBytes, nativeVersion.stdoutBytes,
-    'Exact CPython patch version mismatch: differential evidence requires matched versions');
+  assert.equal(guestVersion.stdout, reference.python + '\n',
+    'Runtime must match the recorded CPython version');
   const runtimeIdentity = await shell.exec('python ' + code('import pyodide,sys,struct,json; print(json.dumps([pyodide.__version__,sys.platform,struct.calcsize("P"),sys.executable]))'));
   assert.equal(runtimeIdentity.exitCode, 0, runtimeIdentity.stderr);
   const identity = JSON.parse(runtimeIdentity.stdout);
   assert.equal(identity[1], 'emscripten');
   assert.equal(identity[2], 4);
   t.diagnostic('Intentional runtime identity [Pyodide, platform, pointer bytes, executable]: ' + runtimeIdentity.stdout.trim());
-  const nativeIdentity = native('python ' + code('import sys,struct,json; print(json.dumps([sys.platform,struct.calcsize("P"),sys.executable]))'));
-  t.diagnostic('Native identity [platform, pointer bytes, executable]: ' + new TextDecoder().decode(nativeIdentity.stdoutBytes).trim());
-  t.diagnostic('Matched CPython ' + guestVersion.stdout.trim() + '; native Bash and public built Pyodide command exports');
   return { root, fs, shell, file, directory, compare };
 }
 
@@ -87,7 +64,7 @@ const metadata = `import sys,json,os,__main__
 assert __main__.__dict__ is globals()
 print(json.dumps([__name__,globals().get('__file__'),__package__,sys.argv,sys.path[0],os.getcwd(),os.environ['APPLICATION_VALUE']],ensure_ascii=False))`;
 
-test('built public Python aliases match native CPython-in-Bash command and file behavior', async t => {
+test('built public Python aliases match recorded CPython-in-Bash command and file behavior', async t => {
   const { compare, file, directory } = await fixture(t);
   await directory('pkg');
   await directory('other');
@@ -104,11 +81,7 @@ test('built public Python aliases match native CPython-in-Bash command and file 
   await file('pkg/original.py', originalArguments);
   await directory('app');
   await file('app/__main__.py', metadata);
-  const zipped = spawnSync(process.env.SAFE_BASH_NATIVE_PYTHON, ['-c',
-    'import io,zipfile,sys; data=io.BytesIO(); archive=zipfile.ZipFile(data,"w"); archive.writestr("__main__.py",sys.argv[1]); archive.close(); sys.stdout.buffer.write(data.getvalue())', metadata]);
-  assert.ifError(zipped.error);
-  assert.equal(zipped.status, 0, String(zipped.stderr));
-  await file('app.zip', new Uint8Array(zipped.stdout));
+  await file('app.zip', Uint8Array.from(reference.zip));
   await file('-c', 'print("terminated option")');
   await file('latin1.py', Uint8Array.from(Buffer.from('# coding: latin-1\nprint("caf\xe9")\n', 'latin1')));
   const argumentsText = ' "two words" "" "café 日本語" --flag';
@@ -176,11 +149,11 @@ test('built public Python aliases match native CPython-in-Bash command and file 
     for (const [name, command, stdin, effects] of cases) {
       // Both aliases share the executor; keep argument and failure checks for python3.
       if (alias === 'python3' && name !== 'original invocation arguments' && name !== 'numeric failure status') continue;
-      await t.test(alias + ': ' + name, () => compare(command, stdin, effects));
+      await t.test(alias + ': ' + name, context => compare(context.name, command, stdin, effects));
     }
-    await t.test(alias + ': executable env shebang', async () => {
+    await t.test(alias + ': executable env shebang', async context => {
       await file('script', '#!/usr/bin/env ' + alias + '\n' + metadata, 0o755);
-      await compare('./script' + argumentsText);
+      await compare(context.name, './script' + argumentsText);
     });
   }
 });
@@ -189,9 +162,9 @@ test('built public Python invocations isolate interpreter state and observe cano
   const { compare, file, directory, root, shell, fs } = await fixture(t);
   await directory('other');
   await file('local.py', 'value = 1\n');
-  await compare('python ' + code('import os,sys,builtins,local; local.value=99; builtins.leaked=True; os.environ["LEAK"]="yes"; os.chdir("other"); sys.path[:]=[]; print("mutated")'));
+  await compare('mutated interpreter', 'python ' + code('import os,sys,builtins,local; local.value=99; builtins.leaked=True; os.environ["LEAK"]="yes"; os.chdir("other"); sys.path[:]=[]; print("mutated")'));
   await file('local.py', 'value = 222\n');
-  await compare('python3 ' + code('import os,builtins,local; assert not hasattr(builtins,"leaked"); assert "LEAK" not in os.environ; print(os.getcwd(),local.value)'));
+  await compare('fresh interpreter', 'python3 ' + code('import os,builtins,local; assert not hasattr(builtins,"leaked"); assert "LEAK" not in os.environ; print(os.getcwd(),local.value)'));
   await writeFuseFile(fs, join(root, 'canonical.txt'), encoder.encode('canonical edit'));
   const read = await shell.exec('python ' + code('from pathlib import Path; print(Path("canonical.txt").read_text()); Path("canonical.txt").write_text("python edit")'));
   assert.equal(read.exitCode, 0, read.stderr);

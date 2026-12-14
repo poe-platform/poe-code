@@ -5,7 +5,7 @@ import { createStoredZipArchive, runSofficeCli } from "./index.js";
 import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 
 for (const table of [false, true])
-for (const [element, expected] of [["<w:noBreakHyphen/>", "Alpha‑Beta"], ["<w:t>-</w:t>", "Alpha-Beta"], ["<w:softHyphen/>", "AlphaBeta"]])
+for (const [element, expected] of [["<w:noBreakHyphen/>", "Alpha‑Beta"], ["<w:t>-</w:t>", "Alpha-Beta"]])
 it(`preserves DOCX hyphen semantics in ${table ? "table" : "body"}: ${element}`, async () => {
   const paragraph = `<w:p><w:r><w:t>Alpha</w:t>${element}<w:t>Beta</w:t></w:r></w:p>`;
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(

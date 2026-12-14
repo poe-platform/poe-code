@@ -605,7 +605,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (background) active = await highlight(document, background, active);
       } else if (await word(document, node, "drawing")) {
         if (activeSpacing) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
-      } else if (await word(document, node, "t") || ["fldChar", "noBreakHyphen", "tab", "br", "cr", "oMath", "oMathPara", "footnoteRef", "endnoteRef", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) {
+      } else if (await word(document, node, "t") || ["fldChar", "noBreakHyphen", "softHyphen", "tab", "br", "cr", "oMath", "oMathPara", "footnoteRef", "endnoteRef", "footnoteReference", "endnoteReference"].includes(await small(document.raw(node.localName)))) {
         await runProperties.set(BigInt(node.name.start), active | 8n);
         if (activePosition) await positions.set(BigInt(node.name.start), activePosition);
         if (activeBrackets) await combineBrackets.set(BigInt(node.name.start), activeBrackets);

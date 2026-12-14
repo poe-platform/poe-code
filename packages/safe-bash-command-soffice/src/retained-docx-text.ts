@@ -422,7 +422,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let fixedStyle: {id: number; position: number; start: number} | undefined;
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
-      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", ...(paragraphPictures ? ["drawing"] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", "softHyphen", ...(paragraphPictures ? ["drawing"] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
         if (await xml.name(run.name) === "ruby") {
           if (ruby) throw new Error("Unsupported nested DOCX ruby");
           let alignment: DocxRuby["alignment"] = "center", annotationSize: number | undefined, baseSize: number | undefined;
@@ -513,6 +513,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
       else if (math || image !== undefined) span = await literal("\ufffc");
       else if (name === "noBreakHyphen") span = await literal("\u2011");
+      else if (name === "softHyphen") span = await literal("\u00ad");
       else if (resolveNotes.has(name)) {
         if (["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "customMarkFollows")))) {
           while (owner && !owner.done && owner.value.end < run.first) owner = await owners.next();
@@ -654,7 +655,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const boldCs = (!reference || name === "footnoteReference") && !math && !image && !pageField && Boolean(await runProperties?.boldsCs.get(BigInt(run.name.start)));
         const italicCs = (!reference || name === "footnoteReference") && !math && !image && Boolean(await runProperties?.italicsCs.get(BigInt(run.name.start)));
         const sizeCs = (!reference || name === "footnoteReference") && !math && !image && !pageField ? Number(await runProperties?.sizesCs.get(BigInt(run.name.start)) ?? 0n) / 2 : 0;
-        const languagePosition = documentBlocks?.preserveTextCase && (fieldEnd || name === "t") ? Number(await runProperties?.languages.get(BigInt(run.name.start)) ?? 0n) : 0;
+        const languagePosition = documentBlocks?.preserveTextCase && (fieldEnd || name === "t" || name === "softHyphen") ? Number(await runProperties?.languages.get(BigInt(run.name.start)) ?? 0n) : 0;
         const language = languagePosition ? new TextDecoder().decode(await storage.read(languagePosition, (await storage.read(languagePosition - 1, 1))[0]!)) : undefined;
         const characterStyle = documentBlocks?.preserveTextCase && !reference && !math && !image
           ? Number(await runProperties?.characterStyles.get(BigInt(run.name.start)) ?? 0n) || undefined : undefined;
@@ -2409,7 +2410,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (!documentBlocks) { yield {element: block, pageBreak: undefined}; return; }
           let first = block.open;
           let pending: {first: number; end: number; type: string} | undefined;
-          for await (const item of xml.elements(block.open + 1, block.end, ["drawing", "pict", "br", "cr", "oMathPara", "oMath", "t", "tab", "sym", "noBreakHyphen", "fldSimple", "fldChar", ...resolveNotes.keys()], true)) {
+          for await (const item of xml.elements(block.open + 1, block.end, ["drawing", "pict", "br", "cr", "oMathPara", "oMath", "t", "tab", "sym", "noBreakHyphen", "softHyphen", "fldSimple", "fldChar", ...resolveNotes.keys()], true)) {
             const name = await xml.name(item.name);
             if (name === "br" || name === "cr") {
               const type = await fieldValue(await xml.attribute(item, "type"));

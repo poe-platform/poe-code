@@ -208,6 +208,41 @@ try {
           await fs.forget(directory.ino, 1);
         }
       }
+      await writeFuseFile(fs, "/native-mutations/hardlink-source", original);
+      const source = await openFuseFile(fs, "/native-mutations/hardlink-source", { flag: "r", access: "readwrite" });
+      try {
+        const linked = await fs.link(source.ino, parent.ino, encoder.encode("hardlink"));
+        try {
+          assert.equal(linked.ino, source.ino, "Installed native FUSE hard link changed inode identity");
+          assert.equal((await fs.getattr(source.ino, source.fh)).nlink, 2n,
+            "Installed native FUSE hard link count did not increase");
+          const alias = await openFuseFile(fs, "/native-mutations/hardlink", { flag: "r", access: "readwrite" });
+          try {
+            assert.equal(alias.ino, source.ino, "Installed native FUSE hard link lookup changed inode identity");
+            assert.equal(await fs.write(alias.ino, alias.fh, 0n, changed), changed.length);
+            assert.deepEqual(await fs.read(source.ino, source.fh, 0n, 64), changed,
+              "Installed native FUSE hard link did not share writes");
+            await fs.unlink(parent.ino, encoder.encode("hardlink-source"));
+            assert.equal((await fs.getattr(alias.ino, alias.fh)).nlink, 1n,
+              "Installed native FUSE hard link count did not decrease");
+            assert.deepEqual(await readFuseFile(fs, "/native-mutations/hardlink"), changed,
+              "Installed native FUSE unlink damaged the remaining hard link");
+            await fs.unlink(parent.ino, encoder.encode("hardlink"));
+            assert.equal((await fs.getattr(source.ino, source.fh)).nlink, 0n,
+              "Installed native FUSE last hard link removal retained a link count");
+            assert.deepEqual(await fs.read(alias.ino, alias.fh, 0n, 64), changed,
+              "Installed native FUSE hard link lost retained contents");
+          } finally {
+            await alias.release();
+          }
+        } finally {
+          await fs.forget(linked.ino, 1);
+        }
+      } finally {
+        await source.release();
+      }
+      await assert.rejects(fs.getattr(source.ino),
+        error => error instanceof FsError && error.code === "EBADF", "Installed native FUSE hard link leaked its inode");
     } finally {
       await fs.forget(parent.ino, 1);
     }

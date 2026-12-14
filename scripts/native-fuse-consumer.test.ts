@@ -27,6 +27,10 @@ it.each([
   ["mutation-unlink", "Installed native FUSE unlink left the renamed path"],
   ["mutation-retained-read", "Installed native FUSE retained handle lost bytes"],
   ["mutation-retained-write", "Installed native FUSE retained handle lost writes"],
+  ["hardlink-missing", "Installed native FUSE hard link unavailable"],
+  ["hardlink-count", "Installed native FUSE hard link count did not increase"],
+  ["hardlink-write", "Installed native FUSE hard link did not share writes"],
+  ["hardlink-retained", "Installed native FUSE hard link lost retained contents"],
   ["byte-create", "Installed native FUSE collapsed distinct byte names"],
   ["byte-list", "Installed native FUSE directory changed byte names"],
   ["byte-rename", "Installed native FUSE rename left the original byte name"],
@@ -103,6 +107,26 @@ it.each([
     };
   }
   if (defect === "directory-release") releasedir.mockResolvedValue();
+  if (defect.startsWith("hardlink-")) {
+    const link = fs.link!.bind(fs);
+    fs.link = async (...args) => {
+      if (defect === "hardlink-missing") throw new Error("Installed native FUSE hard link unavailable");
+      const entry = await link(...args);
+      if (defect === "hardlink-count") {
+        const getattr = fs.getattr.bind(fs);
+        fs.getattr = async (...args) => ({ ...await getattr(...args), nlink: 1n });
+      }
+      if (defect === "hardlink-write") fs.write = async (_ino, _fh, _offset, data) => data.length;
+      if (defect === "hardlink-retained") {
+        const unlink = fs.unlink!.bind(fs);
+        fs.unlink = async (...args) => {
+          await unlink(...args);
+          if (new TextDecoder().decode(args[1]) === "hardlink") fs.read = async () => new Uint8Array();
+        };
+      }
+      return entry;
+    };
+  }
   if (defect === "byte-create") {
     const create = fs.create!.bind(fs);
     const lookup = fs.lookup.bind(fs);

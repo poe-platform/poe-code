@@ -62,7 +62,23 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       graphicProperties += ` fo:clip="rect(${top * height / 100000}pt, ${right * width / 100000}pt, ${bottom * height / 100000}pt, ${left * width / 100000}pt)"`;
     }
     // A half-turn plus horizontal mirroring preserves vertical reflection in Writer.
-    const transform = image.flipVertical ? ` draw:transform="rotate (${-Math.PI}) translate (${(position?.x ?? 0) + image.width}pt ${(position?.y ?? 0) + image.height}pt)"` : "";
+    const rotation = ((image.rotation ?? 0) + (image.flipVertical ? 180 : 0)) % 360;
+    let transform = "";
+    if (rotation) {
+      // Explicit mirroring makes Writer import this as a rotated graphic, not a
+      // bitmap clipped to the original unrotated frame.
+      if (Boolean(image.flipHorizontal) === Boolean(image.flipVertical) && image.rotation) graphicProperties += ' style:mirror="none"';
+      const radians = rotation * Math.PI / 180;
+      const cos = Math.abs(Math.cos(radians)) < 1e-12 ? 0 : Math.cos(radians);
+      const sin = Math.abs(Math.sin(radians)) < 1e-12 ? 0 : Math.sin(radians);
+      // ODF uses the opposite angle sign. Inline frames occupy the rotated bounds;
+      // page-anchored frames keep the original center.
+      const width = position ? image.width : Math.abs(image.width * cos) + Math.abs(image.height * sin);
+      const height = position ? image.height : Math.abs(image.width * sin) + Math.abs(image.height * cos);
+      const x = (position?.x ?? 0) + (width - image.width * cos + image.height * sin) / 2;
+      const y = (position?.y ?? 0) + (height - image.width * sin - image.height * cos) / 2;
+      transform = ` draw:transform="rotate (${-radians}) translate (${x}pt ${y}pt)"`;
+    }
     const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`) : "";
     await append(output, `<draw:frame draw:name="Image${index + 1}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "page" : "as-char"}" svg:width="${image.width}pt" svg:height="${image.height}pt"${transform}${position ? ` text:anchor-page-number="1" svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`);
   };

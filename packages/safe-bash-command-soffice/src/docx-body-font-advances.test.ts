@@ -80,7 +80,7 @@ it(`preserves explicit baseline reset paint boundaries (${route})`, async () => 
 
 // Independently read with fontkit from the bundled hmtx tables (2048 UPEM),
 // for t, f, a in each face. PDF advances truncate these to units of 1/1000;
-// styled portion origins retain their original layout precision.
+// styled portion origins round the original layout advance to whole twips.
 const faces = [
   {family: "Arial", style: "Regular", advances: [569, 569, 1139]},
   {family: "Arial", style: "Bold", advances: [682, 682, 1139]},
@@ -100,6 +100,7 @@ it(`preserves mixed-face paint positions and decoration at 9 and 18pt (${route})
   for (const [line, size] of [9, 18].entries()) {
     let x = 90, layoutX = 90;
     for (const [index, face] of faces.entries()) {
+      layoutX = Math.round(layoutX * 20) / 20;
       x = layoutX + 0.1;
       for (const [character, advance] of face.advances.entries()) {
         const width = Math.trunc(advance * 1000 / 2048);

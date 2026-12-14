@@ -905,7 +905,14 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           if (math.display) flush();
         }
         else if (run.localName === "t" || run.localName === "tab") {
-          const value = run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text) : run.text;
+          const space = [run, current.owner, element, root.children[0]?.children.find(child => child.localName === "body"), root.children[0]]
+            .map(node => node?.attributes.find(attr => attr.name === "xml:space")?.value).find(value => value === "preserve" || value === "default");
+          let start = 0, end = run.text.length;
+          if (run.localName === "t" && space !== "preserve") {
+            while (start < end && " \t\r\n".includes(run.text[start]!)) start++;
+            while (end > start && " \t\r\n".includes(run.text[end - 1]!)) end--;
+          }
+          const value = run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text.slice(start, end)) : run.text.slice(start, end);
           // Preserve imported spaces independently of whether the run has explicit formatting.
           if (pdf) styles.push({preserveSpace: true, start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset});
           text += value;
@@ -1748,10 +1755,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line; line = ""; units = 0; paintAdjustment = 0;
             }
           }
-          paintAdjustment += (line ? gapPaintAdjustment : 0) + wordPaintAdjustment;
-          units += (line ? gapUnits : 0) + wordUnits;
+          const keepGap = !!line || bodyFit && start === 0 && lineIndex === 0 && styles.some(style => style.start === 0 && style.end > 0 && style.preserveSpace) && text.startsWith(" ");
+          paintAdjustment += (keepGap ? gapPaintAdjustment : 0) + wordPaintAdjustment;
+          units += (keepGap ? gapUnits : 0) + wordUnits;
           lastBorder = wordBorder; wordBorder = undefined; firstBorder = undefined;
-          line += (line ? gap : "") + word; word = ""; wordUnits = 0; wordPaintAdjustment = 0;
+          line += (keepGap ? gap : "") + word; word = ""; wordUnits = 0; wordPaintAdjustment = 0;
         };
         for (const char of text.slice(start)) {
           while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;

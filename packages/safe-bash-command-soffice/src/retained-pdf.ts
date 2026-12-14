@@ -1155,6 +1155,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const outline = await text.outline?.(snapshot, block);
     const bodyFit = !frame && endnoteSeparator === undefined;
     const bodyPaint = bodyFit && !bidi;
+    const retainLeadingGap = bodyFit && retainGaps;
     const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
     const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
     const alignment = await text.alignment?.(snapshot, block), unitScale = bodyFit || alignment ? 1_000_000 : 1000;
@@ -1485,7 +1486,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         else if (!next) { lines++; units = 0; }
         else if (units && units + space + next > lineMaximum(lines === 1)) { lines++; units = next; }
-        else units += (units ? space : 0) + next;
+        else units += (units || word === 0 && retainLeadingGap ? space : 0) + next;
       }
       const needed = lines * docxLineAdvance(docxFontHeight(size, heading), spacingRule) + (spacingRule?.rule === "exact" ? 0 : mathHeight * lineSpacing) + 11 + footnoteHeight(notes) + 10;
       if (layout.top - needed < layout.bottom) throw new Error("Unsupported DOCX footnote paragraph: does not fit on page");
@@ -1573,19 +1574,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         natural = Math.max(natural, Number(await words.get(BigInt(end * 9 + 8))) / 1_000_000);
         ascent = Math.max(ascent, Number(await words.get(BigInt(end * 9 + 3))) / 1000);
         descent = Math.max(descent, Number(await words.get(BigInt(end * 9 + 4))) / 1000);
-        if (end > first && space) gaps++;
-        if (bodyFit && alignment) for (let field = 0; field < (end > first ? 2 : 1); field++) {
+        if ((end > first || end === 0 && retainLeadingGap) && space) gaps++;
+        if (bodyFit && alignment) for (let field = 0; field < (end > first || end === 0 && retainLeadingGap ? 2 : 1); field++) {
           const value = Number(await paintAdjustments.get(BigInt(end * 2 + field)) ?? 0n);
           paintAdjustment += value % 2 ? -(value + 1) / 2 : value / 2;
         }
-        units += (end > first ? space : 0) + next; end++;
+        // Only the paragraph start owns its leading gap; wrapped lines drop theirs.
+        units += (end > first || end === 0 && retainLeadingGap ? space : 0) + next; end++;
       }
       const shapedTabs = bidi && hasTab ? new Map<number, number>() : undefined;
       if (shapedTabs) for (let word = first; word < end; word++) {
         if (await words.get(BigInt(word * 9 + 7)) === 1n)
           shapedTabs.set(Number(await words.get(BigInt(word * 9))), Number(await words.get(BigInt(word * 9 + 8))) / unitScale);
       }
-      const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 9))),
+      const shaped = bidi && end > first ? bidi.line(Number(await words.get(BigInt(first * 9 + (first === 0 && retainLeadingGap ? 6 : 0)))),
         Number(await words.get(BigInt((end - 1) * 9))) + Number(await words.get(BigInt((end - 1) * 9 + 1))), lineWidth(firstLine), shapedTabs) : undefined;
       for (const glyph of shaped?.glyphs ?? []) if (glyph.style?.noteLabel && glyph.combineMetrics) {
         ascent = Math.max(ascent, glyph.combineMetrics.ascent + ascentOffset);
@@ -2052,7 +2054,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           continue;
         }
         const ranges = [{ start: Number(await words.get(BigInt(word * 9))), length: Number(await words.get(BigInt(word * 9 + 1))), space: false }];
-        if (word > first && Number(await words.get(BigInt(word * 9 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 9 + 6))), length: retainGaps ? ranges[0]!.start - Number(await words.get(BigInt(word * 9 + 6))) : 1, space: true});
+        if ((word > first || word === 0 && retainLeadingGap) && Number(await words.get(BigInt(word * 9 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 9 + 6))), length: retainGaps ? ranges[0]!.start - Number(await words.get(BigInt(word * 9 + 6))) : 1, space: true});
         for (const range of ranges) {
           if (afterTab && !range.space) {
             x += layoutLoss; layoutLoss = 0; afterTab = false;

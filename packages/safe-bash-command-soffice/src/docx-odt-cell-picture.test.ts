@@ -11,7 +11,8 @@ const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
 // The first seven flows were recorded with @matbee/libreoffice-converter 2.7.2.
-// Additional cases cover empty/adjacent pictures, UTF-8 read boundaries.
+// Paragraph-boundary cases also follow recorded Writer output; additional cases
+// cover empty/adjacent pictures and UTF-8 read boundaries.
 const flows = {
   middle: ["Before [IMAGE] After"], first: ["[IMAGE]Before  After"], last: ["Before  After[IMAGE]"],
   two: ["Before [IMAGE] Middle [IMAGE] After"],
@@ -19,7 +20,16 @@ const flows = {
   plain: ["Before  After"], empty: [""], only: ["[IMAGE]"],
   adjacent: ["Before [IMAGE][IMAGE] After"],
   boundary: ["é".repeat(8191) + " [IMAGE] café  "],
-  whitespace: ["  é [IMAGE] café  [IMAGE] fin  "]
+  whitespace: ["  é [IMAGE] café  [IMAGE] fin  "],
+  "second-leading": ["First paragraph", "[IMAGE]Second paragraph"],
+  "first-trailing": ["First paragraph[IMAGE]", "Second paragraph"],
+  "middle-only": ["First paragraph", "[IMAGE]", "Last paragraph"],
+  "adjacent-only": ["First paragraph", "[IMAGE]", "[IMAGE]", "Last paragraph"],
+  "empty-before": ["First paragraph", "", "[IMAGE]Second paragraph"],
+  "final-only": ["First paragraph", "[IMAGE]"],
+  "both-interior": ["First [IMAGE] paragraph", "Second [IMAGE] paragraph"],
+  "first-only": ["[IMAGE]", "Second paragraph"],
+  "utf8-paragraphs": ["é".repeat(8191) + " [IMAGE]", "", "[IMAGE] café [IMAGE] fin  "]
 };
 const drawing = '<w:r><w:rPr><w:b/><w:color w:val="234567"/></w:rPr><w:drawing><wp:inline distL="0" distR="0"><wp:extent cx="609600" cy="304800"/><a:blip r:embed="pic"/></wp:inline></w:drawing></w:r>';
 const run = (value: string) => `<w:r><w:rPr><w:b/><w:color w:val="234567"/></w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`;
@@ -76,7 +86,7 @@ for (const name of Object.keys(flows) as (keyof typeof flows)[]) it(`keeps DOCX 
 });
 for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage", "publish"] as const) it(`keeps cell-picture ODT IO bounded and publication atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document("two"), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
+  const input = document("adjacent-only"), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -108,7 +118,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel", 
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      inspect(await readFuseFile(backing, "/source.odt"), input, flows.two);
+      inspect(await readFuseFile(backing, "/source.odt"), input, flows["adjacent-only"]);
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
       else await assert.rejects(async () => await pending, error => mode === "cancel" || mode === "cancel storage" || mode === "publish" ? error === failure : error instanceof RangeError);

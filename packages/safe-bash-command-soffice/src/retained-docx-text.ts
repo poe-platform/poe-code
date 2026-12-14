@@ -1710,8 +1710,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       return false;
     };
     if (markup) await output.add(await literal(html ? `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(markup.title)}</title></head><body>\n` : docxDocumentPrefix));
-    const addImages = async (element: OfficeElement, inCell = false, trim = 0, paragraphEnd = element.end, inline = false) => {
-      let textOffset = 0, previous = element.open;
+    const addImages = async (element: OfficeElement, inCell = false, textOffset = 0, paragraphEnd = element.end, inline = false, cellParagraph = 0) => {
+      let previous = element.open;
       for await (const drawing of xml.elements(element.open + 1, element.end, ["drawing", "pict"])) {
         if (inCell) {
           textOffset += (await text({...element, open: previous, end: drawing.first})).size;
@@ -1807,7 +1807,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const image = await literal(JSON.stringify({...media, width, height, rotation, flipHorizontal, flipVertical, crop, margins, alt, title, description}));
               await inlineImages.set(BigInt(drawing.first * 2), BigInt(image.position));
               await inlineImages.set(BigInt(drawing.first * 2 + 1), BigInt(image.size));
-            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? Math.max(0, textOffset - trim) : undefined, margins, continues, alt, title, description);
+            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
         }
       }
@@ -2045,6 +2045,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 }
               }
               const paragraphs = new RetainedSpans(storage, signal);
+              let cellTextOffset = 0;
               const retainParagraph = async (paragraph: OfficeElement) => {
                 segmentNotes = [];
                 const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill)), bytes = new Uint8Array(208), view = new DataView(bytes.buffer);
@@ -2097,6 +2098,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   }));
                   view.setFloat64(192, metadata.position); view.setFloat64(200, metadata.size);
                 }
+                // Equal cell text offsets can belong to different (even empty) paragraphs.
+                await addImages(paragraph, true, cellTextOffset, paragraph.end, false, paragraphs.count);
+                cellTextOffset += span.size;
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };
@@ -2108,7 +2112,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               await documentBlocks.setCellParagraphs(await paragraphs.finish());
               const cellText = await text(content, true, content, false, true, docxCellTextColor(fill));
               hideEmptyRowMarks &&= hideMark && verticalMerge === undefined && paragraphs.count <= 1 && cellText.size === 0;
-              await addImages(content, true);
               bottomMargin = Math.max(bottomMargin, vertical.bottom);
               await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan, cellBorders, Number(await rowSpans.get(BigInt(cell.first)) ?? 1n)); cells += colSpan;
             } else if (markup) {

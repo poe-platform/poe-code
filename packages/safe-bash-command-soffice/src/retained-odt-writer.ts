@@ -175,7 +175,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     if (start < note.text.size || !paragraph) await emit(note.text.size);
   };
-  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], skip = 0, pictures?: {iterator: AsyncIterator<RetainedImage & {textOffset: number}>; next: IteratorResult<RetainedImage & {textOffset: number}>; offset: number}, bookmarks?: AsyncIterable<RetainedBookmark>, bodyRuby = false) => {
+  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], skip = 0, pictures?: {iterator: AsyncIterator<RetainedImage & {textOffset: number; paragraph: number}>; next: IteratorResult<RetainedImage & {textOffset: number; paragraph: number}>; offset: number; paragraph: number}, bookmarks?: AsyncIterable<RetainedBookmark>, bodyRuby = false) => {
     const iterator = runs[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     const marks = bookmarks?.[Symbol.asyncIterator]();
     let mark = await marks?.next();
@@ -359,7 +359,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       }
     };
     const insertPictures = async () => {
-      while (pictures && !pictures.next.done && pictures.next.value.textOffset <= pictures.offset + position) {
+      while (pictures && !pictures.next.done && pictures.next.value.paragraph === pictures.paragraph && pictures.next.value.textOffset <= pictures.offset + position) {
         await close(); current = undefined; repeatedEndnote = false;
         await picture(output, pictures.next.value);
         pictures.next = await pictures.iterator.next();
@@ -376,7 +376,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const active = !run.done && run.value.start <= position ? run.value : undefined;
           await activate(active);
           const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position,
-            pictures && !pictures.next.done ? pictures.next.value.textOffset - pictures.offset - position : Infinity,
+            pictures && !pictures.next.done && pictures.next.value.paragraph === pictures.paragraph ? pictures.next.value.textOffset - pictures.offset - position : Infinity,
             mark && !mark.done ? mark.value.offset - position : Infinity);
           if (!active?.noteLabel && !active?.image) {
             const value = decoder.decode(bytes.subarray(offset, offset + count), {stream: true});
@@ -671,7 +671,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const fill = await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties ${padding} style:vertical-align="${margins?.alignment === "center" ? "middle" : margins?.alignment ?? "top"}"${writingMode}${borders}${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
           await append(body, `<table:table-cell table:style-name="${name}" office:value-type="string"${colSpan > 1 ? ` table:number-columns-spanned="${colSpan}"` : ""}${rowSpan > 1 ? ` table:number-rows-spanned="${rowSpan}"` : ""}>`);
           const iterator = table.images?.(row, column)[Symbol.asyncIterator]();
-          const pictures = iterator ? {iterator, next: await iterator.next(), offset: 0} : undefined;
+          const pictures = iterator ? {iterator, next: await iterator.next(), offset: 0, paragraph: 0} : undefined;
           try {
             let firstParagraph = true;
             for await (const paragraph of table.sourceParagraphs!(row, column)) {
@@ -687,6 +687,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               await append(body, `<text:p text:style-name="${name}">`);
               firstParagraph = false;
               await styledText(body, paragraph.text, paragraph.styles, paragraph.notes, 0, pictures, paragraph.bookmarks);
+              if (pictures) pictures.paragraph++;
               await append(body, "</text:p>");
             }
             if (firstParagraph) {

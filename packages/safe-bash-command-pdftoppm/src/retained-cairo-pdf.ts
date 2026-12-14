@@ -1,4 +1,4 @@
-import { mkdirFusePath, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import {cairoPdfLayout} from "./pdf-layout.js";
 import {postscriptPageHeader,postscriptPixels} from "./postscript.js";
 import {parsePdftoppmArgsSteps} from "./parse.js";
@@ -34,7 +34,8 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
   const retained=document;
   async function* selections(){for(let page=plan.firstPage;page<=last;page++){await yieldTurn(signal);if(plan.oddOnly&&page%2===0||plan.evenOnly&&page%2===1)continue;yield {document:retained,indices:[page-1]};}}
   if(plan.format==="pdf"){
-  copy=await createRetainedPageCopy(selections(),storage,{signal,metadataSource:key=>document!.streamInfoValue(key),pageBoxes:(_size,_index,geometry)=>cairoPdfLayout(plan,geometry.mediaBox,geometry.rotation)});
+  // Cairo creates a new PDF 1.7 document, matching the buffered converter.
+  copy=await createRetainedPageCopy(selections(),storage,{signal,version:"1.7",metadataSource:key=>document!.streamInfoValue(key),pageBoxes:(_size,_index,geometry)=>cairoPdfLayout(plan,geometry.mediaBox,geometry.rotation)});
   result=await PdfFileSource.fromStream(storage.fs,directory,copy.chunks(),{signal});
   }else{
    const selected=(page:number)=>page>=plan.firstPage&&page<=last&&!(plan.oddOnly&&page%2===0||plan.evenOnly&&page%2===1);

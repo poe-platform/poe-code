@@ -11305,6 +11305,7 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
 
 fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut xml_mode = false;
+    let mut include_hidden = false;
     let mut single_document = false;
     let mut noframes = false;
     let mut complex = false;
@@ -11398,7 +11399,8 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             "-upw" | "-opw" => {
                 i += 1;
             }
-            "-p" | "-q" | "-hidden" | "-nomerge" | "-nodrm" => {}
+            "-hidden" => include_hidden = true,
+            "-p" | "-q" | "-nomerge" | "-nodrm" => {}
             _ if !a.starts_with('-') || a == "-" => {
                 pos.push(a.to_string());
             }
@@ -11629,7 +11631,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         }
         if let Some(layout) = source
             .as_mut()
-            .and_then(|s| s.text_lines(pno, Some(0.7), false))
+            .and_then(|s| s.text_lines(pno, Some(0.7), false, include_hidden))
         {
             let links = source
                 .as_mut()
@@ -28582,6 +28584,39 @@ mod media_unit_tests {
     }
 
     #[test]
+    fn pdftohtml_hidden_text_rendering_modes() {
+        let labels = ["FILL", "STROKE", "BOTH", "INVISIBLE", "FILLCLIP", "STROKECLIP", "BOTHCLIP", "CLIPONLY"];
+        let stream = labels.iter().enumerate().map(|(mode, label)| {
+            format!("q BT /F1 10 Tf {mode} Tr 1 0 0 1 10 {} Tm ({label}) Tj ET Q\n", 110 - mode * 13)
+        }).collect::<String>();
+        let contents = format!("<< /Length {} >>\nstream\n{stream}endstream", stream.len());
+        let pdf = classic_pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 120] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>",
+            &contents,
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+        ], "");
+        let fs = MemoryVfs::new().fuse();
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/hidden.pdf", pdf.as_bytes(), &Default::default())).unwrap();
+        for mode in ["-xml", "-s", "-noframes", "-c"] {
+            for hidden in [false, true] {
+                let mut args = media_args(&[mode, "-stdout", "-i", "-zoom", "1"]);
+                if hidden { args.push("-hidden".into()); }
+                args.push("hidden.pdf".into());
+                let result = cmd_media_doc("pdftohtml", &args, "", "/", &fs, &crate::ExecutionBudget::default());
+                assert_eq!(result.exit_code, 0, "{}", result.stderr);
+                for (render_mode, label) in labels.iter().enumerate() {
+                    assert_eq!((result.stdout.contains(&format!(">{label}<")) || result.stdout.lines().any(|line| line == format!("{label}<br/>"))), hidden || !matches!(render_mode, 3 | 7), "{mode}, hidden={hidden}, {label}: {}", result.stdout);
+                }
+            }
+        }
+        let text = cmd_media_doc("pdftotext", &media_args(&["hidden.pdf", "-"]), "", "/", &fs, &crate::ExecutionBudget::default());
+        assert_eq!(text.exit_code, 0, "{}", text.stderr);
+        for label in labels { assert!(text.stdout.contains(label), "{}", text.stdout); }
+    }
+
+    #[test]
     fn pdftohtml_single_document_filenames() {
         let pdf = classic_pdf(&[
             "<< /Type /Catalog /Pages 2 0 R >>",
@@ -29165,13 +29200,13 @@ mod media_unit_tests {
                     if second_page { 2 } else { 1 },
                     "{separator}, bottom={bottom}"
                 );
-                let first_lines = source.text_lines(1, None, false).unwrap();
+                let first_lines = source.text_lines(1, None, false, true).unwrap();
                 let first = first_lines
                     .iter()
                     .find(|line| line.text.contains("FIRST LINE"))
                     .unwrap();
                 let second_lines = source
-                    .text_lines(if second_page { 2 } else { 1 }, None, false)
+                    .text_lines(if second_page { 2 } else { 1 }, None, false, true)
                     .unwrap();
                 let second = second_lines
                     .iter()
@@ -29229,7 +29264,7 @@ mod media_unit_tests {
                 let mut source = pdf_reader::PageSource::open(&bytes, "", false, None).unwrap();
                 let page = if bottom && lines > 0 { 2 } else { 1 };
                 assert_eq!(source.len(), page, "{separator}, bottom={bottom}");
-                let text = source.text_lines(page, None, false).unwrap();
+                let text = source.text_lines(page, None, false, true).unwrap();
                 let first = text
                     .iter()
                     .find(|line| line.text.contains("FIRST LINE"))
@@ -29256,7 +29291,7 @@ mod media_unit_tests {
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
                 let control = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&control_fs, b"/control.pdf", &Default::default())).unwrap();
                 let mut control = pdf_reader::PageSource::open(&control, "", false, None).unwrap();
-                let control = control.text_lines(1, None, false).unwrap();
+                let control = control.text_lines(1, None, false, true).unwrap();
                 assert!(
                     (first.bounds[1] - control[0].bounds[1] - (y - 720.)).abs() < 0.001,
                     "{separator}, bottom={bottom}"
@@ -29301,7 +29336,7 @@ mod media_unit_tests {
                 let mut source = pdf_reader::PageSource::open(&bytes, "", false, None).unwrap();
                 let page = if bottom { 2 } else { 1 };
                 assert_eq!(source.len(), page, "{separator}, bottom={bottom}");
-                let text = source.text_lines(page, None, false).unwrap();
+                let text = source.text_lines(page, None, false, true).unwrap();
                 let first = text
                     .iter()
                     .find(|line| line.text.contains("SECOND LINE"))
@@ -29328,7 +29363,7 @@ mod media_unit_tests {
                 assert_eq!(result.exit_code, 0, "{}", result.stderr);
                 let control = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&control_fs, b"/control.pdf", &Default::default())).unwrap();
                 let mut control = pdf_reader::PageSource::open(&control, "", false, None).unwrap();
-                let control = control.text_lines(1, None, false).unwrap();
+                let control = control.text_lines(1, None, false, true).unwrap();
                 assert!(
                     (first.bounds[1] - control[0].bounds[1] - (y - 720.)).abs() < 0.001,
                     "{separator}, bottom={bottom}"

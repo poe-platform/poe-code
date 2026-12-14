@@ -816,6 +816,7 @@ impl<'a> PageSource<'a> {
         pno: usize,
         spacing: Option<f64>,
         discard_diagonal: bool,
+        include_hidden: bool,
     ) -> Option<Vec<TextLine>> {
         let page = self
             .objects
@@ -845,9 +846,11 @@ impl<'a> PageSource<'a> {
                 bounds,
                 matrix,
                 text_bounds,
+                mode,
                 ..
             } = event
             {
+                if !include_hidden && matches!(mode, 3 | 7) { return Some(()); }
                 let text_bounds = text_bounds?;
                 let decoded = if let Some(value)=unicode {std::borrow::Cow::Borrowed(value)}
                     else if matches!(program,Program::CidTrueType{..}) {return None;}

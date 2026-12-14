@@ -246,7 +246,7 @@ mod tests {
         assert!(render_docx(fixture, "doc", None, 1 << 20).as_ref() == Some(&expected));
         let mut pdf = PageSource::open(&expected, "", false, None).unwrap();
         assert_eq!(pdf.len(), 1);
-        let lines = pdf.text_lines(1, None, false).unwrap();
+        let lines = pdf.text_lines(1, None, false, true).unwrap();
         assert_eq!(lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>(), ["First page", "Second page"]);
         for value in ["", "bad", "0", "-1", "NaN", "Infinity", "288001", "1.5"] {
             assert!(convert(&format!(r#"xmlns:w="{namespace}" w:w="{value}" w:h="12240""#)).is_none());
@@ -301,14 +301,14 @@ mod tests {
                 let mut pdf = PageSource::open(&bytes, "", false, None).unwrap();
                 let pages = if placement == "overflow" || placement == "trailing" { 2 } else { 1 };
                 assert_eq!(pdf.len(), pages, "{blank}, {placement}");
-                let lines = pdf.text_lines(pages, None, false).unwrap();
+                let lines = pdf.text_lines(pages, None, false, true).unwrap();
                 if placement == "trailing" {
                     assert!(lines.iter().all(|line| line.text.is_empty()));
                 } else {
                     let second = lines.iter().find(|line| line.text.contains("SECOND")).unwrap();
                     let control = convert(paragraph("SECOND"));
                     let mut control = PageSource::open(&control, "", false, None).unwrap();
-                    let control = control.text_lines(1, None, false).unwrap();
+                    let control = control.text_lines(1, None, false, true).unwrap();
                     let offset = match placement { "middle" => -20 * (count + 1), "leading" => -20 * count, _ => -20 * (count - 1) };
                     assert!((second.bounds[1] - control[0].bounds[1] - f64::from(offset)).abs() < 0.001, "{blank}, {placement}");
                 }

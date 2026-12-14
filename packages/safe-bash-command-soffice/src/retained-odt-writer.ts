@@ -528,7 +528,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const width = table.columnWidths?.reduce((total, width) => total + width, 0);
       const leftBorder = resolveDocxTableBorder(table.borders?.left, table.rows ? (await table.cellBorders?.(0, 0))?.left : undefined);
       const left = table.alignment === "left" ? table.indent : (leftBorder?.width ?? 0) / 2;
-      const tableStyle = await style("table", `<style:table-properties table:align="${table.alignment ?? "left"}"${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}${left ? ` fo:margin-left="${left}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
+      const tableStyle = await style("table", `<style:table-properties table:align="${table.alignment ?? "left"}"${table.bidiVisual ? ' style:writing-mode="rl-tb"' : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}${left ? ` fo:margin-left="${left}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
       await append(body, `<table:table table:name="Table${block}" table:style-name="${tableStyle}">`);
       for (let column = 0; column < table.columns; column++) {
         const width = table.columnWidths?.[column];

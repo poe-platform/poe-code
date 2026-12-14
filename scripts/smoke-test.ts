@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { parse } from "shell-quote";
 import { stageRootPackage } from "./stage-root-package.mjs";
-import { verifyInstalledRuntimeTree } from "./verify-safe-publication.mjs";
+import { verifyInstalledDependencySources, verifyInstalledRuntimeTree } from "./verify-safe-publication.mjs";
 
 // ── Smoke test commands ──────────────────────────────────────
 // Each entry is a command that must exit 0.
@@ -289,7 +289,8 @@ function runConfigImportSmoke(sdkProjectDir: string): boolean {
   return passed;
 }
 
-async function runFuseConsumerSmoke(sdkProjectDir: string): Promise<boolean> {
+async function runFuseConsumerSmoke(sdkProjectDir: string, installer: string): Promise<boolean> {
+  await verifyInstalledDependencySources(fs, sdkProjectDir, installer, "poe-code");
   await verifyInstalledRuntimeTree(fs, path.join(sdkProjectDir, "node_modules"));
   writeFileSync(path.join(sdkProjectDir, "root-fuse-consumer.mts"),
     readFileSync(new URL("./fixtures/root-fuse-consumer.mts", import.meta.url)));
@@ -366,7 +367,7 @@ try {
     const directory = path.join(installContext.sdkProjectDir, installer);
     console.log(`Checking the ${installer} installation...`);
     const passed = run(directory) && runSdkImportSmoke(directory) &&
-      runCredentialsImportSmoke(directory) && runConfigImportSmoke(directory) && await runFuseConsumerSmoke(directory);
+      runCredentialsImportSmoke(directory) && runConfigImportSmoke(directory) && await runFuseConsumerSmoke(directory, installer);
     ok = passed && ok;
   }
   if (ok) {

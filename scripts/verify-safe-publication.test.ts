@@ -1262,7 +1262,9 @@ describe("public safe-package verification", () => {
       await context.files.writeFile(lockPath, JSON.stringify(lock));
       return output;
     });
-    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("installed identity");
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow(
+      field === "resolved" || field === "link" ? "Non-public npm dependency" : "installed identity"
+    );
     expect(context.run).toHaveBeenCalledTimes(1);
   });
 

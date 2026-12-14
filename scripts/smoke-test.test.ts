@@ -40,7 +40,25 @@ beforeEach(() => {
     readFileSync: (filename, options) => volume.existsSync(filename)
       ? volume.readFileSync(filename, options) : readFileSync(filename, options),
     promises: createFsFromVolume(volume).promises,
-    writeFileSync: volume.writeFileSync.bind(volume),
+    writeFileSync: (filename, contents) => {
+      volume.writeFileSync(filename, contents);
+      for (const installer of ["npm", "bun"]) {
+        const directory = "/smoke-owned/sdk/" + installer;
+        if (filename !== directory + "/package.json") continue;
+        const { dependencies } = JSON.parse(String(contents));
+        const specifier = dependencies["poe-code"];
+        volume.writeFileSync(directory + (installer === "npm" ? "/package-lock.json" : "/bun.lock"), JSON.stringify(
+          installer === "npm" ? { lockfileVersion: 3, packages: {
+            "": { dependencies },
+            "node_modules/poe-code": { version: "20.0.3", resolved: "file:" + path.relative(directory, specifier.slice(5)) },
+            "node_modules/public-helper": { version: "1.0.0", resolved: "https://registry.npmjs.org/public-helper/-/public-helper-1.0.0.tgz" }
+          } } : { lockfileVersion: 2, workspaces: { "": { dependencies } }, packages: {
+            "poe-code": ["poe-code@" + specifier.slice(5), {}, "sha512-root"],
+            "public-helper": ["public-helper@1.0.0", "", {}, "sha512-public"]
+          } }
+        ));
+      }
+    },
     rmSync: vi.fn()
   }));
   process.argv = [process.execPath, "scripts/smoke-test.ts", "--prebuilt"];
@@ -56,6 +74,52 @@ afterEach(() => {
 });
 
 describe("packed smoke build selection", () => {
+  it.each(["npm", "bun"].flatMap(installer => [
+    "https://npm.pkg.github.com/download/helper/1.0.0/archive",
+    "git+https://github.com/example/helper.git#abcdef",
+    "file:../../checkout/helper.tgz"
+  ].map(resolved => ({ installer, resolved }))))(
+    "rejects $installer external dependencies resolved from $resolved", async ({ installer, resolved }) => {
+      spawnSync.mockImplementationOnce(() => {
+        const filename = `/smoke-owned/sdk/${installer}/` + (installer === "npm" ? "package-lock.json" : "bun.lock");
+        const lock = JSON.parse(String(volume.readFileSync(filename, "utf8")));
+        lock.packages[installer === "npm" ? "node_modules/public-helper" : "public-helper"] = installer === "npm"
+          ? { version: "1.0.0", resolved }
+          : ["public-helper@" + resolved, {}, "sha512-private"];
+        volume.writeFileSync(filename, JSON.stringify(lock));
+        return { status: 0, stdout: "", stderr: "" };
+      });
+      await expect(import("./smoke-test.js")).rejects.toThrow("Non-public npm dependency");
+      const { rmSync } = await import("node:fs");
+      expect(rmSync).toHaveBeenCalledWith("/smoke-owned/sdk", { recursive: true, force: true });
+    }
+  );
+
+  it.each(["npm", "bun"])("rejects a %s lock selecting another root tarball", async installer => {
+    spawnSync.mockImplementationOnce(() => {
+      const filename = `/smoke-owned/sdk/${installer}/` + (installer === "npm" ? "package-lock.json" : "bun.lock");
+      const lock = JSON.parse(String(volume.readFileSync(filename, "utf8")));
+      if (installer === "npm") lock.packages["node_modules/poe-code"].resolved = "file:../../different.tgz";
+      else lock.packages["poe-code"][0] = "poe-code@/smoke-owned/different.tgz";
+      volume.writeFileSync(filename, JSON.stringify(lock));
+      return { status: 0, stdout: "", stderr: "" };
+    });
+    await expect(import("./smoke-test.js")).rejects.toThrow("Incorrect installed tarball");
+  });
+
+  it.each(["npm", "bun"])("rejects a nested %s dependency with the root package's name", async installer => {
+    spawnSync.mockImplementationOnce(() => {
+      const filename = `/smoke-owned/sdk/${installer}/` + (installer === "npm" ? "package-lock.json" : "bun.lock");
+      const lock = JSON.parse(String(volume.readFileSync(filename, "utf8")));
+      lock.packages[installer === "npm" ? "node_modules/public-helper/node_modules/poe-code" : "public-helper/poe-code"] =
+        installer === "npm" ? { version: "20.0.3", resolved: "file:../../checkout.tgz" }
+          : ["poe-code@file:../../checkout.tgz", {}];
+      volume.writeFileSync(filename, JSON.stringify(lock));
+      return { status: 0, stdout: "", stderr: "" };
+    });
+    await expect(import("./smoke-test.js")).rejects.toThrow("Non-public npm dependency");
+  });
+
   it.each(["npm", "bun"].flatMap(installer =>
     ["local dependency", "linked manifest", "escaping link"].map(defect => ({ installer, defect }))))(
     "rejects $installer installed runtime defects: $defect", async ({ installer, defect }) => {

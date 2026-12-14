@@ -137,7 +137,7 @@ function isPrivateSafeBashPackage(name) {
     (leaf.startsWith("safe-bash-") && leaf.endsWith("-engine"));
 }
 
-async function verifyInstalled(files, consumer, identities, installer) {
+export async function verifyInstalledDependencySources(files, consumer, installer, localPackage) {
   let lock;
   if (installer === "npm") {
     lock = await readInstalledJson(files, path.join(consumer, "package-lock.json"));
@@ -154,6 +154,49 @@ async function verifyInstalled(files, consumer, identities, installer) {
       throw new Error(`Private safe-bash installation: ${location}`);
     }
   }
+  const localLocation = localPackage && (installer === "npm" ? `node_modules/${localPackage}` : localPackage);
+  if (localPackage) {
+    const manifest = await readInstalledJson(files, path.join(consumer, "package.json"));
+    const specifier = manifest.dependencies?.[localPackage];
+    const entry = lock.packages?.[localLocation];
+    const resolved = installer === "npm" ? (entry?.resolved?.startsWith("file:") ? entry.resolved.slice(5) : undefined) :
+      entry?.[0]?.startsWith(`${localPackage}@`) ? entry[0].slice(localPackage.length + 1) : undefined;
+    if (typeof specifier !== "string" || !specifier.startsWith("file:") || entry?.link ||
+        typeof resolved !== "string" ||
+        path.resolve(consumer, resolved) !== path.resolve(consumer, specifier.slice(5))) {
+      throw new Error(`Incorrect installed tarball: ${localPackage}`);
+    }
+  }
+  for (const [location, entry] of Object.entries(lock.packages ?? {})) {
+    if (!location || location === localLocation) continue;
+    try {
+      if (installer === "npm") {
+        if (entry.link) throw new Error("Linked dependency");
+        if (entry.inBundle === true && entry.resolved === undefined) continue;
+        registryUrl(entry.resolved);
+      } else {
+        if (!Array.isArray(entry) || typeof entry[0] !== "string") throw new Error("Invalid Bun package");
+        const separator = entry[0].indexOf("@", 1);
+        if (separator < 1) throw new Error("Missing Bun package identity");
+        const name = entry[0].slice(0, separator);
+        const specifier = entry[0].slice(separator + 1);
+        if (entry.length === 4 && typeof entry[1] === "string" && !specifier.includes(":")) {
+          registryUrl(entry[1] || `${registry}/${name}/-/${name.split("/").at(-1)}-${specifier}.tgz`);
+        } else if (entry.length === 3) {
+          registryUrl(specifier);
+        } else {
+          throw new Error("Non-registry Bun package");
+        }
+      }
+    } catch {
+      throw new Error(`Non-public npm dependency: ${location}`);
+    }
+  }
+  return lock;
+}
+
+async function verifyInstalled(files, consumer, identities, installer) {
+  const lock = await verifyInstalledDependencySources(files, consumer, installer);
   for (const identity of identities) {
     const packagePath = path.join(consumer, "node_modules", identity.name);
     const entry = lock.packages?.[installer === "npm" ? `node_modules/${identity.name}` : identity.name];
@@ -176,31 +219,6 @@ async function verifyInstalled(files, consumer, identities, installer) {
         manifest.name !== identity.name || manifest.version !== identity.version ||
         await files.realpath(packagePath) !== packagePath) {
       throw new Error(`${identity.name}: installed identity differs from verified public archive`);
-    }
-  }
-  for (const [location, entry] of Object.entries(lock.packages ?? {})) {
-    if (!location) continue;
-    try {
-      if (installer === "npm") {
-        if (entry.link) throw new Error("Linked dependency");
-        if (entry.inBundle === true && entry.resolved === undefined) continue;
-        registryUrl(entry.resolved);
-      } else {
-        if (!Array.isArray(entry) || typeof entry[0] !== "string") throw new Error("Invalid Bun package");
-        const separator = entry[0].indexOf("@", 1);
-        if (separator < 1) throw new Error("Missing Bun package identity");
-        const name = entry[0].slice(0, separator);
-        const specifier = entry[0].slice(separator + 1);
-        if (entry.length === 4 && typeof entry[1] === "string" && !specifier.includes(":")) {
-          registryUrl(entry[1] || `${registry}/${name}/-/${name.split("/").at(-1)}-${specifier}.tgz`);
-        } else if (entry.length === 3) {
-          registryUrl(specifier);
-        } else {
-          throw new Error("Non-registry Bun package");
-        }
-      }
-    } catch {
-      throw new Error(`Non-public npm dependency: ${location}`);
     }
   }
   await verifyInstalledRuntimeTree(files, path.join(consumer, "node_modules"));

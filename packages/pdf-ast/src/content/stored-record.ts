@@ -314,10 +314,10 @@ function decodeSmall(bytes: Uint8Array, view: DataView, storage: PdfPixelStorage
       if (!Number.isSafeInteger(size) || size < 0 || size > bytes.length - offset ||
           (tag === Tag.String && size * 2 > bytes.length - offset)) throw new Error("Invalid capture field length");
       if (tag === Tag.Array || (tag >= Tag.SmallArray && tag < Tag.KnownString)) {
-        const array: unknown[] = [];
+        const array = new Array<unknown>(size);
         for (let i = 0; i < size; i++) {
           if (!visit(depth + 1)) return false;
-          array.push(value);
+          array[i] = value;
         }
         value = array;
       } else if (tag === Tag.Bytes) {

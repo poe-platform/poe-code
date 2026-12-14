@@ -553,7 +553,7 @@ it("does not write past a rejected capture quota and can reuse its scratch after
 });
 
 
-it("decodes small numeric vectors without a separate container stack", async () => {
+it("decodes bounded numeric vectors without growing arrays or a container stack", async () => {
   const storage = backing(4096);
   const input = Array.from({ length: 128 }, (_, i) => [i, -i, i / 3]);
   const at = await writeStoredRecord(storage, input);
@@ -564,8 +564,8 @@ it("decodes small numeric vectors without a separate container stack", async () 
   try { actual = (await readStoredRecord(storage, at)).value; }
   finally { Array.prototype.push = push; }
   expect(actual).toEqual(input);
-  // Output elements may be appended; each container does not also need a frame.
-  expect(pushed).toBeLessThan(550);
+  // Encoded lengths size the output arrays before filling their elements.
+  expect(pushed).toBe(0);
 });
 
 

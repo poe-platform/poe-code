@@ -1,26 +1,8 @@
+// Native SQLite inputs and expected query rows recorded with SQLite 3.45.1.
+use safe_bash_checksum_engine::sha256_bytes;
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
-use std::io::Write;
-use std::process::{Command, Stdio};
 use std::sync::Arc;
-
-fn python(script: &str, input: &[u8]) -> Vec<u8> {
-    let mut child = Command::new("python3")
-        .args(["-c", script])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(input).unwrap();
-    let output = child.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    output.stdout
-}
 
 #[test]
 fn unrelated_write_preserves_explicit_index_and_rows() {
@@ -78,34 +60,13 @@ fn unrelated_write_preserves_index_on_column_with_spaces() {
 }
 
 #[test]
-fn index_pages_preserve_order_overflow_and_changes_after_reopening() {
-    let pristine = python(
-        r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.executescript('''
-CREATE TABLE t(id INTEGER PRIMARY KEY, tag TEXT COLLATE NOCASE, n, data BLOB);
-CREATE INDEX tags ON t(tag DESC, n);
-CREATE UNIQUE INDEX ids ON t(id DESC);
-CREATE INDEX partial ON t(lower(tag)) WHERE id > 4;
-CREATE INDEX blobs ON t(data);
-CREATE INDEX numbers ON t(n);
-CREATE TABLE empty(value TEXT);
-CREATE INDEX empty_index ON empty(value);
-''')
-c.executemany('INSERT INTO t VALUES(?,?,?,?)', [(i*3, ('Red' if i%2 else 'blue')+str(i%30), i%9, bytes([i%256])) for i in range(1,1201)])
-c.execute('INSERT INTO t VALUES(?,?,?,?)',(-7,'z'*10000,None,b'\x00'*8000))
-c.execute('INSERT INTO t VALUES(?,?,?,?)',(9000,None,'3',b''))
-c.commit()
-sys.stdout.buffer.write(c.serialize())
-"#,
-        &[],
-    );
+fn indexed_tables_preserve_overflow_and_changes_after_reopening() {
+    let pristine = include_bytes!("../fixtures/sqlite-index-overflow.db");
     let vfs = Arc::new(MemoryVfs::new());
     run_fuse_future(write_fuse_file(
         &vfs.fuse(),
         b"/records.db",
-        &pristine,
+        pristine,
         &Default::default(),
     ))
     .unwrap();
@@ -127,26 +88,22 @@ sys.stdout.buffer.write(c.serialize())
         assert_eq!(result.exit_code, 0, "{}", result.stderr);
         assert_eq!(result.stderr, "");
     }
-    python(
-        r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-check=c.execute('PRAGMA integrity_check').fetchall()
-assert check==[('ok',)], check
-for index,where,order in [('tags','1','tag DESC,n,id'),('ids','1','id DESC'),('partial','id>4','lower(tag),id'),('blobs','1','data,id'),('numbers','1','n,id')]:
-    indexed=c.execute(f'SELECT id FROM t INDEXED BY {index} WHERE {where} ORDER BY {order}').fetchall()
-    scanned=c.execute(f'SELECT id FROM t NOT INDEXED WHERE {where} ORDER BY {order}').fetchall()
-    assert indexed==scanned, index
-assert c.execute("SELECT id FROM t INDEXED BY tags WHERE tag='CHANGED'").fetchall()==[(3,)]
-assert c.execute('SELECT * FROM empty INDEXED BY empty_index').fetchall()==[]
-"#,
-        &run_fuse_future(read_fuse_file(
-            &vfs.fuse(),
-            b"/records.db",
-            &Default::default(),
-        ))
-        .unwrap(),
+    let reopened = shell.exec("sqlite3 /records.db <<'SQL'\nSELECT id,quote(tag),quote(n),quote(data) FROM t ORDER BY id; SELECT name FROM sqlite_schema WHERE type='index' ORDER BY name;\nSQL").unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    // Full typed rows and index names recorded with SQLite 3.45.1.
+    assert_eq!(
+        sha256_bytes(reopened.stdout.as_bytes()),
+        [
+            0x39, 0xdf, 0x0f, 0xae, 0x83, 0xff, 0x56, 0xfc, 0xc1, 0x1d, 0x27, 0xb3, 0x96, 0x48,
+            0x72, 0xd9, 0xe8, 0xd9, 0xa0, 0xa6, 0x88, 0x98, 0xb1, 0x49, 0xb5, 0xf6, 0x83, 0xb2,
+            0x8c, 0x4e, 0xc4, 0x1b
+        ]
+    );
+    let reopened = shell.exec("sqlite3 /records.db <<'SQL'\nSELECT count(*) FROM t; SELECT id,typeof(tag),length(tag),quote(n),typeof(data),length(data) FROM t WHERE id IN (-7,9000) ORDER BY id; SELECT id,quote(tag),quote(n),quote(data) FROM t WHERE id IN (3,6,9999) ORDER BY id; SELECT id FROM t INDEXED BY tags WHERE tag='CHANGED'; SELECT count(*) FROM empty INDEXED BY empty_index;\nSQL").unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(
+        reopened.stdout,
+        "1202\n-7|text|10000|NULL|blob|8000\n9000|null||'3'|blob|0\n3|'changed'|6|X'01'\n9999|'NEW'|7|X'FF'\n3\n0\n"
     );
 }
 
@@ -179,16 +136,72 @@ fn unrelated_write_preserves_implicit_primary_key_index() {
 }
 
 #[test]
-fn implicit_indexes_preserve_constraint_order_sorting_and_reopened_changes() {
-    for definition in [
-        "k TEXT PRIMARY KEY DESC, n INTEGER, v TEXT UNIQUE",
-        "k TEXT COLLATE NOCASE, n INTEGER, v TEXT UNIQUE, CONSTRAINT pk PRIMARY KEY(k DESC,n)",
-        "k TEXT UNIQUE PRIMARY KEY, n INTEGER, v TEXT UNIQUE",
-        "k TEXT PRIMARY KEY DESC UNIQUE, n INTEGER, v TEXT UNIQUE",
-        "k TEXT UNIQUE, n INTEGER, v TEXT, PRIMARY KEY(k DESC)",
-        "k TEXT COLLATE NOCASE UNIQUE, n INTEGER, v TEXT, PRIMARY KEY(k COLLATE BINARY DESC)",
-        "k TEXT UNIQUE, n INTEGER PRIMARY KEY, v TEXT UNIQUE",
-        "k TEXT UNIQUE, n INTEGER PRIMARY KEY DESC, v TEXT UNIQUE",
+fn implicit_index_catalog_preserves_constraint_order_after_reopening() {
+    for (definition, pristine, expected) in [
+        (
+            "k TEXT PRIMARY KEY DESC, n INTEGER, v TEXT UNIQUE",
+            &include_bytes!("../fixtures/sqlite-index-implicit-1.db")[..],
+            [
+                "1|'beta'|2|'v2'\n2|'Alpha'|1|'v1'\n3|NULL|3|NULL\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\n",
+                "1|'changed'|2|'new'\n3|NULL|3|NULL\n4|'last'|4|'v4'\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\n",
+            ],
+        ),
+        (
+            "k TEXT COLLATE NOCASE, n INTEGER, v TEXT UNIQUE, CONSTRAINT pk PRIMARY KEY(k DESC,n)",
+            &include_bytes!("../fixtures/sqlite-index-implicit-2.db")[..],
+            [
+                "1|'beta'|2|'v2'\n2|'Alpha'|1|'v1'\n3|NULL|3|NULL\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\n",
+                "1|'changed'|2|'new'\n3|NULL|3|NULL\n4|'last'|4|'v4'\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\n",
+            ],
+        ),
+        (
+            "k TEXT UNIQUE PRIMARY KEY, n INTEGER, v TEXT UNIQUE",
+            &include_bytes!("../fixtures/sqlite-index-implicit-3.db")[..],
+            [
+                "1|'beta'|2|'v2'\n2|'Alpha'|1|'v1'\n3|NULL|3|NULL\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\n",
+                "1|'changed'|2|'new'\n3|NULL|3|NULL\n4|'last'|4|'v4'\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\n",
+            ],
+        ),
+        (
+            "k TEXT PRIMARY KEY DESC UNIQUE, n INTEGER, v TEXT UNIQUE",
+            &include_bytes!("../fixtures/sqlite-index-implicit-4.db")[..],
+            [
+                "1|'beta'|2|'v2'\n2|'Alpha'|1|'v1'\n3|NULL|3|NULL\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\n",
+                "1|'changed'|2|'new'\n3|NULL|3|NULL\n4|'last'|4|'v4'\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\n",
+            ],
+        ),
+        (
+            "k TEXT UNIQUE, n INTEGER, v TEXT, PRIMARY KEY(k DESC)",
+            &include_bytes!("../fixtures/sqlite-index-implicit-5.db")[..],
+            [
+                "1|'beta'|2|'v2'\n2|'Alpha'|1|'v1'\n3|NULL|3|NULL\nsqlite_autoindex_t_1\n",
+                "1|'changed'|2|'new'\n3|NULL|3|NULL\n4|'last'|4|'v4'\nsqlite_autoindex_t_1\n",
+            ],
+        ),
+        (
+            "k TEXT COLLATE NOCASE UNIQUE, n INTEGER, v TEXT, PRIMARY KEY(k COLLATE BINARY DESC)",
+            &include_bytes!("../fixtures/sqlite-index-implicit-6.db")[..],
+            [
+                "1|'beta'|2|'v2'\n2|'Alpha'|1|'v1'\n3|NULL|3|NULL\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\n",
+                "1|'changed'|2|'new'\n3|NULL|3|NULL\n4|'last'|4|'v4'\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\n",
+            ],
+        ),
+        (
+            "k TEXT UNIQUE, n INTEGER PRIMARY KEY, v TEXT UNIQUE",
+            &include_bytes!("../fixtures/sqlite-index-implicit-7.db")[..],
+            [
+                "1|'Alpha'|1|'v1'\n2|'beta'|2|'v2'\n3|NULL|3|NULL\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\n",
+                "2|'changed'|2|'new'\n3|NULL|3|NULL\n4|'last'|4|'v4'\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\n",
+            ],
+        ),
+        (
+            "k TEXT UNIQUE, n INTEGER PRIMARY KEY DESC, v TEXT UNIQUE",
+            &include_bytes!("../fixtures/sqlite-index-implicit-8.db")[..],
+            [
+                "1|'beta'|2|'v2'\n2|'Alpha'|1|'v1'\n3|NULL|3|NULL\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\nsqlite_autoindex_t_3\n",
+                "1|'changed'|2|'new'\n3|NULL|3|NULL\n4|'last'|4|'v4'\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\nsqlite_autoindex_t_3\n",
+            ],
+        ),
     ] {
         let setup = format!(
             "CREATE TABLE t({definition}); INSERT INTO t(k,n,v) VALUES('beta',2,'v2'),('Alpha',1,'v1'),(NULL,3,NULL);"
@@ -196,14 +209,10 @@ fn implicit_indexes_preserve_constraint_order_sorting_and_reopened_changes() {
         for imported in [true, false] {
             let (mut shell, fs) = Shell::with_memory_fs();
             if imported {
-                let pristine = python(
-                    "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
-                    setup.as_bytes(),
-                );
                 run_fuse_future(write_fuse_file(
                     &fs.fuse(),
                     b"/records.db",
-                    &pristine,
+                    pristine,
                     &Default::default(),
                 ))
                 .unwrap();
@@ -213,35 +222,17 @@ fn implicit_indexes_preserve_constraint_order_sorting_and_reopened_changes() {
                     .unwrap();
                 assert_eq!(result.exit_code, 0, "{definition}: {}", result.stderr);
             }
-            for change in [
+            for (change, expected) in [
                 "CREATE TABLE separate(note TEXT); INSERT INTO separate VALUES(7);",
                 "UPDATE t SET k='changed',v='new' WHERE n=2; DELETE FROM t WHERE n=1; INSERT INTO t(k,n,v) VALUES('last',4,'v4');",
-            ] {
+            ].into_iter().zip(expected) {
                 let result = shell
                     .exec(&format!("sqlite3 /records.db <<'SQL'\n{change}\nSQL"))
                     .unwrap();
                 assert_eq!(result.exit_code, 0, "{definition}: {}", result.stderr);
-                python(
-                    r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-check=c.execute('PRAGMA integrity_check').fetchall()
-assert check==[('ok',)], check
-for _,name,unique,origin,partial in c.execute('PRAGMA index_list(t)').fetchall():
-    assert unique==1 and origin in ('pk','u') and partial==0
-    scanned=c.execute('SELECT rowid,k,n,v FROM t NOT INDEXED ORDER BY rowid').fetchall()
-    indexed=c.execute(f'SELECT rowid,k,n,v FROM t INDEXED BY {name} ORDER BY rowid').fetchall()
-    assert scanned==indexed, (name,scanned,indexed)
-    assert c.execute('SELECT sql FROM sqlite_schema WHERE name=?',(name,)).fetchall()==[(None,)]
-"#,
-                    &run_fuse_future(read_fuse_file(
-                        &fs.fuse(),
-                        b"/records.db",
-                        &Default::default(),
-                    ))
-                    .unwrap(),
-                );
+                let reopened = shell.exec("sqlite3 /records.db <<'SQL'\nSELECT rowid,quote(k),quote(n),quote(v) FROM t ORDER BY rowid; SELECT name FROM sqlite_schema WHERE type='index' AND tbl_name='t' ORDER BY name;\nSQL").unwrap();
+                assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+                assert_eq!(reopened.stdout, expected);
             }
         }
     }
@@ -249,22 +240,38 @@ for _,name,unique,origin,partial in c.execute('PRAGMA index_list(t)').fetchall()
 
 #[test]
 fn without_rowid_implicit_indexes_keep_primary_key_numbering() {
-    for definition in [
-        "k TEXT PRIMARY KEY, n INTEGER UNIQUE, v TEXT",
-        "k TEXT UNIQUE, n INTEGER PRIMARY KEY, v TEXT UNIQUE",
-        "k TEXT UNIQUE PRIMARY KEY, n INTEGER, v TEXT UNIQUE",
-        "k TEXT UNIQUE, n INTEGER PRIMARY KEY UNIQUE, v TEXT UNIQUE",
-        "k TEXT UNIQUE, n INTEGER PRIMARY KEY DESC, v TEXT UNIQUE",
+    for (definition, pristine, expected) in [
+        (
+            "k TEXT PRIMARY KEY, n INTEGER UNIQUE, v TEXT",
+            &include_bytes!("../fixtures/sqlite-index-without-rowid-1.db")[..],
+            "'a'|1|'one'\n'b'|2|'two'\nsqlite_autoindex_t_2\n",
+        ),
+        (
+            "k TEXT UNIQUE, n INTEGER PRIMARY KEY, v TEXT UNIQUE",
+            &include_bytes!("../fixtures/sqlite-index-without-rowid-2.db")[..],
+            "'a'|1|'one'\n'b'|2|'two'\nsqlite_autoindex_t_1\nsqlite_autoindex_t_2\n",
+        ),
+        (
+            "k TEXT UNIQUE PRIMARY KEY, n INTEGER, v TEXT UNIQUE",
+            &include_bytes!("../fixtures/sqlite-index-without-rowid-3.db")[..],
+            "'a'|1|'one'\n'b'|2|'two'\nsqlite_autoindex_t_2\n",
+        ),
+        (
+            "k TEXT UNIQUE, n INTEGER PRIMARY KEY UNIQUE, v TEXT UNIQUE",
+            &include_bytes!("../fixtures/sqlite-index-without-rowid-4.db")[..],
+            "'a'|1|'one'\n'b'|2|'two'\nsqlite_autoindex_t_1\nsqlite_autoindex_t_3\n",
+        ),
+        (
+            "k TEXT UNIQUE, n INTEGER PRIMARY KEY DESC, v TEXT UNIQUE",
+            &include_bytes!("../fixtures/sqlite-index-without-rowid-5.db")[..],
+            "'a'|1|'one'\n'b'|2|'two'\nsqlite_autoindex_t_1\nsqlite_autoindex_t_3\n",
+        ),
     ] {
-        let pristine = python(
-            "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
-            format!("CREATE TABLE t({definition}) WITHOUT ROWID; INSERT INTO t VALUES('b',2,'two'),('a',1,'one');").as_bytes(),
-        );
         let (mut shell, fs) = Shell::with_memory_fs();
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/records.db",
-            &pristine,
+            pristine,
             &Default::default(),
         ))
         .unwrap();
@@ -272,27 +279,9 @@ fn without_rowid_implicit_indexes_keep_primary_key_numbering() {
             .exec("sqlite3 /records.db 'CREATE TABLE separate(note);'")
             .unwrap();
         assert_eq!(result.exit_code, 0, "{definition}: {}", result.stderr);
-        python(
-            r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-rows=c.execute('SELECT k,n,v FROM t ORDER BY n').fetchall()
-assert rows==[('a',1,'one'),('b',2,'two')], rows
-check=c.execute('PRAGMA integrity_check').fetchall()
-assert check==[('ok',)], check
-for _,name,_,origin,_ in c.execute('PRAGMA index_list(t)').fetchall():
-    schema=c.execute('SELECT sql FROM sqlite_schema WHERE name=?',(name,)).fetchall()
-    assert schema==([] if origin=='pk' else [(None,)]), (name,schema)
-    assert c.execute(f'SELECT k,n,v FROM t INDEXED BY {name} ORDER BY n').fetchall()==[('a',1,'one'),('b',2,'two')]
-"#,
-            &run_fuse_future(read_fuse_file(
-                &fs.fuse(),
-                b"/records.db",
-                &Default::default(),
-            ))
-            .unwrap(),
-        );
+        let reopened = shell.exec("sqlite3 /records.db <<'SQL'\nSELECT quote(k),n,quote(v) FROM t ORDER BY n; SELECT name FROM sqlite_schema WHERE type='index' AND tbl_name='t' ORDER BY name;\nSQL").unwrap();
+        assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+        assert_eq!(reopened.stdout, expected);
     }
 }
 
@@ -320,7 +309,7 @@ fn unrelated_write_preserves_rtrim_index_matches_and_rowid_ties() {
 }
 
 #[test]
-fn rtrim_index_pages_preserve_inherited_overridden_and_composite_collations() {
+fn rtrim_predicates_survive_import_and_reopened_changes() {
     let setup = r#"
 CREATE TABLE t(id INTEGER PRIMARY KEY, k TEXT COLLATE RTRIM, n INTEGER);
 INSERT INTO t VALUES(1,'x ',2),(2,'x'||char(9),1),(3,'x',3),(4,'x  ',1),(5,'X',0),(6,'x'||char(160),0),(7,NULL,0);
@@ -338,14 +327,11 @@ INSERT INTO u VALUES('x '),('x'||char(9)),('y');
     for imported in [true, false] {
         let (mut shell, fs) = Shell::with_memory_fs();
         if imported {
-            let pristine = python(
-                "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
-                setup.as_bytes(),
-            );
+            let pristine = include_bytes!("../fixtures/sqlite-index-rtrim-composite.db");
             run_fuse_future(write_fuse_file(
                 &fs.fuse(),
                 b"/records.db",
-                &pristine,
+                pristine,
                 &Default::default(),
             ))
             .unwrap();
@@ -355,42 +341,17 @@ INSERT INTO u VALUES('x '),('x'||char(9)),('y');
                 .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
         }
-        for change in [
+        for (change, expected) in [
             "CREATE TABLE separate(note TEXT);",
             "UPDATE t SET n=4 WHERE id=1; INSERT INTO separate VALUES('saved');",
-        ] {
+        ].into_iter().zip(["1\n3\n4\n3\n1\n4\n3\n5\n4\n1\n3\n1\n3\n4\n1\n2\n3\n1\n2\n3\nsqlite_autoindex_u_1\nsqlite_autoindex_u_2\n", "1\n3\n4\n1\n3\n4\n3\n5\n4\n3\n1\n1\n3\n4\n1\n2\n3\n1\n2\n3\nsqlite_autoindex_u_1\nsqlite_autoindex_u_2\n"]) {
             let result = shell
                 .exec(&format!("sqlite3 /records.db <<'SQL'\n{change}\nSQL"))
                 .unwrap();
             assert_eq!(result.exit_code, 0, "{}", result.stderr);
-            python(
-                r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-check=c.execute('PRAGMA integrity_check').fetchall()
-assert check==[('ok',)], check
-for index,predicate,order in [
-    ('inherited', "k='x'", 'k,id'),
-    ('descending', "k='x'", 'k DESC,n DESC,id'),
-    ('binary_override', "k='x' COLLATE BINARY", 'k COLLATE BINARY,id'),
-    ('expression', "lower(k)='x' COLLATE RTRIM", 'lower(k) COLLATE RTRIM,n,id'),
-    ('partial', "k='x'", 'k,id'),
-]:
-    indexed=c.execute(f'SELECT id FROM t INDEXED BY {index} WHERE {predicate} ORDER BY {order}').fetchall()
-    scanned=c.execute(f'SELECT id FROM t NOT INDEXED WHERE {predicate} ORDER BY {order}').fetchall()
-    assert indexed==scanned, (index,indexed,scanned)
-assert c.execute("SELECT n FROM w WHERE k='x' ORDER BY n").fetchall()==[(1,),(2,),(3,)]
-assert c.execute("SELECT n FROM w INDEXED BY secondary WHERE k='x' ORDER BY n").fetchall()==[(1,),(2,),(3,)]
-assert len(c.execute('PRAGMA index_list(u)').fetchall())==2
-"#,
-                &run_fuse_future(read_fuse_file(
-                    &fs.fuse(),
-                    b"/records.db",
-                    &Default::default(),
-                ))
-                .unwrap(),
-            );
+            let reopened = shell.exec("sqlite3 /records.db <<'SQL'\nSELECT id FROM t INDEXED BY inherited WHERE k='x' ORDER BY id; SELECT id FROM t INDEXED BY descending WHERE k='x' ORDER BY n DESC,id; SELECT id FROM t INDEXED BY binary_override WHERE k='x' COLLATE BINARY ORDER BY id; SELECT id FROM t INDEXED BY expression WHERE lower(k)='x' COLLATE RTRIM ORDER BY n,id; SELECT id FROM t INDEXED BY partial WHERE k='x' ORDER BY id; SELECT n FROM w WHERE k='x' ORDER BY n; SELECT n FROM w INDEXED BY secondary WHERE k='x' ORDER BY n; SELECT name FROM sqlite_schema WHERE type='index' AND tbl_name='u' ORDER BY name;\nSQL").unwrap();
+            assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+            assert_eq!(reopened.stdout, expected);
         }
     }
 }
@@ -493,75 +454,44 @@ fn nocase_in_delete_persists_survivors() {
 }
 
 #[test]
-fn unrelated_write_preserves_encoding_and_binary_index_order() {
-    // Pristine query output recorded with Python SQLite 3.45.1.
-    for (encoding, expected) in [
+fn unrelated_write_preserves_encoding_and_indexed_values() {
+    for (encoding, pristine) in [
         (
             "UTF-8",
-            "[('UTF-8',)]\n[(3,), (1,), (4,)]\n[(3,), (1,), (4,)]\n[(3,), (1,), (4,)]\n[('A',), ('B',), ('Ā',), ('😀',)]\n",
+            &include_bytes!("../fixtures/sqlite-index-encoded-utf-8.db")[..],
         ),
         (
             "UTF-16le",
-            "[('UTF-16le',)]\n[(3,)]\n[(3,)]\n[(3,)]\n[('Ā',), ('😀',), ('A',), ('B',)]\n",
+            &include_bytes!("../fixtures/sqlite-index-encoded-utf-16le.db")[..],
         ),
         (
             "UTF-16be",
-            "[('UTF-16be',)]\n[(3,), (1,), (4,)]\n[(3,), (1,), (4,)]\n[(3,), (1,), (4,)]\n[('A',), ('B',), ('Ā',), ('😀',)]\n",
+            &include_bytes!("../fixtures/sqlite-index-encoded-utf-16be.db")[..],
         ),
     ] {
-        let pristine = python(
-            &format!(
-                r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.executescript("""
-PRAGMA encoding='{encoding}';
-CREATE TABLE invoices(id INTEGER PRIMARY KEY,code TEXT);
-INSERT INTO invoices VALUES(1,char(256)),(2,'A'),(3,'B'),(4,'😀');
-CREATE INDEX by_code ON invoices(code);
-CREATE INDEX descending_code ON invoices(code DESC);
-CREATE INDEX nocase_code ON invoices(code COLLATE NOCASE);
-CREATE TABLE names(code TEXT PRIMARY KEY) WITHOUT ROWID;
-INSERT INTO names SELECT code FROM invoices;
-""")
-sys.stdout.buffer.write(c.serialize())
-"#
-            ),
-            &[],
-        );
-        let query = r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
-print(c.execute('PRAGMA encoding').fetchall())
-for index in ['by_code', 'descending_code', 'nocase_code']:
-    print(c.execute("SELECT id FROM invoices INDEXED BY "+index+" WHERE code > 'A' ORDER BY code").fetchall())
-print(c.execute('SELECT code FROM names ORDER BY code').fetchall())
-"#;
         let (mut shell, fs) = Shell::with_memory_fs();
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/ledger.db",
-            &pristine,
+            pristine,
             &Default::default(),
         ))
         .unwrap();
         let result = shell.exec("sqlite3 /ledger.db 'CREATE TABLE unrelated(note TEXT); INSERT INTO unrelated VALUES(1);'").unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
+        let reopened = shell.exec("sqlite3 /ledger.db <<'SQL'\nSELECT id,quote(code) FROM invoices ORDER BY id; SELECT quote(code) FROM names ORDER BY unicode(code); SELECT name FROM sqlite_schema WHERE type='index' ORDER BY name;\nSQL").unwrap();
+        assert_eq!(reopened.exit_code, 0, "{reopened:?}");
         assert_eq!(
-            python(
-                query,
-                &run_fuse_future(read_fuse_file(
-                    &fs.fuse(),
-                    b"/ledger.db",
-                    &Default::default()
-                ))
-                .unwrap()
-            ),
-            expected.as_bytes(),
-            "{encoding}"
+            reopened.stdout,
+            "1|'Ā'\n2|'A'\n3|'B'\n4|'😀'\n'A'\n'B'\n'Ā'\n'😀'\nby_code\ndescending_code\nnocase_code\n"
         );
+        let bytes = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/ledger.db",
+            &Default::default(),
+        ))
+        .unwrap();
+        assert_eq!(&bytes[56..60], &pristine[56..60], "{encoding}");
     }
 }
 

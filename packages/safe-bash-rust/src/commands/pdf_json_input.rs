@@ -173,8 +173,8 @@ pub(in super::super) struct JsonDocument<'a> {
     external_bytes: usize,
 }
 impl<'a> JsonDocument<'a> {
-    pub(in super::super) fn from_pdf(bytes: &'a [u8], password: &str, memory: super::Memory) -> Result<Self, String> {
-        let (mut o, trailer) = index(bytes, password, true, &Default::default(), memory.clone())?;
+    pub(in super::super) fn from_pdf(bytes: &'a [u8], password: &str, memory: super::Memory, limits: &crate::ShellLimits) -> Result<Self, String> {
+        let (mut o, trailer) = index(bytes, password, true, limits, memory.clone())?;
         let mut doc = Self {
             memory,
             root: trailer.get(b"Root").and_then(Value::reference),

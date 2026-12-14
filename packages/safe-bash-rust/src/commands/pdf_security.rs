@@ -584,7 +584,7 @@ impl<'a> Objects<'a> {
     }
 }
 pub(in crate::commands::archive) fn qpdf_password_report(bytes: &[u8], password: &str, memory: super::Memory) -> Option<String> {
-    let (mut objects, trailer) = super::unauthenticated_index(bytes, memory).ok()?;
+    let (mut objects, trailer) = super::unauthenticated_index(bytes, memory, &Default::default()).ok()?;
     let security = objects.security_state(&trailer, password).ok()??;
     Some(security.description())
 }

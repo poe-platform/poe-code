@@ -292,11 +292,12 @@ impl<'a> Objects<'a> {
 }
 
 impl<'a> PageSource<'a> {
-    pub(in super::super) fn qpdf_inspection(bytes: &'a [u8], password: &str, memory: super::Memory) -> Result<Self, &'static str> {
-        let (mut objects, trailer) = index(bytes, password, true, &Default::default(), memory)?;
-        let root = trailer.get(b"Root").and_then(Value::reference).ok_or(super::NO_ROOT)?;
-        let catalog = objects.repair_catalog(root).ok_or(super::NO_ROOT)?;
-        objects.require_page_tree(root, &catalog)?;
+    pub(in super::super) fn qpdf_inspection(bytes: &'a [u8], password: &str, memory: super::Memory, limits: &crate::ShellLimits) -> Result<Self, &'static str> {
+        let (mut objects, trailer) = index(bytes, password, true, limits, memory)?;
+        let root = trailer.get(b"Root").and_then(Value::reference).ok_or_else(|| objects.resource_error().unwrap_or(super::NO_ROOT))?;
+        let catalog = objects.repair_catalog(root).ok_or_else(|| objects.resource_error().unwrap_or(super::NO_ROOT))?;
+        objects.require_page_tree(root, &catalog).map_err(|error| objects.resource_error().unwrap_or(error))?;
+        if let Some(error) = objects.resource_error() { return Err(error); }
         Ok(Self {
             objects,
             fonts: BTreeMap::new(),
@@ -308,16 +309,16 @@ impl<'a> PageSource<'a> {
         })
     }
 
-    pub(in super::super) fn open(bytes: &'a [u8], password: &str, qpdf: bool, memory: super::Memory) -> Result<Self, &'static str> {
+    pub(in super::super) fn open(bytes: &'a [u8], password: &str, qpdf: bool, memory: super::Memory, limits: &crate::ShellLimits) -> Result<Self, &'static str> {
         const INVALID: &str = "invalid PDF object graph";
-        let (mut objects, trailer) = index(bytes,password,qpdf, &Default::default(), memory)?;
-        let root = trailer.get(b"Root").and_then(Value::reference).ok_or(INVALID)?;
-        let catalog = objects.repair_catalog(root).ok_or(INVALID)?;
-        objects.require_page_tree(root, &catalog)?;
-        let (pages, tree) = objects.page_tree(root, &catalog, 0).ok_or(INVALID)?;
+        let (mut objects, trailer) = index(bytes,password,qpdf, limits, memory)?;
+        let root = trailer.get(b"Root").and_then(Value::reference).ok_or_else(|| objects.resource_error().unwrap_or(INVALID))?;
+        let catalog = objects.repair_catalog(root).ok_or_else(|| objects.resource_error().unwrap_or(INVALID))?;
+        objects.require_page_tree(root, &catalog).map_err(|error| objects.resource_error().unwrap_or(error))?;
+        let (pages, tree) = objects.page_tree(root, &catalog, 0).ok_or_else(|| objects.resource_error().unwrap_or(INVALID))?;
         let trailer = if qpdf { objects.recovered_trailer.clone().unwrap_or(trailer) } else { trailer };
         let meta = match trailer.get(b"Info").and_then(Value::reference) {
-            Some(r) => objects.object(r).ok_or(INVALID)?.0,
+            Some(r) => objects.object(r).ok_or_else(|| objects.resource_error().unwrap_or(INVALID))?.0,
             None => Value::Dict(Vec::new()),
         };
         let mut info = Vec::new();
@@ -330,7 +331,7 @@ impl<'a> PageSource<'a> {
             b"Creator",
         ] {
             let field = match meta.get(key) {
-                Some(Value::Ref(id)) => Some(objects.object(*id).ok_or(INVALID)?.0),
+                Some(Value::Ref(id)) => Some(objects.object(*id).ok_or_else(|| objects.resource_error().unwrap_or(INVALID))?.0),
                 Some(v @ Value::String { .. }) => Some(v.clone()),
                 _ => None,
             };
@@ -351,6 +352,7 @@ impl<'a> PageSource<'a> {
                 ));
             }
         }
+        if let Some(error) = objects.resource_error() { return Err(error); }
         Ok(Self {
             objects,
             fonts: BTreeMap::new(),
@@ -726,8 +728,8 @@ impl PageOutput {
             }
         }
         let mut output = Self::new(limits.max_output_bytes);
-        let mut base_source = PageSource::open(base,edits.password, edits.qpdf, edits.memory.clone()).map_err(|e|format!("{}: {}",primary.unwrap_or("empty"), if e == super::PASSWORD { "invalid password" } else { e }))?;
-        base_source.require_page_assembly()?;
+        let mut base_source = PageSource::open(base,edits.password, edits.qpdf, edits.memory.clone(), limits).map_err(|e|format!("{}: {}",primary.unwrap_or("empty"), if e == super::PASSWORD { "invalid password" } else { e }))?;
+        base_source.require_page_assembly().map_err(|error| base_source.objects.resource_error().unwrap_or(error))?;
         if edits.qpdf {
             output.version = super::effective_version(base, &base_source.catalog).ok_or("invalid PDF version")?;
             // Copy the primary metadata graph after page references are mapped.
@@ -739,6 +741,7 @@ impl PageOutput {
         }
         let mut base_source = Some(base_source);
         let mut sources = BTreeMap::new();
+        let result = (|| {
         if let Some(name) = primary {
             sources.insert((name, if edits.qpdf { "" } else { edits.password }), base_source.take().unwrap());
         }
@@ -757,7 +760,7 @@ impl PageOutput {
                     let bytes = inputs[key]
                         .as_deref()
                         .ok_or_else(|| format!("cannot open {key}"))?;
-                    entry.insert(PageSource::open(bytes, supplied, edits.qpdf, edits.memory.clone()).map_err(|error| {
+                    entry.insert(PageSource::open(bytes, supplied, edits.qpdf, edits.memory.clone(), limits).map_err(|error| {
                         format!("{key}: {}", if error == super::PASSWORD { "invalid password" } else { error })
                     })?)
                 }
@@ -870,6 +873,11 @@ impl PageOutput {
             .finish()
             .map(Some)
             .ok_or_else(|| "PDF output byte limit exceeded".into())
+        })();
+        for source in base_source.iter().chain(sources.values()) {
+            if let Some(error) = source.objects.resource_error() { return Err(error.into()); }
+        }
+        result
     }
 
     pub(in super::super) fn split(
@@ -909,7 +917,7 @@ impl PageOutput {
         let mut output = Self::new(limit);
         let open = |handle: &str| {
             let (bytes, password) = inputs.get(handle).ok_or(INVALID)?;
-            let mut source = PageSource::open(bytes, password, false, memory.clone())?;
+            let mut source = PageSource::open(bytes, password, false, memory.clone(), &Default::default())?;
             source.require_page_assembly()?;
             Ok(source)
         };

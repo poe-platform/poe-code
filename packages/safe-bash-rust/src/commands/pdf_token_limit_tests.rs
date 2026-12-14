@@ -1,12 +1,5 @@
-use super::{Cursor, TEST_REWRITE_TOKEN_LIMIT, Tokens};
+use super::{Cursor, Tokens};
 use crate::vfs::fuse_runtime::{read_fuse_file, run_fuse_future, write_fuse_file};
-
-struct RestoreLimit(Option<usize>);
-impl Drop for RestoreLimit {
-    fn drop(&mut self) {
-        TEST_REWRITE_TOKEN_LIMIT.set(self.0);
-    }
-}
 
 fn document(extra: &str) -> Vec<u8> {
     let bodies = [
@@ -34,7 +27,7 @@ fn document(extra: &str) -> Vec<u8> {
 
 #[test]
 fn qpdf_token_limit_reports_resource_failure_without_publishing() {
-    let input = document(&format!("<< /K [{}] >>", "0 ".repeat(200)));
+    let input = document(&format!("<< /K [{}] >>", "0 ".repeat(400)));
     let malformed = document("<< /K <GG> >>");
     let (mut shell, _) = crate::Shell::with_memory_fs();
     shell.exec("cd /").unwrap();
@@ -70,7 +63,7 @@ fn qpdf_token_limit_reports_resource_failure_without_publishing() {
                     .unwrap();
                 }
                 let result = {
-                    let _restore = RestoreLimit(TEST_REWRITE_TOKEN_LIMIT.replace(Some(limit)));
+                    shell.set_limits(crate::ShellLimits { max_pdf_parser_tokens: limit, ..Default::default() });
                     shell.exec(&format!("qpdf in.pdf {operation}")).unwrap()
                 };
                 assert_eq!(
@@ -111,6 +104,7 @@ fn qpdf_token_limit_reports_resource_failure_without_publishing() {
         &Default::default(),
     ))
     .unwrap();
+    shell.set_limits(Default::default());
     let result = shell.exec("qpdf in.pdf out.pdf").unwrap();
     assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
     let output = run_fuse_future(read_fuse_file(
@@ -154,4 +148,28 @@ fn token_limit_is_distinct_from_syntax_at_the_budget_boundary() {
         tokens.consume(1).is_none(),
         "exhausted budgets cannot resume parsing"
     );
+}
+
+#[test]
+fn parser_token_failures_release_memory_and_keep_exact_reader_boundaries() {
+    let input = document("<< /K [<< /K [0 [1 2]] >>] >>");
+    let guard = crate::AllocationGuard::new(1_000_000);
+    let allowance = 4096;
+    let limits = crate::ShellLimits { max_pdf_parser_tokens: allowance, ..Default::default() };
+    let (objects, _) = super::index(&input, "", true, &limits, Some(guard.scope())).unwrap();
+    let used = allowance - objects.tokens.remaining;
+    assert!(used > 1);
+    drop(objects);
+    assert_eq!(guard.current_bytes(), 0);
+    for limit in [0, 1, used - 1, used] {
+        let limits = crate::ShellLimits { max_pdf_parser_tokens: limit, ..Default::default() };
+        let result = super::index(&input, "", true, &limits, Some(guard.scope()));
+        if limit == used {
+            assert!(result.is_ok());
+        } else {
+            assert_eq!(result.err(), Some(super::TOKEN_LIMIT));
+            assert_eq!(guard.current_bytes(), 0);
+        }
+    }
+    assert_eq!(guard.current_bytes(), 0);
 }

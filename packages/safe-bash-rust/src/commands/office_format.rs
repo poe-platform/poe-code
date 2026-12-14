@@ -370,9 +370,9 @@ mod tests {
 
     fn assert_pdf_matches(actual: &[u8], expected: &[u8], context: &str) {
         let read = super::super::super::pdf_reader::read;
-        let (actual, _) = read(actual, "", None).unwrap_or_else(|e| panic!("{context}: actual: {e}"));
+        let (actual, _) = read(actual, "", None, &Default::default()).unwrap_or_else(|e| panic!("{context}: actual: {e}"));
         let (expected, _) =
-            read(expected, "", None).unwrap_or_else(|e| panic!("{context}: expected: {e}"));
+            read(expected, "", None, &Default::default()).unwrap_or_else(|e| panic!("{context}: expected: {e}"));
         assert_eq!(actual.version, expected.version, "{context}");
         assert_eq!(actual.info, expected.info, "{context}");
         assert_eq!(actual.page_w, expected.page_w, "{context}");

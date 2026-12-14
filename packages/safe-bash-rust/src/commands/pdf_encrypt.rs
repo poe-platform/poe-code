@@ -17,8 +17,8 @@ pub(in super::super) struct PreservedEncryption {
 }
 
 impl PreservedEncryption {
-    pub(in super::super) fn read(bytes: &[u8], password: &str, memory: super::Memory) -> Result<Option<Self>, String> {
-        let (mut objects, trailer) = super::index(bytes, password, true, &Default::default(), memory.clone())?;
+    pub(in super::super) fn read(bytes: &[u8], password: &str, memory: super::Memory, limits: &crate::ShellLimits) -> Result<Option<Self>, String> {
+        let (mut objects, trailer) = super::index(bytes, password, true, limits, memory.clone())?;
         let Some(mut security) = objects.security.take() else { return Ok(None); };
         let mut dictionary = objects.resolve_encryption(trailer.get(b"Encrypt").cloned().ok_or("invalid PDF encryption")?, &mut Default::default(), 0)
             .ok_or("invalid PDF encryption")?.into_owned();

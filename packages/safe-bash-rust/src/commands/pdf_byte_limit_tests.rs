@@ -66,12 +66,12 @@ fn reader_uses_effective_caller_limits_before_indexing() {
         assert_eq!(Objects::new(&bytes, &limits).remaining_bytes, expected);
         if memory == 0 {
             assert!(super::index(&bytes, "", true, &limits, None).is_err());
-            assert!(super::pdf_repair::recover(&bytes, Some(""), true, &limits, None).is_err());
+            assert!(super::pdf_repair::recover(&bytes, Some(""), true, &limits, super::Tokens::new(limits.max_pdf_parser_tokens)).is_err());
             continue;
         }
         let (objects, _) = super::index(&bytes, "", true, &limits, None).unwrap();
         assert_eq!(objects.remaining_bytes, expected);
-        let (objects, _) = super::pdf_repair::recover(&bytes, Some(""), true, &limits, None).unwrap();
+        let (objects, _) = super::pdf_repair::recover(&bytes, Some(""), true, &limits, super::Tokens::new(limits.max_pdf_parser_tokens)).unwrap();
         assert!(objects.remaining_bytes <= expected);
         assert!(objects.remaining_bytes > expected - 1024);
     }

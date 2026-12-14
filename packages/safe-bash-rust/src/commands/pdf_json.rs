@@ -884,7 +884,7 @@ mod schema_tests {
             let version = if String::from_utf16_lossy(flags).contains("--json=1") { 1 } else { 2 };
             let J::String(encoded) = report.get("stdout").unwrap() else { panic!() };
             let expected = crate::commands::archive::base64_decode(&String::from_utf16_lossy(encoded)).unwrap();
-            let mut source = PageSource::open(&bytes, "", true, None).unwrap();
+            let mut source = PageSource::open(&bytes, "", true, None, &Default::default()).unwrap();
             let keys = vec![if version == 1 { "objects".into() } else { "qpdf".into() }];
             let (actual, _, warnings) = source.qpdf_json(version, None, &keys, &[Some((4, 0))], ("none", "generalized"), ("", "", None), 65536).unwrap();
             assert!(warnings.is_empty());
@@ -896,7 +896,7 @@ mod schema_tests {
     fn qpdf_json_budget_exhaustion_does_not_erase_valid_references() {
         let bytes = include_bytes!("../../../safe-bash-command-qpdf/src/fixtures/compressed-pages.pdf");
         for token_limit in [true, false] {
-            let mut source = PageSource::qpdf_inspection(bytes, "", None).unwrap();
+            let mut source = PageSource::qpdf_inspection(bytes, "", None, &Default::default()).unwrap();
             if token_limit { source.objects.tokens = Tokens::new(0); }
             else { source.objects.remaining_bytes = 0; }
             let mut value = Value::Dict(vec![(b"Valid".as_slice().into(), Value::Ref((3, 0)))]);
@@ -916,7 +916,7 @@ mod schema_tests {
     fn native_qpdf_json_preserves_an_unsupported_filter_chain() {
         // qpdf 12.4.2 keeps the entire Flate/DCT chain at generalized level.
         let bytes = crate::commands::archive::base64_decode("JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgPj4KZW5kb2JqCjIgMCBvYmoKPDwgL1R5cGUgL1BhZ2VzIC9Db3VudCAwIC9LaWRzIFtdID4+CmVuZG9iagozIDAgb2JqCjw8IC9GaWx0ZXIgWy9GbGF0ZURlY29kZSAvRENURGVjb2RlXSAvTGVuZ3RoIDE2ID4+CnN0cmVhbQp4nEtLzE7NKkhNBwAOgwM+CmVuZHN0cmVhbQplbmRvYmoKeHJlZgowIDQKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDA5IDAwMDAwIG4gCjAwMDAwMDAwNTggMDAwMDAgbiAKMDAwMDAwMDExMCAwMDAwMCBuIAp0cmFpbGVyCjw8IC9Sb290IDEgMCBSIC9TaXplIDQgPj4Kc3RhcnR4cmVmCjIxMAolJUVPRgo=").unwrap();
-        let mut source = PageSource::qpdf_inspection(&bytes, "", None).unwrap();
+        let mut source = PageSource::qpdf_inspection(&bytes, "", None, &Default::default()).unwrap();
         let (report, files, warnings) = source.qpdf_json(2, None, &["qpdf".into()], &[Some((3, 0))], ("inline", "generalized"), ("", "", None), 65536).unwrap();
         assert!(files.is_empty() && warnings.is_empty());
         let report = json::parse(&report, json::Limits::default()).unwrap();
@@ -936,7 +936,7 @@ mod schema_tests {
             let J::Array(keys) = case.get("keys").unwrap() else { panic!() };
             let keys: Vec<String> = keys.iter().map(|v| { let J::String(s) = v else { panic!() }; String::from_utf16_lossy(s) }).collect();
             let mode = match case.get("mode") { Some(J::String(s)) => String::from_utf16_lossy(s), _ => "none".into() };
-            let mut source = PageSource::open(bytes, "", false, None).unwrap();
+            let mut source = PageSource::open(bytes, "", false, None, &Default::default()).unwrap();
             let (report, files, warnings) = source.qpdf_json(*version as u32, None, &keys, &[], (&mode, "generalized"), ("", "", None), 65536).unwrap();
             assert!(files.is_empty());
             assert!(warnings.is_empty());

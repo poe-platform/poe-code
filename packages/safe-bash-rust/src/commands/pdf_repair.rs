@@ -125,14 +125,14 @@ pub(super) fn recover<'a>(
     password: Option<&str>,
     qpdf: bool,
     limits: &crate::ShellLimits,
-    memory: super::Memory,
+    tokens: super::Tokens,
 ) -> Result<(Objects<'a>, Value<'a>), &'static str> {
     if limits.max_memory_bytes == 0 { return Err(super::DECODED_BYTE_LIMIT); }
     const INVALID: &str = "invalid PDF object graph";
-    header_version(bytes).ok_or(INVALID)?;
     let mut objects = Objects::new(bytes, limits);
-    if let Some(memory) = &memory { objects.remaining_bytes = memory.remaining_bytes(); }
-    objects.tokens.memory = memory;
+    header_version(bytes).ok_or_else(|| objects.resource_error().unwrap_or(INVALID))?;
+    if let Some(memory) = &tokens.memory { objects.remaining_bytes = memory.remaining_bytes(); }
+    objects.tokens = tokens;
     objects.qpdf = qpdf;
     let mut rows = BTreeMap::new();
     let trailers = scan(&mut objects, qpdf, |(number, generation), offset| {
@@ -140,7 +140,7 @@ pub(super) fn recover<'a>(
         let row = rows.entry((number, generation)).or_insert((offset, order));
         row.0 = offset;
     })
-    .ok_or(INVALID)?;
+    .ok_or_else(|| objects.resource_error().unwrap_or(INVALID))?;
     if qpdf {
         // Finding physical object boundaries does not inspect their stream data.
         // Report repaired lengths only when a later operation reads the stream.
@@ -167,7 +167,7 @@ pub(super) fn recover<'a>(
             }
         };
     for id in direct {
-        let (v, mut c) = objects.object(id).ok_or(INVALID)?;
+        let (v, mut c) = objects.object(id).ok_or_else(|| objects.resource_error().unwrap_or(INVALID))?;
         observe(id, &v, &mut root, &mut info);
         c.skip();
         if v.get(b"Type").and_then(Value::word) == Some(b"/ObjStm") && c.0.starts_with(b"stream") {
@@ -270,7 +270,7 @@ pub(super) fn recover<'a>(
     if missing_trailer && root.is_some() {
         objects.remaining_bytes = objects.remaining_bytes.checked_sub(
             super::NO_TRAILER.len() + std::mem::size_of::<(String, String)>() * 2
-        ).ok_or(INVALID)?;
+        ).ok_or_else(|| objects.resource_error().unwrap_or(INVALID))?;
         objects.recovery_diagnostics.push((String::new(), super::NO_TRAILER.into()));
     }
     if qpdf && root.is_none() && !trailer.iter().any(|(key, _)| key.as_ref() == b"Root") {

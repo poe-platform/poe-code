@@ -1,3 +1,4 @@
+import "./pdf-parser-tokens.test.mjs";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { RustWasmBash } from "./index.js";

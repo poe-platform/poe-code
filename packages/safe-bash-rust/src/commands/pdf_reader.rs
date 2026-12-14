@@ -246,7 +246,7 @@ fn uint(s: &[u8]) -> Option<usize> {
     std::str::from_utf8(s).ok()?.parse().ok()
 }
 
-const TOKEN_LIMIT: &str = "PDF parser token limit exceeded";
+pub(super) const TOKEN_LIMIT: &str = "PDF parser token limit exceeded";
 pub(super) type Memory = Option<std::sync::Arc<crate::budget::alloc::AllocationScope>>;
 const WORKING_MEMORY_LIMIT: &str = "PDF working-memory byte limit exceeded";
 const DECODED_BYTE_LIMIT: &str = "PDF decoded byte limit exceeded";
@@ -622,12 +622,19 @@ struct Objects<'a> {
     recovered_streams: BTreeSet<usize>,
 }
 
-#[cfg(test)]
-thread_local! {
-    static TEST_REWRITE_TOKEN_LIMIT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
-}
-
 impl<'a> Objects<'a> {
+    fn resource_error(&self) -> Option<&'static str> {
+        if self.tokens.memory.as_ref().is_some_and(|memory| memory.failed()) {
+            Some(WORKING_MEMORY_LIMIT)
+        } else if self.tokens.exceeded {
+            Some(TOKEN_LIMIT)
+        } else if self.decoded_byte_limit_exceeded {
+            Some(DECODED_BYTE_LIMIT)
+        } else {
+            None
+        }
+    }
+
     fn new(bytes: &'a [u8], limits: &crate::ShellLimits) -> Self {
         Self {
             bytes,
@@ -639,7 +646,7 @@ impl<'a> Objects<'a> {
             xref: BTreeMap::new(),
             streams: BTreeMap::new(),
             loading: BTreeSet::new(),
-            tokens: Tokens::new(1_000_000),
+            tokens: Tokens::new(limits.max_pdf_parser_tokens),
             remaining_bytes: limits.max_memory_bytes,
             decoded_byte_limit_exceeded: false,
             preserve_hex: false,
@@ -1093,9 +1100,9 @@ pub(super) const NO_RECOVERED_PAGES: &str = "unable to find any pages while reco
 pub(super) const NO_CATALOG: &str = "Unable to repair PDF: no /Type /Catalog object found";
 pub(super) const NO_ROOT: &str = "unable to find /Root dictionary";
 pub(super) const NO_TRAILER: &str = "unable to find trailer dictionary while recovering damaged file";
-pub(super) fn encryption_status(bytes: &[u8], password: &str, memory: Memory) -> Result<bool, &'static str> {
+pub(super) fn encryption_status(bytes: &[u8], password: &str, memory: Memory, limits: &crate::ShellLimits) -> Result<bool, &'static str> {
     header_version(bytes).ok_or("Invalid PDF header: missing %PDF- signature")?;
-    let (objects, _) = index(bytes, password, true, &Default::default(), memory)?;
+    let (objects, _) = index(bytes, password, true, limits, memory)?;
     Ok(objects.security.is_some())
 }
 
@@ -1107,14 +1114,14 @@ fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool, limits: &crate::ShellL
     objects.tokens.memory = memory.clone();
     if let Some(memory) = &memory { objects.remaining_bytes = memory.remaining_bytes(); }
     let trailer = strict_index(&mut objects, qpdf);
-    if objects.decoded_byte_limit_exceeded { return Err(DECODED_BYTE_LIMIT); }
+    if let Some(error) = objects.resource_error() { return Err(error); }
     if let Some(trailer) = trailer {
         objects.qpdf = qpdf;
-        objects.authenticate(&trailer, password)?;
+        objects.authenticate(&trailer, password).map_err(|error| objects.resource_error().unwrap_or(error))?;
         objects.offset_repair = OffsetRepair::OnError;
         let root = trailer.get(b"Root").and_then(Value::reference);
         let catalog = root.and_then(|id| objects.object(id)).map(|(value, _)| value);
-        if objects.decoded_byte_limit_exceeded { return Err(DECODED_BYTE_LIMIT); }
+        if let Some(error) = objects.resource_error() { return Err(error); }
         if matches!(catalog, Some(Value::Dict(_))) {
             return Ok((objects, trailer));
         }
@@ -1122,31 +1129,31 @@ fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool, limits: &crate::ShellL
             return Err(NO_ROOT);
         }
     }
-    let (mut objects, trailer) = pdf_repair::recover(bytes, Some(password), qpdf, limits, memory.clone())?;
+    let (mut objects, trailer) = pdf_repair::recover(bytes, Some(password), qpdf, limits, objects.tokens)?;
     let root = trailer
         .get(b"Root")
         .and_then(Value::reference)
         .ok_or(NO_CATALOG)?;
     if qpdf && !matches!(objects.object(root), Some((Value::Dict(_), _))) {
-        return Err(if objects.decoded_byte_limit_exceeded { DECODED_BYTE_LIMIT } else { NO_ROOT });
+        return Err(objects.resource_error().unwrap_or(NO_ROOT));
     }
     Ok((objects, trailer))
     })();
     if memory.as_ref().is_some_and(|memory| memory.failed()) { Err(WORKING_MEMORY_LIMIT) } else { result }
 }
 
-fn unauthenticated_index(bytes: &[u8], memory: Memory) -> Result<(Objects<'_>, Value<'_>), &'static str> {
-    let mut objects = Objects::new(bytes, &Default::default());
+fn unauthenticated_index<'a>(bytes: &'a [u8], memory: Memory, limits: &crate::ShellLimits) -> Result<(Objects<'a>, Value<'a>), &'static str> {
+    let mut objects = Objects::new(bytes, limits);
     objects.tokens.memory = memory.clone();
     objects.tokens.reserve(bytes.len().saturating_mul(2).saturating_add(1024)).ok_or(WORKING_MEMORY_LIMIT)?;
     let trailer = strict_index(&mut objects, true);
-    if objects.decoded_byte_limit_exceeded { return Err(DECODED_BYTE_LIMIT); }
+    if let Some(error) = objects.resource_error() { return Err(error); }
     if let Some(trailer) = trailer {
         objects.qpdf = true;
         objects.offset_repair = OffsetRepair::OnError;
         Ok((objects, trailer))
     } else {
-        pdf_repair::recover(bytes, None, true, &Default::default(), memory)
+        pdf_repair::recover(bytes, None, true, limits, objects.tokens)
     }
 }
 
@@ -1171,8 +1178,8 @@ pub(super) enum RecoveryInspection<'a> {
     All { pages: bool },
 }
 
-pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspection: RecoveryInspection<'_>, memory: Memory) -> String {
-    let indexed = unauthenticated_index(bytes, memory);
+pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspection: RecoveryInspection<'_>, memory: Memory, limits: &crate::ShellLimits) -> String {
+    let indexed = unauthenticated_index(bytes, memory, limits);
     let mut reconstruction: Vec<(String, String)> = Vec::new();
     if indexed.as_ref().is_ok_and(|(objects, _)| objects.recovered_trailer.is_some()) || matches!(indexed, Err(NO_TRAILER)) {
         let cause = bytes.windows(9).rposition(|w| w == b"startxref")
@@ -1194,7 +1201,7 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
         // the original password to report its final error. Reuse the bounded
         // candidate set without rescanning the damaged file for each encoding.
         let candidates = pdf_security::password_encodings::candidates(&crate::vfs::stream_string_to_bytes(password)).len();
-        let mut scanner = Objects::new(bytes, &Default::default());
+        let mut scanner = Objects::new(bytes, limits);
         // Preserve bounded scan diagnostics even when no trailer can be recovered.
         let _ = pdf_repair::scan(&mut scanner, true, |_, _| {});
         let mut warnings = reconstruction;
@@ -1390,10 +1397,12 @@ pub(super) fn read(
     bytes: &[u8],
     password: &str,
     memory: Memory,
+    limits: &crate::ShellLimits,
 ) -> Result<(PdfDoc, Option<pdf_security::Security>), &'static str> {
-    let (mut objects, trailer) = index(bytes, password, false, &Default::default(), memory)?;
-    let doc = read_pages(bytes, &mut objects, trailer).ok_or("Invalid PDF object graph")?;
-    Ok((doc, objects.security))
+    let (mut objects, trailer) = index(bytes, password, false, limits, memory)?;
+    let doc = read_pages(bytes, &mut objects, trailer);
+    if let Some(error) = objects.resource_error() { return Err(error); }
+    Ok((doc.ok_or("Invalid PDF object graph")?, objects.security))
 }
 
 fn read_pages<'a>(bytes: &[u8], objects: &mut Objects<'a>, trailer: Value<'a>) -> Option<PdfDoc> {
@@ -1586,8 +1595,8 @@ mod tests {
         bytes.extend_from_slice(format!("xref\n0 3\n0000000000 65535 f \n0000000009 00000 n \n{pages:010} 00000 n \ntrailer << /Size 3 >>\nstartxref\n{xref}\n%%EOF\n").as_bytes());
         assert!(index(&bytes, "", false, &Default::default(), None).is_ok(), "non-qpdf repair still discovers the catalog");
         assert_eq!(index(&bytes, "", true, &Default::default(), None).err(), Some(NO_ROOT));
-        assert_eq!(encryption_status(&bytes, "", None), Err(NO_ROOT));
-        assert_eq!(recovery_warnings(&bytes, "", "in.pdf", RecoveryInspection::Index, None), "");
+        assert_eq!(encryption_status(&bytes, "", None, &Default::default()), Err(NO_ROOT));
+        assert_eq!(recovery_warnings(&bytes, "", "in.pdf", RecoveryInspection::Index, None, &Default::default()), "");
         let damaged = b"%PDF-1.4\ngarbage";
         assert_eq!(index(damaged, "", false, &Default::default(), None).err(), Some(NO_CATALOG));
         assert_eq!(index(damaged, "", true, &Default::default(), None).err(), Some(NO_TRAILER));
@@ -1615,7 +1624,7 @@ mod tests {
                 } else { RecoveryInspection::Index };
                 let Json::String(stderr) = report.get("stderr").unwrap() else { panic!() };
                 let expected = String::from_utf16_lossy(stderr).split_inclusive('\n').filter(|line| line.starts_with("WARNING:")).collect::<String>();
-                assert_eq!(recovery_warnings(&bytes, "", "in.pdf", mode, None), expected, "{name:?}/{flags}");
+                assert_eq!(recovery_warnings(&bytes, "", "in.pdf", mode, None, &Default::default()), expected, "{name:?}/{flags}");
             }
         }
     }
@@ -1651,7 +1660,7 @@ mod tests {
         ] {
             let mut objects = Objects::new(bytes, &Default::default());
             let trailer = strict_index(&mut objects, false).expect("header-relative xref");
-            let expected = read(&bytes[14..], "", None).unwrap().0;
+            let expected = read(&bytes[14..], "", None, &Default::default()).unwrap().0;
             let actual = read_pages(bytes, &mut objects, trailer).unwrap();
             assert_eq!(actual.pages.len(), 1);
             assert_eq!(actual.page_w, expected.page_w);

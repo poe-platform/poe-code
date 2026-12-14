@@ -33,7 +33,7 @@ fn pdf(page_boxes: &str, parent_boxes: &str, paint: &str) -> Vec<u8> {
 
 #[test]
 fn qpdf_scales_centers_and_clips_the_effective_print_box() {
-    // Bounds at 72 DPI, in top-left raster coordinates. The asymmetric trim
+    // Bounds in a 200x200 rendering, in top-left raster coordinates. The asymmetric trim
     // shifts the original 15x15 mark 30 points left and 20 points up.
     // Qualified independently with native qpdf and Poppler.
     for (source_boxes, source_parent, destination_boxes, paint, expected) in [
@@ -164,7 +164,7 @@ fn qpdf_scales_centers_and_clips_the_effective_print_box() {
             );
             for command in [
                 format!("qpdf original.pdf --{layer} stamp.pdf -- result.pdf"),
-                "pdftoppm -r 72 -png -singlefile result.pdf rendered".into(),
+                "pdftoppm -scale-to 200 -png -singlefile result.pdf rendered".into(),
                 "convert rendered.png rendered.ppm".into(),
             ] {
                 let result = shell.exec(&command).unwrap();

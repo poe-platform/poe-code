@@ -28,7 +28,7 @@ fn pax_timestamps_survive_native_extraction_and_repacking() {
             run_fuse_future(write_fuse_file(
                 fs.as_ref(),
                 b"/input.tar",
-                include_bytes!("fixtures/tar-pax-nanoseconds.tar"),
+                include_bytes!("../fixtures/tar-pax-nanoseconds.tar"),
                 &Default::default(),
             ))
             .unwrap();

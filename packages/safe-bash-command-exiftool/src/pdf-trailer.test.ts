@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { appendIncrementalRevision, cosDict, cosName, dictGet, parseCosDocument, serializeCosNodeBytes } from "@poe-code/pdf-ast";
+import { appendIncrementalRevision, cosArray, cosBool, cosDict, cosName, cosNull, cosNumber, cosString, decodePdfString, dictGet, parseCosDocument, serializeCosNodeBytes } from "@poe-code/pdf-ast";
 import { createExiftoolArguments, createExiftoolCommand, evalSyncExiftool } from "./index.js";
 
 // qpdf/qpdf 534fa9a3c02378ea4725d9361dde16bf3d3d3d32, qpdf/qtest/qpdf/erase-nntree.pdf.
@@ -98,4 +98,72 @@ test("PDF metadata edits retain the latest Catalog and nested application values
   const edited = parseCosDocument(output!);
   assert.equal(edited.rootRef.objectNumber, catalog.objectNumber);
   assert.deepEqual(serializeCosNodeBytes(dictGet(edited.trailer!, "Application")!), serializeCosNodeBytes(dictGet(doc.trailer, "Application")!));
+});
+
+for (const [args, changed] of [
+  [["-Title=Only title changed"], { Title: "Only title changed" }],
+  [["-Title="], { Title: undefined }],
+  [["-Title-=Original Title", "-Author=New author", "-Producer=New producer"], { Title: undefined, Author: "New author", Producer: "New producer" }],
+  [["-Title-=Different title", "-Author+=Second"], { Author: "First Author, Second" }],
+] as const) {
+  test(`PDF Info preserves untouched COS values: ${args.join(" ")}`, async () => {
+    const doc = parseCosDocument(fixture);
+    const referenced = doc.allocateObject(cosString("Indirect value"));
+    const originalInfo = cosDict({
+      Title: cosString("Original Title"), Author: cosString("First Author"), Producer: cosString("PDF QA Writer"),
+      Subject: cosString("Retain subject"), CreationDate: cosString("D:20261201"),
+      CustomTicket: cosString("CASE-123"), Trapped: cosName("False"),
+      CustomName: cosName("name with / delimiter"), CustomNumber: cosNumber(42),
+      CustomBoolean: cosBool(true), CustomNull: cosNull(),
+      CustomArray: cosArray([cosNumber(7), referenced]),
+      CustomDictionary: cosDict({ Nested: cosName("Value") }), CustomReference: referenced,
+    });
+    doc.infoRef = doc.allocateObject(originalInfo);
+    const input = appendIncrementalRevision(fixture, doc, [doc.objects.get(referenced.objectNumber)!, doc.objects.get(doc.infoRef.objectNumber)!]);
+    const before = parseCosDocument(input);
+    const fs = createMemoryFuseFileSystem();
+    await writeFuseFile(fs, "/input.pdf", input);
+    let stderr = "";
+    const result = await createExiftoolCommand().execute({ command: "exiftool", args: [...args, ...(args[0] === "-Title=Only title changed" ? ["-o", "edited.pdf"] : []), "input.pdf"],
+      fs, cwd: "/", env: {}, signal: new AbortController().signal,
+      stdin: (async function* () {})(), stdout: { async write() {} },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
+    assert.equal(result.exitCode, 0, stderr);
+    const destination = args[0] === "-Title=Only title changed" ? "/edited.pdf" : "/input.pdf";
+    const output = await readFuseFile(fs, destination);
+    const after = parseCosDocument(output, { recovery: "strict" });
+    const info = after.resolveDict(after.infoRef)!;
+    for (const { key, value } of originalInfo.entries) {
+      const actual = dictGet(info, key.decoded);
+      if (Object.hasOwn(changed, key.decoded)) {
+        const expected = changed[key.decoded as keyof typeof changed];
+        if (expected === undefined) assert.equal(actual, undefined);
+        else assert.equal(actual?.kind === "string" && decodePdfString(actual), expected);
+      } else {
+        assert.ok(actual, `lost ${key.decoded}`);
+        assert.deepEqual(serializeCosNodeBytes(actual), serializeCosNodeBytes(value), key.decoded);
+      }
+    }
+    assert.equal(info.entries.length, originalInfo.entries.length - (Object.hasOwn(changed, "Title") && changed.Title === undefined ? 1 : 0));
+    // Every pre-existing object except the newly selected Info remains unchanged.
+    for (const [number, object] of before.objects) {
+      assert.deepEqual(serializeCosNodeBytes(after.objects.get(number)!.value), serializeCosNodeBytes(object.value));
+    }
+    assert.deepEqual(output.subarray(0, input.length), input);
+    assert.deepEqual(await readFuseFile(fs, destination === "/edited.pdf" ? "/input.pdf" : "/input.pdf_original"), input);
+  });
+}
+
+test("PDF matching assignments and nonmatching deletions preserve bytes", () => {
+  const doc = parseCosDocument(fixture);
+  doc.infoRef = doc.allocateObject(cosDict({ Title: cosString("Original Title"), Trapped: cosName("False") }));
+  const input = appendIncrementalRevision(fixture, doc, [doc.objects.get(doc.infoRef.objectNumber)!]);
+  for (const assignment of ["-Title=Original Title", "-Title-=Different title", "-Author="]) {
+    let output: Uint8Array | undefined;
+    const result = evalSyncExiftool(undefined, [assignment, "-o", "edited.pdf", "input.pdf"],
+      path => path.endsWith("input.pdf") ? input : undefined,
+      (_path, bytes) => { output = bytes; return true; });
+    assert.ok(result);
+    assert.deepEqual(output, input);
+  }
 });

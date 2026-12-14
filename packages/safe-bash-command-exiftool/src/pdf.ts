@@ -1,4 +1,4 @@
-import { appendIncrementalRevision, cosDict, cosString, decodePdfString, dictGet, parseCosDocument, PdfError, type PdfCosString } from "@poe-code/pdf-ast";
+import { appendIncrementalRevision, cosDict, cosString, decodePdfString, dictDelete, dictGet, dictSet, parseCosDocument, PdfError, type PdfCosDict, type PdfCosString } from "@poe-code/pdf-ast";
 import { parseXmlSteps, type XmlElement } from "@poe-code/safe-fs/xml";
 import { transformBytes } from "@poe-code/compression";
 import type { MetadataTag, TagAssignment } from "./png.js";
@@ -192,6 +192,7 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   encrypted: boolean;
   mayHaveXmp: boolean;
   info: Map<string, string>;
+  infoDictionary: PdfCosDict | undefined;
   xmp: MetadataTag[];
   postScriptCreator: string | undefined;
 } {
@@ -334,6 +335,7 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
     }
   }
   const info = new Map<string, string>();
+  let infoDictionary: PdfCosDict | undefined;
   const infoRefs = [...text.matchAll(/\/Info\s+(\d+)\s+\d+\s+R/g)];
   // Missing or unresolved Info must not expose unrelated dictionaries as metadata.
   let infoSourceText = "";
@@ -346,8 +348,9 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
       // PDFs, the xref selects the active Info, including object-stream entries.
       const reference = document?.revisions.length ? document.infoRef
         : document?.trailer && dictGet(document.trailer, "Info");
-      const dictionary = reference && document?.resolve(reference);
+      const dictionary = document?.resolve(reference ?? document.infoRef);
       if (dictionary?.kind === "dict") {
+        infoDictionary = dictionary;
         infoSourceText = "";
         for (const entry of dictionary.entries) {
           const name = entry.key.decoded;
@@ -472,7 +475,7 @@ function parsePdfStructure(bytes: Uint8Array, resources: Resources): {
   }
 
   const catalogVersion = rootRef === undefined ? undefined : objects.get(rootRef)?.version;
-  return { version, catalogVersion, pageCount, info, xmp, encrypted, mayHaveXmp, postScriptCreator };
+  return { version, catalogVersion, pageCount, info, infoDictionary, xmp, encrypted, mayHaveXmp, postScriptCreator };
 }
 
 export function inspectPdf(bytes: Uint8Array, resources: Resources): { readonly tags: readonly MetadataTag[] } {
@@ -538,13 +541,13 @@ export function editPdf(
     }
   }
 
-  const { info, encrypted, mayHaveXmp } = parsePdfStructure(bytes, resources);
+  const { info, infoDictionary, encrypted, mayHaveXmp } = parsePdfStructure(bytes, resources);
   if (encrypted) throw new Error("Encrypted PDF metadata is not supported");
   if (mayHaveXmp && assignments.some(a => ["title", "author", "producer"].includes(a.name.toLowerCase()))) {
     throw new Error("PDF Title/Author/Producer edits with XMP or compressed objects are not supported; no metadata was changed");
   }
 
-  let modified = false;
+  const changes = new Map<string, string>();
   for (const a of assignments) {
     const canonical = exiftoolRegistry.tags.find((t) => t.toLowerCase() === a.name.toLowerCase()) ?? a.name;
     const stored = info.get(canonical) ?? "";
@@ -564,19 +567,21 @@ export function editPdf(
     }
 
     if (nextValue !== undefined && nextValue !== current) {
-      modified = true;
+      changes.set(canonical, nextValue);
       if (nextValue === "") info.delete(canonical);
       else info.set(canonical, nextValue);
     }
   }
 
-  if (!modified) return bytes;
+  if (!changes.size) return bytes;
 
   const document = parseCosDocument(bytes, { recovery: "repair", maxDecompressedBytes: resources.limits.maxDecodedBytes, maxRecursionDepth: 128 });
-  const value = cosDict(Object.fromEntries(Array.from(info.entries()).map(([key, value]) => {
-    const encoded = encodePdfString(key === "CreateDate" || key === "ModifyDate" ? encodePdfDate(value) : value);
-    return [key === "CreateDate" ? "CreationDate" : key === "ModifyDate" ? "ModDate" : key, encoded];
-  })));
+  const value = infoDictionary ?? cosDict({});
+  for (const [key, nextValue] of changes) {
+    const name = key === "CreateDate" ? "CreationDate" : key === "ModifyDate" ? "ModDate" : key;
+    if (nextValue === "") dictDelete(value, name);
+    else dictSet(value, name, encodePdfString(key === "CreateDate" || key === "ModifyDate" ? encodePdfDate(nextValue) : nextValue));
+  }
   document.infoRef = document.allocateObject(value);
   return appendIncrementalRevision(bytes, document, [{
     objectNumber: document.infoRef.objectNumber, generationNumber: 0, value,

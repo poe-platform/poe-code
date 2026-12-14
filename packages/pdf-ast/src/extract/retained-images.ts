@@ -40,6 +40,16 @@ export async function* walkRetainedImages(document: PdfRetainedDocument, storage
   const maximum = options.maxStagingBytes ?? Infinity;
   const decodeOptions = { chunkBytes, ...(options.maxDecodedBytes === undefined ? {} : { maxDecodedBytes: options.maxDecodedBytes }), ...(options.signal ? { signal: options.signal } : {}) };
   let imageIndex = 0; let stagedBytes = 0;
+  let work = 0;
+  async function checkpoint() {
+    options.signal?.throwIfAborted();
+    // Yield every 64 traversal visits, including empty streams and dictionaries.
+    // Per-stream parser checkpoints reset on each repeated Form invocation.
+    if (++work % 64 === 0) {
+      await new Promise<void>(resolve => setTimeout(resolve, 0));
+      options.signal?.throwIfAborted();
+    }
+  }
   async function dictionary(node: PdfCosNode | undefined, resourceKey?: string) {
     const value = await document.lookup(node, undefined, resourceKey ? resourceKey === "Resources" ? [resourceKey] : ["Resources", resourceKey] : undefined);
     return value?.value.kind === "dict" && !value.stream ? value.value : undefined;
@@ -49,6 +59,7 @@ export async function* walkRetainedImages(document: PdfRetainedDocument, storage
     return value?.kind === "number" ? value.value : fallback;
   }
   for await (const page of document.pages()) {
+    await checkpoint();
     if (page.index + 1 < first) continue;
     if (page.index + 1 > last) break;
     const resources = (await page.attributes()).resources;
@@ -83,7 +94,7 @@ export async function* walkRetainedImages(document: PdfRetainedDocument, storage
     }
     async function* content(input: AsyncIterable<Uint8Array>, activeResources: PdfCosDict, initial: Matrix,
       active: Set<number>, depth: number): AsyncGenerator<PdfRetainedImage, void, void> {
-      options.signal?.throwIfAborted();
+      await checkpoint();
       if (depth > options.maxDepth) throw new PdfError("E_LIMIT", "PDF image form depth limit exceeded");
       const source = await PdfFileSource.fromStream(storage.fs, storage.directory, input, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),
         ...decodeOptions, maxInputBytes: Math.max(0, maximum - stagedBytes),
@@ -167,6 +178,7 @@ export async function* walkRetainedImages(document: PdfRetainedDocument, storage
     }
     const identity: Matrix = [1, 0, 0, 1, 0, 0];
     async function* auxiliary(node: PdfCosNode | undefined, inherited: PdfCosDict, depth = 0): AsyncGenerator<PdfRetainedImage, void, void> {
+      await checkpoint();
       if (depth > options.maxDepth) throw new PdfError("E_LIMIT", "PDF image appearance depth limit exceeded");
       const value = await document.lookup(node);
       if (value?.value.kind !== "dict") return;
@@ -180,6 +192,7 @@ export async function* walkRetainedImages(document: PdfRetainedDocument, storage
     if (patterns) for await (const entry of readPdfDictionaryEntries(patterns, options.signal)) yield* auxiliary(entry.value, resources);
     const fonts = await dictionary(dictGet(resources, "Font"), "Font");
     if (fonts) for await (const entry of readPdfDictionaryEntries(fonts, options.signal)) {
+      await checkpoint();
       const font = await dictionary(entry.value); if (!font) continue;
       const subtype = (await document.lookup(dictGet(font, "Subtype")))?.value;
       if (subtype?.kind !== "name" || subtype.decoded !== "Type3") continue;
@@ -189,6 +202,7 @@ export async function* walkRetainedImages(document: PdfRetainedDocument, storage
     }
     const annotations = (await document.lookup(dictGet(page.dict, "Annots")))?.value;
     if (annotations?.kind === "array") for (const node of annotations.items) {
+      await checkpoint();
       const annotation = await dictionary(node);
       const appearance = annotation ? await dictionary(dictGet(annotation, "AP")) : undefined;
       if (appearance) yield* auxiliary(dictGet(appearance, "N"), resources);

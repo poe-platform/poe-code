@@ -7,6 +7,7 @@ import { cosArray, cosDict, cosName, cosNumber, cosStream, dictGet, dictSet } fr
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
+import { walkRetainedImages } from "./retained-images.js";
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 async function fixture(content: string, amend?: (doc: PdfDocument) => void, backed = false) {
@@ -45,6 +46,84 @@ it.each([false,true])("streams image occurrences and form cycles (backed resourc
   }
   expect(rows).toEqual([[1, 0, [8, 0, 0, 15, 0, 0]], [1, 1, [2, 0, 0, 3, 0, 0]], [1, 2, [1, 0, 0, 1, 0, 0]]]);
   await f.close();
+});
+
+async function formDagFixture(withImages: boolean) {
+  return fixture("/Root Do", doc => {
+    const resources = doc.getPage(0).getResourcesDict();
+    let form = doc.cos.allocateObject(cosStream(cosDict({
+      Subtype: cosName("Form"), Resources: resources,
+      Matrix: cosArray([2, 0, 0, 3, 0, 0].map(n => cosNumber(n))),
+    }), bytes(withImages ? "/I Do" : "0 0 1 1 re f")));
+    // Seven distinct Forms, 64 leaf invocations, all streams below parser yield thresholds.
+    for (let level = 0; level < 6; level++) {
+      form = doc.cos.allocateObject(cosStream(cosDict({
+        Subtype: cosName("Form"), Resources: cosDict({ XObject: cosDict({ Next: form }) }),
+      }), bytes(`/Next Do q 1 0 0 1 ${2 ** level} 0 cm /Next Do Q`)));
+    }
+    dictSet(doc.cos.resolveDict(dictGet(resources, "XObject"))!, "Root", form);
+  });
+}
+
+it.each([false, true])("yields across short Form visits and preserves every occurrence (images=%s)", async withImages => {
+  const f = await formDagFixture(withImages);
+  const decode = vi.spyOn(f.document.objects, "decodeStream");
+  let visitsAtHeartbeat = 0;
+  const timer = setTimeout(() => { visitsAtHeartbeat = decode.mock.calls.length; }, 0);
+  try {
+    const rows = [];
+    for await (const image of f.document.images()) rows.push([image.imageIndex, image.reference?.objectNumber, image.matrix]);
+    expect(visitsAtHeartbeat).toBeGreaterThan(0);
+    expect(visitsAtHeartbeat).toBeLessThan(decode.mock.calls.length);
+    expect(rows).toEqual(withImages ? Array.from({ length: 64 }, (_, i) => [i, f.image.objectNumber, [2, 0, 0, 3, i, 0]]) : []);
+  } finally { clearTimeout(timer); await f.close(); }
+});
+
+it.each([false, true])("observes queued cancellation during short Form visits (images=%s)", async withImages => {
+  const f = await formDagFixture(withImages), controller = new AbortController();
+  const reason = new Error("cancel repeated Forms");
+  const decode = vi.spyOn(f.document.objects, "decodeStream");
+  const timer = setTimeout(() => controller.abort(reason), 0);
+  try {
+    const walk = walkRetainedImages(f.document, { fs: f.fs, directory: "/scratch" }, { maxDepth: 10, signal: controller.signal });
+    await expect((async () => { for await (const image of walk) expect(image.reference).toMatchObject(f.image); })()).rejects.toBe(reason);
+    expect(decode.mock.calls.length).toBeGreaterThan(0);
+    expect(decode.mock.calls.length).toBeLessThan(127);
+  } finally { clearTimeout(timer); await f.close(); }
+});
+
+it("yields while visiting auxiliary dictionaries without content streams", async () => {
+  const f = await fixture("", doc => {
+    dictSet(doc.getPage(0).getResourcesDict(), "Pattern", cosDict({
+      P: cosDict(Object.fromEntries(Array.from({ length: 128 }, (_, i) => [`State${i}`, cosDict()]))),
+    }));
+  });
+  const controller = new AbortController(), reason = new Error("cancel auxiliary visits");
+  const timer = setTimeout(() => controller.abort(reason), 0);
+  try {
+    await expect(walkRetainedImages(f.document, { fs: f.fs, directory: "/scratch" }, { maxDepth: 10, signal: controller.signal }).next()).rejects.toBe(reason);
+  } finally { clearTimeout(timer); await f.close(); }
+});
+
+it.each(["abort", "decode failure"])("cleans nested Form staging after direct %s", async mode => {
+  const f = await formDagFixture(false), controller = new AbortController();
+  const reason = new Error(mode), decode = f.document.objects.decodeStream.bind(f.document.objects);
+  let visits = 0, active = 0;
+  vi.spyOn(f.document.objects, "decodeStream").mockImplementation(async function* (...args) {
+    active++;
+    try {
+      if (++visits === 10) {
+        if (mode === "abort") controller.abort(reason);
+        else throw reason;
+      }
+      yield* decode(...args);
+    } finally { active--; }
+  });
+  try {
+    await expect(walkRetainedImages(f.document, { fs: f.fs, directory: "/scratch" }, { maxDepth: 10, signal: controller.signal }).next()).rejects.toBe(reason);
+    expect(visits).toBe(10);
+    expect(active).toBe(0);
+  } finally { await f.close(); }
 });
 
 it("keeps inline image ranges alive only during their occurrence", async () => {

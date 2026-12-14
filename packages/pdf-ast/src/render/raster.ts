@@ -1076,8 +1076,9 @@ function blendScanline(rgba: Uint8Array, width: number, height: number, py: numb
       } else {
         const cov = antialias ? count / 16 : count >= 8 ? 1 : 0;
         if (normal && rgba[index + 3] === 255) {
-          if (cov * alpha <= 0) continue;
-          const a = Math.min(1, Math.max(0, cov * alpha)) * (clipMask
+          const opacity = cov * alpha;
+          if (opacity <= 0) continue;
+          const a = (opacity >= 1 ? 1 : opacity) * (clipMask
             ? clipMask[clipMask.length === width * height ? index / 4 : index + 3]! / 255 : 1);
           // Keep blendPixel's exact arithmetic and rounding. Paint normalization
           // and blend-mode checks are shared by the row's opaque destinations.

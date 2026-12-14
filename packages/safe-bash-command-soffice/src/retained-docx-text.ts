@@ -1550,7 +1550,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (eachPage && first && typeof first !== "string") first.numbering = {source: reference.name.start, value: resolved, start};
           return markerSpan;
         });
-        if (kind !== "footnote" || !documentBlocks.retainTableFootnotes) for await (const table of xml.elements(0, xml.count, ["tbl"]))
+        if (!documentBlocks.retainTableNotes) for await (const table of xml.elements(0, xml.count, ["tbl"]))
           for await (const ignored of xml.elements(table.open + 1, table.end, [`${kind}Reference`], true)) throw new Error(`Unsupported DOCX ${kind} in table`);
       }
     }

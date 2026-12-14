@@ -31,9 +31,9 @@ function inspect(output: Uint8Array) {
   return content;
 }
 
-for (const name of ["one-cell", "two-cells", "body-and-cell"] as const) {
-const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-table-footnote/${name}.docx`, import.meta.url)));
-for (const route of ["async", "file", "command"] as const) it(`retains linked table footnotes: ${name} (${route})`, async () => {
+for (const kind of ["footnote", "endnote"] as const) for (const name of ["one-cell", "two-cells", "body-and-cell"] as const) {
+const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-table-${kind}/${name}.docx`, import.meta.url)));
+for (const route of ["async", "file", "command"] as const) it(`retains linked table ${kind}s: ${name} (${route})`, async () => {
   const fs = createMemoryFuseFileSystem(), saved = encode("previous"), original = input.slice();
   const files = new Map([["/source.docx", input], ["/source.odt", saved]]);
   await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", saved);
@@ -48,9 +48,9 @@ for (const route of ["async", "file", "command"] as const) it(`retains linked ta
   const notes = content.filter(node => node.localName === "note");
   assert.equal(notes.length, name === "one-cell" ? 1 : 2);
   assert.equal(new Set(notes.map(node => attr(node, "id"))).size, notes.length);
-  assert.deepEqual(notes.map(node => attr(node, "note-class")), notes.map(() => "footnote"));
-  assert.deepEqual(notes.map(node => node.children[0]!.text), name === "one-cell" ? ["1"] : ["1", "2"]);
-  assert.deepEqual(notes.map(node => [...elements(node.children[1]!)].map(node => node.text).join("")), name === "one-cell" ? ["FOOTNOTEMARKER"] : ["FOOTNOTEMARKER", "SECONDNOTE"]);
+  assert.deepEqual(notes.map(node => attr(node, "note-class")), notes.map(() => kind));
+  assert.deepEqual(notes.map(node => node.children[0]!.text), (kind === "footnote" ? ["1", "2"] : ["i", "ii"]).slice(0, notes.length));
+  assert.deepEqual(notes.map(node => [...elements(node.children[1]!)].map(node => node.text).join("")), [kind === "footnote" ? "FOOTNOTEMARKER" : "ENDNOTEMARKER", "SECONDNOTE"].slice(0, notes.length));
   const cells = content.filter(node => node.localName === "table-cell");
   const cellNotes = cells.map(cell => [...elements(cell)].filter(node => node.localName === "note"));
   assert.deepEqual(cellNotes, name === "two-cells" ? [[notes[0]], [notes[1]]] : [[notes[name === "body-and-cell" ? 1 : 0]]]);
@@ -58,8 +58,9 @@ for (const route of ["async", "file", "command"] as const) it(`retains linked ta
 });
 }
 
-const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-table-footnote/one-cell.docx", import.meta.url)));
-for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds table footnote ODT I/O and retires storage on ${mode}`, async () => {
+for (const kind of ["footnote", "endnote"] as const) {
+const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-table-${kind}/one-cell.docx`, import.meta.url)));
+for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds table ${kind} ODT I/O and retires storage on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), saved = encode("previous");
   // Exceed the retained store's 8 MiB cache without adding layout work.
   const source = mode === "storage" || mode === "success" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(input)), "word/padding.bin": new Uint8Array(9 * 1024 * 1024)}) : input;
@@ -105,6 +106,8 @@ for (const mode of ["success", "input limit", "output limit", "storage", "publis
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
 });
 
+}
+
 function tableDocument(kind: "footnote" | "endnote", separate: boolean, duplicate = false, custom = false) {
   const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
   const anchor = (id: number) => `<w:r><w:t>Before${id}</w:t><w:${kind}Reference w:id="${id}"${custom && id === 7 ? ' w:customMarkFollows="1"' : ""}/>${custom && id === 7 ? '<w:t>*†</w:t>' : ""}</w:r><w:r><w:t>After${id}</w:t></w:r>`;
@@ -115,13 +118,13 @@ function tableDocument(kind: "footnote" | "endnote", separate: boolean, duplicat
   });
 }
 
-for (const separate of [false, true]) for (const custom of [false, true]) it(`keeps table anchor order across paragraphs and following body text (separate=${separate}, custom=${custom})`, async () => {
-  const files = new Map([["/source.docx", tableDocument("footnote", separate, false, custom)]]);
+for (const kind of ["footnote", "endnote"] as const) for (const separate of [false, true]) for (const custom of [false, true]) it(`keeps ${kind} table anchor order across paragraphs and following body text (separate=${separate}, custom=${custom})`, async () => {
+  const files = new Map([["/source.docx", tableDocument(kind, separate, false, custom)]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const content = inspect(files.get("/source.odt")!);
   const notes = content.filter(node => node.localName === "note");
-  assert.deepEqual(notes.map(note => note.children[0]!.text), custom ? ["*†", "1", "2"] : ["1", "2", "3"]);
+  assert.deepEqual(notes.map(note => note.children[0]!.text), custom ? ["*†", ...(kind === "footnote" ? ["1", "2"] : ["i", "ii"])] : kind === "footnote" ? ["1", "2", "3"] : ["i", "ii", "iii"]);
   assert.deepEqual(notes.map(note => [...elements(note.children[1]!)].map(node => node.text).join("")), ["Note7", "Note4", "Note9"]);
   assert.equal(new Set(notes.map(note => attr(note, "id"))).size, 3);
   const cell = content.find(node => node.localName === "table-cell")!;
@@ -129,7 +132,7 @@ for (const separate of [false, true]) for (const custom of [false, true]) it(`ke
   assert.deepEqual([...elements(cell)].filter(node => node.localName === "note"), notes.slice(0, 2));
 });
 
-for (const [kind, format, duplicate] of [["footnote", "pdf", false], ["footnote", "rtf", false], ["endnote", "odt", false], ["footnote", "odt", true]] as const)
+for (const [kind, format, duplicate] of [["footnote", "pdf", false], ["footnote", "rtf", false], ["endnote", "pdf", false], ["endnote", "rtf", false], ["footnote", "odt", true]] as const)
 it(`rejects unsupported table notes atomically (${kind}, ${format}, duplicate=${duplicate})`, async () => {
   const input = tableDocument(kind, false, duplicate), original = input.slice(), saved = encode("previous");
   const files = new Map([["/source.docx", input], [`/source.${format}`, saved]]);

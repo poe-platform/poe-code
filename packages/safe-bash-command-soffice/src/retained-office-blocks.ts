@@ -48,7 +48,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   defaultFont?: Pick<DocxStoryStyle, "size" | "fontFamily" | "bold" | "italic">;
   addParagraphSpacing = false;
   preserveTextCase = false;
-  retainTableFootnotes = false;
+  retainTableNotes = false;
   hasUnsupportedOdtTable = false;
   hasComments = false;
   slidesAndNotes = false;

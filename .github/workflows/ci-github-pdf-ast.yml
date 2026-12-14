@@ -45,6 +45,7 @@ on:
       - scripts/pdf-stamp-boxes.test.ts
       - scripts/pdf-parser-memory.test.ts
       - packages/safe-bash-command-pdftk/src/**
+      - scripts/pdf-annotation-rotation.test.ts
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -89,6 +90,7 @@ on:
       - scripts/pdf-stamp-boxes.test.ts
       - scripts/pdf-parser-memory.test.ts
       - packages/safe-bash-command-pdftk/src/**
+      - scripts/pdf-annotation-rotation.test.ts
   workflow_dispatch: {}
 permissions:
   contents: read

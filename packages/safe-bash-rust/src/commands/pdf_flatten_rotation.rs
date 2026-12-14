@@ -14,6 +14,43 @@ fn rect(vals: [f64; 4]) -> Value<'static> {
     )
 }
 impl<'a> Objects<'a> {
+    fn rotated_coordinates(
+        &mut self,
+        value: &Value<'a>,
+        matrix: Matrix,
+        group: usize,
+    ) -> Result<Value<'a>, String> {
+        let Some((_, Value::Array(mut values))) = self.lookup_value(value) else {
+            return Ok(value.clone());
+        };
+        if values.len() % group != 0 {
+            return Ok(value.clone());
+        }
+        if let Some(memory) = &self.tokens.memory {
+            memory.reserve(values.len().saturating_mul(256))?;
+        }
+        for pair in values.as_chunks_mut::<2>().0 {
+            let Some(x) = self.lookup_value(&pair[0]).and_then(|(_, v)| v.number()) else {
+                return Ok(value.clone());
+            };
+            let Some(y) = self.lookup_value(&pair[1]).and_then(|(_, v)| v.number()) else {
+                return Ok(value.clone());
+            };
+            pair[0] = Value::Word(
+                (matrix[0] * x + matrix[2] * y + matrix[4])
+                    .to_string()
+                    .into_bytes()
+                    .into(),
+            );
+            pair[1] = Value::Word(
+                (matrix[1] * x + matrix[3] * y + matrix[5])
+                    .to_string()
+                    .into_bytes()
+                    .into(),
+            );
+        }
+        Ok(Value::Array(values))
+    }
     fn rotated_appearance(
         &mut self,
         value: &Value<'a>,
@@ -119,6 +156,11 @@ impl<'a> Objects<'a> {
             let [x0, y0, x1, y1] = media_box(self, tree, &old);
             let x_sum = x0 + x1;
             let y_sum = y0 + y1;
+            let matrix = match rotation {
+                90. => [0., -1., 1., 0., 0., x_sum],
+                180. => [-1., 0., 0., -1., x_sum, y_sum],
+                _ => [0., 1., -1., 0., y_sum, 0.],
+            };
             let map = |obj: &mut Self, v: &Value<'a>, no_rotate: bool| {
                 let (_, Value::Array(a)) = obj.lookup_value(v)? else {
                     return None;
@@ -191,16 +233,72 @@ impl<'a> Objects<'a> {
                             set(&mut fields, b"Rect", v);
                             continue;
                         }
+                        let mut geometry_matrix = matrix;
+                        if no_rotate {
+                            if let Some((_, Value::Array(rect))) = d
+                                .iter()
+                                .find(|(key, _)| key.as_ref() == b"Rect")
+                                .and_then(|(_, v)| self.lookup_value(v))
+                            {
+                                let mut values = [0.; 4];
+                                for (number, value) in values.iter_mut().zip(rect) {
+                                    *number = self
+                                        .lookup_value(&value)
+                                        .and_then(|(_, v)| v.number())
+                                        .unwrap_or(0.);
+                                }
+                                let x = values[0].min(values[2]);
+                                let y = values[1].max(values[3]);
+                                geometry_matrix = [
+                                    1.,
+                                    0.,
+                                    0.,
+                                    1.,
+                                    matrix[0] * x + matrix[2] * y + matrix[4] - x,
+                                    matrix[1] * x + matrix[3] * y + matrix[5] - y,
+                                ];
+                            }
+                        }
+                        for (key, value) in &mut d {
+                            match key.as_ref() {
+                                b"QuadPoints" | b"L" | b"Vertices" => {
+                                    let group = match key.as_ref() {
+                                        b"QuadPoints" => 8,
+                                        b"L" => 4,
+                                        _ => 2,
+                                    };
+                                    *value =
+                                        self.rotated_coordinates(value, geometry_matrix, group)?;
+                                }
+                                b"InkList" => {
+                                    if let Some((_, Value::Array(mut strokes))) =
+                                        self.lookup_value(value)
+                                    {
+                                        if let Some(memory) = &self.tokens.memory {
+                                            memory.reserve(
+                                                strokes
+                                                    .len()
+                                                    .saturating_mul(std::mem::size_of::<Value>()),
+                                            )?;
+                                        }
+                                        for stroke in &mut strokes {
+                                            *stroke = self.rotated_coordinates(
+                                                stroke,
+                                                geometry_matrix,
+                                                2,
+                                            )?;
+                                        }
+                                        *value = Value::Array(strokes);
+                                    }
+                                }
+                                _ => {}
+                            }
+                        }
                         set(&mut d, b"Rect", v);
                         if !no_rotate
                             && let Some((_, appearance)) =
                                 d.iter_mut().find(|(key, _)| key.as_ref() == b"AP")
                         {
-                            let matrix = match rotation {
-                                90. => [0., -1., 1., 0., 0., x_sum],
-                                180. => [-1., 0., 0., -1., x_sum, y_sum],
-                                _ => [0., 1., -1., 0., y_sum, 0.],
-                            };
                             *appearance = self.rotated_appearance(
                                 appearance, matrix, 0, changed, next, remaining,
                             )?;

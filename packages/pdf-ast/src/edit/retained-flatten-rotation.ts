@@ -1,3 +1,4 @@
+import { PdfMemoryArena } from "../memory-budget.js";
 import { RetainedContentEditor } from "./retained-content-edit.js";
 import { cosArray, cosDict, cosNumber, dictGet, dictSet, type PdfCosNode } from "../ast.js";
 import type { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
@@ -7,6 +8,7 @@ import type { PdfRetainedDocument } from "../retained-document.js";
 /** Flatten page rotations while keeping decoded contents and reference counts on caller storage. */
 export async function flattenRetainedRotations(document: PdfRetainedDocument, store: PdfMutableObjectStore, storage: PdfIndexStorage, signal: AbortSignal): Promise<void> {
   const editor = await RetainedContentEditor.open(store, storage, signal);
+  const geometryMemory = new PdfMemoryArena(storage.memoryBudget);
   let failed = false, work = 0;
   async function checkpoint() { signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); }
   try {
@@ -68,6 +70,41 @@ export async function flattenRetainedRotations(document: PdfRetainedDocument, st
           const flags = (await document.lookup(dictGet(annotation.value, "F")))?.value;
           const noRotate = flags?.kind === "number" && (flags.value & 16) !== 0;
           const mapped = await rectangle(dictGet(annotation.value, "Rect"), noRotate); if (!mapped) continue;
+          let transform = point;
+          if (noRotate) {
+            const rect = (await document.lookup(dictGet(annotation.value, "Rect")))!.value;
+            if (rect.kind !== "array") continue;
+            const values = [];
+            for (const item of rect.items.slice(0, 4)) { const value = (await document.lookup(item))?.value; values.push(value?.kind === "number" ? value.value : 0); }
+            const x = Math.min(values[0]!, values[2]!), y = Math.max(values[1]!, values[3]!);
+            const [movedX, movedY] = point(x, y);
+            transform = (px, py) => [px + movedX - x, py + movedY - y];
+          }
+          async function coordinates(node: PdfCosNode, group = 2): Promise<PdfCosNode> {
+            const array = (await document.lookup(node))?.value;
+            if (array?.kind !== "array" || array.items.length % group) return node;
+            geometryMemory.retain(64 + array.items.length * 192);
+            const items: PdfCosNode[] = [];
+            for (let i = 0; i < array.items.length; i += 2) {
+              await checkpoint();
+              const x = (await document.lookup(array.items[i]))?.value, y = (await document.lookup(array.items[i + 1]))?.value;
+              if (x?.kind !== "number" || y?.kind !== "number") return node;
+              const [px, py] = transform(x.value, y.value);
+              items.push(cosNumber(px), cosNumber(py));
+            }
+            return cosArray(items);
+          }
+          for (const key of ["QuadPoints", "L", "Vertices"]) {
+            const node = dictGet(annotation.value, key);
+            if (node) dictSet(annotation.value, key, await coordinates(node, key === "QuadPoints" ? 8 : key === "L" ? 4 : 2));
+          }
+          const ink = (await document.lookup(dictGet(annotation.value, "InkList")))?.value;
+          if (ink?.kind === "array") {
+            geometryMemory.retain(64 + ink.items.length * 16);
+            const strokes = [];
+            for (const stroke of ink.items) { await checkpoint(); strokes.push(await coordinates(stroke)); }
+            dictSet(annotation.value, "InkList", cosArray(strokes));
+          }
           dictSet(annotation.value, "Rect", mapped);
           const ap = dictGet(annotation.value, "AP");
           if (ap && !noRotate) dictSet(annotation.value, "AP", await appearance(ap));
@@ -81,7 +118,8 @@ export async function flattenRetainedRotations(document: PdfRetainedDocument, st
       async function* contents() { yield encoder.encode(prefix); yield* page.streamContents(); yield encoder.encode("\nQ\n"); }
       dictSet(page.dict, "Rotate", cosNumber(0));
       await editor.replace(page, contents());
+      geometryMemory.close();
     }
   } catch (error) { failed = true; throw error; }
-  finally { await editor.close().catch(error => { if (!failed) throw error; }); }
+  finally { geometryMemory.close(); await editor.close().catch(error => { if (!failed) throw error; }); }
 }

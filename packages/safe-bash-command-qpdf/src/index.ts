@@ -2200,6 +2200,39 @@ function* executeQpdfCli(
             const noRotate = flags?.kind === "number" && (flags.value & 16) !== 0;
             const mappedRect = mapRectNode(dictGet(aDict, "Rect"), noRotate);
             if (mappedRect) {
+              let transform = mapPt;
+              if (noRotate) {
+                const rect = asArray(workingDoc.cos.resolve(dictGet(aDict, "Rect")))!;
+                const values = rect.items.slice(0, 4).map(item => { const value = workingDoc.cos.resolve(item); return value?.kind === "number" ? value.value : 0; });
+                const x = Math.min(values[0]!, values[2]!), y = Math.max(values[1]!, values[3]!);
+                const [movedX, movedY] = mapPt(x, y);
+                transform = (px, py) => [px + movedX - x, py + movedY - y];
+              }
+              function* coordinates(node: PdfCosNode, group = 2): Generator<void, PdfCosNode> {
+                const array = asArray(workingDoc.cos.resolve(node));
+                if (!array || array.items.length % group) return node;
+                memory?.retain(64 + array.items.length * 192);
+                const items: PdfCosNode[] = [];
+                for (let i = 0; i < array.items.length; i += 2) {
+                  yield;
+                  const x = workingDoc.cos.resolve(array.items[i]), y = workingDoc.cos.resolve(array.items[i + 1]);
+                  if (x?.kind !== "number" || y?.kind !== "number") return node;
+                  const [px, py] = transform(x.value, y.value);
+                  items.push(cosNumber(px), cosNumber(py));
+                }
+                return cosArray(items);
+              }
+              for (const key of ["QuadPoints", "L", "Vertices"]) {
+                const node = dictGet(aDict, key);
+                if (node) dictSet(aDict, key, yield* coordinates(node, key === "QuadPoints" ? 8 : key === "L" ? 4 : 2));
+              }
+              const ink = asArray(workingDoc.cos.resolve(dictGet(aDict, "InkList")));
+              if (ink) {
+                memory?.retain(64 + ink.items.length * 16);
+                const strokes = [];
+                for (const stroke of ink.items) { yield; strokes.push(yield* coordinates(stroke)); }
+                dictSet(aDict, "InkList", cosArray(strokes));
+              }
               dictSet(aDict, "Rect", mappedRect);
               const ap = dictGet(aDict, "AP");
               if (ap && !noRotate) dictSet(aDict, "AP", appearance(ap));

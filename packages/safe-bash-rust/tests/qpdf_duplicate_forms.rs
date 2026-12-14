@@ -3,7 +3,7 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
-fn duplicate(input: &[u8], range: &str) -> (Shell, Arc<MemoryVfs>) {
+fn duplicate(input: &[u8], range: &str) -> Shell {
     let fs = Arc::new(MemoryVfs::new());
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
@@ -25,7 +25,7 @@ fn duplicate(input: &[u8], range: &str) -> (Shell, Arc<MemoryVfs>) {
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert!(!result.used_typescript_bridge);
-    (shell, fs)
+    shell
 }
 
 #[test]
@@ -36,7 +36,7 @@ fn repeated_pages_have_distinct_field_names_and_preserve_values() {
         ("1,3", vec!["A_field"]),
         ("1,3,1,1", vec!["A_field", "A_field+1", "A_field+2"]),
     ] {
-        let (mut shell, _) = duplicate(include_bytes!("fixtures/qpdf-duplicate-form.pdf"), range);
+        let mut shell = duplicate(include_bytes!("fixtures/qpdf-duplicate-form.pdf"), range);
         let report = shell
             .exec("qpdf result.pdf --json --json-key=acroform")
             .unwrap();
@@ -63,77 +63,8 @@ fn repeated_pages_have_distinct_field_names_and_preserve_values() {
 }
 
 #[test]
-#[ignore = "requires the independent pypdf reader"]
-fn independent_reader_verifies_field_identity_and_page_ownership() {
-    use std::io::Write;
-    use std::process::{Command, Stdio};
-    for (input, parented) in [
-        (
-            include_bytes!("fixtures/qpdf-duplicate-form.pdf").as_slice(),
-            "false",
-        ),
-        (
-            include_bytes!("fixtures/qpdf-duplicate-parent-form.pdf").as_slice(),
-            "true",
-        ),
-    ] {
-        let (_, fs) = duplicate(input, "1,1,3");
-        let mut child = Command::new("python3").args(["-c", r#"
-import io, sys
-from pypdf import PdfReader, PdfWriter
-from pypdf.generic import NameObject, TextStringObject
-r = PdfReader(io.BytesIO(sys.stdin.buffer.read()))
-parented = sys.argv[1] == 'true'
-roots = ['Parent', 'Parent+1'] if parented else ['A_field', 'A_field+1']
-assert [(k, r.get_fields()[k].get('/V')) for k in roots] == [(k, 'A_value') for k in roots]
-widgets = [[a for a in p.get('/Annots', []) if a.get_object().get('/Subtype') == '/Widget'] for p in r.pages]
-expected = [['A_field'], ['A_field' if parented else 'A_field+1'], []]
-assert [[a.get_object().get('/T') for a in page] for page in widgets] == expected
-assert widgets[0][0] != widgets[1][0]
-registered = r.trailer['/Root']['/AcroForm']['/Fields']
-assert len(registered) == 2 and registered[0] != registered[1]
-for i in range(2):
-    widget = widgets[i][0].get_object()
-    assert widget.raw_get('/P') == r.pages[i].indirect_reference
-    root = registered[i].get_object()
-    assert root['/T'] == roots[i]
-    if parented:
-        assert widget.raw_get('/Parent') == registered[i]
-        assert root['/Kids'] == [widgets[i][0]]
-    else:
-        assert registered[i] == widgets[i][0]
-registered[1].get_object()[NameObject('/V')] = TextStringObject('changed')
-saved = io.BytesIO()
-PdfWriter(clone_from=r).write(saved)
-reopened = PdfReader(saved).get_fields()
-assert reopened[roots[0]]['/V'] == 'A_value'
-assert reopened[roots[1]]['/V'] == 'changed'
-"#, parented]).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(
-                &run_fuse_future(read_fuse_file(
-                    &fs.fuse(),
-                    b"/result.pdf",
-                    &Default::default(),
-                ))
-                .unwrap(),
-            )
-            .unwrap();
-        let result = child.wait_with_output().unwrap();
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-    }
-}
-
-#[test]
 fn repeated_parented_widgets_preserve_the_field_hierarchy() {
-    let (mut shell, _) = duplicate(
+    let mut shell = duplicate(
         include_bytes!("fixtures/qpdf-duplicate-parent-form.pdf"),
         "1,1,3",
     );

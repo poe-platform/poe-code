@@ -1,3 +1,4 @@
+import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
 import { docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
 import {docxColumnBalance, type ColumnBalanceLine} from "./docx-column-balance.js";
 import {docxCellTabWidth} from "./docx-cell-tab-widths.js";
@@ -2072,6 +2073,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           // background still use the font's full layout advances.
           let layoutLoss = 0, spacingLoss = 0, paintStyleIndex = styleIndex, afterTab = false, paintedSize = size;
           let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
+          let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
           let previousStyle: typeof styles[number] | undefined;
           let background: {active: typeof styles[number]; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
           const fillBackground = (x: number, y: number, width: number, height: number, active: typeof styles[number]) => {
@@ -2191,6 +2193,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
               const preciseLayout = preciseTracking && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               trackedGlyphs = undefined;
+              const gridSpaces = bodyFit && wordSpacing > 0 && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
+                && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
+                && (active?.horizontalScale ?? 100) === 100;
+              if (!gridSpaces || !sameDocxRunProperties(previousStyle, active)) justifiedSpaces = undefined;
+              if (gridSpaces) justifiedSpaces ??= docxJustifiedSpaces(active?.size ?? size, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
               changeRunBorder(active);
               const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const spaceSize = sized ? script.size : size, rise = active?.baselineRise ?? script.baselineRise;
@@ -2214,13 +2221,15 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const tracking = docxCharacterSpacing(active?.characterSpacing, spaceSize);
               const roundBodySpaces = bodyFit && wordSpacing > 0 && !tracking;
               const roundSpace = twipSpacing || block.endnoteSeparator !== undefined || roundBodySpaces;
-              const spacingTwips = roundSpace ? Math.floor(wordSpacing * 20) : 0;
+              const spacingTwips = roundSpace ? justifiedSpaces
+                ? Math.floor(Math.round(spacingWidth * unitScale) / (unitScale / 20 * gaps)) : Math.floor(wordSpacing * 20) : 0;
               const beforeTwips = roundBodySpaces && active?.underline === 3 ? 0 : !active || active.start < offset
                 ? !active || active.end > text.indexOf(word, offset) ? Math.floor(spacingTwips / 2) : spacingTwips : 0;
-              const beforeSpace = -Math.trunc(-beforeTwips / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000;
+              let beforeSpace = -Math.trunc(-beforeTwips / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000;
               const spaceRounding = roundBodySpaces ? (docxRunWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint)
                 - docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) / spaceSize * 1000 : 0;
-              const afterSpace = roundSpace ? -Math.trunc(spaceRounding - (spacingTwips - beforeTwips) / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000 : wordSpacing;
+              let afterSpace = roundSpace ? -Math.trunc(spaceRounding - (spacingTwips - beforeTwips) / 20 / spaceSize * 1000 + 0.5) * spaceSize / 1000 : wordSpacing;
+              if (justifiedSpaces) [beforeSpace, afterSpace] = justifiedSpaces.space(beforeTwips, spacingTwips - beforeTwips);
               const trackingLoss = preciseTracking ? docxFitSpacing(active?.characterSpacing, spaceSize) - tracking : 0;
               if (tracking < 0 && sameDocxRunProperties(previousStyle, active)) {
                 x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
@@ -2260,7 +2269,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 page.setContentAst(content);
               }
               layoutLoss += spaceLayoutLoss + Math.max(0, trackingLoss) + (active?.spaceExpansion ?? 0) - spaceExpansion;
-              spacingLoss += wordSpacing - beforeSpace - afterSpace;
+              spacingLoss += (justifiedSpaces ? spacingTwips / 20 : wordSpacing) - beforeSpace - afterSpace;
               const underline = active?.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               const underlinePaint = active?.underlineColor;
               if (active?.shadow) page.setContentAst([...page.getContentAst(), ...docxUnderlineShadow(active, x - underlineGap, x + advance + (hardBlank ? 0 : Math.min(0, tracking)), y + rise, spaceSize, heading ? "1A2647" : "000000")]);
@@ -2301,6 +2310,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               const quantizedTracking = preciseTracking && active?.characterSpacing && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
+              const gridSpaces = bodyFit && wordSpacing > 0 && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
+                && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
+                && (active?.horizontalScale ?? 100) === 100;
+              if (!gridSpaces || !sameDocxRunProperties(previousStyle, active)) justifiedSpaces = undefined;
+              if (gridSpaces) justifiedSpaces ??= docxJustifiedSpaces(active?.size ?? size, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
               changeRunBorder(active);
               let underlineGap = 0;
               if (paintStyleIndex !== styleIndex) {
@@ -2371,6 +2385,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (layoutLoss && active?.smallCaps && paintedSize !== segment.size) { x += layoutLoss; layoutLoss = 0; }
                   paintedSize = segment.size;
                   font = runFont(active?.fontFamily, bold, italic, segment.text, bodyPaint);
+                  justifiedSpaces?.append(segment.text);
                   const tracking = docxCharacterSpacing(active?.characterSpacing, segment.size);
                   const trackingLoss = preciseTracking ? docxFitSpacing(active?.characterSpacing, segment.size) - tracking : 0;
                   const segmentLayoutLoss = (preciseLayout

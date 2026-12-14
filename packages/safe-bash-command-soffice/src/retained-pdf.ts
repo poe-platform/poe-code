@@ -1,3 +1,4 @@
+import { docxJustifiedSpaces } from "./docx-justified-spaces.js";
 import { docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
 import {docxColumnBalance} from "./docx-column-balance.js";
 import { docxRotationAdvance, docxRotationMetrics } from "./docx-character-rotation.js";
@@ -1794,6 +1795,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // independently of the integer widths emitted in the PDF font.
       let layoutLoss = 0, spacingLoss = 0, afterTab = false;
       let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
+      let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       let runBox: {border: DocxRunBorder; left: number; right: number; ascent: number; descent: number} | undefined;
       const finishRunBorder = async () => {
@@ -2034,6 +2036,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
             const quantizedTracking = preciseTracking && active?.characterSpacing && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
             if (!quantizedTracking || range.space || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
+            const gridSpaces = roundBodySpaces && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
+              && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
+              && (active?.horizontalScale ?? 100) === 100;
+            if (!gridSpaces || !sameDocxRunProperties(paintedStyle, active)) justifiedSpaces = undefined;
+            if (gridSpaces) justifiedSpaces ??= docxJustifiedSpaces(active?.size ?? size, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
             let underlineGap = 0;
             if (paintedStyle !== active) {
               const sameProperties = sameDocxRunProperties(paintedStyle, active);
@@ -2135,21 +2142,23 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     for (const character of value) {
                       const point = character.codePointAt(0)!;
                       const length = point < 0x80 ? 1 : point < 0x800 ? 2 : point < 0x10000 ? 3 : 4;
-                      const spacing = character === " " ? wordSpacing : 0, twips = Math.floor(spacing * 20);
+                      const spacing = character === " " ? wordSpacing : 0;
+                      const twips = justifiedSpaces && spacing ? Math.floor(Math.round(spacingWidth * unitScale) / (unitScale / 20 * gaps)) : Math.floor(spacing * 20);
                       const before = roundBodySpaces && active?.underline === 3 ? 0 : !active || active.start < spaceOffset
                         ? !active || active.start + active.length > spaceOffset + length ? Math.floor(twips / 2) : twips : 0;
-                      const beforeSpace = -Math.trunc(-before / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
+                      let beforeSpace = -Math.trunc(-before / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
                       // PDF adjustments include the native glyph width minus its
                       // unrounded layout advance, not just the added spacing.
                       const spaceRounding = roundBodySpaces ? (docxRunWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint)
                         - docxFitWidth(character, paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) / paintSize * 1000 : 0;
-                      const afterSpace = -Math.trunc(spaceRounding - (twips - before) / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
+                      let afterSpace = -Math.trunc(spaceRounding - (twips - before) / 20 / paintSize * 1000 + 0.5) * paintSize / 1000;
+                      if (justifiedSpaces && character === " ") [beforeSpace, afterSpace] = justifiedSpaces.space(before, twips - before);
                       if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold, !!active.italic, active.fontFamily, false, 0, bodyPaint)) * scale + beforeSpace + afterSpace, active, paintSize, rise);
                       x += beforeSpace;
                       await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                       x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint)) * scale;
                       x += afterSpace;
-                      spacingLoss += spacing - beforeSpace - afterSpace;
+                      spacingLoss += (justifiedSpaces ? twips / 20 : spacing) - beforeSpace - afterSpace;
                       await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                       spaceOffset += length;
                     }
@@ -2224,6 +2233,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   await pdf.emboss(docxEmbossPaths(value, paintX, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, scale, undefined, active.imprint ? -0.3 : 0.3, bodyPaint), paint);
                   await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n${paint === "0 0 0" ? "1 1 1" : paint} rg\n`);
                 }
+                justifiedSpaces?.append(value);
                 const painted = await pdf.text(value, active?.bold ?? heading, fontSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint);
                 if (preciseLayout)
                   layoutLoss += (docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - painted) * scale;

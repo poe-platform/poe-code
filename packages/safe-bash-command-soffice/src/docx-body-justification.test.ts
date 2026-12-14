@@ -5,6 +5,7 @@ import {PdfDocument} from "@poe-code/pdf-ast";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
+import gridReference from "./fixtures/docx-body-justification/grid-glyphs.json" with {type: "json"};
 import reference from "./fixtures/docx-body-justification/glyphs.json" with {type: "json"};
 
 const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/input.docx"];
@@ -56,20 +57,20 @@ test(`DOCX body justified space rounding: ${name} (${mode})`, async () => {
     assert.ok(glyph.fontName?.includes(name.startsWith("Arial") ? "LiberationSans" : "LiberationMono"));
     assert.ok(Math.abs(792 - glyph.baselineY - Number(expected[index]![2])) < 0.001);
     // Unexpanded Arial controls retain their existing PDF space-width rounding.
-    // Expanded origins allow one twip for the reference glyph-position grid.
-    const tolerance = name.endsWith("left") || glyph.baselineY !== glyphs[0]!.baselineY ? 0.14 : 0.05;
+    // Expanded origins follow the cumulative reference glyph-position grid.
+    const tolerance = name.endsWith("left") || glyph.baselineY !== glyphs[0]!.baselineY ? 0.14 : 0.001;
     assert.ok(Math.abs(glyph.matrix[4] - Number(expected[index]![1]) - origin) < tolerance,
       `${name} glyph ${index}: x=${glyph.matrix[4]}, reference=${expected[index]![1]}, origin=${origin}`);
   }
 });
 
 for (const mode of ["async", "file"] as const) test(`DOCX body space rounding through ${mode}`, async () => {
-  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-body-justification/Courier-n12-w270-both.docx", import.meta.url)));
+  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-body-justification/Courier-n12-w360-both.docx", import.meta.url)));
   assert.deepEqual(await convert(input, mode), await convert(input, "command"));
 });
 
-function styledDocument(runs: readonly (readonly [string, string])[], width = 270) {
-  const font = '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="24"/>';
+function styledDocument(runs: readonly (readonly [string, string])[], width = 270, size = 12) {
+  const font = `<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="${size * 2}"/>`;
   return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
     '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:pPr><w:jc w:val="both"/><w:ind w:right="' + (432 - width) * 20 + '"/><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>'
     + runs.map(([text, properties]) => `<w:r><w:rPr>${font}${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")
@@ -77,14 +78,30 @@ function styledDocument(runs: readonly (readonly [string, string])[], width = 27
 }
 
 for (const mode of ["sync", "command"] as const) {
+  // Additional recorded WASM controls exercise half-point sizes and different
+  // word counts, including a space budget exactly at a PDF-width boundary.
+  for (const row of gridReference.filter(row => row.name.startsWith("size")))
+  test(`DOCX cumulative body gap grid: ${row.name} (${mode})`, async () => {
+    const text = Array(row.count).fill("aa").join(" ");
+    const {glyphs} = await convert(styledDocument([[text, ""]], row.width, row.size), mode);
+    assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `${text}Tail`);
+    const line = glyphs.filter(glyph => glyph.baselineY === glyphs[0]!.baselineY);
+    assert.equal(line.length, row.glyphs.length);
+    for (const [index, glyph] of line.entries()) {
+      assert.equal(glyph.fontSize, row.size);
+      assert.ok(Math.abs(glyph.matrix[4] - Number(row.glyphs[index]![1])) < 0.001,
+        `${row.name} glyph ${index}: x=${glyph.matrix[4]}, reference=${row.glyphs[index]![1]}`);
+    }
+    assert.ok(glyphs.at(-1)!.baselineY < glyphs[0]!.baselineY, "the hard break keeps Tail on its own line");
+  });
   for (const underline of ["single", "words"] as const) test(`DOCX positions ${underline} underlined body gaps (${mode})`, async () => {
     const {glyphs, paths} = await convert(styledDocument([[Array(12).fill("aa").join(" "), `<w:u w:val="${underline}"/>`]], 360), mode);
     const line = glyphs.filter(glyph => glyph.baselineY === glyphs[0]!.baselineY);
     assert.equal(line.map(glyph => glyph.unicode).join(""), Array(12).fill("aa").join(" "));
-    // Writer splits internal space expansion unless underlining only words.
-    assert.ok(Math.abs(line[2]!.matrix[4] - 0.1 - (underline === "words" ? 104.4 : 109.284)) < 0.001);
-    assert.ok(Math.abs(line[3]!.matrix[4] - 0.1 - (underline === "words" ? 121.392 : 121.368)) < 0.001);
-    assert.ok(Math.abs(line[33]!.matrix[4] - 0.1 - (underline === "words" ? 435.312 : 435.048)) < 0.001);
+    const expected = gridReference.find(row => row.name === `underline-${underline}`)!.glyphs;
+    assert.equal(line.length, expected.length);
+    for (const [index, glyph] of line.entries())
+      assert.ok(Math.abs(glyph.matrix[4] - Number(expected[index]![1])) < 0.001, `${underline} glyph ${index}`);
     assert.ok(paths.length > 0);
     for (let i = 2; i < line.length; i += 3) {
       const center = (line[i - 1]!.matrix[4] + line[i - 1]!.advanceWidth + line[i + 1]!.matrix[4]) / 2;
@@ -102,9 +119,11 @@ for (const mode of ["sync", "command"] as const) {
       : boundary === "trailing" ? [["aa ", ""], [rest, color]] as const
       : [["aa", ""], [" ", color], [rest, ""]] as const;
     const {glyphs} = await convert(styledDocument(runs), mode);
-    assert.ok(Math.abs(glyphs[2]!.matrix[4] - 0.1 - (boundary === "trailing" ? 105.984 : 104.4)) < 0.001);
-    const secondWord = boundary === "leading" ? 113.184 : 113.236363636;
-    assert.ok(Math.abs(glyphs[3]!.matrix[4] - (secondWord + 0.1)) < 0.001);
+    const expected = gridReference.find(row => row.name === `boundary-${boundary}`)!.glyphs;
+    const line = glyphs.filter(glyph => glyph.baselineY === glyphs[0]!.baselineY);
+    assert.equal(line.length, expected.length);
+    for (const [index, glyph] of line.entries())
+      assert.ok(Math.abs(glyph.matrix[4] - Number(expected[index]![1])) < 0.001, `${boundary} glyph ${index}`);
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `${Array(12).fill("aa").join(" ")}Tail`);
   });
 }

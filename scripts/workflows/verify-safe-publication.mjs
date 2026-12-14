@@ -23,7 +23,7 @@ export async function readRegistry(url, { maxBytes, signal = undefined, onChunk 
   requestSignal.throwIfAborted();
   const response = await fetch(url, { redirect: "error", signal: requestSignal, headers: { "cache-control": "no-cache" } });
   try {
-    if (response.status !== 200) throw new Error(`${url}: HTTP ${response.status}`);
+    if (response.status !== 200) throw Object.assign(new Error(`${url}: HTTP ${response.status}`), { status: response.status });
     if (!response.body) throw new Error(`${url}: missing response body`);
     const length = response.headers.get("content-length");
     if (length !== null && (!Number.isSafeInteger(Number(length)) || Number(length) < 0 || Number(length) > maxBytes)) {
@@ -466,7 +466,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
   let lastFailure;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let directory;
-    let registryPending = true;
+    let registryPending = false;
     try {
       signal.throwIfAborted();
       log(`Verifying ${description}, attempt ${attempt}/${maxAttempts}`);
@@ -494,7 +494,6 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
             workflow: ".github/workflows/release-safe.yml", sourceRef: "refs/heads/main" });
         }
       }
-      registryPending = false;
       signal.throwIfAborted();
       directory = await files.mkdtemp(path.join(root, "attempt-"));
       const args = ["--ignore-scripts", "--no-audit", "--no-fund", "--workspaces=false", "--package-lock=true",
@@ -680,7 +679,9 @@ rootFsModule({ adapter: {} });` : ""}
     } catch (error) {
       lastFailure = String(error.stdout?.trim() || (error.message ?? error)).slice(0, 2_048);
       log(`Attempt ${attempt} failed: ${lastFailure}`);
-      if (!registryPending) break;
+      // A later good response must not erase failed integrity or source checks.
+      // Retry only missing releases, throttling and transient registry failures.
+      if (!registryPending && ![404, 429, 500, 502, 503, 504].includes(error.status)) break;
     } finally {
       if (directory) await files.rm(directory, { recursive: true, force: true });
     }

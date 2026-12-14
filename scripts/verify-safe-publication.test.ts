@@ -1239,17 +1239,56 @@ describe("public safe-package verification", () => {
     expect(context.fetch.mock.calls.filter(([url]) => url.endsWith(".tgz"))).toHaveLength(2);
   });
 
-  it("retries archive propagation without changing version, source or identity", async () => {
+  it.each([404, 429, 500, 502, 503, 504])("retries registry HTTP %s without changing version, source or identity", async status => {
     const context = fixture();
     const request = context.fetch.getMockImplementation()!;
     let missing = true;
     context.fetch.mockImplementation(async url => {
-      if (missing && url.endsWith(".tgz")) { missing = false; return new Response(null, { status: 404 }); }
+      if (missing && url.endsWith(".tgz")) { missing = false; return new Response(null, { status }); }
       return request(url);
     });
     await context.verify();
     expect(context.sleep).toHaveBeenCalledTimes(1);
     expect(context.run).toHaveBeenCalledTimes(10);
+  });
+
+  it.each(["archive integrity", "metadata source", "provenance source", "invalid JSON"])(
+    "does not certify a release after an intermittent %s failure", async defect => {
+      const context = fixture();
+      const request = context.fetch.getMockImplementation()!;
+      const metadata = context.metadata[0];
+      const target = defect === "archive integrity" ? metadata.dist.tarball
+        : defect === "provenance source" ? metadata.dist.attestations.url
+        : `${registry}/${encodeURIComponent(metadata.name)}/${metadata.version}`;
+      let failed = false;
+      context.fetch.mockImplementation(async url => {
+        if (url !== target || failed) return request(url);
+        failed = true;
+        if (defect === "archive integrity") return new Response("corrupt archive");
+        if (defect === "invalid JSON") return new Response("not JSON");
+        if (defect === "metadata source") return Response.json({ ...metadata, gitHead: "c".repeat(40) });
+        const response = await request(url);
+        const attestations = await response.json();
+        const envelope = attestations.attestations[0].bundle.dsseEnvelope;
+        const statement = JSON.parse(Buffer.from(envelope.payload, "base64").toString("utf8"));
+        statement.predicate.buildDefinition.resolvedDependencies[0].digest.gitCommit = "c".repeat(40);
+        envelope.payload = Buffer.from(JSON.stringify(statement)).toString("base64");
+        return Response.json(attestations);
+      });
+      await expect(context.verify()).rejects.toThrow("Public verification failed");
+      expect(context.sleep).not.toHaveBeenCalled();
+      expect(context.run).not.toHaveBeenCalled();
+      expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+    }
+  );
+
+  it.each([400, 401, 403])("does not retry registry HTTP %s as propagation", async status => {
+    const context = fixture();
+    context.fetch.mockResolvedValue(new Response(null, { status }));
+    await expect(context.verify()).rejects.toThrow(`HTTP ${status}`);
+    expect(context.fetch).toHaveBeenCalledTimes(1);
+    expect(context.sleep).not.toHaveBeenCalled();
+    expect(context.run).not.toHaveBeenCalled();
   });
 
   it("does not let available SafeFS hide the Safe Bash archive's 404", async () => {

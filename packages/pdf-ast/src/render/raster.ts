@@ -675,10 +675,17 @@ function *projectStrokeSubpaths(segments: readonly PdfPathSegment[], pageHeight:
  * order without allocating intermediate point pairs for every segment. */
 function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, originX: number, pageTop: number,
   offsetX: number, offsetY: number, stored?: PdfStoredPath, input?: RasterImageInput, degenerateOnly = false, collapsed?: Edge[]): Iterable<Edge | undefined> {
-  return { *[Symbol.iterator]() {
+  return { [Symbol.iterator](): IterableIterator<Edge | undefined> {
     let currentX = 0, currentY = 0, firstX = 0, firstY = 0, points = 0;
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, work = 0;
-    function edge(x0: number, y0: number, x1: number, y1: number): Edge | undefined {
+    const blocks = pathSegmentBlocks(segments, stored, input);
+    let block: Iterator<PdfPathSegment> | undefined, curve: Iterator<StrokePoint> | undefined;
+    let curveX = 0, curveY = 0, finished = false, pause = false;
+    // A segment emits at most a closing edge and four rectangle sides. Curves
+    // retain only their subdivision iterator, never the full projected outline.
+    const pending: Edge[] = [];
+    let pendingAt = 0;
+    function edge(x0: number, y0: number, x1: number, y1: number): void {
       if (degenerateOnly || collapsed) {
         // Once a subpath spans both axes it cannot become collapsed later.
         if (!(minX < maxX && minY < maxY)) {
@@ -686,78 +693,102 @@ function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, ori
           minY = Math.min(minY, y0, y1); maxY = Math.max(maxY, y0, y1);
         }
       }
-      if (!degenerateOnly) return { x0, y0, x1, y1 };
+      if (!degenerateOnly) pending.push({ x0, y0, x1, y1 });
     }
-    function finish(): Edge | undefined {
-      let result: Edge | undefined;
+    function finish(): void {
       // Only axis-aligned collapsed subpaths need minimum coverage here.
       // Sloping edges already participate in the scanline crossing algorithm.
       if ((minX === maxX && minY < maxY) || (minY === maxY && minX < maxX)) {
         const edge = { x0: minX, y0: minY, x1: maxX, y1: maxY };
-        if (degenerateOnly) result = edge;
+        if (degenerateOnly) pending.push(edge);
         // Match the existing small-edge cache limit. The extra entry marks
         // overflow; complex paths retain the bounded replay route.
         else if (collapsed && collapsed.length <= 128) collapsed.push(edge);
       }
       minX = minY = Infinity; maxX = maxY = -Infinity;
-      return result;
     }
-    for (const block of pathSegmentBlocks(segments, stored, input)) {
-      if (!block) { yield; continue; }
-      for (const segment of block) {
-        if (++work % 16384 === 0) yield;
-        if (segment.kind === "move" || segment.kind === "rect") {
-          if (points > 1) { const closing = edge(currentX, currentY, firstX, firstY); if (closing) yield closing; }
-          { const collapsed = finish(); if (collapsed) yield collapsed; }
-          currentX = (segment.x - originX) * scale - offsetX;
-          currentY = (pageTop - segment.y) * scale - offsetY;
-          firstX = currentX; firstY = currentY; points = 1;
-          if (segment.kind === "rect") {
-            const right = (segment.x + segment.width - originX) * scale - offsetX;
-            const top = (pageTop - (segment.y + segment.height)) * scale - offsetY;
-            for (let side = 0; side < 4; side++) {
-              const next = edge(side === 0 || side === 3 ? currentX : right, side < 2 ? currentY : top,
-                side < 2 ? right : currentX, side === 0 || side === 3 ? currentY : top);
-              if (next) yield next;
+    return {
+      [Symbol.iterator]() { return this; },
+      next(): IteratorResult<Edge | undefined> {
+        try {
+          for (;;) {
+            if (pause) { pause = false; return { done: false, value: undefined }; }
+            if (pendingAt < pending.length) return { done: false, value: pending[pendingAt++] };
+            pending.length = pendingAt = 0;
+            if (finished) return { done: true, value: undefined };
+            if (curve) {
+              const next = curve.next();
+              if (next.done) { curve = undefined; continue; }
+              if (++work % 16384 === 0) pause = true;
+              edge(currentX, currentY, next.value[0], next.value[1]);
+              currentX = next.value[0]; currentY = next.value[1]; points++;
+              if (degenerateOnly && minX < maxX && minY < maxY) {
+                currentX = curveX; currentY = curveY; curve.return?.(); curve = undefined;
+              }
+              continue;
             }
-            { const collapsed = finish(); if (collapsed) yield collapsed; }
-            points = 0;
+            if (!block) {
+              const next = blocks.next();
+              if (next.done) {
+                if (points > 1) edge(currentX, currentY, firstX, firstY);
+                finish(); finished = true; continue;
+              }
+              if (!next.value) return { done: false, value: undefined };
+              block = next.value[Symbol.iterator]();
+            }
+            const next = block.next();
+            if (next.done) { block = undefined; continue; }
+            const segment = next.value;
+            if (++work % 16384 === 0) pause = true;
+            if (segment.kind === "move" || segment.kind === "rect") {
+              if (points > 1) edge(currentX, currentY, firstX, firstY);
+              finish();
+              currentX = (segment.x - originX) * scale - offsetX;
+              currentY = (pageTop - segment.y) * scale - offsetY;
+              firstX = currentX; firstY = currentY; points = 1;
+              if (segment.kind === "rect") {
+                const right = (segment.x + segment.width - originX) * scale - offsetX;
+                const top = (pageTop - (segment.y + segment.height)) * scale - offsetY;
+                for (let side = 0; side < 4; side++) {
+                  edge(side === 0 || side === 3 ? currentX : right, side < 2 ? currentY : top,
+                    side < 2 ? right : currentX, side === 0 || side === 3 ? currentY : top);
+                }
+                finish(); points = 0;
+              }
+            } else if (segment.kind === "line") {
+              if (!points) { firstX = currentX; firstY = currentY; points = 1; }
+              const x = (segment.x - originX) * scale - offsetX, y = (pageTop - segment.y) * scale - offsetY;
+              edge(currentX, currentY, x, y);
+              currentX = x; currentY = y; points++;
+            } else if (segment.kind === "cubic") {
+              if (!points) { firstX = currentX; firstY = currentY; points = 1; }
+              curveX = (segment.x - originX) * scale - offsetX;
+              curveY = (pageTop - segment.y) * scale - offsetY;
+              // Later curves cannot make an already two-dimensional subpath
+              // collapsed. The ordinary fill still subdivides every curve.
+              if (degenerateOnly && minX < maxX && minY < maxY) {
+                currentX = curveX; currentY = curveY; points++; continue;
+              }
+              curve = flattenCubicPoints(currentX, currentY,
+                (segment.x1 - originX) * scale - offsetX, (pageTop - segment.y1) * scale - offsetY,
+                (segment.x2 - originX) * scale - offsetX, (pageTop - segment.y2) * scale - offsetY, curveX, curveY)[Symbol.iterator]();
+              curve.next(); // The initial point is already currentX/currentY.
+            } else {
+              if (points > 1) edge(currentX, currentY, firstX, firstY);
+              finish();
+              if (points) { currentX = firstX; currentY = firstY; }
+              points = 0;
+            }
           }
-        } else if (segment.kind === "line") {
-          if (!points) { firstX = currentX; firstY = currentY; points = 1; }
-          const x = (segment.x - originX) * scale - offsetX, y = (pageTop - segment.y) * scale - offsetY;
-          const side = edge(currentX, currentY, x, y);
-          if (side) yield side;
-          currentX = x; currentY = y; points++;
-        } else if (segment.kind === "cubic") {
-          if (!points) { firstX = currentX; firstY = currentY; points = 1; }
-          const x = (segment.x - originX) * scale - offsetX, y = (pageTop - segment.y) * scale - offsetY;
-          // Once flattened points span both axes, later curves cannot make this
-          // subpath collapsed. The ordinary fill still subdivides every curve.
-          if (degenerateOnly && minX < maxX && minY < maxY) {
-            currentX = x; currentY = y; points++; continue;
-          }
-          let initial = true;
-          for (const next of flattenCubicPoints(currentX, currentY,
-            (segment.x1 - originX) * scale - offsetX, (pageTop - segment.y1) * scale - offsetY,
-            (segment.x2 - originX) * scale - offsetX, (pageTop - segment.y2) * scale - offsetY, x, y)) {
-            if (initial) {initial = false; continue;}
-            if (++work % 16384 === 0) yield;
-            const side = edge(currentX, currentY, next[0], next[1]);
-            if (side) yield side;
-            currentX = next[0]; currentY = next[1]; points++;
-            if (degenerateOnly && minX < maxX && minY < maxY) { currentX = x; currentY = y; break; }
-          }
-        } else {
-          if (points > 1) { const closing = edge(currentX, currentY, firstX, firstY); if (closing) yield closing; }
-          { const collapsed = finish(); if (collapsed) yield collapsed; }
-          if (points) { currentX = firstX; currentY = firstY; }
-          points = 0;
-        }
+        } catch (error) { this.return!(); throw error; }
+      },
+      return(): IteratorResult<Edge | undefined> {
+        finished = true; pause = false; pending.length = 0;
+        curve?.return?.(); block?.return?.(); blocks.return(undefined);
+        curve = block = undefined;
+        return { done: true, value: undefined };
       }
-    }
-    if (points > 1) { const closing = edge(currentX, currentY, firstX, firstY); if (closing) yield closing; }
-    { const collapsed = finish(); if (collapsed) yield collapsed; }
+    };
   }};
 }
 

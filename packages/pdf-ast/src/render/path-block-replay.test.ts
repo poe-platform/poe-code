@@ -3,7 +3,7 @@ import type { PdfDisplayList, PdfPathSegment, PdfPixelStorage } from "../ast.js"
 import { StoredPathWriter } from "../content/stored-path.js";
 import { renderDisplayListToBitmap, renderOperationStreamWindow } from "./raster.js";
 
-it("projects resident segments without a generator resume for every input segment", () => {
+it("projects resident fill edges without a generator resume for every edge", () => {
   const segments: PdfPathSegment[] = [{ kind: "move", x: 1, y: 1 }];
   for (let i = 1; i <= 64; i++) segments.push({ kind: "line", x: 1 + i / 16, y: 1 });
   segments.push({ kind: "line", x: 5, y: 5 }, { kind: "line", x: 1, y: 5 }, { kind: "close" });
@@ -23,8 +23,8 @@ it("projects resident segments without a generator resume for every input segmen
     expected[(y * 8 + x) * 4 + 1] = expected[(y * 8 + x) * 4 + 2] = 0;
   }
   expect(pixels).toEqual(expected);
-  // Projection still yields its output edges, but must not relay every input.
-  expect(resumes).toBeLessThan(100);
+  // Both input segments and projected edges stay outside generator dispatch.
+  expect(resumes).toBeLessThan(30);
 });
 
 it.each(["fill", "stroke"])("preserves %s subpaths across borrowed storage blocks", async paint => {

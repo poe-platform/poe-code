@@ -64,6 +64,23 @@ it("keeps formula parsing bounded and cancellable for persisted names", () => {
     onWork() { controller.abort(reason); } })).toThrow(reason);
 });
 
+it.each(["Rate.Commission", "_xlpm.local"])("keeps lexical, sheet and workbook bindings distinct for %s", name => {
+  const original = parseExpression(`=LET(_xlpm.local,2,_xlpm.local)+'Remote'!${name}+${name}`,
+    { position, grammar: excelGrammar });
+  if (!original.ok) throw new Error(original.diagnostic.message);
+  const formula = serializeExpression(original.document, odfGrammar, false, true);
+  const book = recalculateWorkbook({ names: [
+    { name, expression: "=9" }, { name, expression: "=11", sheet: "Remote" }
+  ], sheets: [
+    { id: "S", name: "S", cells: [{ row: 0, column: 0, formula, value: { kind: "blank" } }] },
+    { id: "Remote", name: "Remote", cells: [] }
+  ] }, { ...context, limits: { ...context.limits, cells: 10, operations: 10000, formulaDepth: 32 } }, true);
+  expect(book.sheets[0]!.cells[0]!.value).toEqual({ kind: "number", value: 22 });
+  expect(book.names).toEqual([
+    { name, expression: "=9" }, { name, expression: "=11", sheet: "Remote" }
+  ]);
+});
+
 it.each(["_xlpm.", ""])("recalculates a finite OpenFormula MAKEARRAY with %s locals", prefix => {
   const row = prefix + "rowN", column = prefix + "colN";
   const formula = `of:=ORG.GNUMERIC.MAKEARRAY(2;2;ORG.GNUMERIC.LAMBDA(${row};${column};${row}*10+${column}))`;

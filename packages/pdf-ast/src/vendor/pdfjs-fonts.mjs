@@ -10412,7 +10412,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
               x += (value = stack.shift(), value instanceof Promise ? yield value : value);
               y += (value = stack.shift(), value instanceof Promise ? yield value : value);
               lineTo(x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }
@@ -10422,7 +10422,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
             while (stack.length > 0) {
               x += (value = stack.shift(), value instanceof Promise ? yield value : value);
               lineTo(x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }
@@ -10431,7 +10431,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
               }
               y += (value = stack.shift(), value instanceof Promise ? yield value : value);
               lineTo(x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }
@@ -10441,7 +10441,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
             while (stack.length > 0) {
               y += (value = stack.shift(), value instanceof Promise ? yield value : value);
               lineTo(x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }
@@ -10450,7 +10450,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
               }
               x += (value = stack.shift(), value instanceof Promise ? yield value : value);
               lineTo(x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }
@@ -10465,7 +10465,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
               x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
               y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
               bezierCurveTo(xa, ya, xb, yb, x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }
@@ -10507,7 +10507,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
                 y1 = y + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 bezierCurveTo(xa, y, xb, y1, x, y1);
-                if (cmds.streaming) {
+                if (cmds.streaming && cmds.cmds.length >= 64) {
                   yield cmds.getPath();
                   cmds.cmds.length = 0;
                 }
@@ -10515,7 +10515,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
                 xb = xa + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 bezierCurveTo(xa, y1, xb, y, x, y);
-                if (cmds.streaming) {
+                if (cmds.streaming && cmds.cmds.length >= 64) {
                   yield cmds.getPath();
                   cmds.cmds.length = 0;
                 }
@@ -10528,7 +10528,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
                 x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 bezierCurveTo(xa, ya, xb, yb, x, y);
-                if (cmds.streaming) {
+                if (cmds.streaming && cmds.cmds.length >= 64) {
                   yield cmds.getPath();
                   cmds.cmds.length = 0;
                 }
@@ -10539,7 +10539,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
                 x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 bezierCurveTo(xa, ya, xb, yb, x, y);
-                if (cmds.streaming) {
+                if (cmds.streaming && cmds.cmds.length >= 64) {
                   yield cmds.getPath();
                   cmds.cmds.length = 0;
                 }
@@ -10552,7 +10552,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
                 y2 = y1 + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 bezierCurveTo(xa, y1, xb, y2, x, y2);
-                if (cmds.streaming) {
+                if (cmds.streaming && cmds.cmds.length >= 64) {
                   yield cmds.getPath();
                   cmds.cmds.length = 0;
                 }
@@ -10561,7 +10561,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
                 y3 = y2 + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 bezierCurveTo(xa, y2, xb, y3, x, y);
-                if (cmds.streaming) {
+                if (cmds.streaming && cmds.cmds.length >= 64) {
                   yield cmds.getPath();
                   cmds.cmds.length = 0;
                 }
@@ -10575,7 +10575,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
                 x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
                 bezierCurveTo(xa, ya, xb, yb, x, y);
-                if (cmds.streaming) {
+                if (cmds.streaming && cmds.cmds.length >= 64) {
                   yield cmds.getPath();
                   cmds.cmds.length = 0;
                 }
@@ -10591,7 +10591,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
                   y += (value = stack.shift(), value instanceof Promise ? yield value : value);
                 }
                 bezierCurveTo(xa, ya, xb, yb, x, y);
-                if (cmds.streaming) {
+                if (cmds.streaming && cmds.cmds.length >= 64) {
                   yield cmds.getPath();
                   cmds.cmds.length = 0;
                 }
@@ -10677,7 +10677,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
               x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
               y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
               bezierCurveTo(xa, ya, xb, yb, x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }
@@ -10685,7 +10685,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
             x += (value = stack.shift(), value instanceof Promise ? yield value : value);
             y += (value = stack.shift(), value instanceof Promise ? yield value : value);
             lineTo(x, y);
-            if (cmds.streaming) {
+            if (cmds.streaming && cmds.cmds.length >= 64) {
               yield cmds.getPath();
               cmds.cmds.length = 0;
             }
@@ -10695,7 +10695,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
               x += (value = stack.shift(), value instanceof Promise ? yield value : value);
               y += (value = stack.shift(), value instanceof Promise ? yield value : value);
               lineTo(x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }
@@ -10707,7 +10707,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
             x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
             y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
             bezierCurveTo(xa, ya, xb, yb, x, y);
-            if (cmds.streaming) {
+            if (cmds.streaming && cmds.cmds.length >= 64) {
               yield cmds.getPath();
               cmds.cmds.length = 0;
             }
@@ -10724,7 +10724,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
               x = xb;
               y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
               bezierCurveTo(xa, ya, xb, yb, x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }
@@ -10742,7 +10742,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
               x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
               y = yb;
               bezierCurveTo(xa, ya, xb, yb, x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }
@@ -10768,7 +10768,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
               x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
               y = yb + (stack.length === 1 ? (value = stack.shift(), value instanceof Promise ? yield value : value) : 0);
               bezierCurveTo(xa, ya, xb, yb, x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }
@@ -10782,7 +10782,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
               y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
               x = xb + (stack.length === 1 ? (value = stack.shift(), value instanceof Promise ? yield value : value) : 0);
               bezierCurveTo(xa, ya, xb, yb, x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }
@@ -10797,7 +10797,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
               y = yb + (value = stack.shift(), value instanceof Promise ? yield value : value);
               x = xb + (stack.length === 1 ? (value = stack.shift(), value instanceof Promise ? yield value : value) : 0);
               bezierCurveTo(xa, ya, xb, yb, x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }
@@ -10811,7 +10811,7 @@ function* compileCharString(charStringCode, cmds, font, glyphId) {
               x = xb + (value = stack.shift(), value instanceof Promise ? yield value : value);
               y = yb + (stack.length === 1 ? (value = stack.shift(), value instanceof Promise ? yield value : value) : 0);
               bezierCurveTo(xa, ya, xb, yb, x, y);
-              if (cmds.streaming) {
+              if (cmds.streaming && cmds.cmds.length >= 64) {
                 yield cmds.getPath();
                 cmds.cmds.length = 0;
               }

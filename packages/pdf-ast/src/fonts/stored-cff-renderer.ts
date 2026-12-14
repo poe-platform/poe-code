@@ -41,7 +41,10 @@ export function createStoredCffRenderer(
       let step = steps.next(),
         requests = 0;
       while (!step.done) {
-        if (++requests % 4096 === 0) await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        // A command batch can contain several segments. Count its numbers so
+        // batching cannot stretch the cooperative cancellation interval.
+        requests += step.value instanceof Promise ? 1 : step.value.length;
+        if (requests >= 4096) { requests = 0; await new Promise<void>((resolve) => setTimeout(resolve, 0)); }
         signal?.throwIfAborted();
         if (step.value instanceof Promise) {
           const value = await step.value;

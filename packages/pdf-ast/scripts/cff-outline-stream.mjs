@@ -45,7 +45,10 @@ export function streamCffOutlines(source) {
     .replaceAll("subrCode = subrs[n];", `subrCode = ${resolved("cffIndexValue(subrs, n)")};`);
   parser = parser.split("\n").map(line => {
     if (!["moveTo", "lineTo", "bezierCurveTo"].some(name => line.trimStart().startsWith(name + "("))) return line;
-    return line + "\n" + line.slice(0, line.indexOf(line.trimStart())) + "if (cmds.streaming) { yield cmds.getPath(); cmds.cmds.length = 0; }";
+    // Keep contour starts observable immediately. Batch subsequent drawing
+    // commands within the existing scratch admission (at most 70 numbers).
+    const ready = line.trimStart().startsWith("moveTo(") ? "cmds.streaming" : "cmds.streaming && cmds.cmds.length >= 64";
+    return line + "\n" + line.slice(0, line.indexOf(line.trimStart())) + `if (${ready}) { yield cmds.getPath(); cmds.cmds.length = 0; }`;
   }).join("\n");
   // Separate seac invocations have their own operand stack, but share commands.
   const body = parser.indexOf("{\n") + 2, close = parser.lastIndexOf("}");

@@ -124,6 +124,45 @@ impl CopyAttachments {
     }
 }
 
+// Keep each key with its filespec, and preserve encounter order for equal keys.
+// Malformed compatibility arrays retain their original token order.
+fn sorted_names<'a>(
+    objects: &mut Objects<'a>,
+    names: Vec<Value<'a>>,
+) -> Result<Vec<Value<'a>>, String> {
+    if names.len() < 4 || names.len() % 2 != 0 {
+        return Ok(names);
+    }
+    let memory = objects.tokens.memory.clone();
+    let _storage = memory
+        .as_ref()
+        .map(|memory| {
+            memory.reserve_temporary(
+                (names.len() / 2)
+                    .saturating_mul(std::mem::size_of::<(Option<Vec<u8>>, [Value; 2])>())
+                    .saturating_mul(3),
+            )
+        })
+        .transpose()?;
+    let mut pairs = Vec::with_capacity(names.len() / 2);
+    let mut names = names.into_iter();
+    while let (Some(key), Some(spec)) = (names.next(), names.next()) {
+        // Direct strings are cloned by resolve; indirect strings are charged by the parser.
+        if let (Some(memory), Value::String { bytes, .. }) = (&memory, &key) {
+            memory.reserve(bytes.len())?;
+        }
+        let bytes = match objects.resolve(&key) {
+            Some(Value::String { bytes, .. }) => Some(bytes),
+            _ => None,
+        };
+        pairs.push((bytes, [key, spec]));
+    }
+    if pairs.iter().all(|(key, _)| key.is_some()) {
+        pairs.sort_by(|a, b| a.0.cmp(&b.0));
+    }
+    Ok(pairs.into_iter().flat_map(|(_, pair)| pair).collect())
+}
+
 pub(super) fn edit<'a>(
     objects: &mut Objects<'a>,
     catalog: &mut Value<'a>,
@@ -240,7 +279,10 @@ pub(super) fn edit<'a>(
         set(
             &mut tree,
             b"Names",
-            Value::Array(pairs.into_iter().flat_map(|(_, k, s)| [k, s]).collect()),
+            Value::Array(sorted_names(
+                objects,
+                pairs.into_iter().flat_map(|(_, k, s)| [k, s]).collect(),
+            )?),
         );
         let Value::Dict(mut names) = names else {
             unreachable!()
@@ -372,7 +414,7 @@ pub(super) fn append<'a>(
     if pin {
         return Ok(annots);
     }
-    let array = store_child(changed, array_id, Value::Array(pairs))?;
+    let array = store_child(changed, array_id, Value::Array(sorted_names(objects, pairs)?))?;
     if array_id.is_none() {
         set(&mut tree, b"Names", array);
     }
@@ -389,3 +431,7 @@ pub(super) fn append<'a>(
     }
     Ok(annots)
 }
+
+#[cfg(test)]
+#[path = "pdf_attachment_order_tests.rs"]
+mod pdf_attachment_order_tests;

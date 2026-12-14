@@ -1120,6 +1120,11 @@ impl PageOutput {
 
     fn write_attachments(&mut self, pdftk: bool) -> Option<()> {
         if !self.attachments.is_empty() {
+            // Stable byte ordering retains the selected payload for duplicate filenames.
+            let _sort_storage = self.memory.as_ref().map(|memory| {
+                memory.reserve_temporary(std::mem::size_of_val(self.attachments.as_slice()))
+            }).transpose().ok()?;
+            self.attachments.sort_by(|a, b| a.0.cmp(&b.0));
             // pdftk allocates the name tree before appending its file streams.
             let root = if pdftk {
                 self.bodies.len() + 1

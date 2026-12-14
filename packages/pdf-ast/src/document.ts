@@ -560,6 +560,36 @@ export class PdfDocument {
           const existingNums = new Set(
             dstFields.items.filter((x): x is PdfCosRef => x.kind === "ref").map(x => x.objectNumber)
           );
+          if (!options.formState) {
+            const names = new Set<string>();
+            for (const root of dstFields.items) {
+              if (++work % 16 === 0) yield;
+              const field = this.cos.resolveDict(root), name = field && this.cos.resolve(dictGet(field, "T"));
+              if (name?.kind === "string") names.add(decodePdfString(name));
+            }
+            // Reserve incoming names so a collision cannot steal another source field's name.
+            const reserved = new Set(names);
+            for (const root of clonedRootFieldRefs) {
+              if (++work % 16 === 0) yield;
+              const field = this.cos.resolveDict(root), name = field && this.cos.resolve(dictGet(field, "T"));
+              if (name?.kind === "string") reserved.add(decodePdfString(name));
+            }
+            for (const root of clonedRootFieldRefs) {
+              if (++work % 16 === 0) yield;
+              if (existingNums.has(root.objectNumber)) continue;
+              const field = this.cos.resolveDict(root), name = field && this.cos.resolve(dictGet(field, "T"));
+              if (name?.kind !== "string") continue;
+              const base = decodePdfString(name);
+              let renamed = base;
+              if (names.has(base)) {
+                let suffix = 1;
+                while (reserved.has(`${base}+${suffix}`)) { if (++work % 16 === 0) yield; suffix++; }
+                renamed = `${base}+${suffix}`;
+                dictSet(field!, "T", cosString(renamed));
+              }
+              names.add(renamed); reserved.add(renamed);
+            }
+          }
           for (const fRef of clonedRootFieldRefs) {
             if (++work % 16 === 0) yield;
 

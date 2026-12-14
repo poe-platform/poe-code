@@ -13,12 +13,12 @@ fn extent_rounds_translucent_pixels_to_native_rgba8() {
     // Recorded ImageMagick 7.1.2-32 Q16-HDRI PNG inputs and decoded RGBA8 results.
     let fixtures = [
         (
-            include_bytes!("fixtures/magick-extent-fractional.png").as_slice(),
+            include_bytes!("../fixtures/magick-extent-fractional.png").as_slice(),
             [7, 7, 7, 64],
             [193, 193, 193, 255],
         ),
         (
-            include_bytes!("fixtures/magick-extent-control.png").as_slice(),
+            include_bytes!("../fixtures/magick-extent-control.png").as_slice(),
             [50, 100, 150, 128],
             [152, 177, 202, 255],
         ),

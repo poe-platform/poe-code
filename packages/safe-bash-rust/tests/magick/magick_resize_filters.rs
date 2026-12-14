@@ -7,7 +7,7 @@ fn filtered_resize_matches_native_imagemagick_pixels() {
     // -depth 8 rgba:-. Fixtures cover noninteger reduction, enlargement,
     // unchanged axes, negative filter lobes and nearly transparent colors.
     let (mut shell, fs) = Shell::with_memory_fs();
-    for fixture in include_str!("fixtures/magick-resize-native.txt").lines() {
+    for fixture in include_str!("../fixtures/magick-resize-native.txt").lines() {
         let fields: Vec<_> = fixture.split_whitespace().collect();
         let [name, filter, width, height, hex] = fields.as_slice() else {
             panic!("Invalid reference fixture")

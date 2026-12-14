@@ -14,14 +14,14 @@ fn magick_png_stdin_preserves_pixels_and_retained_descriptors() {
         (
             5,
             4,
-            include_bytes!("fixtures/magick-stdin-rgba.png"),
-            include_bytes!("fixtures/magick-stdin-rgba.rgba"),
+            include_bytes!("../fixtures/magick-stdin-rgba.png"),
+            include_bytes!("../fixtures/magick-stdin-rgba.rgba"),
         ),
         (
             3,
             2,
-            include_bytes!("fixtures/magick-stdin-gray.png"),
-            include_bytes!("fixtures/magick-stdin-gray.rgba"),
+            include_bytes!("../fixtures/magick-stdin-gray.png"),
+            include_bytes!("../fixtures/magick-stdin-gray.rgba"),
         ),
     ];
     let mut failures = Vec::new();
@@ -140,7 +140,7 @@ fn magick_png_stdin_preserves_pixels_and_retained_descriptors() {
 fn magick_bad_input_never_publishes_placeholder_output() {
     let (mut shell, memory) = Shell::with_memory_fs();
     let fs = memory.fuse();
-    let png = include_bytes!("fixtures/magick-stdin-rgba.png");
+    let png = include_bytes!("../fixtures/magick-stdin-rgba.png");
     for input in [&b""[..], &b"not an image"[..], &png[..40]] {
         run_fuse_future(write_fuse_file(
             &fs,

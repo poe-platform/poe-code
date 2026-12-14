@@ -156,7 +156,7 @@ fn border_preserves_rgb_input_on_mounted_and_overlay_filesystems() {
     use std::sync::Arc;
 
     // Recorded RGB PNG from the native comparison; pixel [50, 100, 150].
-    let input = include_bytes!("fixtures/magick-border-rgb.png");
+    let input = include_bytes!("../fixtures/magick-border-rgb.png");
     assert_eq!(input[25], 2);
     for overlay in [false, true] {
         let lower = MemoryVfs::new();

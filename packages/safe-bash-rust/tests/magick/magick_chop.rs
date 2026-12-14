@@ -35,7 +35,7 @@ fn chop_scales_saved_png_canvas_and_preserves_pixels() {
     use safe_bash_rust::{BackendMode, MemoryVfs, ShellOptions};
     use std::sync::Arc;
 
-    let offset = include_bytes!("fixtures/magick-chop-offset.png");
+    let offset = include_bytes!("../fixtures/magick-chop-offset.png");
     let source = png::decode(offset, 4096).unwrap();
     let plain = png::encode(4, 3, source.pixels.as_flattened()).unwrap();
     // Recorded ImageMagick 7.1.2 Q16-HDRI geometry and retained source pixels.

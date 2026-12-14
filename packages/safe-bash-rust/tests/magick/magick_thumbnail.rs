@@ -6,15 +6,15 @@ use terminal_png_rust::png;
 fn thumbnail_gradient_and_resize_controls_match_native_pixels() {
     // Recorded ImageMagick 7.1.2-32 Q16-HDRI controls, including Triangle and Point.
     let (mut shell, fs) = Shell::with_memory_fs();
-    for line in include_str!("fixtures/magick-thumbnail-native.txt").lines() {
+    for line in include_str!("../fixtures/magick-thumbnail-native.txt").lines() {
         let fields: Vec<_> = line.split_whitespace().collect();
         let [kind, operation, filter, width, height, hex] = fields.as_slice() else {
             panic!("invalid native fixture")
         };
         let input = if *kind == "rgb" {
-            include_bytes!("fixtures/magick-thumbnail-gradient-rgb.png").as_slice()
+            include_bytes!("../fixtures/magick-thumbnail-gradient-rgb.png").as_slice()
         } else {
-            include_bytes!("fixtures/magick-thumbnail-gradient-rgba.png").as_slice()
+            include_bytes!("../fixtures/magick-thumbnail-gradient-rgba.png").as_slice()
         };
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
@@ -76,8 +76,8 @@ fn saved_thumbnail_pixels_match_native_default_and_explicit_filters() {
         ),
     ];
     for input in [
-        include_bytes!("fixtures/magick-thumbnail-rgb.png").as_slice(),
-        include_bytes!("fixtures/magick-thumbnail-rgba.png").as_slice(),
+        include_bytes!("../fixtures/magick-thumbnail-rgb.png").as_slice(),
+        include_bytes!("../fixtures/magick-thumbnail-rgba.png").as_slice(),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
         run_fuse_future(write_fuse_file(

@@ -53,7 +53,7 @@ describe("standalone public npm artifacts", () => {
       [root + "/package.json"]: JSON.stringify({ name: condition === "other package" ? "@poe-platform/safe-js" : "@poe-platform/safe-bash" }),
       [nested + "/unrelated/index.js"]: "unrelated runtime"
     });
-    for (const [name, version] of [["moment", "2.31.0"], ["moment-timezone", "0.6.6"]]) {
+    for (const [name, version, publishedName = name] of [["moment", "2.31.0"], ["moment-timezone", "0.6.6"]]) {
       for (const parent of [modules, nested]) {
         vol.fromJSON({
           [parent + "/" + name + "/package.json"]: JSON.stringify({ name, version }),
@@ -85,10 +85,11 @@ describe("standalone public npm artifacts", () => {
     expect(fs.existsSync(nested + "/moment")).toBe(condition !== "matching");
     expect(fs.existsSync(nested + "/moment-timezone")).toBe(condition !== "matching");
   });
-  for (const [name, version] of [
+  for (const [name, version, publishedName = name] of [
     ["zod", "4.1.8"], ["hyperdyperid", "1.2.0"], ["hono", "4.12.34"], ["yaml", "2.9.0"], ["@noble/hashes", "2.4.0"], ["jose", "6.2.3"],
     ["eventsource-parser", "3.1.0"], ["fast-uri", "3.1.9"], ["ip-address", "10.3.1"], ["json-schema-typed", "8.0.2"],
-    ["jsonc-parser", "3.3.1"], ["mime-db", "1.54.0"], ["object-inspect", "1.13.4"], ["tslib", "2.8.1"]
+    ["jsonc-parser", "3.3.1"], ["mime-db", "1.54.0"], ["object-inspect", "1.13.4"], ["tslib", "2.8.1"],
+    ["toolcraft-schema", "0.0.1", "@poe-platform/toolcraft-schema"]
   ]) {
     it.each(["matching", "missing outer", "different version", "dependent leaf", "shadowed package"])(`shares the qualified ${name} leaf independently (%s)`, condition => {
       const root = "/package", modules = root + "/dist/node_modules";
@@ -99,7 +100,7 @@ describe("standalone public npm artifacts", () => {
         [nested + "/unrelated/index.js"]: "unrelated runtime"
       });
       for (const parent of [modules, nested]) vol.fromJSON({
-        [parent + "/" + name + "/package.json"]: JSON.stringify({ name, version, dependencies: condition === "dependent leaf" ? { other: "1.0.0" } : {} }),
+        [parent + "/" + name + "/package.json"]: JSON.stringify({ name: publishedName, version, dependencies: condition === "dependent leaf" ? { other: "1.0.0" } : {} }),
         [parent + "/" + name + "/index.js"]: "exports.value = 42;",
         [parent + "/" + name + "/index.d.ts"]: "export declare const value: number;",
         [parent + "/" + name + "/LICENSE"]: name + " license"
@@ -108,7 +109,7 @@ describe("standalone public npm artifacts", () => {
         [parent + "/" + name + "/src/index.ts"]: "export const value = 42;"
       });
       if (condition === "missing outer") fs.rmSync(modules + "/" + name, { recursive: true });
-      if (condition === "different version") fs.writeFileSync(modules + "/" + name + "/package.json", JSON.stringify({ name, version: "9.9.9" }));
+      if (condition === "different version") fs.writeFileSync(modules + "/" + name + "/package.json", JSON.stringify({ name: publishedName, version: "9.9.9" }));
       if (condition === "shadowed package") vol.fromJSON({ [modules + "/@poe-code/node_modules/" + name + "/package.json"]: JSON.stringify({ name, version }) });
       const expected = vol.toJSON();
       if (name === "@noble/hashes") for (const parent of [modules, nested]) delete expected[parent + "/" + name + "/src/index.ts"];

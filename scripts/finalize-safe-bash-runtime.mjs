@@ -13,18 +13,19 @@ export function finalizeBundledRuntime(directory) {
     [["zod", "4.1.8"]], [["hyperdyperid", "1.2.0"]],
     [["hono", "4.12.34"]], [["yaml", "2.9.0"]], [["@noble/hashes", "2.4.0"]], [["jose", "6.2.3"]],
     [["eventsource-parser", "3.1.0"]], [["fast-uri", "3.1.9"]], [["ip-address", "10.3.1"]], [["json-schema-typed", "8.0.2"]],
-    [["jsonc-parser", "3.3.1"]], [["mime-db", "1.54.0"]], [["object-inspect", "1.13.4"]], [["tslib", "2.8.1"]]
+    [["jsonc-parser", "3.3.1"]], [["mime-db", "1.54.0"]], [["object-inspect", "1.13.4"]], [["tslib", "2.8.1"]],
+    [["toolcraft-schema", "0.0.1", "@poe-platform/toolcraft-schema"]]
   ]) {
-    const copies = group.map(([name, version]) => ({
-      name, version, outer: path.join(modules, name), nested: path.join(modules, "@poe-code/safe-js/dist/node_modules", name)
+    const copies = group.map(([name, version, publishedName = name]) => ({
+      name, version, publishedName, outer: path.join(modules, name), nested: path.join(modules, "@poe-code/safe-js/dist/node_modules", name)
     }));
-    if (copies.every(({ name, version, outer, nested }) => {
+    if (copies.every(({ name, version, publishedName, outer, nested }) => {
       if (["@poe-code/safe-js/node_modules", "@poe-code/node_modules"].some(parent => fs.existsSync(path.join(modules, parent, name)))) return false;
       for (const root of [outer, nested]) {
         if (!fs.lstatSync(root, { throwIfNoEntry: false })?.isDirectory()
           || !fs.existsSync(path.join(root, "package.json"))) return false;
         const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
-        if (manifest.name !== name || manifest.version !== version) return false;
+        if (manifest.name !== publishedName || manifest.version !== version) return false;
         if (group.length === 1 && Object.keys({ ...manifest.dependencies, ...manifest.optionalDependencies, ...manifest.peerDependencies }).length) return false;
       }
       const files = fs.readdirSync(nested, { recursive: true }).sort();

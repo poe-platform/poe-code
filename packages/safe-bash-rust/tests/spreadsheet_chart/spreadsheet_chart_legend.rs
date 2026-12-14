@@ -3,12 +3,12 @@ use safe_bash_rust::commands::spreadsheet::{Spreadsheet, inspect_chart, set_char
 const LIMIT: usize = 64 * 1024 * 1024;
 const CHART: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 const FIXTURES: [&[u8]; 6] = [
-    include_bytes!("fixtures/charts/chart_legend01.xlsx"),
-    include_bytes!("fixtures/charts/chart_legend03.xlsx"),
-    include_bytes!("fixtures/charts/chart_legend04.xlsx"),
-    include_bytes!("fixtures/charts/chart_legend05.xlsx"),
-    include_bytes!("fixtures/charts/chart_legend06.xlsx"),
-    include_bytes!("fixtures/charts/chart_legend07.xlsx"),
+    include_bytes!("../fixtures/charts/chart_legend01.xlsx"),
+    include_bytes!("../fixtures/charts/chart_legend03.xlsx"),
+    include_bytes!("../fixtures/charts/chart_legend04.xlsx"),
+    include_bytes!("../fixtures/charts/chart_legend05.xlsx"),
+    include_bytes!("../fixtures/charts/chart_legend06.xlsx"),
+    include_bytes!("../fixtures/charts/chart_legend07.xlsx"),
 ];
 fn chart(book: &Spreadsheet) -> &str {
     book.options.drawings[&0].charts.values().next().unwrap()

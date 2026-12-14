@@ -5,7 +5,7 @@ use safe_bash_rust::commands::spreadsheet::{
 };
 const LIMIT: usize = 64 * 1024 * 1024;
 fn book() -> Spreadsheet {
-    Spreadsheet::import_xlsx(include_bytes!("fixtures/charts/chart_column01.xlsx"), LIMIT).unwrap()
+    Spreadsheet::import_xlsx(include_bytes!("../fixtures/charts/chart_column01.xlsx"), LIMIT).unwrap()
 }
 fn source(b: &Spreadsheet) -> &str {
     b.options.drawings[&0].charts.values().next().unwrap()
@@ -156,7 +156,7 @@ fn inherited_labels_and_rich_point_overrides_follow_their_series() {
 
 #[test]
 fn automatic_marker_identity_and_group_smoothing_survive_a_split() {
-    let b = Spreadsheet::import_xlsx(include_bytes!("fixtures/charts/chart_line01.xlsx"), LIMIT)
+    let b = Spreadsheet::import_xlsx(include_bytes!("../fixtures/charts/chart_line01.xlsx"), LIMIT)
         .unwrap();
     let xml = source(&b)
         .replace("<c:marker><c:symbol val=\"none\"/></c:marker>", "")
@@ -275,7 +275,7 @@ fn scatter_series_keep_distinct_imported_line_styles_when_sharing_axes() {
 
 #[test]
 fn circular_series_can_return_to_cartesian_axes_without_losing_sources() {
-    let b = Spreadsheet::import_xlsx(include_bytes!("fixtures/charts/chart_pie01.xlsx"), LIMIT)
+    let b = Spreadsheet::import_xlsx(include_bytes!("../fixtures/charts/chart_pie01.xlsx"), LIMIT)
         .unwrap();
     let original = source(&b);
     let (line, _) =

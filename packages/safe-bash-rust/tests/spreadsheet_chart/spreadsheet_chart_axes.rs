@@ -4,8 +4,8 @@ use safe_bash_rust::commands::spreadsheet::{
     ChartKind, Spreadsheet, inspect_chart, set_chart_plot_axis, set_chart_plot_kind,
 };
 const LIMIT: usize = 64 * 1024 * 1024;
-const SHARED: &[u8] = include_bytes!("fixtures/charts/chart_combined02.xlsx");
-const SECONDARY: &[u8] = include_bytes!("fixtures/charts/chart_combined04.xlsx");
+const SHARED: &[u8] = include_bytes!("../fixtures/charts/chart_combined02.xlsx");
+const SECONDARY: &[u8] = include_bytes!("../fixtures/charts/chart_combined04.xlsx");
 fn source(book: &Spreadsheet) -> &str {
     book.options.drawings[&0].charts.values().next().unwrap()
 }
@@ -75,7 +75,7 @@ fn moving_a_shared_plot_to_secondary_matches_the_original_upstream_chart() {
 #[test]
 fn existing_axis_styles_survive_moves_even_when_every_plot_moves_to_one_axis() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/charts/chart_combined09.xlsx"),
+        include_bytes!("../fixtures/charts/chart_combined09.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -99,8 +99,8 @@ fn existing_axis_styles_survive_moves_even_when_every_plot_moves_to_one_axis() {
 #[test]
 fn incompatible_axes_circular_plots_and_invalid_references_fail_without_mutation() {
     for bytes in [
-        include_bytes!("fixtures/charts/chart_combined05.xlsx").as_slice(),
-        include_bytes!("fixtures/charts/chart_combined08.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_combined05.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_combined08.xlsx").as_slice(),
     ] {
         let book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
         let before = book.to_json();
@@ -108,7 +108,7 @@ fn incompatible_axes_circular_plots_and_invalid_references_fail_without_mutation
         assert_eq!(book.to_json(), before);
     }
     let pie = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/charts/chart_combined10.xlsx"),
+        include_bytes!("../fixtures/charts/chart_combined10.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -124,7 +124,7 @@ fn incompatible_axes_circular_plots_and_invalid_references_fail_without_mutation
 #[test]
 fn an_unused_pair_adapts_when_its_plot_type_changes() {
     let mut book =
-        Spreadsheet::import_xlsx(include_bytes!("fixtures/charts/chart_column01.xlsx"), LIMIT)
+        Spreadsheet::import_xlsx(include_bytes!("../fixtures/charts/chart_column01.xlsx"), LIMIT)
             .unwrap();
     apply(&mut book, 0, true);
     apply(&mut book, 0, false);
@@ -151,7 +151,7 @@ fn an_unused_pair_adapts_when_its_plot_type_changes() {
 #[test]
 fn numeric_plots_can_create_and_reuse_a_secondary_numeric_pair() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/charts/chart_scatter01.xlsx"),
+        include_bytes!("../fixtures/charts/chart_scatter01.xlsx"),
         LIMIT,
     )
     .unwrap();

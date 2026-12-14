@@ -2,7 +2,7 @@ use office_package_rust::xml::{self, Element, Node};
 use safe_bash_rust::commands::spreadsheet::Spreadsheet;
 const LIMIT: usize = 64 * 1024 * 1024;
 // Original XlsxWriter workbook and derived rich-label fixture; see fixture README.
-const INPUT: &[u8] = include_bytes!("fixtures/charts/chart_mixed_labels.xlsx");
+const INPUT: &[u8] = include_bytes!("../fixtures/charts/chart_mixed_labels.xlsx");
 
 fn attr<'a>(e: &'a Element, key: &str) -> Option<&'a str> {
     e.attrs
@@ -108,7 +108,7 @@ fn rich_chart_runs_keep_all_underline_styles_independent_from_double_strike() {
 #[test]
 fn global_chart_decorations_reach_data_labels_axes_and_legend() {
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/charts/chart_data_labels01.xlsx"),
+        include_bytes!("../fixtures/charts/chart_data_labels01.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -219,7 +219,7 @@ fn decorations_inherit_clear_and_keep_opacity_through_json_and_excel() {
 
 #[test]
 fn decorated_excel_fixture_keeps_run_decorations_after_edit_and_reopen() {
-    let input = include_bytes!("fixtures/charts/chart_decorated_labels.xlsx");
+    let input = include_bytes!("../fixtures/charts/chart_decorated_labels.xlsx");
     let mut book = Spreadsheet::import_xlsx(input, LIMIT).unwrap();
     assert_eq!(book.export_xlsx(LIMIT).unwrap(), input);
     for stage in 0..3 {

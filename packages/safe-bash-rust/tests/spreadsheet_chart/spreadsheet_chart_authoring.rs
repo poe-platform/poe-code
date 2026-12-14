@@ -2,8 +2,7 @@
 // revision 238e935a6980b648f7d7d09832f52e6b0565c2e8. Copyright 2013–2026
 // John McNamara. BSD-2-Clause; see src/commands/spreadsheet/LICENSE.XlsxWriter.
 use safe_bash_rust::commands::spreadsheet::{ChartDefinition, ChartKind, ChartSeries, Spreadsheet};
-#[path = "support/chart_svg.rs"]
-mod chart_svg;
+use super::chart_svg;
 const LIMIT: usize = 64 * 1024 * 1024;
 
 // Compare the authored Office XML with Excel's own fixtures. Caches are derived;
@@ -61,77 +60,77 @@ fn structure(xml: &str) -> Vec<String> {
 fn authored_charts_match_original_excel_comparison_workbooks() {
     for (bytes, kind, sources, category, end) in [
         (
-            include_bytes!("fixtures/charts/chart_bar01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_bar01.xlsx").as_slice(),
             ChartKind::Bar,
             "BC",
             true,
             5,
         ),
         (
-            include_bytes!("fixtures/charts/chart_bar09.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_bar09.xlsx").as_slice(),
             ChartKind::StackedBar,
             "ABC",
             false,
             5,
         ),
         (
-            include_bytes!("fixtures/charts/chart_bar10.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_bar10.xlsx").as_slice(),
             ChartKind::PercentStackedBar,
             "ABC",
             false,
             5,
         ),
         (
-            include_bytes!("fixtures/charts/chart_column01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_column01.xlsx").as_slice(),
             ChartKind::Column,
             "ABC",
             false,
             5,
         ),
         (
-            include_bytes!("fixtures/charts/chart_column02.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_column02.xlsx").as_slice(),
             ChartKind::StackedColumn,
             "ABC",
             false,
             5,
         ),
         (
-            include_bytes!("fixtures/charts/chart_column03.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_column03.xlsx").as_slice(),
             ChartKind::PercentStackedColumn,
             "ABC",
             false,
             5,
         ),
         (
-            include_bytes!("fixtures/charts/chart_line01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_line01.xlsx").as_slice(),
             ChartKind::Line,
             "ABC",
             false,
             5,
         ),
         (
-            include_bytes!("fixtures/charts/chart_area01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_area01.xlsx").as_slice(),
             ChartKind::Area,
             "BC",
             true,
             5,
         ),
         (
-            include_bytes!("fixtures/charts/chart_pie01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_pie01.xlsx").as_slice(),
             ChartKind::Pie,
             "B",
             true,
             3,
         ),
         (
-            include_bytes!("fixtures/charts/chart_doughnut01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_doughnut01.xlsx").as_slice(),
             ChartKind::Doughnut,
             "B",
             true,
             3,
         ),
         (
-            include_bytes!("fixtures/charts/chart_scatter01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_scatter01.xlsx").as_slice(),
             ChartKind::Scatter,
             "BC",
             true,

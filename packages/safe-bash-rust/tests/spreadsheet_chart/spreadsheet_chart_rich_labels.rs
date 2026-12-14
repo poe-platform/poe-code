@@ -5,7 +5,7 @@ const LIMIT: usize = 64 * 1024 * 1024;
 // Derived from the original XlsxWriter chart_data_labels28.xlsx (see
 // fixtures/charts/README.md and LICENSE.XlsxWriter), changing only the first
 // label's rich text to exercise DrawingML run, field, paragraph and list defaults.
-const INPUT: &[u8] = include_bytes!("fixtures/charts/chart_mixed_labels.xlsx");
+const INPUT: &[u8] = include_bytes!("../fixtures/charts/chart_mixed_labels.xlsx");
 
 fn attr<'a>(e: &'a Element, name: &str) -> Option<&'a str> {
     e.attrs

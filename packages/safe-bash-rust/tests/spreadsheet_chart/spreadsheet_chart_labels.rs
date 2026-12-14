@@ -2,7 +2,7 @@ use safe_bash_rust::commands::spreadsheet::Spreadsheet;
 const LIMIT: usize = 64 * 1024 * 1024;
 macro_rules! fixture {
     ($n:literal) => {
-        include_bytes!(concat!("fixtures/charts/chart_data_labels", $n, ".xlsx")).as_slice()
+        include_bytes!(concat!("../fixtures/charts/chart_data_labels", $n, ".xlsx")).as_slice()
     };
 }
 fn book(bytes: &[u8]) -> Spreadsheet {
@@ -412,7 +412,7 @@ fn outside_pie_labels_fit_inside_the_chart_canvas() {
 
 #[test]
 fn visible_only_pie_excludes_hidden_orders_from_slices_and_percentages() {
-    let mut b = book(include_bytes!("fixtures/charts/hidden-order-share.xlsx"));
+    let mut b = book(include_bytes!("../fixtures/charts/hidden-order-share.xlsx"));
     let before = b.to_json();
     assert_eq!(texts(&render(&b)), ["40%", "60%"]);
     let charts = b.render_charts(0, [0., 0., 2000., 2000.], LIMIT).unwrap();

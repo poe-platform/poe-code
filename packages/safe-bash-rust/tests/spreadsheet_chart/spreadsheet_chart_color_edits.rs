@@ -4,7 +4,7 @@ use safe_bash_rust::commands::spreadsheet::{
 const LIMIT: usize = 64 * 1024 * 1024;
 macro_rules! fixture {
     ($name:literal) => {
-        include_bytes!(concat!("fixtures/charts/", $name, ".xlsx")).as_slice()
+        include_bytes!(concat!("../fixtures/charts/", $name, ".xlsx")).as_slice()
     };
 }
 fn source(book: &Spreadsheet) -> &str {

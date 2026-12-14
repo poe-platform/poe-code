@@ -17,9 +17,9 @@ fn fragment<'a>(source: &'a str, tag: &str) -> &'a str {
 #[test]
 fn colors_target_global_series_ordinals_and_preserve_the_other_plot_and_axes() {
     for bytes in [
-        include_bytes!("fixtures/charts/chart_combined02.xlsx").as_slice(),
-        include_bytes!("fixtures/charts/chart_combined04.xlsx").as_slice(),
-        include_bytes!("fixtures/charts/chart_combined10.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_combined02.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_combined04.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_combined10.xlsx").as_slice(),
     ] {
         let mut book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
         let original = source(&book).to_owned();
@@ -69,7 +69,7 @@ fn colors_target_global_series_ordinals_and_preserve_the_other_plot_and_axes() {
 #[test]
 fn labels_keep_plot_specific_validation_inheritance_and_point_overrides() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/charts/chart_combined04.xlsx"),
+        include_bytes!("../fixtures/charts/chart_combined04.xlsx"),
         LIMIT,
     )
     .unwrap();

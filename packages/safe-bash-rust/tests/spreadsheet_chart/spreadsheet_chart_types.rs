@@ -18,19 +18,19 @@ const KINDS: &[ChartKind] = &[
 // Unchanged XlsxWriter comparison cases at 238e935a6980b648f7d7d09832f52e6b0565c2e8.
 // BSD-2-Clause; see src/commands/spreadsheet/LICENSE.XlsxWriter.
 const FIXTURES: &[&[u8]] = &[
-    include_bytes!("fixtures/charts/chart_bar01.xlsx"),
-    include_bytes!("fixtures/charts/chart_bar06.xlsx"),
-    include_bytes!("fixtures/charts/chart_bar07.xlsx"),
-    include_bytes!("fixtures/charts/chart_bar09.xlsx"),
-    include_bytes!("fixtures/charts/chart_bar10.xlsx"),
-    include_bytes!("fixtures/charts/chart_column01.xlsx"),
-    include_bytes!("fixtures/charts/chart_column02.xlsx"),
-    include_bytes!("fixtures/charts/chart_column03.xlsx"),
-    include_bytes!("fixtures/charts/chart_line01.xlsx"),
-    include_bytes!("fixtures/charts/chart_area01.xlsx"),
-    include_bytes!("fixtures/charts/chart_pie01.xlsx"),
-    include_bytes!("fixtures/charts/chart_doughnut01.xlsx"),
-    include_bytes!("fixtures/charts/chart_scatter01.xlsx"),
+    include_bytes!("../fixtures/charts/chart_bar01.xlsx"),
+    include_bytes!("../fixtures/charts/chart_bar06.xlsx"),
+    include_bytes!("../fixtures/charts/chart_bar07.xlsx"),
+    include_bytes!("../fixtures/charts/chart_bar09.xlsx"),
+    include_bytes!("../fixtures/charts/chart_bar10.xlsx"),
+    include_bytes!("../fixtures/charts/chart_column01.xlsx"),
+    include_bytes!("../fixtures/charts/chart_column02.xlsx"),
+    include_bytes!("../fixtures/charts/chart_column03.xlsx"),
+    include_bytes!("../fixtures/charts/chart_line01.xlsx"),
+    include_bytes!("../fixtures/charts/chart_area01.xlsx"),
+    include_bytes!("../fixtures/charts/chart_pie01.xlsx"),
+    include_bytes!("../fixtures/charts/chart_doughnut01.xlsx"),
+    include_bytes!("../fixtures/charts/chart_scatter01.xlsx"),
 ];
 fn values(xml: &str) -> Vec<String> {
     inspect_chart(xml, &mut { LIMIT })
@@ -160,13 +160,13 @@ fn source(bytes: &[u8]) -> String {
 }
 #[test]
 fn converted_stacking_orientation_and_axes_match_original_excel_files() {
-    let original = source(include_bytes!("fixtures/charts/chart_column01.xlsx"));
+    let original = source(include_bytes!("../fixtures/charts/chart_column01.xlsx"));
     for fixture in [
-        include_bytes!("fixtures/charts/chart_column02.xlsx").as_slice(),
-        include_bytes!("fixtures/charts/chart_column03.xlsx").as_slice(),
-        include_bytes!("fixtures/charts/chart_bar09.xlsx").as_slice(),
-        include_bytes!("fixtures/charts/chart_bar10.xlsx").as_slice(),
-        include_bytes!("fixtures/charts/chart_line01.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_column02.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_column03.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_bar09.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_bar10.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_line01.xlsx").as_slice(),
     ] {
         let expected = source(fixture);
         let kind = inspect_chart(&expected, &mut { LIMIT })
@@ -182,7 +182,7 @@ fn converted_stacking_orientation_and_axes_match_original_excel_files() {
 #[test]
 fn implicit_scatter_indices_draw_the_same_points_as_explicit_indices() {
     let mut book =
-        Spreadsheet::import_xlsx(include_bytes!("fixtures/charts/chart_column01.xlsx"), LIMIT)
+        Spreadsheet::import_xlsx(include_bytes!("../fixtures/charts/chart_column01.xlsx"), LIMIT)
             .unwrap();
     let xml = book.options.drawings[&0].charts.values().next().unwrap();
     let implicit = set_chart_kind(xml, ChartKind::Scatter, &mut { LIMIT }).unwrap();
@@ -229,7 +229,7 @@ fn implicit_scatter_indices_draw_the_same_points_as_explicit_indices() {
 }
 #[test]
 fn namespaces_styles_extensions_and_custom_axis_formats_survive_conversion() {
-    let xml = source(include_bytes!("fixtures/charts/chart_bar06.xlsx"))
+    let xml = source(include_bytes!("../fixtures/charts/chart_bar06.xlsx"))
         .replace("xmlns:c=", "xmlns:q=").replace("c:", "q:")
         .replace("<q:chartSpace ", "<q:chartSpace xmlns:x=\"urn:extension\" ")
         .replace("<q:val>", "<q:spPr><a:solidFill><a:srgbClr val=\"123456\"/></a:solidFill></q:spPr><q:val>")
@@ -254,7 +254,7 @@ fn namespaces_styles_extensions_and_custom_axis_formats_survive_conversion() {
 }
 #[test]
 fn literal_categories_convert_to_numeric_scatter_caches_and_back() {
-    let xml = source(include_bytes!("fixtures/charts/chart_pie01.xlsx"));
+    let xml = source(include_bytes!("../fixtures/charts/chart_pie01.xlsx"));
     let start = xml.find("<c:cat>").unwrap();
     let end = xml.find("</c:cat>").unwrap() + "</c:cat>".len();
     let mut xml = xml;
@@ -272,7 +272,7 @@ fn literal_categories_convert_to_numeric_scatter_caches_and_back() {
 }
 #[test]
 fn invalid_definitions_and_exhausted_budgets_fail_without_partial_results() {
-    let xml = source(include_bytes!("fixtures/charts/chart_column01.xlsx"));
+    let xml = source(include_bytes!("../fixtures/charts/chart_column01.xlsx"));
     for budget in [0, 1, xml.len()] {
         assert!(set_chart_kind(&xml, ChartKind::Line, &mut { budget }).is_err());
     }
@@ -290,7 +290,7 @@ fn invalid_definitions_and_exhausted_budgets_fail_without_partial_results() {
 
 #[test]
 fn horizontal_value_error_bars_follow_values_when_converting_to_scatter() {
-    let xml = source(include_bytes!("fixtures/charts/chart_bar01.xlsx")).replace(
+    let xml = source(include_bytes!("../fixtures/charts/chart_bar01.xlsx")).replace(
         "<c:cat>",
         "<c:errBars><c:errDir val=\"x\"/><c:errBarType val=\"both\"/><c:errValType val=\"fixedVal\"/><c:val val=\"2\"/></c:errBars><c:cat>",
     );

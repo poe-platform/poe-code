@@ -4,7 +4,7 @@ use safe_bash_rust::commands::spreadsheet::{
 const LIMIT: usize = 64 * 1024 * 1024;
 macro_rules! fixture {
     ($n:literal) => {
-        include_bytes!(concat!("fixtures/charts/chart_data_labels", $n, ".xlsx")).as_slice()
+        include_bytes!(concat!("../fixtures/charts/chart_data_labels", $n, ".xlsx")).as_slice()
     };
 }
 fn book(bytes: &[u8]) -> Spreadsheet {
@@ -258,7 +258,7 @@ fn aliases_foreign_properties_and_group_point_inheritance_survive_sparse_edits()
 
 #[test]
 fn unlabeled_charts_gain_live_formatted_labels_and_point_edits_render() {
-    let mut b = book(include_bytes!("fixtures/charts/chart_format02.xlsx"));
+    let mut b = book(include_bytes!("../fixtures/charts/chart_format02.xlsx"));
     let original = source(&b).to_owned();
     assert!(labels(&b.render_chart(0, &original, [480., 288.], LIMIT).unwrap()).is_empty());
     let changed = set_chart_labels(

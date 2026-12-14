@@ -16,8 +16,8 @@ fn changing_one_combined_plot_preserves_other_plots_shared_axes_and_sources() {
     // Original XlsxWriter combined02/04 fixtures (BSD-2-Clause), revision
     // 238e935a6980b648f7d7d09832f52e6b0565c2e8. See LICENSE.XlsxWriter.
     for bytes in [
-        include_bytes!("fixtures/charts/chart_combined02.xlsx").as_slice(),
-        include_bytes!("fixtures/charts/chart_combined04.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_combined02.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_combined04.xlsx").as_slice(),
     ] {
         let mut book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
         let original = source(&book).to_owned();
@@ -77,7 +77,7 @@ fn changing_one_combined_plot_preserves_other_plots_shared_axes_and_sources() {
 #[test]
 fn invalid_plot_changes_leave_chart_data_and_shared_axes_intact() {
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/charts/chart_combined03.xlsx"),
+        include_bytes!("../fixtures/charts/chart_combined03.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -95,7 +95,7 @@ fn invalid_plot_changes_leave_chart_data_and_shared_axes_intact() {
 #[test]
 fn changing_circular_plots_allocates_unique_axes_and_retains_the_other_plot() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/charts/chart_combined10.xlsx"),
+        include_bytes!("../fixtures/charts/chart_combined10.xlsx"),
         LIMIT,
     )
     .unwrap();

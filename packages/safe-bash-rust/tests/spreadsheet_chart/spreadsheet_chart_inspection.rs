@@ -18,7 +18,7 @@ fn source(bytes: &[u8]) -> String {
 // BSD-2-Clause; see ../src/commands/spreadsheet/LICENSE.XlsxWriter.
 #[test]
 fn original_titles_and_series_references_have_meaningful_roles_in_formula_order() {
-    let literal = source(include_bytes!("fixtures/charts/chart_bar06.xlsx"));
+    let literal = source(include_bytes!("../fixtures/charts/chart_bar06.xlsx"));
     let info = inspect_chart(&literal, &mut { LIMIT }).unwrap();
     assert_eq!(info.kind, Some(ChartKind::Bar));
     assert_eq!(info.title.as_deref(), Some("Title"));
@@ -33,7 +33,7 @@ fn original_titles_and_series_references_have_meaningful_roles_in_formula_order(
             (Some(2), ChartSourceRole::Values),
         ]
     );
-    let linked = source(include_bytes!("fixtures/charts/chart_bar07.xlsx"));
+    let linked = source(include_bytes!("../fixtures/charts/chart_bar07.xlsx"));
     let info = inspect_chart(&linked, &mut { LIMIT }).unwrap();
     assert!(info.title.is_none());
     assert_eq!(
@@ -67,7 +67,7 @@ fn original_titles_and_series_references_have_meaningful_roles_in_formula_order(
 
 #[test]
 fn title_edits_leave_axes_series_and_other_chart_settings_intact() {
-    let source = source(include_bytes!("fixtures/charts/chart_bar06.xlsx"));
+    let source = source(include_bytes!("../fixtures/charts/chart_bar06.xlsx"));
     assert_eq!(
         set_chart_title(&source, Some("Title"), &mut { LIMIT }).unwrap(),
         source
@@ -99,47 +99,47 @@ fn title_edits_leave_axes_series_and_other_chart_settings_intact() {
 fn original_plot_types_are_identified_without_changing_their_xml() {
     for (bytes, kind) in [
         (
-            include_bytes!("fixtures/charts/chart_bar01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_bar01.xlsx").as_slice(),
             ChartKind::Bar,
         ),
         (
-            include_bytes!("fixtures/charts/chart_bar09.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_bar09.xlsx").as_slice(),
             ChartKind::StackedBar,
         ),
         (
-            include_bytes!("fixtures/charts/chart_bar10.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_bar10.xlsx").as_slice(),
             ChartKind::PercentStackedBar,
         ),
         (
-            include_bytes!("fixtures/charts/chart_column01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_column01.xlsx").as_slice(),
             ChartKind::Column,
         ),
         (
-            include_bytes!("fixtures/charts/chart_column02.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_column02.xlsx").as_slice(),
             ChartKind::StackedColumn,
         ),
         (
-            include_bytes!("fixtures/charts/chart_column03.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_column03.xlsx").as_slice(),
             ChartKind::PercentStackedColumn,
         ),
         (
-            include_bytes!("fixtures/charts/chart_line01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_line01.xlsx").as_slice(),
             ChartKind::Line,
         ),
         (
-            include_bytes!("fixtures/charts/chart_area01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_area01.xlsx").as_slice(),
             ChartKind::Area,
         ),
         (
-            include_bytes!("fixtures/charts/chart_pie01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_pie01.xlsx").as_slice(),
             ChartKind::Pie,
         ),
         (
-            include_bytes!("fixtures/charts/chart_doughnut01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_doughnut01.xlsx").as_slice(),
             ChartKind::Doughnut,
         ),
         (
-            include_bytes!("fixtures/charts/chart_scatter01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_scatter01.xlsx").as_slice(),
             ChartKind::Scatter,
         ),
     ] {
@@ -188,9 +188,9 @@ fn without_main_title(source: &str) -> String {
 #[test]
 fn title_changes_preserve_all_other_xml_and_do_not_confuse_namespace_prefixes() {
     for bytes in [
-        include_bytes!("fixtures/charts/chart_bar06.xlsx").as_slice(),
-        include_bytes!("fixtures/charts/chart_bar07.xlsx").as_slice(),
-        include_bytes!("fixtures/charts/chart_bar01.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_bar06.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_bar07.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_bar01.xlsx").as_slice(),
     ] {
         let original = source(bytes)
             .replace("xmlns:c=", "xmlns:q=")
@@ -224,7 +224,7 @@ fn unsupported_combined_charts_keep_source_roles_and_title_edits() {
 }
 #[test]
 fn malformed_and_over_budget_chart_operations_fail_without_partial_results() {
-    let source = source(include_bytes!("fixtures/charts/chart_bar06.xlsx"));
+    let source = source(include_bytes!("../fixtures/charts/chart_bar06.xlsx"));
     assert!(inspect_chart(&source, &mut 0).is_err());
     assert!(set_chart_title(&source, Some("New"), &mut 0).is_err());
     assert!(set_chart_title(&source, Some("Bad\u{1}"), &mut { LIMIT }).is_err());
@@ -248,7 +248,7 @@ fn malformed_and_over_budget_chart_operations_fail_without_partial_results() {
 #[test]
 fn isolated_chart_previews_use_live_values_without_changing_the_workbook() {
     let mut book =
-        Spreadsheet::import_xlsx(include_bytes!("fixtures/charts/chart_bar06.xlsx"), LIMIT)
+        Spreadsheet::import_xlsx(include_bytes!("../fixtures/charts/chart_bar06.xlsx"), LIMIT)
             .unwrap();
     book.edit(&[(0, 0, 1, "42")], LIMIT).unwrap();
     let before = book.to_json();
@@ -273,7 +273,7 @@ fn isolated_chart_previews_use_live_values_without_changing_the_workbook() {
 
 #[test]
 fn linked_point_labels_are_not_series_names_and_keep_formula_order() {
-    let original = source(include_bytes!("fixtures/charts/chart_data_labels27.xlsx"));
+    let original = source(include_bytes!("../fixtures/charts/chart_data_labels27.xlsx"));
     let info = inspect_chart(&original, &mut { LIMIT }).unwrap();
     let mut formulas = Vec::new();
     map_chart_formulas(&original, &mut { LIMIT }, |f| {

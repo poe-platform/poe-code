@@ -2,7 +2,7 @@ use safe_bash_rust::commands::spreadsheet::{
     DrawingAnchor, DrawingMarker, Filter, FilterField, Spreadsheet,
 };
 const LIMIT: usize = 64 * 1024 * 1024;
-const BAR: &[u8] = include_bytes!("fixtures/charts/chart_bar01.xlsx");
+const BAR: &[u8] = include_bytes!("../fixtures/charts/chart_bar01.xlsx");
 fn near(actual: [f64; 4], expected: [f64; 4]) {
     for (a, b) in actual.into_iter().zip(expected) {
         assert!((a - b).abs() <= 1. / 9525., "{actual:?} != {expected:?}");
@@ -13,8 +13,8 @@ fn near(actual: [f64; 4], expected: [f64; 4]) {
 fn original_excel_chart_modes_move_and_resize_without_changing_chart_xml() {
     for file in [
         BAR,
-        include_bytes!("fixtures/charts/chart_column01.xlsx").as_slice(),
-        include_bytes!("fixtures/charts/chart_scatter01.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_column01.xlsx").as_slice(),
+        include_bytes!("../fixtures/charts/chart_scatter01.xlsx").as_slice(),
     ] {
         for mode in ["twoCell", "oneCell", "absolute"] {
             let mut book = Spreadsheet::import_xlsx(file, LIMIT).unwrap();

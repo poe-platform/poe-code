@@ -1,48 +1,48 @@
 use safe_bash_rust::commands::spreadsheet::Spreadsheet;
 const LIMIT: usize = 64 * 1024 * 1024;
-const BAR: &[u8] = include_bytes!("fixtures/charts/chart_bar01.xlsx");
+const BAR: &[u8] = include_bytes!("../fixtures/charts/chart_bar01.xlsx");
 
 #[test]
 fn original_xlsxwriter_charts_render_live_data_without_mutating_the_workbook() {
     for (source, kind, series) in [
         (BAR, "bar", 2),
         (
-            include_bytes!("fixtures/charts/chart_area01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_area01.xlsx").as_slice(),
             "area",
             2,
         ),
         (
-            include_bytes!("fixtures/charts/chart_doughnut01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_doughnut01.xlsx").as_slice(),
             "doughnut",
             1,
         ),
         (
-            include_bytes!("fixtures/charts/chart_scatter01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_scatter01.xlsx").as_slice(),
             "scatter",
             2,
         ),
         (
-            include_bytes!("fixtures/charts/chart_column02.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_column02.xlsx").as_slice(),
             "column",
             3,
         ),
         (
-            include_bytes!("fixtures/charts/chart_column03.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_column03.xlsx").as_slice(),
             "column",
             3,
         ),
         (
-            include_bytes!("fixtures/charts/chart_column01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_column01.xlsx").as_slice(),
             "column",
             3,
         ),
         (
-            include_bytes!("fixtures/charts/chart_line01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_line01.xlsx").as_slice(),
             "line",
             3,
         ),
         (
-            include_bytes!("fixtures/charts/chart_pie01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_pie01.xlsx").as_slice(),
             "pie",
             1,
         ),
@@ -132,7 +132,7 @@ fn invalid_chart_scales_and_hostile_labels_cannot_break_rendering() {
 #[test]
 fn scatter_axes_show_numeric_labels_and_honor_authored_x_bounds() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/charts/chart_scatter01.xlsx"),
+        include_bytes!("../fixtures/charts/chart_scatter01.xlsx"),
         LIMIT,
     )
     .unwrap();

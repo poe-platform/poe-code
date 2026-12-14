@@ -4,7 +4,7 @@ use safe_bash_rust::commands::spreadsheet::{
 };
 const LIMIT: usize = 64 * 1024 * 1024;
 fn book() -> Spreadsheet {
-    Spreadsheet::import_xlsx(include_bytes!("fixtures/charts/chart_column01.xlsx"), LIMIT).unwrap()
+    Spreadsheet::import_xlsx(include_bytes!("../fixtures/charts/chart_column01.xlsx"), LIMIT).unwrap()
 }
 fn source(book: &Spreadsheet) -> &str {
     book.options.drawings[&0].charts.values().next().unwrap()

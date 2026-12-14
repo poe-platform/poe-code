@@ -6,47 +6,47 @@ fn original_xlsxwriter_combined_charts_render_all_series_and_keep_the_workbook()
     // Original XlsxWriter comparison fixtures; BSD-2-Clause, LICENSE.XlsxWriter.
     for (source, count) in [
         (
-            include_bytes!("fixtures/charts/chart_combined01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_combined01.xlsx").as_slice(),
             2,
         ),
         (
-            include_bytes!("fixtures/charts/chart_combined02.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_combined02.xlsx").as_slice(),
             2,
         ),
         (
-            include_bytes!("fixtures/charts/chart_combined03.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_combined03.xlsx").as_slice(),
             3,
         ),
         (
-            include_bytes!("fixtures/charts/chart_combined04.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_combined04.xlsx").as_slice(),
             2,
         ),
         (
-            include_bytes!("fixtures/charts/chart_combined05.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_combined05.xlsx").as_slice(),
             2,
         ),
         (
-            include_bytes!("fixtures/charts/chart_combined06.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_combined06.xlsx").as_slice(),
             2,
         ),
         (
-            include_bytes!("fixtures/charts/chart_combined07.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_combined07.xlsx").as_slice(),
             2,
         ),
         (
-            include_bytes!("fixtures/charts/chart_combined08.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_combined08.xlsx").as_slice(),
             2,
         ),
         (
-            include_bytes!("fixtures/charts/chart_combined09.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_combined09.xlsx").as_slice(),
             2,
         ),
         (
-            include_bytes!("fixtures/charts/chart_combined10.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_combined10.xlsx").as_slice(),
             2,
         ),
         (
-            include_bytes!("fixtures/charts/chart_combined11.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_combined11.xlsx").as_slice(),
             2,
         ),
     ] {
@@ -95,11 +95,11 @@ fn height(svg: &str) -> f64 {
 fn shared_axes_include_every_group_and_secondary_axes_scale_independently() {
     for (source, secondary) in [
         (
-            include_bytes!("fixtures/charts/chart_combined02.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_combined02.xlsx").as_slice(),
             false,
         ),
         (
-            include_bytes!("fixtures/charts/chart_combined04.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_combined04.xlsx").as_slice(),
             true,
         ),
     ] {
@@ -131,7 +131,7 @@ fn shared_axes_include_every_group_and_secondary_axes_scale_independently() {
 #[test]
 fn mixed_groups_keep_unique_series_colors_and_secondary_axis_labels() {
     let book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/charts/chart_combined04.xlsx"),
+        include_bytes!("../fixtures/charts/chart_combined04.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -153,7 +153,7 @@ fn mixed_groups_keep_unique_series_colors_and_secondary_axis_labels() {
 #[test]
 fn combined_axis_labels_keep_their_authored_number_formats() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/charts/chart_combined04.xlsx"),
+        include_bytes!("../fixtures/charts/chart_combined04.xlsx"),
         LIMIT,
     )
     .unwrap();
@@ -176,7 +176,7 @@ fn combined_axis_labels_keep_their_authored_number_formats() {
 #[test]
 fn shared_category_axis_can_take_labels_from_another_plot() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/charts/chart_combined02.xlsx"),
+        include_bytes!("../fixtures/charts/chart_combined02.xlsx"),
         LIMIT,
     )
     .unwrap();

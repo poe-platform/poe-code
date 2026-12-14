@@ -5,7 +5,7 @@ use safe_bash_rust::commands::spreadsheet::Spreadsheet;
 const LIMIT: usize = 64 * 1024 * 1024;
 // Original chart part from LibreOffice tdf146487.pptx, chart2/qa/extras/data/pptx,
 // d5c36526e8cd74b16bcb9964d3ecd69d13b9e32a. See LICENSE.LibreOffice.
-const SOURCE: &str = include_str!("fixtures/charts/tdf146487-chart.xml");
+const SOURCE: &str = include_str!("../fixtures/charts/tdf146487-chart.xml");
 
 fn label(svg: &str, index: usize) -> &str {
     svg.split(&format!("<g data-label=\"{index}\">"))
@@ -33,7 +33,7 @@ fn dimension(label: &str, name: &str) -> f64 {
 #[test]
 fn original_office_extension_widths_bound_wrapped_chart_labels() {
     let mut book = Spreadsheet::new();
-    book.options.theme = Some(include_str!("fixtures/charts/tdf146487-theme.xml").into());
+    book.options.theme = Some(include_str!("../fixtures/charts/tdf146487-theme.xml").into());
     let sheet = book.add_sheet("Use Case Exploration").unwrap();
     // Restore the source cells from this standalone chart's original caches.
     book.edit(
@@ -74,7 +74,7 @@ fn original_office_extension_widths_bound_wrapped_chart_labels() {
 #[test]
 fn rich_runs_wrap_across_style_boundaries_without_losing_text_or_formatting() {
     let mut book = Spreadsheet::new();
-    book.options.theme = Some(include_str!("fixtures/charts/tdf146487-theme.xml").into());
+    book.options.theme = Some(include_str!("../fixtures/charts/tdf146487-theme.xml").into());
     let sheet = book.add_sheet("Use Case Exploration").unwrap();
     book.edit(&[(sheet, 57, 3, "Green"), (sheet, 57, 4, "112233")], LIMIT)
         .unwrap();
@@ -112,7 +112,7 @@ fn rich_runs_wrap_across_style_boundaries_without_losing_text_or_formatting() {
 #[test]
 fn invalid_foreign_and_disabled_widths_keep_existing_label_layout() {
     let mut book = Spreadsheet::new();
-    book.options.theme = Some(include_str!("fixtures/charts/tdf146487-theme.xml").into());
+    book.options.theme = Some(include_str!("../fixtures/charts/tdf146487-theme.xml").into());
     let sheet = book.add_sheet("Use Case Exploration").unwrap();
     book.edit(&[(sheet, 57, 3, "Green"), (sheet, 57, 4, "112233")], LIMIT)
         .unwrap();
@@ -143,7 +143,7 @@ fn invalid_foreign_and_disabled_widths_keep_existing_label_layout() {
 #[test]
 fn wrapped_rich_labels_survive_edits_json_and_excel_without_rewriting_labels() {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/charts/chart_wrapped_labels.xlsx"),
+        include_bytes!("../fixtures/charts/chart_wrapped_labels.xlsx"),
         LIMIT,
     )
     .unwrap();

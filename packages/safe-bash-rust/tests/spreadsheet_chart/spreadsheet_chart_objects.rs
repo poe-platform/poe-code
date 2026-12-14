@@ -1,8 +1,8 @@
 use office_package_rust::xml::{self, Node};
 use safe_bash_rust::commands::spreadsheet::{Spreadsheet, WorksheetDrawing};
 const LIMIT: usize = 64 * 1024 * 1024;
-const BAR: &[u8] = include_bytes!("fixtures/charts/chart_bar01.xlsx");
-const LINE: &[u8] = include_bytes!("fixtures/charts/chart_line01.xlsx");
+const BAR: &[u8] = include_bytes!("../fixtures/charts/chart_bar01.xlsx");
+const LINE: &[u8] = include_bytes!("../fixtures/charts/chart_line01.xlsx");
 
 fn drawing(source: &[u8]) -> WorksheetDrawing {
     Spreadsheet::import_xlsx(source, LIMIT)

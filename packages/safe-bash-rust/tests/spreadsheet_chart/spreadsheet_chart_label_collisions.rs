@@ -60,15 +60,15 @@ fn automatic_labels_avoid_each_other_across_series_and_chart_families() {
     for (name, bytes) in [
         (
             "line",
-            include_bytes!("fixtures/charts/chart_data_labels05.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_data_labels05.xlsx").as_slice(),
         ),
         (
             "column",
-            include_bytes!("fixtures/charts/chart_data_labels01.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_data_labels01.xlsx").as_slice(),
         ),
         (
             "pie",
-            include_bytes!("fixtures/charts/chart_data_labels11.xlsx").as_slice(),
+            include_bytes!("../fixtures/charts/chart_data_labels11.xlsx").as_slice(),
         ),
     ] {
         let mut book = Spreadsheet::import_xlsx(bytes, LIMIT).unwrap();
@@ -122,7 +122,7 @@ fn automatic_labels_avoid_each_other_across_series_and_chart_families() {
 
 fn coincident_lines() -> (Spreadsheet, String) {
     let mut book = Spreadsheet::import_xlsx(
-        include_bytes!("fixtures/charts/chart_data_labels05.xlsx"),
+        include_bytes!("../fixtures/charts/chart_data_labels05.xlsx"),
         LIMIT,
     )
     .unwrap();

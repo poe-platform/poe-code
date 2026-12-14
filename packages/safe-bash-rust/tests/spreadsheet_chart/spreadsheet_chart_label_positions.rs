@@ -4,22 +4,22 @@ use safe_bash_rust::commands::spreadsheet::Spreadsheet;
 const LIMIT: usize = 64 * 1024 * 1024;
 const INPUTS: [(&[u8], usize, [f64; 2]); 4] = [
     (
-        include_bytes!("fixtures/charts/testDataPointLabelCustomPos.xlsx"),
+        include_bytes!("../fixtures/charts/testDataPointLabelCustomPos.xlsx"),
         0,
         [-0.14621409921671025, -5.2887961029923464E-2],
     ),
     (
-        include_bytes!("fixtures/charts/testTdf130032.xlsx"),
+        include_bytes!("../fixtures/charts/testTdf130032.xlsx"),
         1,
         [-0.0438333333333334, 0.086794050743657],
     ),
     (
-        include_bytes!("fixtures/charts/tdf134978.xlsx"),
+        include_bytes!("../fixtures/charts/tdf134978.xlsx"),
         2,
         [-0.040_273_622_047_244_09, -0.256_353_528_725_576],
     ),
     (
-        include_bytes!("fixtures/charts/testCustomPosDataLabels.xlsx"),
+        include_bytes!("../fixtures/charts/testCustomPosDataLabels.xlsx"),
         2,
         [-0.11027682973075476, -0.0742140311063737],
     ),

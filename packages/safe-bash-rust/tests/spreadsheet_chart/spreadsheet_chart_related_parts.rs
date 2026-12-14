@@ -6,7 +6,7 @@ use safe_bash_rust::commands::{
 const LIMIT: usize = 64 * 1024 * 1024;
 // Original XlsxWriter regression fixture. Add the related style files written
 // by Excel while retaining the fixture's real chart and worksheet definitions.
-const BAR: &[u8] = include_bytes!("fixtures/charts/chart_bar01.xlsx");
+const BAR: &[u8] = include_bytes!("../fixtures/charts/chart_bar01.xlsx");
 const STYLE: &str = r#"<cs:chartStyle xmlns:cs="http://schemas.microsoft.com/office/drawing/2012/chartStyle" id="251"/>"#;
 const COLORS: &str = r#"<cs:colorStyle xmlns:cs="http://schemas.microsoft.com/office/drawing/2012/chartStyle" meth="cycle" id="10"/>"#;
 
@@ -165,7 +165,7 @@ fn independent_charts_with_colliding_part_names_keep_their_own_styles() {
 #[test]
 fn charts_appended_to_retained_images_keep_related_files() {
     let mut book =
-        Spreadsheet::import_xlsx(include_bytes!("fixtures/drawings/image01.xlsx"), LIMIT).unwrap();
+        Spreadsheet::import_xlsx(include_bytes!("../fixtures/drawings/image01.xlsx"), LIMIT).unwrap();
     let mut chart = Spreadsheet::import_xlsx(&fixture(STYLE), LIMIT).unwrap();
     book.options
         .drawings

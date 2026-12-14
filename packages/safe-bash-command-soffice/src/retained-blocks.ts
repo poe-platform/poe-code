@@ -12,7 +12,7 @@ import type { DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
 import type { DocxStories, DocxStoryStyle } from "./docx-stories.js";
 import type { DocxMathBox } from "./docx-math.js";
-export type RetainedDocxList = Pick<NonNullable<Awaited<ReturnType<import("./retained-docx-numbering.js").DocxNumbering["next"]>>>, "id" | "level" | "number" | "initialStarts" | "format" | "template" | "suffix" | "alignment" | "bold" | "italic" | "size"> & {fontFamily?: string | undefined; prefixBytes: number; indent: DocxIndent | undefined};
+export type RetainedDocxList = Pick<NonNullable<Awaited<ReturnType<import("./retained-docx-numbering.js").DocxNumbering["next"]>>>, "id" | "level" | "number" | "initialStarts" | "isLegal" | "format" | "template" | "suffix" | "alignment" | "bold" | "italic" | "size"> & {fontFamily?: string | undefined; prefixBytes: number; indent: DocxIndent | undefined};
 
 /** Scalar handles into a shared bounded collection of retained text blocks. */
 export interface RetainedTextSnapshot { readonly firstPage: number; readonly firstBlock: number; readonly count: number }

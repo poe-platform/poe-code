@@ -85,7 +85,14 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       transform = ` draw:transform="rotate (${-radians}) translate (${x}pt ${y}pt)"`;
     }
     const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`) : "";
-    await append(output, `<draw:frame draw:name="Image${index + 1}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "page" : "as-char"}" svg:width="${image.width}pt" svg:height="${image.height}pt"${transform}${position ? ` text:anchor-page-number="1" svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`);
+    await append(output, `<draw:frame draw:name="Image${index + 1}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "page" : "as-char"}" svg:width="${image.width}pt" svg:height="${image.height}pt"${transform}${position ? ` text:anchor-page-number="1" svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`);
+    if (image.title?.size) {
+      await append(output, "<svg:title>");
+      const decoder = new TextDecoder();
+      for await (const bytes of read(image.title)) await append(output, escape(decoder.decode(bytes, {stream: true})));
+      await append(output, escape(decoder.decode()) + "</svg:title>");
+    }
+    await append(output, "</draw:frame>");
   };
   const noteBody = async (output: RetainedSpans, note: NonNullable<Exclude<FootnoteLine, string>["content"]>) => {
     const blocks = new RetainedOfficeBlocks(storage, signal);

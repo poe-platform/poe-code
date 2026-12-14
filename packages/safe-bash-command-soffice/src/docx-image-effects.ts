@@ -1,12 +1,13 @@
 import type {OfficeElement, OfficeXml} from "./retained-office-xml.js";
 import type {RetainedImage} from "./retained-blocks.js";
 
-/** Explicit DrawingML outer shadows on editable inline pictures. */
-export async function docxImageShadow(xml: OfficeXml, drawing: OfficeElement): Promise<RetainedImage["shadow"]> {
+/** DrawingML effects retained on editable inline pictures; glow stays a Writer graphic. */
+export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement): Promise<{shadow?: RetainedImage["shadow"]; softEdgeRadius?: number}> {
+  const result: {shadow?: RetainedImage["shadow"]; softEdgeRadius?: number} = {};
   const attribute = async (element: OfficeElement, name: string) => {
     const range = await xml.attribute(element, name);
     if (!range) return undefined;
-    if (range.length > 64) throw new Error("Invalid DOCX picture shadow attribute");
+    if (range.length > 64) throw new Error(`Invalid DOCX picture ${name === "rad" ? "soft edge" : "shadow"} attribute`);
     let value = "";
     for await (const bytes of xml.xml.value(range, true)) value += new TextDecoder().decode(bytes);
     return value.trim();
@@ -17,12 +18,20 @@ export async function docxImageShadow(xml: OfficeXml, drawing: OfficeElement): P
     const digits = text.startsWith("-") || text.startsWith("+") ? text.slice(1) : text;
     const value = Number(text);
     if (!digits || [...digits].some(c => c < "0" || c > "9") || !Number.isSafeInteger(value))
-      throw new Error("Invalid DOCX picture shadow geometry");
+      throw new Error(`Invalid DOCX picture ${name === "rad" ? "soft edge" : "shadow"} geometry`);
     return value;
   };
   for await (const properties of xml.elements(drawing.open + 1, drawing.end, ["spPr"], true))
     for await (const effects of xml.elements(properties.open + 1, properties.end, ["effectLst"]))
-      for await (const shadow of xml.elements(effects.open + 1, effects.end, ["outerShdw"])) {
+      for await (const shadow of xml.elements(effects.open + 1, effects.end, ["outerShdw", "softEdge"], true)) {
+        if (await xml.name(shadow.name) === "softEdge") {
+          const radius = await integer(shadow, "rad", 0);
+          if (radius < 0 || radius > 27273042316900) throw new Error("Invalid DOCX picture soft edge radius");
+          // DrawingML convertEmuToHmm rounds directly to hundredths of a millimeter.
+          result.softEdgeRadius = Math.round(radius / 360) / 100;
+          continue;
+        }
+        if (result.shadow) continue;
         // Transformed shadows have separate retention requirements.
         if (await integer(shadow, "sx", 100000) !== 100000 ||
             await integer(shadow, "sy", 100000) !== 100000 || await integer(shadow, "kx", 0) !== 0 || await integer(shadow, "ky", 0) !== 0) continue;
@@ -43,8 +52,9 @@ export async function docxImageShadow(xml: OfficeXml, drawing: OfficeElement): P
           // both offsets and blur through internal twips before exporting mm100.
           const angle = direction * Math.PI / 10800000, mm100 = Math.trunc(distance / 360);
           const offset = (projection: number) => Math.round(Math.round(Math.trunc(mm100 * projection) * 72 / 127) * 127 / 72) / 100;
-          return {x: offset(Math.cos(angle)), y: offset(Math.sin(angle)), color: Number.parseInt(rgb, 16), opacity, blur: Math.round(Math.round(Math.trunc(blur / 360) * 72 / 127) * 127 / 72) / 100};
+          result.shadow = {x: offset(Math.cos(angle)), y: offset(Math.sin(angle)), color: Number.parseInt(rgb, 16), opacity, blur: Math.round(Math.round(Math.trunc(blur / 360) * 72 / 127) * 127 / 72) / 100};
+          break;
         }
       }
-  return undefined;
+  return result;
 }

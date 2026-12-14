@@ -112,8 +112,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     if (image.shadow) {
       const {x, y, color, opacity, blur} = image.shadow;
-      graphicProperties += ` draw:shadow="visible" draw:shadow-offset-x="${x}mm" draw:shadow-offset-y="${y}mm" draw:shadow-color="#${color.toString(16).padStart(6, "0")}" draw:shadow-opacity="${opacity}%" loext:shadow-blur="${blur}mm" style:run-through="foreground"`;
+      graphicProperties += ` draw:shadow="visible" draw:shadow-offset-x="${x}mm" draw:shadow-offset-y="${y}mm" draw:shadow-color="#${color.toString(16).padStart(6, "0")}" draw:shadow-opacity="${opacity}%" loext:shadow-blur="${blur}mm"`;
     }
+    if (image.softEdgeRadius !== undefined) graphicProperties += ` loext:softedge-radius="${image.softEdgeRadius}mm"`;
+    if (!position && (image.shadow || image.softEdgeRadius !== undefined)) graphicProperties += ' style:run-through="foreground"';
     let transform = "";
     if (rotation) {
       // Explicit mirroring makes Writer import this as a rotated graphic, not a
@@ -132,7 +134,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     // LibreOffice imports parentless automatic graphic styles as Draw shapes.
     // Plain unrotated frames keep Writer identity, including empty/glow effects.
-    const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`, "", rotation || image.shadow ? "" : "Graphics") : "";
+    const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`, "", rotation || image.shadow || image.softEdgeRadius !== undefined ? "" : "Graphics") : "";
     const [width, height] = [image.width, image.height].map(size => {
       if (!rotation) return `${size}pt`;
       const hundredthsMm = Math.round(size * 2540 / 72);

@@ -130,6 +130,8 @@ export interface RetainedTable {
 }
 
 export interface RetainedImage {
+  /** Editable soft-edge radius in millimeters; zero still has Draw identity. */
+  readonly softEdgeRadius?: number | undefined;
   /** Editable outer shadow offsets and blur radius in millimeters, opacity in percent. */
   readonly shadow?: {readonly x: number; readonly y: number; readonly color: number; readonly opacity: number; readonly blur: number} | undefined;
   readonly margins?: import("./odt-image.js").OdtImageMargins | undefined;

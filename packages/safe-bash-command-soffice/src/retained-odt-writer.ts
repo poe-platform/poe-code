@@ -461,7 +461,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     let textProperties = "";
     let storyHref: SofficeSnapshot | undefined;
     for (const part of parts) {
-      if (textProperties && (!("text" in part) || part.paragraphEnd || part.storyHref?.position !== storyHref?.position || part.storyHref?.size !== storyHref?.size)) {
+      if (textProperties && (!("text" in part) || part.paragraphEnd || part.bookmarks || part.storyHref?.position !== storyHref?.position || part.storyHref?.size !== storyHref?.size)) {
         await append(masters, "</text:span>" + (storyHref ? "</text:a>" : "")); textProperties = ""; storyHref = undefined;
       }
       if (tableOpen && (!("row" in part) || !part.continuesTable)) {
@@ -499,6 +499,18 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       } else if ("text" in part) {
         // The paragraph container already represents this retained terminator.
         if (part.paragraphEnd) continue;
+        if (part.bookmarks) {
+          for await (const mark of readBookmarkRanges(storage, signal, part.bookmarks)) {
+            await append(masters, `<text:${mark.kind} text:name="`);
+            const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+            for await (const bytes of read(mark.name)) {
+              await append(masters, escape(decoder.decode(bytes, {stream: true})));
+              await yieldTurn(signal);
+            }
+            await append(masters, `${escape(decoder.decode())}"/>`);
+          }
+          continue;
+        }
         const size = part.escapementSize ?? part.size;
         const properties = `<style:text-properties fo:font-weight="${part.bold ? "bold" : "normal"}" fo:font-style="${part.italic ? "italic" : "normal"}"${part.color ? ` fo:color="#${part.color}"` : ""}` +
           ` style:font-weight-complex="${part.boldCs ? "bold" : "normal"}"` +

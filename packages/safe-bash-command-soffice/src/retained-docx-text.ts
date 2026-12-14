@@ -1039,6 +1039,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               finally { await styleXml?.xml.close(); }
               const storyLinks = new SpanMap(storage, signal);
+              const storyBookmarks = new RetainedDocxBookmarks(storage, signal), storyBookmarkStarts = new SpanMap(storage, signal);
               const relPath = path!.slice(0, path!.lastIndexOf("/") + 1) + "_rels/" + path!.slice(path!.lastIndexOf("/") + 1) + ".rels";
               const relPart = await names.get(await literal(relPath));
               if (relPart) {
@@ -1251,6 +1252,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                       for await (const bytes of read(span)) add(decoder.decode(bytes, {stream: true}));
                       add(decoder.decode());
                     }
+                    index = element.end; break;
+                  }
+                } else if (name === "bookmarkStart" || name === "bookmarkEnd") {
+                  for await (const element of story.elements(index, story.count, [name], true)) {
+                    const marks = new RetainedSpans(storage, signal);
+                    await storyBookmarks.endpoint(story, element, index, marks, storyBookmarkStarts);
+                    const bookmarks = await marks.finish();
+                    if (bookmarks.size) content.parts.push({text: "", bookmarks});
                     index = element.end; break;
                   }
                 } else if (["br", "cr", "tab"].includes(name)) {

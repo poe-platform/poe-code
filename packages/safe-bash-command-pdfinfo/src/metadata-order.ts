@@ -12,15 +12,19 @@ export async function* sortMetadataIndices(
   let turns = 0, failed = false;
   async function checkpoint() { signal?.throwIfAborted(); if (++turns % 64 === 0) await yieldTurn(signal); }
   async function* encode(indices: AsyncIterable<number> | Iterable<number>) {
-    let bytes = new Uint8Array(512), view = new DataView(bytes.buffer), used = 0;
-    for await (const index of indices) {
-      await checkpoint(); view.setFloat64(used, index, true); used += 8;
-      if (used === bytes.length) { yield bytes; bytes = new Uint8Array(512); view = new DataView(bytes.buffer); used = 0; }
-    }
-    if (used) yield bytes.slice(0, used);
+    const release = storage.memoryBudget?.reserve(512);
+    try {
+      const bytes = new Uint8Array(512), view = new DataView(bytes.buffer);
+      let used = 0;
+      for await (const index of indices) {
+        await checkpoint(); view.setFloat64(used, index, true); used += 8;
+        if (used === bytes.length) { yield bytes; used = 0; }
+      }
+      if (used) yield bytes.subarray(0, used);
+    } finally { release?.(); }
   }
   async function stage(indices: AsyncIterable<number> | Iterable<number>) {
-    const source = await PdfFileSource.fromStream(storage.fs, storage.directory, encode(indices), { ...(signal ? { signal } : {}) });
+    const source = await PdfFileSource.fromStream(storage.fs, storage.directory, encode(indices), { ...(signal ? { signal } : {}), ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}) });
     live.add(source); return source;
   }
   async function close(source: PdfFileSource) { await source.close(); live.delete(source); }
@@ -55,6 +59,7 @@ export async function* sortMetadataIndices(
     }
     levels[level] = current;
   }
+  const release = storage.memoryBudget?.reserve(64 * 8);
   try {
     let tail: number[] = [];
     for await (const index of input) { await checkpoint(); tail.push(index); if (tail.length === 64) { await add(tail); tail = []; } }
@@ -67,6 +72,7 @@ export async function* sortMetadataIndices(
     if (combined) yield* read(combined);
   } catch (error) { failed = true; throw error; } finally {
     const results = await Promise.allSettled([...live].map(source => source.close()));
+    release?.();
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
   }
 }

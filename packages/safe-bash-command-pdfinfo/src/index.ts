@@ -15,6 +15,7 @@ import {
 } from "safe-bash-contracts/command";
 import { createBytePipe, readBytes, writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
+import { PdfMemoryBudget, PdfMemoryArena } from "@poe-code/pdf-ast";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import { PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, type PdfOutputEntry, type PdfIndexStorage, type PdfRetainedDestination, type PdfRetainedFont, type PdfRetainedAttachment, PdfDocument, dictGet, decodePdfString, decodeFontCharacters, resolvePageFonts, type ResolvedPageFont, parseContentStream, type PdfPage, type PdfCosNode, type PdfCosDict, type ParsedCosDocument, type PdfXRefEntry, type PdfIndirectObject } from "@poe-code/pdf-ast";
 
@@ -2072,7 +2073,23 @@ async function executeRetainedPdf<Plan extends { inputPath: string; password: st
   const invocation = createOutputOperation(context, { write: async () => {} });
   const signal = invocation.signal;
   const output = invocation.child(context.stdout).output;
-  const emit = (text: string | Uint8Array) => writeBytes(output, typeof text === "string" ? new TextEncoder().encode(text) : text, signal);
+  const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined;
+  async function emitTo(sink: typeof output, text: string | Uint8Array) {
+    if (typeof text !== "string") {
+      for (let offset = 0; offset < text.length; offset += 65536) await writeBytes(sink, text.subarray(offset, offset + 65536), signal);
+      return;
+    }
+    const size = Math.min(65536, text.length * 3);
+    const release = memoryBudget?.reserve(size);
+    try {
+      const bytes = new Uint8Array(size), encoder = new TextEncoder();
+      for (let offset = 0; offset < text.length;) {
+        const { read, written } = encoder.encodeInto(text.slice(offset), bytes);
+        await writeBytes(sink, bytes.subarray(0, written), signal); offset += read;
+      }
+    } finally { release?.(); }
+  }
+  const emit = (text: string | Uint8Array) => emitTo(output, text);
   const error = async (text: string, exitCode: number) => {
     await writeBytes(context.stderr, new TextEncoder().encode(text), signal); return { exitCode };
   };
@@ -2081,7 +2098,7 @@ async function executeRetainedPdf<Plan extends { inputPath: string; password: st
   let failed = false;
   try {
     if ("exitCode" in plan) { if (plan.stdout) await emit(plan.stdout); return await error(plan.stderr, plan.exitCode); }
-    const storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp") };
+    const storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp"), ...(memoryBudget ? { memoryBudget } : {}) };
     const maxInputBytes = Math.min(InputByteBudget.limit(options.limits?.maxInputBytes), context.inputBudget?.maxBytes ?? Infinity);
     await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
     try {
@@ -2090,10 +2107,10 @@ async function executeRetainedPdf<Plan extends { inputPath: string; password: st
           let total = 0, turns = 0;
           for await (const bytes of readBytes(context.stdin, signal)) { if (++turns % 64 === 0) await yieldTurn(signal); total += bytes.length; context.inputBudget?.check(total); yield bytes; }
         }
-        source = await PdfFileSource.fromStream(context.fs, storage.directory, input(), { maxInputBytes, signal });
+        source = await PdfFileSource.fromStream(context.fs, storage.directory, input(), { maxInputBytes, signal, ...(memoryBudget ? { memoryBudget } : {}) });
       } else {
         const path = resolvePath(context.cwd, plan.inputPath);
-        source = await PdfFileSource.open(context.fs, path, { maxInputBytes, signal });
+        source = await PdfFileSource.open(context.fs, path, { maxInputBytes, signal, ...(memoryBudget ? { memoryBudget } : {}) });
         context.inputBudget?.check(source.size);
       }
     } catch (failure) {
@@ -2115,17 +2132,19 @@ async function executeRetainedPdf<Plan extends { inputPath: string; password: st
     if (style !== "info") return await inspect(document, plan, { storage, signal, emit, error, fileSize: source.size });
     // Preserve the buffered command's all-or-nothing inspection errors while
     // keeping the output payload in caller-backed storage, not a resident string.
+    // One consumed, one queued and one pending chunk can coexist in the pipe.
+    const releasePipe = memoryBudget?.reserve(3 * 65536);
     const pipe = createBytePipe({ highWaterMark: 1, signal });
     let stagedOutput: PdfFileSource | undefined, inspectionFailed = false;
     let stagingFailure: { reason: unknown } | undefined;
-    const staging = PdfFileSource.fromStream(storage.fs, storage.directory, pipe.readable, { signal }).catch(async failure => {
+    const staging = PdfFileSource.fromStream(storage.fs, storage.directory, pipe.readable, { signal, ...(memoryBudget ? { memoryBudget } : {}) }).catch(async failure => {
       stagingFailure = { reason: failure };
       await pipe.abort(failure); throw failure;
     });
     void staging.catch(() => {});
     try {
       const result = await inspect(document, plan, { storage, signal, error, fileSize: source.size,
-        emit: text => writeBytes(pipe.writable, typeof text === "string" ? new TextEncoder().encode(text) : text, signal),
+        emit: text => emitTo(pipe.writable, text),
       });
       await pipe.close(); stagedOutput = await staging;
       if (result.exitCode === 0) for await (const bytes of stagedOutput.stream(0, stagedOutput.size, signal)) await writeBytes(output, bytes, signal);
@@ -2137,12 +2156,15 @@ async function executeRetainedPdf<Plan extends { inputPath: string; password: st
       if (stagingFailure && failure instanceof Error && "code" in failure && failure.code === "EPIPE") throw stagingFailure.reason;
       throw failure;
     } finally {
-      await stagedOutput?.close().catch(failure => { if (!inspectionFailed) throw failure; });
+      try { await stagedOutput?.close().catch(failure => { if (!inspectionFailed) throw failure; }); }
+      finally { releasePipe?.(); }
     }
   } catch (failure) { failed = true; throw failure; } finally {
     // Close all acquired resources even if one backend cleanup fails.
-    const results = await Promise.allSettled([document?.close(), source?.close(), invocation.close()]);
-    if (!failed) await Promise.all(results.map(result => result.status === "rejected" ? Promise.reject(result.reason) : undefined));
+    try {
+      const results = await Promise.allSettled([document?.close(), source?.close(), invocation.close()]);
+      if (!failed) await Promise.all(results.map(result => result.status === "rejected" ? Promise.reject(result.reason) : undefined));
+    } finally { memoryBudget?.close(); }
   }
 }
 
@@ -2150,9 +2172,12 @@ async function executeRetainedPdf<Plan extends { inputPath: string; password: st
 export async function executePdfdetach(context: CommandContext, options: PdfinfoCommandOptions = {}): Promise<{ exitCode: number }> {
   return executeRetainedPdf(context, options, parsePdfdetachArgs(getCommandArguments(context).args), async (doc, plan, { storage, signal, emit, error }) => {
     let outputs: PdfStagedOutputs | undefined; let failed = false;
+    const memory = new PdfMemoryArena(storage.memoryBudget);
     try {
       const attachments: PdfRetainedAttachment[] = [];
-      for await (const attachment of doc.attachments()) attachments.push(attachment);
+      for await (const attachment of doc.attachments()) {
+        memory.retain(128 + attachment.name.length * 2); attachments.push(attachment);
+      }
       attachments.sort(compareAttachmentNames);
       if (plan.listOnly) {
         let count = 0;
@@ -2193,7 +2218,8 @@ export async function executePdfdetach(context: CommandContext, options: Pdfinfo
       }
       return { exitCode: 0 };
     } catch (failure) { failed = true; throw failure; } finally {
-      await outputs?.close().catch(failure => { if (!failed) throw failure; });
+      try { await outputs?.close().catch(failure => { if (!failed) throw failure; }); }
+      finally { memory.close(); }
     }
   });
 }

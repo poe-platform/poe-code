@@ -61,4 +61,8 @@ atomic ancestry-checked publication. The commands create `TMPDIR` (default `/tmp
 and any missing parent directories before staging input or output.
 Use external storage for large files; an in-memory filesystem stores its files in
 RAM. Input limits are checked before range reads, and file writes use the shared
-shell output budget. The map-based CLI runners remain buffering convenience APIs. For `-url`, `inspectPdfBytes` and `runPdfinfoCli` return exact `stdoutBytes` alongside UTF-8 display text in `stdout`; use the bytes for non-UTF-8 targets. Pass `timeZone` in `inspectPdfBytes` options or as the fifth argument to `runPdfinfoCli` to select the timezone for default date output; ISO and raw dates preserve the PDF values.
+shell output budget. `pdfinfo`, `pdffonts`, and `pdfdetach` also share the caller's
+working-memory allowance (`ShellLimits.maxMemoryBytes` or `CommandContext.memoryBudget`)
+across file/stdin sources, PDF indexes, sorting, and staged output. Reservations
+are released on completion, quota rejection, cancellation, and output failure;
+this bounds cooperating working storage rather than process RSS. The map-based CLI runners remain buffering convenience APIs. For `-url`, `inspectPdfBytes` and `runPdfinfoCli` return exact `stdoutBytes` alongside UTF-8 display text in `stdout`; use the bytes for non-UTF-8 targets. Pass `timeZone` in `inspectPdfBytes` options or as the fifth argument to `runPdfinfoCli` to select the timezone for default date output; ISO and raw dates preserve the PDF values.

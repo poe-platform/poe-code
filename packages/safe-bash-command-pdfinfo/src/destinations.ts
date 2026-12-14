@@ -20,13 +20,18 @@ export function formatDestination(name: string, target: NonNullable<PdfRetainedD
 export async function* sortedDestinations(input: AsyncIterable<PdfRetainedDestination>, storage: PdfIndexStorage, signal: AbortSignal): AsyncGenerator<PdfRetainedDestination> {
   async function* records() {
     for await (const destination of input) {
-      const bytes = new TextEncoder().encode(JSON.stringify(destination));
-      const header = new Uint8Array(4);
-      new DataView(header.buffer).setUint32(0, bytes.length);
-      yield header; yield bytes;
+      // JSON escaping can expand a code unit to six ASCII characters; admit
+      // the serialized string, encoded bytes and fixed record fields first.
+      const release = storage.memoryBudget?.reserve(512 + 24 * (destination.name.length + (destination.target?.kind.length ?? 0)) + 64 * (destination.target?.operands.length ?? 0));
+      try {
+        const bytes = new TextEncoder().encode(JSON.stringify(destination));
+        const header = new Uint8Array(4);
+        new DataView(header.buffer).setUint32(0, bytes.length);
+        yield header; yield bytes;
+      } finally { release?.(); }
     }
   }
-  const source = await PdfFileSource.fromStream(storage.fs, storage.directory, records(), { signal });
+  const source = await PdfFileSource.fromStream(storage.fs, storage.directory, records(), { signal, ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}) });
   async function length(offset: number) {
     const bytes = await source.read(offset, 4, signal);
     return new DataView(bytes.buffer, bytes.byteOffset, 4).getUint32(0);

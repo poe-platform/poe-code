@@ -48,6 +48,7 @@
   },
   "devDependencies": {
     "safe-bash-checksum-engine": "npm:@poe-platform/safe-bash-checksum-engine@0.0.17",
-    "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.21"
+    "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.21",
+    "@poe-code/spreadsheet-format-xlsx": "npm:@poe-platform/spreadsheet-format-xlsx@0.0.7"
   }
 }

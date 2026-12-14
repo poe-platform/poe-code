@@ -3,6 +3,7 @@ import { retainedBiffExternalNames, type RetainedExternalName } from "./biff-ext
 import { SsconvertError, type CapabilityContext, type Diagnostic } from "@poe-code/spreadsheet-engine/contracts";
 import type { Workbook, CellValue, NamedExpression } from "@poe-code/spreadsheet-ast";
 import type { FormulaNode, ParsePosition, ReferenceEndpoint } from "@poe-code/spreadsheet-engine/formulas/ast";
+import { excelGrammar } from "@poe-code/spreadsheet-engine/formulas/conventions";
 import { parseExpression } from "@poe-code/spreadsheet-engine/formulas/parser";
 import { parseNamedExpression } from "@poe-code/spreadsheet-engine/formulas/named-expressions";
 import { biffFunctions } from "./biff-source.js";
@@ -18,6 +19,11 @@ const functions = new Map(Object.entries(biffFunctions).map(([id, spec]) => [spe
 // Gnumeric 1.12.61 ms-excel-read.c excel97_func_desc: these must be macros, not addins.
 const macroFunctions = new Set(["AVERAGEIF", "AVERAGEIFS", "CUBEKPIMEMBER", "CUBEMEMBER", "CUBEMEMBERPROPERTY",
   "CUBERANKEDMEMBER", "CUBESET", "CUBESETCOUNT", "CUBEVALUE", "COUNTIFS", "IFERROR", "SUMIFS"]);
+
+// Only registered Excel aliases with a BIFF representation are native functions.
+const functionAliases = new Map(Object.entries(excelGrammar.functionAliases ?? {})
+  .filter(([name]) => functions.has(name) || macroFunctions.has(name))
+  .map(([name, alias]) => [alias, name]));
 
 export interface CompiledBiffFormula {
   readonly tokens: Uint8Array;
@@ -422,7 +428,8 @@ export class BiffFormulaWriter {
           relocations.push({ offset: bytes.length + 1, index, kind: "name" }); push(data);
         }
       } else if (node.kind === "call") {
-        const name = node.name.toUpperCase(), known = functions.get(name);
+        const sourceName = node.name.toUpperCase();
+        const name = functionAliases.get(sourceName) ?? sourceName, known = functions.get(name);
         const macro = macroFunctions.has(name), external = !known || known.id === 255;
         const spec = macro && name === "IFERROR" ? { id: 255, min: 2, max: 2 } : external ?
           { id: 255, min: node.args.length, max: node.args.length } : known!;

@@ -1307,7 +1307,7 @@ impl PageOutput {
         self.bodies[0] = catalog;
         let mut tree =
             format!("<<\n/Type /Pages\n/Count {}\n/Kids [ ", self.pages.len()).into_bytes();
-        for r in self.pages {
+        for r in &self.pages {
             write!(tree, "{r} 0 R ").ok()?;
         }
         tree.extend_from_slice(b"]\n>>");

@@ -11,6 +11,7 @@ import {RetainedOfficeBlocks} from "./retained-office-blocks.js";
 import type {FootnoteLine} from "./docx-footnotes.js";
 import type {RetainedTextBlocks, RetainedImage} from "./retained-blocks.js";
 import type {SofficeSnapshot} from "./retained-input.js";
+import type {DocxRunBorder} from "./docx-run-border.js";
 import type {DocxTabStop} from "./docx-tab-stops.js";
 import type {DocxStories, DocxStoryStyle} from "./docx-stories.js";
 import {docxPageNumberFormats, sameDocxPageSize, type DocxPageSize} from "./docx-page-size.js";
@@ -20,6 +21,16 @@ const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1
 // XML readers normalize literal CR/CRLF; character references preserve authored CR.
 const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("\r", "&#13;");
 const text = (value: string) => escape(value).replaceAll(" ", "<text:s/>").replaceAll("\t", "<text:tab/>").replaceAll("\n", "<text:line-break/>");
+
+function odtRunBorder(border: DocxRunBorder): string {
+  const kind = border.style === "thick" || !border.style ? "solid" : border.style === "dotDash" ? "dash-dot" : border.style === "dotDotDash" ? "dash-dot-dot" : border.style;
+  let properties = ` loext:border="${border.width}pt ${kind} #${border.color}" loext:padding="${border.space}pt"`;
+  if (border.style === "double") {
+    const component = border.width / 3;
+    properties += ` loext:border-line-width="${component}pt ${component}pt ${component}pt"`;
+  }
+  return properties;
+}
 
 // Writer starts TextToTable with 65535 twips and equal integer cell widths.
 // Resizing truncates cumulative boundaries. GetTabCols truncates them to 10000
@@ -261,15 +272,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (locale?.length === 2 ? ` fo:language="${escape(locale[0]!)}" fo:country="${escape(locale[1]!)}"` : "") +
             (active.position ? ` style:text-position="${active.position * 50 / (size ?? 11)}% 100%"` :
               verticalAlign || nextRepeatedEndnote ? ` style:text-position="${nextRepeatedEndnote || verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
-          if (active.border) {
-            const border = active.border;
-            const kind = border.style === "thick" || !border.style ? "solid" : border.style === "dotDash" ? "dash-dot" : border.style === "dotDotDash" ? "dash-dot-dot" : border.style;
-            properties += ` loext:border="${border.width}pt ${kind} #${border.color}" loext:padding="${border.space}pt"`;
-            if (border.style === "double") {
-              const component = border.width / 3;
-              properties += ` loext:border-line-width="${component}pt ${component}pt ${component}pt"`;
-            }
-          } else if (active.borderNone) properties += ' loext:border="none" loext:padding="0pt"';
+          if (active.border) properties += odtRunBorder(active.border);
+          else if (active.borderNone) properties += ' loext:border="none" loext:padding="0pt"';
         }
         // Keep adjacent text in one span when its formatting and retained link are identical.
         const coalesced = opened && properties === currentProperties &&
@@ -439,7 +443,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           (part.fontFamilyCs ? ` style:font-family-complex="${escape(part.fontFamilyCs)}"` : "") +
           (part.underline === true || part.underline === 1 || part.underline === 2 || part.underline === 3 || part.underline === 4 || part.underline === 5 || part.underline === 6 ? ` style:text-underline-style="${part.underline === 4 ? "wave" : part.underline === 5 ? "dotted" : part.underline === 6 ? "dash" : "solid"}" style:text-underline-type="${part.underline === 2 ? "double" : "single"}" style:text-underline-width="auto" style:text-underline-color="${part.underlineColor ? `#${part.underlineColor}` : "font-color"}"` : ' style:text-underline-style="none"') +
           (part.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +
-          (part.strike ? ` style:text-line-through-style="solid" style:text-line-through-type="${part.strike === "double" ? "double" : "single"}" style:text-line-through-width="auto"` : ' style:text-line-through-style="none"') + "/>";
+          (part.strike ? ` style:text-line-through-style="solid" style:text-line-through-type="${part.strike === "double" ? "double" : "single"}" style:text-line-through-width="auto"` : ' style:text-line-through-style="none"') +
+          (part.border ? odtRunBorder(part.border) : "") + "/>";
         // Even equal formatting boundaries affect Writer's line metrics around
         // breaks. Compare the exported properties and stream one contiguous span.
         if (properties !== textProperties) {

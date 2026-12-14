@@ -15,8 +15,8 @@ function text(node: XmlElement): string {
   if (node.localName === "s") return " ".repeat(Number(attr(node, "c") ?? 1));
   return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
 }
-const source = async (gutter: number, wrapped = false) => new Uint8Array(await readFile(new URL(`./fixtures/docx-left-gutter/column-limits-next-gutter-${gutter * 20}-rtl0-c1${wrapped ? "-wrap" : ""}.docx`, import.meta.url)));
-function inspect(output: Uint8Array, input: Uint8Array, gutter: number) {
+const source = async (gutter: number, wrapped = false, side = "left", columns = 1) => new Uint8Array(await readFile(new URL(`./fixtures/docx-${side}-gutter/column-limits-next-gutter-${gutter * 20}-rtl${side === "right" ? 1 : 0}-c${columns}${wrapped ? "-wrap" : ""}.docx`, import.meta.url)));
+function inspect(output: Uint8Array, input: Uint8Array, gutter: number, side = "left") {
   const parts = readZipArchiveEntries(output);
   const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
   const styles = [...elements(parseXml(decode(parts.get("styles.xml"))))];
@@ -24,11 +24,15 @@ function inspect(output: Uint8Array, input: Uint8Array, gutter: number) {
   const layout = styles.find(node => node.localName === "page-layout" && attr(node, "name") === attr(master, "page-layout-name"))!;
   const properties = layout.children.find(node => node.localName === "page-layout-properties")!;
   // LibreOffice WASM 2.7.2 records 1.528in / 0.278in for the 20pt gutter:
-  // the serialized left margin includes the separately editable gutter.
-  assert.equal(attr(properties, "margin-left"), `${90 + gutter}pt`);
+  // the selected serialized margin includes the separately editable gutter.
+  assert.equal(attr(properties, "margin-left"), `${90 + (side === "left" ? gutter : 0)}pt`);
   assert.equal(attr(properties, "margin-gutter") ?? "0pt", `${gutter}pt`);
   if (gutter) assert.equal(properties.attributes.find(attribute => attribute.localName === "margin-gutter")!.namespace, "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0");
-  assert.equal(attr(properties, "margin-right"), "90pt");
+  assert.equal(attr(properties, "margin-right"), `${90 + (side === "right" ? gutter : 0)}pt`);
+  // Writer decodes lr-tb on the page layout as a right gutter. It does not
+  // reverse the body paragraphs or section columns.
+  assert.equal(attr(properties, "writing-mode"), side === "right" ? "lr-tb" : undefined);
+  assert.ok([...content, ...styles].filter(node => node.localName === "paragraph-properties" || node.localName === "section-properties").every(node => !attr(node, "writing-mode")));
   assert.equal(attr(properties, "margin-top"), "72pt");
   assert.equal(attr(properties, "margin-bottom"), "72pt");
   assert.equal(attr(properties, "page-width"), "612pt");
@@ -36,11 +40,11 @@ function inspect(output: Uint8Array, input: Uint8Array, gutter: number) {
   const original = [...elements(parseXml(decode(readZipArchiveEntries(input).get("word/document.xml")), {retainContent: true}))];
   assert.deepEqual(content.filter(node => node.localName === "p").map(text), original.filter(node => node.localName === "p").map(text));
 }
-for (const gutter of [0, 20]) for (const wrapped of [false, true]) it(`retains editable left gutter ${gutter}pt (${wrapped ? "wrapped" : "short"})`, async () => {
-  const input = await source(gutter, wrapped), original = input.slice(), files = new Map([["/source.docx", input]]);
+for (const side of ["left", "right"]) for (const gutter of [0, 20]) for (const wrapped of [false, true]) it(`retains editable ${side} gutter ${gutter}pt (${wrapped ? "wrapped" : "short"})`, async () => {
+  const input = await source(gutter, wrapped, side), original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  inspect(files.get("/source.odt")!, input, gutter);
+  inspect(files.get("/source.odt")!, input, gutter, side);
   assert.deepEqual(input, original);
 });
 for (const flag of ["0", "false", "off"]) it(`keeps disabled top and right gutter flags on the left (${flag})`, async () => {
@@ -52,9 +56,20 @@ for (const flag of ["0", "false", "off"]) it(`keeps disabled top and right gutte
   assert.equal(result.exitCode, 0, result.stderr);
   inspect(files.get("/source.odt")!, input, 20);
 });
-for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage"] as const) it(`keeps left-gutter ODT IO bounded and publication atomic (${mode})`, async t => {
+for (const flag of ["", ' w:val="1"', ' w:val="true"', ' w:val="on"']) it(`retains the right binding edge without reversing columns (${flag || "omitted value"})`, async () => {
+  const parts = readZipArchiveEntries(await source(20, true, "left", 2));
+  parts.set("word/document.xml", encode(decode(parts.get("word/document.xml")).replace('<w:rtlGutter w:val="0"/>', `<w:rtlGutter${flag}/>`)));
+  const input = createStoredZipArchive(Object.fromEntries(parts)), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  inspect(files.get("/source.odt")!, input, 20, "right");
+  const content = [...elements(parseXml(decode(readZipArchiveEntries(files.get("/source.odt")!).get("content.xml"))))];
+  const styles = [...elements(parseXml(decode(readZipArchiveEntries(files.get("/source.odt")!).get("styles.xml"))))];
+  assert.ok([...content, ...styles].some(node => node.localName === "columns" && attr(node, "column-count") === "2"));
+});
+for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage"] as const) it(`keeps right-gutter ODT IO bounded and publication atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = await source(20, true), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
+  const input = await source(20, true, "right"), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -82,7 +97,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel", 
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      inspect(await readFuseFile(backing, "/source.odt"), input, 20);
+      inspect(await readFuseFile(backing, "/source.odt"), input, 20, "right");
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
       else await assert.rejects(async () => await pending, error => mode === "cancel" || mode === "cancel storage" ? error === failure : error instanceof RangeError);

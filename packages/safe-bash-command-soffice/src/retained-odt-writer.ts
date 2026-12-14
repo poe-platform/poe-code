@@ -373,8 +373,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       previousPage = page;
       pendingMaster = `Page${block}`;
       // Writer imports the gutter separately and subtracts it from this augmented margin.
-      const leftGutter = stories?.rtlGutter || stories?.gutterAtTop ? 0 : stories?.gutter ?? 0;
-      await append(styles, `<style:page-layout style:name="Layout${block}"><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" style:print-orientation="${page.orientation}" fo:margin-top="${stories?.header.length ? margins.header : margins.top}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left + leftGutter}pt" fo:margin-right="${margins.right}pt"${leftGutter ? ` loext:margin-gutter="${leftGutter}pt"` : ""}/>`);
+      const gutter = stories?.gutterAtTop ? 0 : stories?.gutter ?? 0;
+      // The page writing mode encodes the binding side, independently of text direction.
+      const rightGutter = stories?.rtlGutter;
+      await append(styles, `<style:page-layout style:name="Layout${block}"><style:page-layout-properties fo:page-width="${page.width}pt" fo:page-height="${page.height}pt" style:print-orientation="${page.orientation}" fo:margin-top="${stories?.header.length ? margins.header : margins.top}pt" fo:margin-bottom="${stories?.footer.length ? margins.footer : margins.bottom}pt" fo:margin-left="${margins.left + (rightGutter ? 0 : gutter)}pt" fo:margin-right="${margins.right + (rightGutter ? gutter : 0)}pt"${gutter ? ` loext:margin-gutter="${gutter}pt"` : ""}${rightGutter ? ' style:writing-mode="lr-tb"' : ""}/>`);
       if (stories?.header.length) await append(styles, `<style:header-style><style:header-footer-properties fo:min-height="${Math.max(0, margins.top - margins.header)}pt"/></style:header-style>`);
       if (stories?.footer.length) {
         // DOCX reserves the body-to-footer region, with at least 1mm of footer

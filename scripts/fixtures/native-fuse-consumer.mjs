@@ -110,6 +110,29 @@ try {
         "Installed native FUSE retained handle lost writes after unlink");
       assert.deepEqual(await readFuseFile(fs, "/native-mutations/file"), replacement,
         "Installed native FUSE retained writes changed the replacement file");
+      await assert.rejects(fs.setattr(retained.ino, { size: 0n }, retained.fh, { signal }),
+        error => error === canceled, "Installed native FUSE truncate must preserve cancellation identity");
+      assert.deepEqual(await fs.read(retained.ino, retained.fh, 0n, 64), changed,
+        "Installed native FUSE canceled truncate changed retained contents");
+      const shrunk = await fs.setattr(retained.ino, { size: 3n }, retained.fh);
+      assert.deepEqual(await fs.read(retained.ino, retained.fh, 0n, 64), changed.subarray(0, 3),
+        "Installed native FUSE retained truncate did not shrink contents");
+      assert.equal(shrunk.size, 3n, "Installed native FUSE truncate returned stale metadata");
+      assert.equal((await fs.getattr(retained.ino, retained.fh)).size, 3n,
+        "Installed native FUSE retained truncate left stale metadata");
+      assert.equal(await fs.seekEnd(retained.ino, retained.fh), 3n,
+        "Installed native FUSE retained truncate left a stale end position");
+      const grown = await fs.setattr(retained.ino, { size: 6n }, retained.fh);
+      assert.deepEqual(await fs.read(retained.ino, retained.fh, 0n, 64),
+        Uint8Array.of(...changed.subarray(0, 3), 0, 0, 0),
+        "Installed native FUSE retained truncate did not zero-fill growth");
+      assert.equal(grown.size, 6n, "Installed native FUSE growth returned stale metadata");
+      assert.equal((await fs.getattr(retained.ino, retained.fh)).size, 6n,
+        "Installed native FUSE retained growth left stale metadata");
+      assert.equal(await fs.seekEnd(retained.ino, retained.fh), 6n,
+        "Installed native FUSE retained growth left a stale end position");
+      assert.deepEqual(await readFuseFile(fs, "/native-mutations/file"), replacement,
+        "Installed native FUSE retained truncate changed the replacement file");
     } finally {
       await retained.release();
     }

@@ -27,6 +27,10 @@ it.each([
   ["mutation-unlink", "Installed native FUSE unlink left the renamed path"],
   ["mutation-retained-read", "Installed native FUSE retained handle lost bytes"],
   ["mutation-retained-write", "Installed native FUSE retained handle lost writes"],
+  ["truncate-shrink", "Installed native FUSE retained truncate did not shrink contents"],
+  ["truncate-grow", "Installed native FUSE retained truncate did not zero-fill growth"],
+  ["truncate-replacement", "Installed native FUSE retained truncate changed the replacement file"],
+  ["truncate-cancel", "Installed native FUSE truncate must preserve cancellation identity"],
   ["replacement-path", "Installed native FUSE replacement rename lost source bytes"],
   ["replacement-source", "Installed native FUSE replacement rename damaged the source handle"],
   ["replacement-target", "Installed native FUSE replacement rename damaged the old destination handle"],
@@ -90,6 +94,20 @@ it.each([
     fs.readdir = (ino, fh, offset, size) => readdir(ino, fh, offset, size);
   }
   if (defect === "release") release.mockResolvedValue();
+  if (defect.startsWith("truncate-")) {
+    const setattr = fs.setattr!.bind(fs);
+    fs.setattr = async (ino, changes, fh, options) => {
+      if (defect === "truncate-shrink" && changes.size === 3n) return fs.getattr(ino, fh);
+      const result = await setattr(ino, changes, fh, defect === "truncate-cancel" ? undefined : options);
+      if (defect === "truncate-grow" && changes.size === 6n) {
+        await fs.write!(ino, fh!, 3n, new TextEncoder().encode("old"));
+      }
+      if (defect === "truncate-replacement" && changes.size === 3n) {
+        await writeFuseFile(fs, "/native-mutations/file", new TextEncoder().encode("damaged"));
+      }
+      return result;
+    };
+  }
   if (defect === "directory-entries") fs.readdir = async (_ino, _fh, _offset, _size, controls) => {
     controls?.signal?.throwIfAborted();
     return { entries: [], eof: true };

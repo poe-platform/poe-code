@@ -52,7 +52,7 @@ fn part(bytes: &[u8], name: &str) -> String {
 #[test]
 fn frontmatter_matches_public_reader_types_profiles_and_fallbacks() {
     let Value::Array(fixtures) = json::parse(
-        include_bytes!("fixtures/pandoc-metadata.json"),
+        include_bytes!("../fixtures/pandoc-metadata.json"),
         Default::default(),
     )
     .unwrap() else {

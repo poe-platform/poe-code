@@ -65,7 +65,7 @@ fn ordered(text: &str, markers: &[&str]) {
 #[test]
 fn details_raw_wrappers_match_public_javascript_source_preservation() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/pandoc-details.json"),
+        include_bytes!("../fixtures/pandoc-details.json"),
         Default::default(),
     )
     .unwrap() else {

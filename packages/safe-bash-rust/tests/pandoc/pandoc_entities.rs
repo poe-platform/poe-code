@@ -5,7 +5,7 @@ use std::sync::Arc;
 #[test]
 fn markdown_entities_public_command() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-pandoc/conformance/markdown-entities.json"),
+        include_bytes!("../../../safe-bash-command-pandoc/conformance/markdown-entities.json"),
         Default::default(),
     )
     .unwrap() else {

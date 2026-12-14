@@ -6,7 +6,7 @@ use std::sync::Arc;
 #[test]
 fn native_divs_match_public_javascript_structure_attributes_and_profiles() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/pandoc-divs.json"),
+        include_bytes!("../fixtures/pandoc-divs.json"),
         Default::default(),
     )
     .unwrap() else {

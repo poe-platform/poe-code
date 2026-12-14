@@ -13,7 +13,7 @@ fn text(value: &Value) -> String {
 #[test]
 fn markdown_line_endings_nul_and_bom_match_javascript() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/pandoc-input-normalization.json"),
+        include_bytes!("../fixtures/pandoc-input-normalization.json"),
         Default::default(),
     )
     .unwrap() else {

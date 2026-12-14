@@ -5,7 +5,7 @@ use std::sync::Arc;
 #[test]
 fn block_continuations_match_the_public_javascript_reader() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/pandoc-continuations.json"),
+        include_bytes!("../fixtures/pandoc-continuations.json"),
         Default::default(),
     )
     .unwrap() else {

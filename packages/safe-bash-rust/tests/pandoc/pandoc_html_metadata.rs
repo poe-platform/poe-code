@@ -222,7 +222,7 @@ fn html_base_expansion_respects_memory_limit() {
 #[test]
 fn authored_html_metadata_and_head_boundaries_match_public_reader() {
     let Value::Array(fixtures) = json::parse(
-        include_bytes!("fixtures/pandoc-html-metadata.json"),
+        include_bytes!("../fixtures/pandoc-html-metadata.json"),
         Default::default(),
     )
     .unwrap() else {

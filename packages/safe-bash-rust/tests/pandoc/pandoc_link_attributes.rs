@@ -13,7 +13,7 @@ fn text(value: &Value) -> String {
 #[test]
 fn link_attributes_match_javascript_across_profiles() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/pandoc-link-attributes.json"),
+        include_bytes!("../fixtures/pandoc-link-attributes.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -60,7 +60,7 @@ fn link_and_image_attributes_reach_docx_and_pdf_anchors() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/pixel.bmp",
-        include_bytes!("fixtures/html-images/pixel.bmp"),
+        include_bytes!("../fixtures/html-images/pixel.bmp"),
         &Default::default(),
     ))
     .unwrap();
@@ -119,7 +119,7 @@ fn invalid_image_dimensions_preserve_existing_outputs() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/pixel.bmp",
-        include_bytes!("fixtures/html-images/pixel.bmp"),
+        include_bytes!("../fixtures/html-images/pixel.bmp"),
         &Default::default(),
     ))
     .unwrap();

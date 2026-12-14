@@ -139,7 +139,7 @@ fn attr<'a>(element: &'a office_package_rust::xml::Element, key: &str) -> &'a st
 
 #[test]
 fn epub_export_packages_original_images_and_resolves_every_reference() {
-    let receipt = include_bytes!("fixtures/pandoc-epub-receipt.png").as_slice();
+    let receipt = include_bytes!("../fixtures/pandoc-epub-receipt.png").as_slice();
     let second = terminal_png_rust::png::encode(1, 1, &[0, 0, 255, 255]).unwrap();
     for format in ["epub", "epub3"] {
         for source in [

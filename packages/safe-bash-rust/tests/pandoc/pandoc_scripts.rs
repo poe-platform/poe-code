@@ -47,7 +47,7 @@ fn run(
 #[test]
 fn script_syntax_matches_public_javascript_across_profiles_and_delimiters() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/pandoc-scripts.json"),
+        include_bytes!("../fixtures/pandoc-scripts.json"),
         Default::default(),
     )
     .unwrap() else {

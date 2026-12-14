@@ -13,7 +13,7 @@ fn text(value: &Value) -> String {
 #[test]
 fn unicode_attribute_tokens_and_heading_boundaries_match_javascript() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/pandoc-unicode-attributes.json"),
+        include_bytes!("../fixtures/pandoc-unicode-attributes.json"),
         Default::default(),
     )
     .unwrap() else {

@@ -58,7 +58,7 @@ fn part(bytes: &[u8], name: &str) -> String {
 #[test]
 fn implicit_figures_match_javascript_profiles_containers_and_captions() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/pandoc-figures.json"),
+        include_bytes!("../fixtures/pandoc-figures.json"),
         Default::default(),
     )
     .unwrap() else {

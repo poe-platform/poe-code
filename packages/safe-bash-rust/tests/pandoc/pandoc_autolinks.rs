@@ -35,7 +35,7 @@ fn run(source: &str, from: &str, to: &str) -> safe_bash_rust::ExecOutput {
 fn native_autolinks_and_strikeout_match_public_javascript_ast() {
     // Captured from public JS readDocument/writeDocument and cross-checked with
     // Pandoc 2.19.2; URI percent-encoding follows the existing JS contract.
-    assert_fixture(include_bytes!("fixtures/pandoc-autolinks.json"));
+    assert_fixture(include_bytes!("../fixtures/pandoc-autolinks.json"));
 }
 
 fn assert_fixture(fixture: &[u8]) {
@@ -64,7 +64,7 @@ fn assert_fixture(fixture: &[u8]) {
 #[test]
 fn image_labels_preserve_original_escaping_code_entities_and_nested_atoms() {
     // Both CommonMark/GFM oracles agree exactly on these canonical ASTs.
-    assert_fixture(include_bytes!("fixtures/pandoc-image-alt.json"));
+    assert_fixture(include_bytes!("../fixtures/pandoc-image-alt.json"));
 }
 
 #[test]

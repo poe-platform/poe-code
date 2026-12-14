@@ -365,7 +365,7 @@ fn typed_docx_images_use_shared_raster_admission_for_vfs_and_data_urls() {
     let (mut sh, fs) = shell();
     let encoded = "R0lGODdhCAAGAIEAAMgUKAAAAAAAAAAAACwAAAAACAAGAAAIDgABCBxIsKDBgwgTDgwIADs=";
     let gif = mcp_protocol_rust::formats::base64_decode(encoded).unwrap();
-    assert_eq!(gif, include_bytes!("fixtures/html-images/pixel.gif"));
+    assert_eq!(gif, include_bytes!("../fixtures/html-images/pixel.gif"));
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/pixel.gif",

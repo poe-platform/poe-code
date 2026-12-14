@@ -187,6 +187,6 @@ it("keeps cell boundaries, adjacent paragraphs, nested restarts and body continu
   assert.equal(attr(marker, "font-weight"), "bold");
   assert.equal(attr(marker, "font-style"), "italic");
   assert.equal(attr(marker, "font-size"), "14pt");
-  assert.equal(attr(marker, "font-family"), "Liberation Mono");
+  assert.equal(attr(marker, "font-family"), "Courier New", "editable labels retain the authored font family");
   assert.equal(attr(marker, "color"), "#204080");
 });

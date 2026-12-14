@@ -1839,6 +1839,33 @@ describe("public safe-package verification", () => {
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
+  it.each([
+    ["dependencies", "https://npm.pkg.github.com/helper/-/helper-1.0.0.tgz"],
+    ["optionalDependencies", "git+ssh://git@github.com/private/helper.git"],
+    ["optionalDependencies", "git+https://github.com/private/helper.git"],
+    ["peerDependencies", "github:private/helper"],
+    ["dependencies", "private/helper#main"],
+    ["optionalDependencies", "git@github.com:private/helper.git"],
+    ["peerDependencies", "https://user:password@registry.npmjs.org/helper/-/helper-1.0.0.tgz"],
+    ["dependencies", "http://registry.npmjs.org/helper/-/helper-1.0.0.tgz"]
+  ])("rejects bundled %s from %s even when absent from the installed lockfile", async (field, specifier) => {
+    const context = fixture();
+    const install = context.run.getMockImplementation()!;
+    context.run.mockImplementation(async (command, args, options) => {
+      const output = await install(command, args, options);
+      if (command !== "npm" || args[0] !== "install") return output;
+      const directory = join(options.cwd, "node_modules/@poe-platform/safe-bash/dist/node_modules/helper");
+      await context.files.mkdir(directory, { recursive: true });
+      await context.files.writeFile(join(directory, "package.json"), JSON.stringify({
+        name: "helper", [field]: { "runtime-helper": specifier }
+      }));
+      return output;
+    });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Non-public runtime dependency");
+    expect(context.run).toHaveBeenCalledTimes(1);
+    expect(await context.files.readdir("/out")).toEqual([]);
+  });
+
   it("accepts public runtime requirements and unused local development dependencies", async () => {
     const context = fixture();
     const install = context.run.getMockImplementation()!;
@@ -1847,7 +1874,7 @@ describe("public safe-package verification", () => {
       if (command !== "npm" || args[0] !== "install") return output;
       const filename = join(options.cwd, "node_modules", names[1], "package.json");
       await context.files.writeFile(filename, JSON.stringify({ name: names[1], version,
-        dependencies: { one: "1.2.3", two: "^1.2.3", three: "npm:public-helper@1.2.3" },
+        dependencies: { one: "1.2.3", two: "^1.2.3", three: "npm:public-helper@1.2.3", scoped: "npm:@public/helper@^1.0.0", tagged: "latest" },
         optionalDependencies: { four: "https://registry.npmjs.org/public-helper/-/public-helper-1.2.3.tgz" },
         peerDependencies: { five: ">=1.0.0 <2.0.0" },
         devDependencies: { fixture: "file:./test-fixture" }

@@ -252,6 +252,12 @@ export async function verifyInstalledRuntimeTree(files, modules) {
             path.posix.isAbsolute(value) || path.win32.isAbsolute(value)) {
           throw new Error(`Local runtime dependency: ${entry.parentPath} ${field}.${name} = ${specifier}`);
         }
+        // Optional peers and bundled requirements may be absent from the lock.
+        // Check their declared sources even when this installation skips them.
+        if (!value.startsWith("npm:") && (URL.canParse(value) || value.includes("/") || value.includes("\\"))) {
+          try { registryUrl(value); }
+          catch { throw new Error(`Non-public runtime dependency: ${entry.parentPath} ${field}.${name}`); }
+        }
       }
     }
     if (manifest.name !== "@poe-platform/safe-fs" && manifest.name !== "@poe-code/safe-fs") continue;

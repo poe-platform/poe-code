@@ -45,19 +45,19 @@ export function parseDefaultAppearanceString(
               ? sizeTok.value
               : Math.max(6, Math.min(18, Math.floor(boxHeight * 0.65)));
         }
-      } else if ((tok.value === "g" || tok.value === "G") && i >= 1) {
+      } else if (tok.value === "g" && i >= 1) {
         const c0 = tokens[i - 1]!;
         if (c0.kind === "number") {
           colorOp = `${c0.value} ${tok.value}`;
         }
-      } else if ((tok.value === "rg" || tok.value === "RG") && i >= 3) {
+      } else if (tok.value === "rg" && i >= 3) {
         const c0 = tokens[i - 3]!;
         const c1 = tokens[i - 2]!;
         const c2 = tokens[i - 1]!;
         if (c0.kind === "number" && c1.kind === "number" && c2.kind === "number") {
           colorOp = `${c0.value} ${c1.value} ${c2.value} ${tok.value}`;
         }
-      } else if ((tok.value === "k" || tok.value === "K") && i >= 4) {
+      } else if (tok.value === "k" && i >= 4) {
         const c0 = tokens[i - 4]!;
         const c1 = tokens[i - 3]!;
         const c2 = tokens[i - 2]!;

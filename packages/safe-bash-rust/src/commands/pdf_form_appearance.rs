@@ -48,10 +48,10 @@ pub(super) fn appearance(
                     };
                 }
             }
-            Some(op @ (b"g" | b"G" | b"rg" | b"RG" | b"k" | b"K")) => {
+            Some(op @ (b"g" | b"rg" | b"k")) => {
                 let n = match op {
-                    b"g" | b"G" => 1,
-                    b"k" | b"K" => 4,
+                    b"g" => 1,
+                    b"k" => 4,
                     _ => 3,
                 };
                 if previous.len() >= n

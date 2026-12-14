@@ -173,8 +173,11 @@ test('built public Python aliases match native CPython-in-Bash command and file 
       ['input and stderr redirects', alias + ' ' + code('import sys; sys.stderr.buffer.write(sys.stdin.buffer.read())') + ' < binary.in 2> errors.bin', undefined, ['errors.bin']],
       ['random access and shell reopen', alias + ' ' + code('f=open("seek.bin","w+b"); f.write(b"abcdef"); f.seek(2); f.write(b"XY"); f.truncate(5); f.close()') + '; cat seek.bin', undefined, ['seek.bin']],
     ];
-    for (const [name, command, stdin, effects] of cases) await t.test(alias + ': ' + name,
-      () => compare(command, stdin, effects));
+    for (const [name, command, stdin, effects] of cases) {
+      // Both aliases share the executor; keep argument and failure checks for python3.
+      if (alias === 'python3' && name !== 'original invocation arguments' && name !== 'numeric failure status') continue;
+      await t.test(alias + ': ' + name, () => compare(command, stdin, effects));
+    }
     await t.test(alias + ': executable env shebang', async () => {
       await file('script', '#!/usr/bin/env ' + alias + '\n' + metadata, 0o755);
       await compare('./script' + argumentsText);

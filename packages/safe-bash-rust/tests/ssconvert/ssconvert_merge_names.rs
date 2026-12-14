@@ -7,8 +7,8 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 const LIMIT: usize = 64 * 1024 * 1024;
-const COVER: &[u8] = include_bytes!("fixtures/ssconvert-names/cover.xlsx");
-const CONTRACT: &[u8] = include_bytes!("fixtures/ssconvert-names/contract.xlsx");
+const COVER: &[u8] = include_bytes!("../fixtures/ssconvert-names/cover.xlsx");
+const CONTRACT: &[u8] = include_bytes!("../fixtures/ssconvert-names/contract.xlsx");
 
 fn replace_xml(bytes: &[u8], replacements: &[(&str, &str)]) -> Vec<u8> {
     let mut entries = parse_zip_archive(bytes).unwrap();

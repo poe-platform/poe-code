@@ -4,8 +4,8 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 const LIMIT: usize = 64 * 1024 * 1024;
-const WEST: &[u8] = include_bytes!("fixtures/ssconvert-tables/west.xlsx");
-const COVER: &[u8] = include_bytes!("fixtures/ssconvert-tables/cover.xlsx");
+const WEST: &[u8] = include_bytes!("../fixtures/ssconvert-tables/west.xlsx");
+const COVER: &[u8] = include_bytes!("../fixtures/ssconvert-tables/cover.xlsx");
 
 fn shell() -> (Arc<MemoryVfs>, Shell) {
     let fs = Arc::new(MemoryVfs::new());
@@ -196,7 +196,7 @@ fn table_and_workbook_name_conflicts_reject_merge_in_either_order() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/contract.xlsx",
-        include_bytes!("fixtures/ssconvert-names/contract.xlsx"),
+        include_bytes!("../fixtures/ssconvert-names/contract.xlsx"),
         &Default::default(),
     ))
     .unwrap();

@@ -7,8 +7,8 @@ use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
 use std::sync::Arc;
 
 const LIMIT: usize = 64 * 1024 * 1024;
-const EAST: &[u8] = include_bytes!("fixtures/ssconvert-charts/east.xlsx");
-const WEST: &[u8] = include_bytes!("fixtures/ssconvert-charts/west.xlsx");
+const EAST: &[u8] = include_bytes!("../fixtures/ssconvert-charts/east.xlsx");
+const WEST: &[u8] = include_bytes!("../fixtures/ssconvert-charts/west.xlsx");
 
 #[test]
 fn merge_keeps_both_regional_charts_and_their_sources() {

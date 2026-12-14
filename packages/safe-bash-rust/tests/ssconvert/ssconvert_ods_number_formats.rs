@@ -9,7 +9,7 @@ fn libreoffice_ods_number_formats_survive_conversion() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/fmt.ods",
-        include_bytes!("fixtures/ssconvert-ods-number-formats.ods"),
+        include_bytes!("../fixtures/ssconvert-ods-number-formats.ods"),
         &Default::default(),
     ))
     .unwrap();

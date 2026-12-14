@@ -7,8 +7,8 @@ const LIMIT: usize = 64 * 1024 * 1024;
 
 #[test]
 fn merged_apostrophe_sheet_reference_survives_edit_and_save() {
-    let east = include_bytes!("fixtures/ssconvert-apostrophes/east.xlsx");
-    let west = include_bytes!("fixtures/ssconvert-apostrophes/west.xlsx");
+    let east = include_bytes!("../fixtures/ssconvert-apostrophes/east.xlsx");
+    let west = include_bytes!("../fixtures/ssconvert-apostrophes/west.xlsx");
     let fs = Arc::new(MemoryVfs::new());
     run_fuse_future(write_fuse_file(
         &fs.fuse(),

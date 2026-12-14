@@ -1,24 +1,81 @@
 import { writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { expect, test } from "vitest";
-import { PdfDocument } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosRef, cosStream, serializeCosDocument, type PdfCosNode } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments } from "safe-bash-contracts";
 import { registerYieldCheckpoint } from "safe-bash-contracts/yield";
-import { createDiffpdfCommand, diffpdfCommands, type DiffpdfCommandsOptions } from "./index.js";
+import { createDiffpdfCommand, createDiffpdfCommands, type DiffpdfCommandsOptions } from "./index.js";
 
 function pdf(text: string, x = 10) {
   const doc = PdfDocument.create(); doc.addPage([100, 100]).drawText(text, { x, y: 50, size: 10 }); return doc.save();
 }
-async function compare(a: Uint8Array, b: Uint8Array, args = ["a.pdf", "b.pdf"], options: DiffpdfCommandsOptions = {}, signal = new AbortController().signal) {
+async function compare(a: Uint8Array, b: Uint8Array, args = ["a.pdf", "b.pdf"], options: DiffpdfCommandsOptions = {}, signal = new AbortController().signal, alias = "diffpdf") {
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/a.pdf", a); await writeFuseFile(fs, "/b.pdf", b);
   let stdout = ""; let stderr = "";
-  const result = await createDiffpdfCommand(options).execute({ command: "diffpdf", args: createCommandArguments(args).args,
+  const result = await createDiffpdfCommands(options).find(command => command.name === alias)!.execute({ command: alias, args: createCommandArguments(args).args,
     cwd: "/", env: {}, fs, signal, stdin: (async function* () {})(),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   return { ...result, stdout, stderr };
 }
+
+function geometryPdf(page: Record<string, PdfCosNode> = {}, parent: Record<string, PdfCosNode> = {}) {
+  return serializeCosDocument({
+    rootRef: cosRef(1),
+    objects: [
+      { objectNumber: 1, generationNumber: 0, value: cosDict({ Type: cosName("Catalog"), Pages: cosRef(2) }) },
+      { objectNumber: 2, generationNumber: 0, value: cosDict({ Type: cosName("Pages"), Count: cosNumber(1), Kids: cosArray([cosRef(3)]),
+        MediaBox: cosArray([0, 0, 200, 200].map(value => cosNumber(value))), ...parent }) },
+      { objectNumber: 3, generationNumber: 0, value: cosDict({ Type: cosName("Page"), Parent: cosRef(2), Contents: cosRef(4),
+        Resources: cosDict({ Font: cosDict({ F1: cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Helvetica") }) }) }), ...page }) },
+      { objectNumber: 4, generationNumber: 0, value: cosStream(new TextEncoder().encode("BT /F1 12 Tf 20 150 Td (VISIBLE) Tj ET")) },
+    ],
+  });
+}
+
+test("layout detects a CropBox-only change while text remains equal through both aliases", async () => {
+  const original = geometryPdf();
+  const cropped = geometryPdf({ CropBox: cosArray([0, 0, 100, 100].map(value => cosNumber(value))) });
+  for (const alias of ["diffpdf", "pdfdiff"]) {
+    for (const [a, b, exitCode] of [[original, original, 0], [original, cropped, 1]] as const) {
+      expect(await compare(a, b, ["--layout", "a.pdf", "b.pdf"], {}, undefined, alias))
+        .toEqual({ exitCode, stdout: exitCode ? "Page 1 differs (layout)\n" : "", stderr: "" });
+    }
+    expect(await compare(original, cropped, ["--text", "a.pdf", "b.pdf"], {}, undefined, alias))
+      .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  }
+});
+
+test("layout compares effective inherited boxes and normalized rotation", async () => {
+  const attributes = { MediaBox: cosArray([10, 20, 210, 220].map(value => cosNumber(value))),
+    CropBox: cosArray([20, 30, 190, 180].map(value => cosNumber(value))), Rotate: cosNumber(90) };
+  expect(await compare(geometryPdf(attributes), geometryPdf({}, attributes), ["--layout", "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+  expect(await compare(geometryPdf(attributes), geometryPdf({ ...attributes, Rotate: cosNumber(450) }), ["--layout", "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+});
+
+test.each([
+  ["explicit CropBox", { CropBox: cosArray([0, 0, 200, 200].map(value => cosNumber(value))) }],
+  ["oversized CropBox", { CropBox: cosArray([-10, -20, 210, 220].map(value => cosNumber(value))) }],
+  ["reversed corners", { MediaBox: cosArray([200, 200, 0, 0].map(value => cosNumber(value))), CropBox: cosArray([200, 200, 0, 0].map(value => cosNumber(value))) }],
+  ["explicit UserUnit", { UserUnit: cosNumber(1) }],
+])("layout ignores equivalent default geometry: %s", async (_name, attributes) => {
+  expect(await compare(geometryPdf(), geometryPdf(attributes), ["--layout", "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+});
+
+test.each([
+  ["CropBox origin", { CropBox: cosArray([0, 0, 100, 100].map(value => cosNumber(value))) }, { CropBox: cosArray([10, 20, 110, 120].map(value => cosNumber(value))) }],
+  ["MediaBox origin", {}, { MediaBox: cosArray([10, 20, 210, 220].map(value => cosNumber(value))) }],
+  ["UserUnit scale", {}, { UserUnit: cosNumber(2) }],
+])("layout detects %s", async (_name, a, b) => {
+  expect(await compare(geometryPdf(a), geometryPdf(b), ["--layout", "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 1, stdout: "Page 1 differs (layout)\n", stderr: "" });
+  expect(await compare(geometryPdf(a), geometryPdf(b), ["--text", "a.pdf", "b.pdf"]))
+    .toEqual({ exitCode: 0, stdout: "", stderr: "" });
+});
 
 test("detects interior word movement without changing text or outer line bounds", async () => {
   const make = (middle: number) => {
@@ -34,7 +91,24 @@ test("reports extra and missing blank pages", async () => {
   const a = PdfDocument.create(); a.addPage([100, 100]);
   const b = PdfDocument.create(); b.addPage([100, 100]); b.addPage([100, 100]);
   for (const [old, next] of [[a, b], [b, a]]) {
-    expect(await compare(old!.save(), next!.save())).toMatchObject({ exitCode: 1, stdout: "Page 2 differs (text)\n" });
+    for (const mode of ["text", "layout"]) {
+      expect(await compare(old!.save(), next!.save(), [`--${mode}`, "a.pdf", "b.pdf"]))
+        .toMatchObject({ exitCode: 1, stdout: `Page 2 differs (${mode})\n` });
+    }
+  }
+});
+
+test("layout retains font geometry comparisons for unchanged text", async () => {
+  const make = (font: "Courier" | "Courier-Bold", size: number) => {
+    const doc = PdfDocument.create();
+    doc.addPage([200, 200]).drawText("VISIBLE", { x: 20, y: 150, font, size });
+    return doc.save();
+  };
+  const original = make("Courier", 12);
+  for (const changed of [make("Courier-Bold", 12), make("Courier", 14)]) {
+    expect((await compare(original, changed)).exitCode).toBe(0);
+    expect(await compare(original, changed, ["--layout", "a.pdf", "b.pdf"]))
+      .toEqual({ exitCode: 1, stdout: "Page 1 differs (layout)\n", stderr: "" });
   }
 });
 

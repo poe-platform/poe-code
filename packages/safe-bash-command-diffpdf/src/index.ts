@@ -8,6 +8,10 @@ import { drainCooperativeSteps, yieldTurn } from "safe-bash-contracts/yield";
 export interface DiffpdfLimits { readonly maxInputBytes: number; readonly maxPages: number }
 export interface DiffpdfCommandsOptions { readonly limits?: Partial<DiffpdfLimits>; readonly replace?: boolean }
 
+function normalizeBox([x0, y0, x1, y1]: [number, number, number, number]): [number, number, number, number] {
+  return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1), Math.max(y0, y1)];
+}
+
 export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): CommandDefinition {
   const maxInputBytes = InputByteBudget.limit(options.limits?.maxInputBytes ?? 32 * 1024 * 1024);
   const maxPages = InputByteBudget.limit(options.limits?.maxPages ?? 1000);
@@ -34,7 +38,7 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
           await writeBytes(context.stderr, new TextEncoder().encode("diffpdf: expected two PDF files\n"), context.signal);
           return { exitCode: 2 };
         }
-        const { PdfDocument, PdfError } = await import("@poe-code/pdf-ast");
+        const { PdfDocument, PdfError, dictGet } = await import("@poe-code/pdf-ast");
         const documents: PdfDocument[] = [];
         for (const file of files) {
           const bytes = await readFuseFile(context.fs, resolvePath(context.cwd, file), { signal: context.signal, maxBytes: maxInputBytes });
@@ -59,8 +63,16 @@ export function createDiffpdfCommand(options: DiffpdfCommandsOptions = {}): Comm
             if (index >= doc.pageCount) return undefined;
             const page = doc.getPage(index);
             const lines = page.extractPage().blocks.flatMap(block => block.lines);
-            return JSON.stringify(mode === "text" ? lines.map(line => line.text) : {
-              size: page.getSize(), rotation: page.getRotation(),
+            if (mode === "text") return JSON.stringify(lines.map(line => line.text));
+            const mediaBox = normalizeBox(page.getMediaBox());
+            const cropBox = normalizeBox(page.getCropBox());
+            const x0 = Math.max(mediaBox[0], cropBox[0]), y0 = Math.max(mediaBox[1], cropBox[1]);
+            const x1 = Math.min(mediaBox[2], cropBox[2]), y1 = Math.min(mediaBox[3], cropBox[3]);
+            const unit = page.cosDoc.resolve(dictGet(page.dict, "UserUnit"));
+            return JSON.stringify({
+              mediaBox, cropBox: x0 < x1 && y0 < y1 ? [x0, y0, x1, y1] : null,
+              userUnit: unit?.kind === "number" && Number.isFinite(unit.value) && unit.value > 0 ? unit.value : 1,
+              rotation: page.getRotation(),
               lines: lines.map(line => ({ text: line.text, bbox: line.bbox,
                 words: line.words.map(word => ({ text: word.text, bbox: word.bbox, fontSize: word.fontSize, fontName: word.fontName })) })),
             });

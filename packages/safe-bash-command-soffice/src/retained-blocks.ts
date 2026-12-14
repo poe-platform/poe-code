@@ -130,6 +130,8 @@ export interface RetainedTable {
 }
 
 export interface RetainedImage {
+  /** Editable Draw stroke width in millimeters and opacity in percent. */
+  readonly stroke?: {readonly width: number; readonly color: number; readonly opacity: number} | undefined;
   /** Editable Writer border width in points. */
   readonly border?: {readonly width: number; readonly color: number} | undefined;
   /** Editable Draw glow radius in millimeters and transparency in percent. */

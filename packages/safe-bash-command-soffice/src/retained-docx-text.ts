@@ -1857,7 +1857,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const image = await literal(JSON.stringify({...media, width, height, rotation, flipHorizontal, flipVertical, crop, ...effects, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
               await inlineImages.set(BigInt(drawing.first * 2), BigInt(image.position));
               await inlineImages.set(BigInt(drawing.first * 2 + 1), BigInt(image.size));
-            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius, effects?.glow, effects?.border);
+            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, effects?.shadow, effects?.softEdgeRadius, effects?.glow, effects?.border, effects?.stroke);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
         }
       }

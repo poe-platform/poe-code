@@ -111,6 +111,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       graphicProperties += ` fo:clip="rect(${top * height / 100000}pt, ${right * width / 100000}pt, ${bottom * height / 100000}pt, ${left * width / 100000}pt)"`;
     }
     if (image.border) graphicProperties += ` fo:border="${image.border.width.toFixed(2)}pt solid #${image.border.color.toString(16).padStart(6, "0")}"`;
+    if (image.stroke) {
+      const {width, color, opacity} = image.stroke;
+      graphicProperties += ` draw:stroke="solid" svg:stroke-width="${width}mm" svg:stroke-color="#${color.toString(16).padStart(6, "0")}"`;
+      if (opacity !== 100) graphicProperties += ` svg:stroke-opacity="${opacity}%"`;
+    }
     if (image.shadow) {
       const {x, y, color, opacity, blur} = image.shadow;
       graphicProperties += ` draw:shadow="visible" draw:shadow-offset-x="${x}mm" draw:shadow-offset-y="${y}mm" draw:shadow-color="#${color.toString(16).padStart(6, "0")}" draw:shadow-opacity="${opacity}%" loext:shadow-blur="${blur}mm"`;
@@ -120,7 +125,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       graphicProperties += ` loext:glow-radius="${radius}mm" loext:glow-color="#${color.toString(16).padStart(6, "0")}" loext:glow-transparency="${transparency}%"`;
     }
     if (image.softEdgeRadius !== undefined) graphicProperties += ` loext:softedge-radius="${image.softEdgeRadius}mm"`;
-    if (!position && (image.shadow || image.softEdgeRadius !== undefined || image.glow)) graphicProperties += ' style:run-through="foreground"';
+    if (!position && (image.shadow || image.softEdgeRadius !== undefined || image.glow || image.stroke)) graphicProperties += ' style:run-through="foreground"';
     let transform = "";
     if (rotation) {
       // Explicit mirroring makes Writer import this as a rotated graphic, not a

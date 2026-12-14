@@ -1,4 +1,4 @@
-import type {RetainedBookmark} from "./retained-docx-bookmarks.js";
+import {readBookmarkRanges, type RetainedBookmark} from "./retained-docx-bookmarks.js";
 import {createZipCodec, type ZipSealedArchive} from "@poe-code/office-package";
 import {readImageMetadataFromSource} from "@poe-code/image-ast";
 import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
@@ -171,6 +171,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   };
   const noteBody = async (output: RetainedSpans, note: NonNullable<Exclude<FootnoteLine, string>["content"]>) => {
     const blocks = new RetainedOfficeBlocks(storage, signal);
+    const marks = readBookmarkRanges(storage, signal, note.bookmarks ?? {position: 0, size: 0})[Symbol.asyncIterator]();
+    let mark = await marks.next();
     let start = 0, offset = 0, styleOffset = 0, paragraph = 0, pageBreak = false;
     const emit = async (end: number, paragraphEnd = true) => {
       const block = blocks.snapshot().count;
@@ -190,7 +192,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         (line && rule === 2 ? ` style:line-height-at-least="${line / 20}pt"` : ` fo:line-height="${!line ? "normal" : rule === 1 ? `${line / 20}pt` : `${Math.trunc(line * 100 / 240)}%`}"`) + "/>" +
         (fontSize || fontFamily ? `<style:text-properties${fontSize ? ` fo:font-size="${fontSize}pt"` : ""}${fontFamily ? ` fo:font-family="${escape(fontFamily)}"` : ""}/>` : ""));
       await append(output, `<text:p text:style-name="${name}">`);
-      await styledText(output, blocks.streamBlock(blocks.snapshot(), block), blocks.styles(blocks.snapshot(), block));
+      await styledText(output, blocks.streamBlock(blocks.snapshot(), block), blocks.styles(blocks.snapshot(), block), [], 0, undefined, (async function* () {
+        while (!mark.done && mark.value.offset <= end) {
+          yield {...mark.value, offset: Math.max(0, mark.value.offset - start)};
+          mark = await marks.next();
+        }
+      })());
       await append(output, "</text:p>");
       if (paragraphEnd) paragraph++;
       start = end + 1; pageBreak = false;

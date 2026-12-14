@@ -1362,7 +1362,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
           } finally { await linkRels.xml.close(); }
         }
-        const noteParagraphs = new SpanMap(storage, signal);
+        const noteParagraphs = new SpanMap(storage, signal), noteBookmarks = new SpanMap(storage, signal);
         const notes = new SpanMap(storage, signal), noteStyles = new SpanMap(storage, signal), used = new SpanMap(storage, signal), noteXml = await open(part, !documentBlocks.preserveHiddenText);
         let noteFonts: Awaited<ReturnType<typeof retainDocxFonts>>, noteRuns: Awaited<ReturnType<typeof retainDocxRunProperties>>;
         const labelComplexStyles = new SpanMap(storage, signal);
@@ -1387,6 +1387,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const id = await value(noteXml, note, "id"), key = await literal(id ?? "");
             if (!id || await notes.get(key)) throw new Error(`Invalid duplicate DOCX ${kind} id`);
             const content = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), paragraphs = new RetainedSpans(storage, signal);
+            const noteMarks = new RetainedSpans(storage, signal), noteStarts = new SpanMap(storage, signal);
+            const noteRanges = new RetainedDocxBookmarks(storage, signal);
             let markers = 0, length = 0, family = 0, labelRun = 0n, labelFamily = 0, labelDoubleStrike = false;
             let labelComplex: Pick<DocxStoryStyle, "fontFamilyCs" | "sizeCs" | "boldCs" | "italicCs"> = {};
             let runPropertiesEnd = -1, hyperlinkEnd = -1;
@@ -1435,6 +1437,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   hyperlinkEnd = element.end;
                   index = element.open;
                   break;
+                }
+                if (name === "bookmarkStart" || name === "bookmarkEnd") {
+                  await noteRanges.endpoint(noteXml, element, length, noteMarks, noteStarts);
+                  index = element.end; break;
                 }
                 if (name !== "vanish" || !documentBlocks.preserveHiddenText) validateNoteElement(name, kind, setting);
                 if (name === "ruby") {
@@ -1576,6 +1582,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             await labelFamilies.set(BigInt(span.position), BigInt(labelFamily));
             await noteStyles.set(key, await styles.finish());
             await noteParagraphs.set(key, await paragraphs.finish());
+            await noteBookmarks.set(key, await noteMarks.finish());
           }
         } finally { await noteXml.xml.close(); }
         const layout = docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, documentBlocks.stories, 1, 1, 1, documentBlocks.pageSize.margins);
@@ -1644,7 +1651,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const styles = await shifted.finish(), paragraphs = (await noteParagraphs.get(await literal(id)))!;
             await endnotes.set(key, content); await endnoteStyles.set(key, styles);
             await endnoteParagraphs.set(key, paragraphs);
-            await endnoteReferences.set(await literal(String(markerSpan.position)), await literal(JSON.stringify({id: markerSpan.position, text: content, styles, paragraphs})));
+            const marks = (await noteBookmarks.get(await literal(id)))!, shiftedMarks = new RetainedSpans(storage, signal);
+            for (let offset = 0; offset < marks.size; offset += 32) {
+              signal.throwIfAborted();
+              const bytes = await storage.read(marks.position + offset, 32), view = new DataView(bytes.buffer, bytes.byteOffset, 32);
+              if (view.getFloat64(0) > markerOffset) view.setFloat64(0, view.getFloat64(0) + markerSpan.size - 1);
+              await shiftedMarks.add({position: await storage.append(bytes), size: 32});
+            }
+            await endnoteReferences.set(await literal(String(markerSpan.position)), await literal(JSON.stringify({id: markerSpan.position, text: content, styles, paragraphs, bookmarks: await shiftedMarks.finish()})));
             return markerSpan;
           }
           const noteStart = segmentNotes.length;
@@ -1713,7 +1727,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
           const first = segmentNotes[noteStart];
           // Editable exports need authored paragraphs, not the PDF's wrapped lines.
-          if (first && typeof first !== "string") first.content = {text: note, styles: (await noteStyles.get(key))!, paragraphs: (await noteParagraphs.get(key))!};
+          if (first && typeof first !== "string") first.content = {text: note, styles: (await noteStyles.get(key))!, paragraphs: (await noteParagraphs.get(key))!, bookmarks: (await noteBookmarks.get(key))!};
           if (eachPage && first && typeof first !== "string") first.numbering = {source: reference.name.start, value: resolved, start};
           return markerSpan;
         });

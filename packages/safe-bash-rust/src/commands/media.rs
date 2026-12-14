@@ -4907,7 +4907,7 @@ fn cmd_media_doc(
         "pdftk" => cmd_pdftk(args, stdin, cwd, fs, budget),
         "pdfdetach" => cmd_pdfdetach(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
         "pdfinfo" => cmd_pdfinfo(args, stdin, cwd, fs, budget),
-        "pdffonts" => cmd_pdffonts(args, stdin, cwd, fs, budget),
+        "pdffonts" => cmd_pdffonts(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
         "pdftotext" => cmd_pdftotext(args, stdin, cwd, fs, budget),
         "pdftohtml" => cmd_pdftohtml(args, stdin, cwd, fs, budget),
         "pdftoppm" | "pdftocairo" => cmd_pdftoppm(cmd, args, stdin, cwd, fs, budget),
@@ -10494,71 +10494,65 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
     ok_out(&out)
 }
 
-fn cmd_pdffonts(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
-    if args.iter().any(|a| a == "-v" || a == "--version") {
-        return ok_out("pdffonts version 24.08.0\n");
-    }
-    if args
-        .iter()
-        .any(|a| matches!(a.as_str(), "-h" | "-help" | "--help" | "-?"))
-    {
-        return ok_out(
-            "Usage: pdffonts [options] <PDF-file>\n  -f <int> / -l <int> / -upw <string> / -opw <string>\n",
-        );
-    }
+pub(super) fn cmd_pdffonts(args: &[String], mut stdin: super::CommandInput, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut show_subst = false;
     let mut show_loc = false;
     let mut show_loc_ps = false;
     let mut first_p = 1usize;
     let mut last_p = 0usize;
-    let mut pw_opt: Option<String> = None;
-    let mut files: Vec<String> = Vec::new();
-    let mut i = 0usize;
-    while i < args.len() {
-        match args[i].as_str() {
+    let mut pw_opt = None;
+    let mut pdf_file = None;
+    let mut args = args.iter().map(String::as_str);
+    while let Some(arg) = args.next() {
+        match arg {
+            "-v" | "--version" => return ok_out("pdffonts version 24.08.0\n"),
+            "-h" | "-help" | "--help" | "-?" => return ok_out(
+                "Usage: pdffonts [options] <PDF-file>\n  -f <int> / -l <int> / -upw <string> / -opw <string>\n",
+            ),
             "-subst" => show_subst = true,
             "-loc" => show_loc = true,
             "-locPS" => show_loc_ps = true,
             "-f" | "-l" => {
-                let is_first = args[i] == "-f";
-                let raw = args.get(i + 1).map(|s| s.trim_start()).unwrap_or("");
-                let raw = raw.strip_prefix('+').unwrap_or(raw);
-                let digits = raw.bytes().take_while(u8::is_ascii_digit).count();
-                let v = if digits == 0 {
-                    0
-                } else {
-                    raw[..digits].parse().unwrap_or(usize::MAX)
+                let Some(raw) = args.next() else {
+                    return err_out("Usage: pdffonts [options] <PDF-file>\n", 99);
                 };
-                if is_first {
-                    first_p = v.max(1);
-                } else {
-                    last_p = v;
+                let digits = raw.strip_prefix(['+', '-']).unwrap_or(raw);
+                if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+                    return err_out("Usage: pdffonts [options] <PDF-file>\n", 99);
                 }
-                i += 1;
+                let value = if raw.starts_with('-') { 0 } else { digits.parse().unwrap_or(usize::MAX) };
+                if arg == "-f" {
+                    first_p = value.max(1);
+                } else {
+                    last_p = value;
+                }
             }
             "-upw" | "-opw" => {
-                if let Some(v) = args.get(i + 1) {
-                    pw_opt = Some(v.clone());
-                    i += 1;
+                let Some(value) = args.next() else {
+                    return err_out("Usage: pdffonts [options] <PDF-file>\n", 99);
+                };
+                pw_opt = Some(value);
+            }
+            a if a == "-" || !a.starts_with('-') => {
+                if pdf_file.replace(a).is_some() {
+                    return err_out("Usage: pdffonts [options] <PDF-file>\n", 99);
                 }
             }
-            a if a == "-" || !a.starts_with('-') => files.push(a.to_string()),
-            _ => {}
+            _ => return err_out("Usage: pdffonts [options] <PDF-file>\n", 99),
         }
-        i += 1;
     }
-    if files.is_empty() {
+    let Some(file) = pdf_file.filter(|file| !file.is_empty()) else {
         return err_out("Usage: pdffonts [options] <PDF-file>\n", 99);
-    }
-    let b = if files[0] == "-" {
-        crate::vfs::stream_string_to_bytes(stdin)
+    };
+    let b = if file == "-" {
+        match read_media_stdin(&mut stdin) {
+            Ok(bytes) => bytes,
+            Err(error) => return err_out(&format!("pdffonts: {error}\n"), 1),
+        }
     } else {
-        let full = crate::vfs::path::absolute_operand(cwd, &files[0]);
+        let full = crate::vfs::path::absolute_operand(cwd, file);
         let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) else {
-            return err_out(
-                &format!("I/O Error: Couldn't open file '{}'\n", files[0]),
-                1,
-            );
+            return err_out(&format!("I/O Error: Couldn't open file '{file}'\n"), 1);
         };
         bytes
     };
@@ -10576,7 +10570,7 @@ fn cmd_pdffonts(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
         let doc = PdfDoc::parse(&b, None);
         if let Some(ref password) = doc.encrypted
             && !password.is_empty()
-            && pw_opt.as_deref() != Some(password)
+            && pw_opt != Some(password.as_str())
         {
             return err_out("PDF Error: Invalid PDF password\n", 1);
         }

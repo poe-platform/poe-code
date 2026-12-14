@@ -1528,6 +1528,15 @@ where
             budget,
         )));
     }
+    if cmd == "pdffonts" {
+        return Ok(Some(archive::cmd_pdffonts(
+            args,
+            CommandInput { text: stdin, file },
+            cwd,
+            fs,
+            budget,
+        )));
+    }
     if cmd == "pdfdetach" {
         return Ok(Some(archive::cmd_pdfdetach(
             args,

@@ -232,3 +232,83 @@ it("stores dense width declarations without one index update per record", async 
   expect(await widths.get(2)).toBe(700);
   expect(await widths.get(3069)).toBe(700);
 });
+
+
+it.each([63, 64, 65, 1024].flatMap(count => [false, true].map(overlap => ({ count, overlap }))))(
+  "reads each width block once per lookup ($count records, overlap: $overlap)", async ({ count, overlap }) => {
+  const data = new Uint8Array(1024 * 1024).fill(0xa5), written = new Uint8Array(data.length);
+  const blocks: number[] = [];
+  let end = 0, reads = 0;
+  const widths = new StoredFontWidths({
+    allocate(length) {
+      const at = end; end += length + 17;
+      if (length === 64 * 24) blocks.push(at);
+      return at;
+    },
+    async read(at, length) {
+      expect(length).toBeLessThanOrEqual(4096);
+      expect(written.subarray(at, at + length).every(value => value === 1)).toBe(true);
+      if (blocks.some(block => at >= block && at < block + 64 * 24)) reads++;
+      return data.subarray(at, at + length);
+    },
+    async write(at, bytes) { data.set(bytes, at); written.fill(1, at, at + bytes.length); }
+  });
+  for (let i = 0; i < count; i++) await widths.set(overlap ? count - i : i * 3, i + 100);
+  for (const code of [0, 2, 64 * 3, (count - 1) * 3, count * 3]) {
+    reads = 0;
+    const index = overlap ? count - code : code / 3;
+    expect(await widths.get(code)).toBe(Number.isInteger(index) && index >= 0 && index < count ? index + 100 : undefined);
+    const blockCount = Math.ceil(count / 64);
+    expect(reads).toBeLessThanOrEqual(overlap ? blockCount : Math.ceil(Math.log2(blockCount)) + 1);
+  }
+});
+
+
+it("owns width blocks across the lookup continuation", async () => {
+  const data = new Uint8Array(4096), scratch = new Uint8Array(4096);
+  let end = 0;
+  const widths = new StoredFontWidths({
+    allocate(length) { const at = end; end += length; return at; },
+    async read(at, length) {
+      scratch.set(data.subarray(at, at + length));
+      queueMicrotask(() => queueMicrotask(() => scratch.fill(0)));
+      return scratch.subarray(0, length);
+    },
+    async write(at, bytes) { data.set(bytes, at); }
+  });
+  for (let i = 0; i < 64; i++) await widths.set(i, i + 100);
+  expect(await widths.get(0)).toBe(100);
+  expect(await widths.get(63)).toBe(163);
+});
+
+
+it.each([false, true])("preserves truncated width-read errors and abort priority (abort: %s)", async abort => {
+  const data = new Uint8Array(4096), controller = new AbortController(), reason = { stopped: true };
+  let end = 0, armed = false;
+  const widths = new StoredFontWidths({
+    allocate(length) { const at = end; end += length; return at; },
+    async read(at, length) {
+      if (armed && abort) controller.abort(reason);
+      return data.subarray(at, at + length - (armed ? 1 : 0));
+    },
+    async write(at, bytes) { data.set(bytes, at); }
+  }, { signal: controller.signal });
+  for (let i = 0; i < 64; i++) await widths.set(i, 100);
+  armed = true;
+  if (abort) await expect(widths.get(0)).rejects.toBe(reason);
+  else await expect(widths.get(0)).rejects.toThrow("Incomplete font width record");
+});
+
+it("yields to cancellation while searching unordered width blocks", async () => {
+  const data = new Uint8Array(65536), controller = new AbortController(), reason = { stopped: true };
+  let end = 0;
+  const widths = new StoredFontWidths({
+    allocate(length) { const at = end; end += length; return at; },
+    async read(at, length) { return data.subarray(at, at + length); },
+    async write(at, bytes) { data.set(bytes, at); }
+  }, { signal: controller.signal });
+  for (let i = 1024; i > 0; i--) await widths.set(i, i);
+  const timer = setTimeout(() => controller.abort(reason), 0);
+  try { await expect(widths.get(-1)).rejects.toBe(reason); }
+  finally { clearTimeout(timer); }
+});

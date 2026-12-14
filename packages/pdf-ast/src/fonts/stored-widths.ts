@@ -98,49 +98,54 @@ export class StoredFontWidths {
     this.count++;
     this.cache.clear();
   }
-  private async record(index: number): Promise<[number, number, number]> {
+  async get(code: number): Promise<number | undefined> {
     const signal = this.options.signal;
     signal?.throwIfAborted();
-    const blockIndex = Math.floor(index / RECORDS_PER_BLOCK);
-    const block = blockIndex === Math.floor((this.count - 1) / RECORDS_PER_BLOCK)
-      ? this.block : await this.index.get(BigInt(blockIndex));
-    signal?.throwIfAborted();
-    if (block === undefined) throw new Error("Missing font width record");
-    const at = Number(block) + index % RECORDS_PER_BLOCK * RECORD_BYTES;
-    const bytes = await this.storage.read(at, RECORD_BYTES, signal ? { signal } : undefined);
-    signal?.throwIfAborted();
-    if (bytes.length !== RECORD_BYTES) throw new Error("Incomplete font width record");
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    return [view.getFloat64(0), view.getFloat64(8), view.getFloat64(16)];
-  }
-  async get(code: number): Promise<number | undefined> {
-    this.options.signal?.throwIfAborted();
     if (!Number.isFinite(code)) return undefined;
     if (this.cache.has(code)) return this.cache.get(code);
-    let result: number | undefined;
-    if (this.ordered) {
-      let first = 0,
-        last = this.count - 1;
-      while (first <= last) {
-        const middle = Math.floor((first + last) / 2),
-          [low, high, width] = await this.record(middle);
-        if (code < low) last = middle - 1;
-        else if (code > high) first = middle + 1;
-        else {
-          result = Number.isInteger(code - low) ? width : undefined;
-          break;
+    let result: number | undefined, first = 0, last = this.count - 1;
+    while (first <= last) {
+      let middle = this.ordered ? Math.floor((first + last) / 2) : last;
+      const blockIndex = Math.floor(middle / RECORDS_PER_BLOCK);
+      const block = blockIndex === Math.floor((this.count - 1) / RECORDS_PER_BLOCK)
+        ? this.block : await this.index.get(BigInt(blockIndex));
+      signal?.throwIfAborted();
+      if (block === undefined) throw new Error("Missing font width record");
+      const start = Math.max(first, blockIndex * RECORDS_PER_BLOCK);
+      const end = Math.min(last + 1, (blockIndex + 1) * RECORDS_PER_BLOCK);
+      const length = (end - start) * RECORD_BYTES;
+      const bytes = await this.storage.read(Number(block) + start % RECORDS_PER_BLOCK * RECORD_BYTES,
+        length, signal ? { signal } : undefined);
+      signal?.throwIfAborted();
+      if (bytes.length !== length) throw new Error("Incomplete font width record");
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      // Consume the borrowed block synchronously, before another backing read
+      // or cooperative yield can recycle it. No persistent block cache is needed.
+      if (this.ordered) {
+        do {
+          const at = (middle - start) * RECORD_BYTES;
+          const low = view.getFloat64(at), high = view.getFloat64(at + 8);
+          if (code < low) last = middle - 1;
+          else if (code > high) first = middle + 1;
+          else {
+            result = Number.isInteger(code - low) ? view.getFloat64(at + 16) : undefined;
+            first = last + 1;
+          }
+          middle = Math.floor((first + last) / 2);
+        } while (first <= last && middle >= start && middle < end);
+      } else {
+        let found = false;
+        for (let i = end - start - 1; i >= 0; i--) {
+          const at = i * RECORD_BYTES, low = view.getFloat64(at), high = view.getFloat64(at + 8);
+          if (code >= low && code <= high && Number.isInteger(code - low)) {
+            result = view.getFloat64(at + 16); found = true; break;
+          }
         }
-      }
-    } else {
-      for (let i = this.count - 1; i >= 0; i--) {
-        if (i % 256 === 0) {
+        if (found) break;
+        last = start - 1;
+        if (start % 256 === 0) {
           await new Promise<void>((resolve) => setTimeout(resolve, 0));
-          this.options.signal?.throwIfAborted();
-        }
-        const [low, high, width] = await this.record(i);
-        if (code >= low && code <= high && Number.isInteger(code - low)) {
-          result = width;
-          break;
+          signal?.throwIfAborted();
         }
       }
     }

@@ -1,4 +1,5 @@
 import { statFusePath, readFuseDirectory, readlinkFusePath } from "safe-bash-contracts/filesystem";
+import { statFuseChildren } from "@poe-code/safe-fs/runtime-core";
 import { compareBytes } from "safe-bash-byte-engine";
 import { FsError, resolvePath, type CommandDefinition, type FuseStat } from "safe-bash-contracts";
 import { pathOf } from "safe-bash-io-engine/internal";
@@ -56,14 +57,14 @@ class Walker {
   private failed = false;
   constructor(private readonly budget: WalkBudget, private readonly args: Arguments) {}
 
-  async inspect(path: string, display: string, name: string): Promise<Entry> {
+  async inspect(path: string, display: string, name: string, known?: FuseStat): Promise<Entry> {
     const { context } = this.budget;
     const options = { signal: context.signal };
     const entry: Entry = { path, display, name };
     this.budget.text(path);
     this.budget.text(display);
     try {
-      entry.stat = await this.budget.fs(() => statFusePath(context.fs, path, {...(options), followFinal: false}));
+      entry.stat = known ?? await this.budget.fs(() => statFusePath(context.fs, path, {...(options), followFinal: false}));
       if (entry.stat.type === "symlink") {
         if (!context.fs.readlink) throw new FsError("ENOTSUP", { path, syscall: "readlink" });
         entry.target = await this.budget.fs(() => readlinkFusePath(context.fs, path, options));
@@ -125,9 +126,12 @@ class Walker {
       this.budget.step(1 + left.bytes.length + right.bytes.length);
       return (this.args.sort === "version" ? compareVersions(left.bytes, right.bytes) : compareBytes(left.bytes, right.bytes)) * (this.args.reverse ? -1 : 1);
     });
+    // Children whose batch fails are inspected one by one, which reports their own errors.
+    const stats = await this.budget.fs(() => statFuseChildren(context.fs, entry.path, candidates.map(item => item.name), { signal: context.signal }))
+      .catch(() => { context.signal.throwIfAborted(); return []; });
     const children: Entry[] = [];
-    for (const item of candidates) {
-      const child = await this.inspect(resolvePath(entry.path, item.name), `${entry.display.replace(/\/$/u, "")}/${item.name}`, item.name);
+    for (const [index, item] of candidates.entries()) {
+      const child = await this.inspect(resolvePath(entry.path, item.name), `${entry.display.replace(/\/$/u, "")}/${item.name}`, item.name, stats[index]);
       if (!child.error) {
         if (this.args.directories && !directory(child)) continue;
         const includeDirectory = child.stat?.type === "directory" || (this.args.follow && directory(child));

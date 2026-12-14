@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createTreeCommand, type TreeCommandsOptions } from "./index.js";
-import type { CommandContext } from "safe-bash-contracts";
+import type { CommandContext, FuseFileSystem } from "safe-bash-contracts";
 
 async function run(args: readonly string[], options: TreeCommandsOptions = {}, overrides: Partial<CommandContext> = {}) {
   const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
@@ -63,4 +63,32 @@ test("original strict breadth output remains different; native modern count is p
   const unicode = await run(["tree-input"], {}, { fs: (await fixture()), env: { LC_ALL: "C", TREE_CHARSET: "UTF-8" } });
   assert.equal(unicode.stdout, "tree-input\n├── a.txt\n└── sub\n    └── b.txt\n\n2 directories, 2 files\n");
   assert.notEqual(unicode.stdout, "tree-input\n├── a.txt\n└── sub\n    └── b.txt\n\n1 directory, 2 files\n");
+});
+
+test("tree batches child metadata through statChildren", async () => {
+  const backing = createMemoryFuseFileSystem();
+  await mkdirFusePath(backing, "/d/sub", { recursive: true });
+  for (let i = 0; i < 1200; i++) await writeFuseFile(backing, `/d/f${i}`, new Uint8Array(1));
+  await writeFuseFile(backing, "/d/sub/inner", new Uint8Array(1));
+  const expected = await run(["/d"], {}, { fs: backing });
+  const batches: number[] = [];
+  let lookups = 0;
+  const batching: FuseFileSystem = { ...backing,
+    async lookup(...args: Parameters<FuseFileSystem["lookup"]>) {
+      if (new TextDecoder().decode(args[1]).startsWith("f")) lookups++;
+      return backing.lookup(...args);
+    },
+    async statChildren(parent, names) {
+      batches.push(names.length);
+      return Promise.all(names.map(async name => {
+        const entry = await backing.lookup(parent, name);
+        await backing.forget(entry.ino, 1);
+        return entry.attr;
+      }));
+    } };
+  const result = await run(["/d"], {}, { fs: batching });
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.equal(result.stdout, expected.stdout);
+  assert.deepEqual(batches, [1000, 201, 1]);
+  assert.equal(lookups, 0);
 });

@@ -176,7 +176,7 @@ export class PdfRetainedReader {
         deferDictionaryValues: true, deferArrayValues: true, storeRootDictionary: true, storeRootArray: true, storeRootString: true };
       let failed = false;
       try {
-        const info = (await doc.lookup(doc.crossReference.infoRef, values))?.value;
+        const info = (await doc.lookup(doc.crossReference.infoRef ?? dictGet(doc.crossReference.trailer, "Info"), values))?.value;
         if (info?.kind !== "dict") return;
         const selected = await readPdfDictionaryValue(info, key, signal, { preserveDeferred: true });
         const value = (await doc.lookup(selected, values))?.value;
@@ -198,7 +198,7 @@ export class PdfRetainedReader {
   }
 
   async info(): Promise<Readonly<Record<string, string>>> {
-    const node = (await this.lookup(this.crossReference.infoRef))?.value;
+    const node = (await this.lookup(this.crossReference.infoRef ?? dictGet(this.crossReference.trailer, "Info")))?.value;
     const result: Record<string, string> = Object.create(null) as Record<string, string>;
     if (node?.kind === "dict") for (const entry of node.entries) {
       const value = (await this.lookup(entry.value))?.value;

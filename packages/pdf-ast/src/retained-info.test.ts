@@ -54,3 +54,25 @@ it("cleans selected metadata backing after storage admission fails", async () =>
   finally { await doc.close(); await source.close(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
+
+it("reads a direct information dictionary from the trailer", async () => {
+  const original = serializeCosDocument({ rootRef: cosRef(1), infoRef: cosRef(3), objects: [
+    { objectNumber: 1, generationNumber: 0, value: cosDict({ Type: cosName("Catalog"), Pages: cosRef(2) }) },
+    { objectNumber: 2, generationNumber: 0, value: cosDict({ Type: cosName("Pages"), Count: cosNumber(0), Kids: cosArray([]) }) },
+    { objectNumber: 3, generationNumber: 0, value: cosDict({ Producer: cosString("indirect") }) },
+  ] });
+  // Only the trailer changes, so object and xref offsets remain valid.
+  const bytes = new TextEncoder().encode(new TextDecoder().decode(original).replace("/Info 3 0 R", "/Info << /Producer (inline producer) >>"));
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/input", bytes);
+  const source = await PdfFileSource.open(fs, "/input");
+  const doc = await PdfRetainedDocument.open(source, { fs, directory: "/scratch" });
+  try {
+    let producer = "";
+    for await (const part of doc.streamInfoValue("Producer")) producer += part;
+    expect(producer).toBe("inline producer");
+    expect(await doc.info()).toEqual({ Producer: "inline producer" });
+  } finally { await doc.close(); await source.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  await fs.destroy();
+});

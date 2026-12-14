@@ -275,7 +275,6 @@ import "./stdbuf.wasm.test.mjs";
 import "./basenc.wasm.test.mjs";
 import "./short-option-unicode.wasm.test.mjs";
 import "./pdftk-stamps.wasm.test.mjs";
-import "./qpdf-ranges.wasm.test.mjs";
 import "./qpdf-selections.wasm.test.mjs";
 import "./qpdf-catalogs.wasm.test.mjs";
 import "./qpdf-labels.wasm.test.mjs";

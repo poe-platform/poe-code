@@ -51,16 +51,28 @@ it.each([8, 80_000])("stages a generated %i-character appearance only when it ex
   const source = await PdfFileSource.open(fs, "/input", { memoryBudget });
   const document = await PdfRetainedDocument.open(source, storage);
   const create = vi.spyOn(fs, "createAnonymous"), write = vi.spyOn(fs, "write");
+  const fromStream = PdfFileSource.fromStream;
+  let appearanceFiles = 0;
+  // The mutable object store can spill independently with a smaller SafeFS cache.
+  // Count real anonymous files created while staging the appearance itself.
+  const spool = vi.spyOn(PdfFileSource, "fromStream").mockImplementation(async (...args) => {
+    const before = create.mock.calls.length;
+    try { return await fromStream(...args); }
+    finally { appearanceFiles += create.mock.calls.length - before; }
+  });
   try {
     const edited = await editRetainedDocument(document, storage, { formUpdates: [{ name: "name", value }] });
     try {
-      expect(create).toHaveBeenCalledTimes(length <= 65536 ? 0 : 1);
-      if (length <= 65536) expect(write).not.toHaveBeenCalled();
+      expect(appearanceFiles).toBe(length <= 65536 ? 0 : 1);
+      if (length <= 65536) {
+        expect(create).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
+      }
       const chunks = []; for await (const chunk of saveRetainedDocumentChunks(edited.document, storage)) chunks.push(chunk);
       expect(Buffer.concat(chunks)).toEqual(Buffer.from(expected.save()));
       expect(await readFuseFile(fs, "/input")).toEqual(input);
     } finally { await edited.close(); }
-  } finally { await document.close(); await source.close(); await fs.destroy(); }
+  } finally { spool.mockRestore(); await document.close(); await source.close(); await fs.destroy(); }
   expect(live.size).toBe(0);
   expect(memoryBudget.liveBytes).toBe(0);
 });

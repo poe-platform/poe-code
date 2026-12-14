@@ -39,9 +39,25 @@ for (const route of ["sync", "async", "file", "command"] as const) it(`preserves
   const control = PdfDocument.load(await convert(reported.replace(String.raw`{\field{\*\fldinst HYPERLINK "https://example.test/report?id=7"}{\fldrslt link}}`, "link"), route));
   assert.equal(display.glyphs.map(g => g.unicode).join(""), "Before link after");
   assert.deepEqual(display.annotations.map(a => a.uri), [target]);
-  assert.deepEqual(control.getPage(0).evaluateDisplayList().annotations, []);
-  assert.deepEqual(pdf.renderPageToPng(0, {scale: 0.5}), control.renderPageToPng(0, {scale: 0.5}));
+  const plain = control.getPage(0).evaluateDisplayList();
+  assert.deepEqual(pdf.getPage(0).getMediaBox(), control.getPage(0).getMediaBox());
+  assert.deepEqual(pdf.getPage(0).getCropBox(), control.getPage(0).getCropBox());
+  assert.equal(pdf.getPage(0).getRotation(), control.getPage(0).getRotation());
+  assert.deepEqual(plain.annotations, []);
+  assert.deepEqual(display.paths, plain.paths);
+  assert.deepEqual(display.images, plain.images);
+  // Native Writer also moves text at hyperlink boundaries. Arial hmtx sums
+  // for "Before " and "link" are 6603/2048 and 3073/2048 em; their integer
+  // PDF advances are 3221/1000 and 1500/1000 em. Each new portion restores
+  // that precision without changing glyph styling, metrics or baselines.
+  const metrics = (glyphs: typeof display.glyphs) => glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.color,
+    g.matrix.slice(0, 4), g.baselineY, Number(g.advanceWidth.toFixed(6)),
+    Number((g.bbox[2] - g.bbox[0]).toFixed(6)), Number((g.bbox[3] - g.bbox[1]).toFixed(6))]);
+  assert.deepEqual(metrics(display.glyphs), metrics(plain.glyphs));
   for (const [index, glyph] of display.glyphs.entries()) {
+    const boundaryAdvance = (index >= 7 ? (6603 / 2048 - 3221 / 1000) * 12 : 0)
+      + (index >= 11 ? (3073 / 2048 - 1500 / 1000) * 12 : 0);
+    assert.ok(Math.abs(glyph.matrix[4] - plain.glyphs[index]!.matrix[4] - boundaryAdvance) < 0.000001);
     if (!glyph.unicode.trim()) continue;
     const [x1, y1, x2, y2] = glyph.bbox;
     const hits = display.annotations.filter(a => (x1 + x2) / 2 > a.rect[0] && (x1 + x2) / 2 < a.rect[2] && (y1 + y2) / 2 > a.rect[1] && (y1 + y2) / 2 < a.rect[3]);

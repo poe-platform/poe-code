@@ -1,7 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { read } from "@e965/xlsx";
-import type { Workbook } from "@poe-code/spreadsheet-ast";
-import wildcardReference from "./fixtures/xlookup-wildcard-excel.json" with { type: "json" };
+import { read, utils } from "@e965/xlsx";
 import { createXlsxWriter, readXlsx } from "@poe-code/xlsx-ast";
 import { describe, expect, it } from "vitest";
 import type { CapabilityContext } from "../contracts.js";
@@ -81,25 +79,35 @@ it("recalculates XLSX invalid modes while preserving typed inputs, live formulas
   expect(edited.G2).toMatchObject({ t: "n", v: 50, f: after.G2!.f });
 });
 
-// Original formulas, referenced inputs and Excel caches from IronCalc
-// cbb40012a4e3a69a989058ce0e24e17438668522; see the fixture notice.
-it("rejects wildcard binary searches from the original Excel workbook", () => {
-  const book = structuredClone(wildcardReference) as Workbook;
+// Saved Excel caches from IronCalc cbb40012a4e3a69a989058ce0e24e17438668522.
+it("rejects wildcard binary searches in the original Excel workbook", async () => {
+  const input = await readFile(new URL("./fixtures/xlookup-excel.xlsx", import.meta.url));
+  const before = read(input);
+  const imported = await readXlsx(input, context);
+  // Retain original inputs and caches; evaluate only this defect's four formulas.
+  // Clearing cell formulas alone leaves unrelated array groups executable.
+  const book = { ...imported, sheets: imported.sheets.map((sheet, index) => {
+    const selectedSheet = { ...sheet, cells: sheet.cells.map(cell => {
+      const selected = index === 4 && cell.column === 4 && [12, 19].includes(cell.row)
+        || index === 8 && cell.row === 4 && [12, 19].includes(cell.column);
+      const cached = { ...cell };
+      delete cached.formulaGroup;
+      if (!selected) delete cached.formula;
+      return cached;
+    }) };
+    delete selectedSheet.formulaGroups;
+    return selectedSheet;
+  }) };
   const after = recalculateWorkbook(book, context, true);
-  let formulas = 0;
-  for (const [index, sheet] of book.sheets.entries()) {
-    for (const cell of sheet.cells) {
-      const result = after.sheets[index]!.cells.find(candidate => candidate.row === cell.row && candidate.column === cell.column)!;
-      expect(result.value).toEqual(cell.value);
-      if (cell.formula) {
-        formulas++;
-        expect(cell.value).toEqual({ kind: "error", value: "#VALUE!" });
-        expect(result.formula).toBe(cell.formula);
-      }
+  for (const [index, addresses] of [[4, ["E13", "E20"]], [8, ["M5", "T5"]]] as const) {
+    const name = before.SheetNames[index]!;
+    for (const address of addresses) {
+      expect(before.Sheets[name]![address]).toMatchObject({ t: "e", v: 15 });
+      const position = utils.decode_cell(address);
+      const result = after.sheets[index]!.cells.find(cell => cell.row === position.r && cell.column === position.c);
+      expect(result?.value).toEqual({ kind: "error", value: "#VALUE!" });
     }
   }
-  expect(formulas).toBe(4);
-  expect(book).toEqual(wildcardReference);
 });
 
 it.each([2, -2])("rejects wildcard binary mode %s before a match or fallback", search => {

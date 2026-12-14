@@ -162,5 +162,16 @@ it("leaves plain body documents free of table compatibility settings", async () 
   const input = createStoredZipArchive({"word/document.xml": encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Plain</w:t></w:r></w:p></w:body></w:document>')});
   const files = new Map([["/plain.docx", input]]);
   assert.equal((await runSofficeCli(["--convert-to", "odt", "/plain.docx"], files)).exitCode, 0);
-  assert.equal(readZipArchiveEntries(files.get("/plain.odt")!).has("settings.xml"), false);
+  const parts = readZipArchiveEntries(files.get("/plain.odt")!);
+  assert.ok(parts.has("settings.xml"));
+  const settings = [...elements(parseXml(decode(parts.get("settings.xml"))))];
+  assert.equal(settings.some(node => node.localName === "config-item" && attr(node, "name") === "TableRowKeep"), false);
+  for (const [name, value] of [["TabOverMargin", "true"], ["AddExternalLeading", "true"], ["UseFormerLineSpacing", "false"]]) {
+    const items = settings.filter(node => node.localName === "config-item" && attr(node, "name") === name);
+    assert.equal(items.length, 1, name);
+    assert.equal(attr(items[0]!, "type"), "boolean");
+    assert.equal(items[0]!.text, value, name);
+  }
+  const manifest = [...elements(parseXml(decode(parts.get("META-INF/manifest.xml"))))];
+  assert.equal(manifest.filter(node => attr(node, "full-path") === "settings.xml" && attr(node, "media-type") === "text/xml").length, 1);
 });

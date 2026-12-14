@@ -10,6 +10,7 @@ export interface PdfSampleRowOptions {
   readonly maxWorkingBytes?: number;
   readonly maxOutputBytes?: number;
   readonly alpha?: PdfFileSource;
+  readonly colorKeyMask?: readonly number[];
   readonly decode?: ReadonlyArray<readonly [number, number]>;
   readonly signal?: AbortSignal;
 }
@@ -84,6 +85,6 @@ export async function* decodeRetainedSampleRows(source: Pick<PdfFileSource, "siz
     options.signal?.throwIfAborted();
     const samples = await row(source, y * rowBytes, rowBytes);
     const alphaRow = alpha ? await row(alpha, y * width, width) : undefined;
-    yield await decodeSamplesToRgbaAsync([samples, width, 1, bpc, color, alphaRow, options.decode, options.preserveCmyk], options.signal);
+    yield await decodeSamplesToRgbaAsync([samples, width, 1, bpc, color, alphaRow, options.decode, options.preserveCmyk, options.colorKeyMask], options.signal);
   }
 }

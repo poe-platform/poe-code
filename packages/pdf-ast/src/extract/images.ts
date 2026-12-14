@@ -600,7 +600,8 @@ function *decodeSamplesToRgbaProgram(
   csInfo: ResolvedColorSpace,
   alphaSamples?: Uint8Array,
   decodePairs?: ReadonlyArray<readonly [number, number]>,
-  preserveCmyk = false
+  preserveCmyk = false,
+  colorKeyMask?: readonly number[]
 ): Generator<number[]|undefined, Uint8Array, number[]|undefined> {
   let work = 0;
   const rgba = new Uint8Array(width * height * 4);
@@ -852,6 +853,25 @@ function *decodeSamplesToRgbaProgram(
     }
   }
 
+  if (colorKeyMask && colorKeyMask.length >= csInfo.components * 2 && !(preserveCmyk && csInfo.colorSpace === "cmyk")) {
+    // /Mask bounds are in the original integer sample domain, before /Decode,
+    // palette lookup, tint transforms or conversion to RGB.
+    const components = csInfo.components;
+    const rowBits = Math.ceil(width * components * bpc / 8) * 8;
+    const maximum = 2 ** bpc - 1;
+    for (let p = 0; p < pixelCount; p++) {
+      if (++work % 16384 === 0) yield;
+      let matches = true;
+      for (let channel = 0; channel < components; channel++) {
+        const bit = Math.floor(p / width) * rowBits + ((p % width) * components + channel) * bpc;
+        const byte = rawSamples[bit >>> 3] ?? 0;
+        const sample = bpc === 16 ? byte * 256 + (rawSamples[(bit >>> 3) + 1] ?? 0) : (byte >>> (8 - bpc - (bit & 7))) & maximum;
+        if (sample < colorKeyMask[channel * 2]! || sample > colorKeyMask[channel * 2 + 1]!) { matches = false; break; }
+      }
+      if (matches) rgba[p * 4 + 3] = 0;
+    }
+  }
+
   return rgba;
 }
 
@@ -1087,43 +1107,12 @@ export function *decodeXObjectImageToRgbaSteps(
       decodedSamples = xobjStream.rawBytes;
     }
     const decodePairs = bitmapDecode ?? (yield* parseDecodePairsSteps(doc, dict));
-    rgba = (yield* decodeSamplesToRgbaSteps(decodedSamples, width, height, bitsPerComponent, csInfo, undefined, decodePairs, preserveCmyk));
-    if (!(isMask && fillColor) && !(preserveCmyk && csInfo.colorSpace === "cmyk")) {
-      const maskArr = doc.resolveArray(dictGet(dict, "Mask"));
-      if (maskArr && maskArr.items.length >= 2) {
-        const bounds = maskArr.items.map(it => {
-          const r = doc.resolve(it);
-          return r?.kind === "number" ? r.value : 0;
-        });
-        if (csInfo.colorSpace === "rgb" && bounds.length >= 6) {
-          for (let p = 0; p < width * height; p++) {
-    if (++work % 16384 === 0) yield;
-            const r = rgba[p * 4]!;
-            const g = rgba[p * 4 + 1]!;
-            const b = rgba[p * 4 + 2]!;
-            if (
-              r >= bounds[0]! && r <= bounds[1]! &&
-              g >= bounds[2]! && g <= bounds[3]! &&
-              b >= bounds[4]! && b <= bounds[5]!
-            ) {
-              rgba[p * 4 + 3] = 0;
-            }
-          }
-        } else if (bounds.length >= 2) {
-          for (let p = 0; p < width * height; p++) {
-    if (++work % 16384 === 0) yield;
-            const rowBytes = Math.ceil(width * bitsPerComponent / 8);
-            const bit = (p % width) * bitsPerComponent;
-            const v = csInfo.colorSpace === "index"
-              ? ((decodedSamples[Math.floor(p / width) * rowBytes + (bit >> 3)] ?? 0) >> (8 - bitsPerComponent - (bit % 8))) & ((1 << bitsPerComponent) - 1)
-              : rgba[p * 4]!;
-            if (v >= bounds[0]! && v <= bounds[1]!) {
-              rgba[p * 4 + 3] = 0;
-            }
-          }
-        }
-      }
-    }
+    const mask = isMask && fillColor ? undefined : doc.resolveArray(dictGet(dict, "Mask"));
+    const bounds = mask?.items.map(item => {
+      const value = doc.resolve(item);
+      return value?.kind === "number" ? value.value : 0;
+    });
+    rgba = (yield* decodeSamplesToRgbaSteps(decodedSamples, width, height, bitsPerComponent, csInfo, undefined, decodePairs, preserveCmyk, bounds));
   }
   if (!(preserveCmyk && csInfo.colorSpace === "cmyk")) {
     if (smaskNode?.kind === "stream") {

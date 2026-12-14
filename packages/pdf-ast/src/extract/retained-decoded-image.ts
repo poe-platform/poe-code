@@ -328,9 +328,9 @@ export class PdfRetainedDecodedImage {
           if (outputWidth !== width || outputHeight !== height) charge(outputWidth * 4 + width * 4);
           const maskScratch = masks.reduce((sum, mask) => sum + outputWidth * 8 + mask.width * 4 + Math.min(chunkBytes, mask.width * 4), 0);
           const pixelScratch = codec ? width * 12 + 32 : width * (color.components * 2 + 4) + chunkBytes + color.components * 8;
-          charge(maskScratch + pixelScratch + (color.colorSpace === "index" ? width : 0));
-          let bounds: number[] | undefined; const key = options.applyMasks === false ? undefined : await prefix(await readPdfDictionaryValue(dict, "Mask", signal, {preserveDeferred:true}), 6);
-          if (!native && !(stencil && options.fillColor) && key && key.length >= 2) { bounds = []; charge(48); for (const node of key) bounds.push(await number(node, 0)); }
+          charge(maskScratch + pixelScratch);
+          let bounds: number[] | undefined; const key = options.applyMasks === false ? undefined : await prefix(await readPdfDictionaryValue(dict, "Mask", signal, {preserveDeferred:true}), color.components * 2);
+          if (!native && !(stencil && options.fillColor) && key && key.length >= color.components * 2) { bounds = []; charge(key.length * 8); for (const node of key) bounds.push(await number(node, 0)); }
           const currentCodec = codec;
           async function* jpegRows(): AsyncGenerator<Uint8Array> {
             const rows = currentCodec!.rows();
@@ -368,34 +368,18 @@ export class PdfRetainedDecodedImage {
             }
           }
           async function* produce(): AsyncGenerator<Uint8Array> {
-            const rows: AsyncIterable<Uint8Array> = currentCodec ? encoding === "jbig2" && decode ? jbig2Rows() : encoding === "jpeg" && (width !== currentCodec.width || height !== currentCodec.height) ? jpegRows() : currentCodec instanceof PdfRetainedJpx ? currentCodec.rows(options.preserveCmyk) : currentCodec.rows() : decodeRetainedSampleRows(replayed ?? samples, width, height, bitsPerComponent, color, { preserveCmyk: options.preserveCmyk ?? false, maxWorkingBytes: pixelScratch, maxOutputBytes: outputLimit, ...(decode ? { decode } : {}), ...(signal ? { signal } : {}) });
+            const rows: AsyncIterable<Uint8Array> = currentCodec ? encoding === "jbig2" && decode ? jbig2Rows() : encoding === "jpeg" && (width !== currentCodec.width || height !== currentCodec.height) ? jpegRows() : currentCodec instanceof PdfRetainedJpx ? currentCodec.rows(options.preserveCmyk) : currentCodec.rows() : decodeRetainedSampleRows(replayed ?? samples, width, height, bitsPerComponent, color, { preserveCmyk: options.preserveCmyk ?? false, maxWorkingBytes: pixelScratch, maxOutputBytes: outputLimit, ...(decode ? { decode } : {}), ...(bounds ? { colorKeyMask: bounds } : {}), ...(signal ? { signal } : {}) });
             if (options.preserveCmyk && color.colorSpace === "cmyk") { yield* rows; return; }
 
-            let y = 0;
             for await (const row of rows) {
               signal?.throwIfAborted();
-              let indices: Uint8Array | undefined;
-              if (bounds && color.colorSpace === "index") {
-                const rowBytes = Math.ceil(width * bitsPerComponent / 8);
-                indices = new Uint8Array(rowBytes);
-                const length = Math.min(rowBytes, Math.max(0, samples.size - y * rowBytes));
-                for (let offset = 0; offset < length; offset += chunkBytes) indices.set(await samples.read(y * rowBytes + offset, Math.min(chunkBytes, length - offset), signal), offset);
-              }
-              for (let x = 0; x < width; x++) {
+              const fill = options.fillColor;
+              if (stencil && fill) for (let x = 0; x < width; x++) {
                 if (x > 0 && x % 16384 === 0) { await new Promise<void>(resolve => setTimeout(resolve, 0)); signal?.throwIfAborted(); }
-                const at = x * 4, fill = options.fillColor;
-                if (stencil && fill) {
-                  if (row[at] === 0) { row[at] = Math.max(0, Math.min(255, Math.round(fill.r * 255))); row[at + 1] = Math.max(0, Math.min(255, Math.round(fill.g * 255))); row[at + 2] = Math.max(0, Math.min(255, Math.round(fill.b * 255))); row[at + 3] = Math.max(0, Math.min(255, Math.round(fill.alpha * 255))); } else row[at + 3] = 0;
-                } else {
-                  if (bounds) {
-                    const bit = x * bitsPerComponent;
-                    const sample = color.colorSpace === "index" ? ((indices?.[bit >> 3] ?? 0) >> (8 - bitsPerComponent - (bit % 8))) & ((1 << bitsPerComponent) - 1) : row[at]!;
-                    const match = color.colorSpace === "rgb" && bounds.length >= 6 ? row[at]! >= bounds[0]! && row[at]! <= bounds[1]! && row[at + 1]! >= bounds[2]! && row[at + 1]! <= bounds[3]! && row[at + 2]! >= bounds[4]! && row[at + 2]! <= bounds[5]! : sample >= bounds[0]! && sample <= bounds[1]!;
-                    if (match) row[at + 3] = 0;
-                  }
-                }
+                const at = x * 4;
+                if (row[at] === 0) { row[at] = Math.max(0, Math.min(255, Math.round(fill.r * 255))); row[at + 1] = Math.max(0, Math.min(255, Math.round(fill.g * 255))); row[at + 2] = Math.max(0, Math.min(255, Math.round(fill.b * 255))); row[at + 3] = Math.max(0, Math.min(255, Math.round(fill.alpha * 255))); } else row[at + 3] = 0;
               }
-              y++; yield row;
+              yield row;
             }
           }
           async function* expandedRows(): AsyncGenerator<Uint8Array> {

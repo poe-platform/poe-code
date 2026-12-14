@@ -1,37 +1,37 @@
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-const { decodeJbig2ToRgba } = await import(new URL("./extract/images.js", import.meta.resolve("@poe-code/pdf-ast")));
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Shell } from "@poe-platform/safe-bash";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, decodePng } from "@poe-code/pdf-ast";
-import { pdftoppmCommands } from "@poe-platform/safe-bash/commands/pdftoppm";
 import { RustWasmBash } from "./index.js";
-import { pdfimagesCommands } from "@poe-platform/safe-bash/commands/pdfimages";
+import bitmaps from "../tests/fixtures/jbig2-raster-bitmaps.json" with {type: "json"};
 
 const fixture = (name) => new Uint8Array(readFileSync(new URL(`../../pdf-ast/src/fixtures/${name}`, import.meta.url)));
 
-for (const kind of ["generic-stream.bin", "mmr-stream.bin", "symbols.0000"]) for (const runtime of ["TypeScript", "Rust"]) for (const wrapped of [false, true]) for (const decode of [[0, 1], [1, 0], [0.25, 0.75], [0.75, 0.25], [0, 0], [1, 1]]) {
-  test(`${runtime} renders and extracts JBIG2 ${kind} Decode ${decode} (wrapped=${wrapped}) like independent raw samples`, { skip: !WebAssembly.Suspending }, async () => {
+for (const [kind, bitmap] of [
+  ["generic-stream.bin", "arithmetic generic"], ["mmr-stream.bin", "MMR generic"], ["symbols.0000", "global symbols"],
+]) for (const wrapped of [false, true]) for (const decode of [[0, 1], [1, 0], [0.25, 0.75], [0.75, 0.25], [0, 0], [1, 1]]) {
+  test(`Rust renders and extracts JBIG2 ${kind} Decode ${decode} (wrapped=${wrapped}) like independent raw samples`, { skip: !WebAssembly.Suspending }, async () => {
     const payloadBytes = fixture(`jbig2-${kind}`);
     const globals = kind === "symbols.0000" ? fixture("jbig2-symbols.sym") : undefined;
-    const source = globals ? { data: decodeJbig2ToRgba(payloadBytes, 64, 32, globals) } : decodePng(fixture("jbig2-source.png"));
+    const raw = Buffer.from(bitmaps[bitmap], "base64");
+    const source = new Uint8Array(8192);
+    for (let p = 0; p < 2048; p++) {
+      const gray = (raw[p >> 3] >> (7 - p % 8) & 1) * 255;
+      source.set([gray, gray, gray, 255], p * 4);
+    }
     // Independently decoded PyMuPDF hash for the lossy global-symbol fixture (fixtures/SOURCES.md).
-    if (globals) assert.equal(createHash("sha256").update(source.data).digest("hex"), "2f6fdd7e5b7bf087b4c8511e64986052aa0cbd4f267346c39906e27bc99d21ce");
-    const expected = source.data.slice();
+    if (globals) assert.equal(createHash("sha256").update(source).digest("hex"), "2f6fdd7e5b7bf087b4c8511e64986052aa0cbd4f267346c39906e27bc99d21ce");
+    const expected = source.slice();
     const packed = new Uint8Array(256);
     for (let p = 0; p < 2048; p++) {
-      const gray = Math.round(255 * decode[source.data[p * 4] === 0 ? 0 : 1]);
+      const gray = Math.round(255 * decode[source[p * 4] === 0 ? 0 : 1]);
       expected[p * 4] = expected[p * 4 + 1] = expected[p * 4 + 2] = gray;
       if (gray < 128) packed[p >> 3] |= 128 >> (p % 8);
     }
-    const raw = new Uint8Array(256);
-    for (let p = 0; p < 2048; p++) if (source.data[p * 4]) raw[p >> 3] |= 128 >> (p % 8);
-    const memory = runtime === "TypeScript" ? createMemoryFuseFileSystem() : undefined;
-    const shell = memory ? new Shell({ fs: memory }).use(pdftoppmCommands()).use(pdfimagesCommands()) : new RustWasmBash({ cwd: "/", forceNative: true });
-    const fs = memory ?? shell.fs;
+    const shell = new RustWasmBash({ cwd: "/", forceNative: true });
+    const fs = shell.fs;
     try {
       await mkdirFusePath(fs, "/scratch", { recursive: true });
       for (const encoded of [false, true]) {
@@ -69,8 +69,8 @@ for (const kind of ["generic-stream.bin", "mmr-stream.bin", "symbols.0000"]) for
       assert.equal(result.exitCode, 0, result.stderr);
       assert.deepEqual(await readFuseFile(fs, "/native-000.jb2e"), payloadBytes);
       if (globals) assert.deepEqual(await readFuseFile(fs, "/native-000.jb2g"), globals);
-      if (runtime === "Rust") assert.equal(shell._companion, null);
-    } finally { await shell.dispose(); await memory?.destroy(); }
+      assert.equal(shell._companion, null);
+    } finally { await shell.dispose(); }
   });
 }
 

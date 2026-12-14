@@ -11,7 +11,9 @@ export function finalizeBundledRuntime(directory) {
   for (const group of [
     [["moment", "2.31.0"], ["moment-timezone", "0.6.6"]],
     [["zod", "4.1.8"]], [["hyperdyperid", "1.2.0"]],
-    [["hono", "4.12.34"]], [["yaml", "2.9.0"]], [["@noble/hashes", "2.4.0"]], [["jose", "6.2.3"]]
+    [["hono", "4.12.34"]], [["yaml", "2.9.0"]], [["@noble/hashes", "2.4.0"]], [["jose", "6.2.3"]],
+    [["eventsource-parser", "3.1.0"]], [["fast-uri", "3.1.9"]], [["ip-address", "10.3.1"]], [["json-schema-typed", "8.0.2"]],
+    [["jsonc-parser", "3.3.1"]], [["mime-db", "1.54.0"]], [["object-inspect", "1.13.4"]], [["tslib", "2.8.1"]]
   ]) {
     const copies = group.map(([name, version]) => ({
       name, version, outer: path.join(modules, name), nested: path.join(modules, "@poe-code/safe-js/dist/node_modules", name)

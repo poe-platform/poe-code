@@ -85,7 +85,11 @@ describe("standalone public npm artifacts", () => {
     expect(fs.existsSync(nested + "/moment")).toBe(condition !== "matching");
     expect(fs.existsSync(nested + "/moment-timezone")).toBe(condition !== "matching");
   });
-  for (const [name, version] of [["zod", "4.1.8"], ["hyperdyperid", "1.2.0"], ["hono", "4.12.34"], ["yaml", "2.9.0"], ["@noble/hashes", "2.4.0"], ["jose", "6.2.3"]]) {
+  for (const [name, version] of [
+    ["zod", "4.1.8"], ["hyperdyperid", "1.2.0"], ["hono", "4.12.34"], ["yaml", "2.9.0"], ["@noble/hashes", "2.4.0"], ["jose", "6.2.3"],
+    ["eventsource-parser", "3.1.0"], ["fast-uri", "3.1.9"], ["ip-address", "10.3.1"], ["json-schema-typed", "8.0.2"],
+    ["jsonc-parser", "3.3.1"], ["mime-db", "1.54.0"], ["object-inspect", "1.13.4"], ["tslib", "2.8.1"]
+  ]) {
     it.each(["matching", "missing outer", "different version", "dependent leaf", "shadowed package"])(`shares the qualified ${name} leaf independently (%s)`, condition => {
       const root = "/package", modules = root + "/dist/node_modules";
       const nested = modules + "/@poe-code/safe-js/dist/node_modules";

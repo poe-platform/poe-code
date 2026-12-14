@@ -115,9 +115,11 @@ function collectLeafPages(
 export class PdfDocument {
   readonly cos: ParsedCosDocument;
   private pages: PdfPage[] = [];
+  private readonly originalVersion: string;
 
   private constructor(cos: ParsedCosDocument) {
     this.cos = cos;
+    this.originalVersion = cos.version;
     this.rebuildPagesList();
   }
 
@@ -1013,12 +1015,22 @@ export class PdfDocument {
     return buildSemanticAstFromPages(extractedPages, tablesByPage, displayLists);
   }
 
-  private prepareSave(removeUnreferencedObjects = false): void {
+  private prepareSave(options: SavePdfOptions): boolean {
     this.syncPageTree();
     if (this.cos.requiresFullRewrite) {
       pruneUnusedResources(this.cos, this.pages);
     }
-    if (this.cos.requiresFullRewrite || removeUnreferencedObjects) discardUnreachableObjects(this.cos);
+    if (this.cos.requiresFullRewrite || options.removeUnreferencedObjects) discardUnreachableObjects(this.cos);
+    const incremental = !!options.incremental && !options.encrypt && !options.removeUnreferencedObjects && !options.qdf && !this.cos.requiresFullRewrite && this.cos.bytes.length > 0;
+    if (incremental && this.cos.version > this.originalVersion) {
+      // Incremental revisions preserve the header; the catalog carries upgrades.
+      const catalog = this.cos.resolveDict(this.cos.rootRef);
+      const version = catalog ? this.cos.resolve(dictGet(catalog, "Version")) : undefined;
+      if (catalog && (version?.kind !== "name" || version.decoded < this.cos.version)) {
+        dictSet(catalog, "Version", cosName(this.cos.version));
+      }
+    }
+    return incremental;
   }
 
   /** Write owned chunks under sink backpressure without collecting the PDF output. */
@@ -1026,14 +1038,14 @@ export class PdfDocument {
     const { signal } = options;
     signal?.throwIfAborted();
     this.cos.memory?.retain(this.cos.objects.size * 256);
-    this.prepareSave(options.removeUnreferencedObjects);
+    const incremental = this.prepareSave(options);
     if (options.encrypt) {
       const prepared = await drainWorkAsync(prepareEncryptedCosDocumentSteps(this.cos, options.encrypt), signal);
       yield* serializeCosDocumentChunks({ ...prepared, chunkBytes: options.chunkBytes, maxOutputBytes: options.maxOutputBytes, signal }, storage);
       return;
     }
     const objects = [...this.cos.objects.values()].sort((a, b) => a.objectNumber - b.objectNumber);
-    if (options.incremental && !options.removeUnreferencedObjects && !options.qdf && !this.cos.requiresFullRewrite && this.cos.bytes.length > 0) {
+    if (incremental) {
       let turns = 0;
       for (const chunk of appendIncrementalRevisionChunks(this.cos.bytes, this.cos, objects, {
         ...(options.chunkBytes === undefined ? {} : { chunkBytes: options.chunkBytes }),
@@ -1065,14 +1077,14 @@ export class PdfDocument {
   *saveSteps(options: SavePdfOptions = {}): Generator<void, Uint8Array, void> {
     yield;
     this.cos.memory?.retain(this.cos.objects.size * 256);
-    this.prepareSave(options.removeUnreferencedObjects);
+    const incremental = this.prepareSave(options);
     if (options.encrypt) {
       return (yield* encryptCosDocumentSteps(this.cos, options.encrypt));
     }
     const allObjects: PdfIndirectObject[] = [...this.cos.objects.values()].sort(
       (a, b) => a.objectNumber - b.objectNumber
     );
-    if (options.incremental && !options.removeUnreferencedObjects && !options.qdf && !this.cos.requiresFullRewrite && this.cos.bytes.length > 0) {
+    if (incremental) {
       return appendIncrementalRevision(this.cos.bytes, this.cos, allObjects);
     }
     return (yield* serializeCosDocumentSteps({

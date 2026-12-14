@@ -143,7 +143,7 @@ it(`preserves integral dotted fills at ${size}pt ${alignment} ${stop}pt (${route
 
 // Individual glyph origins recorded from Matbee LibreOffice WASM 2.7.2.
 // Wider 24pt gaps expose missing stretch even when the character count is right.
-for (const route of ["sync", "file"] as const) for (const [leader, character] of [["hyphen", "-"], ["middleDot", "·"]] as const) for (const [font, alignment, size, stop, count, first, advance, baseline] of [
+for (const route of ["sync", "file"] as const) for (const [font, alignment, size, stop, count, first, advance, baseline] of [
   ["Arial", "left", 12, 144, 28, 120.7, 4.032, 708.75],
   ["Arial", "right", 12, 144, 22, 120.7, 4.020, 708.75],
   ["Courier New", "left", 12, 144, 15, 126, 7.2, 710],
@@ -156,21 +156,25 @@ for (const route of ["sync", "file"] as const) for (const [leader, character] of
   ["Courier New", "left", 24, 240, 11, 162, 15.336, 700],
   ["Courier New", "right", 24, 144, 1, 162, 0, 700],
   ["Courier New", "right", 24, 240, 7, 162, 15.984, 700]
-] as const) it(`distributes ${size}pt ${font} ${leader} leaders across a ${stop}pt ${alignment} tab (${route})`, async () => {
+] as const) it(`compares ${size}pt ${font} leaders across a ${stop}pt ${alignment} tab (${route})`, async t => {
   const input = (fill: string) => document(paragraph(run("Alpha\tBeta", font, size), tab(stop * 20, alignment, fill)));
-  const plain = await convert(input("none"), route), glyphs = await convert(input(leader), route);
-  const fill = glyphs.filter(g => g.unicode === character);
-  assert.equal(fill.length, count);
-  const appearance = (items: typeof glyphs) => items.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize, g.color, g.baselineY]);
-  assert.deepEqual(appearance(glyphs.filter(g => g.unicode !== character)), appearance(plain));
-  for (const [index, glyph] of fill.entries()) {
-    near(glyph.matrix[4] - 0.1, first + index * advance, 0.05);
-    near(glyph.baselineY, baseline);
-    assert.equal(glyph.fontSize, size);
-    assert.equal(glyph.fontName, font === "Arial" ? "LiberationSans" : "LiberationMono");
-    assert.deepEqual(glyph.matrix.slice(0, 4), plain[0]!.matrix.slice(0, 4));
-    assert.deepEqual(glyph.color, plain[0]!.color);
-  }
+  const plain = await convert(input("none"), route);
+  for (const [leader, character] of [["hyphen", "-"], ["middleDot", "·"]] as const)
+  await t.test(`distributes ${size}pt ${font} ${leader} leaders across a ${stop}pt ${alignment} tab (${route})`, async () => {
+    const glyphs = await convert(input(leader), route);
+    const fill = glyphs.filter(g => g.unicode === character);
+    assert.equal(fill.length, count);
+    const appearance = (items: typeof glyphs) => items.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize, g.color, g.baselineY]);
+    assert.deepEqual(appearance(glyphs.filter(g => g.unicode !== character)), appearance(plain));
+    for (const [index, glyph] of fill.entries()) {
+      near(glyph.matrix[4] - 0.1, first + index * advance, 0.05);
+      near(glyph.baselineY, baseline);
+      assert.equal(glyph.fontSize, size);
+      assert.equal(glyph.fontName, font === "Arial" ? "LiberationSans" : "LiberationMono");
+      assert.deepEqual(glyph.matrix.slice(0, 4), plain[0]!.matrix.slice(0, 4));
+      assert.deepEqual(glyph.color, plain[0]!.color);
+    }
+  });
 });
 
 for (const route of ["async", "command"] as const) for (const [leader, character] of [["hyphen", "-"], ["middleDot", "·"]] as const) it(`preserves wide-tab ${leader} geometry (${route})`, async () => {

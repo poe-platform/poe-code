@@ -428,7 +428,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         }
         await append(masters, text(part.text));
       }
-      else if ("field" in part) await append(masters, part.field === "PAGE" ? `<text:page-number text:select-page="current"${part.numberFormat ? ` style:num-format="${part.numberFormat === "ROMAN" ? "I" : "i"}"` : ""}>1</text:page-number>` : "<text:page-count>1</text:page-count>");
+      else if ("field" in part) {
+        const name = part.size ? await style("text", `<style:text-properties fo:font-size="${part.size}pt"/>`) : "";
+        if (name) await append(masters, `<text:span text:style-name="${name}">`);
+        await append(masters, part.field === "PAGE" ? `<text:page-number text:select-page="current"${part.numberFormat ? ` style:num-format="${part.numberFormat === "ROMAN" ? "I" : "i"}"` : ""}>1</text:page-number>` : "<text:page-count>1</text:page-count>");
+        if (name) await append(masters, "</text:span>");
+      }
       else if ("image" in part) await picture(masters, {...part.image, width: part.width, height: part.height});
       else {
         if (!tableOpen) {

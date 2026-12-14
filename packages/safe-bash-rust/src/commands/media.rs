@@ -12279,11 +12279,14 @@ pub fn cmd_pdftoppm(
         );
     }
     let supplied = pw_opt.as_deref().unwrap_or("");
-    let doc = match pdf_reader::read(&b, supplied, None) {
+    let memory = budget.alloc_guard.scope();
+    let doc = match pdf_reader::read(&b, supplied, Some(memory.clone())) {
         Ok((doc, _)) => doc,
-        Err(_) if is_legacy_pdf(&b) => PdfDoc::parse(&b, None),
+        Err(_) if is_legacy_pdf(&b) && !memory.failed() => PdfDoc::parse(&b, None),
         Err(error) => {
-            let message = if error == pdf_reader::PASSWORD {
+            let message = if memory.failed() {
+                "PDF working-memory byte limit exceeded\n".to_owned()
+            } else if error == pdf_reader::PASSWORD {
                 "PDF Error: Invalid PDF password\n".to_owned()
             } else {
                 format!("PDF Error: {error}\n")
@@ -12324,7 +12327,7 @@ pub fn cmd_pdftoppm(
             format!("{pfx}.{ext}")
         };
         if fmt == "PDF" {
-            let mut source = match pdf_reader::PageSource::open(&b, supplied, false, None) {
+            let mut source = match pdf_reader::PageSource::open(&b, supplied, false, Some(memory.clone())) {
                 Ok(source) => source,
                 Err(error) => return err_out(if quiet { "" } else { error }, 1),
             };
@@ -12463,7 +12466,7 @@ pub fn cmd_pdftoppm(
     let mut source = if is_legacy_pdf(&b) {
         None
     } else {
-        match pdf_reader::PageSource::open(&b, supplied, false, None) {
+        match pdf_reader::PageSource::open(&b, supplied, false, Some(memory.clone())) {
             Ok(source) => Some(source),
             Err(error) => {
                 return err_out(
@@ -12480,17 +12483,25 @@ pub fn cmd_pdftoppm(
     };
     let mut render = |pno| {
         if let Some(source) = source.as_mut() {
-            return if fmt == "SVG" {
+            let output = if fmt == "SVG" {
                 source.svg(pno, &options)
             } else {
                 source.raster(pno, &options)
             };
+            if memory.failed() {
+                return Err("PDF working-memory byte limit exceeded\n");
+            }
+            return output.ok_or(if fmt == "SVG" {
+                "PDF SVG limit or invalid content stream\n"
+            } else {
+                "PDF raster limit or invalid or unsupported content stream\n"
+            });
         }
         if matches!(fmt, "JPEG" | "TIFF" | "PS" | "EPS" | "SVG") {
-            return None;
+            return Err("PDF raster limit or invalid or unsupported content stream\n");
         }
         let (w, h) = compute_dims(pno);
-        Some(write_image_bytes(&ImageMeta {
+        Ok(write_image_bytes(&ImageMeta {
             fmt: fmt.to_string(),
             w,
             h,
@@ -12506,8 +12517,9 @@ pub fn cmd_pdftoppm(
         let Some(pno) = selected_pages.first() else {
             return ok_out("");
         };
-        let Some(output) = render(*pno) else {
-            return err_out("PDF SVG limit or invalid content stream\n", 1);
+        let output = match render(*pno) {
+            Ok(output) => output,
+            Err(error) => return err_out(error, 1),
         };
         let stem = if src_arg.to_ascii_lowercase().ends_with(".pdf") {
             &src_arg[..src_arg.len() - 4]
@@ -12567,8 +12579,9 @@ pub fn cmd_pdftoppm(
         for (index, pno) in selected_pages.iter().enumerate() {
             let ordinal = index + 1;
             let header = format!("%%Page: {ordinal} {ordinal}\n");
-            let Some(page) = render(*pno) else {
-                return err_out("PDF raster limit or invalid or unsupported content stream\n", 1);
+            let page = match render(*pno) {
+                Ok(output) => output,
+                Err(error) => return err_out(error, 1),
             };
             let additional = header
                 .len()
@@ -12612,8 +12625,9 @@ pub fn cmd_pdftoppm(
         let mut bytes = Vec::new();
         let mut status = ok_out("");
         for pno in selected_pages {
-            let Some(page) = render(pno) else {
-                return err_out("PDF raster limit or invalid or unsupported content stream\n", 1);
+            let page = match render(pno) {
+                Ok(output) => output,
+                Err(error) => return err_out(error, 1),
             };
             if page.len() > budget.limits.max_input_bytes.saturating_sub(bytes.len()) {
                 return err_out("PDF raster output exceeds byte limit\n", 1);
@@ -12633,8 +12647,9 @@ pub fn cmd_pdftoppm(
     let mut outputs = Vec::new();
     let mut remaining = budget.limits.max_output_bytes;
     for pno in &selected_pages {
-        let Some(bytes) = render(*pno) else {
-            return err_out("PDF raster limit or invalid or unsupported content stream\n", 1);
+        let bytes = match render(*pno) {
+            Ok(output) => output,
+            Err(error) => return err_out(error, 1),
         };
         let Some(rest) = remaining.checked_sub(bytes.len()) else {
             return err_out("PDF raster output exceeds byte limit\n", 1);

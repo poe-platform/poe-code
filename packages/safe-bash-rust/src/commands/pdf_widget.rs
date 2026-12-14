@@ -479,7 +479,7 @@ impl<'a> PageSource<'a> {
             return None;
         }
         emit(
-            Draw::BeginForm([x, y, x + w, y + h], matrix, None, None),
+            Draw::BeginForm(Some([x, y, x + w, y + h]), matrix, None, None),
             &mut self.objects,
         )?;
         if free_text {
@@ -844,7 +844,7 @@ impl<'a> PageSource<'a> {
                             return None;
                         }
                         emit(
-                            Draw::BeginForm([ix, iy, ix + iw, iy + ih], matrix, None, None),
+                            Draw::BeginForm(Some([ix, iy, ix + iw, iy + ih]), matrix, None, None),
                             &mut self.objects,
                         )?;
                         let state = State {

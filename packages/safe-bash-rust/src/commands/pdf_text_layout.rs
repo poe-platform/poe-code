@@ -20,6 +20,8 @@ mod pdf_cmap;
 mod pdf_unicode;
 #[path = "pdf_type1c.rs"]
 pub(super) mod pdf_type1c;
+#[path = "pdf_type3.rs"]
+mod pdf_type3;
 #[cfg(test)]
 #[path = "pdf_font_cache_tests.rs"]
 mod font_cache_tests;
@@ -40,6 +42,7 @@ pub(in crate::commands::archive) struct TextLine {
 }
 pub(super) enum Program {
     Standard,
+    Type3(pdf_type3::Font),
     TrueType(Vec<u8>),
     Type1C(Box<pdf_type1c::Font>),
     ByteTrueType { bytes: Vec<u8>, glyphs: Vec<u16> },
@@ -130,6 +133,8 @@ struct State {
 }
 #[derive(Default)]
 struct Resources<'a> {
+    render_type3: bool,
+    charproc: bool,
     form: Option<super::ObjectId>,
     colors: Option<Value<'a>>,
     fonts: BTreeMap<std::borrow::Cow<'a, [u8]>, Rc<Font>>,
@@ -139,7 +144,7 @@ struct Resources<'a> {
     xobjects: BTreeMap<std::borrow::Cow<'a, [u8]>, super::ObjectId>,
 }
 pub(super) enum Draw<'a, 'b> {
-    BeginForm([f64; 4], Matrix, Option<Value<'static>>, Option<SoftMask>),
+    BeginForm(Option<[f64; 4]>, Matrix, Option<Value<'static>>, Option<SoftMask>),
     ClearMask,
     EndForm,
     Transparency { fill: Option<f64>, stroke: Option<f64>, blend: Option<BlendMode> },
@@ -305,7 +310,9 @@ impl<'a> Resources<'a> {
                     None => None,
                 };
                 let encoding = dict.get(b"Encoding").and_then(|v| objects.resolve(v));
-                let program = if let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile2")) {
+                let program = if dict.get(b"Subtype").and_then(Value::word) == Some(b"/Type3") {
+                    pdf_type3::Font::read(&dict, objects).map_or(Program::Unsupported, Program::Type3)
+                } else if let Some(file) = descriptor.as_ref().and_then(|d| d.get(b"FontFile2")) {
                     if dict.get(b"Subtype").and_then(Value::word) == Some(b"/TrueType")
                         && dict.get(b"Encoding").and_then(|v| objects.resolve(v)).as_ref().and_then(Value::word) == Some(b"/WinAnsiEncoding")
                     {
@@ -412,10 +419,11 @@ impl<'a> PageSource<'a> {
         &mut self,
         page: &Value<'a>,
         annotations: bool,
+        render_type3: bool,
         mut emit: impl FnMut(Draw<'_, '_>, &mut super::Objects<'a>) -> Option<()>,
     ) -> Option<()> {
         let mut node = page;
-        let mut resources = Resources::default();
+        let mut resources = Resources { render_type3, ..Resources::default() };
         for _ in 0..128 {
             if let Some(res) = node.get(b"Resources") {
                 resources.load(&mut self.objects, res, &mut self.fonts)?;
@@ -558,7 +566,7 @@ impl<'a> PageSource<'a> {
         scopes.push(local);
         let group = dict.get(b"Group").map(|v| v.clone().into_owned());
         if mask.is_some() && group.is_none() { return None; }
-        emit(Draw::BeginForm(bbox, child.ctm, group, mask), &mut self.objects)?;
+        emit(Draw::BeginForm(Some(bbox), child.ctm, group, mask), &mut self.objects)?;
         self.draw_streams(&[id], child, scopes, emit)?;
         emit(Draw::EndForm, &mut self.objects)?;
         scopes.pop();
@@ -590,6 +598,7 @@ impl<'a> PageSource<'a> {
             let bytes = self.objects.decoded_stream(id)?;
             let mut c = Cursor(&bytes);
             let mut args = Vec::new();
+            let mut glyph_metrics = !scopes.last()?.charproc;
             loop {
                 c.skip();
                 if c.0.is_empty() {
@@ -614,6 +623,21 @@ impl<'a> PageSource<'a> {
                     args[1] = self.objects.resolve(value)?.into_owned();
                 }
                 let num = |i: usize| args.get(i)?.poppler_number();
+                if scopes.iter().any(|scope| scope.charproc) {
+                    if !glyph_metrics {
+                        if !matches!(op, b"d0" | b"d1") { return None; }
+                        glyph_metrics = true;
+                    }
+                    pdf_type3::operator(op, &args, scopes.last()?.charproc)?;
+                    if op == b"Do" {
+                        let name = args[0].word()?.strip_prefix(b"/")?;
+                        scopes.iter().rev().find_map(|scope| scope.xobjects.get(name))?;
+                    }
+                    if op == b"Tf" {
+                        let name = args[0].word()?.strip_prefix(b"/")?;
+                        scopes.iter().rev().find_map(|scope| scope.fonts.get(name))?;
+                    }
+                }
                 emit(Draw::Operator(op, &args, st.ctm), &mut self.objects)?;
                 if op == b"sh" {
                     if args.len() != 1 { return None; }
@@ -836,11 +860,15 @@ impl<'a> PageSource<'a> {
                                 let size = st.size * scale;
                                 let x = m[4];
                                 let y = m[5] + st.rise;
-                                let advance = font.advance(b) * st.size / 1000.;
+                                let width = font.advance(b) * st.size;
+                                let (advance, vertical) = match &font.program {
+                                    Program::Type3(font) => (width * font.matrix[0], width * font.matrix[1]),
+                                    _ => (width / 1000., 0.),
+                                };
                                 let dx =
                                     (advance + st.spacing + if !composite && b == 32 { st.word } else { 0. })
                                         * st.hscale;
-                                shift(&mut tm, dx, 0.);
+                                shift(&mut tm, dx, vertical);
                                 let right = x + scale * dx.abs().max(advance);
                                 let matrix =
                                     concat([st.size * st.hscale, 0., 0., st.size, 0., st.rise], m);
@@ -860,6 +888,26 @@ impl<'a> PageSource<'a> {
                                     },
                                     &mut self.objects,
                                 )?;
+                                if scopes.first()?.render_type3 && st.mode != 3
+                                    && let Program::Type3(program) = &font.program
+                                {
+                                    let id = *program.glyphs.get(&b)?;
+                                    if scopes.len() >= 100 || scopes.iter().any(|scope| scope.form == Some(id)) { return None; }
+                                    self.objects.tokens.consume(1)?;
+                                    let mut local = Resources { form: Some(id), charproc: true, ..Resources::default() };
+                                    if let Some(res) = &program.resources {
+                                        local.load(&mut self.objects, res, &mut self.fonts)?;
+                                    }
+                                    let mut child = st.clone();
+                                    child.ctm = concat(program.matrix, matrix);
+                                    if child.ctm.iter().any(|n| !n.is_finite()) { return None; }
+                                    child.mode = 0;
+                                    scopes.push(local);
+                                    emit(Draw::BeginForm(None, child.ctm, None, None), &mut self.objects)?;
+                                    self.draw_streams(&[id], child, scopes, emit)?;
+                                    emit(Draw::EndForm, &mut self.objects)?;
+                                    scopes.pop();
+                                }
                             }
                         }
                     }
@@ -867,6 +915,7 @@ impl<'a> PageSource<'a> {
                 }
                 args.clear();
             }
+            if !glyph_metrics { return None; }
         }
         Some(())
     }
@@ -885,7 +934,7 @@ impl<'a> PageSource<'a> {
         let mut space = false;
         let mut forms = Vec::new();
         let mut in_mask = false;
-        self.draw_page(&page, true, |event, objects| {
+        self.draw_page(&page, true, false, |event, objects| {
             match &event {
                 Draw::BeginForm(_, _, _, mask) => {
                     forms.push(in_mask);

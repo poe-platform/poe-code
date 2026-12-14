@@ -381,7 +381,7 @@ pub(super) fn draw<'a>(
             op(&mut ops, paint, &[]);
         }
     }
-    emit(Draw::BeginForm(bounds, ID, None, None), objects)?;
+    emit(Draw::BeginForm(Some(bounds), ID, None, None), objects)?;
     emit(
         Draw::Transparency {
             fill: Some(alpha),

@@ -53,7 +53,7 @@ fn preserves_inline_fonts_and_layout() {
             let mut codes = Vec::new();
             for index in 0..pdf.len() {
                 let page = pdf.objects.page_dict(pdf.pages[index], &pdf.tree).unwrap();
-                pdf.draw_page(&page, false, |event, _| {
+                pdf.draw_page(&page, false, false, |event, _| {
                     if let Draw::Glyph {
                         code,
                         family,
@@ -143,7 +143,7 @@ fn preserves_explicit_unicode_advances_across_font_transitions() {
     assert_eq!(pdf.len(), 1);
     let page = pdf.objects.page_dict(pdf.pages[0], &pdf.tree).unwrap();
     let mut glyphs = Vec::new();
-    pdf.draw_page(&page, false, |event, _| {
+    pdf.draw_page(&page, false, false, |event, _| {
         if let Draw::Glyph {
             code,
             family,
@@ -220,7 +220,7 @@ fn preserves_docx_heading_styles_and_layout() {
             let mut glyphs = Vec::new();
             for index in 0..pdf.len() {
                 let page = pdf.objects.page_dict(pdf.pages[index], &pdf.tree).unwrap();
-                pdf.draw_page(&page, false, |event, _| {
+                pdf.draw_page(&page, false, false, |event, _| {
                     if let Draw::Glyph {
                         code,
                         family,

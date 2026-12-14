@@ -104,7 +104,7 @@ pub(super) fn outline(
             };
             return truetype(bytes, glyph, true, work, transform);
         }
-        super::super::pdf_text_layout::Program::Unsupported => return None,
+        super::super::pdf_text_layout::Program::Unsupported | super::super::pdf_text_layout::Program::Type3(_) => return None,
         super::super::pdf_text_layout::Program::Standard => {}
     }
     macro_rules! faces { ($($name:literal),+) => { match name {

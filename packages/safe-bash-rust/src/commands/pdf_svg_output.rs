@@ -426,7 +426,7 @@ impl PageSource<'_> {
         );
         let mut faces = BTreeMap::new();
         let mut backdrop = false;
-        self.draw_page(&page,!opt.hide_annotations,|event,objects|{
+        self.draw_page(&page,!opt.hide_annotations,!opt.hide_text,|event,objects|{
             out.work=out.work.checked_sub(1)?;
             let (op,args,ctm)=match event{
                 Draw::Transparency{fill,stroke,blend}=>{
@@ -452,8 +452,8 @@ impl PageSource<'_> {
                     out.work=out.work.checked_sub(state.clips.len()+state.style.dash.len())?;
                     forms.push(Form{state:state.clone(),path:std::mem::take(&mut path),stack:std::mem::take(&mut stack),pending:pending.take(),text:text_clip.take(),wrappers,group:isolated.is_some(),mask:id,nonisolated:isolated==Some(false)});
                     if isolated.is_some()||id.is_some(){state.fill_alpha=1.;state.stroke_alpha=1.;state.blend=BlendMode::Normal;state.mask=None;state.clips.clear();}
-                    let [x0,y0,x1,y1]=bounds;let p=|x,y|[ctm[0]*x+ctm[2]*y+ctm[4],ctm[1]*x+ctm[3]*y+ctm[5]];
-                    let bounds=contours(&[vec![p(x0,y0),p(x1,y0),p(x1,y1),p(x0,y1)]],&mut out)?;state.clips.push(out.clip(&bounds,false)?);return Some(());
+                    if let Some([x0,y0,x1,y1])=bounds {let p=|x,y|[ctm[0]*x+ctm[2]*y+ctm[4],ctm[1]*x+ctm[3]*y+ctm[5]];
+                    let bounds=contours(&[vec![p(x0,y0),p(x1,y0),p(x1,y1),p(x0,y1)]],&mut out)?;state.clips.push(out.clip(&bounds,false)?);}return Some(());
                 }
                 Draw::EndForm=>{
                     if pending.is_some()||text_clip.is_some(){return None;}
@@ -478,7 +478,7 @@ impl PageSource<'_> {
                     out.paint(&state,&format!("<image width=\"1\" height=\"1\" preserveAspectRatio=\"none\" opacity=\"{}\" transform=\"matrix({})\" href=\"data:image/png;base64,{encoded}\"/>",number(state.fill_alpha),matrix([a,b,-c,-d,e+c,f+d])))?;return Some(());
                 }
                 Draw::Glyph{code,family,program,matrix:tm,ctm,mode,..}=>{
-                    if mode==3{return Some(());}
+                    if mode==3 || opt.hide_text || matches!(program, super::super::pdf_text_layout::Program::Type3(_)){return Some(());}
                     let outline=pdf_glyph::outline(&mut faces,family,program,code,objects,&mut out.work,|x,y|[x*tm[0]+y*tm[2]+tm[4],x*tm[1]+y*tm[3]+tm[5]])?;
                     let data=contours(&outline,&mut out)?;
                     if mode>=4{let text=text_clip.get_or_insert_with(String::new);if data.len()>out.limit.checked_sub(text.len())?{return None;}text.push_str(&data);}

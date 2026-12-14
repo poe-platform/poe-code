@@ -1123,7 +1123,7 @@ impl PageSource<'_> {
         let mut stack = vec![];
         let mut forms = vec![];
         let mut group_bytes = w.checked_mul(h)?.checked_mul(4)?;
-        self.draw_page(&page, !opt.hide_annotations, |event, objects| {
+        self.draw_page(&page, !opt.hide_annotations, !opt.hide_text, |event, objects| {
             let (op, args, ctm) = match event {
                 Draw::Shading(value, [a, b, c, d, e, f]) => {
                     let shading = pdf_shading::Shading::read(objects, &value)?;
@@ -1161,16 +1161,16 @@ impl PageSource<'_> {
                     return Some(());
                 }
                 Draw::ClearMask => { bitmap.soft_mask = None; return Some(()); }
-                Draw::BeginForm([x0, y0, x1, y1], [a, b, c, d, e, f], group, mask) => {
+                Draw::BeginForm(bounds, [a, b, c, d, e, f], group, mask) => {
                     let isolated = match group { Some(v) => Some(pdf_group::read(objects, &v)?), None => None };
                     let prior_clips = mask.as_ref().map(|_| std::mem::take(&mut bitmap.form_clips));
                     let prior_path = bitmap.path_clip.clone();
                     if mask.is_some() { bitmap.path_clip = None; }
                     let prior_mask = bitmap.soft_mask.clone();
                     let pt = |x, y| point(a * x + c * y + e, b * x + d * y + f);
-                    bitmap
-                        .form_clips
-                        .push([pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1)]);
+                    if let Some([x0, y0, x1, y1]) = bounds {
+                        bitmap.form_clips.push([pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1)]);
+                    }
                     bitmap.work = bitmap.work.checked_sub(style.dash.len())?;
                     forms.push((
                         fill,
@@ -1193,6 +1193,7 @@ impl PageSource<'_> {
                         prior_mask,
                         prior_clips,
                         mask,
+                        bounds.is_some(),
                     ));
                     if isolated.is_some() {
                         bitmap.soft_mask = None;
@@ -1204,8 +1205,8 @@ impl PageSource<'_> {
                 }
                 Draw::EndForm => {
                     if pending_clip.is_some() || text_clip.is_some() { return None; }
-                    let (group, prior_clips, mask);
-                    (fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, paths, stack, bitmap.path_clip, pending_clip, text_clip, group, bitmap.soft_mask, prior_clips, mask) = forms.pop()?;
+                    let (group, prior_clips, mask, clipped);
+                    (fill, stroke, fill_space, stroke_space, style, fill_alpha, stroke_alpha, bitmap.blend, paths, stack, bitmap.path_clip, pending_clip, text_clip, group, bitmap.soft_mask, prior_clips, mask, clipped) = forms.pop()?;
                     if let Some(group) = group {
                         if let Some(mask) = mask {
                             bitmap.end_soft_mask(group, mask, opt.limit, &mut group_bytes)?;
@@ -1213,7 +1214,7 @@ impl PageSource<'_> {
                             bitmap.end_group(group, fill_alpha, &mut group_bytes)?;
                         }
                     }
-                    bitmap.form_clips.pop()?;
+                    if clipped { bitmap.form_clips.pop()?; }
                     if let Some(clips) = prior_clips { bitmap.form_clips = clips; }
                     return Some(());
                 }
@@ -1271,7 +1272,7 @@ impl PageSource<'_> {
                     mode,
                     ..
                 } => {
-                    if !opt.hide_text && matches!(mode, 0 | 1 | 2 | 4 | 5 | 6 | 7) {
+                    if !opt.hide_text && !matches!(program, super::pdf_text_layout::Program::Type3(_)) && matches!(mode, 0 | 1 | 2 | 4 | 5 | 6 | 7) {
                         let outline = pdf_glyph::outline(
                             &mut faces,
                             family,

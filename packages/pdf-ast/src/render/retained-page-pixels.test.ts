@@ -149,3 +149,14 @@ it.each([false, true])("awaits cancelled evaluation cleanup before rejecting (ba
     expect(closed).toBe(true);
   } finally { evaluate.mockRestore(); await imageStorage?.close(); await f.close(); }
 });
+
+it("admits pixel driver scratch to the shared budget before evaluating paints", async () => {
+  const { PdfMemoryBudget } = await import("../memory-budget.js");
+  const f = await fixture(), memoryBudget = new PdfMemoryBudget(1);
+  const evaluate = vi.spyOn(f.retained, "evaluateSteps");
+  try {
+    const image = await renderRetainedPagePixels(f.retained, { ...f.storage, memoryBudget });
+    await expect(image.pixels[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: "E_LIMIT" });
+    expect(evaluate).not.toHaveBeenCalled(); expect(memoryBudget.liveBytes).toBe(0);
+  } finally { evaluate.mockRestore(); await f.close(); }
+});

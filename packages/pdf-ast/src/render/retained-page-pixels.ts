@@ -171,6 +171,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
         }
       }
     }
+    const release = storage.memoryBudget?.reserve(scratch);
     const producer = bands();
     try {
       for await (const buffer of readBytes(producer, signal)) yield buffer.slice();
@@ -179,6 +180,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
       // A cancelled read can settle before evaluation releases its resources.
       try { await producer.return(); }
       catch (error) { if (!failed) await Promise.reject(error); }
+      finally { release?.(); }
     }
   }
   return { width: output.width, height: output.height, pixels: pixels() };

@@ -1046,6 +1046,70 @@ function blendScanline(rgba: Uint8Array, width: number, height: number, py: numb
   }
 }
 
+/** Keep stem matching out of the scanline loop's resumable state. */
+function* alignStrokeEdgesSteps(edges: Iterable<Edge | undefined>, thinStrokeWidths: readonly [number, number] | undefined,
+  thinLineShape: number | undefined, alignGlyphStems: boolean): Generator<void, Iterable<Edge | undefined>, void> {
+  const outline = edges;
+  // Unhinted embedded glyphs can have stems thinner than half a pixel.
+  // Before binary text coverage, keep opposing axis-aligned stem edges at
+  // least one pixel apart, just as for thin stroked paths. Antialiased text
+  // retains its original outline and coverage.
+  // Cache coordinates, not the complete outline. Replaying on eviction keeps
+  // correction independent of path size, including stored/streamed geometry.
+  const xs = new Map<number, number>(), ys = new Map<number, number>();
+  let comparisons = 0;
+  function* align(value: number, horizontal: boolean): Generator<undefined, number, void> {
+    const strokeWidth = thinStrokeWidths?.[horizontal ? 1 : 0] ?? 1;
+    if (!alignGlyphStems && strokeWidth >= 1) return value;
+    const positions = horizontal ? ys : xs;
+    const cached = positions.get(value);
+    if (cached !== undefined) return cached;
+    let aligned = value;
+    search: for (const a of outline) {
+      if (!a) { yield; continue; }
+      if (++comparisons % 16384 === 0) yield;
+      const position = horizontal ? a.y0 : a.x0;
+      if (Math.abs(value - position) > strokeWidth + 1e-7 ||
+          (thinLineShape === undefined && Math.abs(value - position) >= 1e-7) ||
+          Math.abs(position - (horizontal ? a.y1 : a.x1)) > 1e-7) continue;
+      const start = horizontal ? a.x0 : a.y0, end = horizontal ? a.x1 : a.y1;
+      for (const b of outline) {
+        if (!b) { yield; continue; }
+        if (++comparisons % 16384 === 0) yield;
+        const other = horizontal ? b.y0 : b.x0;
+        const separation = Math.abs(position - other);
+        if (Math.abs(other - (horizontal ? b.y1 : b.x1)) > 1e-7 ||
+            (alignGlyphStems ? separation < 1e-7 || separation >= 1 : Math.abs(separation - strokeWidth) > 1e-7)) continue;
+        const otherStart = horizontal ? b.x0 : b.y0, otherEnd = horizontal ? b.x1 : b.y1;
+        if ((end - start) * (otherEnd - otherStart) >= 0 ||
+            Math.max(Math.min(start, end), Math.min(otherStart, otherEnd)) >= Math.min(Math.max(start, end), Math.max(otherStart, otherEnd))) continue;
+        // Poppler keeps at least one device pixel between opposing stroke
+        // edges, including the inner/outer contours of a closed border.
+        const lower = Math.min(position, other), upper = Math.max(position, other);
+        if (value < lower - 1e-7 || value > upper + 1e-7) continue;
+        const adjustedLower = Math.round(lower), adjustedUpper = Math.max(adjustedLower + 1, Math.round(upper));
+        // Keep round-cap vertices inside the adjusted stroke bounds too.
+        aligned = thinLineShape === undefined
+          ? position < other ? adjustedLower : adjustedUpper
+          : adjustedLower + (value - lower) / (upper - lower) * (adjustedUpper - adjustedLower);
+        break search;
+      }
+    }
+    if (positions.size === 1024) positions.delete(positions.keys().next().value!);
+    positions.set(value, aligned);
+    return aligned;
+  }
+  return yield* cacheEdgesSteps({ *[Symbol.iterator]() {
+    for (const edge of outline) {
+      if (!edge) { yield; continue; }
+      yield {
+        x0: yield* align(edge.x0, false), x1: yield* align(edge.x1, false),
+        y0: yield* align(edge.y0, true), y1: yield* align(edge.y1, true),
+      };
+    }
+  }});
+}
+
 function *fillEdgesScanline4x4Steps(
   rgba: Uint8Array,
   width: number,
@@ -1065,67 +1129,8 @@ function *fillEdgesScanline4x4Steps(
   alignGlyphStems = false
 ): Generator<void, void, void> {
   if (degenerateEdges && !Array.isArray(degenerateEdges)) degenerateEdges = yield* cacheEdgesSteps(degenerateEdges);
-  if (thinStrokeWidths || alignGlyphStems) {
-    const outline = edges;
-    // Unhinted embedded glyphs can have stems thinner than half a pixel.
-    // Before binary text coverage, keep opposing axis-aligned stem edges at
-    // least one pixel apart, just as for thin stroked paths. Antialiased text
-    // retains its original outline and coverage.
-    // Cache coordinates, not the complete outline. Replaying on eviction keeps
-    // correction independent of path size, including stored/streamed geometry.
-    const xs = new Map<number, number>(), ys = new Map<number, number>();
-    let comparisons = 0;
-    function* align(value: number, horizontal: boolean): Generator<undefined, number, void> {
-      const strokeWidth = thinStrokeWidths?.[horizontal ? 1 : 0] ?? 1;
-      if (!alignGlyphStems && strokeWidth >= 1) return value;
-      const positions = horizontal ? ys : xs;
-      const cached = positions.get(value);
-      if (cached !== undefined) return cached;
-      let aligned = value;
-      search: for (const a of outline) {
-        if (!a) { yield; continue; }
-        if (++comparisons % 16384 === 0) yield;
-        const position = horizontal ? a.y0 : a.x0;
-        if (Math.abs(value - position) > strokeWidth + 1e-7 ||
-            (thinLineShape === undefined && Math.abs(value - position) >= 1e-7) ||
-            Math.abs(position - (horizontal ? a.y1 : a.x1)) > 1e-7) continue;
-        const start = horizontal ? a.x0 : a.y0, end = horizontal ? a.x1 : a.y1;
-        for (const b of outline) {
-          if (!b) { yield; continue; }
-          if (++comparisons % 16384 === 0) yield;
-          const other = horizontal ? b.y0 : b.x0;
-          const separation = Math.abs(position - other);
-          if (Math.abs(other - (horizontal ? b.y1 : b.x1)) > 1e-7 ||
-              (alignGlyphStems ? separation < 1e-7 || separation >= 1 : Math.abs(separation - strokeWidth) > 1e-7)) continue;
-          const otherStart = horizontal ? b.x0 : b.y0, otherEnd = horizontal ? b.x1 : b.y1;
-          if ((end - start) * (otherEnd - otherStart) >= 0 ||
-              Math.max(Math.min(start, end), Math.min(otherStart, otherEnd)) >= Math.min(Math.max(start, end), Math.max(otherStart, otherEnd))) continue;
-          // Poppler keeps at least one device pixel between opposing stroke
-          // edges, including the inner/outer contours of a closed border.
-          const lower = Math.min(position, other), upper = Math.max(position, other);
-          if (value < lower - 1e-7 || value > upper + 1e-7) continue;
-          const adjustedLower = Math.round(lower), adjustedUpper = Math.max(adjustedLower + 1, Math.round(upper));
-          // Keep round-cap vertices inside the adjusted stroke bounds too.
-          aligned = thinLineShape === undefined
-            ? position < other ? adjustedLower : adjustedUpper
-            : adjustedLower + (value - lower) / (upper - lower) * (adjustedUpper - adjustedLower);
-          break search;
-        }
-      }
-      if (positions.size === 1024) positions.delete(positions.keys().next().value!);
-      positions.set(value, aligned);
-      return aligned;
-    }
-    edges = yield* cacheEdgesSteps({ *[Symbol.iterator]() {
-      for (const edge of outline) {
-        if (!edge) { yield; continue; }
-        yield {
-          x0: yield* align(edge.x0, false), x1: yield* align(edge.x1, false),
-          y0: yield* align(edge.y0, true), y1: yield* align(edge.y1, true),
-        };
-      }
-    }});
-  }
+  if (alignGlyphStems || (thinStrokeWidths && !(thinStrokeWidths[0] >= 1 && thinStrokeWidths[1] >= 1)))
+    edges = yield* alignStrokeEdgesSteps(edges, thinStrokeWidths, thinLineShape, alignGlyphStems);
   let work = 0;
   let minY = Infinity;
   let maxY = -Infinity;

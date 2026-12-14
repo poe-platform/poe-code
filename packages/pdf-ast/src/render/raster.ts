@@ -1295,6 +1295,9 @@ function *fillEdgesScanline4x4Steps(
       if (verticalBand) bandEnd = stableEnd;
       band = active;
     }
+    // Disconnected contours can leave whole bands empty. Collapsed edges still
+    // contribute faint coverage, so only ordinary fills may skip these rows.
+    if (active?.length === 0 && reuseCoverage) continue;
     // Collapsed geometry changes coverage below, so it must start from a fresh row.
     if (!verticalBand || !reuseCoverage || updateBand) {
       rowCounts.fill(0);

@@ -268,7 +268,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       lists.push({id: list.id, number: list.number, item});
     }
   };
-  let breakBefore = false, bodyStarted = false, pendingMaster = "";
+  let breakBefore = false, bodyStarted = false, pendingMaster = "", columnSection = false;
   let previousPage: DocxPageSize | undefined;
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
@@ -276,6 +276,19 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const page = await document.pageSizeAt(snapshot, block);
     const stories = document.stories;
     const margins = page.margins ??= stories?.margins ?? {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
+    if (block === 0 && stories?.columnGap !== undefined && (stories.columnCount ?? 1) > 1) {
+      const count = stories.columnCount!, columns = stories.columns;
+      let properties = `<style:section-properties text:dont-balance-text-columns="${!stories.balanceColumns}"><style:columns fo:column-count="${count}"${columns ? "" : ` fo:column-gap="${stories.columnGap}pt"`}>`;
+      if (columns) for (const [index, column] of columns.entries()) {
+        const start = index ? columns[index - 1]!.gap / 2 : 0, end = index + 1 < count ? column.gap / 2 : 0;
+        // ODF relative widths include the half-gap indents; DOCX widths exclude them.
+        properties += `<style:column style:rel-width="${Math.round((column.width + start + end) * 20)}*" fo:start-indent="${start}pt" fo:end-indent="${end}pt"/>`;
+      }
+      properties += "</style:columns></style:section-properties>";
+      const name = await style("section", properties);
+      await append(body, `<text:section text:name="BodyColumns" text:style-name="${name}">`);
+      columnSection = true;
+    }
     page.orientation ??= "portrait";
     if (!previousPage || !sameDocxPageSize(previousPage, page) || previousPage.orientation !== page.orientation) {
       previousPage = page;
@@ -413,6 +426,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const name = await style("paragraph", '<style:paragraph-properties fo:break-before="page"/>', pendingMaster);
     await append(body, `<text:p text:style-name="${name}"/>`);
   }
+  if (columnSection) await append(body, "</text:section>");
   const bodySpan = await body.finish(), masterSpan = await masters.finish(), styleSpan = await styles.finish();
   const codec = createZipCodec(undefined, {utcDates: true});
   const limits = {maxArchiveBytes: Infinity, maxEntryBytes: Infinity, maxTotalBytes: Infinity, maxMembers: Infinity, maxPathBytes: Infinity, maxDepth: Infinity, maxPaxBytes: Infinity, maxTextBytes: Infinity, chunkSize: 16384};

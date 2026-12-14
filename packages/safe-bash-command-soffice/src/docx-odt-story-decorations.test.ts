@@ -30,8 +30,8 @@ function inspect(output: Uint8Array) {
 }
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM reread of these inputs:
-// Both stories retain single/double, word-only, dotted and dashed underlines, or strikethroughs.
-for (const [fixture, decoration, type, mode, pattern = "solid"] of [["underline", "underline", "single"], ["underline-double", "underline", "double"], ["underline-words", "underline", "single", "skip-white-space"], ["underline-dotted", "underline", "single", undefined, "dotted"], ["underline-dash", "underline", "single", undefined, "dash"], ["strike", "strike", "single"]] as const)
+// Both stories retain single/double, word-only, dotted, dashed and wave underlines, or strikethroughs.
+for (const [fixture, decoration, type, mode, pattern = "solid"] of [["underline", "underline", "single"], ["underline-double", "underline", "double"], ["underline-words", "underline", "single", "skip-white-space"], ["underline-dotted", "underline", "single", undefined, "dotted"], ["underline-dash", "underline", "single", undefined, "dash"], ["underline-wave", "underline", "single", undefined, "wave"], ["strike", "strike", "single"]] as const)
 for (const kind of ["header", "footer"] as const) it(`preserves supplied ${fixture} ${kind} in ODT`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-${fixture}/${kind}.docx`, import.meta.url)));
   const original = input.slice(), files = new Map([["/source.docx", input]]);
@@ -75,6 +75,9 @@ const cases = [
   ["Dashed", '<w:u w:val="dash"/>', "dash", "none"],
   ["Off after dash", '<w:u w:val="none"/>', "none", "none"],
   ["Red dashed strike", '<w:u w:val="dash" w:color="CC2211"/><w:strike/>', "dash", "solid", "single", undefined, "#cc2211"],
+  ["Wave", '<w:u w:val="wave"/>', "wave", "none"],
+  ["Off after wave", '<w:u w:val="none"/>', "none", "none"],
+  ["Red wave strike", '<w:u w:val="wave" w:color="CC2211"/><w:strike/>', "wave", "solid", "single", undefined, "#cc2211"],
   ["Single", '<w:u w:val="single"/>', "solid", "none"],
   ["Red", '<w:u w:val="single" w:color="CC2211"/>', "solid", "none", "single", undefined, "#cc2211"],
   ["Blue", '<w:u w:val="single" w:color="1133CC"/>', "solid", "none", "single", undefined, "#1133cc"],

@@ -448,12 +448,15 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           return undefined;
         }
         async function box(key: string): Promise<number[]> {
-          const direct = await inherited(key) ?? (key === "TrimBox" ? await inherited("CropBox") : undefined);
-          const media = direct?.kind === "array" ? direct : key !== "MediaBox" ? await inherited("MediaBox") : undefined;
+          const media = key === "MediaBox" || key === "CropBox"
+            ? await inherited(key)
+            : await sourceValue(dictGet(selected.dict, key));
           if (media?.kind === "array" && media.items.length >= 4) {
-            const numbers = []; for (const item of media.items.slice(0, 4)) { const value = await sourceValue(item); if (value?.kind !== "number") return key === "MediaBox" ? [0, 0, 612, 792] : box("MediaBox"); numbers.push(value.value); } return numbers;
+            const numbers = []; for (const item of media.items.slice(0, 4)) { const value = await sourceValue(item); if (value?.kind !== "number") break; numbers.push(value.value); }
+            if (numbers.length === 4) return numbers;
           }
-          return key === "MediaBox" ? [0, 0, 612, 792] : box("MediaBox");
+          if (key === "MediaBox") return [0, 0, 612, 792];
+          return box(key === "CropBox" ? "MediaBox" : "CropBox");
         }
         const media = await box("MediaBox"), width = Math.abs(media[2]! - media[0]!), height = Math.abs(media[3]! - media[1]!);
         if (!dictGet(page, "MediaBox")) dictSet(page, "MediaBox", cosArray(media.map(value => cosNumber(value))));

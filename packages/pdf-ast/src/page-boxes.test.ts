@@ -1,10 +1,44 @@
 import { describe, expect, it } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { cosArray, cosNumber, dictDelete, dictGet, dictSet } from "./ast.js";
 import { PdfDocument } from "./document.js";
+import { copyRetainedPagesChunks } from "./edit/retained-page-copy.js";
+import { PdfRetainedDocument } from "./retained-document.js";
+import { PdfFileSource } from "./source.js";
 
 const numbers = (values: number[]) => cosArray(values.map(value => cosNumber(value)));
 
 describe("SDK page boxes", () => {
+  it("preserves the same ancillary defaults through buffered and retained page copies", async () => {
+    const doc = PdfDocument.create(), page = doc.addPage([80, 50]);
+    const crop = [10, 7, 65, 41];
+    const parent = doc.cos.resolveDict(dictGet(page.dict, "Parent"))!;
+    dictSet(parent, "CropBox", numbers(crop));
+    for (const key of ["BleedBox", "TrimBox", "ArtBox"]) dictSet(parent, key, numbers([1, 2, 3, 4]));
+    const fs = createMemoryFuseFileSystem();
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/input", doc.save());
+    const storage = { fs, directory: "/scratch" };
+    const source = await PdfFileSource.open(fs, "/input");
+    const retained = await PdfRetainedDocument.open(source, storage);
+    try {
+      const chunks = [];
+      for await (const chunk of copyRetainedPagesChunks(retained, [0], storage, { metadata: {} })) chunks.push(chunk);
+      const copied = PdfDocument.load(new Uint8Array(Buffer.concat(chunks))).getPage(0);
+      const buffered = PdfDocument.create().copyPagesFrom(doc, [0])[0]!;
+      for (const candidate of [copied, buffered]) {
+        expect(candidate.getCropBox()).toEqual(crop);
+        expect(candidate.getBleedBox()).toEqual(crop);
+        expect(candidate.getTrimBox()).toEqual(crop);
+        expect(candidate.getArtBox()).toEqual(crop);
+      }
+    } finally {
+      await retained.close();
+      await source.close();
+    }
+  });
+
   it.each([
     { media: [13, 21, 93, 71], crop: [23, 28, 78, 62] },
     { media: [-93, -71, -13, -21], crop: [-78, -62, -23, -28] },

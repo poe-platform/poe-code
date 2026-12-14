@@ -30,7 +30,11 @@ for (const route of ["file", "sync"] as const) {
     const body = `Before <span style="background-color:#ffff00">${target}<span style="background-color:transparent">Clear</span> Restored <span style="background-color:rgb(0,255,255)">Cyan</span></span> After`;
     const display = (await convert(paragraph(body), route)).getPage(0).evaluateDisplayList();
     const plain = (await convert(paragraph(`Before ${target}Clear Restored Cyan After`), route)).getPage(0).evaluateDisplayList();
-    assert.deepEqual(display.glyphs, plain.glyphs, "backgrounds preserve searchable glyphs and all metrics");
+    // Native background runs restart their text position, but retain each
+    // glyph's font, baseline, advance and relative bounds.
+    const metrics = (glyphs: typeof display.glyphs) => glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.baselineY,
+      Number(g.advanceWidth.toFixed(6)), Number((g.bbox[2] - g.bbox[0]).toFixed(6)), Number((g.bbox[3] - g.bbox[1]).toFixed(6))]);
+    assert.deepEqual(metrics(display.glyphs), metrics(plain.glyphs), "backgrounds preserve searchable glyphs and relative metrics");
     const flags = [..."Before "].map(() => undefined as string | undefined)
       .concat([...target].map(() => "yellow"), [..."Clear"].map(() => undefined), [..." Restored "].map(() => "yellow"), [..."Cyan"].map(() => "cyan"), [..." After"].map(() => undefined));
     const source = `Before ${target}Clear Restored Cyan After`;

@@ -18,6 +18,32 @@ it("computes full-height vertical crossings once per four-row band", () => {
   expect(calls).toBeLessThan(60);
 });
 
+it("uses the known x coordinate for a full vertical band", () => {
+  const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 8, height: 128,
+    paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {
+      segments: [{ kind: "rect", x: 0, y: 0, width: 8, height: 128 }],
+      strokeWidth: 0, fillColor: { r: 1, g: 0, b: 0 }
+    } }] };
+  const push = Array.prototype.push;
+  let reads = 0;
+  Array.prototype.push = function (...values: unknown[]) {
+    for (const value of values) {
+      if (value && typeof value === "object" && "x1" in value && "y1" in value &&
+          !Object.getOwnPropertyDescriptor(value, "x1")?.get) {
+        const x1 = value.x1;
+        Object.defineProperty(value, "x1", { configurable: true, get() { reads++; return x1; } });
+      }
+    }
+    return push.apply(this, values);
+  };
+  let pixels: Uint8Array;
+  try { pixels = renderDisplayListToBitmap(page, { scale: 1 }).data; }
+  finally { Array.prototype.push = push; }
+  expect(pixels).toEqual(Uint8Array.from({ length: 8 * 128 * 4 }, (_, i) => i % 4 === 0 || i % 4 === 3 ? 255 : 0));
+  // Bounds and band selection read x1; interpolation must not read it again.
+  expect(reads).toBeLessThan(14);
+});
+
 it.each([true, false])("keeps collapsed and partial-band coverage local to its rows (AA=%s)", antialiasVector => {
   const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 8, height: 16,
     paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {

@@ -24,7 +24,7 @@ function inspect(output: Uint8Array) {
     assert.ok(style);
     const properties = style.children.find(node => node.localName === "text-properties");
     assert.ok(properties);
-    return {text: text(span), underline: attr(properties, "text-underline-style"), type: attr(properties, "text-underline-type"), mode: attr(properties, "text-underline-mode"), strike: attr(properties, "text-line-through-style"), strikeType: attr(properties, "text-line-through-type"), strikeWidth: attr(properties, "text-line-through-width"), italic: attr(properties, "font-style"), bold: attr(properties, "font-weight"), color: attr(properties, "color")};
+    return {text: text(span), underline: attr(properties, "text-underline-style"), type: attr(properties, "text-underline-type"), mode: attr(properties, "text-underline-mode"), underlineColor: attr(properties, "text-underline-color"), strike: attr(properties, "text-line-through-style"), strikeType: attr(properties, "text-line-through-type"), strikeWidth: attr(properties, "text-line-through-width"), italic: attr(properties, "font-style"), bold: attr(properties, "font-weight"), color: attr(properties, "color")};
   });
   return {styles, content, runs};
 }
@@ -46,6 +46,22 @@ for (const kind of ["header", "footer"] as const) it(`preserves supplied ${fixtu
   assert.equal(content.filter(node => node.localName === "p").map(text).join(""), "BODY marker");
 });
 
+// Recorded WASM exports retain these underline colors independently of #124a80 text.
+for (const kind of ["header", "footer"] as const)
+for (const [color, rgb] of [["red", "#cc2211"], ["blue", "#1133cc"]] as const)
+it(`preserves supplied ${color} underline RGB in the ${kind}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-underline-color/${kind}-${color}.docx`, import.meta.url)));
+  const original = input.slice(), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(input, original);
+  const {styles, content, runs} = inspect(files.get("/source.odt")!);
+  const story = styles.find(node => node.localName === kind)!;
+  assert.deepEqual(runs([...elements(story)]).map(run => [run.text, run.underline, run.type, run.underlineColor, run.color]),
+    [["Alpha Beta Gamma", "solid", "single", rgb, "#124a80"]]);
+  assert.equal(content.filter(node => node.localName === "p").map(text).join(""), "BODY marker");
+});
+
 const cases = [
   ["Plain", "", "none", "none"], ["Underlined", "<w:u/>", "solid", "none"],
   ["Double", '<w:u w:val="double"/>', "solid", "none", "double"],
@@ -54,6 +70,12 @@ const cases = [
   ["Off after words", '<w:u w:val="none"/>', "none", "none"],
   ["Words strike", '<w:u w:val="words"/><w:strike/>', "solid", "solid", "single", "skip-white-space"],
   ["Single", '<w:u w:val="single"/>', "solid", "none"],
+  ["Red", '<w:u w:val="single" w:color="CC2211"/>', "solid", "none", "single", undefined, "#cc2211"],
+  ["Blue", '<w:u w:val="single" w:color="1133CC"/>', "solid", "none", "single", undefined, "#1133cc"],
+  ["Off color", '<w:u w:val="none" w:color="CC2211"/>', "none", "none"],
+  ["Red words", '<w:u w:val="words" w:color="CC2211"/>', "solid", "none", "single", "skip-white-space", "#cc2211"],
+  ["Blue double strike", '<w:u w:val="double" w:color="1133CC"/><w:strike/>', "solid", "solid", "double", undefined, "#1133cc"],
+  ["Auto", '<w:u w:val="single" w:color="auto"/>', "solid", "none"],
   ...["none", "0", "false", "off"].map(value => [value, `<w:u w:val="${value}"/>`, "none", "none"] as const),
   ["Strike", "<w:strike/>", "none", "solid"],
   ...["1", "true", "on"].map(value => [value, `<w:strike w:val="${value}"/>`, "none", "solid"] as const),
@@ -109,12 +131,12 @@ for (const route of ["async", "file", "command"] as const) it(`preserves mixed h
     for (const kind of ["header", "footer"]) {
       const story = [...elements(styles.find(node => node.localName === kind)!)];
       assert.deepEqual(runs(story).flatMap(run => Array.from(run.text, character => ({...run, text: character}))),
-        cases.flatMap(([text, , underline, strike, type = "single", mode]) => Array.from(text, character => ({text: character, underline, type: underline === "solid" ? type : undefined, mode, strike, strikeType: strike === "solid" ? "single" : undefined, strikeWidth: strike === "solid" ? "auto" : undefined, italic: "italic", bold: "bold", color: "#123456"}))));
+        cases.flatMap(([text, , underline, strike, type = "single", mode, underlineColor = "font-color"]) => Array.from(text, character => ({text: character, underline, type: underline === "solid" ? type : undefined, mode, underlineColor: underline === "solid" ? underlineColor : undefined, strike, strikeType: strike === "solid" ? "single" : undefined, strikeWidth: strike === "solid" ? "auto" : undefined, italic: "italic", bold: "bold", color: "#123456"}))));
       assert.deepEqual(story.filter(node => node.localName === "p" && text(node)).map(text), [cases.map(([text]) => text).join(""), "11"]);
       assert.equal(story.filter(node => node.localName === "page-number").length, 1);
       assert.equal(story.filter(node => node.localName === "page-count").length, 1);
     }
-    assert.deepEqual(runs(content), [{text: "Body", underline: "solid", type: "single", mode: undefined, strike: undefined, strikeType: undefined, strikeWidth: undefined, italic: "normal", bold: "bold", color: "#654321"}]);
+    assert.deepEqual(runs(content), [{text: "Body", underline: "solid", type: "single", mode: undefined, underlineColor: undefined, strike: undefined, strikeType: undefined, strikeWidth: undefined, italic: "normal", bold: "bold", color: "#654321"}]);
   } finally {await fs.destroy();}
 });
 

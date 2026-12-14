@@ -10,7 +10,6 @@ const rootManifest = JSON.parse(readFileSync(new URL("../package.json", import.m
 const stageRootPackage = vi.fn();
 const volume = new Volume();
 const execSync = vi.fn<(command: string, options?: ExecSyncOptions) => string>();
-const execFileSync = vi.fn();
 const spawnSync = vi.fn();
 
 beforeEach(() => {
@@ -19,10 +18,9 @@ beforeEach(() => {
   volume.mkdirSync("/smoke-owned/sdk", { recursive: true });
   stageRootPackage.mockReset();
   execSync.mockReset().mockImplementation(command => command.startsWith("npm query ") ? "[]" : "");
-  execFileSync.mockReset().mockReturnValue(JSON.stringify({ peerDependencies: rootManifest.peerDependencies }));
   spawnSync.mockReset().mockReturnValue({ status: 0, stdout: "", stderr: "" });
   vi.doMock("./stage-root-package.mjs", () => ({ stageRootPackage }));
-  vi.doMock("node:child_process", () => ({ execSync, execFileSync, spawnSync }));
+  vi.doMock("node:child_process", () => ({ execSync, spawnSync }));
   vi.doMock("node:fs", async (importOriginal) => ({
     ...(await importOriginal<typeof import("node:fs")>()),
     mkdirSync: (directory, options) => {
@@ -55,6 +53,23 @@ afterEach(() => {
 });
 
 describe("packed smoke build selection", () => {
+  it.each(["npm", "bun"])("fails when %s cannot resolve the tarball's peers without consumer overrides", async installer => {
+    const failure = new Error("Package peers do not resolve to one filesystem");
+    execSync.mockImplementation((command, options) => {
+      if (command.startsWith(installer + " install ")) {
+        const manifest = JSON.parse(String(volume.readFileSync(path.join(String(options?.cwd), "package.json"), "utf8")));
+        if (!("@poe-platform/safe-fs" in manifest.dependencies)) throw failure;
+      }
+      return command.startsWith("npm query ") ? "[]" : "";
+    });
+    await expect(import("./smoke-test.js")).rejects.toBe(failure);
+    expect(spawnSync).not.toHaveBeenCalled();
+    const { rmSync } = await import("node:fs");
+    for (const directory of ["pack", "sdk"]) {
+      expect(rmSync).toHaveBeenCalledWith("/smoke-owned/" + directory, { recursive: true, force: true });
+    }
+  });
+
   it.each([
     ["npm", "@poe-platform/safe-fs"],
     ["bun", "@poe-platform/safe-fs"],
@@ -90,34 +105,6 @@ describe("packed smoke build selection", () => {
     expect(spawnSync).toHaveBeenCalledWith("bun", ["/smoke-owned/sdk/bun/root-fuse-consumer.mjs"], expect.any(Object));
   });
 
-  it("installs the inspected tarball's peers instead of the checkout's versions", async () => {
-    const tarball = "/download/another release.tgz";
-    const peers = {
-      "@poe-platform/safe-fs": "1.0.79",
-      "@poe-platform/safe-bash": "1.0.79"
-    };
-    process.argv = [process.execPath, "scripts/smoke-test.ts", "--tarball", tarball];
-    execFileSync.mockReturnValue(JSON.stringify({ peerDependencies: peers }));
-    await import("./smoke-test.js");
-    for (const installer of ["npm", "bun"]) {
-      const manifest = JSON.parse(String(volume.readFileSync(`/smoke-owned/sdk/${installer}/package.json`, "utf8")));
-      expect(manifest.dependencies).toMatchObject(peers);
-    }
-    expect(execFileSync).toHaveBeenCalledWith("tar", ["-xOzf", tarball, "package/package.json"], { encoding: "utf8" });
-  });
-
-  it("stops before installation when the tarball manifest cannot be read", async () => {
-    const failure = new Error("tarball has no package/package.json");
-    process.argv = [process.execPath, "scripts/smoke-test.ts", "--tarball", "/download/broken.tgz"];
-    execFileSync.mockImplementation(() => { throw failure; });
-    await expect(import("./smoke-test.js")).rejects.toBe(failure);
-    expect(execSync).not.toHaveBeenCalled();
-    expect(spawnSync).not.toHaveBeenCalled();
-    const { rmSync } = await import("node:fs");
-    expect(rmSync).toHaveBeenCalledWith("/smoke-owned/pack", { recursive: true, force: true });
-    expect(rmSync).toHaveBeenCalledWith("/smoke-owned/sdk", { recursive: true, force: true });
-  });
-
   it.each(["/download/poe-code.tgz", "out/published package.tgz"])("installs tarball %s without rebuilding or repacking it", async tarball => {
     process.argv = [process.execPath, "scripts/smoke-test.ts", "--tarball", tarball];
     await import("./smoke-test.js");
@@ -136,7 +123,7 @@ describe("packed smoke build selection", () => {
     expect(rmSync).not.toHaveBeenCalledWith(path.resolve(tarball), expect.anything());
   });
 
-  it("checks anonymous npm and Bun consumers with directly installed canonical peers", async () => {
+  it("checks anonymous npm and Bun consumers using the tarball's own dependency resolution", async () => {
     await import("./smoke-test.js");
     expect(stageRootPackage).toHaveBeenCalledWith(expect.any(String), "/smoke-owned/pack/package", []);
     expect(execSync.mock.calls.map(([command]) => command)).toEqual([
@@ -149,7 +136,6 @@ describe("packed smoke build selection", () => {
       const directory = "/smoke-owned/sdk/" + installer;
       const manifest = JSON.parse(String(volume.readFileSync(directory + "/package.json", "utf8")));
       expect(manifest.dependencies).toEqual({
-        ...rootManifest.peerDependencies,
         "poe-code": "file:/smoke-owned/pack/poe-code.tgz",
         typescript: rootManifest.devDependencies.typescript,
         "@types/node": expect.stringContaining("https://registry.npmjs.org/@types/node/-/node-")

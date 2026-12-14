@@ -2107,6 +2107,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           // PDF glyph widths are truncated; the next styled portion and its
           // background still use the font's full layout advances.
           let layoutLoss = 0, spacingLoss = 0, paintStyleIndex = styleIndex, afterTab = false, paintedSize = size;
+          let portionLeft = x;
           let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
           let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
           let previousStyle: typeof styles[number] | undefined;
@@ -2236,7 +2237,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   page.setContentAst(content);
                 }
               }
-              x = next; afterTab = true; trackedGlyphs = undefined;
+              x = next; portionLeft = x; afterTab = true; trackedGlyphs = undefined;
               continue;
             }
             if (index && !(tabStops && words[index - 1] === "\t")) {
@@ -2261,7 +2262,17 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               let underlineGap = 0;
               if (paintStyleIndex !== styleIndex) {
                 const previous = styles[paintStyleIndex];
-                if (layoutLoss && !sameDocxRunProperties(previous, active)) {
+                const sameProperties = sameDocxRunProperties(previous, active);
+                // Round the completed layout portion, preserving identical XML run splits.
+                if (!sameProperties && bodyPaint && !wordSpacing && previous
+                  && (previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
+                  && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
+                  && !previous.verticalAlign && !previous.rotation && !previous.image && !previous.math && !previous.pageField
+                  && (previous.horizontalScale ?? 100) === 100) {
+                  const width = x + layoutLoss - portionLeft;
+                  layoutLoss += Math.round(width * 20) / 20 - width;
+                }
+                if (layoutLoss && !sameProperties) {
                   // A baseline reset splits glyph paint without breaking an identical underline.
                   if (previous && active && (active.underline === 1 || active.underline === 2)
                     && (previous.baselineRise ?? 0) === (active.baselineRise ?? 0)
@@ -2269,6 +2280,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   x += layoutLoss; layoutLoss = 0;
                 }
                 x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex;
+                if (!sameProperties) portionLeft = x;
               }
               const tracking = docxCharacterSpacing(active?.characterSpacing, spaceSize);
               const roundBodySpaces = bodyFit && wordSpacing > 0 && !tracking;
@@ -2371,13 +2383,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               let underlineGap = 0;
               if (paintStyleIndex !== styleIndex) {
                 const previous = styles[paintStyleIndex];
-                if (layoutLoss && !sameDocxRunProperties(previous, active)) {
+                const sameProperties = sameDocxRunProperties(previous, active);
+                // Round the completed layout portion, preserving identical XML run splits.
+                if (!sameProperties && bodyPaint && !wordSpacing && previous
+                  && (previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
+                  && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
+                  && !previous.verticalAlign && !previous.rotation && !previous.image && !previous.math && !previous.pageField
+                  && (previous.horizontalScale ?? 100) === 100) {
+                  const width = x + layoutLoss - portionLeft;
+                  layoutLoss += Math.round(width * 20) / 20 - width;
+                }
+                if (layoutLoss && !sameProperties) {
                   if (previous && active && (active.underline === 1 || active.underline === 2)
                     && (previous.baselineRise ?? 0) === (active.baselineRise ?? 0)
                     && sameDocxRunProperties({...previous, baselineRise: active.baselineRise}, active)) underlineGap = layoutLoss;
                   x += layoutLoss; layoutLoss = 0;
                 }
                 x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex;
+                if (!sameProperties) portionLeft = x;
               }
               let end = Math.min(limit, active ? active.end : style?.start ?? limit);
               if (quantizedTracking || active?.rotation || active?.emphasis || active?.characterSpacing || !block.pagePosition && active?.verticalAlign) end = Math.min(end, offset + String.fromCodePoint(text.codePointAt(offset)!).length);

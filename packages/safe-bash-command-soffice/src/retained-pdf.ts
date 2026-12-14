@@ -1825,6 +1825,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
       let justifiedSpaces: ReturnType<typeof docxJustifiedSpaces> | undefined;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
+      let portionLeft = x;
       let runBox: {border: DocxRunBorder; left: number; right: number; ascent: number; descent: number} | undefined;
       const finishRunBorder = async () => {
         if (!runBox) return;
@@ -2059,7 +2060,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           await emitBookmarks(offset);
           await emitComments(offset);
-          x = next; afterTab = true; trackedGlyphs = undefined;
+          x = next; portionLeft = x; afterTab = true; trackedGlyphs = undefined;
           await emitComments(offset + 1);
           await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
           continue;
@@ -2088,6 +2089,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             let underlineGap = 0;
             if (paintedStyle !== active) {
               const sameProperties = sameDocxRunProperties(paintedStyle, active);
+              // Writer advances an untracked formatting portion by its whole-twip
+              // layout width. XML splits with identical formatting share a portion.
+              if (!sameProperties && bodyPaint && !wordSpacing && paintedStyle
+                && (paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman")
+                && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
+                && !paintedStyle.verticalAlign && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && !paintedStyle.pageField
+                && (paintedStyle.horizontalScale ?? 100) === 100) {
+                const width = x + layoutLoss - portionLeft;
+                layoutLoss += Math.round(width * 20) / 20 - width;
+              }
               const adjustment = (sameProperties ? 0 : layoutLoss) + (endnoteSeparator !== undefined || roundBodySpaces ? spacingLoss : 0);
               // Restore glyph metrics at a baseline reset, but join the unchanged underline.
               if (!sameProperties && paintedStyle && active && (active.underline === 1 || active.underline === 2)
@@ -2099,6 +2110,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 x += adjustment;
                 await pdf.append(`${(active?.horizontalScale ?? 100) / 100} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               }
+              if (!sameProperties) portionLeft = x;
             }
             hasRevision ||= !!active?.revision;
             if (hasRunBorders) await changeRunBorder(active);

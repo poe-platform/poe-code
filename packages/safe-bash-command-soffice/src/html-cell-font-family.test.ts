@@ -3,22 +3,24 @@ import { test } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, runSofficeFileCli } from "./index.js";
+import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import { parseHtmlBlocks } from "./html.js";
 
-async function convert(body: string, route: "command" | "file") {
+async function convert(body: string, route: "command" | "file" | "async" | "sync") {
   const fs = createMemoryFuseFileSystem();
   const source = new TextEncoder().encode(`<!doctype html><html><head><meta charset="utf-8"></head><body>${body}</body></html>`);
   try {
     await writeFuseFile(fs, "/input.html", source);
     const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.html"];
     const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(new TextDecoder().decode(bytes));}};
-    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) :
+    const files = new Map([["/input.html", source]]);
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) :
       await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
         signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
     assert.equal(result.exitCode, 0);
     assert.deepEqual(await readFuseFile(fs, "/input.html"), source);
-    const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf"));
+    assert.deepEqual(files.get("/input.html"), source);
+    const pdf = PdfDocument.load(route === "async" || route === "sync" ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf"));
     assert.equal(pdf.pageCount, 1);
     return pdf.getPage(0).evaluateDisplayList().glyphs;
   } finally {await fs.destroy();}
@@ -92,10 +94,11 @@ const controls = [
       fonts.flatMap(font => Array.from("WWii", character => [character, font, 12])));
   });
 
+  for (const route of ["command", "file", "async", "sync"] as const)
   for (const family of ["", "Arial", "Times New Roman"]) for (const size of [8, 12, 24])
-    test(`HTML ${family || "default"} cells retain ${size}pt author size and glyph metrics (command)`, async () => {
+    test(`HTML ${family || "default"} cells retain ${size}pt author size and glyph metrics (${route})`, async () => {
       const style = `font-size:${size}pt;${family ? `font-family:${family}` : ""}`;
-      const glyphs = await convert(`<p style="${style}">WWii</p><div style="${style}"><table><tr><td>WWii</td><td style="${style}"><p>WWii</p></td></tr></table></div>`, "command");
+      const glyphs = await convert(`<p style="${style}">WWii</p><div style="${style}"><table><tr><td>WWii</td><td style="${style}"><p>WWii</p></td></tr></table></div>`, route);
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "WWii".repeat(3));
       for (const [index, glyph] of glyphs.entries()) {
         assert.equal(glyph.fontSize, size);

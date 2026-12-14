@@ -608,6 +608,12 @@ assert.equal(typeof restoreBrowserProfile, "function");
 assert.equal(typeof checkpointBrowserProfile, "function");
 `], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
         await run("bun", ["--no-install", "--no-env-file", "--eval", smoke], { cwd: consumer, env, signal, timeout: 30_000 });
+        const nativeFixture = path.join(consumer, "native-fuse-consumer.mjs");
+        await files.writeFile(nativeFixture, await files.readFile(new URL("../fixtures/native-fuse-consumer.mjs", import.meta.url)));
+        log(`Checking ${installer} installed native FUSE reads, seek and cleanup under Node and Bun`);
+        await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--allow-addons", nativeFixture],
+          { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
+        await run("bun", ["--no-install", "--no-env-file", nativeFixture], { cwd: consumer, env, signal, timeout: 30_000 });
         if (withPoeCode) {
           await files.writeFile(path.join(consumer, "root-fuse-consumer.mts"),
             await files.readFile(new URL("../fixtures/root-fuse-consumer.mts", import.meta.url)));

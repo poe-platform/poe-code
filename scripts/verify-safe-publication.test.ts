@@ -101,10 +101,12 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
   if (withTerminalPilot) names.push(...terminalPilotNames);
   if (withPoeCode) names.push("poe-code");
   const fixturePath = fileURLToPath(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url));
+  const nativeFixture = fileURLToPath(new URL("./fixtures/native-fuse-consumer.mjs", import.meta.url));
   const terminalFixture = fileURLToPath(new URL("../packages/terminal-pilot/scripts/fuse-consumer.mts", import.meta.url));
   const rootFixture = fileURLToPath(new URL("./fixtures/root-fuse-consumer.mts", import.meta.url));
   const files = createFsFromVolume(Volume.fromJSON({
     [fixturePath]: readFileSync(fixturePath, "utf8"),
+    [nativeFixture]: readFileSync(nativeFixture, "utf8"),
     [terminalFixture]: readFileSync(terminalFixture, "utf8"),
     [rootFixture]: readFileSync(rootFixture, "utf8")
   })).promises;
@@ -181,6 +183,23 @@ function fixture(cloudflare = false, selectedPackage = "safe-bash", withSafeJs =
 }
 
 describe("public safe-package verification", () => {
+  it.each(["npm", "bun"].flatMap(installer => ["node", "bun"].map(runtime => ({ installer, runtime }))))(
+    "rejects a broken installed native filesystem with $installer under $runtime", async ({ installer, runtime }) => {
+      const context = fixture();
+      const install = context.run.getMockImplementation()!;
+      context.run.mockImplementation(async (command, args, options) => {
+        if (command === (runtime === "node" ? process.execPath : "bun") &&
+            options.cwd.includes(`/${installer}/`) && args.at(-1) === join(options.cwd, "native-fuse-consumer.mjs")) {
+          throw new Error("Installed native filesystem cannot load");
+        }
+        return install(command, args, options);
+      });
+      await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("Installed native filesystem cannot load");
+      expect(context.log.mock.calls.flat().join(" ")).not.toContain("Verified");
+      expect(await context.files.readdir("/out")).toEqual([]);
+    }
+  );
+
   it.each(["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions"])(
     "rejects a consumer %s pin that differs from the verified cohort", async field => {
       const context = fixture();
@@ -1339,7 +1358,7 @@ describe("public safe-package verification", () => {
     }
     await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow("provenance");
     await context.verify({ sourceRef, maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(10);
+    expect(context.run).toHaveBeenCalledTimes(14);
   });
 
   it.each(["workflow", "dependency", "commit", "archive"])("rejects a frozen branch with mismatched %s", async field => {
@@ -1367,7 +1386,7 @@ describe("public safe-package verification", () => {
   it("runs portable profile imports after verifying published adapter assets", async () => {
     const context = fixture(true);
     await context.verify({ cloudflare: true });
-    expect(context.run).toHaveBeenCalledTimes(12);
+    expect(context.run).toHaveBeenCalledTimes(16);
     expect(context.run.mock.calls[2][1]).toEqual(expect.arrayContaining([
       "--permission", "--allow-fs-read=" + context.run.mock.calls[2][2].cwd
     ]));
@@ -1428,7 +1447,7 @@ describe("public safe-package verification", () => {
     });
     await context.verify();
     expect(context.sleep).toHaveBeenCalledTimes(1);
-    expect(context.run).toHaveBeenCalledTimes(10);
+    expect(context.run).toHaveBeenCalledTimes(14);
   });
 
   it.each(["archive integrity", "metadata source", "provenance source", "invalid JSON"])(
@@ -1661,7 +1680,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(10);
+    expect(context.run).toHaveBeenCalledTimes(14);
   });
 
   it("does not report success when import exits unsuccessfully", async () => {
@@ -1715,7 +1734,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(10);
+    expect(context.run).toHaveBeenCalledTimes(14);
     expect(await context.files.readdir("/out")).toEqual([]);
   });
 
@@ -1836,7 +1855,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(10);
+    expect(context.run).toHaveBeenCalledTimes(14);
   });
 
   it.each(["safe-bash-command-example", "safe-bash-pdf-engine", "safe-bash-contracts"])("rejects an installed bare private requirement %s", async name => {
@@ -1965,7 +1984,7 @@ describe("public safe-package verification", () => {
       return output;
     });
     await context.verify({ maxAttempts: 1 });
-    expect(context.run).toHaveBeenCalledTimes(10);
+    expect(context.run).toHaveBeenCalledTimes(14);
   });
 
   it.each([{ package: "safe-fs" }, { package: "safe-js", cloudflare: true }, { version: "latest" }, { version: "^0.1.669" }, { source: "main" }, { maxAttempts: 0 }, { timeoutMs: Infinity }])("rejects unbounded or non-exact inputs %j", async overrides => {

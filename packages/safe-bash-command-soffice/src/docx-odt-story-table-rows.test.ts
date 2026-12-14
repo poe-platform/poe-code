@@ -16,8 +16,8 @@ function text(node: XmlElement): string {
   return node.content.map(part => part.kind === "element" ? text(part) : part.kind === "text" ? part.text : "").join("");
 }
 const paragraph = (value: string) => `<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>${value}</w:t></w:r></w:p>`;
-const row = (...cells: string[]) => `<w:tr>${cells.map(value => `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>${paragraph(value)}</w:tc>`).join("")}</w:tr>`;
-const table = (rows: string[]) => `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>${rows.join("")}</w:tbl>`;
+const row = (...cells: string[]) => `<w:tr>${cells.map((value, index) => `<w:tc><w:tcPr><w:tcW w:w="${index === 0 ? 1200 : 2800}" w:type="dxa"/></w:tcPr>${paragraph(value)}</w:tc>`).join("")}</w:tr>`;
+const table = (rows: string[]) => `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="1200"/><w:gridCol w:w="2800"/></w:tblGrid>${rows.join("")}</w:tbl>`;
 function source(story: string) {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive({
@@ -27,7 +27,7 @@ function source(story: string) {
     "word/footer.xml": encode(`<w:ftr ${ns}>${story}</w:ftr>`)
   });
 }
-function inspect(output: Uint8Array, expected: string[][], between = false, widths = expected.map(() => 200)) {
+function inspect(output: Uint8Array, expected: string[][], between = false, widths = expected.map(() => 200), columns = expected.map(() => [60, 140])) {
   const parts = readZipArchiveEntries(output);
   const styles = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))];
   const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
@@ -44,6 +44,12 @@ function inspect(output: Uint8Array, expected: string[][], between = false, widt
       const properties = style.children.find(node => node.localName === "table-properties")!;
       assert.equal(attr(properties, "width"), `${widths[index]}pt`);
       assert.equal(attr(properties, "align"), "left");
+      assert.deepEqual(table.children.filter(node => node.localName === "table-column").map(column => {
+        const columnStyle = styles.find(node => node.localName === "style" && attr(node, "name") === attr(column, "style-name"));
+        assert.ok(columnStyle, `${kind} column must bind its width style`);
+        assert.equal(attr(columnStyle, "family"), "table-column");
+        return attr(columnStyle.children.find(node => node.localName === "table-column-properties")!, "column-width");
+      }), columns[index]!.map(width => `${width}pt`));
       assert.ok(table.children.every(node => ["table-column", "table-row"].includes(node.localName)));
       for (const row of table.children.filter(node => node.localName === "table-row")) assert.equal(row.children.length, 2);
     }
@@ -69,15 +75,16 @@ for (const shape of ["multi", "single", "separate", "adjacent", "paragraph"] as 
 });
 
 // Recorded LibreOffice WASM 2.7.2: 288pt tables retain a 4in width,
-// while the 432pt equal-column control spans the document's text area.
-for (const width of [288, 216, 432]) it(`preserves ${width}pt header/footer tables independently of separate tables`, async () => {
-  const cells = ["A", "B"].map(value => `<w:tc><w:tcPr><w:tcW w:w="${width * 10}" w:type="dxa"/></w:tcPr>${paragraph(value)}</w:tc>`).join("");
-  const narrow = `<w:tbl><w:tblPr><w:tblW w:w="${width * 20}" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width * 10}"/><w:gridCol w:w="${width * 10}"/></w:tblGrid><w:tr>${cells}</w:tr><w:tr>${cells}</w:tr></w:tbl>`;
+// 144:288pt columns retain their 1:2 allocation across the full text area.
+for (const [left, right] of [[96, 192], [144, 288], [144, 144], [108, 108], [216, 216]] as const) it(`preserves ${left}:${right}pt header/footer columns independently of separate tables`, async () => {
+  const width = left + right;
+  const cells = ["A", "B"].map((value, index) => `<w:tc><w:tcPr><w:tcW w:w="${[left, right][index]! * 20}" w:type="dxa"/></w:tcPr>${paragraph(value)}</w:tc>`).join("");
+  const narrow = `<w:tbl><w:tblPr><w:tblW w:w="${width * 20}" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="${left * 20}"/><w:gridCol w:w="${right * 20}"/></w:tblGrid><w:tr>${cells}</w:tr><w:tr>${cells}</w:tr></w:tbl>`;
   const input = source(narrow + paragraph("Between") + table([row("Separate", "Table")]) + paragraph("After table")), original = input.slice();
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  inspect(files.get("/source.odt")!, [["AB", "AB"], ["SeparateTable"]], true, [width, 200]);
+  inspect(files.get("/source.odt")!, [["AB", "AB"], ["SeparateTable"]], true, [width, 200], [[left, right], [60, 140]]);
   assert.deepEqual(input, original);
 });
 

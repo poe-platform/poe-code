@@ -211,7 +211,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (!tableOpen) {
           const width = part.row.reduce((total, cell) => total + cell.width, 0);
           const name = await style("table", `<style:table-properties table:align="left" style:width="${width}pt"/>`);
-          await append(masters, `</text:p><table:table table:name="Story${++serial}" table:style-name="${name}"><table:table-column table:number-columns-repeated="${part.row.length}"/>`);
+          await append(masters, `</text:p><table:table table:name="Story${++serial}" table:style-name="${name}">`);
+          for (const cell of part.row) {
+            const column = await style("table-column", `<style:table-column-properties style:column-width="${cell.width}pt"/>`);
+            await append(masters, `<table:table-column table:style-name="${column}"/>`);
+          }
           tableOpen = true; paragraphOpen = false;
         }
         await append(masters, "<table:table-row>");

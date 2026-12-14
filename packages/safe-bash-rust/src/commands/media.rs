@@ -11253,6 +11253,11 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                     t.push('\n');
                 }
             }
+            if raw && !page_break && !plain.is_empty() && !t.is_empty()
+                && !plain.ends_with('\n') && !t.starts_with('\n')
+            {
+                plain.push('\n');
+            }
             plain.push_str(&t);
             if page_break {
                 plain.push('\x0c');

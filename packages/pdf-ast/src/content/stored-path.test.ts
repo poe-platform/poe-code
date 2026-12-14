@@ -402,3 +402,15 @@ it("keeps resident block cursors independent and closes them on return or failur
   expect(() => fresh.next()).toThrow(reason);
   expect(fresh.next().done).toBe(true);
 });
+
+it("shares the resident decoder between independently positioned block cursors", async () => {
+  const f = backing(), writer = new StoredPathWriter(f.storage);
+  for (let i = 0; i < 100; i++) await writer.append({ kind: "line", x: i, y: -i });
+  const blocks = [];
+  for await (const block of readStoredPathBlocks(await writer.finish())) blocks.push(block);
+  const first = blocks[0]![Symbol.iterator](), second = blocks[1]![Symbol.iterator]();
+  expect(first.next()).toEqual({ done: false, value: { kind: "line", x: 0, y: -0 } });
+  expect(second.next()).toEqual({ done: false, value: { kind: "line", x: 83, y: -83 } });
+  expect(first.next).toBe(second.next);
+  expect(first.return).toBe(second.return);
+});

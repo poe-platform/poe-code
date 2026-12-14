@@ -95,58 +95,63 @@ export function* readStoredPathBlockSteps(path: PdfStoredPath, signal?: AbortSig
       if (bytes.length !== length) throw new Error("Incomplete PDF path block");
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       position = view.getFloat64(0, true);
-      return { [Symbol.iterator](): IterableIterator<PdfPathSegment> {
-        let i = 0, placed: Iterator<PdfPathSegment> | undefined, finished = false;
-        return {
-          [Symbol.iterator]() { return this; },
-          next(): IteratorResult<PdfPathSegment> {
-            if (finished) return { done: true, value: undefined };
-            try {
-              if (placed) {
-                const next = placed.next();
-                if (!next.done) return next;
-                placed = undefined;
-              }
-              if (i === count) { finished = true; return { done: true, value: undefined }; }
-              signal?.throwIfAborted();
-              const at = 8 + i++ * RECORD_BYTES, kind = kinds[view.getUint8(at)];
-              let segment: PdfPathSegment;
-              if (kind === "close") segment = {kind};
-              else if (kind === "move" || kind === "line" || kind === "cubic") {
-                const x = view.getFloat64(at + 1, true), y = view.getFloat64(at + 9, true), m = path.matrix;
-                // Decode straight into the placed segment, without intermediate points
-                // or an unplaced segment. Preserve the shared transform's arithmetic.
-                const placedX = m ? x * m[0] + y * m[2] + m[4] : x;
-                const placedY = m ? x * m[1] + y * m[3] + m[5] : y;
-                if (kind === "cubic") {
-                  const x1 = view.getFloat64(at + 17, true), y1 = view.getFloat64(at + 25, true);
-                  const x2 = view.getFloat64(at + 33, true), y2 = view.getFloat64(at + 41, true);
-                  segment = { kind, x: placedX, y: placedY,
-                    x1: m ? x1 * m[0] + y1 * m[2] + m[4] : x1,
-                    y1: m ? x1 * m[1] + y1 * m[3] + m[5] : y1,
-                    x2: m ? x2 * m[0] + y2 * m[2] + m[4] : x2,
-                    y2: m ? x2 * m[1] + y2 * m[3] + m[5] : y2 };
-                } else segment = { kind, x: placedX, y: placedY };
-              }
-              else if (kind === "rect") {
-                segment = { kind, x: view.getFloat64(at + 1, true), y: view.getFloat64(at + 9, true),
-                  width: view.getFloat64(at + 17, true), height: view.getFloat64(at + 25, true) };
-                if (path.matrix) {
-                  placed = transformPathSegment(segment, path.matrix)[Symbol.iterator]();
-                  return placed.next();
-                }
-              }
-              else throw new Error("Invalid PDF path record");
-              return { done: false, value: segment };
-            } catch (error) { finished = true; placed = undefined; throw error; }
-          },
-          return(): IteratorResult<PdfPathSegment> {
-            finished = true; placed = undefined;
-            return { done: true, value: undefined };
-          }
-        };
-      }};
+      return { [Symbol.iterator]() { return new StoredPathCursor(view, count, path, signal); } };
     };
     remaining -= count;
+  }
+}
+
+/** Decoder methods are shared across blocks; each cursor owns only its position. */
+class StoredPathCursor implements IterableIterator<PdfPathSegment> {
+  private i = 0;
+  private placed: Iterator<PdfPathSegment> | undefined;
+  private finished = false;
+  constructor(private readonly view: DataView, private readonly count: number,
+    private readonly path: PdfStoredPath, private readonly signal?: AbortSignal) {}
+  [Symbol.iterator](): IterableIterator<PdfPathSegment> { return this; }
+  next(): IteratorResult<PdfPathSegment> {
+    if (this.finished) return { done: true, value: undefined };
+    try {
+      if (this.placed) {
+        const next = this.placed.next();
+        if (!next.done) return next;
+        this.placed = undefined;
+      }
+      if (this.i === this.count) { this.finished = true; return { done: true, value: undefined }; }
+      this.signal?.throwIfAborted();
+      const at = 8 + this.i++ * RECORD_BYTES, kind = kinds[this.view.getUint8(at)];
+      let segment: PdfPathSegment;
+      if (kind === "close") segment = {kind};
+      else if (kind === "move" || kind === "line" || kind === "cubic") {
+        const x = this.view.getFloat64(at + 1, true), y = this.view.getFloat64(at + 9, true), m = this.path.matrix;
+        // Decode straight into the placed segment, without intermediate points
+        // or an unplaced segment. Preserve the shared transform's arithmetic.
+        const placedX = m ? x * m[0] + y * m[2] + m[4] : x;
+        const placedY = m ? x * m[1] + y * m[3] + m[5] : y;
+        if (kind === "cubic") {
+          const x1 = this.view.getFloat64(at + 17, true), y1 = this.view.getFloat64(at + 25, true);
+          const x2 = this.view.getFloat64(at + 33, true), y2 = this.view.getFloat64(at + 41, true);
+          segment = { kind, x: placedX, y: placedY,
+            x1: m ? x1 * m[0] + y1 * m[2] + m[4] : x1,
+            y1: m ? x1 * m[1] + y1 * m[3] + m[5] : y1,
+            x2: m ? x2 * m[0] + y2 * m[2] + m[4] : x2,
+            y2: m ? x2 * m[1] + y2 * m[3] + m[5] : y2 };
+        } else segment = { kind, x: placedX, y: placedY };
+      }
+      else if (kind === "rect") {
+        segment = { kind, x: this.view.getFloat64(at + 1, true), y: this.view.getFloat64(at + 9, true),
+          width: this.view.getFloat64(at + 17, true), height: this.view.getFloat64(at + 25, true) };
+        if (this.path.matrix) {
+          this.placed = transformPathSegment(segment, this.path.matrix)[Symbol.iterator]();
+          return this.placed.next();
+        }
+      }
+      else throw new Error("Invalid PDF path record");
+      return { done: false, value: segment };
+    } catch (error) { this.finished = true; this.placed = undefined; throw error; }
+  }
+  return(): IteratorResult<PdfPathSegment> {
+    this.finished = true; this.placed = undefined;
+    return { done: true, value: undefined };
   }
 }

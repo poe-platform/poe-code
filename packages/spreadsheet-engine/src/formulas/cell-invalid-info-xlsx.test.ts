@@ -40,7 +40,7 @@ it("retains CELL formulas and error caches through XLSX 2008 recalculation", asy
     const bytes = await createXlsxWriter("2008")(calculated, [], context);
     const saved = read(bytes, { xlfn: true }).Sheets.Checks!;
     for (const [row, [f, value]] of cases.entries()) {
-      expect(saved[`B${row + 1}`]).toMatchObject({ f,
+      expect(saved[`B${row + 1}`]).toMatchObject({ f: f.startsWith("IFNA(") ? "_xlfn." + f : f,
         t: value.kind === "error" ? "e" : "n", v: value.kind === "error" ? 15 : value.value });
     }
     expect(saved.A2).toMatchObject({ t: "n", v: 42 });

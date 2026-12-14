@@ -59,7 +59,7 @@ it.each([
 });
 
 it.each([
-  ['CONCAT(_xlfngnumeric.CHAR({72,105}))', 'CONCAT(CHAR({72,105}))', "H", "Hi"],
+  ['CONCAT(_xlfngnumeric.CHAR({72,105}))', '_xlfn.CONCAT(CHAR({72,105}))', "H", "Hi"],
   ['_xlfngnumeric.UPPER("straße")', 'UPPER("straße")', "STRASSE", "STRAßE"],
   ['_xlfngnumeric.LOWER("İ")', 'LOWER("İ")', "i\u0307", "i"],
   ['_xlfngnumeric.SUBSTITUTE("a-b-c","-","+",TRUE)', 'SUBSTITUTE("a-b-c","-","+",TRUE)', "a+b-c", "#VALUE!"],

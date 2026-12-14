@@ -36,7 +36,7 @@ const cases = [
 it.each(cases)("evaluates Excel CHAR arrays in %s", (formula, kind, value) => {
   const parsed = parseExpression("=" + formula, { grammar: excelGrammar, position: { sheet: "s", row: 0, column: 0 } });
   if (!parsed.ok) throw new Error("Invalid test formula");
-  expect(serializeExpression(parsed.document, excelGrammar, false)).toBe("=" + formula);
+  expect(serializeExpression(parsed.document, excelGrammar, false)).toBe("=" + (formula.startsWith("CONCAT(") ? "_xlfn." : "") + formula);
   const book = { sheets: [{ id: "s", name: "Checks", cells: [{ row: 0, column: 0,
     formula: serializeExpression(parsed.document, gnumericGrammar, false), value: { kind: "blank" as const }
   }] }] };
@@ -79,7 +79,10 @@ it("round-trips live CHAR arrays and typed caches through XLSX 2008", async () =
     const original = structuredClone(book);
     source = read(await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context), { xlfn: true });
     expect(book).toEqual(original);
-    for (const [row, cell] of expected.entries()) expect(source.Sheets.Checks![`D${row + 1}`]).toMatchObject(cell);
+    for (const [row, cell] of expected.entries()) {
+      const f = cell.f!.startsWith("CONCAT(") ? "_xlfn." + cell.f : cell.f;
+      expect(source.Sheets.Checks![`D${row + 1}`]).toMatchObject({ ...cell, f });
+    }
     for (const address of ["A1", "B1", "C1", "A2", "A3", "A4"]) expect(source.Sheets.Checks![address]).toMatchObject(sheet[address]!);
   }
 });

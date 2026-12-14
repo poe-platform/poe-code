@@ -39,7 +39,7 @@ it("recalculates Excel AMORLINC with optional basis while preserving native arit
   for (const [row, [f, expected]] of cases.entries()) {
     expect(saved[`D${row + 1}`], f).toMatchObject(typeof expected === "number"
       ? { f, t: "n", v: expected } : { f, t: "e", w: expected });
-    expect(saved[`E${row + 1}`]).toMatchObject({ f: `IFNA(D${row + 1},-1)`, t: "n", v: typeof expected === "number" ? expected : -1 });
+    expect(saved[`E${row + 1}`]).toMatchObject({ f: `_xlfn.IFNA(D${row + 1},-1)`, t: "n", v: typeof expected === "number" ? expected : -1 });
   }
 });
 

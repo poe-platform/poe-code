@@ -18,7 +18,7 @@ export interface PdfRetainedPageEvaluationOptions extends PdfRetainedEvaluationO
  * as in the buffered API. A prepass avoids retaining an appearance plan or its
  * content: each cursor closes before the next annotation. */
 export async function prepareRetainedPageContent(document: PdfRetainedReader, page: PdfRetainedPage,
-  pageResources: PdfCosDict, storage: PdfIndexStorage, options: PdfRetainedPageEvaluationOptions) {
+  pageResources: PdfCosDict, rotation: number, storage: PdfIndexStorage, options: PdfRetainedPageEvaluationOptions) {
   options.onAllocation?.(64);
   const resources = cosDict(); const identities = new WeakMap<PdfCosStream, PdfCosRef>();
   const chunkBytes = options.chunkBytes ?? 4096;
@@ -40,7 +40,7 @@ export async function prepareRetainedPageContent(document: PdfRetainedReader, pa
     return parseContentStreamEvents(chunks, storage, { ...options, ...(options.imageStorage ? {pathStorage:options.imageStorage} : {}) });
   }
   async function* appearances(outputResources: PdfCosDict, emit: boolean): AsyncGenerator<PdfContentEvent, void, void> {
-    const work = preparePageAppearanceSteps(page.dict, pageResources, outputResources, options.hideAnnotations, options.onAllocation);
+    const work = preparePageAppearanceSteps(page.dict, pageResources, outputResources, rotation, options.hideAnnotations, options.onAllocation);
     let content: AsyncGenerator<PdfContentEvent, void, void> | undefined;
     let first: IteratorResult<PdfContentEvent, void> | undefined;
     const memberships = new StoredReferenceMembership(storage, options.signal, options.onAllocation);

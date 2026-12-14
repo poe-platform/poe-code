@@ -762,7 +762,8 @@ export class PdfPage {
     const baseNodes: PdfContentNode[] = [{ kind: "graphics-group", ops: [...this.getContentAst()] }];
     const pageRes = this.getResourcesDict();
     const evalResourcesDict = cosDict({});
-    const work = preparePageAppearanceSteps(this.pageDict, pageRes, evalResourcesDict, options?.hideAnnotations);
+    const rotation = this.getRotation();
+    const work = preparePageAppearanceSteps(this.pageDict, pageRes, evalResourcesDict, rotation, options?.hideAnnotations);
     let appearance: PdfContentNode[] = [];
     let step = work.next();
     while (!step.done) {
@@ -786,7 +787,7 @@ export class PdfPage {
       width,
       height,
       origin: [originX, originY],
-      rotation: this.getRotation(),
+      rotation,
       nodes: baseNodes,
       cosDoc: this.cosDoc,
       resourcesDict: evalResourcesDict,

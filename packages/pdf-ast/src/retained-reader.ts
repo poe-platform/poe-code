@@ -462,7 +462,7 @@ export class PdfRetainedPage {
     const shared = new PdfStagingStorage(storage, options.maxStagingBytes);
     configured.onAllocation(256);
     const attributes = await this.attributes();
-    const prepared = await prepareRetainedPageContent(this.document, this, attributes.resources, shared, configured);
+    const prepared = await prepareRetainedPageContent(this.document, this, attributes.resources, attributes.rotation, shared, configured);
     const [x0, y0, x1, y1] = attributes.mediaBox;
     yield* evaluateRetainedContentSteps(this.document, prepared, {
       pageIndex: this.index, width: Math.abs(x1 - x0), height: Math.abs(y1 - y0),

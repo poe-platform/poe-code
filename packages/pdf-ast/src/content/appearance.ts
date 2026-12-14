@@ -530,7 +530,7 @@ function* widgetAppearance(annot: PdfCosDict, resources: PdfCosDict, allocate?: 
 
 /** Prepare resources and emit one appearance at a time. Drivers own content
  * cursors; the program retains only the current annotation and its placement. */
-export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCosDict, evalResourcesDict: PdfCosDict, hideAnnotations = false, onAllocation?: (bytes: number) => void): AppearanceWork {
+export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCosDict, evalResourcesDict: PdfCosDict, rotation: number, hideAnnotations = false, onAllocation?: (bytes: number) => void): AppearanceWork {
   const entries = new PdfDictionaryCursor(pageRes);
   for (let step = yield* entries.next(); !step.done; step = yield* entries.next()) {
     const entry = step.value;
@@ -585,6 +585,23 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
         if (r1?.kind === "number") ry0 = r1.value;
       }
 
+      const placement: PdfContentNode[] = [];
+      if ((annotFlags & 16) !== 0 && rotation !== 0) {
+        const r2 = yield* resolveNode(rectItems[2]), r3 = yield* resolveNode(rectItems[3]);
+        if (r2?.kind === "number" && r3?.kind === "number") {
+          // NoRotate cancels only page rotation, about the rectangle's upper-left
+          // corner in default user space. AP Matrix and widget MK/R remain intact.
+          const x = Math.min(rx0, r2.value), y = Math.max(ry0, r3.value);
+          const c = rotation === 180 ? -1 : 0, s = rotation === 90 ? 1 : rotation === 270 ? -1 : 0;
+          onAllocation?.(320);
+          placement.push({ kind: "state-op", operator: "cm",
+            operands: [c, s, -s, c, x - c*x + s*y, y - s*x - c*y].map(value => cosNumber(value)) });
+        }
+      }
+      function placeAppearance(node: PdfContentNode): PdfContentNode {
+        return placement.length ? { kind: "graphics-group", ops: [...placement, node] } : node;
+      }
+
       const parentDict = (yield* resolveDict(dictGet(annotDict, "Parent")));
       const ownAsOrV = dictGet(annotDict, "AS") ?? dictGet(annotDict, "V");
       const vNode = (yield* resolveNode(
@@ -597,7 +614,7 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
         Boolean(dictGet(annotDict, "FT") || dictGet(annotDict, "T") || parentDict);
       if (regenerate && isWidget) {
         const widget = yield* widgetAppearance(annotDict, evalResourcesDict, onAllocation, true);
-        if (widget) { yield { kind: "appearance", nodes: [widget] }; continue; }
+        if (widget) { yield { kind: "appearance", nodes: [placeAppearance(widget)] }; continue; }
       }
 
       let renderedApStream = false;
@@ -658,6 +675,7 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
           const tx = rx0 - tMinX * sx;
           const ty = ry0 - tMinY * sy;
           const ops: PdfContentNode[] = [
+            ...placement,
             {
               kind: "state-op",
               operator: "cm",
@@ -692,11 +710,11 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
 
       if (!apN || apN.kind === "null") {
         const markup = yield* markupAppearance(annotDict, subNode?.kind === "name" ? subNode.decoded : "", onAllocation);
-        if (markup) { yield {kind:"appearance",nodes:[markup]}; continue; }
+        if (markup) { yield {kind:"appearance",nodes:[placeAppearance(markup)]}; continue; }
       }
       if ((!isWidget && !(subNode?.kind === "name" && subNode.decoded === "FreeText" && (!apN || apN.kind === "null"))) || renderedApStream) continue;
       const widget = yield* widgetAppearance(annotDict, evalResourcesDict, onAllocation);
-      if (widget) { yield {kind: "appearance", nodes: [widget]}; continue; }
+      if (widget) { yield {kind: "appearance", nodes: [placeAppearance(widget)]}; continue; }
 
       let valText = "";
       if (vNode?.kind === "string") { onAllocation?.(vNode.bytes.length * 2); valText = decodePdfString(vNode); }
@@ -704,14 +722,14 @@ export function* preparePageAppearanceSteps(pageDict: PdfCosDict, pageRes: PdfCo
       if (!valText) continue;
 
       onAllocation?.(512 + valText.length * 4);
-      yield { kind: "appearance", nodes: [{
+      yield { kind: "appearance", nodes: [placeAppearance({
         kind: "text-object",
         commands: [
           { kind: "font", fontName: "Helvetica", size: 11 },
           { kind: "move", tx: rx0 + 2, ty: ry0 + 4 },
           { kind: "show-text", token: cosString(valText) },
         ],
-      }] };
+      })] };
     }
   }
 }

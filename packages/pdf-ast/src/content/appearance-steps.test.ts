@@ -21,7 +21,7 @@ it.each([false, true])("preserves transformed appearances, resource precedence a
   ]));
   const expected = page.evaluateDisplayList({ hideAnnotations });
   const resources = cosDict(); const nodes: PdfContentNode[] = [{ kind: "graphics-group", ops: [...page.getContentAst()] }]; let appearance: PdfContentNode[] = [];
-  const work = preparePageAppearanceSteps(page.pageDict, page.getResourcesDict(), resources, hideAnnotations);
+  const work = preparePageAppearanceSteps(page.pageDict, page.getResourcesDict(), resources, page.getRotation(), hideAnnotations);
   let step = work.next();
   while (!step.done) {
     await Promise.resolve(); const request = step.value;
@@ -45,7 +45,7 @@ it.each(["XObject", "Properties", "ExtGState", "ColorSpace", "Pattern", "Shading
   const storedEntries = { storage: { allocate: unexpected, read: unexpected, write: unexpected }, position: 0, length: 1000 };
   const source = { ...cosDict(), storedEntries };
   const resources = cosDict();
-  const work = preparePageAppearanceSteps(cosDict(), cosDict({ [key]: source }), resources);
+  const work = preparePageAppearanceSteps(cosDict(), cosDict({ [key]: source }), resources, 0);
   let step = work.next();
   while (!step.done) {
     expect(step.value.kind).toBe("resolve");

@@ -2,7 +2,11 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecutionBudget, MemoryVfs, commands::archive::try_run_archive_command};
 
 fn fixture() -> Vec<u8> {
-    let content = "1 0 0 rg 0 0 4 2 re f 0 1 0 rg 4 0 4 2 re f";
+    let content = "1 0 0 rg 0 0 2 2 re f 0 1 0 rg 2 0 2 2 re f
+        0.4980392156862745 g 4 0 1 2 re f
+        0.5019607843137255 g 5 0 1 2 re f
+        0.5058823529411764 g 6 0 1 2 re f
+        1 0.3450980392156863 0 rg 7 0 1 2 re f";
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_owned(),
         "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
@@ -88,19 +92,22 @@ fn cairo_png_modes_round_trip_with_odd_rows_and_alpha() {
                 assert_eq!((image.width, image.height), (9, 2));
                 for y in 0..2 {
                     for x in 0..9 {
-                        let rgb = if x < 4 {
+                        let rgb = if x < 2 {
                             [255, 0, 0]
-                        } else if x < 8 {
+                        } else if x < 4 {
                             [0, 255, 0]
+                        } else if x < 7 {
+                            [127 + (x - 4) as u8; 3]
+                        } else if x == 7 {
+                            [255, 88, 0]
                         } else if transparent {
                             [0, 0, 0]
                         } else {
                             [255, 255, 255]
                         };
-                        let lum = if x < 4 {
-                            76
-                        } else if x < 8 {
-                            150
+                        // Rounded luminance: the colored sample is 127.901.
+                        let lum = if x < 8 {
+                            [76, 76, 150, 150, 127, 128, 129, 128][x]
                         } else if transparent {
                             0
                         } else {
@@ -119,7 +126,8 @@ fn cairo_png_modes_round_trip_with_odd_rows_and_alpha() {
                                 rgb[1],
                                 rgb[2],
                                 if transparent && x == 8 { 0 } else { 255 }
-                            ]
+                            ],
+                            "{command} {mode} transparent={transparent} at ({x}, {y})"
                         );
                     }
                 }

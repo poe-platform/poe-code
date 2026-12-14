@@ -887,6 +887,8 @@ pub(super) fn encode(w: usize, h: usize, pixels: &[[u8; 4]], format: &str, mode:
             let lum = 0.299 * f64::from(p[0]) + 0.587 * f64::from(p[1]) + 0.114 * f64::from(p[2]);
             match format {
                 "PBM" | "PNG1" => {
+                    // Match PNG's rounded grayscale samples before thresholding.
+                    let lum = if bilevel { lum.round() } else { lum };
                     if (lum < 128.) != bilevel {
                         packed |= 128 >> (i % 8);
                     }

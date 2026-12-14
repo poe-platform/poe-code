@@ -293,7 +293,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let balanceCount = 0, balanceCursor = 0, balanceHeight: number | undefined, balanceUsed = 0;
   let hasBalance = false;
   const lastSection = snapshot.count ? (await text.pageSizeAt?.(snapshot, snapshot.count - 1))?.sectionIndex ?? 0 : 0;
-  for (let index = 0; index <= lastSection; index++) {
+  // Retained RTF snapshots use their first block as the section ID, not zero.
+  for (let index = sectionIndex; !hasBalance && index <= lastSection; index++) {
     signal.throwIfAborted();
     hasBalance ||= !!(await text.sectionStories?.(index))?.balanceColumns;
   }

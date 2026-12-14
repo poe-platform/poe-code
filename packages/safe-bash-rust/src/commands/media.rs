@@ -2011,21 +2011,32 @@ fn format_pdf_date(raw: &str, mode: &str) -> String {
         return format!("{year}-{month}-{day}T{hour}:{minute}:{second}{suffix}");
     }
     let y_num = year.parse::<i64>().unwrap_or(1970);
-    let m_num = month.parse::<usize>().unwrap_or(1).clamp(1, 12);
+    let m_num = month.parse::<i64>().unwrap_or(1).clamp(1, 12);
     let d_num = day.parse::<i64>().unwrap_or(1).clamp(1, 31);
+    let offset = match tz_sign {
+        Some('+') => 1,
+        Some('-') => -1,
+        _ => 0,
+    } * (tz_hour.parse::<i64>().unwrap_or(0) * 3600 + tz_min.parse::<i64>().unwrap_or(0) * 60);
+    let seconds = super::coreutils::days_from_civil(y_num, m_num, d_num) * 86400
+        + hour.parse::<i64>().unwrap_or(0) * 3600
+        + minute.parse::<i64>().unwrap_or(0) * 60
+        + second.parse::<i64>().unwrap_or(0)
+        - offset;
+    let utc_day = seconds.div_euclid(86400);
+    let (year, month, day) = super::coreutils::civil_from_days(utc_day);
+    let time = seconds.rem_euclid(86400);
     let months = [
         "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
     ];
     let days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-    let t: [i64; 12] = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4];
-    let y_adj = if m_num < 3 { y_num - 1 } else { y_num };
-    let dow = ((y_adj + y_adj / 4 - y_adj / 100 + y_adj / 400 + t[m_num - 1] + d_num).rem_euclid(7))
-        as usize;
     format!(
-        "{} {} {:2} {hour}:{minute}:{second} {year} UTC",
-        days[dow],
-        months[m_num - 1],
-        d_num
+        "{} {} {day:2} {:02}:{:02}:{:02} {year:04} UTC",
+        days[(utc_day + 4).rem_euclid(7) as usize],
+        months[month as usize - 1],
+        time / 3600,
+        time / 60 % 60,
+        time % 60
     )
 }
 

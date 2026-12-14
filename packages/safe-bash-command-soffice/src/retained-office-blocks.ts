@@ -29,7 +29,7 @@ import type { RetainedParagraphBox, RetainedTextSnapshot, RetainedTextBlocks, Re
 import type { OdtListElement } from "./retained-odt-lists.js";
 import type { SofficeSnapshot } from "./retained-input.js";
 
-type RetainedDocxList = Pick<NonNullable<Awaited<ReturnType<import("./retained-docx-numbering.js").DocxNumbering["next"]>>>, "id" | "level" | "number" | "format" | "template" | "suffix" | "alignment"> & {prefixBytes: number; indent: DocxIndent | undefined};
+type RetainedDocxList = Pick<NonNullable<Awaited<ReturnType<import("./retained-docx-numbering.js").DocxNumbering["next"]>>>, "id" | "level" | "number" | "initialStarts" | "format" | "template" | "suffix" | "alignment"> & {prefixBytes: number; indent: DocxIndent | undefined};
 
 /** Body structure uses scalar storage handles; repeating stories are page-bounded. */
 export class RetainedOfficeBlocks implements RetainedTextBlocks {

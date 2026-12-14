@@ -24,10 +24,11 @@ function verify(output: Uint8Array, middle = "a", start = 1, last = "i", prefix 
   const styles = nodes.filter(node => node.localName === "list-style");
   const lists = nodes.filter(node => node.localName === "list");
   assert.equal(lists.length, 3);
-  for (const [index, list] of lists.entries()) {
+  assert.equal(styles.length, 1);
+  for (const list of lists) {
     const style = styles.find(style => attr(style, "name") === attr(list, "style-name"))!;
     assert.deepEqual(style.children.map(level => [attr(level, "level"), attr(level, "num-format")]),
-      ["1", middle, last].slice(0, index + 1).map((format, level) => [String(level + 1), format]));
+      ["1", middle, last].map((format, level) => [String(level + 1), format]));
     for (const [level, definition] of style.children.entries()) {
       assert.equal(attr(definition, "num-prefix"), prefix);
       assert.equal(attr(definition, "num-suffix"), suffix);
@@ -44,10 +45,6 @@ function verify(output: Uint8Array, middle = "a", start = 1, last = "i", prefix 
   // Labels remain editable numbering, never duplicated as paragraph text.
   const text = (node: XmlElement): string => node.localName === "s" ? " " : node.content.map(part => part.kind === "text" ? part.text : part.kind === "element" ? text(part) : "").join("");
   assert.deepEqual(nodes.filter(node => node.localName === "p").map(text), ["Item 1", "Item 2", "Item 3", "Item 4", "Item 5", "Item 6"]);
-  // Ancestors retain their complete definitions, including character-style references.
-  for (let depth = 1; depth < styles.length; depth++) {
-    assert.deepEqual(styles[depth]!.children.slice(0, depth), styles[depth - 1]!.children);
-  }
 }
 
 // Recorded LibreOffice WASM 2.7.2 controls: 1.a.i., 2.b.ii., 27.aa.xxvii.;

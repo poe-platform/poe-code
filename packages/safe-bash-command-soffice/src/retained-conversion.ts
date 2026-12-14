@@ -142,6 +142,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         const document = (format === "pdf" || format === "odt") && !pptxConversion(input) ? new RetainedOfficeBlocks(storage, signal) : undefined;
         if (document) {
           document.preserveTextCase = format === "odt";
+          document.preserveHiddenText = format === "odt";
           document.retainTableNotes = format === "odt";
         }
         const docx = format === "docx" && openDocumentConversion(input) ? new OdtDocxParts(storage, signal) : undefined;

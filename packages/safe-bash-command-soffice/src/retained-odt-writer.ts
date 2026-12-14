@@ -246,7 +246,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           properties = `fo:font-weight="${(active.sourceBold ?? active.bold) ? "bold" : "normal"}" fo:font-style="${active.italic ? "italic" : "normal"}"` +
             ` style:font-weight-asian="${(active.sourceBold ?? active.bold) ? "bold" : "normal"}"` +
             ` style:font-style-asian="${active.italic ? "italic" : "normal"}"` +
-            (active.hidden ? ' text:display="none"' : "") +
+            (active.hidden === undefined ? "" : ` text:display="${active.hidden ? "none" : "true"}"`) +
             (active.fontFamily ? ` fo:font-family="${escape(active.sourceFontFamily ?? (active.fontFamily === "Courier" ? "Liberation Mono" : active.fontFamily === "Times-Roman" ? "Liberation Serif" : active.fontFamily === "Helvetica" ? "Liberation Sans" : active.fontFamily))}"` : "") +
             ` style:font-weight-complex="${active.boldCs ? "bold" : "normal"}"` +
             ` style:font-style-complex="${active.italicCs ? "italic" : "normal"}"` +
@@ -438,7 +438,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           ` style:font-weight-complex="${part.boldCs ? "bold" : "normal"}"` +
           ` style:font-style-complex="${part.italicCs ? "italic" : "normal"}"` +
           (part.size ? ` fo:font-size="${part.size}pt"` : "") +
-          (part.hidden ? ' text:display="none"' : "") +
+          (part.hidden === undefined ? "" : ` text:display="${part.hidden ? "none" : "true"}"`) +
           (part.sizeCs ? ` style:font-size-complex="${part.sizeCs}pt"` : "") +
           (part.fontFamily ? ` fo:font-family="${escape(part.sourceFontFamily ?? (part.fontFamily === "Courier" ? "Liberation Mono" : part.fontFamily === "Times-Roman" ? "Liberation Serif" : part.fontFamily === "Helvetica" ? "Liberation Sans" : part.fontFamily))}"` : "") +
           (part.fontFamilyCs ? ` style:font-family-complex="${escape(part.fontFamilyCs)}"` : "") +

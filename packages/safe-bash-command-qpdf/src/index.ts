@@ -2055,7 +2055,21 @@ function* executeQpdfCli(
         // Clone and merge Font, XObject, ExtGState from srcStampPage into targetPage
         const targetRes = targetPage.getResourcesDict();
         const srcRes = srcStampPage.getResourcesDict();
-        for (const catKey of ["Font", "XObject", "ExtGState", "ColorSpace", "Pattern", "Shading", "Properties"] as const) {
+        const group = dictGet(srcStampPage.dict, "Group");
+        if (group && asDict(stampDoc.cos.resolve(group))) {
+          const form = workingDoc.cos.allocateObject(cosStream(iso88591ToBytes(stampStreamStr), { compress: false,
+            dict: cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"),
+              BBox: cosArray(srcStampPage.getTrimBox().map(value => cosNumber(value))),
+              Resources: cloneFromStampCos(srcRes), Group: cloneFromStampCos(group)
+            }) }));
+          const resources = cosDict(Object.fromEntries(targetRes.entries.map(entry => [entry.key.decoded, entry.value])));
+          const existing = workingDoc.cos.resolveDict(dictGet(resources, "XObject"));
+          const forms = cosDict(existing ? Object.fromEntries(existing.entries.map(entry => [entry.key.decoded, entry.value])) : {});
+          let name: string;
+          do { name = `QStp${stampResCounter++}`; } while (dictGet(forms, name));
+          dictSet(forms, name, form); dictSet(resources, "XObject", forms); dictSet(targetPage.dict, "Resources", resources);
+          stampStreamStr = `/${name} Do`;
+        } else for (const catKey of ["Font", "XObject", "ExtGState", "ColorSpace", "Pattern", "Shading", "Properties"] as const) {
           const srcSub = asDict(stampDoc.cos.resolve(dictGet(srcRes, catKey)));
           if (!srcSub) continue;
           let dstSub = asDict(workingDoc.cos.resolve(dictGet(targetRes, catKey)));

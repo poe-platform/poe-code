@@ -1,6 +1,6 @@
 import { preserveRetainedStamp } from "./retained-preserve-stamp.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { cosArray, cosDict, cosRef, dictGet, dictSet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
+import { cosArray, cosDict, cosName, cosNumber, cosRef, dictGet, dictSet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import type { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfRetainedDocument, PdfRetainedPage } from "../retained-document.js";
@@ -62,6 +62,34 @@ export async function stampRetainedPages(document: PdfRetainedDocument, store: P
           try {
             content = await PdfFileSource.fromStream(storage.fs, storage.directory, other.streamContents(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
             const dstAttributes = await page.attributes(), srcAttributes = await other.attributes();
+            const group = dictGet(other.dict, "Group");
+            if (group && (await source.document.lookup(group))?.value.kind === "dict") {
+              // A graphics-state save is not a transparency boundary. Keep the
+              // source group and resource namespace together inside a Form.
+              const formDict = cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"),
+                BBox: cosArray(srcAttributes.trimBox.map(value => cosNumber(value))),
+                Resources: await clone(srcAttributes.resources), Group: await clone(group)
+              });
+              const form = await store.allocate();
+              await editor.set(form, formDict, { decoded: true, length: content.size, chunks: content.stream(0, content.size, signal) });
+              // Detach only the dictionaries we change; other pages may share them.
+              const resources = cosDict(Object.fromEntries(dstAttributes.resources.entries.map(entry => [entry.key.decoded, entry.value])));
+              const existing = await document.lookup(dictGet(resources, "XObject"));
+              const forms = cosDict(existing?.value.kind === "dict" ? Object.fromEntries(existing.value.entries.map(entry => [entry.key.decoded, entry.value])) : {});
+              let name: string;
+              do { name = `QStp${counter++}`; await checkpoint(); } while (dictGet(forms, name));
+              dictSet(forms, name, form); dictSet(resources, "XObject", forms); dictSet(page.dict, "Resources", resources);
+              const encoder = new TextEncoder(), open = retainedStampTransform(
+                { ...dstAttributes, mediaBox: dstAttributes.trimBox }, { ...srcAttributes, mediaBox: srcAttributes.trimBox });
+              async function* contents() {
+                for (const isStamp of stamp.mode === "underlay" ? [true, false] : [false, true]) {
+                  if (isStamp) yield encoder.encode(`${open}/${name} Do\nQ\n`);
+                  else { yield encoder.encode("q\n"); yield* target.stream(0, target.size, signal); yield encoder.encode("\nQ\n"); }
+                }
+              }
+              await editor.replace(page, contents());
+              continue;
+            }
             // Only the seven resource-category owners and the page/resource owners
             // are cached. Keep aliases canonical without a document-sized map.
             const owners = new Map<string, { reference: PdfCosRef; value: PdfCosDict }>();

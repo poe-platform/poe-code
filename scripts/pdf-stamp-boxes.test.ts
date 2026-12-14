@@ -1,9 +1,10 @@
+import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { PdfDocument, cosArray, cosNumber, dictDelete, dictGet, dictSet, serializeCosDocument } from "../packages/pdf-ast/src/index.js";
+import { PdfDocument, PdfMemoryBudget, cosArray, cosBool, cosDict, cosName, cosNumber, cosStream, dictDelete, dictGet, dictSet, serializeCosDocument } from "../packages/pdf-ast/src/index.js";
 
 // Exercise the current producer before advancing the consumer's published pin.
 const dependency = findPackageJSON("@poe-code/pdf-ast", new URL("../packages/safe-bash-command-qpdf/src/index.ts", import.meta.url))!;
@@ -35,10 +36,11 @@ const cases = [
   { name: "do not enlarge", crop: [60, 40, 240, 160], sourceBox: [0, 0, 60, 40], matrix: "1 0 0 1 120 80" },
 ];
 
-for (const fixture of cases) for (const mode of ["overlay", "underlay"]) for (const retained of [false, true]) {
-  it(`${mode}: ${fixture.name} (${retained ? "retained" : "buffered"})`, async () => {
+for (const fixture of cases) for (const mode of ["overlay", "underlay"]) for (const retained of [false, true]) for (const grouped of [false, true]) {
+  it(`${mode}: ${fixture.name} (${retained ? "retained" : "buffered"}, group=${grouped})`, async () => {
     const base = PdfDocument.create(), stamp = PdfDocument.create();
     const page = base.addPage([300, 200]), other = stamp.addPage([300, 200]);
+    if (grouped) dictSet(other.dict, "Group", cosDict({ S: cosName("Transparency"), I: cosBool(true), CS: cosName("DeviceRGB") }));
     const parent = base.cos.resolveDict(dictGet(page.dict, "Parent"))!;
     for (const [key, value] of [["CropBox", fixture.crop], ["TrimBox", fixture.trim]] as const) if (value) {
       const box = cosArray(value.map(n => cosNumber(n)));
@@ -94,7 +96,15 @@ for (const fixture of cases) for (const mode of ["overlay", "underlay"]) for (co
     }
     const document = PdfDocument.load(output), result = document.getPage(0);
     const [x0, y0, x1, y1] = fixture.sourceTrim ?? fixture.sourceCrop ?? fixture.sourceBox ?? [0, 0, 300, 200];
-    const target = `q\n${targetContent}\nQ\n`, overlay = `q\n${fixture.matrix} cm\n${x0} ${y0} ${x1! - x0!} ${y1! - y0!} re W n\n${sourceContent}\nQ\n`;
+    const target = `q\n${targetContent}\nQ\n`, overlay = `q\n${fixture.matrix} cm\n${x0} ${y0} ${x1! - x0!} ${y1! - y0!} re W n\n${grouped ? "/QStp1 Do" : sourceContent}\nQ\n`;
+    if (grouped) {
+      const forms = document.cos.resolveDict(dictGet(result.getResourcesDict(), "XObject"))!;
+      const form = document.cos.resolve(dictGet(forms, "QStp1"));
+      expect(form?.kind).toBe("stream");
+      if (form?.kind !== "stream") throw new Error("Missing stamp form");
+      expect(dictGet(form.dict, "BBox")).toMatchObject({ kind: "array", items: [x0, y0, x1, y1].map(value => ({ kind: "number", value })) });
+      expect(new TextDecoder().decode(document.cos.decodeStream(form))).toBe(sourceContent);
+    }
     expect(new TextDecoder().decode(result.getRawContentStream())).toBe(mode === "overlay" ? target + overlay : overlay + target);
     expect(document.pageCount).toBe(1);
     expect(result.getMediaBox()).toEqual([0, 0, 300, 200]);
@@ -105,3 +115,124 @@ for (const fixture of cases) for (const mode of ["overlay", "underlay"]) for (co
     expect(result.getTrimBox()).toEqual(fixture.trim ?? fixture.crop ?? [0, 0, 300, 200]);
   });
 }
+
+function groupStamp(kind = "isolated") {
+  const base = PdfDocument.create(), stamp = PdfDocument.create();
+  const box = cosArray([0, 0, 200, 200].map(n => cosNumber(n)));
+  const existing = base.cos.allocateObject(cosStream(new TextEncoder().encode("0 0 5 5 re f"), {
+    dict: cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"), BBox: box })
+  }));
+  const resources = base.cos.allocateObject(cosDict({ XObject: base.cos.allocateObject(cosDict({ QStp1: existing })) }));
+  for (const content of ["0 1 0 rg 0 0 200 200 re f", "0 1 0 rg 0 0 10 200 re f", "0 0 1 rg 0 0 200 200 re f"]) {
+    const page = base.addPage([200, 200]);
+    dictSet(page.dict, "Resources", resources);
+    page.setRawContentStream(new TextEncoder().encode(content + "\n/QStp1 Do"));
+  }
+  const other = stamp.addPage([200, 200]);
+  const sourceContent = "/GS gs 1 0 0 rg 20 20 120 120 re f 0 0 1 rg 60 60 120 120 re f";
+  other.setRawContentStream(new TextEncoder().encode(sourceContent));
+  dictSet(other.getResourcesDict(), "ExtGState", stamp.cos.allocateObject(cosDict({ GS: stamp.cos.allocateObject(cosDict({
+    ca: cosNumber(0.5), BM: cosName("Multiply")
+  })) })));
+  dictSet(other.getResourcesDict(), "ColorSpace", stamp.cos.allocateObject(cosDict({ BlendRGB: cosName("DeviceRGB") })));
+  if (kind !== "absent") {
+    const group = cosDict({ S: cosName("Transparency"), CS: cosName("DeviceRGB"), I: cosBool(kind !== "nonisolated"), K: cosBool(kind === "knockout") });
+    if (kind === "indirect") for (const key of ["CS", "I", "K"]) dictSet(group, key, stamp.cos.allocateObject(dictGet(group, key)!));
+    dictSet(other.dict, "Group", kind === "indirect" ? stamp.cos.allocateObject(group) : group);
+  }
+  return { input: base.save(), source: stamp.save(), sourceContent };
+}
+
+for (const kind of ["isolated", "nonisolated", "absent", "indirect", "knockout"]) for (const mode of ["overlay", "underlay"]) {
+  it(`preserves ${kind} stamp compositing for repeated ${mode} and object-stream rewrites`, async () => {
+    const { input, source, sourceContent } = groupStamp(kind), fs = createMemoryFuseFileSystem();
+    const args = ["in.pdf", `--${mode}`, "stamp.pdf", "--repeat=1", "--", "--object-streams=generate", "out.pdf"];
+    try {
+      await mkdirFusePath(fs, "/scratch");
+      await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/stamp.pdf", source);
+      const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+        signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
+        stdout: { async write() { throw new Error("Unexpected stdout"); } },
+        stderr: { async write(bytes) { throw new Error(new TextDecoder().decode(bytes)); } },
+      });
+      expect(result.exitCode).toBe(0);
+      const output = await readFuseFile(fs, "/out.pdf"), document = PdfDocument.load(output);
+      expect(document.pageCount).toBe(3);
+      for (const page of document.getPages()) {
+        expect(dictGet(page.dict, "Group")).toBeUndefined();
+        const forms = document.cos.resolveDict(dictGet(page.getResourcesDict(), "XObject"))!;
+        const original = document.cos.resolve(dictGet(forms, "QStp1"));
+        expect(original?.kind).toBe("stream");
+        const content = new TextDecoder().decode(page.getRawContentStream());
+        expect(content).toContain("/QStp1 Do");
+        if (kind === "absent") { expect(content).toContain(sourceContent.slice(sourceContent.indexOf(" gs"))); continue; }
+        const stamps = forms.entries.filter(entry => entry.key.decoded !== "QStp1");
+        expect(stamps).toHaveLength(1);
+        const entry = stamps[0]!, form = document.cos.resolve(entry.value);
+        expect(form?.kind).toBe("stream");
+        if (form?.kind !== "stream") throw new Error("Missing stamp form");
+        expect(new TextDecoder().decode(document.cos.decodeStream(form))).toBe(sourceContent);
+        const group = document.cos.resolveDict(dictGet(form.dict, "Group"))!;
+        expect(document.cos.resolve(dictGet(group, "S"))).toMatchObject({ kind: "name", decoded: "Transparency" });
+        expect(document.cos.resolve(dictGet(group, "CS"))).toMatchObject({ kind: "name", decoded: "DeviceRGB" });
+        expect(document.cos.resolve(dictGet(group, "I"))).toMatchObject({ kind: "boolean", value: kind !== "nonisolated" });
+        expect(document.cos.resolve(dictGet(group, "K"))).toMatchObject({ kind: "boolean", value: kind === "knockout" });
+        const formResources = document.cos.resolveDict(dictGet(form.dict, "Resources"))!;
+        const states = document.cos.resolveDict(dictGet(formResources, "ExtGState"))!;
+        expect(document.cos.resolveDict(dictGet(states, "GS"))).toBeDefined();
+        const colors = document.cos.resolveDict(dictGet(formResources, "ColorSpace"))!;
+        expect(document.cos.resolve(dictGet(colors, "BlendRGB"))).toMatchObject({ kind: "name", decoded: "DeviceRGB" });
+        const call = content.indexOf(`/${entry.key.decoded} Do`);
+        expect(call).toBeGreaterThanOrEqual(0);
+        expect(call < content.indexOf("/QStp1 Do")).toBe(mode === "underlay");
+      }
+      // The buffered SDK uses a separate implementation; its complete output must agree.
+      const files = new Map([["in.pdf", input], ["stamp.pdf", source]]);
+      expect(await runQpdfCli(args, files)).toEqual({ exitCode: 0, stdout: "", stderr: "" });
+      expect(files.get("out.pdf")).toEqual(output);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+      expect(await readFuseFile(fs, "/in.pdf")).toEqual(input);
+      expect(await readFuseFile(fs, "/stamp.pdf")).toEqual(source);
+    } finally { await fs.destroy(); }
+  });
+}
+
+for (const failure of ["budget", "cancel", "write", "none"]) it(`cleans grouped stamp staging after ${failure}`, async () => {
+  const { input, source, sourceContent } = groupStamp("indirect"), fs = createMemoryFuseFileSystem();
+  const memoryBudget = new PdfMemoryBudget(failure === "budget" ? 2048 : 16 * 1024 * 1024);
+  const controller = new AbortController(), reason = new Error("stop group storage");
+  let opens = 0, closes = 0, copies = 0;
+  const guarded = new Proxy(fs, { get(owner, key) {
+    if (key === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+      const bytes = args[3];
+      expect(bytes.buffer.byteLength).toBeLessThanOrEqual(65536);
+      if (new TextDecoder().decode(bytes).includes(sourceContent) && ++copies === 2) {
+        if (failure === "cancel") controller.abort(reason);
+        if (failure === "write") throw reason;
+      }
+      return fs.write!(...args);
+    };
+    if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const handle = await fs.open(...args); opens++; return handle; };
+    if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const entry = await fs.createAnonymous!(...args); opens++; return entry; };
+    if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { closes++; await fs.release(...args); };
+    if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file stamp I/O forbidden"); };
+    const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
+  } });
+  try {
+    await mkdirFusePath(fs, "/scratch");
+    await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/stamp.pdf", source);
+    const original = new TextEncoder().encode("KEEP"); await writeFuseFile(fs, "/out.pdf", original);
+    const pending = createQpdfCommand().execute({ command: "qpdf", args: ["in.pdf", "--overlay", "stamp.pdf", "--repeat=1", "--", "out.pdf"],
+      fs: guarded, memoryBudget, cwd: "/", env: { TMPDIR: "/scratch" }, signal: controller.signal,
+      stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write() {} }, stderr: { async write() {} } });
+    if (failure === "none") expect((await pending).exitCode).toBe(0);
+    else {
+      if (failure === "budget") await expect(pending).rejects.toThrow("working-memory");
+      else { await expect(pending).rejects.toBe(reason); expect(copies).toBe(2); }
+      expect(await readFuseFile(fs, "/out.pdf")).toEqual(original);
+    }
+    expect(memoryBudget.liveBytes).toBe(0);
+    expect(opens).toBe(closes);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  } finally { await fs.destroy(); }
+});

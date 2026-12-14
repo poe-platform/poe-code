@@ -97,6 +97,33 @@ it(`paints all dash patterns in ${family} ${size}pt ${kind} (${route})`, async t
   });
 });
 
+for (const [kind, script] of [
+  ["body", "baseline"], ["body", "superscript"], ["body", "subscript"],
+  ["footnote", "superscript"], ["endnote", "subscript"]
+] as const)
+it(`keeps dash patterns, ${script}, scale and outline independent in ${kind}`, async t => {
+  const controls = await Promise.all([50, 600].map(async scale => {
+    const content = (underline: string) => run("HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/><w:vertAlign w:val="${script}"/><w:w w:val="${scale}"/>`);
+    return {
+      content,
+      single: await convert(fixture(kind, content("single")), "command"),
+      syncSingle: await convert(fixture(kind, content("single")), "sync")
+    };
+  }));
+  for (const {underline} of underlines)
+  await t.test(`keeps ${underline}, ${script}, scale and outline independent in ${kind}`, async () => {
+    for (const {content, single, syncSingle} of controls) {
+      const actual = await convert(fixture(kind, content(underline)), "command");
+      const sync = await convert(fixture(kind, content(underline)), "sync");
+      assert.deepEqual(layout(actual), layout(single));
+      assert.deepEqual(layout(sync), layout(syncSingle));
+      assert.equal(dashes(actual).length, 1);
+      assert.ok(actual.glyphs.some(g => g.unicode === "H"), "scale must not turn glyphs into outlines");
+      assert.deepEqual(dashes(actual).map(p => p.strokeWidth), dashes(sync).map(p => p.strokeWidth));
+    }
+  });
+});
+
 for (const {underline, pattern, prefix} of underlines) {
 for (const route of ["command", "sync", "file", "async"] as const)
 for (const kind of (["body", "footnote", "endnote"] as const).filter(kind => route === "command" || route === "sync" || kind === (route === "file" ? "body" : "footnote")))
@@ -188,25 +215,6 @@ it(`keeps ${kind} ${script} ${underline} storage bounded and output atomic on ${
   assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
 });
 
-
-for (const [kind, script] of [
-  ["body", "baseline"], ["body", "superscript"], ["body", "subscript"],
-  ["footnote", "superscript"], ["endnote", "subscript"]
-] as const)
-it(`keeps ${underline}, ${script}, scale and outline independent in ${kind}`, async () => {
-  for (const scale of [50, 600]) {
-    const content = (underline: string) => run("HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/><w:vertAlign w:val="${script}"/><w:w w:val="${scale}"/>`);
-    const actual = await convert(fixture(kind, content(underline)), "command");
-    const single = await convert(fixture(kind, content("single")), "command");
-    const sync = await convert(fixture(kind, content(underline)), "sync");
-    assert.deepEqual(layout(actual), layout(single));
-    const syncSingle = await convert(fixture(kind, content("single")), "sync");
-    assert.deepEqual(layout(sync), layout(syncSingle));
-    assert.equal(dashes(actual).length, 1);
-    assert.ok(actual.glyphs.some(g => g.unicode === "H"), "scale must not turn glyphs into outlines");
-    assert.deepEqual(dashes(actual).map(p => p.strokeWidth), dashes(sync).map(p => p.strokeWidth));
-  }
-});
 
 }
 

@@ -601,7 +601,8 @@ impl PageOutput {
             Some(i) => i..i.checked_add(1)?,
             None => 0..source.len(),
         };
-        self.copy_pages(source, selection, single_page.is_none(), |_| None, None, None)
+        self.copy_pages(source, selection, single_page.is_none(), |_| None, None, None)?;
+        Some(())
     }
 
     // Office's PageRange creates a new document, with fresh metadata.
@@ -666,7 +667,7 @@ impl PageOutput {
         if let Some(name) = primary {
             sources.insert((name, if edits.qpdf { "" } else { edits.password }), base_source.take().unwrap());
         }
-        let mut primary_pages = BTreeMap::new();
+        let mut primary_ids = BTreeMap::new();
         let mut groups = Vec::new();
         let mut available = limits.max_output_bytes / 20;
         let batch = collate.filter(|_| specs.len() > 1);
@@ -699,12 +700,15 @@ impl PageOutput {
                         .ok_or("could not copy selected PDF page labels")?;
                 }
                 let offset = output.pages.len();
-                output
+                let copied = output
                     .copy_pages(source, indices.iter().copied(), false, |_| None, Some(&mut seen), None)
                     .ok_or("could not copy selected PDF pages")?;
                 if Some(key) == primary {
+                    for (id, number) in copied {
+                        primary_ids.entry(id).or_insert(number);
+                    }
                     for (&index, &page) in indices.iter().zip(&output.pages[offset..]) {
-                        primary_pages.entry(source.pages[index]).or_insert(page);
+                        primary_ids.entry(source.pages[index]).or_insert(page);
                     }
                 }
             } else {
@@ -726,7 +730,7 @@ impl PageOutput {
                             .ok_or("could not copy selected PDF page labels")?;
                     }
                     let offset = output.pages.len();
-                    output
+                    let copied = output
                         .copy_pages(
                             source,
                             selected.clone(),
@@ -737,8 +741,11 @@ impl PageOutput {
                         )
                         .ok_or("could not copy selected PDF pages")?;
                     if Some(key.0) == primary {
+                        for (id, number) in copied {
+                            primary_ids.entry(id).or_insert(number);
+                        }
                         for (index, &page) in selected.zip(&output.pages[offset..]) {
-                            primary_pages.entry(source.pages[index]).or_insert(page);
+                            primary_ids.entry(source.pages[index]).or_insert(page);
                         }
                     }
                     indices.nth(n - 1);
@@ -753,13 +760,14 @@ impl PageOutput {
             let source = base_source.as_mut().or_else(|| {
                 sources.get_mut(&(primary?, ""))
             }).ok_or("missing primary PDF")?;
-            // Copy the primary catalog after all groups so destinations resolve to
-            // the selected primary pages, including collated and repeated inputs.
+            // Preserve the first copied identity for every primary object, so catalog
+            // aliases (including tagged annotations) share the selected page graph.
+            // Repeated page occurrences still own their independent annotations.
             let trailer = source.objects.recovered_trailer.clone().unwrap_or_else(|| source.trailer.clone());
             let mut copy = Copy {
                 objects: &mut source.objects,
                 tree: &source.tree,
-                ids: primary_pages,
+                ids: primary_ids,
                 output: &mut output,
                 cairo: None,
                 selected_fields: BTreeMap::new(),
@@ -1005,7 +1013,7 @@ impl PageOutput {
         rotation: impl Fn(usize) -> Option<CopyRotation>,
         mut materialized: Option<&mut BTreeSet<usize>>,
         cairo: Option<CairoPdfLayout>,
-    ) -> Option<()> {
+    ) -> Option<BTreeMap<ObjectId, usize>> {
         if self.memory.is_none() { self.memory = source.objects.tokens.memory.clone(); }
         source.objects.tokens.reserve(4096)?;
         let page_offset = self.pages.len();
@@ -1115,7 +1123,7 @@ impl PageOutput {
             let page = copy.page(id, rotation(i), repeated)?;
             copy.duplicate_page(id, number, page)?;
         }
-        Some(())
+        Some(copy.ids)
     }
 
     fn write_attachments(&mut self, pdftk: bool) -> Option<()> {

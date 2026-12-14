@@ -65,7 +65,7 @@ for (const grid of [false, true]) for (const total of [undefined, 2500, 5000]) {
 }
 for (const route of routes) for (const column of route === "sync" || route === "bytes" ? [0, 1, 2] : [1])
 it(`keeps surrounding paragraphs and table in column ${column + 1} (${route})`, async () => {
-  const before = '<w:p><w:r>' + '<w:br w:type="column"/>'.repeat(column) + '</w:r></w:p>' + paragraph("Before");
+  const before = '<w:p><w:r>' + Array(column).fill('<w:br w:type="column"/>').join('</w:r></w:p><w:p><w:r>') + '</w:r></w:p>' + paragraph("Before");
   const display = (await convert(fixture(3, false, 5000, before, paragraph("After"), 1440, 360), route))!;
   const text = display.glyphs.map(g => g.unicode).join("");
   assert.equal(text, "BeforeA1B1A2B2After");

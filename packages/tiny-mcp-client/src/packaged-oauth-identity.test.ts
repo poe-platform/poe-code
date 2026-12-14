@@ -6,7 +6,7 @@ import { HttpTransport as BrowserTransport, McpClient as BrowserClient } from ".
 it.each([
   ["node", McpClient, HttpTransport],
   ["browser", BrowserClient, BrowserTransport]
-] as const)("preserves the public OAuthError identity in the %s package", async (_target, Client, Transport) => {
+] as const)("preserves the cross-bundle OAuthError contract in the %s package", async (_target, Client, Transport) => {
   const client = new Client({ clientInfo: { name: "oauth-identity", version: "1" } });
   const transport = new Transport({
     url: "https://example.invalid/mcp",
@@ -17,7 +17,9 @@ it.each([
     oauth: { provider: { handleUnauthorized: async () => ({ action: "fail" }) } }
   });
   try {
-    await expect(client.connect(transport)).rejects.toBeInstanceOf(OAuthError);
+    const error = await client.connect(transport).then(() => undefined, error => error);
+    expect(OAuthError.is(error)).toBe(true);
+    expect(error).toMatchObject({ error: "insufficient_scope", errorDescription: "insufficient scope", status: 403 });
   } finally {
     await client.close();
   }

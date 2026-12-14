@@ -22,8 +22,7 @@
     "directory": "packages/tiny-mcp-client"
   },
   "dependencies": {
-    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.14"
+    "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.26.0",
@@ -31,11 +30,13 @@
     "tiny-oauth-test-server": "npm:@poe-platform/tiny-oauth-test-server@0.1.1",
     "tiny-stdio-mcp-test-server": "npm:@poe-platform/tiny-stdio-mcp-test-server@0.1.0",
     "esbuild": "0.28.1",
-    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz"
+    "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
+    "mcp-oauth": "npm:@poe-platform/mcp-oauth@0.0.14"
   },
   "poeCode": {
     "inlinedDependencies": [
-      "tiny-stdio-mcp-server"
+      "tiny-stdio-mcp-server",
+      "mcp-oauth"
     ],
     "scriptTests": [
       "scripts/workerd-tiny-mcp-client.test.ts",

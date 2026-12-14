@@ -1,0 +1,140 @@
+name: CI and publish tiny-mcp-client
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - packages/tiny-mcp-client/**
+      - .github/workflows/ci-npm-tiny-mcp-client.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+      - scripts/workerd-tiny-mcp-client.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-package.fixture.ts
+  pull_request:
+    paths:
+      - packages/tiny-mcp-client/**
+      - .github/workflows/ci-npm-tiny-mcp-client.yml
+      - scripts/isolated-package.mjs
+      - .nvmrc
+      - scripts/workerd-tiny-mcp-client.test.ts
+      - vitest.package-scripts.config.ts
+      - vitest.config.ts
+      - scripts/workspace-test-ownership.mjs
+      - scripts/workerd-package.fixture.ts
+  workflow_dispatch: {}
+permissions:
+  contents: read
+  packages: read
+  id-token: write
+concurrency:
+  group: npm-tiny-mcp-client-${{ github.event_name == 'pull_request' && github.ref
+    || 'publish' }}
+  queue: single
+  cancel-in-progress: false
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    env:
+      TURBO_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://npm.pkg.github.com
+          scope: "@poe-platform"
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.2
+      - name: Install selected package
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
+        run: |-
+          node scripts/isolated-package.mjs prepare tiny-mcp-client
+          npm install --ignore-scripts --no-audit --no-fund
+      - name: Build, lint and test
+        run: npx --no-install turbo run build lint test:unit --filter=tiny-mcp-client
+      - name: Prepare public npm package
+        id: package
+        run: |-
+          node scripts/isolated-package.mjs pack tiny-mcp-client
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { readFileSync, writeFileSync, appendFileSync } from 'node:fs';
+          import semver from 'semver';
+          const filename = 'packages/tiny-mcp-client/package.json';
+          const manifest = JSON.parse(readFileSync(filename, 'utf8'));
+          const response = await fetch('https://registry.npmjs.org/' + encodeURIComponent(manifest.name));
+          assert.ok(response.ok || response.status === 404, 'npm metadata request failed: ' + response.status);
+          const versions = response.ok ? Object.values((await response.json()).versions) : [];
+          const existing = versions.find(version => version.gitHead === process.env.GITHUB_SHA);
+          const latest = semver.maxSatisfying(versions.map(version => version.version), '*');
+          manifest.version = existing?.version ?? (latest && semver.gte(latest, manifest.version) ? semver.inc(latest, 'patch') : manifest.version);
+          manifest.gitHead = process.env.GITHUB_SHA;
+          manifest.publishConfig = { registry: 'https://registry.npmjs.org', access: 'public' };
+          delete manifest.devDependencies;
+          delete manifest.scripts;
+          delete manifest.poeCode;
+          writeFileSync(filename, JSON.stringify(manifest, null, 2) + '\n');
+          appendFileSync(process.env.GITHUB_OUTPUT, 'version=' + manifest.version + '\nalready=' + Boolean(existing) + '\n');
+          NODE
+          mkdir -p out
+          npm pack ./packages/tiny-mcp-client --ignore-scripts --pack-destination out --json > out/mcp-pack.json
+          node -e 'const fs=require("node:fs");fs.appendFileSync(process.env.GITHUB_OUTPUT,"tarball=out/"+JSON.parse(fs.readFileSync("out/mcp-pack.json"))[0].filename+"\n")'
+      - name: Check exact tarball in clean npm and Bun consumers
+        run: node packages/tiny-mcp-client/scripts/check-package.mjs "${{
+          steps.package.outputs.tarball }}"
+      - name: Configure npm publication
+        if: github.event_name != 'pull_request' && steps.package.outputs.already !=
+          'true'
+        uses: actions/setup-node@v7.0.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+          scope: "@poe-platform"
+          package-manager-cache: false
+      - name: Publish checked tarball
+        if: github.event_name != 'pull_request' && steps.package.outputs.already !=
+          'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: npm publish "${{ steps.package.outputs.tarball }}" --ignore-scripts
+          --registry=https://registry.npmjs.org --provenance --access public
+      - name: Verify anonymous npm receipt and downloaded artifact
+        if: github.event_name != 'pull_request'
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+          TARBALL: ${{ steps.package.outputs.tarball }}
+          ALREADY: ${{ steps.package.outputs.already }}
+        run: |-
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { createHash } from 'node:crypto';
+          import { readFileSync, writeFileSync } from 'node:fs';
+          import { setTimeout } from 'node:timers/promises';
+          let receipt;
+          for (let attempt = 0; attempt < 12; attempt++) {
+            const response = await fetch('https://registry.npmjs.org/@poe-platform%2Ftiny-mcp-client/' + process.env.VERSION);
+            if (response.ok) { receipt = await response.json(); break; }
+            assert.equal(response.status, 404);
+            await setTimeout(5000);
+          }
+          assert.equal(receipt?.gitHead, process.env.GITHUB_SHA);
+          assert.ok(receipt.dist.tarball.startsWith('https://registry.npmjs.org/'));
+          const response = await fetch(receipt.dist.tarball);
+          assert.ok(response.ok);
+          const bytes = Buffer.from(await response.arrayBuffer());
+          const integrity = data => 'sha512-' + createHash('sha512').update(data).digest('base64');
+          assert.equal(integrity(bytes), receipt.dist.integrity);
+          if (process.env.ALREADY !== 'true') assert.equal(integrity(bytes), integrity(readFileSync(process.env.TARBALL)));
+          writeFileSync('out/published-mcp.tgz', bytes);
+          console.log('Verified public @poe-platform/tiny-mcp-client@' + receipt.version);
+          NODE
+          node packages/tiny-mcp-client/scripts/check-package.mjs out/published-mcp.tgz

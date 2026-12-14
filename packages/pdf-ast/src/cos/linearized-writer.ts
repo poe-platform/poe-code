@@ -71,8 +71,9 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
       options.memory?.retain(node.kind === "array" ? node.items.length * 128 : node.kind === "dict" ? node.entries.length * 128 : 128);
       if (node.kind === "array") for (const item of node.items) pending.push({ node: item, top: false });
       if (node.kind === "dict") {
-        const type = dictGet(node, "Type"), isPage = type?.kind === "name" && type.decoded === "Page";
-        for (const entry of node.entries) if (!(isPage && ["Parent", "Thumb"].includes(entry.key.decoded))) pending.push({ node: entry.value, top: false });
+        const type = dictGet(node, "Type"), isPage = type?.kind === "name" && type.decoded === "Page", isTree = type?.kind === "name" && type.decoded === "Pages";
+        for (const entry of node.entries) if (!(isPage && ["Parent", "Thumb"].includes(entry.key.decoded)) &&
+          !(isTree && ["Resources", "MediaBox", "CropBox", "Rotate"].includes(entry.key.decoded))) pending.push({ node: entry.value, top: false });
       }
     }
     return found;
@@ -80,6 +81,20 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
   const open = new Set<number>([options.rootRef.objectNumber]);
   for (const key of ["ViewerPreferences", "Threads", "OpenAction", "AcroForm"]) {
     const node = dictGet(root, key); if (node) for (const id of yield* reachable(node)) open.add(id);
+  }
+  // A later page's private section excludes objects also used by document
+  // metadata or thumbnails, such as annotations in the structure tree.
+  const otherUses = new Set<number>();
+  for (const entry of root.entries) {
+    if (["ViewerPreferences", "Threads", "OpenAction", "AcroForm", "Outlines"].includes(entry.key.decoded)) continue;
+    for (const id of yield* reachable(entry.value)) otherUses.add(id);
+  }
+  for (const page of pages) {
+    const thumb = dictGet(inherited.get(page)!, "Thumb");
+    if (thumb) for (const id of yield* reachable(thumb)) otherUses.add(id);
+  }
+  for (const node of [options.infoRef, ...Object.values(applicationTrailer(options.trailer))]) {
+    if (node) for (const id of yield* reachable(node)) otherUses.add(id);
   }
   const uses = new Map<number, number[]>(), dependencies: Set<number>[] = [];
   for (const [index, page] of pages.entries()) {
@@ -90,8 +105,8 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
   for (const id of ids) {
     const owners = uses.get(id);
     if (!owners?.length || id === pages[owners[0]!]) continue;
-    if (owners[0] === 0 || owners.length === 1) groups[owners[0]!]!.push(id);
-    else otherShared.push(id);
+    if (owners[0] === 0 || (owners.length === 1 && !otherUses.has(id))) groups[owners[0]!]!.push(id);
+    else if (owners.length > 1) otherShared.push(id);
   }
   const outlines = dictGet(root, "Outlines"), mode = dictGet(root, "PageMode");
   const outlineGroup = outlines ? [...(yield* reachable(outlines))].filter(id => !open.has(id) && !uses.has(id)) : [];

@@ -48,3 +48,28 @@ it.each([0, 0.125, 0.375, 0.625, 0.875])("refreshes coverage when edges enter or
     expect(renderDisplayListToBitmap(page, { scale: 1 }).data).toEqual(expected);
   }
 });
+
+it("accumulates vertical sample rows in one coverage pass", () => {
+  const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 8, height: 128,
+    paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {
+      segments: [{ kind: "rect", x: 1, y: 0, width: 6, height: 128 }],
+      strokeWidth: 0, fillColor: { r: 1, g: 0, b: 0 }
+    } }] };
+  let writes = 0;
+  vi.stubGlobal("Uint8Array", new Proxy(Uint8Array, { construct(target, args) {
+    const array = Reflect.construct(target, args) as Uint8Array;
+    if (args[0] !== 7) return array;
+    return new Proxy(array, {
+      get(target, key) {
+        const value: unknown = Reflect.get(target, key, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+      set(target, key, value) { writes++; return Reflect.set(target, key, value); }
+    });
+  } }));
+  let pixels: Uint8Array;
+  try { pixels = renderDisplayListToBitmap(page, { scale: 1 }).data; }
+  finally { vi.unstubAllGlobals(); }
+  expect(Array.from(pixels.subarray(4, 8))).toEqual([255, 0, 0, 255]);
+  expect(writes).toBeLessThanOrEqual(7);
+});

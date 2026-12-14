@@ -970,7 +970,9 @@ function* cacheScanlineBandSteps(edges: Iterable<Edge | undefined>, y: number): 
 
 /** Resident paths have at most 128 edges and never need to suspend. */
 function computeResidentScanlineCounts(edges: readonly Edge[], scanY: number,
-  fillRule: "nonzero" | "evenodd", rowCounts: Uint8Array, intersections: Float64Array, sampleOffset = 0): void {
+  fillRule: "nonzero" | "evenodd", rowCounts: Uint8Array, intersections: Float64Array, sampleOffset = 0, rows = 1): void {
+  // Vertical bands share crossings at all four sample heights. Accumulate
+  // their weight here instead of traversing the coverage buffer a second time.
   const samples = rowCounts.length * 4;
   // Preserve the original small-path threshold and crossing order even when
   // larger outlines are cached. Stable sorting keeps coincident crossings
@@ -1001,11 +1003,11 @@ function computeResidentScanlineCounts(edges: readonly Edge[], scanY: number,
       const end = Math.min(samples, Math.floor((x - 0.125) * 4) + 1 - sampleOffset);
       if (first < end) {
         const firstPixel = first >>> 2, lastPixel = (end - 1) >>> 2;
-        if (firstPixel === lastPixel) rowCounts[firstPixel] = rowCounts[firstPixel]! + end - first;
+        if (firstPixel === lastPixel) rowCounts[firstPixel] = rowCounts[firstPixel]! + (end - first) * rows;
         else {
-          rowCounts[firstPixel] = rowCounts[firstPixel]! + 4 - first % 4;
-          for (let pixel = firstPixel + 1; pixel < lastPixel; pixel++) rowCounts[pixel] = rowCounts[pixel]! + 4;
-          rowCounts[lastPixel] = rowCounts[lastPixel]! + end - lastPixel * 4;
+          rowCounts[firstPixel] = rowCounts[firstPixel]! + (4 - first % 4) * rows;
+          for (let pixel = firstPixel + 1; pixel < lastPixel; pixel++) rowCounts[pixel] = rowCounts[pixel]! + 4 * rows;
+          rowCounts[lastPixel] = rowCounts[lastPixel]! + (end - lastPixel * 4) * rows;
         }
       }
     }
@@ -1256,12 +1258,9 @@ function *fillEdgesScanline4x4Steps(
     if (!verticalBand || !reuseCoverage || updateBand) {
       rowCounts.fill(0);
       for (let si = 0; si < (verticalBand ? 1 : 4); si++) {
-        if (intersections) computeResidentScanlineCounts(active!, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
+        if (intersections) computeResidentScanlineCounts(active!, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4, verticalBand ? 4 : 1);
         else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas!, winding!, rowCounts, startColumn * 4);
       }
-      // Vertical edges spanning the whole band have identical crossings at all
-      // four subpixel heights. Keep interval ties and winding in the same routine.
-      if (verticalBand && active!.length) for (let px = 0; px < columns; px++) rowCounts[px] = rowCounts[px]! * 4;
     }
     // Splash retains faint coverage for collapsed axis-aligned fill subpaths. Apply it to
     // paint only (never clips), and union it with ordinary fill coverage so

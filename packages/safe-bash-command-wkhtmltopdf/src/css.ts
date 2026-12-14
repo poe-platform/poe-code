@@ -3,6 +3,7 @@ import generate from "css-tree/generator";
 import { ident } from "css-tree/utils";
 import type { CssNode, Declaration } from "css-tree";
 import type { DefaultTreeAdapterMap } from "parse5";
+import type { PdfRgbColor } from "@poe-code/pdf-ast";
 import { WkhtmltopdfError } from "./errors.js";
 
 type Element = DefaultTreeAdapterMap["element"];
@@ -24,6 +25,48 @@ export interface CssBox {
   padding: number[];
   breakBefore: boolean;
   breakAfter: boolean;
+}
+
+export interface CssTextStyle {
+  fontSize?: number;
+  color?: PdfRgbColor;
+}
+
+export interface CssStyle extends CssTextStyle {
+  box?: CssBox;
+}
+
+// CSS basic named colors, plus the commonly used orange and rebeccapurple.
+const namedColors: Record<string, string> = {
+  black: "000000", silver: "c0c0c0", gray: "808080", grey: "808080", white: "ffffff",
+  maroon: "800000", red: "ff0000", purple: "800080", fuchsia: "ff00ff", green: "008000",
+  lime: "00ff00", olive: "808000", yellow: "ffff00", navy: "000080", blue: "0000ff",
+  teal: "008080", aqua: "00ffff", cyan: "00ffff", magenta: "ff00ff", orange: "ffa500",
+  rebeccapurple: "663399",
+};
+
+function textColor(node: CssNode): PdfRgbColor {
+  let hex = node.type === "Hash" ? node.value : node.type === "Identifier" ? namedColors[ident.decode(node.name).toLowerCase()] : undefined;
+  if (hex && (hex.length === 3 || hex.length === 6) && [...hex.toLowerCase()].every(c => "0123456789abcdef".includes(c))) {
+    if (hex.length === 3) hex = [...hex].map(c => c + c).join("");
+    return { r: parseInt(hex.slice(0, 2), 16) / 255, g: parseInt(hex.slice(2, 4), 16) / 255, b: parseInt(hex.slice(4, 6), 16) / 255 };
+  }
+  if (node.type === "Function" && ident.decode(node.name).toLowerCase() === "rgb") {
+    const parts = node.children.toArray();
+    const comma = parts.length === 5 && parts[1]!.type === "Operator" && parts[1]!.value === "," && parts[3]!.type === "Operator" && parts[3]!.value === ",";
+    const channels = comma ? [parts[0]!, parts[2]!, parts[4]!] : parts;
+    if (channels.length === 3 && channels.every(c => c.type === "Number" || c.type === "Percentage")
+      && (!comma || channels.every(c => c.type === channels[0]!.type))) {
+      const values = channels.map(c => {
+        if (c.type !== "Number" && c.type !== "Percentage") return unsupported(generate(node));
+        const number = Number(c.value) / (c.type === "Percentage" ? 100 : 255);
+        if (!Number.isFinite(number)) unsupported(generate(node));
+        return Math.min(1, Math.max(0, number));
+      });
+      return { r: values[0]!, g: values[1]!, b: values[2]! };
+    }
+  }
+  return unsupported(`color: ${generate(node)}`);
 }
 
 function unsupported(detail: string): never {
@@ -72,7 +115,7 @@ function points(node: CssNode): number {
 }
 
 /** Parse declarations and selectors once; retain the cascade's winning longhands. */
-export function* collectCss(document: Node, signal: AbortSignal): Generator<void, (element: Element) => Generator<void, CssBox | undefined>> {
+export function* collectCss(document: Node, signal: AbortSignal): Generator<void, (element: Element) => Generator<void, CssStyle | undefined>> {
   const rules: Rule[] = [];
   const pending = [document];
   while (pending.length) {
@@ -144,9 +187,20 @@ export function* collectCss(document: Node, signal: AbortSignal): Generator<void
       if (ast.type === "DeclarationList") apply(ast.children.toArray().filter((entry): entry is Declaration => entry.type === "Declaration"), [1, 0, 0, 0]);
     }
     const box: CssBox = { position: "static", margin: [0, 0, 0, 0], padding: [0, 0, 0, 0], breakBefore: false, breakAfter: false };
+    const style: CssStyle = {};
     let hasBox = false;
     for (const [property, { value }] of winning) {
       const keyword = value.length === 1 && value[0]!.type === "Identifier" ? ident.decode(value[0]!.name).toLowerCase() : "";
+      if (property === "font-size" || property === "color") {
+        if (keyword === "inherit" || keyword === "unset" || (property === "color" && keyword === "currentcolor")) continue;
+        if (value.length !== 1) unsupported(property);
+        if (property === "font-size") {
+          const size = points(value[0]!);
+          if (size < 0) unsupported(property);
+          style.fontSize = size;
+        } else style.color = textColor(value[0]!);
+        continue;
+      }
       if (property === "position") {
         if (keyword !== "static" && keyword !== "relative" && keyword !== "absolute") unsupported(`position: ${keyword}`);
         box.position = keyword;
@@ -171,6 +225,7 @@ export function* collectCss(document: Node, signal: AbortSignal): Generator<void
       } else unsupported(property);
       hasBox = true;
     }
-    return hasBox ? box : undefined;
+    if (hasBox) style.box = box;
+    return winning.size ? style : undefined;
   };
 }

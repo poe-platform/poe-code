@@ -1,0 +1,80 @@
+import { createStandardFontHandle, type Standard14FontName } from "@poe-code/pdf-ast";
+import type { CssTextStyle } from "./css.js";
+
+export interface TextRun {
+  text: string;
+  style: CssTextStyle;
+}
+
+interface MeasuredRun extends TextRun {
+  width: number;
+}
+
+export interface TextLine {
+  runs: MeasuredRun[];
+  size: number;
+}
+
+/** Collapse spaces across inline boundaries; wrap whole words using the PDF font's advances. */
+export function* layoutTextLines(runs: TextRun[], width: number, fontName: Standard14FontName, defaultSize: number, signal: AbortSignal): Generator<void, TextLine[]> {
+  const font = createStandardFontHandle(fontName);
+  const lines: TextLine[] = [];
+  let line: TextLine = { runs: [], size: 0 };
+  let lineWidth = 0;
+  let word: MeasuredRun[] = [];
+  let wordWidth = 0;
+  let space: MeasuredRun | undefined;
+  const append = (run: MeasuredRun) => {
+    const previous = line.runs.at(-1);
+    if (previous?.style === run.style) {
+      previous.text += run.text;
+      previous.width += run.width;
+    } else line.runs.push({ ...run });
+    line.size = Math.max(line.size, run.style.fontSize ?? defaultSize);
+    lineWidth += run.width;
+  };
+  const flushLine = () => {
+    lines.push(line);
+    line = { runs: [], size: 0 };
+    lineWidth = 0;
+  };
+  const flushWord = () => {
+    if (!word.length) return;
+    if (line.runs.length && lineWidth + (space?.width ?? 0) + wordWidth > width) flushLine();
+    if (line.runs.length && space) append(space);
+    for (const run of word) append(run);
+    word = [];
+    wordWidth = 0;
+    space = undefined;
+  };
+  for (const run of runs) {
+    for (const token of run.text.matchAll(/\n|[^\S\n]+|[^\s]+/g)) {
+      signal.throwIfAborted();
+      yield;
+      const text = token[0];
+      const size = run.style.fontSize ?? defaultSize;
+      if (text === "\n") {
+        flushWord();
+        line.size = Math.max(line.size, size);
+        flushLine();
+        line.size = size;
+        space = undefined;
+      } else if (text.trim() === "") {
+        flushWord();
+        space ??= { text: " ", style: run.style, width: font.widthOfTextAtSize(" ", size) };
+      } else {
+        let measured = 0;
+        for (let offset = 0; offset < text.length; offset += 1024) {
+          signal.throwIfAborted();
+          yield;
+          measured += font.widthOfTextAtSize(text.slice(offset, offset + 1024), size);
+        }
+        word.push({ text, style: run.style, width: measured });
+        wordWidth += measured;
+      }
+    }
+  }
+  flushWord();
+  if (line.runs.length || lines.length) flushLine();
+  return lines;
+}

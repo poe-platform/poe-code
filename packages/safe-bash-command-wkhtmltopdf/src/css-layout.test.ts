@@ -147,7 +147,7 @@ for (const html of [
   '<style>div:hover { top:120pt }</style><div>A</div>',
   '<link rel="stylesheet" href="/layout.css"><div>A</div>',
   '<div style="writing-mode:vertical-rl">A</div>',
-  '<p style="font-size:40pt">A</p>',
+  '<p style="font-weight:bold">A</p>',
   '<strong><span style="position:absolute;top:120pt">A</span></strong>',
   '<svg style="width:40pt"><rect width="80" height="20"/></svg>',
 ]) {

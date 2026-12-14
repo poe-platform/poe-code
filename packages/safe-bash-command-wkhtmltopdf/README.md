@@ -23,18 +23,26 @@ universal, descendant and child selectors. The cascade honors specificity, sourc
 order and `!important`. Block boxes support `position: absolute` / `relative`,
 `top`, `left`, margins, padding, width, height and page breaks. Lengths accept
 `pt`, `px` (96 pixels per inch), `in`, `cm`, `mm`, `pc` and unitless zero.
-For example, `<div style="position:absolute;top:120pt;left:56pt">REVIEWED</div>`
+Text supports inherited `font-size` in those units and `color` as `#rgb`,
+`#rrggbb`, `rgb()` numbers or percentages, and basic CSS named colors (including
+`orange`, `rebeccapurple`, `cyan`, `magenta` and `grey`). `rgb()` accepts comma
+or space separators. Paragraphs can mix sizes and colors in inline spans; text
+remains selectable and wraps using the selected font size and glyph widths.
+For example, `<div style="position:absolute;top:120pt;left:56pt;font-size:10pt;color:#b00020">REVIEWED</div>`
 places the stamp's box 120 points below and 56 points right of the page's content
 origin, without advancing normal text flow. CLI margins establish that origin;
 a positioned ancestor establishes the origin for its absolute children.
 
-This is a limited block layout: margins add without collapsing, and typography
-and paint use the renderer's defaults. CSS properties outside the supported set
+This is a limited block layout: margins add without collapsing. Font families
+and weights retain the renderer's defaults; CSS `font-family`, `font-weight`,
+alpha colors and other paint properties remain unsupported. CSS properties outside the supported set
 reject rather than silently disappearing. Positioned and fixed-height flow boxes
 must fit on one page. Flex, grid, fixed/sticky positioning, transforms, right/bottom
-offsets, relative units, CSS functions, external stylesheets, at-rules and unsupported selectors fail
-explicitly. CSS layout within flattened table cells, list items, headings,
-preformatted or inline text content, and CSS sizing of SVG content also reject.
+offsets, relative units, CSS functions other than `rgb()`, external stylesheets, at-rules and unsupported selectors fail
+explicitly. CSS layout within inline text, and CSS declarations on descendants
+of flattened table cells, lists, headings, blockquotes, preformatted or SVG
+content also reject. Their containing block inherits text size and color. CSS
+sizing of SVG content also rejects.
 PNG images accept CSS dimensions, preserving their aspect ratio when only one
 dimension is supplied. Failed rendering preserves an existing output
 file. Supply a renderer binding for richer CSS layout.

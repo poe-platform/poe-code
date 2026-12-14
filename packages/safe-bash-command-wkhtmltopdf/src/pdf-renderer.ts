@@ -1,5 +1,6 @@
 import { Parser, type DefaultTreeAdapterMap } from "parse5";
-import { collectCss, type CssBox } from "./css.js";
+import { collectCss, type CssBox, type CssTextStyle, type CssStyle } from "./css.js";
+import { layoutTextLines, type TextRun } from "./text-layout.js";
 import { WkhtmltopdfError } from "./errors.js";
 import { drainCooperativeSteps } from "safe-bash-contracts/yield";
 import {
@@ -143,6 +144,8 @@ interface HtmlBlock {
   css?: CssBox;
   level?: number;
   text?: string;
+  textStyle?: CssTextStyle;
+  runs?: TextRun[];
   items?: string[];
   ordered?: boolean;
   start?: number;
@@ -271,7 +274,9 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
   }
   const blocks: HtmlBlock[] = [];
   const resolveCss = yield* collectCss(parser.document, signal);
-  const styles = new WeakMap<HtmlElement, CssBox>();
+  const styles = new WeakMap<HtmlElement, CssStyle>();
+  const textStyles = new WeakMap<HtmlNode, CssTextStyle>();
+  const defaultTextStyle: CssTextStyle = {};
   const elements: HtmlNode[] = [parser.document];
   while (elements.length) {
     signal.throwIfAborted();
@@ -281,6 +286,12 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
     if ("tagName" in node) {
       const css = yield* resolveCss(node);
       if (css) styles.set(node, css);
+      const inherited = node.parentNode ? textStyles.get(node.parentNode) ?? defaultTextStyle : defaultTextStyle;
+      textStyles.set(node, css?.fontSize !== undefined || css?.color !== undefined ? {
+        ...inherited,
+        ...(css.fontSize === undefined ? {} : { fontSize: css.fontSize }),
+        ...(css.color === undefined ? {} : { color: css.color }),
+      } : inherited);
     }
     elements.push(...children(node).slice().reverse());
   }
@@ -295,11 +306,30 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
     }
   };
 
-  function* visit(nodes: HtmlNode[], depth = 0): Generator<void> {
+  function* inlineRuns(nodes: HtmlNode[], inherited: CssTextStyle): Generator<void, TextRun[]> {
+    const runs: TextRun[] = [];
+    for (const node of nodes) {
+      signal.throwIfAborted();
+      yield;
+      if (hiddenTags.has(node.nodeName)) continue;
+      const style = textStyles.get(node) ?? inherited;
+      if (node.nodeName === "#text") runs.push({ text: (node as DefaultTreeAdapterMap["textNode"]).value.replace(/\s+/g, " "), style });
+      else if (node.nodeName === "br") runs.push({ text: "\n", style });
+      else {
+        if ("tagName" in node && styles.get(node)?.box) {
+          throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "CSS layout inside inline content is unsupported");
+        }
+        runs.push(...yield* inlineRuns(children(node), style));
+      }
+    }
+    return runs;
+  }
+
+  function* visit(nodes: HtmlNode[], depth = 0, inherited: CssTextStyle = defaultTextStyle): Generator<void> {
     let inline: HtmlNode[] = [];
-    const flush = () => {
-      const text = flowText(inline);
-      if (text) blocks.push({ kind: "paragraph", text, links: extractLinks(inline) });
+    const flush = function* (): Generator<void> {
+      const runs = yield* inlineRuns(inline, inherited);
+      if (runs.some(run => run.text.trim() || run.text.includes("\n"))) blocks.push({ kind: "paragraph", runs, links: extractLinks(inline) });
       inline = [];
     };
     for (const node of nodes) {
@@ -308,16 +338,17 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
       if (hiddenTags.has(node.nodeName) || node.nodeName === "#comment") continue;
       if (!("tagName" in node)) { inline.push(node); continue; }
       const tag = node.tagName;
-      const css = styles.get(node);
+      const css = styles.get(node)?.box;
+      const textStyle = textStyles.get(node) ?? inherited;
       if (!blockTags.has(tag) && !css) {
         // Walk wrappers too: an unknown/custom element can contain block content.
         if (children(node).some(child => blockTags.has(child.nodeName))) {
-          flush();
-          yield* visit(children(node), depth);
-        } else { checkFlattenedContent(node); inline.push(node); }
+          yield* flush();
+          yield* visit(children(node), depth, textStyle);
+        } else inline.push(node);
         continue;
       }
-      flush();
+      yield* flush();
       if (css?.breakBefore || attribute(node, "class").split(/\s+/).includes("page-break")) blocks.push({ kind: "pagebreak" });
       if (css) blocks.push({ kind: "box-start", css });
       if (["h1", "h2", "h3", "h4", "h5", "h6", "pre", "blockquote", "ul", "ol", "dl", "table", "svg"].includes(tag)) checkFlattenedContent(node);
@@ -327,10 +358,10 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
         if (image) blocks.push({ kind: "image", ...image });
       } else if (["h1", "h2", "h3", "h4", "h5", "h6"].includes(tag)) {
         const text = flowText(children(node));
-        if (text) blocks.push({ kind: "heading", level: Number(tag[1]), text, links: extractLinks(children(node)) });
+        if (text) blocks.push({ kind: "heading", textStyle, level: Number(tag[1]), text, links: extractLinks(children(node)) });
       } else if (tag === "pre" || tag === "blockquote") {
         const text = tag === "pre" ? nodeText(node).trim() : flowText(children(node));
-        if (text) blocks.push({ kind: tag === "pre" ? "code" : "blockquote", text, links: extractLinks(children(node)) });
+        if (text) blocks.push({ textStyle, kind: tag === "pre" ? "code" : "blockquote", text, links: extractLinks(children(node)) });
       } else if (tag === "ul" || tag === "ol") {
         let ordinal = 0;
         for (const item of children(node)) {
@@ -341,7 +372,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
           const flushItem = () => {
             const itemText = flowText(fragment);
             if (itemText || !marked) {
-              blocks.push({ kind: "list", items: [itemText], ordered: tag === "ol", start: ordinal, depth, continuation: marked });
+              blocks.push({ kind: "list", textStyle, items: [itemText], ordered: tag === "ol", start: ordinal, depth, continuation: marked });
               marked = true;
             }
             fragment = [];
@@ -349,7 +380,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
           for (const child of children(item)) {
             if (child.nodeName === "ul" || child.nodeName === "ol" || child.nodeName === "table") {
               flushItem();
-              yield* visit([child], depth + 1);
+              yield* visit([child], depth + 1, textStyle);
             } else fragment.push(child);
           }
           if (fragment.length || !marked) flushItem();
@@ -364,7 +395,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
             term = "";
           }
         }
-        if (items.length) blocks.push({ kind: "list", items, depth });
+        if (items.length) blocks.push({ kind: "list", textStyle, items, depth });
       } else if (tag === "table") {
         const rows: NonNullable<HtmlBlock["rows"]> = [];
         const queue = [...children(node)].reverse();
@@ -394,7 +425,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
             rows.push(parsedRow);
           } else if (row.nodeName !== "table") queue.push(...children(row).slice().reverse());
         }
-        if (rows.length) blocks.push({ kind: "table", rows });
+        if (rows.length) blocks.push({ kind: "table", textStyle, rows });
       } else if (tag === "svg") {
         if (css?.width !== undefined || css?.height !== undefined) {
           throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "CSS sizing of SVG content is unsupported");
@@ -408,36 +439,16 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
           else if (child.tagName === "text") svgPrimitives.push({ kind: "text", x: Number(attribute(child, "x")) || 8, y: Number(attribute(child, "y")) || 16, text: nodeText(child).trim() });
           queue.push(...children(child).slice().reverse());
         }
-        blocks.push({ kind: "svg", displayWidth: Number(attribute(node, "width")) || 200, displayHeight: Number(attribute(node, "height")) || 100, svgPrimitives });
-      } else yield* visit(children(node), depth);
+        blocks.push({ kind: "svg", textStyle, displayWidth: Number(attribute(node, "width")) || 200, displayHeight: Number(attribute(node, "height")) || 100, svgPrimitives });
+      } else yield* visit(children(node), depth, textStyle);
       if (css) blocks.push({ kind: "box-end" });
       if (css?.breakAfter) blocks.push({ kind: "pagebreak" });
     }
-    flush();
+    yield* flush();
   }
   const htmlNode = children(parser.document).find(node => node.nodeName === "html");
   if (htmlNode) yield* visit([htmlNode]);
   return { title, blocks };
-}
-
-function wrapTextLines(text: string, maxCharsPerLine: number): string[] {
-  if (!text) return [];
-  const lines: string[] = [];
-  for (const hardLine of text.split("\n")) {
-    const words = hardLine.split(/\s+/).filter(Boolean);
-    let current = words[0] ?? "";
-    for (let i = 1; i < words.length; i++) {
-      const word = words[i]!;
-      if (current.length + 1 + word.length <= maxCharsPerLine) {
-        current += " " + word;
-      } else {
-        lines.push(current);
-        current = word;
-      }
-    }
-    lines.push(current);
-  }
-  return lines;
 }
 
 type DrawAction = (page: ReturnType<PdfDocument["addPage"]>, doc: PdfDocument, grayscale: boolean) => Generator<void> | void;
@@ -467,7 +478,7 @@ function* drawText(page: ReturnType<PdfDocument["addPage"]>, signal: AbortSignal
         `The built-in Helvetica/Courier fonts cannot render U+${code.toString(16).toUpperCase().padStart(4, "0")}. Supply a renderer with a font covering this character/script.`);
     }
   }
-  page.drawText(text, options);
+  if (options?.size !== 0) page.drawText(text, options);
 }
 
 function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<typeof resolvePageBox>, settings: PageSettings, signal: AbortSignal): Generator<void, LaidOutPageSpec[], void> {
@@ -552,10 +563,9 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
         }
         if (block.kind === "heading") {
             const level = block.level ?? 1;
-            const fontSize = level === 1 ? 20 : level === 2 ? 16 : level === 3 ? 14 : 12;
+            const fontSize = block.textStyle?.fontSize ?? (level === 1 ? 20 : level === 2 ? 16 : level === 3 ? 14 : 12);
             const lineHeight = fontSize * 1.35;
-            const maxChars = Math.max(1, Math.floor(contentWidth / (fontSize * 0.55)));
-            const lines = wrapTextLines(block.text ?? "", maxChars);
+            const lines = (yield* layoutTextLines([{ text: block.text ?? "", style: { fontSize } }], contentWidth, "Helvetica-Bold", fontSize, signal)).map(line => line.runs.map(run => run.text).join(""));
             ensureHeight(lines.length * lineHeight + 10);
             if (block.text) {
                 currentHeadings.push({ title: block.text, level });
@@ -573,7 +583,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         y: drawY,
                         size: fontSize,
                         font: "Helvetica-Bold",
-                        color: rgbColor(0.1, 0.12, 0.18, grayscale),
+                        color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.1, 0.12, 0.18, grayscale),
                     });
                 });
                 cursorY -= lineHeight;
@@ -596,35 +606,35 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             continue;
         }
         if (block.kind === "paragraph") {
-            const fontSize = 11;
-            const lineHeight = 15;
-            const maxChars = Math.max(1, Math.floor(contentWidth / (fontSize * 0.52)));
-            const lines = wrapTextLines(block.text ?? "", maxChars);
-            ensureHeight(lines.length * lineHeight + 6);
+            const lines = yield* layoutTextLines(block.runs ?? [], contentWidth, "Helvetica", 11, signal);
+            const height = (size: number) => size * 15 / 11;
+            ensureHeight(lines.reduce((total, line) => total + height(line.size), 6));
             const blockTopY = cursorY;
             for (const line of lines) {
-                if (++cooperativeWork % 64 === 0)
-                    yield;
-                const drawY = cursorY - fontSize;
-                const x = contentLeft;
+                const drawY = cursorY - line.size;
+                let x = contentLeft;
                 const hasLink = (block.links?.length ?? 0) > 0;
-                currentActions.push(function* (page, _doc, grayscale) {
-                    yield* drawText(page, signal, line, {
-                        x,
-                        y: drawY,
-                        size: fontSize,
-                        font: "Helvetica",
-                        color: hasLink ? rgbColor(0.05, 0.28, 0.72, grayscale) : rgbColor(0.12, 0.12, 0.12, grayscale),
+                for (const run of line.runs) {
+                    signal.throwIfAborted();
+                    if (++cooperativeWork % 64 === 0) yield;
+                    const drawX = x;
+                    const size = run.style.fontSize ?? 11;
+                    const color = run.style.color ?? (hasLink ? { r: 0.05, g: 0.28, b: 0.72 } : { r: 0.12, g: 0.12, b: 0.12 });
+                    if (size > 0) currentActions.push(function* (page, _doc, grayscale) {
+                        yield* drawText(page, signal, run.text, {
+                            x: drawX, y: drawY, size, font: "Helvetica",
+                            color: rgbColor(color.r, color.g, color.b, grayscale),
+                        });
                     });
-                });
-                cursorY -= lineHeight;
+                    x += run.width;
+                }
+                cursorY -= height(line.size);
             }
             if (block.links && block.links.length > 0 && settings.useExternalLinks) {
                 const rectBottom = cursorY;
                 const rectTop = blockTopY;
                 for (const link of block.links) {
-                    if (++cooperativeWork % 64 === 0)
-                        yield;
+                    if (++cooperativeWork % 64 === 0) yield;
                     currentActions.push((page) => {
                         page.addLinkAnnotation({
                             rect: [contentLeft, rectBottom, contentLeft + Math.min(contentWidth, 220), rectTop],
@@ -637,8 +647,8 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             continue;
         }
         if (block.kind === "code") {
-            const fontSize = 9.5;
-            const lineHeight = 13;
+            const fontSize = block.textStyle?.fontSize ?? 9.5;
+            const lineHeight = fontSize * 13 / 9.5;
             const rawLines = (block.text ?? "").split("\n");
             const totalHeight = rawLines.length * lineHeight + 12;
             ensureHeight(totalHeight);
@@ -667,7 +677,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         y: drawY,
                         size: fontSize,
                         font: "Courier",
-                        color: rgbColor(0.15, 0.15, 0.2, grayscale),
+                        color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.15, 0.15, 0.2, grayscale),
                     });
                 });
                 cursorY -= lineHeight;
@@ -676,15 +686,15 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             continue;
         }
         if (block.kind === "list") {
-            const fontSize = 11;
-            const lineHeight = 15;
+            const fontSize = block.textStyle?.fontSize ?? 11;
+            const lineHeight = fontSize * 15 / 11;
             const items = block.items ?? [];
             for (let idx = 0; idx < items.length; idx++) {
                 if (++cooperativeWork % 64 === 0)
                     yield;
                 const prefix = block.continuation ? "" : block.ordered ? `${idx + (block.start ?? 1)}. ` : "• ";
                 const indent = (block.depth ?? 0) * 18;
-                const lines = wrapTextLines(prefix + items[idx]!, Math.max(20, Math.floor((contentWidth - 14 - indent) / 5.8)));
+                const lines = (yield* layoutTextLines([{ text: prefix + items[idx]!, style: { fontSize } }], contentWidth - 22 - indent, "Helvetica", fontSize, signal)).map(line => line.runs.map(run => run.text).join(""));
                 ensureHeight(lines.length * lineHeight + 2);
                 for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
                     if (++cooperativeWork % 64 === 0)
@@ -698,7 +708,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                             y: drawY,
                             size: fontSize,
                             font: "Helvetica",
-                            color: rgbColor(0.12, 0.12, 0.12, grayscale),
+                            color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.12, 0.12, 0.12, grayscale),
                         });
                     });
                     cursorY -= lineHeight;
@@ -708,10 +718,9 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             continue;
         }
         if (block.kind === "blockquote") {
-            const fontSize = 10.5;
-            const lineHeight = 14.5;
-            const maxChars = Math.max(20, Math.floor((contentWidth - 18) / (fontSize * 0.52)));
-            const lines = wrapTextLines(block.text ?? "", maxChars);
+            const fontSize = block.textStyle?.fontSize ?? 10.5;
+            const lineHeight = fontSize * 14.5 / 10.5;
+            const lines = (yield* layoutTextLines([{ text: block.text ?? "", style: { fontSize } }], contentWidth - 18, "Helvetica-Oblique", fontSize, signal)).map(line => line.runs.map(run => run.text).join(""));
             const totalH = lines.length * lineHeight + 6;
             ensureHeight(totalH);
             const barTop = cursorY - 2;
@@ -737,7 +746,7 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         y: drawY,
                         size: fontSize,
                         font: "Helvetica-Oblique",
-                        color: rgbColor(0.25, 0.27, 0.32, grayscale),
+                        color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.25, 0.27, 0.32, grayscale),
                     });
                 });
                 cursorY -= lineHeight;
@@ -769,9 +778,9 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                         yield* drawText(page, signal, p.text, {
                             x: contentLeft + p.x,
                             y: topBoxY - p.y,
-                            size: 10,
+                            size: block.textStyle?.fontSize ?? 10,
                             font: "Helvetica",
-                            color: rgbColor(0.1, 0.12, 0.18, grayscale),
+                            color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.1, 0.12, 0.18, grayscale),
                         });
                     }
                 }
@@ -787,8 +796,10 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
             for (const row of rows) {
                 if (++cooperativeWork % 64 === 0)
                     yield;
+                const fontSize = block.textStyle?.fontSize ?? 9.5;
+                const lineHeight = fontSize * 13 / 9.5;
                 const rowHeight = Math.max(20, ...row.cells.map(cell => cell.content.reduce((height, part) =>
-                    height + (typeof part === "string" ? part.split("\n").length * 13 : part.displayHeight + 4), 7)));
+                    height + (typeof part === "string" ? part.split("\n").length * lineHeight : part.displayHeight + 4), 7)));
                 if (rowHeight > topY - bottomY && row.cells.some(cell => cell.content.some(part => typeof part !== "string"))) {
                     throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Table rows containing images must fit on one page");
                 }
@@ -827,12 +838,12 @@ function* layoutObjectPagesSteps(blocks: readonly HtmlBlock[], box: ReturnType<t
                             for (const line of part.split("\n")) {
                               yield* drawText(page, signal, line.replaceAll("\t", "   "), {
                                 x: cellX + 5,
-                                y: contentY - 9.5,
-                                size: 9.5,
+                                y: contentY - fontSize,
+                                size: fontSize,
                                 font: isHeader ? "Helvetica-Bold" : "Helvetica",
-                                color: rgbColor(0.1, 0.1, 0.12, grayscale),
+                                color: block.textStyle?.color ? rgbColor(block.textStyle.color.r, block.textStyle.color.g, block.textStyle.color.b, grayscale) : rgbColor(0.1, 0.1, 0.12, grayscale),
                               });
-                              contentY -= 13;
+                              contentY -= lineHeight;
                             }
                           } else {
                             page.drawImage(doc.embedPng(part.pngBytes), {

@@ -155,6 +155,21 @@ for (const kind of (["body", "footnote", "endnote"] as const).filter(kind => rou
   });
 }
 
+for (const route of ["command", "sync"] as const)
+for (const kind of ["body", "footnote", "endnote"] as const)
+it(`restarts dash patterns only at wrapped ${kind} lines (${route})`, async t => {
+  const content = (underline: string) => run("HH HH HH HH HH HH HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`);
+  const single = await convert(fixture(kind, content("single"), "", "", 4320), route);
+  for (const {underline} of underlines)
+  await t.test(`restarts ${underline} only at wrapped ${kind} lines (${route})`, async () => {
+    const actual = await convert(fixture(kind, content(underline), "", "", 4320), route);
+    assert.deepEqual(layout(actual), layout(single));
+    const paths = dashes(actual);
+    assert.ok(paths.length > 1);
+    assert.equal(new Set(paths.map(p => p.segments[0]?.kind === "move" && p.segments[0].y)).size, paths.length);
+  });
+});
+
 for (const {underline} of underlines) {
 for (const route of ["command", "sync"] as const) {
   for (const [kind, inheritance] of [
@@ -171,16 +186,6 @@ for (const route of ["command", "sync"] as const) {
     const actual = await convert(fixture(kind, content, definitions, paragraph), route);
     assert.equal(dashes(actual).length, inheritance === "reset" ? 0 : 1);
     assert.ok(actual.glyphs.filter(g => g.unicode === "H").every(g => g.fontSize === 12), "dash bits do not become superscript");
-  });
-  for (const kind of ["body", "footnote", "endnote"] as const)
-  it(`restarts ${underline} only at wrapped ${kind} lines (${route})`, async () => {
-    const content = (underline: string) => run("HH HH HH HH HH HH HH HH", font("Arial", 12) + `<w:u w:val="${underline}"/>`);
-    const actual = await convert(fixture(kind, content(underline), "", "", 4320), route);
-    const single = await convert(fixture(kind, content("single"), "", "", 4320), route);
-    assert.deepEqual(layout(actual), layout(single));
-    const paths = dashes(actual);
-    assert.ok(paths.length > 1);
-    assert.equal(new Set(paths.map(p => p.segments[0]?.kind === "move" && p.segments[0].y)).size, paths.length);
   });
 }
 

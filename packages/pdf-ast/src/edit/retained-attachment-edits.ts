@@ -109,7 +109,7 @@ export async function editRetainedAttachments(document: PdfRetainedDocument, tar
           })
         }), stream: { length: attachment.length, chunks: admitted() } });
         const spec = cosDict({ Type: cosName("Filespec"), F: cosString(attachment.filename), UF: cosString(attachment.filename), EF: cosDict({ F: embedded, UF: embedded }) });
-        if (attachment.description) dictSet(spec, "Desc", cosString(attachment.description));
+        if (attachment.description !== undefined) dictSet(spec, "Desc", cosString(attachment.description));
         const reference = await target.allocate(spec);
         if (existing !== undefined) {
           const pair = (await pairs.get(Number(existing)))!.value;

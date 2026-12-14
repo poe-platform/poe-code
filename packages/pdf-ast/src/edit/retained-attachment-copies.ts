@@ -36,6 +36,8 @@ export async function* copyRetainedAttachments(document: PdfRetainedDocument, st
     const spec = await dictionary(node); if (!spec) continue;
     const filenameNode = (await document.lookup(dictGet(spec, "UF") ?? dictGet(spec, "F")))?.value;
     const filename = filenameNode?.kind === "string" ? decodePdfString(filenameNode) : key;
+    const descriptionNode = (await document.lookup(dictGet(spec, "Desc")))?.value;
+    const description = descriptionNode?.kind === "string" ? { description: decodePdfString(descriptionNode) } : {};
     const embedded = await dictionary(dictGet(spec, "EF"));
     const stream = embedded && await document.lookup(dictGet(embedded, "UF") ?? dictGet(embedded, "F") ?? dictGet(embedded, "DOS") ?? dictGet(embedded, "Mac") ?? dictGet(embedded, "Unix"));
     if (!stream?.stream || !stream.reference) continue;
@@ -48,7 +50,7 @@ export async function* copyRetainedAttachments(document: PdfRetainedDocument, st
         const value = dictGet(stream.value, key);
         if (value) dictSet(metadata, key, await copyMetadata(value));
       }
-      yield { metadata, key: `${options.prefix ?? ""}${key}`, filename, length: payload.size, chunks: payload.stream(0, payload.size, signal) };
+      yield { ...description, metadata, key: `${options.prefix ?? ""}${key}`, filename, length: payload.size, chunks: payload.stream(0, payload.size, signal) };
     }
     catch (error) { failed = true; throw error; }
     finally { await payload.close().catch(error => { if (!failed) throw error; }); }

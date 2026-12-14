@@ -293,7 +293,7 @@ for (const mode of modes) it(`preserves source font names through defaults, styl
   const result = await convert(mode, input);
   assert.equal(result.exitCode, 0, result.stderr);
   const {content} = inspect(result.output);
-  const families = content.filter(node => node.localName === "span").map(node => {
+  const families = content.filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span")).map(node => {
     const style = content.find(style => style.localName === "style" && attr(style, "name") === attr(node, "style-name"))!;
     return attr(style.children.find(child => child.localName === "text-properties")!, "font-family");
   });

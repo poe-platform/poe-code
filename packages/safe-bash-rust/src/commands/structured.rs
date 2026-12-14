@@ -30130,6 +30130,12 @@ fn eval_sql_select(
             let right_sql = stmt[kp + kw.len()..right_end].trim();
             let left = eval_sql_select(left_sql, tables, views)?;
             let right = eval_sql_select(right_sql, tables, views)?;
+            if left.columns.len() != right.columns.len() {
+                return Err(format!(
+                    "Error: SELECTs to the left and right of {} do not have the same number of result columns\n",
+                    kw.trim()
+                ));
+            }
             let mut combined: Vec<Vec<String>> = match kw {
                 " INTERSECT " => left
                     .rows
@@ -30180,17 +30186,37 @@ fn eval_sql_select(
             if let Some(op) = ord_pos {
                 let ord_end = lim_pos.filter(|&lp| lp > op).unwrap_or(stmt.len());
                 let ord_spec = stmt[op + 10..ord_end].trim();
-                let desc = ord_spec.to_ascii_uppercase().ends_with(" DESC");
+                let order_keys = split_top_level_comma(ord_spec)
+                    .into_iter()
+                    .map(|term| {
+                        let (expr, desc, nulls_first) = parse_sql_order_term(term);
+                        let index = if let Ok(position) = expr.parse::<i64>() {
+                            if position < 1 || position > left.columns.len() as i64 {
+                                return Err(format!(
+                                    "Error: ORDER BY term out of range - should be between 1 and {}\n",
+                                    left.columns.len()
+                                ));
+                            }
+                            position as usize - 1
+                        } else {
+                            find_sql_col(&left.columns, expr)
+                                .or_else(|| find_sql_col(&right.columns, expr))
+                                .ok_or_else(|| {
+                                    "Error: ORDER BY term does not match any column in the result set\n"
+                                        .to_string()
+                                })?
+                        };
+                        Ok((index, desc, nulls_first))
+                    })
+                    .collect::<Result<Vec<_>, String>>()?;
                 combined.sort_by(|a, b| {
-                    let ka = a.last().map(String::as_str).unwrap_or("");
-                    let kb = b.last().map(String::as_str).unwrap_or("");
-                    let ord = match (ka.parse::<f64>(), kb.parse::<f64>()) {
-                        (Ok(na), Ok(nb)) => {
-                            na.partial_cmp(&nb).unwrap_or(std::cmp::Ordering::Equal)
+                    for &(index, desc, nulls_first) in &order_keys {
+                        let order = compare_sql_order_values(&a[index], &b[index], desc, nulls_first);
+                        if order != std::cmp::Ordering::Equal {
+                            return order;
                         }
-                        _ => a.cmp(b),
-                    };
-                    if desc { ord.reverse() } else { ord }
+                    }
+                    std::cmp::Ordering::Equal
                 });
             }
             if let Some(lp) = lim_pos.filter(|_| !tables.preparing) {

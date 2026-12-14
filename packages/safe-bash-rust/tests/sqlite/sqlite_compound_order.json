@@ -1,0 +1,129 @@
+{
+  "setup": "CREATE TABLE t(grp INTEGER,amount INTEGER); INSERT INTO t VALUES(2,1),(1,3),(1,2),(1,2),(10,0);",
+  "cases": [
+    {
+      "sql": "SELECT grp,amount FROM t UNION SELECT grp,amount FROM t ORDER BY 1,2;",
+      "stdout": "1|2\n1|3\n2|1\n10|0\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t UNION SELECT grp,amount FROM t ORDER BY grp,amount;",
+      "stdout": "1|2\n1|3\n2|1\n10|0\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t UNION SELECT grp,amount FROM t ORDER BY 1 ASC,2 DESC;",
+      "stdout": "1|3\n1|2\n2|1\n10|0\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t UNION SELECT grp,amount FROM t ORDER BY grp DESC,amount ASC;",
+      "stdout": "10|0\n2|1\n1|2\n1|3\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t UNION SELECT grp,amount FROM t ORDER BY 2,1 DESC;",
+      "stdout": "10|0\n2|1\n1|2\n1|3\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t UNION SELECT grp,amount FROM t ORDER BY 1,2 LIMIT 1 OFFSET 1;",
+      "stdout": "1|3\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t UNION ALL SELECT grp,amount FROM t ORDER BY 1,2;",
+      "stdout": "1|2\n1|2\n1|2\n1|2\n1|3\n1|3\n2|1\n2|1\n10|0\n10|0\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t UNION ALL SELECT grp,amount FROM t ORDER BY grp,amount;",
+      "stdout": "1|2\n1|2\n1|2\n1|2\n1|3\n1|3\n2|1\n2|1\n10|0\n10|0\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t UNION ALL SELECT grp,amount FROM t ORDER BY 1 ASC,2 DESC;",
+      "stdout": "1|3\n1|3\n1|2\n1|2\n1|2\n1|2\n2|1\n2|1\n10|0\n10|0\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t UNION ALL SELECT grp,amount FROM t ORDER BY grp DESC,amount ASC;",
+      "stdout": "10|0\n10|0\n2|1\n2|1\n1|2\n1|2\n1|2\n1|2\n1|3\n1|3\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t UNION ALL SELECT grp,amount FROM t ORDER BY 2,1 DESC;",
+      "stdout": "10|0\n10|0\n2|1\n2|1\n1|2\n1|2\n1|2\n1|2\n1|3\n1|3\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t UNION ALL SELECT grp,amount FROM t ORDER BY 1,2 LIMIT 1 OFFSET 1;",
+      "stdout": "1|2\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t INTERSECT SELECT grp,amount FROM t ORDER BY 1,2;",
+      "stdout": "1|2\n1|3\n2|1\n10|0\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t INTERSECT SELECT grp,amount FROM t ORDER BY grp,amount;",
+      "stdout": "1|2\n1|3\n2|1\n10|0\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t INTERSECT SELECT grp,amount FROM t ORDER BY 1 ASC,2 DESC;",
+      "stdout": "1|3\n1|2\n2|1\n10|0\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t INTERSECT SELECT grp,amount FROM t ORDER BY grp DESC,amount ASC;",
+      "stdout": "10|0\n2|1\n1|2\n1|3\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t INTERSECT SELECT grp,amount FROM t ORDER BY 2,1 DESC;",
+      "stdout": "10|0\n2|1\n1|2\n1|3\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t INTERSECT SELECT grp,amount FROM t ORDER BY 1,2 LIMIT 1 OFFSET 1;",
+      "stdout": "1|3\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t EXCEPT SELECT grp,amount FROM t WHERE grp=10 ORDER BY 1,2;",
+      "stdout": "1|2\n1|3\n2|1\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t EXCEPT SELECT grp,amount FROM t WHERE grp=10 ORDER BY grp,amount;",
+      "stdout": "1|2\n1|3\n2|1\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t EXCEPT SELECT grp,amount FROM t WHERE grp=10 ORDER BY 1 ASC,2 DESC;",
+      "stdout": "1|3\n1|2\n2|1\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t EXCEPT SELECT grp,amount FROM t WHERE grp=10 ORDER BY grp DESC,amount ASC;",
+      "stdout": "2|1\n1|2\n1|3\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t EXCEPT SELECT grp,amount FROM t WHERE grp=10 ORDER BY 2,1 DESC;",
+      "stdout": "2|1\n1|2\n1|3\n"
+    },
+    {
+      "sql": "SELECT grp,amount FROM t EXCEPT SELECT grp,amount FROM t WHERE grp=10 ORDER BY 1,2 LIMIT 1 OFFSET 1;",
+      "stdout": "1|3\n"
+    },
+    {
+      "sql": "SELECT 2 AS grp,1 AS amount UNION SELECT 1,3 ORDER BY 1,2;",
+      "stdout": "1|3\n2|1\n"
+    },
+    {
+      "sql": "SELECT 2 AS grp,1 AS amount UNION SELECT 1,3 ORDER BY 1,2 LIMIT 1 OFFSET 1;",
+      "stdout": "2|1\n"
+    },
+    {
+      "sql": "SELECT 2 AS grp,1 AS amount UNION SELECT 1 AS other,3 ORDER BY other;",
+      "stdout": "1|3\n2|1\n"
+    },
+    {
+      "sql": "SELECT grp AS \"Group key\",amount FROM t UNION SELECT grp,amount FROM t ORDER BY \"Group key\",amount;",
+      "stdout": "1|2\n1|3\n2|1\n10|0\n"
+    },
+    {
+      "sql": "SELECT 'z' AS grp,1 AS amount UNION ALL SELECT 'a',3 ORDER BY grp,amount;",
+      "stdout": "a|3\nz|1\n"
+    },
+    {
+      "sql": "SELECT NULL AS grp,1 AS amount UNION ALL SELECT 2,3 UNION ALL SELECT 1,2 ORDER BY grp NULLS LAST,amount DESC;",
+      "stdout": "1|2\n2|3\n|1\n"
+    },
+    {
+      "sql": "SELECT NULL AS grp,1 AS amount UNION ALL SELECT 2,3 UNION ALL SELECT 1,2 ORDER BY grp DESC NULLS FIRST,amount;",
+      "stdout": "|1\n2|3\n1|2\n"
+    }
+  ]
+}

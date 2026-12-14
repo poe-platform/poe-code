@@ -32,6 +32,7 @@ mod sqlite_comparison_results;
 mod sqlite_composite_delete;
 mod sqlite_composite_primary_key;
 mod sqlite_compound_foreign_keys;
+mod sqlite_compound_order;
 mod sqlite_computed_limit;
 mod sqlite_computed_order;
 mod sqlite_concat;

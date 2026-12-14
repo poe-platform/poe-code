@@ -279,6 +279,8 @@ export interface PdfPlacedGlyph {
   readonly color: PdfRgbColor;
   readonly renderMode?: number | undefined;
   readonly mcid?: number | undefined;
+  /** ActualText marked-content occurrence within an evaluation, including Form invocations. */
+  readonly actualTextSpan?: number | undefined;
   readonly actualText?: string | undefined;
   readonly storedActualText?: PdfStoredBytes | undefined;
   /** Device RGB transfer tables applied only when painting, never to extracted samples. */

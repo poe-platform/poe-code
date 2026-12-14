@@ -777,3 +777,9 @@ The Senate, IRS and repeated-glyph pages also exercise retained previews in
 `../render/glyph-preview-quota.test.ts`: the pre-optimization RGBA hashes are
 preserved while bounding backing-file peaks and read/write traffic at 50 MiB
 per file, including an 8-DPI preview of all 7,000 glyphs.
+
+`actual-text-repeat.pdf` is a minimal generated PDF with two independent
+`/ActualText (ONE)` spans painting A and B at different baselines. Poppler
+24.02.0 emits two ONE occurrences in logical, raw, and layout modes; PDFium
+extracts `ONEONE`. These recorded results are checked by
+`scripts/pdf-actual-text-spans.test.ts` without invoking native tools.

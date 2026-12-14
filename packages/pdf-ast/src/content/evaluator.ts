@@ -1136,7 +1136,7 @@ export interface PdfEvaluationShadingRequest {
   readonly blendMode: string | undefined;
 }
 
-interface EvaluationFrame {pushed:boolean;hidden:boolean;mcid:number|undefined;actualText:string|PdfStoredBytes|undefined;savedState?:GraphicsState;resourceScope?:boolean}
+interface EvaluationFrame {pushed:boolean;hidden:boolean;mcid:number|undefined;actualText:string|PdfStoredBytes|undefined;actualTextSpan:number|undefined;savedState?:GraphicsState;resourceScope?:boolean}
 
 export type PdfEvaluationRequest = { readonly kind: "dictionary-value"; readonly dict: PdfCosDict; readonly key: string; readonly preserveDeferred?: boolean } | { readonly kind: "array-reference"; readonly items: import("../ast.js").PdfStoredItems; readonly objectNumber: number } | { readonly kind: "dash-array"; readonly array: import("../ast.js").PdfCosArray; readonly storage: PdfPixelStorage; readonly resolveReferences?: boolean } | { readonly kind: "array-item"; readonly items: import("../ast.js").PdfStoredItems; readonly position: number } | { readonly kind: "string-bytes"; readonly value: import("../ast.js").PdfStoredBytes; readonly offset: number; readonly length: number } | {readonly kind:"font-width";readonly widths:import("../fonts/stored-widths.js").StoredFontWidths;readonly code:number}
   | {readonly kind:"font-unicode";readonly lookup:(code:number)=>Promise<string|undefined>;readonly code:number}
@@ -1193,6 +1193,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
   let insideSoftMask = false, maskIdentity = 0;
   let type3Depth = 0;
   let textShowSequence = 0;
+  let actualTextSequence = 0;
+  const actualTextScopes = new WeakMap<object, number>();
   function* emit(operation: PdfPaintOperation): EvaluationWork {
     // Each call owns its new operation and its path/glyph/group value until
     // publication. Images may come from the caller, so copy those before adding
@@ -1666,7 +1668,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     depth: number,
     mcid?: number,
     actualText?: string | PdfStoredBytes,
-    storedSegments?: PdfStoredPath
+    storedSegments?: PdfStoredPath,
+    actualTextSpan?: number
   ): EvaluationWork<boolean> {
     const st = curState();
     if (!st.fillPatternName || !resources) return false;
@@ -1751,7 +1754,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
           ];
           const tileState = { ...curState(), fillPatternName: undefined, ctm: tileCtm, initialCtm: tileCtm };
           yield* appendClip(tileState, tileClip); stateStack.push(tileState);
-          try { yield* walkNodes({ ...nodes }, mcid, actualText, patternResources, patternFonts, depth + 1); }
+          try { yield* walkNodes({ ...nodes }, mcid, actualText, patternResources, patternFonts, depth + 1, undefined, actualTextSpan); }
           finally { stateStack.pop(); }
         }
       }
@@ -1766,7 +1769,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     depth: number,
     mcid?: number,
     actualText?: string | PdfStoredBytes,
-    maskGroup = false
+    maskGroup = false,
+    actualTextSpan?: number
   ): EvaluationWork<PdfRect | undefined> {
     const st = curState();
     const group = yield* resolveEvaluationDict(yield* lookupEvaluationDictionary(form.dict, "Group", true), undefined, true);
@@ -1848,7 +1852,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     if (formClip) yield* appendClip(nextState, formClip);
     stateStack.push(nextState);
     try {
-      yield* walkNodes(formNodes, mcid, actualText, formResDict, formFonts, depth + 1);
+      yield* walkNodes(formNodes, mcid, actualText, formResDict, formFonts, depth + 1, undefined, actualTextSpan);
     } finally {
       stateStack.pop();
       capturedOperations = parentOperations;
@@ -1858,8 +1862,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
   };
 
   function* markedContext(node: Extract<PdfContentNode, { kind: "marked-content" }>,
-    mcid: number | undefined, actualText: string | PdfStoredBytes | undefined, activeResources: PdfCosDict | undefined
-  ): EvaluationWork<{ mcid: number | undefined; actualText: string | PdfStoredBytes | undefined } | undefined> {
+    mcid: number | undefined, actualText: string | PdfStoredBytes | undefined, activeResources: PdfCosDict | undefined, actualTextSpan: number | undefined
+  ): EvaluationWork<{ mcid: number | undefined; actualText: string | PdfStoredBytes | undefined; actualTextSpan: number | undefined } | undefined> {
     let resolvedMcid = node.mcid;
     let resolvedActualText: string | PdfStoredBytes | undefined = node.actualText ?? node.storedActualText;
     if (typeof node.properties === "string" && activeResources) {
@@ -1886,7 +1890,16 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
         }
       }
     }
-    return { mcid: resolvedMcid ?? mcid, actualText: resolvedActualText ?? actualText };
+    if (resolvedActualText !== undefined) {
+      // The buffered parser splits one tag across q/Q boundaries. Those
+      // fragments share a scope; streamed Form invocations enter fresh tags.
+      actualTextSpan = node.scope ? actualTextScopes.get(node.scope) : undefined;
+      if (actualTextSpan === undefined) {
+        actualTextSpan = ++actualTextSequence;
+        if (node.scope) actualTextScopes.set(node.scope, actualTextSpan);
+      }
+    }
+    return { mcid: resolvedMcid ?? mcid, actualText: resolvedActualText ?? actualText, actualTextSpan };
   }
 
   function* walkNodes(
@@ -1896,7 +1909,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
     activeResources: PdfCosDict | undefined = params.resourcesDict,
     activeFonts: FontScope = fonts,
     depth = 0,
-    initialNode?: PdfContentEvent
+    initialNode?: PdfContentEvent,
+    actualTextSpan?: number
   ): EvaluationWork {
     const graphics: EvaluationFrame[] = [], marked: EvaluationFrame[] = [];
     const resourceScopes: Array<{ resources: PdfCosDict | undefined; fonts: FontScope }> = [];
@@ -1934,7 +1948,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
           if (parent) restoreGroup(parent);
         } else {
           const parent = yield* popGroup(marked, storedMarked);
-          if (parent) ({ hidden, mcid, actualText } = parent);
+          if (parent) ({ hidden, mcid, actualText, actualTextSpan } = parent);
         }
         continue;
       }
@@ -1942,7 +1956,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
         const pushed = node.group.kind === "graphics-group";
         const groups = pushed ? graphics : marked;
         const storedGroups = pushed ? storedGraphics : storedMarked;
-        const frame:EvaluationFrame={pushed,hidden,mcid,actualText,...(storedGroups&&pushed?{savedState:curState()}: {})};
+        const frame:EvaluationFrame={pushed,hidden,mcid,actualText,actualTextSpan,...(storedGroups&&pushed?{savedState:curState()}: {})};
         if (node.group.kind === "graphics-group" && node.group.resources) {
           frame.resourceScope = true;
           resourceScopes.push({ resources: activeResources, fonts: activeFonts });
@@ -1955,8 +1969,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
           if(storedGroups)stateStack[stateStack.length-1]=next;else stateStack.push(next);
         }
         else if (!hidden && node.group.kind === "marked-content") {
-          const context = yield* markedContext(node.group, mcid, actualText, activeResources);
-          if (context) ({ mcid, actualText } = context);
+          const context = yield* markedContext(node.group, mcid, actualText, activeResources, actualTextSpan);
+          if (context) ({ mcid, actualText, actualTextSpan } = context);
           else hidden = true;
         }
         continue;
@@ -1965,13 +1979,13 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
       switch (node.kind) {
         case "graphics-group":
           stateStack.push({ ...curState(), ctm: [...curState().ctm] as Matrix6 });
-          yield* walkNodes(node.ops, mcid, actualText, node.resources ?? activeResources, node.resources ? [node.resources] : activeFonts, depth);
+          yield* walkNodes(node.ops, mcid, actualText, node.resources ?? activeResources, node.resources ? [node.resources] : activeFonts, depth, undefined, actualTextSpan);
           if (stateStack.length > 1) stateStack.pop();
           break;
 
         case "marked-content": {
-          const context = yield* markedContext(node, mcid, actualText, activeResources);
-          if (context) yield* walkNodes(node.children, context.mcid, context.actualText, activeResources, activeFonts, depth);
+          const context = yield* markedContext(node, mcid, actualText, activeResources, actualTextSpan);
+          if (context) yield* walkNodes(node.children, context.mcid, context.actualText, activeResources, activeFonts, depth, undefined, context.actualTextSpan);
           break;
         }
 
@@ -2043,7 +2057,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
           const isFill = !st.fillNonmarking && ["f", "F", "f*", "B", "B*", "b", "b*"].includes(node.paint);
           const isStroke = !st.strokeNonmarking && ["S", "s", "B", "B*", "b", "b*"].includes(node.paint);
           const evaluatedFillPattern = isFill && !!st.fillPatternName && (yield* paintPattern(transformedSegments,
-            node.paint.includes("*") ? "evenodd" : "nonzero", activeResources, activeFonts, depth, mcid, actualText, storedSegments));
+            node.paint.includes("*") ? "evenodd" : "nonzero", activeResources, activeFonts, depth, mcid, actualText, storedSegments, actualTextSpan));
           if ((!isFill || evaluatedFillPattern) && !isStroke) {
             yield* applyClip();
             break;
@@ -2104,7 +2118,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 }, patternMask, activeResources, activeFonts, depth);
               } else if (sub === "Form") {
                 if (depth >= 8) throw new PdfError("E_LIMIT", "PDF Form nesting limit exceeded");
-                yield* paintForm(xobjNode, activeResources, activeFonts, depth, mcid, actualText);
+                yield* paintForm(xobjNode, activeResources, activeFonts, depth, mcid, actualText, false, actualTextSpan);
               }
             }
           }
@@ -2219,7 +2233,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                         font.fontResources ?? activeResources,
                         activeFonts,
                         depth + 1,
-                        firstOp
+                        firstOp,
+                        actualTextSpan
                       );
                     } finally { type3Depth--; stateStack.pop(); }
                     evaluatedType3 = true;
@@ -2345,7 +2360,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                   const isFillGlyph = !st.fillNonmarking && (st.textRenderMode === 0 || st.textRenderMode === 2 || st.textRenderMode === 4 || st.textRenderMode === 6);
                   const isStrokeGlyph = !st.strokeNonmarking && (st.textRenderMode === 1 || st.textRenderMode === 2 || st.textRenderMode === 5 || st.textRenderMode === 6);
                   const patterned = isFillGlyph && !!st.fillPatternName && (yield* paintPattern(transformedGlyphSegs, "nonzero",
-                    activeResources, activeFonts, depth, mcid, actualText, transformedStoredGlyph));
+                    activeResources, activeFonts, depth, mcid, actualText, transformedStoredGlyph, actualTextSpan));
                   const paint: PdfEvaluatedPath = {
                     segments: transformedGlyphSegs,
                     ...(transformedStoredGlyph?{storedSegments:transformedStoredGlyph}:{}),
@@ -2437,6 +2452,7 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 ...(st.blendMode && st.blendMode !== "Normal" ? { blendMode: st.blendMode } : {}),
                 ...(st.clipRect ? { clipRect: [...st.clipRect] as [number, number, number, number] } : {}),
                 mcid,
+                ...(actualTextSpan !== undefined ? { actualTextSpan } : {}),
                 ...(typeof actualText === "string" ? { actualText } : actualText ? { storedActualText: actualText } : {}),
               } });
               tm = multiplyMatrices([1, 0, 0, 1, vertical ? 0 : advUser, vertical ? advUser : 0], tm);

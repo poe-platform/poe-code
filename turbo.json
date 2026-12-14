@@ -1932,7 +1932,9 @@
         "$TURBO_ROOT$/scripts/pdf-jpx-alpha.test.ts",
         "$TURBO_ROOT$/packages/safe-bash-command-pdftoppm/src/**",
         "$TURBO_ROOT$/scripts/pdf-parser-memory.test.ts",
-        "$TURBO_ROOT$/packages/safe-bash-command-pdftk/src/**"
+        "$TURBO_ROOT$/packages/safe-bash-command-pdftk/src/**",
+        "$TURBO_ROOT$/scripts/pdf-actual-text-spans.test.ts",
+        "$TURBO_ROOT$/packages/safe-bash-command-pdftotext/src/**"
       ]
     },
     "@poe-code/safe-fs#test:unit": {

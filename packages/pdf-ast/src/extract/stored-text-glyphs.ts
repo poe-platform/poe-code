@@ -32,7 +32,8 @@ export async function* glyphText(glyph: PdfTextGlyph, signal: AbortSignal): Asyn
 export function glyphFontName(glyph:PdfTextGlyph,signal:AbortSignal):AsyncGenerator<string,void,void>{return rawText(glyph.fontName,glyph.storedFontName,signal);}
 
 export async function sameReplacement(a: PdfPlacedGlyph, b: PdfPlacedGlyph, signal: AbortSignal): Promise<boolean> {
-  if (b.actualText === undefined && !b.storedActualText) return false;
+  if (a.actualTextSpan !== b.actualTextSpan || (b.actualText === undefined && !b.storedActualText)) return false;
+  if (a.actualTextSpan !== undefined) return true;
   if (a.actualText !== undefined && b.actualText !== undefined) return a.actualText === b.actualText;
   const first = a.storedActualText, second = b.storedActualText;
   if (a.actualText === undefined && b.actualText === undefined && first && second

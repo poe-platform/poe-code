@@ -266,6 +266,7 @@ export class PdfRawTextIndex {
         const projected: PdfRawTextGlyph = { charCode: glyph.charCode, unicode: glyph.unicode, renderMode: glyph.renderMode, bbox: [...glyph.bbox], baselineY: glyph.baselineY,
           advanceWidth: glyph.advanceWidth, matrix: [...glyph.matrix], ...(glyph.vertical ? {vertical:true} : {}), fontSize: glyph.fontSize, ...(glyph.type3HtmlFontSize !== undefined ? { type3HtmlFontSize: glyph.type3HtmlFontSize } : {}), ...(glyph.type3FontSize !== undefined ? { type3FontSize: glyph.type3FontSize } : {}), fontName: this.options.retainFontNames?glyph.fontName:"", color: { ...glyph.color },
           ...(this.options.retainFontNames&&glyph.storedFontName?{storedFontName:{...glyph.storedFontName}}:{}),
+          ...(glyph.actualTextSpan !== undefined ? { actualTextSpan: glyph.actualTextSpan } : {}),
           ...(glyph.actualText !== undefined ? { actualText: glyph.actualText } : {}), ...(glyph.storedActualText ? { storedActualText: { ...glyph.storedActualText } } : {}), ...(glyph.mcid !== undefined ? { mcid: glyph.mcid } : {}),
           ...(glyph.clipRect ? { clipRect: [...glyph.clipRect] } : {}) };
         if (pending && pending.mcid === projected.mcid && await sameReplacement(pending, projected, this.signal)) {

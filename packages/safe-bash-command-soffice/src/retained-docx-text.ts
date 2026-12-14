@@ -583,7 +583,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           color = docxRunTextColor(Number(shading - 1n));
         const imprint = !reference && !math && !image && Boolean(await runProperties?.imprints.get(BigInt(run.name.start)));
         const shadow = !reference && !math && !image && Boolean(await runProperties?.shadows.get(BigInt(run.name.start)));
-        const emphasis = !reference && !math && !image ? Number(await runProperties?.emphasis.get(BigInt(run.name.start)) ?? 0n) : 0;
+        const retainedEmphasis = !reference && !math && !image ? await runProperties?.emphasis.get(BigInt(run.name.start)) : undefined;
+        const emphasis = retainedEmphasis === 0n ? 5 : Number(retainedEmphasis ?? 0n);
         const combineBrackets = Object.keys(docxCombineBrackets)[Number(await runProperties?.combineBrackets.get(BigInt(run.name.start)) ?? 0n)];
         const combine = !reference && !math && !image && Boolean(inherited & (1n << 51n));
         const rotation = !reference && !math && !image && Boolean(inherited & (1n << 50n));
@@ -606,7 +607,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[118] = Number(outline);
           if (imprint) bytes[118] |= 8;
           if (shadow) bytes[118] |= 4;
-          // Keep emphasis separate from the independent low-bit run effects.
+          // The high nibble keeps 1–4 for marks and 5 for explicit none; 0 is unspecified.
           bytes[118] |= emphasis << 4;
           view.setFloat64(96, sourceFontPosition); view.setFloat64(104, sourceFontSize);
           bytes[91] = pageField === "NUMPAGES" ? 2 : Number(!!pageField);

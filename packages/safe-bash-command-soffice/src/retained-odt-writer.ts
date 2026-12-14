@@ -176,6 +176,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (size ? ` fo:font-size="${size}pt"` : "") + (active.color ? ` fo:color="#${active.color}"` : "") +
             (active.characterSpacing ? ` fo:letter-spacing="${active.characterSpacing / 20}pt"` : "") +
             (active.horizontalScale ? ` style:text-scale="${active.horizontalScale}%"` : "") +
+            (active.emphasis !== undefined ? ` style:text-emphasize="${["none", "dot above", "circle above", "accent above", "dot below"][active.emphasis]}"` : "") +
             (active.outline ? ' style:text-outline="true"' : "") +
             (active.shadow ? ' fo:text-shadow="1pt 1pt"' : "") +
             (active.imprint ? ' style:font-relief="engraved"' : active.emboss ? ' style:font-relief="embossed"' : "") +

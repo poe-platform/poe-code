@@ -214,7 +214,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     let defaultBoldCs = false;
     let defaultItalicCs = false;
     let defaultTurkish = false;
-    let defaultDoubleStrike = false, defaultSpacing = 0, defaultShadow = false, defaultImprint = false, defaultEmphasis = 0, defaultShading = 0n, defaultBorder = 0n;
+    let defaultDoubleStrike = false, defaultSpacing = 0, defaultShadow = false, defaultImprint = false, defaultEmphasis = -1, defaultShading = 0n, defaultBorder = 0n;
     let defaults = 0n, defaultStyle: RetainedXmlNode | undefined, styleCount = 0;
     if (definitions) {
       const documentDefaults = await child(definitions, definitions.root, "docDefaults");
@@ -234,7 +234,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       defaultShadow = !!shadow && await enabled(definitions, shadow);
       const imprint = pdf && await child(definitions, properties, "imprint");
       defaultImprint = !!imprint && await enabled(definitions, imprint);
-      defaultEmphasis = await emphasisKind(definitions, properties) ?? 0;
+      defaultEmphasis = await emphasisKind(definitions, properties) ?? -1;
       defaults = (await size(definitions, properties) ?? 0n) << 5n;
       for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n], ["strike", 1n << 42n], ["outline", pdf ? 1n << 62n : 0n], ["emboss", pdf ? 1n << 63n : 0n]] as const) {
         const value = await child(definitions, properties, name);
@@ -389,7 +389,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let activeSpacing = depth > 1 ? Number(await spacingScopes.get(BigInt(depth - 1)) ?? BigInt(defaultSpacing + 2147483648)) - 2147483648 : defaultSpacing;
       let activeBorder = depth > 1 ? await borderScopes.get(BigInt(depth - 1)) ?? defaultBorder : defaultBorder;
       let activeShading = depth > 1 ? await shadingScopes.get(BigInt(depth - 1)) ?? defaultShading : defaultShading;
-      let activeEmphasis = depth > 1 ? Number(await emphasisScopes.get(BigInt(depth - 1)) ?? BigInt(defaultEmphasis)) : defaultEmphasis;
+      let activeEmphasis = depth > 1 ? Number(await emphasisScopes.get(BigInt(depth - 1)) ?? BigInt(defaultEmphasis + 1)) - 1 : defaultEmphasis;
       let tableBold = depth > 1 ? await tableBoldScopes.get(BigInt(depth - 1)) ?? 0n : 0n;
       let tableItalic = depth > 1 ? await tableItalicScopes.get(BigInt(depth - 1)) ?? 0n : 0n;
       let tableSmallCap = depth > 1 ? await tableSmallCapsScopes.get(BigInt(depth - 1)) ?? 0n : 0n;
@@ -435,7 +435,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         tableOutline = !pdf || outlineDefined ? 0n : await tableOutlines?.get(BigInt(node.name.start)) ?? 0n;
         tableEmboss = !pdf || embossDefined || imprintDefined ? 0n : await tableEmbosses?.get(BigInt(node.name.start)) ?? 0n;
         await paragraphStyles.set(BigInt(node.name.start), active);
-        if (activeEmphasis) await emphasis.set(BigInt(node.name.start), BigInt(activeEmphasis));
+        if (activeEmphasis >= 0) await emphasis.set(BigInt(node.name.start), BigInt(activeEmphasis));
         if (activeBorder) await borders.set(BigInt(node.name.start), activeBorder);
         if (tableShadow ? tableShadow === 2n : activeShadow) await shadows.set(BigInt(node.name.start), 1n);
         if (tableImprint ? tableImprint === 2n : activeImprint) await imprints.set(BigInt(node.name.start), 1n);
@@ -538,7 +538,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (activeShading) await shading.set(BigInt(node.name.start), activeShading);
         if (activeImprint) await imprints.set(BigInt(node.name.start), 1n);
         if (activeShadow) await shadows.set(BigInt(node.name.start), 1n);
-        if (activeEmphasis) await emphasis.set(BigInt(node.name.start), BigInt(activeEmphasis));
+        if (activeEmphasis >= 0) await emphasis.set(BigInt(node.name.start), BigInt(activeEmphasis));
         if (activeSpacing) await spacing.set(BigInt(node.name.start), BigInt(activeSpacing + 2147483648));
       }
       await combineBracketScopes.set(BigInt(depth), activeBrackets);
@@ -560,7 +560,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       await doubleStrikeScopes.set(BigInt(depth), BigInt(activeDoubleStrike));
       await borderScopes.set(BigInt(depth), activeBorder);
       await shadingScopes.set(BigInt(depth), activeShading);
-      await emphasisScopes.set(BigInt(depth), BigInt(activeEmphasis));
+      // Zero in the scope table means unspecified; explicit none remains emphasis 0.
+      await emphasisScopes.set(BigInt(depth), BigInt(activeEmphasis + 1));
       await scopes.set(BigInt(depth), active);
       await imprintScopes.set(BigInt(depth), BigInt(activeImprint));
       await shadowScopes.set(BigInt(depth), BigInt(activeShadow));

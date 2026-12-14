@@ -345,6 +345,26 @@ impl<'a> Resources<'a> {
                 let extractable = unicode.is_some() || dict.get(b"ToUnicode").is_none()
                     && encoding.as_ref().is_none_or(|v| v.word() == Some(b"/WinAnsiEncoding"))
                     && !matches!(family, b"Symbol" | b"ZapfDingbats");
+                if let Some(value) = encoding.as_ref().and_then(|v| v.get(b"Differences")) {
+                    let Value::Array(values) = objects.resolve(value)? else { return None; };
+                    let mut code = 0u16;
+                    for value in values {
+                        if let Some(n) = value.number() {
+                            if !(0. ..=255.).contains(&n) || n.fract() != 0. { return None; }
+                            code = n as u16;
+                        } else {
+                            if code > 255 { return None; }
+                            // Undefined glyphs have no text, but an explicit ToUnicode wins.
+                            if value.word()? == b"/.notdef"
+                                && let std::collections::btree_map::Entry::Vacant(entry) = unicode.get_or_insert_default().entry(code)
+                            {
+                                objects.remaining_bytes = objects.remaining_bytes.checked_sub(96)?;
+                                entry.insert(String::new());
+                            }
+                            code += 1;
+                        }
+                    }
+                }
                 let name = Rc::from(String::from_utf8_lossy(family).as_ref());
                 let font=Rc::new(Font {
                         metrics,
@@ -832,6 +852,7 @@ impl<'a> PageSource<'a> {
                 let decoded = if let Some(value)=unicode {std::borrow::Cow::Borrowed(value)}
                     else if matches!(program,Program::CidTrueType{..}) {return None;}
                     else {std::borrow::Cow::Owned(text(&[u8::try_from(code).ok()?]))};
+                if decoded.is_empty() { return Some(()); }
                 objects.remaining_bytes=objects.remaining_bytes.checked_sub(decoded.len())?;
                 // Group along the text axis, independently of the page's /Rotate.
                 let scale = matrix[0].hypot(matrix[1]);

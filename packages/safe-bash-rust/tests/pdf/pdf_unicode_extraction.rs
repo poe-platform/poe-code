@@ -503,3 +503,152 @@ fn macroman_simple_fonts_decode_ascii_accents_and_punctuation() {
         }
     }
 }
+
+fn type3_notdef_pdf(mapped: bool, code: u8, width: u16) -> Vec<u8> {
+    let mapping = if mapped {
+        format!("3 beginbfchar <01> <0041> <03> <0042> <{code:02X}> <005A> endbfchar")
+    } else {
+        "2 beginbfchar <01> <0041> <03> <0042> endbfchar".into()
+    };
+    let widths = (0..=65)
+        .map(|n| match n {
+            1 | 3 => "600".into(),
+            n if n == code => width.to_string(),
+            _ => "0".into(),
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    classic_pdf(&[
+        b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+        b"<< /Type /Pages /Count 1 /Kids [3 0 R] /MediaBox [0 0 200 100] >>".to_vec(),
+        b"<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>".to_vec(),
+        stream(format!("BT /F1 20 Tf 20 40 Td <01{code:02X}03> Tj ET").as_bytes()),
+        format!("<< /Type /Font /Subtype /Type3 /FontBBox [0 0 600 700] /FontMatrix [.001 0 0 .001 0 0] /CharProcs << /a 7 0 R /b 7 0 R /.notdef 8 0 R >> /Encoding << /Differences [0 /.notdef /a /.notdef /b 65 /.notdef] >> /FirstChar 0 /LastChar 65 /Widths [{widths}] /ToUnicode 6 0 R >>").into_bytes(),
+        stream(format!("begincmap 1 begincodespacerange <00> <FF> endcodespacerange {mapping} endcmap").as_bytes()),
+        stream(b"600 0 0 0 600 700 d1 40 40 500 600 re f"),
+        stream(format!("{width} 0 d0").as_bytes()),
+    ])
+}
+
+#[test]
+fn type3_notdef_is_omitted_but_explicit_unicode_wins() {
+    for (mapped, code, expected) in [
+        (false, 0, "AB"),
+        (false, 65, "AB"),
+        (true, 0, "AZB"),
+        (true, 2, "AZB"),
+    ] {
+        let (mut sh, fs) = shell();
+        run_fuse_future(write_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            &type3_notdef_pdf(mapped, code, 0),
+            &Default::default(),
+        ))
+        .unwrap();
+        for mode in ["", "-layout", "-raw", "-bbox", "-bbox-layout"] {
+            let result = sh.exec(&format!("pdftotext {mode} /input.pdf -")).unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            assert!(!result.stdout.contains('\0'), "{mode}: {:?}", result.stdout);
+            if mode.starts_with("-bbox") {
+                office_package_rust::xml::parse(
+                    result.stdout.split_once('>').unwrap().1,
+                    None,
+                    None,
+                )
+                .unwrap();
+                assert!(
+                    result.stdout.contains(&format!(">{expected}</word>")),
+                    "{mode}: {}",
+                    result.stdout
+                );
+            } else {
+                assert_eq!(result.stdout.trim(), expected, "{mode}");
+            }
+        }
+    }
+}
+
+#[test]
+fn type3_notdef_keeps_advance_and_real_fixture_has_no_nul() {
+    let (mut sh, fs) = shell();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
+        &type3_notdef_pdf(false, 0, 600),
+        &Default::default(),
+    ))
+    .unwrap();
+    let result = sh.exec("pdftotext -bbox /input.pdf -").unwrap();
+    assert_eq!(result.exit_code, 0, "{}", result.stderr);
+    assert!(
+        result.stdout.contains("xMax=\"56.000000\""),
+        "{}",
+        result.stdout
+    );
+    assert!(!result.stdout.contains('\0'));
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
+        include_bytes!("../../../pdf-ast/src/fixtures/pdfjs-issue14953.pdf"),
+        &Default::default(),
+    ))
+    .unwrap();
+    for mode in ["", "-layout", "-raw", "-bbox", "-bbox-layout"] {
+        let result = sh.exec(&format!("pdftotext {mode} /input.pdf -")).unwrap();
+        assert_eq!(result.exit_code, 0, "{mode}: {}", result.stderr);
+        assert!(!result.stdout.contains('\0'), "{mode}: {:?}", result.stdout);
+        assert!(!result.stdout.trim().is_empty());
+        if mode.starts_with("-bbox") {
+            office_package_rust::xml::parse(result.stdout.split_once('>').unwrap().1, None, None)
+                .unwrap();
+        }
+    }
+}
+
+#[test]
+fn type3_notdef_budget_errors_preserve_output_and_allow_retry() {
+    let (mut sh, fs) = shell();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/input.pdf",
+        &type3_notdef_pdf(false, 0, 0),
+        &Default::default(),
+    ))
+    .unwrap();
+    for limits in [
+        safe_bash_rust::ShellLimits {
+            max_memory_bytes: 0,
+            ..Default::default()
+        },
+        safe_bash_rust::ShellLimits {
+            max_output_bytes: 1,
+            ..Default::default()
+        },
+    ] {
+        for mode in ["", "-layout", "-raw", "-bbox"] {
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/out.txt",
+                b"KEEP",
+                &Default::default(),
+            ))
+            .unwrap();
+            sh.set_limits(limits.clone());
+            let result = sh.exec(&format!("pdftotext {mode} /input.pdf /out.txt"));
+            assert!(
+                !matches!(&result, Ok(r) if r.exit_code == 0),
+                "{mode}, {limits:?}: {result:?}"
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.txt", &Default::default()))
+                    .unwrap(),
+                b"KEEP"
+            );
+            sh.set_limits(Default::default());
+            let result = sh.exec("pdftotext /input.pdf -").unwrap();
+            assert_eq!(result.exit_code, 0, "{}", result.stderr);
+            assert_eq!(result.stdout.trim(), "AB");
+        }
+    }
+}

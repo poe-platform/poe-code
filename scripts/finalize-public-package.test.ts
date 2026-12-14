@@ -149,6 +149,23 @@ describe("standalone public npm artifacts", () => {
       expect(fs.readFileSync(root + "/" + filename, "utf8")).toBe(contents);
     }
   });
+  it("retains UPNG's declared entry points while omitting its duplicate browser bundle", () => {
+    const root = "/package", upng = root + "/dist/node_modules/@pdf-lib/upng";
+    const manifest = { name: "@pdf-lib/upng", version: "1.0.1", main: "cjs/UPNG.js", module: "UPNG.js", unpkg: "dist/UPNG.min.js", types: "index.d.ts" };
+    const retained = {
+      [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),
+      [upng + "/package.json"]: JSON.stringify(manifest),
+      [upng + "/LICENSE"]: "MIT license",
+      [root + "/dist/node_modules/other/dist/UPNG.js"]: "unqualified runtime",
+      ...Object.fromEntries([manifest.main, manifest.module, manifest.unpkg, manifest.types].map(file => [upng + "/" + file, file]))
+    };
+    vol.reset();
+    vol.fromJSON({ ...retained, [upng + "/dist/UPNG.js"]: retained[upng + "/" + manifest.unpkg] });
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(retained);
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(retained);
+  });
   it("omits unused standalone Pako bundles while retaining each modular runtime and license", () => {
     const root = "/package", modules = root + "/dist/node_modules";
     const owners = ["@pdf-lib/fontkit", "@pdf-lib/standard-fonts", "@pdf-lib/upng", "pdf-lib"];

@@ -83,6 +83,8 @@ export const developmentArtifactPaths = [
   "node_modules/object-inspect/test",
   "node_modules/pdf-lib/node_modules/tslib/test",
   "node_modules/pdf-lib/src",
+  // Byte-identical to the retained dist/UPNG.min.js declared by unpkg.
+  "node_modules/@pdf-lib/upng/dist/UPNG.js",
   // These Pako copies load index.js and lib/, never their standalone browser bundles.
   "node_modules/@pdf-lib/fontkit/node_modules/pako/dist",
   "node_modules/@pdf-lib/standard-fonts/node_modules/pako/dist",

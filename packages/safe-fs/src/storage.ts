@@ -7,6 +7,8 @@ export interface PagedStorageContext {
   readonly cwd: string;
   readonly env: Readonly<Record<string, string | undefined>>;
   readonly signal: AbortSignal;
+  /** Cooperative working-byte admission, shared with the caller's operation. */
+  readonly memoryBudget?: { reserve(bytes: number): () => void };
   readonly registerCleanup?: (cleanup: () => Promise<void>) => void;
 }
 
@@ -64,6 +66,9 @@ export class PagedStorageCache {
  * close() on every outcome. Memory filesystems still retain
  * spilled data in RAM, so large workloads require an external backing provider. */
 export class PagedStorage {
+  readonly memoryBudget: PagedStorageContext["memoryBudget"];
+  private readonly memoryReleases: Array<() => void> = [];
+  private pagesAdmitted = false;
   private readonly pages = new Map<number, Page>();
   private readonly pageBytes: number;
   private readonly maxPages: number;
@@ -76,8 +81,9 @@ export class PagedStorage {
   private closing: Promise<void> | undefined;
 
   constructor(private readonly context: PagedStorageContext, maxPages?: number, private readonly cache?: PagedStorageCache) {
+    this.memoryBudget = context.memoryBudget;
     this.pageBytes = cache?.pageBytes ?? defaultPageBytes;
-    this.maxPages = maxPages === undefined ? Math.floor(defaultStorageCacheBytes / this.pageBytes) : maxPages;
+    this.maxPages = maxPages ?? (context.memoryBudget ? 1 : Math.floor(defaultStorageCacheBytes / this.pageBytes));
     if (!Number.isSafeInteger(this.maxPages) || this.maxPages < 1) throw new RangeError("Invalid storage page cache size");
     this.signal = AbortSignal.any([context.signal, this.controller.signal]);
     context.registerCleanup?.(() => this.close());
@@ -89,6 +95,13 @@ export class PagedStorage {
     const offset = this.end;
     this.end += length;
     return offset;
+  }
+
+  /** Retain auxiliary index/cache storage until this backing owner closes. */
+  retainMemory(bytes: number): void {
+    this.signal.throwIfAborted();
+    const release = this.memoryBudget?.reserve(bytes);
+    if (release) this.memoryReleases.push(release);
   }
 
   /** Acquire and unlink backing storage before observing a directory snapshot. */
@@ -148,6 +161,10 @@ export class PagedStorage {
   }
 
   private async loadPage(number: number): Promise<Page> {
+    if (!this.pagesAdmitted) {
+      this.retainMemory(this.maxPages * this.pageBytes);
+      this.pagesAdmitted = true;
+    }
     let reusable: Page | undefined;
     if (this.pages.size === this.maxPages) {
       if (!this.descriptor) await this.createBackingStorage();
@@ -166,12 +183,15 @@ export class PagedStorage {
     if (number * this.pageBytes < this.diskLength) {
       let offset = 0;
       while (offset < this.pageBytes) {
+        const release = this.memoryBudget?.reserve(this.pageBytes - offset);
+        try {
         const bytes = await this.context.fs.read(this.descriptor!.ino, this.descriptor!.fh,
           BigInt(number * this.pageBytes + offset), this.pageBytes - offset, { signal: this.signal });
         this.signal.throwIfAborted();
         if (!(bytes instanceof Uint8Array) || bytes.length <= 0 || bytes.length > this.pageBytes - offset) throw new FsError("EIO");
         page.bytes.set(bytes, offset);
         offset += bytes.length;
+        } finally { release?.(); }
       }
     }
     this.pages.set(number, page);
@@ -207,6 +227,8 @@ export class PagedStorage {
   read(position: number, length: number): Promise<Uint8Array> {
     if (!Number.isSafeInteger(position) || position < 8 || !Number.isSafeInteger(length) || length < 0 || length > defaultPageBytes || position + length > this.end) throw new RangeError("Invalid paged storage range");
     return this.operation(async () => {
+      const release = this.memoryBudget?.reserve(length);
+      try {
       const bytes = new Uint8Array(length);
       for (let offset = 0; offset < length;) {
         const source = position + offset;
@@ -217,6 +239,7 @@ export class PagedStorage {
         offset += count;
       }
       return bytes;
+      } finally { release?.(); }
     });
   }
 
@@ -227,6 +250,8 @@ export class PagedStorage {
       const retire = async () => {
         for (const page of this.pages.values()) this.cache?.forget(page);
         this.pages.clear();
+        for (const release of this.memoryReleases) release();
+        this.memoryReleases.length = 0;
         const descriptor = this.descriptor;
         if (!descriptor) return;
         this.descriptor = undefined;
@@ -240,12 +265,22 @@ export class PagedStorage {
 
 /** Fixed-depth radix index: both dense and sparse 64-bit keys use bounded RAM. */
 export class IntegerTable {
+  private admitted = false;
+  private readonly maxEntries: number;
   private root = 0;
   private revision = 0;
   private readonly branches = new Map<bigint, number>();
   private readonly cache = new Map<bigint, { value: bigint; dirty: boolean }>();
-  constructor(private readonly storage: Pick<PagedStorage, "allocate" | "read" | "write">, private readonly maxEntries = 4096) {
-    if (!Number.isSafeInteger(maxEntries) || maxEntries < 1) throw new RangeError("Invalid integer table cache size");
+  constructor(private readonly storage: Pick<PagedStorage, "allocate" | "read" | "write"> & Partial<Pick<PagedStorage, "memoryBudget" | "retainMemory">>, maxEntries?: number) {
+    this.maxEntries = maxEntries ?? (storage.memoryBudget ? 1 : 4096);
+    if (!Number.isSafeInteger(this.maxEntries) || this.maxEntries < 1) throw new RangeError("Invalid integer table cache size");
+  }
+
+  private admit(): void {
+    if (this.admitted) return;
+    // Cache and branch records plus the fixed radix traversal and output batch.
+    this.storage.retainMemory?.(this.maxEntries * 128 + 12288);
+    this.admitted = true;
   }
 
   private async retain(key: bigint, value: bigint, dirty: boolean): Promise<void> {
@@ -263,6 +298,7 @@ export class IntegerTable {
   }
 
   async get(key: bigint): Promise<bigint | undefined> {
+    this.admit();
     const cached = this.cache.get(key);
     if (cached) {
       this.cache.delete(key);
@@ -275,6 +311,7 @@ export class IntegerTable {
   }
 
   async set(key: bigint, value: bigint): Promise<void> {
+    this.admit();
     if (key < 0n || key > 0xffffffffffffffffn || value < 0n || value >= 0xffffffffffffffffn) throw new RangeError("Invalid storage integer table value");
     this.revision++;
     await this.retain(key, value, true);
@@ -284,6 +321,7 @@ export class IntegerTable {
    * owned node bytes) and 128 output records. Batches avoid alternating sparse
    * index reads with consumer writes on every record. Mutation is not permitted. */
   async *entries(start = 0n, end = 0x10000000000000000n): AsyncGenerator<readonly [bigint, bigint]> {
+    this.admit();
     if (start < 0n || start > end || end > 0x10000000000000000n) throw new RangeError("Invalid integer table range");
     if (start === end) return;
     const revision = this.revision;

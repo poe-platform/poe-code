@@ -29,6 +29,17 @@ processing input. Scratch acquisition never adds a directory entry.
 caller storage with `allocate`, `read` and `write`; mutation during traversal
 is rejected. Branch pointers use a separate fixed 128-entry cache.
 
+Pass a shared `memoryBudget: { reserve(bytes) { return release; } }` in the
+storage context to admit working memory before allocation. Each store reserves
+its page-cache capacity on first use; reads additionally reserve their result
+and backend response buffers. With a budget, omitted cache counts use one page
+and one integer-table entry so larger data can spill. Integer tables reserve
+128 bytes per cache entry plus 12 KiB for branch, traversal and output state,
+held by their backing store until `close()`. Custom table backings can forward
+`memoryBudget` and `retainMemory` from their owning `PagedStorage`. Returned
+buffers transfer to the caller; filesystem backing and runtime overhead are
+outside this cooperative allowance. Always close stores on failure or cancellation.
+
 ## Quickstart
 
 ```sh

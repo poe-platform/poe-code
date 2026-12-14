@@ -26,6 +26,11 @@
       "workerd": null,
       "browser": null,
       "node": "./src/index.ts"
+    },
+    "./io-measurement": {
+      "workerd": null,
+      "browser": null,
+      "node": "./src/io-measurement.ts"
     }
   }
 }

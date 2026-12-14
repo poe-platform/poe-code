@@ -32,7 +32,7 @@ Set `SAFE_BASH_E2E_BACKEND=rust` to select Rust/Wasm. Use the benchmark CLI’s 
 Measure remote-filesystem pressure around a command with `measureFilesystem`:
 
 ```ts
-import { measureFilesystem } from "safe-bash-e2e";
+import { measureFilesystem } from "safe-bash-e2e/io-measurement";
 
 // Seed fixtures and warm the command before attaching to its exclusive filesystem.
 const measurement = measureFilesystem(fs, { latencyMs: 5 });
@@ -51,6 +51,7 @@ buckets, exact repeated read ranges, peak concurrent operations, and per-inode i
 and anonymous-scratch traffic. Publication bytes mean chunks consumed by the backend;
 they do not prove a successful commit. Child fast paths and publication are included
 in aggregates but have no per-inode attribution. Paths are first observed spellings.
+File attribution follows retained inode object identity; aliases can appear separately.
 File and range detail each retain at most 10,000 entries; truncation is explicit and
 aggregate call/byte counts remain complete. Repeated ranges identify opportunities
 to investigate, not proof that a read was redundant across mutations or handles.

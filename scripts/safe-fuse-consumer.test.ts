@@ -7,6 +7,43 @@ afterEach(() => {
 });
 
 it.each([
+  ["entries", "Zero-sized FUSE directory read returned entries or EOF"],
+  ["continuation", "Zero-sized FUSE directory continuation returned entries or EOF"],
+  ["offset", "Zero-sized FUSE directory read accepted an invalid cookie"],
+  ["cancellation", "Zero-sized FUSE directory read lost cancellation"],
+  ["release", "Zero-sized FUSE directory read accepted a released handle"]
+] as const)("rejects installed zero-sized directory failure: %s", async (failure, message) => {
+  vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("@poe-platform/safe-fs/core")>();
+    return {
+      ...original,
+      createMemoryFuseFileSystem() {
+        const fs = original.createMemoryFuseFileSystem();
+        const readdir = fs.readdir.bind(fs);
+        const releasedir = fs.releasedir.bind(fs);
+        const released = new Set<Parameters<typeof fs.releasedir>[1]>();
+        fs.releasedir = async (ino, handle, ...args) => {
+          await releasedir(ino, handle, ...args);
+          released.add(handle);
+        };
+        fs.readdir = async (ino, handle, offset, count, options) => {
+          if (count === 0) {
+            if (failure === "entries") return readdir(ino, handle, offset, 1, options);
+            if (failure === "continuation" && offset > 0n) return { entries: [], eof: true };
+            if (failure === "offset" && offset < 0n ||
+                failure === "cancellation" && options?.signal?.aborted ||
+                failure === "release" && released.has(handle)) return { entries: [], eof: false };
+          }
+          return readdir(ino, handle, offset, count, options);
+        };
+        return fs;
+      }
+    };
+  });
+  await expect(import("./fixtures/safe-fuse-consumer.mjs")).rejects.toThrow(message);
+});
+
+it.each([
   ["metadata", "FUSE snapshot metadata changed through a retained handle"],
   ["end position", "FUSE snapshot end position changed through a retained handle"],
   ["write access", "FUSE snapshot must reject writes"]
@@ -386,7 +423,7 @@ it.each([
         fs.destroy = () => { destroy(); return dispose(); };
         if (failure === "directory continuation") {
           const readdir = fs.readdir.bind(fs);
-          fs.readdir = (ino, handle, _offset, count) => readdir(ino, handle, 0n, count);
+          fs.readdir = (ino, handle, offset, count, options) => readdir(ino, handle, count === 0 ? offset : 0n, count, options);
         }
         if (failure === "directory release") fs.releasedir = async () => {};
         if (failure === "stale revision") {

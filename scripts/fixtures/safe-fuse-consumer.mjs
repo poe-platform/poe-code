@@ -271,17 +271,28 @@ try {
 
   const directory = await fs.opendir(fs.root);
   try {
+    assert.deepEqual(await fs.readdir(fs.root, directory, 0n, 0), { entries: [], eof: false },
+      "Zero-sized FUSE directory read returned entries or EOF");
+    await assert.rejects(fs.readdir(fs.root, directory, -1n, 0),
+      error => error instanceof FsError && error.code === "EINVAL", "Zero-sized FUSE directory read accepted an invalid cookie");
+    const canceled = new Error("cancel installed zero-sized FUSE directory read");
+    await assert.rejects(fs.readdir(fs.root, directory, 0n, 0, { signal: AbortSignal.abort(canceled) }),
+      error => error === canceled, "Zero-sized FUSE directory read lost cancellation");
     const first = await fs.readdir(fs.root, directory, 0n, 1);
     assert.equal(first.entries.length, 1, "FUSE directory page size");
     assert.equal(first.eof, false, "FUSE directory ended before its second entry");
     const cookie = first.entries[0].nextOffset;
     assert.notEqual(cookie, 0n, "FUSE directory cookie must advance");
+    assert.deepEqual(await fs.readdir(fs.root, directory, cookie, 0), { entries: [], eof: false },
+      "Zero-sized FUSE directory continuation returned entries or EOF");
     const second = await fs.readdir(fs.root, directory, cookie, 1);
     assert.equal(second.entries.length, 1, "FUSE directory continuation page size");
     assert.deepEqual([first, second].map(page => decoder.decode(page.entries[0].name)).sort(), ["file", "history"],
       "FUSE directory cookies lost or repeated entries");
     assert.deepEqual(await fs.readdir(fs.root, directory, cookie, 1), second, "FUSE directory cookie replay");
     assert.deepEqual(await fs.readdir(fs.root, directory, 0n, 1), first, "FUSE directory rewind");
+    assert.deepEqual(await fs.readdir(fs.root, directory, second.entries[0].nextOffset, 0), { entries: [], eof: false },
+      "Zero-sized FUSE directory read inferred EOF without reading");
     assert.deepEqual(await fs.readdir(fs.root, directory, second.entries[0].nextOffset, 1), { entries: [], eof: true },
       "FUSE directory EOF");
   } finally {
@@ -289,6 +300,8 @@ try {
   }
   await assert.rejects(fs.readdir(fs.root, directory, 0n, 1),
     error => error instanceof FsError && error.code === "EBADF", "Released FUSE directory handle must reject");
+  await assert.rejects(fs.readdir(fs.root, directory, 0n, 0),
+    error => error instanceof FsError && error.code === "EBADF", "Zero-sized FUSE directory read accepted a released handle");
 
   const retained = await fs.lookup(fs.root, encoder.encode("file"));
   try {

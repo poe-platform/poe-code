@@ -57,7 +57,7 @@ async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid:
     }
   }
   try {
-    source = await PdfFileSource.fromStream(storage.fs, storage.directory, input(), { chunkBytes, maxInputBytes: maximum, ...(signal ? { signal } : {}) });
+    source = await PdfFileSource.fromStream(storage.fs, storage.directory, input(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), chunkBytes, maxInputBytes: maximum, ...(signal ? { signal } : {}) });
     let resources: PdfCosNode | undefined;
     for await (const ancestor of document.pageAncestors(page)) {
       const node = dictGet(ancestor, "Resources");
@@ -72,7 +72,7 @@ async function markedText(document: PdfRetainedDocument, page: PdfCosDict, mcid:
       if (resolvedName !== fontName) {
         font = undefined;
         await fontBacking?.close();
-        fontBacking = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: signal ?? new AbortController().signal });
+        fontBacking = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal: signal ?? new AbortController().signal });
         const backing = fontBacking;
         let allocated = 0;
         const resourceStorage = {

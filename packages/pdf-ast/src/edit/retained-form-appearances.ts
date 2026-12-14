@@ -23,7 +23,7 @@ export interface RetainedFormUpdate { readonly name: string; readonly value: str
  * direct fields attached to their indirect owner without retaining the tree. */
 export async function generateRetainedFormAppearances(document: PdfRetainedDocument, store: PdfMutableObjectStore, storage: PdfIndexStorage, signal: AbortSignal, updates?: Iterable<RetainedFormUpdate> | AsyncIterable<RetainedFormUpdate>, replacementFont?: string): Promise<void> {
   if (!document.crossReference.rootRef) return;
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), active = new IntegerTable(backing);
+  const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal }), active = new IntegerTable(backing);
   let head = -1, failed = false, work = 0;
   let update: RetainedFormUpdate | undefined;
   const names = new PdfNameIndex(storage, Infinity, signal), matches = new IntegerTable(backing);
@@ -57,7 +57,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
   async function resolve(node: PdfCosNode | undefined) { const found = await document.lookup(node); return found?.stream ? undefined : found?.value; }
   async function number(node: PdfCosNode | undefined, fallback: number) { const found = await resolve(node); return found?.kind === "number" ? found.value : fallback; }
   async function stream(dict: PdfCosNode, chunks: Iterable<Uint8Array>) {
-    const source = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { signal }); let failed = false;
+    const source = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal }); let failed = false;
     try {
       if (update && dict.kind === "dict") dictSet(dict, "Length", cosNumber(source.size));
       const ref = await store.allocate(); await store.set({ objectNumber: ref.objectNumber, generationNumber: 0, value: dict, stream: { length: source.size, chunks: source.stream(0, source.size, signal), decoded: true } }); return ref;

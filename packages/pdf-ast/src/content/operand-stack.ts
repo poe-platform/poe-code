@@ -36,7 +36,7 @@ export class PdfOperandStack {
     const live = this.levels.reduce((sum, run) => sum + (run?.source.size ?? 0), 0);
     const remaining = Math.min(this.options.maxStagingBytes, Number.MAX_SAFE_INTEGER) - live;
     if (remaining < 0) throw new PdfError("E_LIMIT", "PDF operand staging limit exceeded");
-    const source = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, records(), {
+    const source = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, records(), { ...(this.storage.memoryBudget ? { memoryBudget: this.storage.memoryBudget } : {}),
       chunkBytes, maxInputBytes: remaining, ...(signal ? { signal } : {}),
     });
     try {

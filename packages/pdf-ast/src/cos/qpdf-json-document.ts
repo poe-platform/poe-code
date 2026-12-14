@@ -43,7 +43,7 @@ export class QpdfJsonDocument {
       : this.controller.signal;
     this.store = new PdfMutableObjectStore(storage, { signal: this.signal });
     this.backing = new PagedStorage(
-      { fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal }
+      { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal }
     );
     this.positions = new IntegerTable(this.backing);
     this.order = new IntegerTable(this.backing);
@@ -107,7 +107,7 @@ export class QpdfJsonDocument {
     const maximum = options.maxInputBytes ?? Infinity;
     if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0))
       throw new RangeError("Invalid QPDF JSON input limit");
-    const context = {
+    const context = { ...(this.storage.memoryBudget ? { memoryBudget: this.storage.memoryBudget } : {}),
       fs: this.storage.fs,
       cwd: this.storage.directory,
       env: {},
@@ -251,7 +251,7 @@ export class QpdfJsonDocument {
                   this.storage.fs,
                   this.storage.directory,
                   decoded(),
-                  { signal: this.signal, chunkBytes: 8192 }
+                  { ...(this.storage.memoryBudget ? { memoryBudget: this.storage.memoryBudget } : {}), signal: this.signal, chunkBytes: 8192 }
                 );
                 raw = { length: staged.size, chunks: staged.stream(0, staged.size, this.signal) };
               } else if (

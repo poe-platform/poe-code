@@ -64,7 +64,7 @@ export async function* encodeRetainedPng(width: number, height: number, input: A
       // Use the same default bounded cache as retained sources, but dirty
       // pages spill only on eviction instead of writing then immediately reading
       // a complete compressed stream. Backing remains the caller's filesystem.
-      const cache = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+      const cache = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
       const start = cache.allocate(0); let length = 0, failed = false;
       try {
         const maximum = Math.min(stagingLimit, outputLimit - framingBytes, 0xffffffff);
@@ -83,11 +83,11 @@ export async function* encodeRetainedPng(width: number, height: number, input: A
       finally { await cache.close().catch(error => { if (!failed) throw error; }); }
       return;
     } else {
-      pixels = await PdfFileSource.fromStream(storage.fs, storage.directory, inspect(), { chunkBytes, maxInputBytes: stagingLimit, ...(signal ? { signal } : {}) });
+      pixels = await PdfFileSource.fromStream(storage.fs, storage.directory, inspect(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), chunkBytes, maxInputBytes: stagingLimit, ...(signal ? { signal } : {}) });
       opaque &&= inputBytes >= height * (width * 3 + 1);
       compressed = await PdfFileSource.fromStream(storage.fs, storage.directory,
         deflatePngPixels(width, height, pixels.stream(0, pixels.size, signal), opaque, chunkBytes, signal, options.colorMode),
-        { chunkBytes, maxInputBytes: Math.min(stagingLimit - pixels.size, outputLimit - framingBytes, 0xffffffff), ...(signal ? { signal } : {}) });
+        { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), chunkBytes, maxInputBytes: Math.min(stagingLimit - pixels.size, outputLimit - framingBytes, 0xffffffff), ...(signal ? { signal } : {}) });
       await pixels.close(); pixels = undefined;
     }
     yield* framePngChunks(width, height, opaque, compressed.size, compressed.stream(0, compressed.size, signal), chunkBytes, signal, dpi, dpiY, options.colorMode);

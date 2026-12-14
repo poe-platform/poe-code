@@ -134,7 +134,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
   let links: PagedStorage | undefined, linksEnd = 0;
   async function link(word: PdfStoredTextWord) {
     if (!links) {
-      links = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: signal ?? new AbortController().signal });
+      links = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal: signal ?? new AbortController().signal });
       const bytes = new Uint8Array(4096), view = new DataView(bytes.buffer);
       for await (const annotation of page.annotations()) {
         signal?.throwIfAborted();

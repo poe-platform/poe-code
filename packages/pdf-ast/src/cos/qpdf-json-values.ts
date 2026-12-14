@@ -15,7 +15,7 @@ export class QpdfJsonValues {
   private closed = false;
   private work = 0;
   private constructor(private readonly tree: BackedJson, storage: PdfIndexStorage, private readonly signal: AbortSignal) {
-    this.scratch = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+    this.scratch = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
     this.first = new IntegerTable(this.scratch); this.next = new IntegerTable(this.scratch);
   }
   private async cooperate(units = 1): Promise<void> {

@@ -85,7 +85,7 @@ export async function* walkRetainedImages(document: PdfRetainedDocument, storage
       active: Set<number>, depth: number): AsyncGenerator<PdfRetainedImage, void, void> {
       options.signal?.throwIfAborted();
       if (depth > options.maxDepth) throw new PdfError("E_LIMIT", "PDF image form depth limit exceeded");
-      const source = await PdfFileSource.fromStream(storage.fs, storage.directory, input, {
+      const source = await PdfFileSource.fromStream(storage.fs, storage.directory, input, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),
         ...decodeOptions, maxInputBytes: Math.max(0, maximum - stagedBytes),
       });
       stagedBytes += source.size;

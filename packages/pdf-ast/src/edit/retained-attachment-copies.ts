@@ -40,7 +40,7 @@ export async function* copyRetainedAttachments(document: PdfRetainedDocument, st
     const stream = embedded && await document.lookup(dictGet(embedded, "UF") ?? dictGet(embedded, "F") ?? dictGet(embedded, "DOS") ?? dictGet(embedded, "Mac") ?? dictGet(embedded, "Unix"));
     if (!stream?.stream || !stream.reference) continue;
     const payload = await PdfFileSource.fromStream(storage.fs, storage.directory,
-      document.objects.decodeStream(stream.reference.objectNumber, stream.reference.generationNumber), { signal });
+      document.objects.decodeStream(stream.reference.objectNumber, stream.reference.generationNumber), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
     let failed = false;
     try {
       const metadata = cosDict({ Type: cosName("EmbeddedFile"), Params: cosDict({ Size: cosNumber(payload.size) }) });

@@ -108,7 +108,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
   if (maxPages !== Infinity && (!Number.isSafeInteger(maxPages) || maxPages < 0)) throw new RangeError("Invalid PDF copy page limit");
   const signal = options.signal ?? new AbortController().signal, maximumDepth = options.maxRecursionDepth ?? Infinity;
   if (maximumDepth !== Infinity && (!Number.isSafeInteger(maximumDepth) || maximumDepth < 1)) throw new RangeError("Invalid PDF copy depth");
-  const store = new PdfMutableObjectStore(storage, options), lists = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+  const store = new PdfMutableObjectStore(storage, options), lists = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const attachments = options.includeAttachments ? new PdfMergeAttachments(storage, signal) : undefined;
   const labels = options.includePageLabels || options.selectPageLabels ? new PdfMergeLabels(storage, signal, maximumDepth) : undefined;
   const outlines = options.includeOutlines ? new PdfMergeOutlines(storage, signal, maximumDepth) : undefined;
@@ -163,7 +163,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       }
       yield encoder.encode(">>");
     }
-    const source = await PdfFileSource.fromStream(storage.fs, storage.directory, body(), { signal });
+    const source = await PdfFileSource.fromStream(storage.fs, storage.directory, body(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
     let failed = false;
     try { await store.setSerializedValue({ objectNumber: 3, generationNumber: 0, body: { length: source.size, chunks: source.stream(0, source.size, signal) } }); }
     catch (error) { failed = true; throw error; }
@@ -187,7 +187,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
     }
   }
   async function append(document: PdfRetainedDocument, pageIndices: PdfRetainedPageIndices, resourceState?: PdfRetainedPageSelection["resourceState"], pageDestination?: PdfRetainedPageSelection["pageDestination"], pageMap?: PdfRetainedPageSelection["pageMap"], copyCatalog = false, formState?: PdfRetainedPageSelection["formState"]) {
-    const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+    const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
     const sourcePages = new PdfMutableObjectStore(storage, { maxRecursionDepth: maximumDepth, signal });
     const fieldNames = new PdfNameIndex(storage, Infinity, signal);
     const sourcePageIndices = new IntegerTable(backing);
@@ -280,7 +280,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           // Only transformed streams need staging to discover their length.
           // Unchanged encoded bytes flow straight into the owned output store.
           const source = compress ? await stageDeflatedPdf(input, storage, signal)
-            : document.encryption || decode ? await PdfFileSource.fromStream(storage.fs, storage.directory, normalize && content ? normalizeContentChunks(input, storage, signal) : input, { signal }) : undefined;
+            : document.encryption || decode ? await PdfFileSource.fromStream(storage.fs, storage.directory, normalize && content ? normalizeContentChunks(input, storage, signal) : input, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal }) : undefined;
           const length = source?.size ?? original.stream.end - original.stream.start;
           let streamFailed = false;
           try {

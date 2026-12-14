@@ -2,12 +2,15 @@ import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
 import { cosString, type PdfPixelStorage } from "../ast.js";
 import { appendStoredRecord, readStoredItems } from "../content/stored-record.js";
 import { PdfError } from "../errors.js";
+import { PdfMemoryArena } from "../memory-budget.js";
 import type { PdfIndexStorage } from "./object-index.js";
 import { serializeCosNodeBytes } from "./writer.js";
 
 /** Caller-backed UTF-16 text with fixed caches and stable numeric identities.
  * Failed appends remain unreachable; close releases all text and index backing. */
 export class PdfTextStore {
+  private readonly memory: PdfMemoryArena;
+  private scratchAdmitted = false;
   private readonly backing: PagedStorage;
   private readonly retained: PdfPixelStorage;
   private readonly index: IntegerTable;
@@ -20,12 +23,13 @@ export class PdfTextStore {
   private pending: Promise<unknown> = Promise.resolve();
   private closing: Promise<void> | undefined;
   constructor(storage: PdfIndexStorage, options: { readonly signal?: AbortSignal; readonly maxStagingBytes?: number } = {}) {
+    this.memory = new PdfMemoryArena(storage.memoryBudget);
     const maximum = options.maxStagingBytes ?? Infinity;
     if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("Invalid PDF text staging limit");
     this.signal = options.signal ? AbortSignal.any([options.signal, this.controller.signal]) : this.controller.signal;
-    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal });
+    this.backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal });
     let allocated = 0;
-    this.retained = { allocate: length => {
+    this.retained = { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget, retainMemory: (bytes: number) => this.memory.retain(bytes) } : {}), allocate: length => {
       if (!Number.isSafeInteger(length) || length < 0 || length > Math.min(maximum, Number.MAX_SAFE_INTEGER) - allocated) throw new PdfError("E_LIMIT", "PDF text staging byte limit exceeded");
       const position = this.backing.allocate(length); allocated += length; return position;
     }, read: this.backing.read.bind(this.backing), write: this.backing.write.bind(this.backing) };
@@ -33,6 +37,7 @@ export class PdfTextStore {
   }
   private async checkpoint() {
     this.signal.throwIfAborted();
+    if (!this.scratchAdmitted) { this.memory.retain(32768); this.scratchAdmitted = true; }
     if (++this.work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
     this.signal.throwIfAborted();
   }
@@ -102,7 +107,7 @@ export class PdfTextStore {
   close(): Promise<void> {
     if (!this.closing) {
       this.controller.abort(new PdfError("E_CAPABILITY", "PDF text store is closed"));
-      this.closing = this.pending.then(() => this.backing.close());
+      this.closing = this.pending.then(() => this.backing.close()).finally(() => this.memory.close());
     }
     return this.closing;
   }

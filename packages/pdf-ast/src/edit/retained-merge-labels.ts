@@ -65,7 +65,7 @@ export class PdfMergeLabels {
     finally { const results = await Promise.allSettled([seen.close(), frames.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
   }
   async appendSelected(document: PdfRetainedDocument, indices: AsyncIterable<number>, offset: number): Promise<void> {
-    const backing = new PagedStorage({ fs: this.storage.fs, cwd: this.storage.directory, env: {}, signal: this.signal });
+    const backing = new PagedStorage({ ...(this.storage.memoryBudget ? { memoryBudget: this.storage.memoryBudget } : {}), fs: this.storage.fs, cwd: this.storage.directory, env: {}, signal: this.signal });
     const ranges = new PdfMutableObjectStore(this.storage, { signal: this.signal });
     const sorted = new IntegerTable(backing), ordinals = new IntegerTable(backing);
     let count = 0, failed = false;

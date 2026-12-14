@@ -93,7 +93,7 @@ export async function* retainedCosObjects(document: PdfRetainedDocument, storage
       if ((uncompress || (normalize && (object.decoded || await contents.has(entry.objectNumber)))) && object.value.kind === "dict") {
         const input = document.objects.decodeStream(entry.objectNumber, generationNumber);
         const chunks = normalize && await contents.has(entry.objectNumber) ? normalizeContentChunks(input, storage, signal, maxStreamBytes) : input;
-        const decoded = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { ...(signal ? { signal } : {}), maxInputBytes: maxStreamBytes });
+        const decoded = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), ...(signal ? { signal } : {}), maxInputBytes: maxStreamBytes });
         let failed = false;
         try {
           const value = { ...object.value, entries: object.value.entries.filter(item => !["Filter", "DecodeParms", "Length"].includes(item.key.decoded)) };
@@ -117,7 +117,7 @@ export async function* retainedCosObjects(document: PdfRetainedDocument, storage
       const checked = chunks();
       try {
         if (document.encryption) {
-          staged = await PdfFileSource.fromStream(storage.fs, storage.directory, checked, { ...(signal ? { signal } : {}), maxInputBytes: maxStreamBytes });
+          staged = await PdfFileSource.fromStream(storage.fs, storage.directory, checked, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), ...(signal ? { signal } : {}), maxInputBytes: maxStreamBytes });
           if (identity.value.kind !== "dict") throw new PdfError("E_PARSE", "Expected a retained stream dictionary");
           const value = await decryptedPdfStreamDictionary(document.encryption, entry.objectNumber, identity.value, staged.size,
             async node => node?.kind === "ref" ? (await document.lookup(node))?.value : node);

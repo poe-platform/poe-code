@@ -16,7 +16,7 @@ type Frame={location:Location;named:boolean;ft:string;depth:number}|{exit:number
  * caller storage, including direct dictionaries owned by shared indirect arrays. */
 export async function flattenRetainedForms(document:PdfRetainedDocument,store:PdfMutableObjectStore,storage:PdfIndexStorage,signal:AbortSignal):Promise<void>{
  if(!document.crossReference.rootRef)return;
- const backing=new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal}),names=new PdfNameIndex(storage,Infinity,signal),baked=new IntegerTable(backing),active=new IntegerTable(backing),fields=new IntegerTable(backing),pagesSeen=new IntegerTable(backing),walkMarks=new IntegerTable(backing);
+ const backing=new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),fs:storage.fs,cwd:storage.directory,env:{},signal}),names=new PdfNameIndex(storage,Infinity,signal),baked=new IntegerTable(backing),active=new IntegerTable(backing),fields=new IntegerTable(backing),pagesSeen=new IntegerTable(backing),walkMarks=new IntegerTable(backing);
  let head=-1,fieldCount=0,work=0,walk=0,failed=false;
  async function checkpoint(depth=0){signal.throwIfAborted();if(depth>document.depthLimit)throw new PdfError("E_LIMIT","PDF form field depth limit exceeded");if(++work%64===0){await new Promise<void>(resolve=>setTimeout(resolve,0));signal.throwIfAborted();}}
  const child=(location:Location,key:string|number):Location=>({reference:location.reference,path:[...location.path,key]});
@@ -35,7 +35,7 @@ export async function flattenRetainedForms(document:PdfRetainedDocument,store:Pd
  async function push(frame:Frame){head=await appendStoredRecord(backing,{frame,previous:head},-1,signal);}
  async function set(location:Location,key:string,value:PdfCosNode){const found=await locate(location);if(found?.value.kind==="dict"){dictSet(found.value,key,value);await store.set(found.owner);}}
  async function stream(dict:PdfCosDict,chunks:Iterable<Uint8Array>){
-  const source=await PdfFileSource.fromStream(storage.fs,storage.directory,chunks,{signal});let failed=false;
+  const source=await PdfFileSource.fromStream(storage.fs,storage.directory,chunks,{ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),signal});let failed=false;
   try{dictSet(dict,"Length",cosNumber(source.size));const ref=await store.allocate();await store.set({objectNumber:ref.objectNumber,generationNumber:0,value:dict,stream:{length:source.size,chunks:source.stream(0,source.size,signal),decoded:true}});return ref;}
   catch(error){failed=true;throw error;}finally{await source.close().catch(error=>{if(!failed)throw error;});}
  }

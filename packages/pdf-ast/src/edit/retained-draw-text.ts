@@ -12,8 +12,8 @@ import type { RetainedContentEditor } from "./retained-content-edit.js";
 /** Match default canvas text drawing without retaining the existing content AST. */
 export async function drawRetainedAnnotationText(page: PdfRetainedPage, editor: RetainedContentEditor, storage: PdfIndexStorage,
   text: string, x: number, y: number, isolated: boolean, font: () => Promise<string>, signal: AbortSignal): Promise<void> {
-  const source = await PdfFileSource.fromStream(storage.fs, storage.directory, page.streamContents(), { signal });
-  const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+  const source = await PdfFileSource.fromStream(storage.fs, storage.directory, page.streamContents(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
+  const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
   let failed = false;
   try {
     const name = await font(), position = backing.allocate(text.length);

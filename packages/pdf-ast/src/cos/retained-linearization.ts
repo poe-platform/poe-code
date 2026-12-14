@@ -25,7 +25,7 @@ export async function* serializeLinearizedRetainedChunks(store: PdfMutableObject
   const offsets = new Map<number, number>();
   const source = await PdfFileSource.fromStream(storage.fs, storage.directory,
     serializeRetainedCosDocumentChunks({ ...options, objects: objects(), onObjectWritten(number, start) { offsets.set(number, start); } }, storage),
-    { signal, chunkBytes: Math.min(options.chunkBytes ?? 16384, 16384), maxInputBytes: options.maxOutputBytes ?? Infinity });
+    { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal, chunkBytes: Math.min(options.chunkBytes ?? 16384, 16384), maxInputBytes: options.maxOutputBytes ?? Infinity });
   let failed = false;
   try {
     const work = (options.qdf && !options.linearize ? qdfOutput : linearizedOutput)([...offsets.keys()].sort((a, b) => a - b), options);

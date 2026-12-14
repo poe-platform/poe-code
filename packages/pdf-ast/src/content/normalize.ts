@@ -31,7 +31,7 @@ export function normalizeContentBytes(bytes: Uint8Array): Uint8Array {
 
 export async function* normalizeContentChunks(input: AsyncIterable<Uint8Array>, storage: PdfIndexStorage,
   signal?: AbortSignal, maxBytes = Infinity): AsyncGenerator<Uint8Array> {
-  const source = await PdfFileSource.fromStream(storage.fs, storage.directory, input, { ...(signal ? { signal } : {}), maxInputBytes: maxBytes });
+  const source = await PdfFileSource.fromStream(storage.fs, storage.directory, input, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), ...(signal ? { signal } : {}), maxInputBytes: maxBytes });
   let failed = false;
   async function* text(start: number, end: number) {
     const state = { cr: false };

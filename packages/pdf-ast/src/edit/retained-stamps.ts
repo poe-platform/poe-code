@@ -27,7 +27,7 @@ export async function stampRetainedPages(document: PdfRetainedDocument, store: P
   try {
     for await (const stamp of stamps) {
       const source = await editRetainedDocument(stamp.source, storage, { signal });
-      const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), memo = new IntegerTable(backing);
+      const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal }), memo = new IntegerTable(backing);
       let stampFailed = false;
       async function clone(node: PdfCosNode, depth = 0): Promise<PdfCosNode> {
         await checkpoint();
@@ -57,10 +57,10 @@ export async function stampRetainedPages(document: PdfRetainedDocument, store: P
           await checkpoint();
           const page = await getPage(pair.targetIndex), other = await source.getPage(pair.sourceIndex);
           if (stamp.preserveStreams) { await preserveRetainedStamp(document, source.document, page, other, store, editor, storage, clone, stamp.mode, signal); continue; }
-          const target = await PdfFileSource.fromStream(storage.fs, storage.directory, page.streamContents(), { signal });
+          const target = await PdfFileSource.fromStream(storage.fs, storage.directory, page.streamContents(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
           let content: PdfFileSource | undefined, pageFailed = false;
           try {
-            content = await PdfFileSource.fromStream(storage.fs, storage.directory, other.streamContents(), { signal });
+            content = await PdfFileSource.fromStream(storage.fs, storage.directory, other.streamContents(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
             const dstAttributes = await page.attributes(), srcAttributes = await other.attributes();
             // Only the seven resource-category owners and the page/resource owners
             // are cached. Keep aliases canonical without a document-sized map.
@@ -91,7 +91,7 @@ export async function stampRetainedPages(document: PdfRetainedDocument, store: P
                 if (dictGet(dst.value, name)) {
                   name = `QStp${counter++}_${name}`;
                   const replacement = await PdfFileSource.fromStream(storage.fs, storage.directory,
-                    replaceRetainedPdfName(content.stream(0, content.size, signal), entry.key.decoded, name, storage, { signal }), { signal });
+                    replaceRetainedPdfName(content.stream(0, content.size, signal), entry.key.decoded, name, storage, { signal }), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
                   const previous = content; content = replacement; await previous.close();
                 }
                 dictSet(dst.value, name, await clone(entry.value));

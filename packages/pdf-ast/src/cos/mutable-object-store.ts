@@ -2,6 +2,7 @@ import type { ValueArrayStorage } from "./value-parser.js";
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
 import { cosRef, type PdfCosNode, type PdfCosRef } from "../ast.js";
 import { PdfError } from "../errors.js";
+import { PdfMemoryArena } from "../memory-budget.js";
 import type { PdfIndexStorage } from "./object-index.js";
 import { type PdfSerializedOutputObject, type PdfRetainedOutputObject } from "./retained-writer.js";
 import { parseCosRangeValue, type ParseCosRangeOptions } from "./range-parser.js";
@@ -35,6 +36,8 @@ export function restoreStringFormats(value: PdfCosNode): PdfCosNode {
  * Existing snapshots remain readable until close; obsolete bytes are reclaimed
  * when the store closes. Structural values are admitted by parser limits. */
 export class PdfMutableObjectStore {
+  private readonly memory: PdfMemoryArena;
+  private scratchAdmitted = false;
   private readonly receipts = new WeakMap<object, number>();
   private readonly backing: PagedStorage;
   private readonly index: IntegerTable;
@@ -47,10 +50,11 @@ export class PdfMutableObjectStore {
   private pending: Promise<unknown> = Promise.resolve();
   private closing: Promise<void> | undefined;
   constructor(storage: PdfIndexStorage, private readonly options: PdfMutableObjectStoreOptions = {}) {
+    this.memory = new PdfMemoryArena(storage.memoryBudget);
     this.maxObjects = maximum(options.maxObjects); this.maxBytes = maximum(options.maxStagingBytes);
     this.signal = options.signal ? AbortSignal.any([options.signal, this.controller.signal]) : this.controller.signal;
-    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal });
-    this.index = new IntegerTable({ allocate: length => this.reserve(length), read: this.backing.read.bind(this.backing), write: this.backing.write.bind(this.backing) });
+    this.backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal });
+    this.index = new IntegerTable({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget, retainMemory: (bytes: number) => this.memory.retain(bytes) } : {}), allocate: length => this.reserve(length), read: this.backing.read.bind(this.backing), write: this.backing.write.bind(this.backing) });
   }
   private reserve(length: number): number {
     this.signal.throwIfAborted();
@@ -58,7 +62,11 @@ export class PdfMutableObjectStore {
     const position = this.backing.allocate(length); this.reserved += length; return position;
   }
   private operation<T>(work: () => Promise<T>): Promise<T> {
-    const task = this.pending.then(() => { this.signal.throwIfAborted(); return work(); });
+    const task = this.pending.then(() => {
+      this.signal.throwIfAborted();
+      if (!this.scratchAdmitted) { this.memory.retain(32768); this.scratchAdmitted = true; }
+      return work();
+    });
     this.pending = task.catch(() => {}); return task;
   }
   allocate(value: PdfCosNode = { kind: "null" }): Promise<PdfCosRef> {
@@ -167,7 +175,7 @@ export class PdfMutableObjectStore {
     const bytes = await this.backing.read(at, 64), record = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     const generation = record.getFloat64(0), valueAt = record.getFloat64(8), valueLength = record.getFloat64(16), streamAt = record.getFloat64(24), length = record.getFloat64(32), hasStream = record.getFloat64(40);
     const backing = this.backing, signal = this.signal;
-    const source = { size: valueLength, chunkBytes: 16384, read: async (position: number, count: number, callerSignal?: AbortSignal) => {
+    const source = { size: valueLength, chunkBytes: 16384, retainMemory: (bytes: number) => this.memory.retain(bytes), read: async (position: number, count: number, callerSignal?: AbortSignal) => {
       signal.throwIfAborted(); callerSignal?.throwIfAborted(); return backing.read(valueAt + position, Math.min(count, valueLength - position));
     } };
     const parsed = await parseCosRangeValue(source, 0, { ...arrays, ...this.options, signal });
@@ -259,6 +267,6 @@ export class PdfMutableObjectStore {
   }
   close(): Promise<void> {
     this.controller.abort(new PdfError("E_CANCELLED", "Mutable PDF store closed"));
-    return this.closing ??= (async () => { await this.pending; await this.backing.close(); })();
+    return this.closing ??= (async () => { try { await this.pending; await this.backing.close(); } finally { this.memory.close(); } })();
   }
 }

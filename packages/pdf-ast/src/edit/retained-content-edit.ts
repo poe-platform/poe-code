@@ -14,7 +14,7 @@ export class RetainedContentEditor {
   private readonly identities: PdfNameIndex;
   private work = 0;
   private constructor(private readonly store: PdfMutableObjectStore, private readonly storage: PdfIndexStorage, private readonly signal: AbortSignal) {
-    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+    this.backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
     this.counts = new IntegerTable(this.backing); this.identities = new PdfNameIndex(storage, Infinity, signal);
   }
   static async open(store: PdfMutableObjectStore, storage: PdfIndexStorage, signal: AbortSignal) {
@@ -42,7 +42,7 @@ export class RetainedContentEditor {
   }
   async replace(page: PdfRetainedPage, chunks: AsyncIterable<Uint8Array>, compress = true): Promise<void> {
     const source = compress ? await stageDeflatedPdf(chunks, this.storage, this.signal)
-      : await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, chunks, { signal: this.signal });
+      : await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, chunks, { ...(this.storage.memoryBudget ? { memoryBudget: this.storage.memoryBudget } : {}), signal: this.signal });
     let failed = false;
     try {
       const old = dictGet(page.dict, "Contents"), reuse = old?.kind === "ref" && await this.counts.get(await this.identity(old)) === 1n;

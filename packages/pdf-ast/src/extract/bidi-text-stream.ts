@@ -63,7 +63,7 @@ export async function* streamBidiText(input: AsyncIterable<Uint8Array> | AsyncIt
           }
           if (used) yield bytes.subarray(0, used);
         }
-        const source = await PdfFileSource.fromStream(storage.fs, storage.directory, codepoints(), { chunkBytes: 4096, ...(signal ? { signal } : {}) });
+        const source = await PdfFileSource.fromStream(storage.fs, storage.directory, codepoints(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), chunkBytes: 4096, ...(signal ? { signal } : {}) });
         let sourceFailed = false;
         try {
           const order = bidiTextOrder(source.size / 4, primaryLR); let reply = "", work = 0;

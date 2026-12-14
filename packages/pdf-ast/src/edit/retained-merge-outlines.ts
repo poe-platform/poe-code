@@ -25,7 +25,7 @@ export class PdfMergeOutlines {
   private work = 0;
   private closed = false;
   constructor(private readonly storage: PdfIndexStorage, private readonly signal: AbortSignal, private readonly maxDepth = Infinity, maxStagingBytes = Infinity) {
-    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+    this.backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
     let allocated = 0;
     this.retained = { allocate: length => {
       if (!Number.isSafeInteger(length) || length < 0 || length > maxStagingBytes - allocated) throw new PdfError("E_LIMIT", "PDF outline staging byte limit exceeded");
@@ -182,7 +182,7 @@ export class PdfMergeOutlines {
         if (ordinal < count) yield encoder.encode(`/Next ${ref.objectNumber + 1} 0 R\n`);
         yield encoder.encode(">>");
       }
-      const source = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, body(), { signal: this.signal }); let failed = false;
+      const source = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, body(), { ...(this.storage.memoryBudget ? { memoryBudget: this.storage.memoryBudget } : {}), signal: this.signal }); let failed = false;
       try { await target.setSerializedValue({ objectNumber: ref.objectNumber, generationNumber: 0, body: { length: source.size, chunks: source.stream(0, source.size, this.signal) } }); }
       catch (error) { failed = true; throw error; }
       finally { await source.close().catch(error => { if (!failed) throw error; }); }

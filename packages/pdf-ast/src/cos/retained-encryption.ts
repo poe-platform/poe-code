@@ -51,7 +51,7 @@ export async function* encryptRetainedPdfChunks(source: PdfFileSource, storage: 
       if (object.value.kind !== "dict") throw new Error("Expected stream dictionary");
       const cleartextMetadata = !state.encryptMetadata && type?.kind === "name" && type.decoded === "Metadata";
       const chunks = cleartextMetadata ? document.objects.decodeStream(number, object.generationNumber) : encryptedChunks(state, number, object.generationNumber, object.stream.chunks, signal, object.value);
-      const payload = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { signal, ...(options.maxOutputBytes === undefined ? {} : { maxInputBytes: options.maxOutputBytes }) });
+      const payload = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal, ...(options.maxOutputBytes === undefined ? {} : { maxInputBytes: options.maxOutputBytes }) });
       let streamFailed = false;
       try {
         const entries = [];

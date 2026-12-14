@@ -16,5 +16,5 @@ export async function stageDeflatedPdf(input: AsyncIterable<Uint8Array>, storage
       signal.throwIfAborted(); yield* codec.push(new Uint8Array(), true);
     } finally { codec.close(); }
   }
-  return PdfFileSource.fromDecodedStream(storage.fs, storage.directory, compressed(), { signal, maxInputBytes: maxBytes });
+  return PdfFileSource.fromDecodedStream(storage.fs, storage.directory, compressed(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal, maxInputBytes: maxBytes });
 }

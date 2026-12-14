@@ -101,7 +101,7 @@ export class PdfRetainedDecodedImage {
       charge(defaultStorageCacheBytes); charge(chunkBytes * 3); let written = 0;
       async function* admitted() { for await (const bytes of input) { if (bytes.length > stagingLimit - budget.staged) throw new PdfError("E_LIMIT", "PDF image staging byte limit exceeded"); budget.staged += bytes.length; written += bytes.length; yield bytes; } }
       try {
-        const source = await PdfFileSource.fromStream(storage.fs, storage.directory, admitted(), { chunkBytes, maxInputBytes: stagingLimit, ...(signal ? { signal } : {}) }); sources.add(source); return source;
+        const source = await PdfFileSource.fromStream(storage.fs, storage.directory, admitted(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), chunkBytes, maxInputBytes: stagingLimit, ...(signal ? { signal } : {}) }); sources.add(source); return source;
       } catch (error) { budget.staged -= written; budget.working -= defaultStorageCacheBytes + chunkBytes * 3; owned -= defaultStorageCacheBytes + chunkBytes * 3; throw error; }
     }
     const valueStorage = image.dict.storedEntries?.storage;
@@ -264,7 +264,7 @@ export class PdfRetainedDecodedImage {
       }
       if (encoding === "jpeg" || encoding === "jpx" || encoding === "jbig2") {
         charge(defaultStorageCacheBytes); charge(32768);
-        codecBacking=new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal:signal??new AbortController().signal});
+        codecBacking=new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),fs:storage.fs,cwd:storage.directory,env:{},signal:signal??new AbortController().signal});
         const backing=codecBacking;
         const storedOptions={...codecOptions,maxWorkingBytes:workingLimit-budget.working,
           coefficientStorage:{allocate(length:number){if(length>stagingLimit-budget.staged)throw new PdfError("E_LIMIT","PDF image staging byte limit exceeded");const position=backing.allocate(length);budget.staged+=length;codecStaged+=length;return position;},read:backing.read.bind(backing),write:backing.write.bind(backing)}};

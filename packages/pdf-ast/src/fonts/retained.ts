@@ -92,7 +92,7 @@ export async function resolveRetainedFont(document: PdfRetainedReader, storage: 
         try {
           staged = await PdfFileSource.fromDecodedStream(storage.fs, storage.directory,
             decoded(),
-            { chunkBytes, maxInputBytes: maxStagingBytes, ...(signal ? { signal } : {}) });
+            { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), chunkBytes, maxInputBytes: maxStagingBytes, ...(signal ? { signal } : {}) });
           if(step.value.purpose==="cid-map"&&options.resourceStorage){
             allocation.admit(64);
             const storage=options.resourceStorage,position=storage.allocate(staged.size);let offset=0;

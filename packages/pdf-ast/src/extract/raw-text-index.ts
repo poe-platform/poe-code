@@ -80,7 +80,7 @@ export class PdfRawTextIndex {
   private closing: Promise<void> | undefined;
   private constructor(private readonly storage: PdfIndexStorage, private readonly options: PdfRawTextIndexOptions) {
     this.signal = options.signal ?? new AbortController().signal;
-    this.backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal });
+    this.backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal: this.signal });
   }
   static async create(glyphs: AsyncIterable<PdfRawTextGlyph> | Iterable<PdfRawTextGlyph>, storage: PdfIndexStorage,
     options: PdfRawTextIndexOptions = {}): Promise<PdfRawTextIndex> {

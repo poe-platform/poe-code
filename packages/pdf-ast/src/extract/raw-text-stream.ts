@@ -185,7 +185,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
             }
             if (high) yield* tokens(high);
           }
-          const source = await PdfFileSource.fromStream(shared.fs, shared.directory, streamBidiText(word(), shared, true, true, options), {
+          const source = await PdfFileSource.fromStream(shared.fs, shared.directory, streamBidiText(word(), shared, true, true, options), { ...(shared.memoryBudget ? { memoryBudget: shared.memoryBudget } : {}),
             chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
             ...(options.signal ? { signal: options.signal } : {}),
           });
@@ -200,7 +200,7 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
           finally { await source.close().catch(error => { if (!wordFailed) throw error; }); }
         }
       }
-      const source = await PdfFileSource.fromStream(shared.fs, shared.directory, options.crop ? croppedChunks() : streamBidiText(chunks(), shared, true, true, options), {
+      const source = await PdfFileSource.fromStream(shared.fs, shared.directory, options.crop ? croppedChunks() : streamBidiText(chunks(), shared, true, true, options), { ...(shared.memoryBudget ? { memoryBudget: shared.memoryBudget } : {}),
         chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
         ...(options.signal ? { signal: options.signal } : {}),
       });

@@ -44,7 +44,7 @@ export async function* parseContentStreamEvents(input: AsyncIterable<Uint8Array>
   const chunkBytes = options.chunkBytes ?? 4096;
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 8) throw new RangeError("chunkBytes must be at least 8");
   const maxStagingBytes = options.maxStagingBytes ?? Infinity;
-  const source = await PdfFileSource.fromDecodedStream(storage.fs, storage.directory, input, {
+  const source = await PdfFileSource.fromDecodedStream(storage.fs, storage.directory, input, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),
     chunkBytes, maxInputBytes: maxStagingBytes,
     ...(options.signal ? { signal: options.signal } : {}),
   });

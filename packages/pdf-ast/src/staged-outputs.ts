@@ -109,7 +109,7 @@ export class PdfStagedOutputs {
       }
     }
     try {
-      data = await PdfFileSource.fromStream(storage.fs, storage.directory, records(), { chunkBytes, maxInputBytes: limit, ...(signal ? { signal } : {}) });
+      data = await PdfFileSource.fromStream(storage.fs, storage.directory, records(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), chunkBytes, maxInputBytes: limit, ...(signal ? { signal } : {}) });
       await names.close();
       const source = data;
       async function* rows() {

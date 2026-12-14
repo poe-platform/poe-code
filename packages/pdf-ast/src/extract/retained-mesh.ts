@@ -100,7 +100,7 @@ export async function renderRetainedMesh(context: ParsedCosDocument, dict: PdfCo
         if (written) yield bytes.subarray(0, written);
       } finally {await chunks.return?.(undefined);}
     }
-    const source = await PdfFileSource.fromStream(storage.fs, storage.directory, patches(), {
+    const source = await PdfFileSource.fromStream(storage.fs, storage.directory, patches(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),
       chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
       ...(options.signal ? {signal: options.signal} : {}),
     });
@@ -149,7 +149,7 @@ export async function renderRetainedMesh(context: ParsedCosDocument, dict: PdfCo
       }
       if (written) yield bytes.subarray(0, written);
     }
-    const source = await PdfFileSource.fromStream(storage.fs, storage.directory, records(), {
+    const source = await PdfFileSource.fromStream(storage.fs, storage.directory, records(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),
       chunkBytes, maxInputBytes: options.maxStagingBytes ?? Infinity,
       ...(options.signal ? {signal: options.signal} : {}),
     });

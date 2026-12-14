@@ -27,7 +27,7 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
     for await (const page of document.pages()) {
       const annotations = await array(dictGet(page.dict, "Annots")); if (!annotations) continue;
       let appearancesIsolated = false;
-      const survivorStorage = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+      const survivorStorage = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
       const survivorBase = survivorStorage.allocate(0); let pageFailed = false;
       try {
         let survivors = 0, isolated = false, fontCounter = 1;
@@ -95,8 +95,8 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
             if (state?.kind === "name" && !normal?.stream) continue;
           }
           if (normal?.stream && normal.reference && normal.value.kind === "dict") {
-            let content = await PdfFileSource.fromStream(storage.fs, storage.directory, document.objects.decodeStream(normal.reference.objectNumber, normal.reference.generationNumber), { signal });
-            const backing = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal }), renames = new IntegerTable(backing), names = new PdfNameIndex(storage, Infinity, signal);
+            let content = await PdfFileSource.fromStream(storage.fs, storage.directory, document.objects.decodeStream(normal.reference.objectNumber, normal.reference.generationNumber), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
+            const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal }), renames = new IntegerTable(backing), names = new PdfNameIndex(storage, Infinity, signal);
             let appearanceFailed = false, count = 0;
             try {
               if (content.size) {
@@ -141,7 +141,7 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
                 }
                 for (let index = 0; index < count; index++) {
                   const record = await readStoredRecord<[string, string]>(backing, Number((await renames.get(BigInt(index)))!), signal);
-                  const replacement = await PdfFileSource.fromStream(storage.fs, storage.directory, replaceRetainedPdfName(content.stream(0, content.size, signal), record.value[0], record.value[1], storage, { signal }), { signal });
+                  const replacement = await PdfFileSource.fromStream(storage.fs, storage.directory, replaceRetainedPdfName(content.stream(0, content.size, signal), record.value[0], record.value[1], storage, { signal }), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal });
                   const previous = content; content = replacement; await previous.close();
                 }
                 await saveResources();

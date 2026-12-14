@@ -20,7 +20,7 @@ export async function preserveRetainedStamp(document: PdfRetainedDocument, sourc
     const result = { ...found, value: found.value }; if (result.reference) owners.set(key(result.reference), { reference: result.reference, value: result.value }); return result;
   }
   async function stream(chunks: AsyncIterable<Uint8Array>): Promise<PdfCosRef> {
-    const staged = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { signal }); let failed = false;
+    const staged = await PdfFileSource.fromStream(storage.fs, storage.directory, chunks, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), signal }); let failed = false;
     try { const reference = await store.allocate(); await editor.set(reference, cosDict({ Length: cosNumber(staged.size) }), { decoded: true, length: staged.size, chunks: staged.stream(0, staged.size, signal) }); return reference; }
     catch (error) { failed = true; throw error; } finally { await staged.close().catch(error => { if (!failed) throw error; }); }
   }

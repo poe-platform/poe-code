@@ -54,7 +54,7 @@ function createRetainedColorAccess(document: PdfRetainedReader, storage: PdfInde
   async function storeFunction(stream:PdfCosStream,dict:PdfCosDict):Promise<PdfCosStream>{
     if(!functionBacking){
       charge(defaultStorageCacheBytes);charge(32768 + chunkBytes*2);
-      functionBacking=new PagedStorage({fs:storage.fs,cwd:storage.directory,env:{},signal:options.signal??new AbortController().signal});
+      functionBacking=new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),fs:storage.fs,cwd:storage.directory,env:{},signal:options.signal??new AbortController().signal});
     }
     const backing=functionBacking,position=backing.allocate(0);let size=0;
     for await(const chunk of readBytes(contents(stream),options.signal)){
@@ -122,7 +122,7 @@ function createRetainedColorAccess(document: PdfRetainedReader, storage: PdfInde
         remaining -= length;
       }
     }
-    const source = await PdfFileSource.fromDecodedStream(storage.fs, storage.directory, selected(), {
+    const source = await PdfFileSource.fromDecodedStream(storage.fs, storage.directory, selected(), { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),
       chunkBytes, maxInputBytes: Math.min(maxStaging, maximum - used), ...(options.signal ? { signal: options.signal } : {}),
     });
     let failed = false;

@@ -64,9 +64,10 @@ export async function* serializeRetainedCosDocumentChunks(options: SerializeReta
   const chunkBytes = options.chunkBytes ?? 65536;
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1) throw new RangeError("Invalid chunkBytes");
   const maxOutput = maximum(options.maxOutputBytes, "maxOutputBytes"), maxObjects = maximum(options.maxObjects, "maxObjects"), maxIndex = maximum(options.maxIndexBytes, "maxIndexBytes");
-  const offsets = new PagedStorage({ fs: storage.fs, cwd: storage.directory, env: {}, signal });
+  const offsets = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
   const base = offsets.allocate(0), encoder = new TextEncoder();
   let offset = 0, lastObject = 0, reserved = 0, failed = false, work = 0;
+  let releaseWorking: (() => void) | undefined;
   function* emit(bytes: Uint8Array): Generator<Uint8Array, void, void> {
     if (bytes.length > maxOutput - offset) throw new PdfError("E_LIMIT", "PDF output byte limit exceeded");
     for (let at = 0; at < bytes.length; at += chunkBytes) {
@@ -77,6 +78,8 @@ export async function* serializeRetainedCosDocumentChunks(options: SerializeReta
     for (const bytes of serializeCosNodeChunks(value, { chunkBytes, maxOutputBytes: maxOutput - offset, maxRecursionDepth: options.maxRecursionDepth ?? Infinity, signal })) yield* emit(bytes);
   }
   try {
+    // Serializer output, emitted copies, text encoding and xref stream scratch.
+    releaseWorking = storage.memoryBudget?.reserve(3 * chunkBytes + 32768);
     yield* emit(encoder.encode(`%PDF-${options.version ?? "1.7"}\n%\x81\x81\x81\x81\n\n`));
     for await (const object of options.objects) {
       signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
@@ -190,5 +193,5 @@ export async function* serializeRetainedCosDocumentChunks(options: SerializeReta
     yield* emit(encoder.encode(`\n\nstartxref\n${xrefOffset}\n%%EOF`));
     await options.onComplete?.(offset, xrefOffset);
   } catch (error) { failed = true; throw error; }
-  finally { await offsets.close().catch(error => { if (!failed) throw error; }); }
+  finally { releaseWorking?.(); await offsets.close().catch(error => { if (!failed) throw error; }); }
 }

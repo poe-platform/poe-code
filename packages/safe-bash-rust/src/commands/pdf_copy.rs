@@ -628,6 +628,8 @@ pub(in super::super) struct PageOutput {
     // PDFtk shares fields across pages of one source occurrence; repeated pages
     // use another occurrence and receive a numeric parent on name collision.
     pdftk_fields: Option<BTreeMap<ObjectId, usize>>,
+    // Layers belong to a source, including across repeated page occurrences.
+    pdftk_layers: BTreeMap<ObjectId, usize>,
     pdftk_pages: Vec<usize>,
     pdftk_destinations: BTreeMap<ObjectId, usize>,
     optional_content: bool,
@@ -650,6 +652,7 @@ impl PageOutput {
             memory: None,
             form: None,
             pdftk_fields: None,
+            pdftk_layers: BTreeMap::new(),
             pdftk_pages: Vec::new(),
             pdftk_destinations: BTreeMap::new(),
             optional_content: false,
@@ -1021,6 +1024,7 @@ impl PageOutput {
             output.pdftk_pages.push(reference);
             destinations.entry(handle).or_default().entry(id).or_insert(reference);
         }
+        let mut layer_copies = BTreeMap::<&str, BTreeMap<ObjectId, usize>>::new();
         let mut field_copies = BTreeMap::<(&str, usize), BTreeMap<ObjectId, usize>>::new();
         let mut occurrences = BTreeMap::<(&str, usize), usize>::new();
         let mut used = Vec::new();
@@ -1042,6 +1046,7 @@ impl PageOutput {
             *occurrence += 1;
             output.pdftk_destinations = destinations.remove(handle.as_str()).ok_or(INVALID)?;
             output.pdftk_fields = Some(field_copies.remove(&key).unwrap_or_default());
+            output.pdftk_layers = layer_copies.remove(handle.as_str()).unwrap_or_default();
             output.copy_selected_labels(source, std::iter::once(index)).ok_or(INVALID)?;
             output
                 .copy_pages(
@@ -1055,6 +1060,7 @@ impl PageOutput {
                 .ok_or(INVALID)?;
             destinations.insert(handle, std::mem::take(&mut output.pdftk_destinations));
             field_copies.insert(key, output.pdftk_fields.take().ok_or(INVALID)?);
+            layer_copies.insert(handle, std::mem::take(&mut output.pdftk_layers));
             let id = *output.pages.last().ok_or(INVALID)?;
             source.objects.tokens.reserve(256).ok_or(INVALID)?;
             if !bookmark_pages.contains_key(&key) { bookmark_order.push(key); }
@@ -1952,6 +1958,12 @@ impl<'a> Copy<'_, 'a> {
         self.inline_value(value, out, depth, &mut pending)?;
         while let Some((id, n)) = pending.pop() {
             let (mut v, mut cursor) = self.objects.object(id)?;
+            if self.output.pdftk_fields.is_some()
+                && matches!(v.get(b"Type").and_then(Value::word), Some(b"/OCG" | b"/OCMD"))
+            {
+                self.objects.tokens.reserve(std::mem::size_of::<(ObjectId, usize)>().saturating_mul(2))?;
+                self.output.pdftk_layers.insert(id, n);
+            }
             if self.selected_fields.contains_key(&id) {
                 self.output.pdftk_fields.as_mut()?.insert(id, n);
                 if let Some(Value::Array(kids)) = v.get(b"Kids").and_then(|v| self.objects.resolve(v))
@@ -2037,7 +2049,7 @@ impl<'a> Copy<'_, 'a> {
             }
         }
         encode_value(value, out, depth, &mut |id, out, _| {
-            if let Some(n) = self.output.pdftk_destinations.get(id).or_else(|| self.ids.get(id)).or_else(|| self.output.pdftk_fields.as_ref().and_then(|fields| fields.get(id))) {
+            if let Some(n) = self.output.pdftk_destinations.get(id).or_else(|| self.ids.get(id)).or_else(|| self.output.pdftk_layers.get(id)).or_else(|| self.output.pdftk_fields.as_ref().and_then(|fields| fields.get(id))) {
                 write!(out, "{n} 0 R").ok()?;
             } else if self.tree.contains_key(id) {
                 out.extend_from_slice(b"null");

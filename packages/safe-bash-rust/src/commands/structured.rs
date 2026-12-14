@@ -36510,13 +36510,8 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
     if detect_base && base_url.is_none() {
         base_url = find_html_base_href(&nodes);
     }
-    if !remove_nodes.is_empty() {
-        let rm_spec = remove_nodes.join(",");
-        if validate_htmlq_selector(&rm_spec) {
-            let mut path = Vec::new();
-            remove_html_nodes(&mut nodes, &mut path, &rm_spec);
-        }
-    }
+    let removal = remove_nodes.join(",");
+    let removal = (!removal.is_empty() && validate_htmlq_selector(&removal)).then_some(removal);
 
     let sel_joined = if selectors.is_empty() {
         "html".to_string()
@@ -36528,13 +36523,37 @@ fn cmd_htmlq(args: &[String], stdin: &str, cwd: &str, fs: &dyn FuseFileSystem, b
     }
     let mut matched = Vec::new();
     let mut path = Vec::new();
-    collect_html_matches(&nodes, &mut path, &sel_joined, &mut matched);
-    if let Some(ref b) = base_url {
-        resolve_selected_html_urls(&mut matched, b);
-    }
+    collect_html_matches(
+        &nodes, &mut path, &sel_joined, &mut Vec::new(), &[], &mut matched,
+    );
 
     let mut out = String::new();
-    for elem in &matched {
+    for selected in matched {
+        if let Some(ref removal) = removal {
+            let mut removed = Vec::new();
+            collect_html_matches(
+                &nodes, &mut path, removal, &mut Vec::new(), &selected, &mut removed,
+            );
+            // Keep child slots stable for the selection snapshot. Empty text is
+            // invisible to selectors and output; replacing a root drops its subtree.
+            for indices in removed {
+                if let Some(node) = html_node_at_mut(&mut nodes, &indices) {
+                    *node = HtmlNode::Text(String::new());
+                }
+            }
+        }
+        let Some(HtmlNode::Element(elem)) = html_node_at_mut(&mut nodes, &selected) else {
+            continue;
+        };
+        if let Some(ref base) = base_url
+            && matches!(elem.tag.as_str(), "a" | "area" | "link")
+        {
+            for (key, value) in &mut elem.attrs {
+                if key.eq_ignore_ascii_case("href") {
+                    *value = resolve_relative_url(base, value);
+                }
+            }
+        }
         if !attrs.is_empty() {
             for at in &attrs {
                 if let Some((_, val)) = elem.attrs.iter().find(|(k, _)| k.eq_ignore_ascii_case(at))
@@ -36680,18 +36699,6 @@ fn resolve_relative_url(base: &str, href: &str) -> String {
     format!("{origin}{norm}{suffix}")
 }
 
-fn resolve_selected_html_urls(matched: &mut [HtmlElement], base: &str) {
-    for el in matched.iter_mut() {
-        if matches!(el.tag.as_str(), "a" | "area" | "link") {
-            for (k, v) in el.attrs.iter_mut() {
-                if k.eq_ignore_ascii_case("href") {
-                    *v = resolve_relative_url(base, v);
-                }
-            }
-        }
-    }
-}
-
 fn is_html_elem_empty(el: &HtmlElement) -> bool {
     el.children.iter().all(|c| match c {
         HtmlNode::Text(t) => t.is_empty(),
@@ -36699,59 +36706,25 @@ fn is_html_elem_empty(el: &HtmlElement) -> bool {
     })
 }
 
-fn remove_html_nodes(nodes: &mut Vec<HtmlNode>, path: &mut Vec<HtmlAnc>, rm_spec: &str) {
-    let elem_count = nodes
-        .iter()
-        .filter(|n| matches!(n, HtmlNode::Element(_)))
-        .count();
-    let mut type_counts: BTreeMap<String, usize> = BTreeMap::new();
-    for n in nodes.iter() {
-        if let HtmlNode::Element(el) = n {
-            *type_counts.entry(el.tag.clone()).or_insert(0) += 1;
-        }
+fn html_node_at_mut<'a>(nodes: &'a mut [HtmlNode], indices: &[usize]) -> Option<&'a mut HtmlNode> {
+    let (&index, rest) = indices.split_first()?;
+    let node = nodes.get_mut(index)?;
+    if rest.is_empty() {
+        return Some(node);
     }
-    let mut elem_idx = 0usize;
-    let mut prev_siblings: Vec<HtmlAnc> = Vec::new();
-    let mut keep = Vec::with_capacity(nodes.len());
-    for node in nodes.drain(..) {
-        match node {
-            HtmlNode::Element(mut el) => {
-                let type_count = type_counts.get(&el.tag).copied().unwrap_or(1);
-                let anc = HtmlAnc {
-                    tag: el.tag.clone(),
-                    attrs: el.attrs.clone(),
-                    is_empty: is_html_elem_empty(&el),
-                    is_root: path.is_empty(),
-                    elem_idx,
-                    elem_count,
-                    type_count,
-                    prev_siblings: prev_siblings.clone(),
-                };
-                let mut sib_copy = anc.clone();
-                sib_copy.prev_siblings.clear();
-                elem_idx += 1;
-                path.push(anc);
-                let matched = matches_css_selector_list(path, rm_spec);
-                if !matched {
-                    remove_html_nodes(&mut el.children, path, rm_spec);
-                    path.pop();
-                    keep.push(HtmlNode::Element(el));
-                    prev_siblings.push(sib_copy);
-                } else {
-                    path.pop();
-                }
-            }
-            other => keep.push(other),
-        }
+    match node {
+        HtmlNode::Element(element) => html_node_at_mut(&mut element.children, rest),
+        HtmlNode::Text(_) => None,
     }
-    *nodes = keep;
 }
 
 fn collect_html_matches(
     nodes: &[HtmlNode],
     path: &mut Vec<HtmlAnc>,
     sel_spec: &str,
-    out: &mut Vec<HtmlElement>,
+    indices: &mut Vec<usize>,
+    subtree: &[usize],
+    out: &mut Vec<Vec<usize>>,
 ) {
     let elem_count = nodes
         .iter()
@@ -36765,7 +36738,7 @@ fn collect_html_matches(
     }
     let mut elem_idx = 0usize;
     let mut prev_siblings: Vec<HtmlAnc> = Vec::new();
-    for node in nodes {
+    for (index, node) in nodes.iter().enumerate() {
         if let HtmlNode::Element(el) = node {
             let type_count = type_counts.get(&el.tag).copied().unwrap_or(1);
             let anc = HtmlAnc {
@@ -36776,18 +36749,34 @@ fn collect_html_matches(
                 elem_idx,
                 elem_count,
                 type_count,
-                prev_siblings: prev_siblings.clone(),
+                prev_siblings: Vec::new(),
             };
-            let mut sib_copy = anc.clone();
-            sib_copy.prev_siblings.clear();
             elem_idx += 1;
-            path.push(anc);
-            if matches_css_selector_list(path, sel_spec) {
-                out.push(el.clone());
+            // Visit only the selected branch, retaining its live sibling context.
+            if subtree.first().is_none_or(|root| *root == index) {
+                path.push(HtmlAnc {
+                    prev_siblings: prev_siblings.clone(),
+                    ..anc.clone()
+                });
+                indices.push(index);
+                if subtree.len() <= 1 && matches_css_selector_list(path, sel_spec) {
+                    out.push(indices.clone());
+                }
+                collect_html_matches(
+                    &el.children,
+                    path,
+                    sel_spec,
+                    indices,
+                    subtree.get(1..).unwrap_or_default(),
+                    out,
+                );
+                indices.pop();
+                path.pop();
             }
-            collect_html_matches(&el.children, path, sel_spec, out);
-            path.pop();
-            prev_siblings.push(sib_copy);
+            prev_siblings.push(anc);
+        }
+        if subtree.first() == Some(&index) {
+            break;
         }
     }
 }

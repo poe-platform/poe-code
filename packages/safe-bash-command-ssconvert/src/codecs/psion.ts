@@ -1,6 +1,6 @@
 // Psiconv 0.9.9 parse_sheet.c/parse_simple.c and Gnumeric 1.12.61
 // plugins/psiconv/psiconv-read.c; GPL-2.0-or-later. JavaScript byte parser.
-import { SsconvertError, type CapabilityContext } from "../contracts.js";
+import { isSsconvertError, SsconvertError, type CapabilityContext } from "../contracts.js";
 import type { AxisMetadata, CellValue, Sheet, Workbook } from "../workbook.js";
 import { Binary } from "./biff-binary.js";
 import { legacyCells } from "./legacy-records.js";
@@ -198,7 +198,7 @@ export async function readPsion(bytes: Uint8Array, context: CapabilityContext): 
     return workbook!;
   } catch (error) {
     context.signal.throwIfAborted();
-    if (error instanceof SsconvertError && error.code === "io") throw new SsconvertError("io", "Error while parsing Psion file.");
+    if (isSsconvertError(error) && error.code === "io") throw new SsconvertError("io", "Error while parsing Psion file.");
     throw error;
   }
 }

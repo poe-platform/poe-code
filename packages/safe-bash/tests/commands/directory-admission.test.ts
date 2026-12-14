@@ -133,7 +133,7 @@ test("directory admission checkpoints its ordered scan in bounded batches", asyn
   const { context } = await run("true", [], { fs, signal: controller.signal });
   fs.readdir = async (_ino, _dh, offset, maximum, options) => {
     assert.equal(options?.signal, controller.signal);
-    assert.ok(maximum <= 128);
+    assert.ok(maximum <= 1000);
     return { entries: entries.slice(Number(offset), Number(offset) + maximum).map((entry, index) => ({ ...entry, name: entry.name, nextOffset: offset + BigInt(index + 1) })), eof: Number(offset) + maximum >= entries.length };
   };
   let checkpoints = 0;

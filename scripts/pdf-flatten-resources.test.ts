@@ -13,7 +13,7 @@ vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../packages/
 const { createQpdfCommand, runQpdfCli } = await import("../packages/safe-bash-command-qpdf/src/index.js");
 
 for (const fixture of ["font-collision", "xobject-collision", "both-collision", "no-collision", "alias-collision"]) {
-  for (const retained of [true]) {
+  for (const retained of [false, true]) {
     it(`preserves annotation resource namespaces (${fixture}, retained=${retained})`, async () => {
       const input = readFileSync(new URL(`../packages/pdf-ast/src/fixtures/annotation-resources/${fixture}.pdf`, import.meta.url));
       const original = PdfDocument.load(input);

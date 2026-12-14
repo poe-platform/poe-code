@@ -2327,17 +2327,17 @@ function* executeQpdfCli(
 
         // Check for custom /AP << /N ... >> appearance stream
         const apDict = asDict(workingDoc.cos.resolve(dictGet(annotDict, "AP")));
-        let apStreamNode = apDict ? workingDoc.cos.resolve(dictGet(apDict, "N")) : undefined;
+        let apReference = apDict ? dictGet(apDict, "N") : undefined;
+        let apStreamNode = workingDoc.cos.resolve(apReference);
         if (apStreamNode?.kind === "dict") {
           const asState = asName(workingDoc.cos.resolve(dictGet(annotDict, "AS")))?.decoded;
-          apStreamNode = workingDoc.cos.resolve(asState !== undefined
-            ? dictGet(apStreamNode, asState)
-            : apStreamNode.entries[0]?.value);
+          apReference = asState !== undefined ? dictGet(apStreamNode, asState) : apStreamNode.entries[0]?.value;
+          apStreamNode = workingDoc.cos.resolve(apReference);
           // An explicitly selected missing state paints nothing, including no fallback text.
           if (asState !== undefined && apStreamNode?.kind !== "stream") continue;
         }
         if (apStreamNode?.kind === "stream") {
-          let apBytes = workingDoc.cos.decodeStream(apStreamNode);
+          const apBytes = workingDoc.cos.decodeStream(apStreamNode);
           if (apBytes.byteLength > 0) {
             if (!appearancesIsolated) {
               // Appearances start in the page's initial graphics state, including its clip.
@@ -2379,57 +2379,25 @@ function* executeQpdfCli(
             const tx = rx0 - tbx0 * scaleX;
             const ty = ry0 - tby0 * scaleY;
 
-            // Merge /AP /N /Resources into page /Resources with collision renaming
-            const apRes = asDict(workingDoc.cos.resolve(dictGet(apStreamNode.dict, "Resources")));
-            const resRenames = new Map<string, string>();
-            if (apRes) {
-              const pageRes = page.getResourcesDict();
-              for (const catKey of ["Font", "XObject", "ExtGState", "ColorSpace", "Pattern", "Shading", "Properties"] as const) {
-                const srcSub = asDict(workingDoc.cos.resolve(dictGet(apRes, catKey)));
-                if (!srcSub) continue;
-                let dstSub = asDict(workingDoc.cos.resolve(dictGet(pageRes, catKey)));
-                if (!dstSub) {
-                  dstSub = cosDict({});
-                  dictSet(pageRes, catKey, dstSub);
-                }
-                for (const entry of srcSub.entries) {
-                  const origName = entry.key.decoded;
-                  const existingEntry = dictGet(dstSub, origName);
-                  if (!existingEntry) {
-                    dictSet(dstSub, origName, entry.value);
-                  } else if (
-                    existingEntry.kind === "ref" &&
-                    entry.value.kind === "ref" &&
-                    existingEntry.objectNumber === entry.value.objectNumber
-                  ) {
-                    // Same ref
-                  } else {
-                    let suffix = 1;
-                    while (dictGet(dstSub, `${origName}_qap${suffix}`)) suffix++;
-                    const newName = `${origName}_qap${suffix}`;
-                    dictSet(dstSub, newName, entry.value);
-                    resRenames.set(origName, newName);
-                  }
-                }
-              }
-            }
-            if (resRenames.size > 0) {
-              let text = bytesToIso88591(apBytes);
-              for (const [oldKey, newKey] of resRenames.entries()) {
-                text = replacePdfNameToken(text, oldKey, newKey);
-              }
-              apBytes = iso88591ToBytes(text);
-            }
-
+            // Keep appearance resources scoped to their Form, without rewriting operands.
+            dictSet(apStreamNode.dict, "Type", cosName("XObject"));
+            dictSet(apStreamNode.dict, "Subtype", cosName("Form"));
+            dictSet(apStreamNode.dict, "BBox", cosArray([Math.min(bx0, bx1), Math.min(by0, by1), Math.max(bx0, bx1), Math.max(by0, by1)].map(value => cosNumber(value))));
+            if (hasFormMatrix) dictSet(apStreamNode.dict, "Matrix", cosArray([ma, mb, mc, md, me, mf].map(value => cosNumber(value))));
+            else dictDelete(apStreamNode.dict, "Matrix");
+            dictDelete(apStreamNode.dict, "Length");
+            const pageRes = page.getResourcesDict();
+            let forms = asDict(workingDoc.cos.resolve(dictGet(pageRes, "XObject")));
+            if (!forms) { forms = cosDict({}); dictSet(pageRes, "XObject", forms); }
+            let suffix = 1;
+            while (dictGet(forms, `QAP${suffix}`)) suffix++;
+            const name = `QAP${suffix}`;
+            dictSet(forms, name, apReference?.kind === "ref" ? apReference : workingDoc.cos.allocateObject(apStreamNode));
             const curContent = page.getRawContentStream();
-            const matSuffix = hasFormMatrix ? ` ${ma} ${mb} ${mc} ${md} ${me} ${mf} cm` : "";
-            const prefix = enc.encode(`\nq ${scaleX} 0 0 ${scaleY} ${tx} ${ty} cm${matSuffix}\n${Math.min(bx0, bx1)} ${Math.min(by0, by1)} ${Math.abs(bx1 - bx0)} ${Math.abs(by1 - by0)} re W n\n`);
-            const suffix = enc.encode(`\nQ\n`);
-            const combined = new Uint8Array(curContent.length + prefix.length + apBytes.length + suffix.length);
-            combined.set(curContent, 0);
-            combined.set(prefix, curContent.length);
-            combined.set(apBytes, curContent.length + prefix.length);
-            combined.set(suffix, curContent.length + prefix.length + apBytes.length);
+            const paint = enc.encode(`\nq ${scaleX} 0 0 ${scaleY} ${tx} ${ty} cm\n/${name} Do\nQ\n`);
+            const combined = new Uint8Array(curContent.length + paint.length);
+            combined.set(curContent);
+            combined.set(paint, curContent.length);
             page.setRawContentStream(combined);
           }
           // A valid appearance, including an empty stream, replaces fallback text.

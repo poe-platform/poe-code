@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet } from "@poe-code/pdf-ast";
+import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictGet, dictSet, renderPdfPageToBitmap } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli, runQpdfCliSync } from "./index.js";
 
@@ -64,7 +64,9 @@ for (const backend of ["sync", "async", "retained"]) {
       const content = Buffer.from(flattenedPage.getRawContentStream()).toString();
       assert.ok(content.includes(Buffer.from(page.getRawContentStream()).toString()), "original page content retained");
       if (real) {
-        assert.equal(content.split("2.2 8.9 m").length - 1, mode === "control" ? 3 : 2, "painted checkmarks");
+        const expected = renderPdfPageToBitmap(doc.cos, 0, { dpi: 72 });
+        const actual = renderPdfPageToBitmap(flattened.cos, 0, { dpi: 72, hideAnnotations: true });
+        assert.equal(Buffer.compare(Buffer.from(actual.data), Buffer.from(expected.data)), 0, "selected checkmarks remain painted");
       } else {
         assert.equal(flattened.extractText().trim(), mode === "real-off" ? "Base content\n\nOff visual" : "Base content");
       }

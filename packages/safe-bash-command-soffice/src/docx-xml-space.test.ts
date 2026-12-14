@@ -26,8 +26,8 @@ for (const buffered of [false, true]) for (const [name, paragraph, attribute, mi
         stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); }}});
       assert.equal(result.exitCode, 0);
       const output = buffered ? files.get(`/input.${format}`)! : await readFuseFile(fs, `/input.${format}`);
-      // Keep the buffered importer's existing run-edge behavior unchanged.
-      const expectedMiddle = buffered ? " B " : middle;
+      // Both importers honor the recorded XML whitespace boundaries.
+      const expectedMiddle = middle;
       if (format === "txt") assert.deepEqual(output, new TextEncoder().encode(`\ufeffAé${expectedMiddle}D\n`));
       else {
         const pdf = PdfDocument.load(output);

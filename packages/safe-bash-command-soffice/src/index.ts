@@ -827,7 +827,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         bold: markFont.bold, italic: markFont.italic, fontFamily: fonts?.resolve(element, mark)};
       const flush = () => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
-        if (value) {
+        if (value || pdf && text === " ") {
           // Resolve the legacy DOCX heading face before sharing the run renderer.
           if (kind === "heading") for (const style of styles) style.bold = true;
           blocks.push({... (pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value}), alignment, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
@@ -1717,6 +1717,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         return {width, decimal: decimal ?? width};
       };
       const shrinkLines = !!block.justifyLinesWithShrinking && bodyFit && (alignment === "both" || alignment === "distribute") && !bidi && !text.includes("\t") && !text.includes("\u00ad");
+      const singleSpace = bodyFit && text === " " && styles.some(style => style.start === 0 && style.end === 1 && style.preserveSpace);
       const lineWidths: number[] = [];
       const tabPositions = new Map<number, number>();
       const manualBreaks = new Set<number>();
@@ -1829,7 +1830,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           offset += char.length;
         }
-        yield* finishWord(); lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; wrappedComplete = true; yield line;
+        yield* finishWord();
+        if (singleSpace) { line = gap; units = space; paintAdjustment = gapPaintAdjustment; }
+        lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; wrappedComplete = true; yield line;
         return;
       } else lines = text.split("\n").flatMap(line => block.preformatted ? [line] : columns ? wrapDocxColumnText(line, contentWidth(), heading) : wrapTextLines(line, maximum));
         for (const [index, line] of lines.entries()) { wrappedComplete = index === lines.length - 1; yield line; }
@@ -1868,13 +1871,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Whitespace normalization does not change the ordering of equation placeholders.
         let end = start;
         for (const word of line.split(" ")) end = text.indexOf(word, end) + word.length;
+        if (singleSpace) end = start + 1;
         const shaped = bidi?.line(byteOffsets[start]!, byteOffsets[end]!, lineWidth(lineIndex === 0), tabStops ? tabPositions : undefined);
         const equations = [];
         // Layouts without page margins already anchor the default-font baseline.
         const ascentOffset = layout.baselineInset ? 0 : size - docxParagraphAscent(size, heading);
         let ascent = 0, descent = 0, natural = 0, blankHeight = 0, covered = start, hasImage = false;
         let justificationWidth = lineWidths[lineIndex]!;
-        for (let index = styleIndex; styles[index] && styles[index]!.start < end; index++) {
+        for (let index = styleIndex; styles[index] && styles[index]!.start < end && !singleSpace; index++) {
           const style = styles[index]!;
           if (style.end <= start) continue;
           if (style.math && style.start >= start) equations.push(style.math);
@@ -1950,12 +1954,12 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         if (shaped) for (const {image} of shaped.images)
           ascent = Math.max(ascent, image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0));
-        if (covered < end) {
+        if (covered < end && !singleSpace) {
           natural = Math.max(natural, docxFontHeight(size, heading));
           ascent = Math.max(ascent, docxParagraphAscent(size, heading) + ascentOffset);
           descent = Math.max(descent, Math.round(docxFontHeight(size, heading) * 20) / 20 - docxParagraphAscent(size, heading));
         }
-        if (!natural && lastLine && line === "" && block.paragraphFont) {
+        if (!natural && lastLine && (line === "" || singleSpace) && block.paragraphFont) {
           const font = block.paragraphFont;
           natural = docxFontHeight(font.size ?? size, font.bold, font.italic, font.fontFamily);
           ascent = docxParagraphAscent(font.size ?? size, font.bold, font.italic, font.fontFamily) + ascentOffset;
@@ -2115,7 +2119,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (snap) {
               // Keep the portion top and text baseline; only its background uses
               // the formatted font height and inward-aligned inclusive paint edges.
-              const band = docxHighlightBounds(page.height - y - height, docxFontHeight(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily));
+              const band = docxHighlightBounds(page.height - y - height, singleSpace ? fontHeight : docxFontHeight(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily));
               height = band.width;
               y = page.height - band.left - height;
             }
@@ -2295,7 +2299,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (active?.highlight) {
                 const portionSize = active.escapementSize ?? (active.verticalAlign ? active.size ?? size : spaceSize);
                 const portionRise = active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign ? 0 : rise;
-                const {ascent, descent: portionDescent} = active.position === undefined ? docxHighlightMetrics(portionSize, active.bold, !!active.italic, active.fontFamily)
+                const {ascent, descent: portionDescent} = singleSpace ? docxHighlightMetrics(block.paragraphFont?.size ?? size, block.paragraphFont?.bold ?? heading, !!block.paragraphFont?.italic, block.paragraphFont?.fontFamily) : active.position === undefined ? docxHighlightMetrics(portionSize, active.bold, !!active.italic, active.fontFamily)
                   : docxPosition(active.position, portionSize, active.bold, !!active.italic, active.fontFamily);
                 const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
                 fillBackground(x + layoutLoss, y + portionRise - descent, advance + spaceLayoutLoss + Math.max(0, trackingLoss), ascent + descent, active, portionSize);
@@ -2321,7 +2325,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const doubleUnderline = active?.underline === 2 ? docxDoubleUnderline(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               for (const offset of doubleUnderline?.offsets ?? (active?.underline && active.underline !== 3 && active.underline < 4 && !(active.underline === 1 && active.outline) ? [underline ? -underline.offset : spaceSize * (active.underlineOffset ?? -0.1)] : [])) {
                 if ((active?.emboss || active?.imprint) && active.underline === 1) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x - underlineGap, x + advance + (hardBlank ? 0 : Math.min(0, tracking)), y + rise + offset, underline?.width ?? spaceSize * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
-                else page.drawLine({x1: x - underlineGap, x2: x + advance + (hardBlank ? 0 : Math.min(0, tracking)), y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: underline?.width ?? doubleUnderline?.width ?? spaceSize * 0.05});
+                else page.drawLine({x1: x - underlineGap + (singleSpace ? textOriginOffset : 0), x2: x + advance + (singleSpace ? textOriginOffset : 0) + (hardBlank ? 0 : Math.min(0, tracking)), y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: underline?.width ?? doubleUnderline?.width ?? spaceSize * 0.05});
               }
               const doubleStrike = active?.strike === "double" ? docxDoubleStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               const strike = active?.fontStrike ? docxFontStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : active?.strike === true ? docxSingleStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;

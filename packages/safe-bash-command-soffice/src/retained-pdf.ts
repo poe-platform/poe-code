@@ -1463,6 +1463,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     };
     for await (const bytes of text.streamBlock(snapshot, block)) { await scan(decoder.decode(bytes, { stream: true })); await yieldTurn(signal); }
     await scan(decoder.decode()); await finishWord(); await finishTab();
+    // A lone authored space paints a text portion but keeps the empty paragraph band.
+    const singleSpace = retainLeadingGap && count === 0 && position === 1 && previousCharacter === " ";
+    if (singleSpace) {
+      start = 0; wordBytes = 1; wordUnits = gapUnits; gapUnits = 0;
+      wordPaintAdjustment = gapPaintAdjustment; gapPaintAdjustment = 0;
+      await finishWord();
+    }
     const notes = await text.footnotes?.(snapshot, block) ?? [];
     if (measuring && stories?.balanceColumns && notes.length) await balanceDisabled.set(BigInt(sectionIndex), 1n);
     const balanceFirst = balanceCount + 1;
@@ -1622,7 +1629,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         justificationWidth = Math.round((justificationWidth - portionWidth) * 20) / 20 + Math.round(portionWidth * 20) / 20;
         await portions?.return?.();
       }
-      if (!frame && first === count && count > 0 && await words.get(BigInt((count - 1) * 9 + 1)) === 0n) {
+      if (singleSpace || !frame && first === count && count > 0 && await words.get(BigInt((count - 1) * 9 + 1)) === 0n) {
         const font = await text.paragraphFont?.(snapshot, block);
         if (font) {
           const family = docxRunFont(font.sourceFontFamily);
@@ -1672,7 +1679,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let first = 0, firstLine = true, measuredHeight = 0, measuredNeed = 0;
     let currentLine: Awaited<ReturnType<typeof measureLine>> | undefined = await measureLine(first, firstLine);
     while (currentLine) {
-      const {end, shaped, paintWidth, justificationWidth, ascent, descent, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
+      const {end, shaped, paintWidth, justificationWidth, ascent, descent, natural: lineNatural, gaps, hasTab, extraAbove, advance, border, borderHeight, baselineOffset, lineNeeded, topInset, bottomInset}: Awaited<ReturnType<typeof measureLine>> = currentLine;
       const following: Awaited<ReturnType<typeof measureLine>> | undefined = end < count ? await measureLine(currentLine.next, false) : undefined;
       const leading = currentLine.leading;
       // Subsequent lines take proportional leading from their own font height.
@@ -1883,7 +1890,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (snap) {
           // Keep the portion top and text baseline; only its background uses
           // the formatted font height and inward-aligned inclusive paint edges.
-          const band = docxHighlightBounds(currentSize.height - bottom - height, docxFontHeight(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily));
+          const band = docxHighlightBounds(currentSize.height - bottom - height, singleSpace ? lineNatural : docxFontHeight(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily));
           height = band.width;
           bottom = currentSize.height - band.left - height;
         }
@@ -1902,7 +1909,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         // the portion around the baseline. Inclusive paint bounds omit the last twip.
         const portionSize = active.escapementSize ?? (active.verticalAlign ? active.size ?? size : paintSize);
         if (active.position !== undefined || active.escapementSize !== undefined || active.verticalAlign) rise = 0;
-        const {ascent, descent: portionDescent} = active.position === undefined ? docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily)
+        const {ascent, descent: portionDescent} = singleSpace ? docxHighlightMetrics(paragraphFont?.size ?? size, paragraphFont?.bold ?? heading, !!paragraphFont?.italic, docxRunFont(paragraphFont?.sourceFontFamily)) : active.position === undefined ? docxHighlightMetrics(portionSize, active.bold ?? heading, !!active.italic, active.fontFamily)
           : docxPosition(active.position, portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
         const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
         await pdf.append("ET\n");
@@ -1945,8 +1952,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
           const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : paintSize * 0.05;
           // Keep strike-through and layout widths independent of the underline kern.
-          const lineRight = runRight + (offset < 0 && !hardBlank ? Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)) : 0);
-          const lineLeft = offset < 0 ? underlineLeft : runLeft;
+          const lineRight = runRight + (singleSpace ? textOriginOffset : 0) + (offset < 0 && !hardBlank ? Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)) : 0);
+          const lineLeft = (offset < 0 ? underlineLeft : runLeft) + (singleSpace ? textOriginOffset : 0);
           await pdf.append("ET\nq\n");
           if (offset < 0 && (active.emboss || active.imprint) && active.underline === 1) {
             await pdf.append(serializeContentAst([docxReliefUnderline(lineLeft, lineRight, lineY, thickness, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]));
@@ -2053,7 +2060,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           await pdf.append(`1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
           continue;
         }
-        const ranges = [{ start: Number(await words.get(BigInt(word * 9))), length: Number(await words.get(BigInt(word * 9 + 1))), space: false }];
+        const ranges = [{ start: Number(await words.get(BigInt(word * 9))), length: Number(await words.get(BigInt(word * 9 + 1))), space: singleSpace }];
         if ((word > first || word === 0 && retainLeadingGap) && Number(await words.get(BigInt(word * 9 + 5)))) ranges.unshift({start: Number(await words.get(BigInt(word * 9 + 6))), length: retainGaps ? ranges[0]!.start - Number(await words.get(BigInt(word * 9 + 6))) : 1, space: true});
         for (const range of ranges) {
           if (afterTab && !range.space) {

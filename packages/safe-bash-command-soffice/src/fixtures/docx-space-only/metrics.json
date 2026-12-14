@@ -1,0 +1,434 @@
+[
+  {
+    "id": "body-space-only-01",
+    "family": "Arial",
+    "size": 12,
+    "text": " ",
+    "decoration": "highlight",
+    "drawings": [
+      {
+        "rect": [
+          90.0,
+          72.0,
+          93.3499984741211,
+          84.6500244140625
+        ],
+        "fill": [
+          1.0,
+          1.0,
+          0.0
+        ],
+        "color": null,
+        "width": null
+      }
+    ]
+  },
+  {
+    "id": "body-space-only-02",
+    "family": "Arial",
+    "size": 12,
+    "text": " ",
+    "decoration": "underline",
+    "drawings": [
+      {
+        "rect": [
+          90.0999984741211,
+          83.59999084472656,
+          93.4000015258789,
+          83.59999084472656
+        ],
+        "fill": null,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.6000000238418579
+      }
+    ]
+  },
+  {
+    "id": "body-space-only-03",
+    "family": "Arial",
+    "size": 12,
+    "text": " ",
+    "decoration": "plain",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-04",
+    "family": "Arial",
+    "size": 12,
+    "text": "",
+    "decoration": "highlight",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-05",
+    "family": "Arial",
+    "size": 12,
+    "text": "",
+    "decoration": "underline",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-06",
+    "family": "Arial",
+    "size": 24,
+    "text": " ",
+    "decoration": "highlight",
+    "drawings": [
+      {
+        "rect": [
+          90.0,
+          72.0,
+          96.6500015258789,
+          84.6500244140625
+        ],
+        "fill": [
+          1.0,
+          1.0,
+          0.0
+        ],
+        "color": null,
+        "width": null
+      }
+    ]
+  },
+  {
+    "id": "body-space-only-07",
+    "family": "Arial",
+    "size": 24,
+    "text": " ",
+    "decoration": "underline",
+    "drawings": [
+      {
+        "rect": [
+          90.0999984741211,
+          84.89998626708984,
+          96.69999694824219,
+          84.89998626708984
+        ],
+        "fill": null,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 1.2999999523162842
+      }
+    ]
+  },
+  {
+    "id": "body-space-only-08",
+    "family": "Arial",
+    "size": 24,
+    "text": " ",
+    "decoration": "plain",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-09",
+    "family": "Arial",
+    "size": 24,
+    "text": "",
+    "decoration": "highlight",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-10",
+    "family": "Arial",
+    "size": 24,
+    "text": "",
+    "decoration": "underline",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-11",
+    "family": "Times New Roman",
+    "size": 12,
+    "text": " ",
+    "decoration": "highlight",
+    "drawings": [
+      {
+        "rect": [
+          90.0,
+          72.0,
+          92.94999694824219,
+          84.6500244140625
+        ],
+        "fill": [
+          1.0,
+          1.0,
+          0.0
+        ],
+        "color": null,
+        "width": null
+      }
+    ]
+  },
+  {
+    "id": "body-space-only-12",
+    "family": "Times New Roman",
+    "size": 12,
+    "text": " ",
+    "decoration": "underline",
+    "drawings": [
+      {
+        "rect": [
+          90.0999984741211,
+          83.69998931884766,
+          93.0999984741211,
+          83.69998931884766
+        ],
+        "fill": null,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.699999988079071
+      }
+    ]
+  },
+  {
+    "id": "body-space-only-13",
+    "family": "Times New Roman",
+    "size": 12,
+    "text": " ",
+    "decoration": "plain",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-14",
+    "family": "Times New Roman",
+    "size": 12,
+    "text": "",
+    "decoration": "highlight",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-15",
+    "family": "Times New Roman",
+    "size": 12,
+    "text": "",
+    "decoration": "underline",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-16",
+    "family": "Times New Roman",
+    "size": 24,
+    "text": " ",
+    "decoration": "highlight",
+    "drawings": [
+      {
+        "rect": [
+          90.0,
+          72.0,
+          95.94999694824219,
+          84.6500244140625
+        ],
+        "fill": [
+          1.0,
+          1.0,
+          0.0
+        ],
+        "color": null,
+        "width": null
+      }
+    ]
+  },
+  {
+    "id": "body-space-only-17",
+    "family": "Times New Roman",
+    "size": 24,
+    "text": " ",
+    "decoration": "underline",
+    "drawings": [
+      {
+        "rect": [
+          90.0999984741211,
+          84.99998474121094,
+          96.0999984741211,
+          84.99998474121094
+        ],
+        "fill": null,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 1.2999999523162842
+      }
+    ]
+  },
+  {
+    "id": "body-space-only-18",
+    "family": "Times New Roman",
+    "size": 24,
+    "text": " ",
+    "decoration": "plain",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-19",
+    "family": "Times New Roman",
+    "size": 24,
+    "text": "",
+    "decoration": "highlight",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-20",
+    "family": "Times New Roman",
+    "size": 24,
+    "text": "",
+    "decoration": "underline",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-21",
+    "family": "Courier New",
+    "size": 12,
+    "text": " ",
+    "decoration": "highlight",
+    "drawings": [
+      {
+        "rect": [
+          90.0,
+          72.0,
+          97.1500015258789,
+          84.6500244140625
+        ],
+        "fill": [
+          1.0,
+          1.0,
+          0.0
+        ],
+        "color": null,
+        "width": null
+      }
+    ]
+  },
+  {
+    "id": "body-space-only-22",
+    "family": "Courier New",
+    "size": 12,
+    "text": " ",
+    "decoration": "underline",
+    "drawings": [
+      {
+        "rect": [
+          90.0999984741211,
+          84.19998931884766,
+          97.29999542236328,
+          84.19998931884766
+        ],
+        "fill": null,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 0.800000011920929
+      }
+    ]
+  },
+  {
+    "id": "body-space-only-23",
+    "family": "Courier New",
+    "size": 12,
+    "text": " ",
+    "decoration": "plain",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-24",
+    "family": "Courier New",
+    "size": 12,
+    "text": "",
+    "decoration": "highlight",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-25",
+    "family": "Courier New",
+    "size": 12,
+    "text": "",
+    "decoration": "underline",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-26",
+    "family": "Courier New",
+    "size": 24,
+    "text": " ",
+    "decoration": "highlight",
+    "drawings": [
+      {
+        "rect": [
+          90.0,
+          72.0,
+          104.3499984741211,
+          84.6500244140625
+        ],
+        "fill": [
+          1.0,
+          1.0,
+          0.0
+        ],
+        "color": null,
+        "width": null
+      }
+    ]
+  },
+  {
+    "id": "body-space-only-27",
+    "family": "Courier New",
+    "size": 24,
+    "text": " ",
+    "decoration": "underline",
+    "drawings": [
+      {
+        "rect": [
+          90.0999984741211,
+          85.99998474121094,
+          104.5,
+          85.99998474121094
+        ],
+        "fill": null,
+        "color": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "width": 1.7000000476837158
+      }
+    ]
+  },
+  {
+    "id": "body-space-only-28",
+    "family": "Courier New",
+    "size": 24,
+    "text": " ",
+    "decoration": "plain",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-29",
+    "family": "Courier New",
+    "size": 24,
+    "text": "",
+    "decoration": "highlight",
+    "drawings": []
+  },
+  {
+    "id": "body-space-only-30",
+    "family": "Courier New",
+    "size": 24,
+    "text": "",
+    "decoration": "underline",
+    "drawings": []
+  }
+]

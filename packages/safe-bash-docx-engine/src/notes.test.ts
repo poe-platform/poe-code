@@ -215,3 +215,61 @@ it.each(['<!--Keep editorial context-->', '<?editor retain="context"?>'])("rejec
   const input = await textFixture(`<w:p>${ref(2)}</w:p>`, { footnotes: story(separators() + content) });
   await expect(edit(input, "notes.set", { note: 1, text: "Combined" })).rejects.toMatchObject({ code: "unsupported-edit" });
 });
+
+it.each(["footnote", "endnote"] as const)("does not accumulate empty runs over repeated %s add/remove cycles", async kind => {
+  const authored = '<w:r><w:rPr><w:b/></w:rPr><w:t>Fixed Ω 😀</w:t></w:r><w:r/><w:r w:rsidR="00112233"/><w:r><w:rPr/></w:r>';
+  const original = await textFixture(`<w:p>${authored}</w:p>`);
+  const before = await docx.readDocumentArchive(original, textContext);
+  let input = original;
+  for (let cycle = 0; cycle < 16; cycle++) {
+    const added = await edit(input, "notes.add", { kind, paragraph: 1, text: "Fixed note Ω😀" });
+    const source = added.bytes.slice();
+    const removed = await edit(added.bytes, "notes.remove", { kind, note: 1, references: "all" });
+    expect(added.bytes).toEqual(source);
+    const document = new docx.DocumentXmlEditor(removed.archive.members.find(m => m.name === "word/document.xml")!.bytes);
+    const runs = document.root.children[0]!.children[0]!.children.filter(n => n.namespace === w && n.localName === "r");
+    expect(runs, `cycle ${cycle + 1}`).toHaveLength(4);
+    expect(runs.map(n => document.sourceXml(n)).join("")).toBe(authored);
+    expect((await inspect(removed.bytes, { kind })).items).toEqual([]);
+    expect((await inspect(removed.bytes, { kind })).separators.map(n => n.type)).toEqual(["separator", "continuationSeparator"]);
+    for (const member of before.members.filter(m => !["[Content_Types].xml", "word/_rels/document.xml.rels"].includes(m.name)))
+      expect(removed.archive.members.find(m => m.name === member.name)!.bytes).toEqual(member.bytes);
+    if (cycle) {
+      const previous = await docx.readDocumentArchive(input, textContext);
+      for (const member of previous.members) expect(removed.archive.members.find(m => m.name === member.name)!.bytes).toEqual(member.bytes);
+    }
+    input = removed.bytes;
+  }
+});
+
+it.each(["footnote", "endnote"] as const)("preserves authored %s reference run content and attributes", async kind => {
+  const reference = `<w:${kind}Reference w:id="2"/>`;
+  const retained = ['<w:t>Keep Ω 😀</w:t>', '<w:rPr/>', '<!--Keep comment-->', '<?editor keep?>', ' ', '<![CDATA[ ]]>'];
+  const runs = retained.map(content => `<w:r>${content}${reference}</w:r>`).join("") + `<w:r w:rsidR="00112233">${reference}</w:r>`;
+  const input = await textFixture(`<w:p>${runs}</w:p>`, { [kind + "s"]: story(separators(kind) + note(2, "Remove", kind), kind) });
+  const result = await edit(input, "notes.remove", { kind, note: 1, references: "all" });
+  expect(result.xml("word/document.xml")).toContain(`<w:p>${runs.split(reference).join("")}</w:p>`);
+  expect(result.xml(`word/${kind}s.xml`)).toContain(separators(kind));
+});
+
+it.each(["footnote", "endnote"] as const)("preserves another %s reference in the same run and its body", async kind => {
+  const reference = `<w:${kind}Reference w:id="2"/>`;
+  const body = separators(kind) + note(2, "Shared", kind) + note(7, "Other", kind);
+  const input = await textFixture(`<w:p><w:r>${reference}${reference}</w:r>${ref(7, kind)}</w:p>`, { [kind + "s"]: story(body, kind) });
+  const first = await edit(input, "notes.remove", { kind, note: 1, reference: 1 });
+  expect(first.xml("word/document.xml")).toContain(`<w:p><w:r>${reference}</w:r>${ref(7, kind)}</w:p>`);
+  expect(first.xml(`word/${kind}s.xml`)).toContain(body);
+  const last = await edit(first.bytes, "notes.remove", { kind, note: 1 });
+  expect(last.xml("word/document.xml")).toContain(`<w:p>${ref(7, kind)}</w:p>`);
+  expect(last.xml(`word/${kind}s.xml`)).toContain(separators(kind) + note(7, "Other", kind));
+});
+
+it("refuses a missing reference without changing input or publishing output", async () => {
+  const input = await textFixture('<w:p><w:r/></w:p>');
+  const source = input.slice(), volume = Volume.fromJSON({ "/output": "sentinel" });
+  await expect(docx.editDocumentNotes(input, { operation: "notes.remove", options: { kind: "footnote", note: 1, references: "all", output: "-" } }, {
+    ...textContext, encoding: { order: "input", compression: "store" }, stdout: { async write(bytes) { volume.writeFileSync("/output", bytes); } }
+  })).rejects.toMatchObject({ code: "missing-selection" });
+  expect(input).toEqual(source);
+  expect(volume.readFileSync("/output", "utf8")).toBe("sentinel");
+});

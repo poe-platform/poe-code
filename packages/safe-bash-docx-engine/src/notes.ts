@@ -168,7 +168,18 @@ export async function editDocumentNotes(input: Uint8Array, request: NoteEditRequ
         if (options.reference !== undefined && !refs.length) throw new SelectionError("missing-selection");
         if (refs.length > 1 && options.references !== "all" && (options.references === "single" || !options.all)) throw new SelectionError("ambiguous-selection");
         if (refs.some(ref => !ref.safe)) throw new UnsupportedEditError("Selected note references include unsupported or inactive content.");
-        for (const ref of refs) { ref.editor.replaceElement(ref.node, ""); removedRefs.add(ref); }
+        for (const ref of refs) {
+          let parent = ref.editor.root;
+          budget.charge("work", ref.path.length);
+          for (const index of ref.path.slice(0, -1)) parent = parent.children[index]!;
+          budget.charge("work", parent.attributes.length);
+          // Only discard a dedicated reference wrapper; authored run content stays intact.
+          const wrapper = parent.namespace === w && parent.localName === "r" &&
+            parent.content.length === 1 && parent.content[0] === ref.node &&
+            parent.attributes.every(attribute => attribute.namespace === "http://www.w3.org/2000/xmlns/");
+          ref.editor.replaceElement(wrapper ? parent : ref.node, "");
+          removedRefs.add(ref);
+        }
         // Annotation-bearing content is retained for independent bookmark/review ownership.
         const annotation = (node: typeof note.node): boolean => { budget.charge("work", 1); return node.namespace === w && ["bookmarkStart", "commentRangeStart", "commentReference", "permStart"].includes(node.localName) || node.children.some(annotation); };
         const removeBody = note.references.every(ref => removedRefs.has(ref)) && !annotation(note.node);

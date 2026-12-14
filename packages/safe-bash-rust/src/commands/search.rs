@@ -5631,8 +5631,8 @@ fn cmd_grep(
     }
     let mut patterns = Vec::with_capacity(raw_patterns.len());
     for bytes in raw_patterns {
-        // The default provider admits UTF-8 patterns. Explicit binary-text mode
-        // keeps the ergonomic parser's one-character-per-byte representation.
+        // Decode valid UTF-8 consistently with the matcher in both input modes.
+        // Explicit text mode still admits NUL and legacy non-UTF-8 patterns.
         let pat = if !text {
             let Some(pat) = String::from_utf8(bytes)
                 .ok()
@@ -5648,7 +5648,8 @@ fn cmd_grep(
             };
             pat
         } else {
-            bytes.into_iter().map(char::from).collect()
+            String::from_utf8(bytes)
+                .unwrap_or_else(|err| err.into_bytes().into_iter().map(char::from).collect())
         };
         patterns.push(pat);
     }

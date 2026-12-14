@@ -12,6 +12,9 @@ import { tesseractCommands } from "@poe-platform/safe-bash/commands/tesseract";
 import { ocrmypdfCommands } from "@poe-platform/safe-bash/commands/ocrmypdf";
 
 for (const entry of [defaultEntry, nodeEntry]) {
+  for (const name of ["createSqlite3Command", "createSqlite3Commands", "sqlite3Commands"]) {
+    assert.equal(Object.hasOwn(entry, name), false, name);
+  }
   assert.equal(entry.FsError, FsError);
   assert.equal(entry.createMemoryFuseFileSystem, createMemoryFuseFileSystem);
   assert.equal(entry.posixPath, posixPath);
@@ -21,6 +24,8 @@ for (const paths of [contractPath, indexedPath, directPath]) assert.equal(paths,
 assert.equal(Object.getPrototypeOf(nodeEntry.Shell.prototype), defaultEntry.Shell.prototype);
 
 const names = defaultEntry.createAgentCommands().map(command => command.name).sort();
+assert.equal(names.includes("sqlite3"), false);
+await assert.rejects(import("@poe-platform/safe-bash/commands/sqlite3"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
 const registry = new defaultEntry.CommandRegistry();
 defaultEntry.agentCommands().setup({ commands: registry });
 assert.deepEqual(registry.list().map(command => command.name).sort(), names);
@@ -30,6 +35,9 @@ const fs = createMemoryFuseFileSystem();
 const shell = new nodeEntry.Shell({ fs }).use(defaultEntry.agentCommands())
   .use(pythonCommands()).use(rubyCommands()).use(tesseractCommands()).use(ocrmypdfCommands());
 try {
+  const removed = await shell.exec('sqlite3 :memory: "SELECT 1"');
+  assert.equal(removed.exitCode, 127);
+  assert.equal(removed.stdout, "");
   await writeFuseFile(fs, "/message", new TextEncoder().encode("installed\n"));
   await writeFuseFile(fs, "/blank.pgm", new TextEncoder().encode("P2\n32 32\n255\n" + "255 ".repeat(1024)));
   // Start the installed WASM runtimes and native OCR engine with its bundled model.

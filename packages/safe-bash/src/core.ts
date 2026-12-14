@@ -88,7 +88,6 @@ export { createSha512sumCommand, createSha512sumCommands, sha512sumCommands, typ
 export { bzip2Commands, createBunzip2Command, createBzcatCommand, createBzip2Command, createBzip2Commands, type Bzip2CommandsOptions, type Bzip2Limits, type Bzip2Options } from "./commands/bzip2/index.js";
 export { createLocaleCommand, createLocaleCommands, localeCommands, type LocaleCommandsOptions, type LocaleLimits, type LocaleOptions } from "./commands/locale/index.js";
 export { createDfCommand, createDfCommands, dfCommands, type DfCommandsOptions, type DfLimits, type DfMountEntry, type DfOptions } from "./commands/df/index.js";
-export { createSqlite3Command, createSqlite3Commands, sqlite3Commands, type Sqlite3CommandsOptions, type Sqlite3Limits, type Sqlite3Options, type SqliteEngineFactory, type SqliteEngineInstance } from "./commands/sqlite3/index.js";
 export * from "./commands/yq/index.js";
 export { createFfmpegCommand, createFfprobeCommand, createFfmpegCommands, ffmpegCommands, type FfmpegCommandsOptions, type FfmpegCommandPair } from "./lazy-optional.js";
 export { createHtmlqCommand, htmlqCommands, type HtmlqCommandOptions, createHtmlqCommands, type HtmlqCommandsOptions } from "./commands/htmlq/index.js";

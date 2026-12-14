@@ -666,21 +666,6 @@
             }
           }
         },
-        "safe-bash-command-sqlite3": {
-          "version": "0.0.17",
-          "dependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
-          },
-          "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "@sqlite.org/sqlite-wasm": "3.50.4-build1",
-            "esbuild": "0.28.1",
-            "miniflare": "4.20260708.1",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
-          },
-          "portable": true
-        },
         "safe-bash-command-getopt": {
           "version": "0.0.15",
           "dependencies": {
@@ -4306,12 +4291,6 @@
       "browser": "./dist/commands/df/index.js",
       "import": "./dist/commands/df/index.js"
     },
-    "./commands/sqlite3": {
-      "types": "./dist/commands/sqlite3/index.d.ts",
-      "workerd": "./dist/commands/sqlite3/index.js",
-      "browser": "./dist/commands/sqlite3/index.js",
-      "import": "./dist/commands/sqlite3/index.js"
-    },
     "./commands/git": {
       "types": "./dist/commands/git/index.d.ts",
       "workerd": "./dist/commands/git/index.js",
@@ -5082,7 +5061,6 @@
     "safe-bash-command-bc": "npm:@poe-platform/safe-bash-command-bc@0.0.15",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.16",
     "safe-bash-command-wkhtmltopdf": "npm:@poe-platform/safe-bash-command-wkhtmltopdf@0.0.18",
-    "safe-bash-command-sqlite3": "npm:@poe-platform/safe-bash-command-sqlite3@0.0.17",
     "tsx": "^4.23.12",
     "safe-bash-command-tac": "npm:@poe-platform/safe-bash-command-tac@0.0.15",
     "safe-bash-command-xq": "npm:@poe-platform/safe-bash-command-xq@0.0.16",
@@ -5367,7 +5345,8 @@
     "!dist/commands/op/op.test.js.map",
     "!dist/commands/op/op.test.d.ts",
     "!dist/commands/op/op.test.d.ts.map",
-    "!dist/optional"
+    "!dist/optional",
+    "!dist/commands/sqlite3"
   ],
   "bundleDependencies": true,
   "overrides": {

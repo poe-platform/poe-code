@@ -6,7 +6,6 @@ import { withLlmCollections, createLlmCollectionCommands, withCsvEmbeddingEntrie
 import { createLlmService, llmCommands } from "@poe-platform/safe-bash/commands/llm";
 import { legacyCollectionDatabases, jsonImportEncodingInputs, jsonImportRejectedInputs, singleByteFileInputs, multibyteFileInputs, iso2022FileInputs, utf7FileInputs } from "./safe-packages-llm-collections-reference.mjs";
 import { Shell } from "@poe-platform/safe-bash/shell";
-import { sqlite3Commands } from "@poe-platform/safe-bash/commands/sqlite3";
 
 export async function verifyLlmCollections() {
   await verifyLlmSqlImports();
@@ -229,11 +228,6 @@ export async function verifyLlmCollections() {
   });
   await removeFusePath(fs, '/empty-file');await removeFusePath(fs, '/binary-file');
   if(mixedCalls!==1)throw new Error('Mixed batch split across calls');
-  const mixedShell=new Shell({fs:fs}).use(sqlite3Commands());
-  try{
-  const mixedRows=await mixedShell.exec(`sqlite3 /embeddings.db "SELECT id,typeof(content),typeof(content_blob),hex(content_blob) FROM embeddings ORDER BY id"`);
-  if(mixedRows.exitCode!==0||mixedRows.stdout!=='binary|null|blob|FF00\ntext|text|null|\n')throw new Error('Mixed SQLite types changed: '+JSON.stringify(mixedRows));
-  }finally{await mixedShell.dispose();}
   await withLlmCollections(options,catalog=>catalog.delete('mixed'));
   let calls=0;
   const service=createLlmService({providers:[{name:'fixture',models:[{id:'embed',capabilities:['embed']}],async *complete(){},async embedSources(request){

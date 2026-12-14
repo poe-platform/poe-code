@@ -55,3 +55,13 @@ for (const name of ["csvkit", "pandoc"]) test(name + " is registered for portabl
   assert.equal(shell.devDependencies[packageName], "npm:@poe-platform/" + packageName + "@" + shell.poeCode.integration.privateWorkspaces[packageName].version);
   assert.equal(shell.poeCode.integration.privateWorkspaces[packageName].portable, true);
 });
+
+
+test("SQLite is not part of the main command API or bundle", () => {
+  const shell = manifest("package.json");
+  assert.equal(shell.exports["./commands/sqlite3"], undefined);
+  assert.equal(shell.devDependencies["safe-bash-command-sqlite3"], undefined);
+  assert.equal(shell.poeCode.integration.privateWorkspaces["safe-bash-command-sqlite3"], undefined);
+  const core = readFileSync(new URL("src/core.ts", root), "utf8");
+  assert.ok(!core.includes("./commands/sqlite3/"));
+});

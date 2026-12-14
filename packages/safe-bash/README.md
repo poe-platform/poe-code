@@ -1,6 +1,6 @@
 # Safe Bash
 
-Give agents a familiar way to explore files, transform data, and produce documents inside your application. Safe Bash runs shell scripts and pipelines against the filesystem you supply, so an agent can combine commands to solve a task without your application implementing a separate tool for every combination.
+Give agents a familiar way to explore files, transform data, and produce documents inside your application. Safe Bash runs shell scripts and pipelines against the filesystem you supply, so an agent can combine commands to solve a task without your application implementing a separate tool for every combination. The standalone `sqlite3` command is not included.
 
 Keep a task's inputs and generated files together in memory, mount storage you already use, or embed a shell in a browser tool. Your application chooses the available commands and explicitly connects network and runtime capabilities. The shell interpreter does not need a host Bash process.
 

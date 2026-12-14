@@ -63,14 +63,13 @@ import { createPathchkCommands } from "../commands/pathchk/index.js";
 import { createGetconfCommands } from "../commands/getconf/index.js";
 import { createLocaleCommands } from "../commands/locale/index.js";
 import { createDfCommands } from "../commands/df/index.js";
-import { createSqlite3Commands, type Sqlite3CommandsOptions } from "../commands/sqlite3/index.js";
 import { createMdqCommand, type MdqCommandOptions } from "../commands/mdq/index.js";
 import { createXanCommands, type XanCommandsOptions } from "../commands/xan/index.js";
 import type { RegexExecutionOptions } from "../commands/regex-execution/protocol.js";
 import type { BoundedRegexProvider } from "../commands/regex-execution/provider.js";
 
-function createExtraAgentCommands(options?: { bc?: Omit<BcCommandsOptions, "replace">; sponge?: Omit<SpongeCommandsOptions, "replace">; fd?: Omit<FdCommandsOptions, "replace">; less?: Omit<LessCommandsOptions, "replace">; sqlite3?: Omit<Sqlite3CommandsOptions, "replace"> }): readonly CommandDefinition[] {
-  return [...createBcCommands(options?.bc), ...createSpongeCommands(options?.sponge), ...createOpensslCommands(), ...createSshCommands(), ...createGpgCommands(), ...createFdCommands(options?.fd), ...createLessCommands(options?.less), ...createIdCommands(), ...createWhoamiCommands(), ...createUnameCommands(), ...createHostnameCommands(), ...createNprocCommands(), ...createShufCommands(), ...createYesCommands(), ...createNumfmtCommands(), ...createEnvsubstCommands(), ...createCalCommands(), ...createPathchkCommands(), ...createGetconfCommands(), ...createLocaleCommands(), ...createDfCommands(), ...createSqlite3Commands(options?.sqlite3)];
+function createExtraAgentCommands(options?: { bc?: Omit<BcCommandsOptions, "replace">; sponge?: Omit<SpongeCommandsOptions, "replace">; fd?: Omit<FdCommandsOptions, "replace">; less?: Omit<LessCommandsOptions, "replace"> }): readonly CommandDefinition[] {
+  return [...createBcCommands(options?.bc), ...createSpongeCommands(options?.sponge), ...createOpensslCommands(), ...createSshCommands(), ...createGpgCommands(), ...createFdCommands(options?.fd), ...createLessCommands(options?.less), ...createIdCommands(), ...createWhoamiCommands(), ...createUnameCommands(), ...createHostnameCommands(), ...createNprocCommands(), ...createShufCommands(), ...createYesCommands(), ...createNumfmtCommands(), ...createEnvsubstCommands(), ...createCalCommands(), ...createPathchkCommands(), ...createGetconfCommands(), ...createLocaleCommands(), ...createDfCommands()];
 }
 
 export interface AgentCommandsOptions {
@@ -98,7 +97,6 @@ export interface AgentCommandsOptions {
   readonly sponge?: Omit<SpongeCommandsOptions, "replace">;
   readonly fd?: Omit<FdCommandsOptions, "replace">;
   readonly less?: Omit<LessCommandsOptions, "replace">;
-  readonly sqlite3?: Omit<Sqlite3CommandsOptions, "replace">;
   /** Include convenience commands by default; false disables this family. */
   readonly muscleMemory?: boolean;
   readonly mdq?: Omit<MdqCommandOptions, "replace">;
@@ -234,7 +232,6 @@ function hasCustomFamilyOptions(options: AgentCommandsOptions): boolean {
     options.sponge !== undefined ||
     options.fd !== undefined ||
     options.less !== undefined ||
-    options.sqlite3 !== undefined ||
     options.muscleMemory !== undefined ||
     options.mdq !== undefined ||
     options.xan !== undefined
@@ -319,7 +316,7 @@ export function composeRawAgentCommands(options: AgentCommandsOptions, executors
     ...createLineEndingCommands(lineEndingLimits === undefined ? {} : { limits: lineEndingLimits }),
     createMdqCommand(options.mdq),
     ...createXanCommands(options.xan),
-    ...(options.muscleMemory !== false ? createExtraAgentCommands(options).filter(command => options.muscleMemory === true || (command.name !== "shuf" && command.name !== "numfmt")) : options.sqlite3 ? createSqlite3Commands(options.sqlite3) : []),
+    ...(options.muscleMemory !== false ? createExtraAgentCommands(options).filter(command => options.muscleMemory === true || (command.name !== "shuf" && command.name !== "numfmt")) : []),
     ...trailingCommands,
   );
   return commands;

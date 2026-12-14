@@ -2,8 +2,8 @@ import type {OfficeElement, OfficeXml} from "./retained-office-xml.js";
 import type {RetainedImage} from "./retained-blocks.js";
 
 /** Rotation retains glow on Draw shapes; glow alone never changes Writer identity. */
-export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement, rotation: number): Promise<{shadow?: RetainedImage["shadow"]; softEdgeRadius?: number; glow?: RetainedImage["glow"]}> {
-  const result: {shadow?: RetainedImage["shadow"]; softEdgeRadius?: number; glow?: RetainedImage["glow"]} = {};
+export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement, rotation: number): Promise<Pick<RetainedImage, "shadow" | "softEdgeRadius" | "glow" | "border">> {
+  const result: {shadow?: RetainedImage["shadow"]; softEdgeRadius?: number; glow?: RetainedImage["glow"]; border?: RetainedImage["border"]} = {};
   const attribute = async (element: OfficeElement, name: string) => {
     const range = await xml.attribute(element, name);
     if (!range) return undefined;
@@ -61,5 +61,27 @@ export async function docxImageEffects(xml: OfficeXml, drawing: OfficeElement, r
           break;
         }
       }
+  // Unrotated Writer graphics use BorderLine2, which drops dash and alpha.
+  // Shadow and soft-edge pictures use Draw styles and need separate strokes.
+  if (!rotation && !result.shadow && result.softEdgeRadius === undefined) {
+    for await (const properties of xml.elements(drawing.open + 1, drawing.end, ["spPr"], true))
+      for await (const line of xml.elements(properties.open + 1, properties.end, ["ln"], true)) {
+        const width = await integer(line, "w", 0);
+        if (width < 0 || width > 20116800) throw new Error("Invalid DOCX picture border width");
+        if (!width) continue;
+        for await (const fill of xml.elements(line.open + 1, line.end, ["noFill", "solidFill"], true)) {
+          if (await xml.name(fill.name) === "noFill") break;
+          for await (const color of xml.elements(fill.open + 1, fill.end, ["srgbClr"], true)) {
+            const rgb = await attribute(color, "val");
+            if (rgb?.length !== 6 || [...rgb.toLowerCase()].some(c => !"0123456789abcdef".includes(c)))
+              throw new Error("Invalid DOCX picture border color");
+            // LineWidth rounds EMU into integer hundredths of a millimeter.
+            result.border = {width: Math.round(width / 360) * 72 / 2540, color: Number.parseInt(rgb, 16)};
+            break;
+          }
+          break;
+        }
+      }
+  }
   return result;
 }

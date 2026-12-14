@@ -1721,6 +1721,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const lineWidths: number[] = [];
       const tabPositions = new Map<number, number>();
       const manualBreaks = new Set<number>();
+      const discretionaryBreaks = new Set<number>();
       const lineIndent = (first: boolean) => (block.indent?.left ?? 0) + (first ? block.indent?.firstLine ?? 0 : 0);
       const lineWidth = (first: boolean) => contentWidth() - lineIndent(first) - (block.indent?.right ?? 0);
       if (lineWidth(true) <= 0 || lineWidth(false) <= 0) throw new Error("Unsupported DOCX paragraph indent: no text width");
@@ -1737,12 +1738,22 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let shrinkAllowance: number | undefined, shrinkLine = -1;
         let previousStyle: typeof styles[number] | undefined, previousPaintSize = size, previousFitSize = size;
         let wordBorder: DocxRunBorder | undefined, firstBorder: DocxRunBorder | undefined, lastBorder: DocxRunBorder | undefined, gapBorder: DocxRunBorder | undefined;
+        let discretionary: {length: number; units: number; paintAdjustment: number; width: number} | undefined;
         const finishWord = function* () {
           if (!word) return;
           wordUnits += (wordBorder ? wordBorder.width + wordBorder.space : 0) * unitScale;
           const join = firstBorder && sameRunBorder(firstBorder, lastBorder) && sameRunBorder(firstBorder, gapBorder)
             ? 2 * (firstBorder.width + firstBorder.space) * unitScale : 0;
           const gapUnits = space - join;
+          if (discretionary && units + (line ? gapUnits : 0) + wordUnits > lineMaximum(lineIndex === 0)) {
+            const prefix = word.slice(0, discretionary.length);
+            discretionaryBreaks.add(lineIndex);
+            lineWidths[lineIndex++] = (units + paintAdjustment + (line ? gapUnits + gapPaintAdjustment : 0) + discretionary.units + discretionary.paintAdjustment + discretionary.width) / unitScale;
+            yield line + (line ? gap : "") + prefix;
+            line = ""; units = 0; paintAdjustment = 0;
+            word = word.slice(discretionary.length); wordUnits -= discretionary.units; wordPaintAdjustment -= discretionary.paintAdjustment;
+          }
+          discretionary = undefined;
           if (line && units + gapUnits + wordUnits > lineMaximum(lineIndex === 0)) {
             if (shrinkLine !== lineIndex) { shrinkAllowance = undefined; shrinkLine = lineIndex; }
             if (shrinkAllowance === undefined) {
@@ -1828,6 +1839,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             wordBorder = measuredBorder;
             word += char; wordUnits += next;
             wordPaintAdjustment += glyphAdjustment + (afterSpace ? 0 : trackingAdjustment);
+            if (softHyphen && !bidi) {
+              const width = measureScript("-", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale;
+              if (units + (line ? space : 0) + wordUnits + width <= lineMaximum(lineIndex === 0))
+                discretionary = {length: word.length, units: wordUnits, paintAdjustment: wordPaintAdjustment, width};
+            }
           }
           offset += char.length;
         }
@@ -2404,18 +2420,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex;
                 if (!sameProperties) portionLeft = x;
               }
+              const paintHyphen = bodyPaint && text[offset] === "\u00ad" && discretionaryBreaks.has(lineIndex) && index === words.length - 1 && offset === limit - 1;
               if (bodyPaint && text[offset] === "\u00ad") {
                 // Invisible discretionary hyphens retain a whole-twip portion boundary.
                 const width = x + layoutLoss - portionLeft;
                 x = portionLeft + Math.round(width * 20) / 20;
                 portionLeft = x; layoutLoss = 0; trackedGlyphs = undefined;
                 previousStyle = undefined;
-                offset++;
-                softHyphen = text.indexOf("\u00ad", offset);
-                continue;
+                if (!paintHyphen) {
+                  offset++;
+                  softHyphen = text.indexOf("\u00ad", offset);
+                  continue;
+                }
               }
               let end = Math.min(limit, active ? active.end : style?.start ?? limit);
-              if (softHyphen >= 0) end = Math.min(end, softHyphen);
+              if (softHyphen >= 0) end = Math.min(end, softHyphen + (paintHyphen ? 1 : 0));
               if (quantizedTracking || active?.rotation || active?.emphasis || active?.characterSpacing || !block.pagePosition && active?.verticalAlign) end = Math.min(end, offset + String.fromCodePoint(text.codePointAt(offset)!).length);
               // Keep standard-font spans intact and paint Unicode with its own
               // embedded face, matching the character metrics used for layout.
@@ -2440,7 +2459,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (link?.uri !== active?.uri) finishLink();
               // Clickable bounds follow glyph paint, not the authored layout origin.
               if (active?.uri && !link) link = {uri: active.uri, left: x + (rotation ? 0 : textOriginOffset), right: x};
-              const part = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
+              const part = paintHyphen ? "-" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
               if (active?.image) {
                 const {bytes, width, height, margins} = active.image;
                 const imageLeft = x + (margins?.left ?? 0), imageBottom = y + (margins?.bottom ?? 0);

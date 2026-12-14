@@ -583,8 +583,29 @@ enum CopyRotation {
 struct Form {
     number: usize,
     fields: Vec<usize>,
+    // Zero reserves a source name; positive values are the next duplicate suffix.
     names: BTreeMap<String, usize>,
     defaults: Vec<(&'static [u8], Vec<u8>)>,
+}
+
+impl Form {
+    fn field_name(&mut self, name: &str) -> String {
+        loop {
+            let suffix = self.names.entry(name.to_owned()).or_insert(0);
+            if *suffix == 0 {
+                *suffix = 1;
+                return name.to_owned();
+            }
+            let candidate = format!("{name}+{suffix}");
+            *suffix += 1;
+            if let std::collections::btree_map::Entry::Vacant(entry) =
+                self.names.entry(candidate.clone())
+            {
+                entry.insert(1);
+                return candidate;
+            }
+        }
+    }
 }
 
 pub(in super::super) struct PageOutput {
@@ -1517,17 +1538,7 @@ impl<'a> Copy<'_, 'a> {
                     dict.get(b"T").and_then(|v| self.objects.resolve(v))
                 {
                     let name = super::pdf_string::decode(&bytes);
-                    let unique = loop {
-                        let suffix = form.names.entry(name.clone()).or_insert(1);
-                        let candidate = format!("{name}+{suffix}");
-                        *suffix += 1;
-                        if let std::collections::btree_map::Entry::Vacant(entry) =
-                            form.names.entry(candidate.clone())
-                        {
-                            entry.insert(1);
-                            break candidate;
-                        }
-                    };
+                    let unique = form.field_name(&name);
                     set(&mut entries, b"T", super::pdf_string::encode(&unique));
                 }
                 form.fields.push(self.ids[&id]);
@@ -1640,8 +1651,12 @@ impl<'a> Copy<'_, 'a> {
                 if !seen.insert(number) {
                     continue;
                 }
-                roots.push(number);
                 let (dict, _) = self.objects.object(id)?;
+                let name = match dict.get(b"T").and_then(|value| self.objects.resolve(value)) {
+                    Some(Value::String { bytes, .. }) => Some(super::pdf_string::decode(&bytes)),
+                    _ => None,
+                };
+                roots.push((number, name));
                 if self.output.pdftk_fields.is_none() && let Some(Value::Array(kids)) =
                     dict.get(b"Kids").and_then(|v| self.objects.resolve(v))
                 {
@@ -1690,7 +1705,20 @@ impl<'a> Copy<'_, 'a> {
                         {
                             let name = super::pdf_string::decode(&bytes);
                             collision |= target.names.contains_key(&name);
-                            target.names.entry(name).or_insert(1);
+                            target.names.entry(name).or_insert(0);
+                        }
+                    }
+                }
+                if self.output.pdftk_fields.is_none() {
+                    for (number, name) in &roots {
+                        if let Some(name) = name {
+                            let unique = target.field_name(name);
+                            if unique != *name {
+                                self.output.edit_field(*number, |entries| {
+                                    set(entries, b"T", super::pdf_string::encode(&unique));
+                                    Some(())
+                                })?;
+                            }
                         }
                     }
                 }
@@ -1710,15 +1738,15 @@ impl<'a> Copy<'_, 'a> {
                 }
                 let parent = self.output.pdftk_fields.as_ref().and_then(|state| state.get(&(0, 0))).copied().unwrap_or(0);
                 if parent != 0 {
-                    for &root in &roots {
-                        self.output.edit_field(root, |entries| { set(entries, b"Parent", Value::Ref((parent, 0))); Some(()) })?;
+                    for (root, _) in &roots {
+                        self.output.edit_field(*root, |entries| { set(entries, b"Parent", Value::Ref((parent, 0))); Some(()) })?;
                     }
                     self.output.edit_field(parent, |entries| {
                         let Some((_, Value::Array(kids))) = entries.iter_mut().find(|(key, _)| key.as_ref() == b"Kids") else { return None };
-                        kids.extend(roots.into_iter().map(|root| Value::Ref((root, 0))));
+                        kids.extend(roots.into_iter().map(|(root, _)| Value::Ref((root, 0))));
                         Some(())
                     })?;
-                } else { target.fields.extend(roots); }
+                } else { target.fields.extend(roots.into_iter().map(|(root, _)| root)); }
                 self.output.form = Some(target);
             }
             self.form_defaults(&form, &fields)?;

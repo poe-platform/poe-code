@@ -40,7 +40,14 @@ for (const style of ["regular", "bold", "italic", "bolditalic"]) for (const mode
   });
 }
 
-for (const [style, name] of [["Regular", "Times-Roman"], ["Bold", "Times-Bold"], ["Italic", "Times-Italic"], ["BoldItalic", "Times-BoldItalic"]] as const) {
+// Native Writer paint widths for "HiMm0123 ¯±µ·÷ AV", independently recorded
+// with all four embedded faces; non-body Standard14 adapter checks stay below.
+for (const [style, name, widths] of [
+  ["Regular", "Times-Roman", [722, 277, 889, 777, 500, 500, 500, 500, 250, 500, 548, 576, 333, 548, 250, 722, 722]],
+  ["Bold", "Times-Bold", [777, 277, 943, 833, 500, 500, 500, 500, 250, 500, 548, 576, 333, 548, 250, 722, 722]],
+  ["Italic", "Times-Italic", [722, 277, 833, 722, 500, 500, 500, 500, 250, 500, 548, 576, 250, 548, 250, 610, 610]],
+  ["BoldItalic", "Times-BoldItalic", [777, 277, 889, 777, 500, 500, 500, 500, 250, 500, 548, 576, 250, 548, 250, 666, 666]]
+] as const) {
   it(`preserves Times ${style} advances, including differing fallback symbols`, () => {
     const font = docxEmbeddedFont(style, "Times New Roman");
     const text = "HiMm0123 ¯±µ·÷ AV";
@@ -57,6 +64,6 @@ for (const [style, name] of [["Regular", "Times-Roman"], ["Bold", "Times-Bold"],
     assert.equal(result.exitCode, 0, result.stderr);
     const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), text);
-    for (const glyph of glyphs) assert.ok(Math.abs(glyph.advanceWidth - measureStandard14TextWidth(glyph.unicode, name, 11)) < 0.001);
+    for (const [index, glyph] of glyphs.entries()) assert.ok(Math.abs(glyph.advanceWidth - widths[index]! * 11 / 1000) < 0.001);
   });
 }

@@ -105,7 +105,10 @@ jobs:
           'true'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish "./${{ steps.package.outputs.tarball }}" --ignore-scripts
+        run: >-
+          rm .npmrc
+
+          npm publish "./${{ steps.package.outputs.tarball }}" --ignore-scripts
           --registry=https://registry.npmjs.org --provenance --access public
       - name: Verify anonymous npm receipt and downloaded artifact
         if: github.event_name != 'pull_request'

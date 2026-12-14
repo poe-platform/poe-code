@@ -327,9 +327,10 @@ for (const route of ["command", "sync"] as const)
 for (const story of ["table", "header", "footer"] as const)
 for (const style of ["single", "double"])
 it(`joins ${style} negative tracking across regional run boundaries in ${story} (${route})`, async () => {
+  // Table portions must share paint properties to continue negative tracking.
   const properties = font("Arial", 12) + '<w:spacing w:val="-40"/>';
   const content = (underline: string) => run("Before ", font("Arial", 12))
-    + run("HH", properties + `<w:u w:val="${underline}"/>`)
+    + run("HH", properties + `<w:u w:val="${underline}"/>${story === "table" ? '<w:highlight w:val="yellow"/>' : ""}`)
     + run(" HH", properties + `<w:u w:val="${underline}"/><w:highlight w:val="yellow"/>`)
     + run(" After", font("Arial", 12));
   const actual = await convert(fixture(story, content(style)), route);

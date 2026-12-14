@@ -26,7 +26,7 @@ export function docxCellTabWidth(text: string, start: number, styles: NonNullabl
     number ||= digit;
     // Exhaust the layout iterator; an infinite line cannot wrap.
     for (const _line of span.add(character, character.length, advance, undefined, false, false, undefined, undefined, undefined,
-      image ? 0 : docxCharacterSpacing(active?.characterSpacing, size), 0, image ? undefined : active?.border)) void _line;
+      image ? 0 : docxCharacterSpacing(active?.characterSpacing, size), 0, image ? undefined : active?.border, undefined, undefined, undefined, active)) void _line;
     offset += character.length;
   }
   const width = span.finish().width;
@@ -61,7 +61,7 @@ export async function* docxCellTabWidths(text: AsyncIterable<Uint8Array>, styles
           if (decimal === undefined && (character === "." || number && !digit && character !== "," && character !== "'")) decimal = span.width;
           number ||= digit;
           for (const _line of span.add(character, length, advance, undefined, false, false, undefined, undefined, undefined,
-            math ? 0 : docxCharacterSpacing(active?.characterSpacing, size), 0, math ? undefined : active?.border)) void _line;
+            math ? 0 : docxCharacterSpacing(active?.characterSpacing, size), 0, math ? undefined : active?.border, undefined, undefined, undefined, active)) void _line;
         }
       }
     }

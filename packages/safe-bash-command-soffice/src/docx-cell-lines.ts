@@ -2,7 +2,7 @@ import {nextDocxTab, type DocxTabStop} from "./docx-tab-stops.js";
 import type {ParsedTrueTypeFont} from "@poe-code/pdf-ast";
 import {docxEmphasisMetrics, docxFontHeight, docxParagraphAscent, docxPosition} from "./docx-font-height.js";
 import {docxLineAdvance, type DocxLineSpacing} from "./docx-line-spacing.js";
-import {docxPortionTracking} from "./docx-run-size.js";
+import {docxPortionTracking, sameDocxRunProperties} from "./docx-run-size.js";
 import {sameRunBorder} from "./docx-run-border.js";
 import type {DocxRunBorder} from "./docx-run-border.js";
 import type {DocxFontFamily} from "./docx-run-font.js";
@@ -26,6 +26,7 @@ export class DocxCellLines {
   private beforeBreak = 0;
   private previousTracking = 0;
   private previousCharacter = "";
+  private previousStyle: object | undefined;
   private border: DocxRunBorder | undefined;
   private wordTracking = 0;
   private size = 0;
@@ -81,14 +82,15 @@ export class DocxCellLines {
     this.paragraphAdvance = this.height + leadingAdjustment;
     return {start, end, width, top, left, height: this.spacing ? advance - ascent + 10 - leadingAdjustment : 10 + Math.max(0, (size - 10) * 0.5)};
   }
-  *add(character: string, length: number, advance: number, size?: number, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont, tabWidth = 0, tabDecimal = tabWidth) {
+  *add(character: string, length: number, advance: number, size?: number, bold = false, italic = false, family?: DocxFontFamily, imageHeight?: number, position?: number, tracking = 0, emphasis = 0, border?: DocxRunBorder, font?: ParsedTrueTypeFont, tabWidth = 0, tabDecimal = tabWidth, style?: object) {
     const lineBreak = character === "\n" || character === "\r";
     // A break without a run size keeps the preceding run's metrics, or the
     // paragraph mark's metrics when there has not been any text.
     const emptyBreak = lineBreak && size === undefined;
     size ??= 10;
-    const leadingTracking = tracking < 0 && tracking === this.previousTracking ? docxPortionTracking(this.previousCharacter, character, tracking) : 0;
+    const leadingTracking = tracking < 0 && tracking === this.previousTracking && sameDocxRunProperties(this.previousStyle, style) ? docxPortionTracking(this.previousCharacter, character, tracking) : 0;
     advance += Math.max(0, tracking) + leadingTracking;
+    this.previousStyle = style;
     this.previousTracking = tracking;
     this.previousCharacter = character;
     const offset = this.spacing && imageHeight === undefined

@@ -883,7 +883,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
                   await measuredTabWidths!.set(BigInt(cursor * 2), BigInt(Math.round(tabWidth.width * 1_000_000)));
                   await measuredTabWidths!.set(BigInt(cursor * 2 + 1), BigInt(Math.round(tabWidth.decimal * 1_000_000)));
                 }
-                for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : shapedFont?.size ?? active?.escapementSize ?? active?.size, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), math ? 0 : active?.emphasis, math || bidi ? undefined : active?.border, shapedFont?.font, tabWidth?.width, tabWidth?.decimal)) yield line(span);
+                for (const span of lines.add(character, count, advance, math ? Math.max(10, (math.ascent + math.descent) * docxMathSize) : shapedFont?.size ?? active?.escapementSize ?? active?.size, !!active?.bold, !!active?.italic, active?.fontFamily, undefined, math ? undefined : active?.position, math || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), math ? 0 : active?.emphasis, math || bidi ? undefined : active?.border, shapedFont?.font, tabWidth?.width, tabWidth?.decimal, active)) yield line(span);
                 cursor += count;
               }
             }

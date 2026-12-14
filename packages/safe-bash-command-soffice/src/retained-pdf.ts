@@ -1013,6 +1013,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
           const styles = paragraph.styles?.[Symbol.asyncIterator]();
           let style = await styles?.next(), position = 0;
+          let previousStyle: object | undefined;
           for await (const bytes of paragraph.text) {
             let offset = 0;
             while (offset < bytes.length) {
@@ -1029,6 +1030,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
               const length = Math.min(bytes.length - offset, nextImage && !nextImage.done ? nextImage.value.textOffset - position : Infinity, (active ? active.start + active.length : next?.start ?? Infinity) - position);
               const value = decoder.decode(bytes.subarray(offset, offset + length), {stream: true});
+              if (value) {
+                if (!sameDocxRunProperties(previousStyle, active)) previousCharacter = "";
+                previousStyle = active;
+              }
               const color = active?.color;
               const nextPaint = color ? [0, 2, 4].map(start => parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : "0 0 0";
               if (value && textPaint !== nextPaint) {

@@ -2555,7 +2555,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const tabWidth = character === "\t" && paragraph.tabStops?.some(stop => stop.alignment !== "left") ? docxCellTabWidth(paragraph.text, position + 1, paragraph.styles, styleIndex) : undefined;
             if (tabWidth) tabWidths.set(position, tabWidth);
             spans.push(...lines.add(character, character.length, advance, shapedFont?.size ?? active?.escapementSize ?? active?.size, !!active?.bold, !!active?.italic, active?.fontFamily,
-              image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : undefined, active?.position, image || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), image ? 0 : active?.emphasis, image || bidi ? undefined : active?.border, shapedFont?.font, tabWidth?.width, tabWidth?.decimal));
+              image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : undefined, active?.position, image || bidi ? 0 : docxCharacterSpacing(active?.characterSpacing, paintSize), image ? 0 : active?.emphasis, image || bidi ? undefined : active?.border, shapedFont?.font, tabWidth?.width, tabWidth?.decimal, active));
             position += character.length;
           }
           spans.push(lines.finish());
@@ -2709,6 +2709,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const tabOrigin = x - (paragraph.tabOffset ?? 0);
           let tab = paragraph.defaultTabStop === undefined ? -1 : cellText.indexOf("\t");
           let previousCharacter = "";
+          let previousStyle: typeof styles[number] | undefined;
           let runBox: {border: DocxRunBorder; left: number; right: number; top: number; bottom: number} | undefined;
           const finishCellBorder = () => {
             if (!runBox) return;
@@ -2735,6 +2736,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           while (!paragraph.shaped && offset < cellText.length) {
             while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
             const next = styles[styleIndex], active = next && next.start <= offset ? next : undefined;
+            if (!sameDocxRunProperties(previousStyle, active)) previousCharacter = "";
+            previousStyle = active;
             if (cellText[offset] === "\t" && paragraph.defaultTabStop !== undefined) {
               finishCellBorder();
               const measured = paragraph.tabWidth?.(offset);

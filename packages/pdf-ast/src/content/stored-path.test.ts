@@ -363,3 +363,42 @@ it("rejects an invalid compact path tag", async () => {
   await f.storage.write(path.position + 8, Uint8Array.of(255));
   await expect(readStoredPath(path).next()).rejects.toThrow("Invalid PDF path record");
 });
+
+it("decodes resident path blocks without resuming a generator per segment", async () => {
+  const f = backing(), writer = new StoredPathWriter(f.storage);
+  const expected: PdfPathSegment[] = Array.from({ length: 80 }, (_, i) => ({
+    kind: "cubic", x: i, y: -i, x1: i + 0.25, y1: i + 0.5, x2: -i, y2: i
+  }));
+  for (const segment of expected) await writer.append(segment);
+  const block = (await readStoredPathBlocks(await writer.finish()).next()).value!;
+  const prototype = Object.getPrototypeOf(Object.getPrototypeOf((function* () {})()));
+  const next = vi.spyOn(prototype, "next");
+  let actual: PdfPathSegment[], resumes: number;
+  try { actual = Array.from(block); resumes = next.mock.calls.length; }
+  finally { next.mockRestore(); }
+  expect(actual).toEqual(expected);
+  expect(resumes).toBe(0);
+});
+
+
+it("keeps resident block cursors independent and closes them on return or failure", async () => {
+  const f = backing(), writer = new StoredPathWriter(f.storage);
+  writer.append({ kind: "rect", x: 1, y: 2, width: 3, height: 4 });
+  writer.append({ kind: "line", x: 7, y: 8 });
+  const controller = new AbortController(), reason = new Error("stop resident block");
+  const block = (await readStoredPathBlocks({ ...await writer.finish(), matrix: [-1, 0, 0, 1, 0, 0] }, controller.signal).next()).value!;
+  const left = block[Symbol.iterator](), right = block[Symbol.iterator]();
+  expect(left.next()).toEqual(right.next());
+  left.return!();
+  expect(left.next().done).toBe(true);
+  expect(right.next().value).toEqual({ kind: "line", x: -4, y: 2 });
+  expect(right.next().value).toEqual({ kind: "line", x: -4, y: 6 });
+  expect(right.next().value).toEqual({ kind: "line", x: -1, y: 6 });
+  expect(right.next().value).toEqual({ kind: "close" });
+  controller.abort(reason);
+  expect(() => right.next()).toThrow(reason);
+  expect(right.next().done).toBe(true);
+  const fresh = block[Symbol.iterator]();
+  expect(() => fresh.next()).toThrow(reason);
+  expect(fresh.next().done).toBe(true);
+});

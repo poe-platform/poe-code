@@ -398,7 +398,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         // An empty collection suppresses reader-provided header/footer stops.
         const tabs = part.tabStops?.map(stop => `<style:tab-stop style:position="${stop.position}pt"${stop.alignment === "decimal" ? ' style:type="char" style:char="."' : ` style:type="${stop.alignment}"`}/>`).join("");
         const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${part.alignment}" fo:margin-top="${part.before ?? 0}pt" fo:margin-bottom="${part.after ?? 0}pt"` +
-          (line?.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${!line ? "normal" : line.rule === "exact" ? `${line.line / 20}pt` : `${Math.trunc(line.line * 100 / 240)}%`}"`) + `><style:tab-stops>${tabs ?? ""}</style:tab-stops></style:paragraph-properties>`);
+          (line?.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${!line ? "normal" : line.rule === "exact" ? `${line.line / 20}pt` : `${Math.trunc(line.line * 100 / 240)}%`}"`) + `><style:tab-stops>${tabs ?? ""}</style:tab-stops></style:paragraph-properties>` +
+          (part.paragraphFont?.size ? `<style:text-properties fo:font-size="${part.paragraphFont.size}pt"/>` : ""));
         await append(masters, `${paragraphOpen ? "</text:p>" : ""}<text:p text:style-name="${name}">`);
         paragraphOpen = true;
       } else if ("text" in part) {

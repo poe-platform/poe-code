@@ -41,6 +41,8 @@ fn main() -> Result<(), String> {
 
 ## Behavior and limits
 
+Native `pdftotext` and text-based `pdftohtml` extraction support horizontal `UniKS-UTF16-H`, `UniKS-UCS2-H`, `UniCNS-UTF16-H`, and `UniGB-UTF16-H` PDFs, preserving Unicode text and CID widths. These mappings do not supply CJK raster fonts or vertical-map support.
+
 Command coverage depends on the selected backend and supplied capabilities. Native-only execution and a TypeScript companion are distinct modes; do not infer full native parity from a bridged result. WebAssembly integrations that suspend into JavaScript need a compatible runtime. Filesystem adapters, network access, and trusted custom commands remain host responsibilities. The crate uses shared Rust engines and third-party dependencies; it is not a zero-dependency implementation. See [Cargo metadata](Cargo.toml) and the adjacent license notices for requirements and licensing.
 
 See [Safe Bash](../safe-bash/README.md) for the JavaScript API and [Poe Agent Rust](../poe-agent-rust/README.md) for agent integration.

@@ -283,6 +283,7 @@ impl<'a> PageSource<'a> {
                 start: 0,
                 widths: vec![],
                 cid_widths: None,
+                cmap: None,
                 unicode: None,
             })
         });

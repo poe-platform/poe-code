@@ -14,6 +14,8 @@ mod pdf_markup;
 #[path = "pdf_widget.rs"]
 mod pdf_widget;
 use super::Objects;
+#[path = "pdf_cmap.rs"]
+mod pdf_cmap;
 #[path = "pdf_unicode.rs"]
 mod pdf_unicode;
 #[path = "pdf_type1c.rs"]
@@ -78,6 +80,7 @@ pub(super) struct Font {
     widths: Vec<f64>,
     cid_widths: Option<(BTreeMap<u16, f64>, f64)>,
     unicode: Option<BTreeMap<u16, String>>,
+    cmap: Option<pdf_cmap::CMap>,
 }
 impl Font {
     fn advance(&self, b: u16) -> f64 {
@@ -199,6 +202,9 @@ impl<'a> Resources<'a> {
                     std::mem::size_of::<Font>().checked_add(family.len())?.checked_add(96)?
                 )?;
                 if dict.get(b"Subtype").and_then(Value::word) == Some(b"/Type0") {
+                    let cmap_encoding = dict.get(b"Encoding").and_then(|v| objects.resolve(v));
+                    let cmap_encoding = cmap_encoding.as_ref().and_then(Value::word);
+                    let cmap = cmap_encoding.and_then(pdf_cmap::CMap::named);
                     let mut font = Font {
                         metrics: [-0.207, 0.718],
                         extractable: false,
@@ -208,23 +214,29 @@ impl<'a> Resources<'a> {
                         widths: vec![],
                         cid_widths: None,
                         unicode: None,
+                        cmap: None,
                     };
-                    if dict.get(b"Encoding").and_then(|v| objects.resolve(v)).as_ref().and_then(Value::word) == Some(b"/Identity-H") {
+                    if cmap_encoding == Some(b"/Identity-H") || cmap.is_some() {
                         let Value::Array(descendants) = objects.resolve(dict.get(b"DescendantFonts")?)? else { return None; };
                         if descendants.len() != 1 { return None; }
                         let cid = objects.resolve(&descendants[0])?;
-                        if cid.get(b"Subtype").and_then(Value::word) == Some(b"/CIDFontType2") {
+                        if cid.get(b"Subtype").and_then(Value::word) == Some(b"/CIDFontType2")
+                            || cmap.is_some() && cid.get(b"Subtype").and_then(Value::word) == Some(b"/CIDFontType0")
+                        {
                             let descriptor = objects.resolve(cid.get(b"FontDescriptor")?)?;
-                            let bytes = objects.decoded_stream(descriptor.get(b"FontFile2")?.reference()?)?.into_owned();
-                            let map = match cid.get(b"CIDToGIDMap") {
-                                None => None,
-                                Some(v) if objects.resolve(v)?.word() == Some(b"/Identity") => None,
-                                Some(_) => {
-                                    let bytes = objects.decoded_stream(cid.get(b"CIDToGIDMap")?.reference()?)?.into_owned();
-                                    if bytes.len() > 65536 * 2 || bytes.len() % 2 != 0 { return None; }
-                                    Some(bytes)
-                                }
-                            };
+                            if cmap.is_none() {
+                                let bytes = objects.decoded_stream(descriptor.get(b"FontFile2")?.reference()?)?.into_owned();
+                                let map = match cid.get(b"CIDToGIDMap") {
+                                    None => None,
+                                    Some(v) if objects.resolve(v)?.word() == Some(b"/Identity") => None,
+                                    Some(_) => {
+                                        let bytes = objects.decoded_stream(cid.get(b"CIDToGIDMap")?.reference()?)?.into_owned();
+                                        if bytes.len() > 65536 * 2 || bytes.len() % 2 != 0 { return None; }
+                                        Some(bytes)
+                                    }
+                                };
+                                font.program = Program::CidTrueType { bytes, map };
+                            }
                             let default = match cid.get(b"DW") {
                                 Some(v) => objects.resolve(v)?.number()?,
                                 None => 1000.,
@@ -260,12 +272,12 @@ impl<'a> Resources<'a> {
                                     }
                                 }
                             }
-                            font.program = Program::CidTrueType { bytes, map };
                             font.cid_widths = Some((widths, default));
+                            font.cmap = cmap;
                             font.unicode = dict.get(b"ToUnicode").and_then(Value::reference)
                                 .and_then(|id| objects.decoded_stream(id))
                                 .and_then(|bytes| pdf_unicode::read(&bytes, &mut objects.tokens, &mut objects.remaining_bytes));
-                            font.extractable = font.unicode.is_some();
+                            font.extractable = font.unicode.is_some() || cmap.is_some() && dict.get(b"ToUnicode").is_none();
                             for (i,key) in [b"Descent".as_slice(),b"Ascent".as_slice()].into_iter().enumerate() {
                                 if let Some(n)=descriptor.get(key).and_then(|v|objects.resolve(v)).and_then(|v|v.number())
                                     && n.is_finite() && n!=0. {
@@ -375,6 +387,7 @@ impl<'a> Resources<'a> {
                         widths,
                         cid_widths: None,
                         unicode,
+                        cmap: None,
                     });
                 if let Some(id)=id {fonts.insert(id,Rc::clone(&font));}
                 self.fonts.insert(key,font);
@@ -557,6 +570,7 @@ impl<'a> PageSource<'a> {
             widths: vec![],
             cid_widths: None,
             unicode: None,
+            cmap: None,
         };
         let (mut tm, mut lm) = (ID, ID);
         let mut stack = Vec::new();
@@ -786,11 +800,26 @@ impl<'a> PageSource<'a> {
                             let Value::String { bytes: raw, .. } = item else {
                                 continue;
                             };
-                            let composite = matches!(font.program, Program::CidTrueType { .. });
+                            let composite = font.cmap.is_some() || matches!(font.program, Program::CidTrueType { .. });
                             let length = if composite { 2 } else { 1 };
                             if raw.len() % length != 0 { return None; }
-                            for bytes in raw.chunks_exact(length) {
-                                let b = if composite { u16::from_be_bytes([bytes[0], bytes[1]]) } else { u16::from(bytes[0]) };
+                            let mut remaining: &[u8] = raw.as_ref();
+                            while !remaining.is_empty() {
+                                let mut label = [0; 4];
+                                let (b, unicode) = if let Some(cmap) = font.cmap {
+                                    self.objects.tokens.consume(1)?;
+                                    let (source, cid, character) = cmap.next(&mut remaining)?;
+                                    let unicode = if let Some(map) = &font.unicode {
+                                        map.get(&u16::try_from(source).ok()?)?.as_str()
+                                    } else {
+                                        character.encode_utf8(&mut label)
+                                    };
+                                    (cid, Some(unicode))
+                                } else {
+                                    let b = if composite { u16::from_be_bytes([remaining[0], remaining[1]]) } else { u16::from(remaining[0]) };
+                                    remaining = &remaining[length..];
+                                    (b, font.unicode.as_ref().and_then(|map| map.get(&b)).map(String::as_str))
+                                };
                                 let m = concat(tm, st.ctm);
                                 let scale = m[0].hypot(m[1]);
                                 let size = st.size * scale;
@@ -808,7 +837,7 @@ impl<'a> PageSource<'a> {
                                     Draw::Glyph {
                                         code: b,
                                         color: st.fill,
-                                        unicode: font.unicode.as_ref().and_then(|map|map.get(&b)).map(String::as_str),
+                                        unicode,
                                         family: &font.name,
                                         program: &font.program,
                                         size,

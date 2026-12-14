@@ -67,6 +67,7 @@ copyFileSync(path.join(pkgDir, "../lua-rust/LICENSE.LUA"), path.join(distDir, "L
 copyFileSync(path.join(pkgDir, "../lua-rust/LICENSE.SPRINTF"), path.join(distDir, "LICENSE.SPRINTF"));
 copyFileSync(path.join(pkgDir, "LICENSE.BZIP2"), path.join(distDir, "LICENSE.BZIP2"));
 copyFileSync(path.join(pkgDir, "LICENSE.PDFJS"), path.join(distDir, "LICENSE.PDFJS"));
+copyFileSync(path.join(pkgDir, "src/commands/pdf_cmaps/LICENSE"), path.join(distDir, "LICENSE.ADOBE"));
 for (const license of ["LICENSE.Liberation", "LICENSE.DejaVu", "LICENSE.NotoSansSC"]) {
   copyFileSync(path.join(pkgDir, "../pdf-ast-rust/src/fonts", license), path.join(distDir, license));
 }

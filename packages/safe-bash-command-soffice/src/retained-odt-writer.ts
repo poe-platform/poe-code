@@ -480,6 +480,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   };
   let breakBefore: "page" | "column" | undefined;
   let bodyStarted = false, pendingMaster = "", columnSection = false;
+  // The first section's offset belongs to its first rendered block, not each field.
+  const pageNumberStart = await document.pageNumberStartAt(snapshot, 0);
+  const pageNumber = pageNumberStart === undefined || pageNumberStart === 0 ? "" : ` style:page-number="${pageNumberStart}"`;
   let previousPage: DocxPageSize | undefined;
   for (let block = 0; block < snapshot.count; block++) {
     signal.throwIfAborted();
@@ -539,7 +542,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       // hard breaks need an empty paragraph to keep the otherwise empty page or column.
       if (pageBreak !== "before" && (breakBefore || !bodyStarted)) {
         await closeLists(0);
-        const name = await style("paragraph", `<style:paragraph-properties${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}/>`, pendingMaster);
+        const name = await style("paragraph", `<style:paragraph-properties${!bodyStarted ? pageNumber : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}/>`, pendingMaster);
         await append(body, `<text:p text:style-name="${name}"/>`);
         bodyStarted = true; pendingMaster = "";
       }
@@ -562,7 +565,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const width = table.columnWidths?.reduce((total, width) => total + width, 0);
       const leftBorder = resolveDocxTableBorder(table.borders?.left, table.rows ? (await table.cellBorders?.(0, 0))?.left : undefined);
       const left = table.alignment === "left" ? table.indent : (leftBorder?.width ?? 0) / 2;
-      const tableStyle = await style("table", `<style:table-properties table:align="${table.alignment ?? "left"}"${table.bidiVisual ? ' style:writing-mode="rl-tb"' : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}${left ? ` fo:margin-left="${left}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
+      const tableStyle = await style("table", `<style:table-properties${!bodyStarted ? pageNumber : ""} table:align="${table.alignment ?? "left"}"${table.bidiVisual ? ' style:writing-mode="rl-tb"' : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}${left ? ` fo:margin-left="${left}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
       await append(body, `<table:table table:name="Table${block}" table:style-name="${tableStyle}">`);
       for (let column = 0; column < table.columns; column++) {
         const width = columns?.[column];
@@ -642,7 +645,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const border = await document.bottomBorder(snapshot, block);
       const widows = await document.widowControl(snapshot, block) ? 2 : 0;
       const justified = alignment === "both" || alignment === "distribute";
-      const properties = `fo:text-align="${justified ? "justify" : alignment ?? "left"}" style:writing-mode="${await document.direction(snapshot, block) === "rtl" ? "rl-tb" : "lr-tb"}"` +
+      const properties = `${!bodyStarted ? pageNumber : ""} fo:text-align="${justified ? "justify" : alignment ?? "left"}" style:writing-mode="${await document.direction(snapshot, block) === "rtl" ? "rl-tb" : "lr-tb"}"` +
         (justified ? ' style:justify-single-word="false"' : "") + (alignment === "distribute" ? ' fo:text-align-last="justify"' : "") +
         (indent ? ` fo:margin-left="${indent.left}pt" fo:margin-right="${indent.right ?? 0}pt" fo:text-indent="${indent.firstLine}pt"` : "") +
         (spacing.before !== undefined ? ` fo:margin-top="${spacing.before}pt"` : "") + (spacing.after !== undefined ? ` fo:margin-bottom="${spacing.after}pt"` : "") +

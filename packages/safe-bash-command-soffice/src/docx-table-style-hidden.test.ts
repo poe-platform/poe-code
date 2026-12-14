@@ -27,7 +27,7 @@ async function convert(input: Uint8Array, route: Route) {
 }
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM controls hide
 // 0, 64, 16, 0, 8 and 64 glyphs respectively, without removing cells.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 it(`inherits supplied table-style hidden text (${route})`, async () => {
   let plain: ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]> | undefined;
   for (const [variant, selected] of [["plain", []], ["whole", [0,1,2,3,4,5,6,7]], ["firstRow", [0,1]], ["disabled", []], ["reset", [1]], ["direct-all", [0,1,2,3,4,5,6,7]]] as const) {

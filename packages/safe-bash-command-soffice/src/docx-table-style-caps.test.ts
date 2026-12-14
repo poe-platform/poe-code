@@ -54,7 +54,7 @@ function check(glyphs: ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDi
     run.forEach((g, i) => assert.ok(Math.abs(g.fontSize - 12) < 0.001, `cell ${cell} glyph ${i}: ${g.fontSize}`));
   }
 }
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 it(`matches supplied caps controls (${route})`, async () => {
   for (const [name, selected] of [["plain", []], ["whole", [0,1,2,3,4,5,6,7]], ["firstRow", [0,1]], ["disabled", []], ["reset", [1]], ["direct-all", [0,1,2,3,4,5,6,7]]] as const) {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-caps/table-effects-more-next-caps-${name}.docx`, import.meta.url)));

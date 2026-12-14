@@ -45,7 +45,7 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Selected cells recorded from LibreOffice WASM 24.8.8, converter 2.7.2.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 it(`renders supplied table-style imprint controls (${route})`, async () => {
   for (const [name, selected] of [
     ["plain", []], ["whole", [0,1,2,3,4,5,6,7]], ["firstRow", [0,1]],

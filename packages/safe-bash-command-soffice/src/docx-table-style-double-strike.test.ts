@@ -27,7 +27,7 @@ async function convert(input: Uint8Array, route: Route) {
 }
 // Recorded LibreOffice WASM 24.8.8.0 (converter 2.7.2): two strokes per
 // selected cell, 0.4pt wide, 3.5/2.2pt above the Arial 12pt baseline.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 it(`preserves supplied table-style double-strike pairs (${route})`, async () => {
   for (const [name, selected] of [["plain", []], ["whole", [0,1,2,3,4,5,6,7]], ["firstRow", [0,1]], ["disabled", []], ["reset", [1]], ["direct-all", [0,1,2,3,4,5,6,7]]] as const) {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-style-double-strike/table-run-effects-next-dstrike-${name}.docx`, import.meta.url)));

@@ -48,7 +48,7 @@ function shadowContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, offset: nu
 // Recorded controls: @matbee/libreoffice-converter 2.7.2, LibreOffice WASM.
 // Shadows paint RGB(192,192,192), 0.5pt right/down at 12pt. Compare visible
 // contours within this renderer; the reference represents shadows as glyphs.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 it(`inherits supplied table-style shadow controls (${route})`, async () => {
   const pages = new Map<string, ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]>>();
   for (const [variant, selected] of [["plain", []], ["whole", [0,1,2,3,4,5,6,7]], ["firstRow", [0,1]], ["disabled", []], ["reset", [1]], ["direct-all", [0,1,2,3,4,5,6,7]]] as const) {

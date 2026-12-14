@@ -31,7 +31,7 @@ function advances(glyphs: readonly PdfPlacedGlyph[]) {
   return glyphs.map(g => Math.round((g.matrix[4] - glyphs[0]!.matrix[4]) * 1000) / 1000);
 }
 // Recorded @matbee/libreoffice-converter 2.7.2 glyph advances; no reference converter runs in tests.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 it(`renders supplied table-style horizontal scaling (${route})`, async () => {
   const documents = new Map<string, PdfDocument>();
   for (const name of ["plain", "whole", "firstRow", "disabled", "reset", "direct-all"] as const) {

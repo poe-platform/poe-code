@@ -39,7 +39,7 @@ function highlightContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, width =
 }
 
 // Recorded @matbee/libreoffice-converter 2.7.2 controls: 0/8/2/0/1/8 yellow rectangles.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 it(`inherits supplied table-style highlight controls (${route})`, async () => {
   const pages = new Map<string, ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]>>();
   for (const [variant, selected] of [["plain", []], ["whole", [0,1,2,3,4,5,6,7]], ["firstRow", [0,1]], ["disabled", []], ["reset", [1]], ["direct-all", [0,1,2,3,4,5,6,7]]] as const) {

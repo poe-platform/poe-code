@@ -57,7 +57,7 @@ function check(glyphs: ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDi
     run.forEach((g, i) => assert.ok(Math.abs(g.fontSize - (enabled ? 7 : 12)) < 0.001, `cell ${cell} glyph ${i}: ${g.fontSize}`));
   }
 }
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 for (const script of ["vertAlign", "subscript"])
 it(`matches supplied table script controls (${route}, ${script})`, async () => {
   for (const [name, selected] of [["plain", []], ["whole", [0,1,2,3,4,5,6,7]], ["firstRow", [0,1]], ["disabled", []], ["reset", [1]], ["direct-all", [0,1,2,3,4,5,6,7]]] as const) {

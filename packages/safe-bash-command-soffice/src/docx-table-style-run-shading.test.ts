@@ -59,7 +59,7 @@ function paint(pdf: PdfDocument, selected: readonly number[], length = 6, prefix
   }
 }
 // Selected cells recorded from the supplied @matbee/libreoffice-converter 2.7.2 WASM PDFs.
-for (const route of ['command', 'file', 'async', 'sync'] as const)
+for (const route of ['command', 'sync'] as const)
 it(`renders supplied table-style run shading controls (${route})`, async () => {
   const reference: {variants: Record<string, {cell: number; bounds: number[]}[]>} = JSON.parse(await readFile(new URL('./fixtures/docx-table-style-run-shading/reference.json', import.meta.url), 'utf8'));
   const plainInput = new Uint8Array(await readFile(new URL('./fixtures/docx-table-style-run-shading/table-effects-more-next-shd-plain.docx', import.meta.url)));

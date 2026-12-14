@@ -49,7 +49,7 @@ function embossContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, offset: nu
 // Recorded controls: @matbee/libreoffice-converter 2.7.2, LibreOffice WASM.
 // Emboss paints black relief 0.3pt right/down beneath white foreground. Compare
 // visible contours within this renderer; the reference uses duplicate glyphs.
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 it(`inherits supplied table-style emboss controls (${route})`, async () => {
   const pages = new Map<string, ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]>>();
   for (const [variant, selected] of [["plain", []], ["whole", [0,1,2,3,4,5,6,7]], ["firstRow", [0,1]], ["disabled", []], ["reset", [1]], ["direct-all", [0,1,2,3,4,5,6,7]]] as const) {

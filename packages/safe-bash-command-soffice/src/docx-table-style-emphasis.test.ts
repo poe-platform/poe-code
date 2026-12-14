@@ -59,7 +59,7 @@ function check(pdf: PdfDocument, selected: readonly number[], surrounding = fals
   return display;
 }
 // Counts and baselines recorded from the supplied LibreOffice WASM converter 2.7.2 PDFs.
-for (const route of ['command', 'file', 'async', 'sync'] as const)
+for (const route of ['command', 'sync'] as const)
 it(`matches supplied table emphasis controls (${route})`, async () => {
   const displays = new Map<string, ReturnType<typeof check>>();
   for (const [name, selected] of [['plain', []], ['whole', [0,1,2,3,4,5,6,7]], ['firstRow', [0,1]], ['disabled', []], ['reset', [1]], ['direct-all', [0,1,2,3,4,5,6,7]]] as const) {

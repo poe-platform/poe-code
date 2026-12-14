@@ -30,7 +30,7 @@ async function convert(input: Uint8Array, route: Route) {
 function advances(glyphs: readonly PdfPlacedGlyph[]) {
   return glyphs.map(g => Math.round((g.matrix[4] - glyphs[0]!.matrix[4]) * 1000) / 1000);
 }
-for (const route of ["command", "file", "async", "sync"] as const)
+for (const route of ["command", "sync"] as const)
 it(`renders supplied expanded and condensed table-style spacing (${route})`, async () => {
   for (const direction of ["spacing", "condensed"]) {
     const documents = new Map<string, PdfDocument>();

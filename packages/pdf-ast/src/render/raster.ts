@@ -1315,7 +1315,7 @@ function *fillEdgesScanline4x4Steps(
     // Splash retains faint coverage for collapsed axis-aligned fill subpaths. Apply it to
     // paint only (never clips), and union it with ordinary fill coverage so
     // overlapping subpaths do not composite the same paint more than once.
-    if (degenerateEdges) for (const edge of degenerateEdges) {
+    if (!reuseCoverage && degenerateEdges) for (const edge of degenerateEdges) {
       if (!edge) { yield; continue; }
       if (++work % 16384 === 0) yield;
       const lowY = Math.min(edge.y0, edge.y1), highY = Math.max(edge.y0, edge.y1);

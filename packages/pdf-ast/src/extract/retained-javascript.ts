@@ -11,9 +11,17 @@ export interface PdfRetainedJavaScript {
   contents(): AsyncGenerator<Uint8Array, void, void>;
 }
 
-export async function* walkRetainedJavaScripts(document: PdfRetainedDocument, storage: PdfIndexStorage, options: {
+export interface PdfJavaScriptSelection {
+  /** One-based inclusive bounds for page and annotation actions; document and field actions remain global. */
+  readonly firstPage?: number;
+  readonly lastPage?: number;
+}
+
+export async function* walkRetainedJavaScripts(document: PdfRetainedDocument, storage: PdfIndexStorage, options: PdfJavaScriptSelection & {
   maxDepth: number; maxStagingBytes?: number; chunkBytes?: number; signal?: AbortSignal;
 }): AsyncGenerator<PdfRetainedJavaScript, void, void> {
+  const first = options.firstPage ?? 1, last = options.lastPage ?? Infinity;
+  if (!Number.isSafeInteger(first) || first < 1 || (last !== Infinity && (!Number.isSafeInteger(last) || last < first))) throw new RangeError("Invalid PDF JavaScript page range");
   const seen = new PdfNameIndex(storage, options.maxStagingBytes, options.signal);
   const direct = { tree: new WeakSet<PdfCosDict>(), field: new WeakSet<PdfCosDict>() };
   const chunkBytes = Math.max(8, options.chunkBytes ?? 4096);
@@ -116,6 +124,8 @@ export async function* walkRetainedJavaScripts(document: PdfRetainedDocument, st
     const fields = form ? await resolve(dictGet(form, "Fields")) : undefined;
     if (fields?.kind === "array") for (const item of fields.items) yield* field(item);
     for await (const page of document.pages()) {
+      if (page.index + 1 < first) continue;
+      if (page.index + 1 > last) break;
       yield* additional(dictGet(page.dict, "AA"), { O: "Page Open", C: "Page Close" });
       const annots = await resolve(dictGet(page.dict, "Annots"));
       if (annots?.kind === "array") for (const node of annots.items) {

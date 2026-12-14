@@ -53,3 +53,18 @@ it("yields to timers while consuming generated script payloads",async()=>{
   for await(const ignored of script.contents()){count++;if(timerFired)break;}
   clearTimeout(timer);expect(timerFired).toBe(true);expect(count).toBeLessThan(10000);await scripts.return();await f.close();
 });
+
+it("selects page actions before reading payloads while retaining document and field actions", async () => {
+  const f = await fixture();
+  const lookup = vi.spyOn(f.document, "lookup");
+  const scripts = [];
+  for await (const script of f.document.javaScripts({ firstPage: 2 })) scripts.push(script.name);
+  expect(scripts).toEqual(['Name Dictionary "duplicate"', 'Name Dictionary "duplicate"', 'Name Dictionary "named0"', "Open Document Action", "Open Document Action", "Field Activated", "Field Modified"]);
+  expect(lookup.mock.calls.some(([node]) => node?.kind === "string" && new TextDecoder().decode(node.bytes) === "page()")).toBe(false);
+  await f.close();
+});
+it.each([{ firstPage: 0 }, { firstPage: 2, lastPage: 1 }, { lastPage: NaN }])("rejects invalid JavaScript selection %j without leaking storage", async selection => {
+  const f = await fixture();
+  await expect(f.document.javaScripts(selection).next()).rejects.toThrow("page range");
+  await f.close();
+});

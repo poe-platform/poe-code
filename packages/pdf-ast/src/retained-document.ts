@@ -6,7 +6,7 @@ import { walkRetainedFonts, type PdfFontSelection, type PdfRetainedFont } from "
 import { walkRetainedFormFieldDetails, type PdfRetainedFormFieldDetails } from "./extract/retained-form-field-details.js";
 import { walkRetainedFormFields, type PdfRetainedFormField } from "./extract/retained-form-fields.js";
 import { walkRetainedImages, type PdfImageSelection, type PdfRetainedImage } from "./extract/retained-images.js";
-import { walkRetainedJavaScripts, type PdfRetainedJavaScript } from "./extract/retained-javascript.js";
+import { walkRetainedJavaScripts, type PdfJavaScriptSelection, type PdfRetainedJavaScript } from "./extract/retained-javascript.js";
 import { walkRetainedDestinations, walkRetainedUrls, type PdfRetainedDestination, type PdfRetainedUrl, type PdfUrlSelection } from "./extract/retained-links.js";
 import { walkRetainedPageLabels, type PdfRetainedPageLabel } from "./extract/retained-page-labels.js";
 import { walkRetainedStructure, type PdfRetainedStructureItem, type PdfStructureSelection } from "./extract/retained-structure.js";
@@ -66,11 +66,11 @@ export class PdfRetainedDocument extends PdfRetainedReader {
     const work = visit(this); return work;
   }
 
-  javaScripts(): AsyncGenerator<PdfRetainedJavaScript, void, void> {
+  javaScripts(selection: PdfJavaScriptSelection = {}): AsyncGenerator<PdfRetainedJavaScript, void, void> {
     async function* visit(doc: PdfRetainedDocument): AsyncGenerator<PdfRetainedJavaScript, void, void> {
       doc.assertOpen(); doc.walks.add(work);
       try {
-        yield* walkRetainedJavaScripts(doc, doc.storage, { maxDepth: doc.depthLimit,
+        yield* walkRetainedJavaScripts(doc, doc.storage, { ...selection, maxDepth: doc.depthLimit,
           ...(doc.options.chunkBytes === undefined ? {} : { chunkBytes: doc.options.chunkBytes }),
           ...(doc.options.maxTraversalStagingBytes === undefined ? {} : { maxStagingBytes: doc.options.maxTraversalStagingBytes }),
           ...(doc.options.signal ? { signal: doc.options.signal } : {}),

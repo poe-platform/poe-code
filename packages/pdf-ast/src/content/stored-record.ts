@@ -15,6 +15,8 @@ const enum Tag {
   Zero,
   One,
   Integer,
+  // A single UTF-16 code unit, including unpaired surrogates.
+  Character,
   // Short geometry/metadata arrays encode their length in the tag.
   SmallArray = 16,
   KnownString = 32,
@@ -65,6 +67,7 @@ function encodeSmall(value: unknown, storage: PdfPixelStorage, bytes: Uint8Array
     } else if (typeof value === "string") {
       const tag = stringTags.get(value);
       if (tag !== undefined) bytes[used++] = tag;
+      else if (value.length === 1) { bytes[used++] = Tag.Character; view.setUint16(used, value.charCodeAt(0), true); used += 2; }
       else {
         if (used + 9 + value.length * 2 > bytes.length) return false;
         bytes[used++] = Tag.String; view.setFloat64(used, value.length, true); used += 8;
@@ -136,6 +139,8 @@ function* encode(value: unknown, storage: PdfPixelStorage, bytes = new Uint8Arra
         }
       } else if (stringTag !== undefined) {
         bytes[used++] = stringTag;
+      } else if (typeof value === "string" && value.length === 1) {
+        bytes[used++] = Tag.Character; view.setUint16(used, value.charCodeAt(0), true); used += 2;
       } else if (typeof value === "string" || value instanceof Uint8Array) {
         bytes[used++] = typeof value === "string" ? Tag.String : Tag.Bytes;
         view.setFloat64(used, value.length, true); used += 8;
@@ -283,13 +288,14 @@ function decodeSmall(bytes: Uint8Array, view: DataView, storage: PdfPixelStorage
     else if (tag === Tag.One) value = 1;
     else if (tag === Tag.Integer) value = view.getInt32(take(4), true);
     else if (tag === Tag.Number) value = view.getFloat64(take(8), true);
+    else if (tag === Tag.Character) value = String.fromCharCode(view.getUint16(take(2), true));
     else if (tag === Tag.Object) {
       const object: Record<string, unknown> = {};
       for (;;) {
         const keyTag = bytes[offset];
         if (keyTag === Tag.End) { offset++; break; }
         if (keyTag === undefined) throw new Error("Invalid capture field length");
-        if (keyTag !== Tag.String && strings[keyTag - Tag.KnownString] === undefined) throw new Error("Invalid capture key");
+        if (keyTag !== Tag.String && keyTag !== Tag.Character && strings[keyTag - Tag.KnownString] === undefined) throw new Error("Invalid capture key");
         let key = strings[keyTag - Tag.KnownString];
         if (key === undefined) {
           if (!visit(depth + 1)) return false;
@@ -342,6 +348,10 @@ function matchSmall(bytes: Uint8Array, view: DataView, path: readonly string[], 
     return length;
   }
   function stringEquals(tag: number, expected: string | undefined): boolean {
+    if (tag === Tag.Character) {
+      const code = view.getUint16(take(2), true);
+      return expected?.length === 1 && code === expected.charCodeAt(0);
+    }
     if (tag !== Tag.String) {
       if (tag < Tag.KnownString || tag >= Tag.KnownString + strings.length) throw new Error("Invalid capture key");
       return strings[tag - Tag.KnownString] === expected;
@@ -355,7 +365,7 @@ function matchSmall(bytes: Uint8Array, view: DataView, path: readonly string[], 
     if (depth > 32) return undefined;
     const tag = bytes[take(1)]!;
     if (tag >= Tag.SmallInteger) return false;
-    if (tag === Tag.String || (tag >= Tag.KnownString && tag < Tag.KnownString + strings.length))
+    if (tag === Tag.Character || tag === Tag.String || (tag >= Tag.KnownString && tag < Tag.KnownString + strings.length))
       return stringEquals(tag, selected === path.length ? expected : undefined);
     if (tag === Tag.Object) {
       let matched = false;
@@ -470,8 +480,8 @@ class RecordReader {
   private async discard(length: number): Promise<void> {
     while (length) { const count = Math.min(length, 4096); await this.take(count); length -= count; }
   }
-  private async stringEquals(expected: string): Promise<boolean> {
-    const length = await this.size(Tag.String);
+  private async stringEquals(expected: string, tag: Tag.String | Tag.Character): Promise<boolean> {
+    const length = tag === Tag.Character ? 1 : await this.size(Tag.String);
     let equal = length === expected.length;
     for (let at = 0; at < length; at += 2048) {
       const bytes = await this.take(Math.min(2048, length - at) * 2);
@@ -499,7 +509,8 @@ class RecordReader {
       if (remaining === -1) {
         const field = (await this.take(1))[0];
         if (field === Tag.End) { remaining = 0; continue; }
-        if (field === Tag.String) await this.discard((await this.size(Tag.String)) * 2);
+        if (field === Tag.Character) await this.take(2);
+        else if (field === Tag.String) await this.discard((await this.size(Tag.String)) * 2);
         else if (strings[field! - Tag.KnownString] === undefined) throw new Error("Invalid capture key");
       } else remaining--;
       const current = tag ?? (await this.take(1))[0];
@@ -512,7 +523,8 @@ class RecordReader {
         remaining = children;
       } else if (current === Tag.String || current === Tag.Bytes) {
         await this.discard((await this.size(current)) * (current === Tag.String ? 2 : 1));
-      } else if (current === Tag.Number || current === Tag.Integer) await this.take(current === Tag.Number ? 8 : 4);
+      } else if (current === Tag.Character) await this.take(2);
+      else if (current === Tag.Number || current === Tag.Integer) await this.take(current === Tag.Number ? 8 : 4);
       else if (!(current! >= Tag.SmallInteger) && current !== Tag.Null && current !== Tag.False && current !== Tag.True && current !== Tag.Storage && current !== Tag.Zero && current !== Tag.One && strings[current! - Tag.KnownString] === undefined) {
         throw new Error("Invalid capture tag");
       }
@@ -534,15 +546,15 @@ class RecordReader {
       this.view = new DataView(this.bytes.buffer, this.bytes.byteOffset, this.bytes.byteLength);
     }
     const tag = (await this.take(1))[0];
-    if (depth === path.length && tag === Tag.String) return this.stringEquals(expected);
+    if (depth === path.length && (tag === Tag.String || tag === Tag.Character)) return this.stringEquals(expected, tag);
     if (depth === path.length && strings[tag! - Tag.KnownString] !== undefined) return strings[tag! - Tag.KnownString] === expected;
     if (depth === path.length || tag !== Tag.Object) { await this.skip(tag); return false; }
     let matched = false;
     for (;;) {
       const field = (await this.take(1))[0];
       if (field === Tag.End) return matched;
-      if (field !== Tag.String && strings[field! - Tag.KnownString] === undefined) throw new Error("Invalid capture key");
-      if (field === Tag.String ? await this.stringEquals(path[depth]!) : strings[field! - Tag.KnownString] === path[depth]) matched = await this.matches(path, expected, depth + 1);
+      if (field !== Tag.String && field !== Tag.Character && strings[field! - Tag.KnownString] === undefined) throw new Error("Invalid capture key");
+      if (field === Tag.String || field === Tag.Character ? await this.stringEquals(path[depth]!, field) : strings[field! - Tag.KnownString] === path[depth]) matched = await this.matches(path, expected, depth + 1);
       else await this.skip();
     }
   }
@@ -577,7 +589,7 @@ class RecordReader {
       if (tag === Tag.End && parent && parent.remaining === -1 && parent.key === undefined) {
         value = frames.pop()!.value;
       } else {
-        if (parent?.remaining === -1 && parent.key === undefined && tag !== Tag.String && strings[tag - Tag.KnownString] === undefined)
+        if (parent?.remaining === -1 && parent.key === undefined && tag !== Tag.String && tag !== Tag.Character && strings[tag - Tag.KnownString] === undefined)
           throw new Error("Invalid capture key");
         if (tag >= Tag.SmallInteger) value = tag - Tag.SmallInteger;
         else if (tag >= Tag.KnownString && tag < Tag.KnownString + strings.length) value = strings[tag - Tag.KnownString];
@@ -587,7 +599,11 @@ class RecordReader {
         else if (tag === Tag.Storage) value = this.storage;
         else if (tag === Tag.Zero) value = 0;
         else if (tag === Tag.One) value = 1;
-        else if (tag === Tag.Integer) {
+        else if (tag === Tag.Character) {
+          field = this.take(2);
+          const bytes = field instanceof Uint8Array ? field : await field;
+          value = String.fromCharCode(bytes[0]! | bytes[1]! << 8);
+        } else if (tag === Tag.Integer) {
           if (this.work < 65536 && this.offset + 4 <= this.bytes.length) {
             value = this.view.getInt32(this.offset, true); this.offset += 4; this.work += 4;
           } else {

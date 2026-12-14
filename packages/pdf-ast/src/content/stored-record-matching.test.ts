@@ -130,9 +130,9 @@ it.each(["value", "key"])("rejects an unknown %s tag even when an array prototyp
     async write(at, value) { bytes.set(value, at); }
   };
   await writeStoredRecord(storage, field === "key" ? { kind: "glyph" } : "glyph");
-  // Tag 13 is unassigned. It must never become a string via inherited array keys.
-  bytes[field === "key" ? 17 : 16] = 13;
-  const property = "-19", previous = Object.getOwnPropertyDescriptor(Array.prototype, property);
+  // Tag 14 is unassigned. It must never become a string via inherited array keys.
+  bytes[field === "key" ? 17 : 16] = 14;
+  const property = "-18", previous = Object.getOwnPropertyDescriptor(Array.prototype, property);
   Object.defineProperty(Array.prototype, property, { value: field === "key" ? "kind" : "glyph", configurable: true });
   try {
     await expect(storedRecordMatches(storage, 0, field === "key" ? ["kind"] : [], "glyph"))

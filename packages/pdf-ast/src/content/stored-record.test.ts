@@ -481,7 +481,7 @@ it.each([...Array.from({ length: 21 }, (_, i) => 4060 + i), 4096])(
 );
 
 
-it.each([null, true, 0, 1, -42, -0, 0.5, "glyph", "\ud800tail", new Uint8Array([0, 255]), { value: [false, 1] }])(
+it.each([null, true, 0, 1, -42, -0, 0.5, "glyph", "A", "\ud800", "\ud800tail", new Uint8Array([0, 255]), { value: [false, 1] }])(
   "preserves byte-buffer boundaries before %j", async tail => {
     for (let length = 4038; length <= 4072; length++) {
       const storage = backing(16384);
@@ -576,4 +576,48 @@ it.each([30, 31, 32, 33])("preserves mixed capture keys at depth %i across bound
   expect(await storage.read(compact, length)).toEqual(await storage.read(streamed, length));
   expect(await readStoredRecord(storage, compact)).toEqual({ value, next: 42 });
   expect(await readStoredRecord(storage, streamed)).toEqual({ value, next: 42 });
+});
+
+
+it.each([undefined, 24])("packs single UTF-16 code units without length fields (scratch: %s)", async scratch => {
+  const storage = backing(65536);
+  const input = ["A", "\0", "\ud800", "\udfff", "\uffff", "é"];
+  const at = await writeStoredRecord(storage, input, -1, undefined, scratch ? new Uint8Array(scratch) : undefined);
+  expect((await readStoredRecord(storage, at)).value).toEqual(input);
+  const header = await storage.read(at, 16);
+  expect(new DataView(header.buffer, header.byteOffset).getFloat64(8, true)).toBe(1 + input.length * 3);
+});
+
+it.each([0, 40, 5000])("matches and skips character keys and values at every capture depth (%i)", async size => {
+  const storage = backing(131072);
+  let nested: unknown = { A: "\ud800" };
+  for (let i = 0; i < (size === 40 ? size : 0); i++) nested = [nested];
+  const input = { skipped: Array(size === 5000 ? size : 0).fill({ Q: "Z" }), nested, A: "\ud800" };
+  const at = await writeStoredRecord(storage, input);
+  expect((await readStoredRecord(storage, at)).value).toEqual(input);
+  expect((await storedRecordMatches(storage, at, ["A"], "\ud800")).matched).toBe(true);
+  expect((await storedRecordMatches(storage, at, ["A"], "\ufffd")).matched).toBe(false);
+});
+
+it.each([false, true])("rejects truncated character fields in values and keys (large: %s)", async large => {
+  for (const key of [false, true]) for (const available of [0, 1]) {
+    const storage = backing(16384);
+    const prefix = large ? 5010 : 0;
+    const payload = new Uint8Array(prefix + (key ? 1 : 0) + 1 + available);
+    if (large) {
+      payload[0] = 7;
+      new DataView(payload.buffer).setFloat64(1, 5002, true);
+      payload.fill(128, 9, prefix);
+    }
+    if (key) payload[prefix] = 8;
+    payload[prefix + (key ? 1 : 0)] = 13;
+    const header = new Uint8Array(16);
+    new DataView(header.buffer).setFloat64(8, payload.length, true);
+    const at = storage.allocate(16 + payload.length);
+    await storage.write(at, header);
+    for (let i = 0; i < payload.length; i += 4096)
+      await storage.write(at + 16 + i, payload.subarray(i, i + 4096));
+    await expect(readStoredRecord(storage, at)).rejects.toThrow("Invalid capture field length");
+    await expect(storedRecordMatches(storage, at, ["A"], "Z")).rejects.toThrow("Invalid capture field length");
+  }
 });

@@ -170,6 +170,8 @@ export class DocxNumbering {
     // Writer applies an explicit startOverride only once per numId.
     if (restart) await this.appliedOverrides.set(BigInt(instance.position), 1n);
     counts.length = level + 1;
+    // Skipped ancestors already count at their start; a later explicit item advances them.
+    for (let index = 0; index < level; index++) counts[index] ??= initialStarts[index]!;
     const bytes = new TextEncoder().encode(JSON.stringify(counts)), position = this.storage.allocate(0);
     await this.storage.append(bytes);
     await this.counters.set(key, BigInt(position)); await this.counters.set(key + 1n, BigInt(bytes.length));

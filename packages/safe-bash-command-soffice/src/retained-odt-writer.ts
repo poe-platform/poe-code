@@ -498,46 +498,51 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const counterKey = BigInt((list.id * 9 + list.level) * 2 + 1);
     const previousNumber = await previousLists.get(counterKey);
     await previousLists.set(counterKey, BigInt(list.number));
-    if (lists.length === list.level + 1) {
-      const active = lists.at(-1)!;
+    const active = lists.length === list.level + 1 ? lists.at(-1) : undefined;
+    if (!active || active.item === "list-header") {
+      // List levels resolve named character styles, unlike ordinary inline spans.
+      const markerStyle = `S${++serial}`;
+      // Numeric labels inherit uniform item formatting unless the level overrides it.
+      const bold = bullet ? Boolean(run?.bold) : list.bold;
+      const italic = bullet ? Boolean(run?.italic) : list.italic;
+      await append(labelStyles, `<style:style style:name="${markerStyle}" style:family="text"><style:text-properties${bold === undefined ? "" : ` fo:font-weight="${bold ? "bold" : "normal"}"`}${italic === undefined ? "" : ` fo:font-style="${italic ? "italic" : "normal"}"`}${list.size === undefined ? "" : ` fo:font-size="${list.size}pt"`}${run?.color ? ` fo:color="#${run.color}"` : ""}${list.fontFamily ? ` fo:font-family="${escape(list.fontFamily)}"` : bullet && run?.fontFamily ? ` fo:font-family="${escape(run.sourceFontFamily ?? (run.fontFamily === "Helvetica" ? "Liberation Sans" : run.fontFamily === "Times-Roman" ? "Liberation Serif" : run.fontFamily === "Courier" ? "Liberation Mono" : run.fontFamily))}"` : ""}/></style:style>`);
+      const formats: Record<string, string> = {decimal: "1", upperRoman: "I", lowerRoman: "i", upperLetter: "A", lowerLetter: "a"};
+      let first = -1, last = -1, template = "";
+      for (let index = 0; index < list.template.length; index++) {
+        const digit = list.template[index + 1];
+        if (list.template[index] === "%" && digit && digit >= "1" && digit <= "9") {
+          if (first < 0) first = index;
+          last = index;
+          // ODF closes each number token with %, retaining all surrounding text.
+          template += `%${digit}%`;
+          index++;
+        } else template += list.template[index];
+      }
+      const prefix = first < 0 ? list.template : list.template.slice(0, first), suffix = last < 0 ? "" : list.template.slice(last + 2);
+      const displayed = first < 0 ? 1 : Math.max(1, Number(list.template[last + 1]) - Number(list.template[first + 1]) + 1);
+      const indent = list.indent ?? {left: 0, firstLine: 0};
+      const tab = tabs.find(stop => stop.alignment === "left" && stop.position >= indent.left)?.position ?? indent.left;
+      for (let level = Math.min(lists.length, list.level) + 1; level <= list.level + 1; level++) {
+        // Replace the provisional rule when its implicit ancestor first appears.
+        if (!definitions[level - 1] || active?.item === "list-header") {
+          const tag = bullet ? "text:list-level-style-bullet" : "text:list-level-style-number";
+          const properties = bullet ? `text:bullet-char="${escape(list.template)}"` : `style:num-format="${formats[list.format] ?? "1"}" style:num-prefix="${escape(prefix)}" style:num-suffix="${escape(suffix)}" loext:num-list-format="${escape(template)}"${level === list.level + 1 && list.isLegal ? ' loext:is-legal="true"' : ""}${list.format.endsWith("Letter") ? ' style:num-letter-sync="true"' : ""} text:display-levels="${Math.min(level, displayed)}" text:start-value="${list.initialStarts[level - 1]}"`;
+          const first = listDefinitions.count;
+          await append(listDefinitions, `<${tag} text:level="${level}" text:style-name="${markerStyle}" ${properties}><style:list-level-properties text:list-level-position-and-space-mode="label-alignment" fo:text-align="${list.alignment === "center" ? "center" : list.alignment === "right" || list.alignment === "end" ? "right" : "left"}"><style:list-level-label-alignment text:label-followed-by="${list.suffix === "\t" ? "listtab" : list.suffix === " " ? "space" : "nothing"}" text:list-tab-stop-position="${tab}pt" fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"/></style:list-level-properties></${tag}>`);
+          definitions[level - 1] = await listDefinitions.finish(first);
+        }
+      }
+    }
+    if (active) {
       await append(body, `</text:${active.item}><text:list-item${!bullet && list.number !== active.number + 1 ? ` text:start-value="${list.number}"` : ""}>`);
       active.number = list.number; active.item = "list-item";
       return;
     }
-    // List levels resolve named character styles, unlike ordinary inline spans.
-    const markerStyle = `S${++serial}`;
-    // Numeric labels inherit uniform item formatting unless the level overrides it.
-    const bold = bullet ? Boolean(run?.bold) : list.bold;
-    const italic = bullet ? Boolean(run?.italic) : list.italic;
-    await append(labelStyles, `<style:style style:name="${markerStyle}" style:family="text"><style:text-properties${bold === undefined ? "" : ` fo:font-weight="${bold ? "bold" : "normal"}"`}${italic === undefined ? "" : ` fo:font-style="${italic ? "italic" : "normal"}"`}${list.size === undefined ? "" : ` fo:font-size="${list.size}pt"`}${run?.color ? ` fo:color="#${run.color}"` : ""}${list.fontFamily ? ` fo:font-family="${escape(list.fontFamily)}"` : bullet && run?.fontFamily ? ` fo:font-family="${escape(run.sourceFontFamily ?? (run.fontFamily === "Helvetica" ? "Liberation Sans" : run.fontFamily === "Times-Roman" ? "Liberation Serif" : run.fontFamily === "Courier" ? "Liberation Mono" : run.fontFamily))}"` : ""}/></style:style>`);
-    const formats: Record<string, string> = {decimal: "1", upperRoman: "I", lowerRoman: "i", upperLetter: "A", lowerLetter: "a"};
-    let first = -1, last = -1, template = "";
-    for (let index = 0; index < list.template.length; index++) {
-      const digit = list.template[index + 1];
-      if (list.template[index] === "%" && digit && digit >= "1" && digit <= "9") {
-        if (first < 0) first = index;
-        last = index;
-        // ODF closes each number token with %, retaining all surrounding text.
-        template += `%${digit}%`;
-        index++;
-      } else template += list.template[index];
-    }
-    const prefix = first < 0 ? list.template : list.template.slice(0, first), suffix = last < 0 ? "" : list.template.slice(last + 2);
-    const displayed = first < 0 ? 1 : Math.max(1, Number(list.template[last + 1]) - Number(list.template[first + 1]) + 1);
-    const indent = list.indent ?? {left: 0, firstLine: 0};
-    const tab = tabs.find(stop => stop.alignment === "left" && stop.position >= indent.left)?.position ?? indent.left;
     while (lists.length <= list.level) {
       const level = lists.length + 1, name = `List${++serial}`, key = BigInt((list.id * 9 + level - 1) * 2);
       listStyle ||= name;
       const previous = await previousLists.get(key);
       await previousLists.set(key, BigInt(serial));
-      if (!definitions[level - 1]) {
-        const tag = bullet ? "text:list-level-style-bullet" : "text:list-level-style-number";
-        const properties = bullet ? `text:bullet-char="${escape(list.template)}"` : `style:num-format="${formats[list.format] ?? "1"}" style:num-prefix="${escape(prefix)}" style:num-suffix="${escape(suffix)}" loext:num-list-format="${escape(template)}"${level === list.level + 1 && list.isLegal ? ' loext:is-legal="true"' : ""}${list.format.endsWith("Letter") ? ' style:num-letter-sync="true"' : ""} text:display-levels="${Math.min(level, displayed)}" text:start-value="${list.initialStarts[level - 1]}"`;
-        const first = listDefinitions.count;
-        await append(listDefinitions, `<${tag} text:level="${level}" text:style-name="${markerStyle}" ${properties}><style:list-level-properties text:list-level-position-and-space-mode="label-alignment" fo:text-align="${list.alignment === "center" ? "center" : list.alignment === "right" || list.alignment === "end" ? "right" : "left"}"><style:list-level-label-alignment text:label-followed-by="${list.suffix === "\t" ? "listtab" : list.suffix === " " ? "space" : "nothing"}" text:list-tab-stop-position="${tab}pt" fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"/></style:list-level-properties></${tag}>`);
-        definitions[level - 1] = await listDefinitions.finish(first);
-      }
       const item = level === list.level + 1 ? "list-item" : "list-header";
       await append(body, `<text:list xml:id="${name}" text:style-name="${listStyle}"${bullet || previous === undefined ? "" : ` text:continue-list="List${previous}"`}><text:${item}${!bullet && item === "list-item" && (previousNumber === undefined || BigInt(list.number) !== previousNumber + 1n) ? ` text:start-value="${list.number}"` : ""}>`);
       lists.push({id: list.id, number: item === "list-item" ? list.number : list.initialStarts[level - 1]!, item});

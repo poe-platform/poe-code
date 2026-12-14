@@ -66,6 +66,8 @@ export function docxNumbering(root: XmlElement | undefined, styleRoot: XmlElemen
     counts[level] = restart || counts[level] == null ? start : counts[level]! + 1;
     if (restart) appliedOverrides.add(instance);
     counts.length = level + 1;
+    // Skipped ancestors already count at their start; a later explicit item advances them.
+    for (let index = 0; index < level; index++) counts[index] ??= Number(starts[index] ?? property(definitions[index], "start") ?? "1");
     counters.set(key, counts);
     const format = property(definition, "numFmt"), ordered = format !== "bullet" && format !== "none";
     const legal = child(definition, "isLgl");

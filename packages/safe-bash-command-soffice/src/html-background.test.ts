@@ -32,7 +32,7 @@ for (const route of ["file", "sync"] as const) {
     const plain = (await convert(paragraph(`Before ${target}Clear Restored Cyan After`), route)).getPage(0).evaluateDisplayList();
     // Native background runs restart their text position, but retain each
     // glyph's font, baseline, advance and relative bounds.
-    const metrics = (glyphs: typeof display.glyphs) => glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.baselineY,
+    const metrics = (glyphs: typeof display.glyphs) => glyphs.map(g => [g.unicode, g.fontName, g.fontSize, g.baselineY, g.color,
       Number(g.advanceWidth.toFixed(6)), Number((g.bbox[2] - g.bbox[0]).toFixed(6)), Number((g.bbox[3] - g.bbox[1]).toFixed(6))]);
     assert.deepEqual(metrics(display.glyphs), metrics(plain.glyphs), "backgrounds preserve searchable glyphs and relative metrics");
     const flags = [..."Before "].map(() => undefined as string | undefined)

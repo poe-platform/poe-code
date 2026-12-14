@@ -1,3 +1,4 @@
+import { mergeOptionalContentSteps } from "./edit/merge-optional-content.js";
 import { pruneArticleSteps } from "./edit/prune-articles.js";
 import { duplicateArticleSteps } from "./edit/duplicate-articles.js";
 import { mergeStructureSteps } from "./edit/merge-structure.js";
@@ -268,6 +269,8 @@ export class PdfDocument {
     pageDestination?: (index: number) => PdfCosRef | undefined;
     /** PDFtk field identities for one source occurrence; key zero is its namespace. */
     formState?: Map<number, PdfCosRef>;
+    /** Source layer identities across batches; key zero marks its imported registry. */
+    layerState?: Map<number, PdfCosRef>;
     /** Copy source catalog and application trailer entries using the selected page identities. */
     copyCatalog?: boolean;
     /** Preserve the complete source Info dictionary, including indirect values. */
@@ -388,7 +391,7 @@ export class PdfDocument {
         if (options.pageDestination && sourcePageObjNums.has(node.objectNumber)) {
           return options.pageDestination(sourcePageObjNums.get(node.objectNumber)!) ?? { kind: "null" };
         }
-        const existing = memo.get(node.objectNumber);
+        const existing = memo.get(node.objectNumber) ?? options.layerState?.get(node.objectNumber);
         if (existing) return existing;
         if (sourcePageObjNums.has(node.objectNumber)) {
           return { kind: "null" };
@@ -399,6 +402,7 @@ export class PdfDocument {
         // Reserve object number first to handle cycles (e.g. Parent pointers)
         const placeholderRef = this.cos.allocateObject({ kind: "null" });
         memo.set(node.objectNumber, placeholderRef);
+        if (type?.kind === "name" && ["OCG", "OCMD"].includes(type.decoded)) options.layerState?.set(node.objectNumber, placeholderRef);
         if (options.pageMap && !options.pageMap.has(node.objectNumber)) options.pageMap.set(node.objectNumber, placeholderRef);
         if (selectedFields.has(node.objectNumber) && target.kind === "dict") {
           options.formState!.set(node.objectNumber, placeholderRef);
@@ -484,7 +488,7 @@ export class PdfDocument {
       const target = this.cos.resolveDict(this.cos.rootRef)!;
       for (const { key, value } of source.entries) {
         // Page assembly owns the page tree, selected forms and labels.
-        if (["Type", "Pages", "AcroForm", "PageLabels"].includes(key.decoded)) continue;
+        if (["Type", "Pages", "AcroForm", "PageLabels"].includes(key.decoded) || (key.decoded === "OCProperties" && dictGet(target, "OCProperties"))) continue;
         dictSet(target, key.decoded, yield* cloneNode(value));
       }
       yield* repairStructure.call(this);
@@ -815,12 +819,27 @@ export class PdfDocument {
     }
 
     const srcOcProps = srcCatalog ? dictGet(srcCatalog, "OCProperties") : undefined;
-    if (srcOcProps) {
+    if (srcOcProps && !options.layerState?.has(0)) {
       const dstCatalog = this.cos.resolveDict(this.cos.rootRef);
-      if (dstCatalog && !dictGet(dstCatalog, "OCProperties")) {
-        dictSet(dstCatalog, "OCProperties", (yield* cloneNode(srcOcProps)));
+      if (dstCatalog) {
+        const incoming = yield* cloneNode(srcOcProps), previous = dictGet(dstCatalog, "OCProperties");
+        if (!previous) dictSet(dstCatalog, "OCProperties", incoming);
+        else {
+          const merge = mergeOptionalContentSteps(previous, incoming);
+          let step = merge.next();
+          while (!step.done) {
+            yield;
+            const value = this.cos.resolve(step.value);
+            this.cos.memory?.retain(256 + (value?.kind === "array" ? value.items.length * 64 : value?.kind === "dict" ? value.entries.length * 128 : 0));
+            step = merge.next(value);
+          }
+          if (previous.kind === "ref") this.cos.setObject(previous.objectNumber, step.value, 0);
+          else dictSet(dstCatalog, "OCProperties", this.cos.allocateObject(step.value));
+        }
       }
     }
+
+    if (srcOcProps) options.layerState?.set(0, this.cos.rootRef!);
 
     if (options.preserveCatalog && srcCatalog) {
       const target = this.cos.resolveDict(this.cos.rootRef)!;

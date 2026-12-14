@@ -1,3 +1,4 @@
+import { mergeOptionalContentSteps } from "./merge-optional-content.js";
 import { pruneArticleSteps } from "./prune-articles.js";
 import { duplicateArticleSteps } from "./duplicate-articles.js";
 import { mergeStructureSteps } from "./merge-structure.js";
@@ -83,6 +84,8 @@ export interface PdfRetainedPageSelection {
   /** PDFtk source occurrence: field identities shared across its selected pages.
    * Key zero holds the collision namespace; positive keys hold source field IDs. */
   readonly formState?: Pick<IntegerTable, "get" | "set">;
+  /** Source layer identities across batches; key zero marks its imported registry. */
+  readonly layerState?: Pick<IntegerTable, "get" | "set">;
   /** Resolve source pages to zero-based output positions across selection batches. */
   readonly pageDestination?: (index: number) => number | undefined | Promise<number | undefined>;
   /** Caller-owned membership for resource materialization across batches of
@@ -215,7 +218,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       position = view.getFloat64(0); yield cosRef(view.getFloat64(8));
     }
   }
-  async function append(document: PdfRetainedDocument, pageIndices: PdfRetainedPageIndices, resourceState?: PdfRetainedPageSelection["resourceState"], pageDestination?: PdfRetainedPageSelection["pageDestination"], pageMap?: PdfRetainedPageSelection["pageMap"], copyCatalog = false, formState?: PdfRetainedPageSelection["formState"]) {
+  async function append(document: PdfRetainedDocument, pageIndices: PdfRetainedPageIndices, resourceState?: PdfRetainedPageSelection["resourceState"], pageDestination?: PdfRetainedPageSelection["pageDestination"], pageMap?: PdfRetainedPageSelection["pageMap"], copyCatalog = false, formState?: PdfRetainedPageSelection["formState"], layerState?: PdfRetainedPageSelection["layerState"]) {
     const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal });
     const sourcePages = new PdfMutableObjectStore(storage, { maxRecursionDepth: maximumDepth, signal });
     const fieldNames = new PdfNameIndex(storage, Infinity, signal);
@@ -271,7 +274,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         const entry = await document.crossReference.index.get(node.objectNumber, signal);
         if (!entry || entry.type === "free" || (entry.generationNumber ?? 0) !== node.generationNumber) return { kind: "null" };
         const sourceIndex = copyCatalog ? undefined : await indexed?.indices.get(BigInt(node.objectNumber));
-        const found = await memo.get(BigInt(node.objectNumber)) ??
+        const found = await memo.get(BigInt(node.objectNumber)) ?? await layerState?.get(BigInt(node.objectNumber)) ??
           (copyCatalog || sourceIndex !== undefined ? await pageMap?.get(BigInt(node.objectNumber)) : undefined) ??
           (sourceIndex === undefined ? undefined : 0n);
         if (found !== undefined) {
@@ -295,6 +298,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         }
         if (!original.stream && original.value.kind === "dict" && dictGet(original.value, "Linearized") !== undefined) mayLinearize = true;
         const reference = await store.allocate(); await memo.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));
+        if (type?.kind === "name" && ["OCG", "OCMD"].includes(type.decoded)) await layerState?.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));
         if (pageMap && await pageMap.get(BigInt(node.objectNumber)) === undefined) await pageMap.set(BigInt(node.objectNumber), BigInt(reference.objectNumber));
         let originalValue = original.value;
         if (selectedFields.has(node.objectNumber) && originalValue.kind === "dict") {
@@ -384,7 +388,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         idArray = document.crossReference.idArray;
         if (sourceCatalog?.kind === "dict") for (const { key, value } of sourceCatalog.entries) {
           // Page assembly owns the page tree, selected forms and labels.
-          if (["Type", "Pages", "AcroForm", "PageLabels"].includes(key.decoded)) continue;
+          if (["Type", "Pages", "AcroForm", "PageLabels"].includes(key.decoded) || (key.decoded === "OCProperties" && dictGet(catalog, "OCProperties"))) continue;
           dictSet(catalog, key.decoded, await clone(value));
         }
         return;
@@ -782,7 +786,28 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         } finally { memory.close(); }
       }
       const optional = sourceCatalog?.kind === "dict" ? dictGet(sourceCatalog, "OCProperties") : undefined;
-      if (optional && !dictGet(catalog, "OCProperties")) dictSet(catalog, "OCProperties", await clone(optional));
+      if (optional && (single || firstSelection) && await layerState?.get(0n) === undefined) {
+        const incoming = await clone(optional), previous = dictGet(catalog, "OCProperties");
+        if (!previous) dictSet(catalog, "OCProperties", incoming);
+        else {
+          const memory = new PdfMemoryArena(storage.memoryBudget);
+          try {
+            const merge = mergeOptionalContentSteps(previous, incoming);
+            let step = merge.next();
+            while (!step.done) {
+              await checkpoint(); memory.retain(256);
+              let value = step.value, depth = 0;
+              while (value?.kind === "ref") { await checkpoint(++depth); value = (await store.get(value.objectNumber))?.value; }
+              memory.retain(value?.kind === "array" ? value.items.length * 64 : value?.kind === "dict" ? value.entries.length * 128 : 0);
+              step = merge.next(value);
+            }
+            const reference = previous.kind === "ref" ? previous : await store.allocate();
+            await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value: step.value });
+            dictSet(catalog, "OCProperties", reference);
+          } finally { memory.close(); }
+        }
+      }
+      if (optional && firstSelection) await layerState?.set(0n, 1n);
       if (options.preserveCatalog && sourceCatalog?.kind === "dict") {
         for (const { key, value } of sourceCatalog.entries) {
           if (["Type", "Catalog", "Pages", "AcroForm"].includes(key.decoded) || dictGet(catalog, key.decoded)) continue;
@@ -829,7 +854,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
       await attachments?.append(source.document);
       if (options.includePageLabels) await labels?.append(source.document, pageCount);
       await outlines?.append(source.document, pageCount);
-      await append(source.document, source.indices, source.resourceState, source.pageDestination, source.pageMap, source.copyCatalog, source.formState);
+      await append(source.document, source.indices, source.resourceState, source.pageDestination, source.pageMap, source.copyCatalog, source.formState, source.layerState);
     }
     await closeIndex();
     const articleMemory = new PdfMemoryArena(storage.memoryBudget);

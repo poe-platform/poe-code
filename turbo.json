@@ -1362,7 +1362,8 @@
         "$TURBO_ROOT$/packages/safe-bash-command-qpdf/src/fixtures/encryption-reports.json",
         "$TURBO_ROOT$/packages/pdf-ast/src/fixtures/annotation-resources/**",
         "$TURBO_ROOT$/tests/fixtures/media/tagged-duplicates.json",
-        "$TURBO_ROOT$/tests/fixtures/media/tagged-merge.pdf"
+        "$TURBO_ROOT$/tests/fixtures/media/tagged-merge.pdf",
+        "$TURBO_ROOT$/tests/fixtures/media/optional-content-merge.json"
       ],
       "cache": false,
       "dependsOn": [
@@ -1951,7 +1952,9 @@
         "$TURBO_ROOT$/tests/fixtures/media/tagged-merge.pdf",
         "$TURBO_ROOT$/scripts/pdf-duplicate-articles.test.ts",
         "$TURBO_ROOT$/tests/fixtures/media/article-duplicates.pdf",
-        "$TURBO_ROOT$/scripts/pdf-article-threads.test.ts"
+        "$TURBO_ROOT$/scripts/pdf-article-threads.test.ts",
+        "$TURBO_ROOT$/scripts/pdf-optional-content.test.ts",
+        "$TURBO_ROOT$/tests/fixtures/media/optional-content-merge.json"
       ]
     },
     "@poe-code/safe-fs#test:unit": {

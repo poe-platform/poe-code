@@ -120,7 +120,11 @@ separate parser/decoder state or qualify aggregate Worker memory usage.
 
 Page assembly (including `copyPagesFrom`) rejects XFA forms with `E_CAPABILITY`
 before producing output; XFA content cannot safely be remapped to selected pages.
-Ordinary document rewrites and rotations remain available.
+Ordinary document rewrites and rotations remain available. When combining layered
+PDFs, page assembly preserves each source's default visibility and keeps
+same-named layers distinct. Alternate configurations change only their source's
+layers. Merges reject usage applications, non-View configuration intents, and
+ambiguous defaults rather than silently change the appearance.
 
 For larger files, `PdfFileSource.open(fs, path)` and `PdfRetainedDocument` use
 retained input and caller-owned working storage. Sources and indexes inherit

@@ -1,3 +1,8 @@
+#[path = "pdf_merge_optional_content.rs"]
+mod pdf_merge_optional_content;
+#[cfg(test)]
+#[path = "pdf_optional_content_tests.rs"]
+mod pdf_optional_content_tests;
 use crate::commands::archive::pdf_reader::Tokens;
 // Rebuild the reachable object graph so page extraction does not retain sibling pages.
 use super::{ObjectId, Objects, Value, index, pdf_rewrite::set, pdf_rotation::Rotation};
@@ -634,7 +639,7 @@ pub(in super::super) struct PageOutput {
     pdftk_layers: BTreeMap<ObjectId, usize>,
     pdftk_pages: Vec<usize>,
     pdftk_destinations: BTreeMap<ObjectId, usize>,
-    optional_content: bool,
+    optional_content: Option<usize>,
     structure: Option<usize>,
     structure_flags: [bool; 2],
     pages: Vec<usize>,
@@ -657,7 +662,7 @@ impl PageOutput {
             pdftk_layers: BTreeMap::new(),
             pdftk_pages: Vec::new(),
             pdftk_destinations: BTreeMap::new(),
-            optional_content: false,
+            optional_content: None,
             structure: None,
             structure_flags: [false; 2],
             pages: vec![],
@@ -1815,15 +1820,8 @@ impl<'a> Copy<'_, 'a> {
             }
             self.form_defaults(&form, &fields)?;
         }
-        if !self.output.optional_content
-            && let Some(v) = catalog.get(b"OCProperties")
-        {
-            let mut body = b"/OCProperties ".to_vec();
-            self.value(v, &mut body, 0)?;
-            body.push(b'\n');
-            self.output.remaining = self.output.remaining.checked_sub(body.len())?;
-            self.output.bodies[0].extend(body);
-            self.output.optional_content = true;
+        if let Some(value) = catalog.get(b"OCProperties") {
+            self.optional_content(value)?;
         }
         Some(())
     }

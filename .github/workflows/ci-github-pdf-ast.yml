@@ -60,6 +60,8 @@ on:
       - scripts/pdf-duplicate-articles.test.ts
       - tests/fixtures/media/article-duplicates.pdf
       - scripts/pdf-article-threads.test.ts
+      - scripts/pdf-optional-content.test.ts
+      - tests/fixtures/media/optional-content-merge.json
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -119,6 +121,8 @@ on:
       - scripts/pdf-duplicate-articles.test.ts
       - tests/fixtures/media/article-duplicates.pdf
       - scripts/pdf-article-threads.test.ts
+      - scripts/pdf-optional-content.test.ts
+      - tests/fixtures/media/optional-content-merge.json
   workflow_dispatch: {}
 permissions:
   contents: read

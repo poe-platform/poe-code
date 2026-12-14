@@ -1278,7 +1278,8 @@ function *fillEdgesScanline4x4Steps(
       verticalBand = true;
       bandEnd = py + 4;
       let stableEnd = Infinity;
-      for (const edge of edges as Edge[]) {
+      for (let i = 0; i < (edges as Edge[]).length; i++) {
+        const edge = (edges as Edge[])[i]!;
         if (edge.y0 === edge.y1) continue;
         // Once a crossing prevents reuse, only band membership matters.
         if (!verticalBand) {
@@ -1417,7 +1418,8 @@ function *fillMaskScanline4x4Steps(
     // once per band, preserving crossing order and exact per-sample arithmetic below.
     if (active && (py - startRow) % 4 === 0) {
       let activeCount = 0;
-      for (const edge of edges as Edge[]) {
+      for (let i = 0; i < (edges as Edge[]).length; i++) {
+        const edge = (edges as Edge[])[i]!;
         if ((edge.y0 <= py + 3.875 && edge.y1 > py + 0.125) ||
             (edge.y1 <= py + 3.875 && edge.y0 > py + 0.125)) active[activeCount++] = edge;
       }

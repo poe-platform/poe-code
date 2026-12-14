@@ -34,7 +34,9 @@ it.each([false, true])("rejects inactive resident edges once per four-row band (
     expected[(y * 4 + x) * 4 + 2] = 0;
   }
   expect(pixels).toEqual(expected);
-  expect(visits).toBeLessThan(30_000);
+  // Resident band scans use their array directly; only projection traverses
+  // the generic edge iterator. Repeated bands must not allocate iterator results.
+  expect(visits).toBeLessThan(1000);
 });
 
 it.each([0.125, 0.375, 0.875, 3.125, 3.875])("keeps exact sample ties across band boundaries at y=%s", offset => {

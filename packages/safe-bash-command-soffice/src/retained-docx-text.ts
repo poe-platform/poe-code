@@ -2349,7 +2349,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             else if (run.body.length) hasText = true;
             if (floatingPicture || mixedPictures && hasText) break;
           }
-          mixedPictures = floatingPicture || mixedPictures && hasText;
+          mixedPictures = floatingPicture || mixedPictures && (paragraphPictures === "all" || hasText);
           if (mixedPictures) await addImages(element, false, 0, block.end, true);
           const value = await text(element, !!documentBlocks, block, paragraphHeading), list = firstSegment ? paragraphList : undefined;
           firstSegment = false;

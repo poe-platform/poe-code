@@ -84,8 +84,8 @@ for (const route of ["command", "sync"] as const) {
     const styles = '<w:style w:type="character" w:styleId="Base"><w:rPr><w:emboss/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/><w:rPr><w:emboss/></w:rPr></w:style>';
     const source = document(`<w:p>${run("H")}${run("H", '<w:emboss/>')}${run("H")}${run("H", '<w:rStyle w:val="Base"/>')}${run("H", '<w:rStyle w:val="Child"/>')}${["0", "false", "off"].map(value => run("H", `<w:rStyle w:val="Base"/><w:emboss w:val="${value}"/>`)).join("")}</w:p>`, styles);
     const {glyphs, paths} = (await convert(source, route)).getPage(0).evaluateDisplayList();
-    assert.equal(paths.length, 4);
-    assert.deepEqual(glyphs.filter(g => g.unicode === "H").map(g => g.color.r), [0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0]);
+    assert.equal(paths.length, 6);
+    assert.deepEqual(glyphs.filter(g => g.unicode === "H").map(g => g.color.r), [0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0]);
     assert.equal(glyphs.filter(g => g.unicode !== "H").map(g => g.unicode).join(""), "Body");
   });
   it(`keeps emboss geometry through tracking, kerning, scaling, wrapping and tables (${route})`, async () => {

@@ -75,17 +75,17 @@ function document(body: string, styles = "") {
   return createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${ns}"><w:body>${body}</w:body></w:document>`),
     "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${ns}">${styles}</w:styles>`)});
 }
-for (const route of ["command", "sync"] as const) for (const source of ["defaults", "paragraph", "character", "reset", "toggle"])
+for (const route of ["command", "sync"] as const) for (const source of ["defaults", "paragraph", "character", "reset", "repeated"])
 it(`resolves emboss ${source} (${route})`, async () => {
   const styles = `<w:docDefaults><w:rPrDefault><w:rPr>${source === "defaults" ? "<w:emboss/>" : ""}</w:rPr></w:rPrDefault></w:docDefaults>
     <w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:emboss/></w:rPr></w:style>
     <w:style w:type="paragraph" w:styleId="Paragraph">${source === "paragraph" ? '<w:basedOn w:val="Base"/>' : ""}</w:style>
     <w:style w:type="character" w:styleId="Raised"><w:rPr><w:emboss/></w:rPr></w:style>
-    <w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Raised"/>${source === "toggle" ? "<w:rPr><w:emboss/></w:rPr>" : ""}</w:style>`;
-  const body = `<w:p><w:pPr><w:pStyle w:val="Paragraph"/></w:pPr>${run("H", ["character", "reset", "toggle"].includes(source) ? '<w:rStyle w:val="Child"/>' + (source === "reset" ? '<w:emboss w:val="0"/>' : "") : "")}${run("H", '<w:emboss w:val="off"/>')}</w:p>`;
+    <w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Raised"/>${source === "repeated" ? "<w:rPr><w:emboss/></w:rPr>" : ""}</w:style>`;
+  const body = `<w:p><w:pPr><w:pStyle w:val="Paragraph"/></w:pPr>${run("H", ["character", "reset", "repeated"].includes(source) ? '<w:rStyle w:val="Child"/>' + (source === "reset" ? '<w:emboss w:val="0"/>' : "") : "")}${run("H", '<w:emboss w:val="off"/>')}</w:p>`;
   const display = (await convert(document(body, styles), route)).getPage(0).evaluateDisplayList();
   assert.equal(display.glyphs.map(g => g.unicode).join(""), "HH");
-  assert.equal(display.paths.length, ["reset", "toggle"].includes(source) ? 0 : 1);
+  assert.equal(display.paths.length, source === "reset" ? 0 : 1);
 });
 
 for (const failure of ["output limit", "cancellation"] as const) it(`keeps source and existing output on emboss ${failure}`, async () => {

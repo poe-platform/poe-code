@@ -1,0 +1,75 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2 WASM; wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; modes matched to direct-only full-page 288 DPI controls",
+  "cases": {
+    "paragraph-emboss-emboss0": "plain",
+    "paragraph-emboss-emboss1": "emboss",
+    "paragraph-emboss-imprint0": "plain",
+    "paragraph-emboss-imprint1": "imprint",
+    "paragraph-imprint-emboss0": "plain",
+    "paragraph-imprint-emboss1": "emboss",
+    "paragraph-imprint-imprint0": "plain",
+    "paragraph-imprint-imprint1": "imprint",
+    "character-emboss-emboss0": "plain",
+    "character-emboss-emboss1": "emboss",
+    "character-emboss-imprint0": "plain",
+    "character-emboss-imprint1": "imprint",
+    "character-imprint-emboss0": "plain",
+    "character-imprint-emboss1": "emboss",
+    "character-imprint-imprint0": "plain",
+    "character-imprint-imprint1": "imprint",
+    "paragraph-emboss-imprint0-empty-child": "plain",
+    "paragraph-emboss-imprint1-empty-child": "imprint",
+    "character-emboss-imprint0-empty-child": "plain",
+    "character-emboss-imprint1-empty-child": "imprint"
+  },
+  "glyphs": [
+    [
+      "M",
+      12.0,
+      90.0999984741211,
+      83.25
+    ],
+    [
+      "i",
+      12.0,
+      100.09600067138672,
+      83.25
+    ],
+    [
+      "x",
+      12.0,
+      102.76000213623047,
+      83.25
+    ],
+    [
+      " ",
+      12.0,
+      108.76000213623047,
+      83.25
+    ],
+    [
+      "A",
+      12.0,
+      112.08399963378906,
+      83.25
+    ],
+    [
+      "b",
+      12.0,
+      120.07599639892578,
+      83.25
+    ],
+    [
+      "1",
+      12.0,
+      126.74800109863281,
+      83.25
+    ],
+    [
+      "2",
+      12.0,
+      133.4199981689453,
+      83.25
+    ]
+  ]
+}

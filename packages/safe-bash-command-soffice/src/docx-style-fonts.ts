@@ -53,6 +53,15 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     }
     return undefined;
   };
+  const inheritRelief = (style: XmlElement | undefined): "emboss" | "imprint" | "none" | undefined => {
+    for (let count = 0; style; count++) {
+      if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
+      const emboss = child(child(style, "rPr"), "emboss"), imprint = child(child(style, "rPr"), "imprint");
+      if (emboss || imprint) return imprint && enabled(imprint) ? "imprint" : emboss && enabled(emboss) ? "emboss" : "none";
+      style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
+    }
+    return undefined;
+  };
   const inheritStrike = (style: XmlElement | undefined): XmlElement | undefined => {
     for (let count = 0; style; count++) {
       if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
@@ -77,16 +86,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const properties = child(run, "rPr");
     const characterStyle = definitions.get(attribute(child(properties, "rStyle"), "val") ?? "");
     const paragraphCase = inheritCase(paragraphStyle), characterCase = inheritCase(characterStyle);
-    let characterRelief: "emboss" | "imprint" | "none" | undefined;
-    for (let style = pdf ? characterStyle : undefined, count = 0; style; count++) {
-      if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
-      const emboss = child(child(style, "rPr"), "emboss"), imprint = child(child(style, "rPr"), "imprint");
-      if (emboss || imprint) {
-        characterRelief = imprint && enabled(imprint) ? "imprint" : emboss && enabled(emboss) ? "emboss" : "none";
-        break;
-      }
-      style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
-    }
+    const paragraphRelief = pdf ? inheritRelief(paragraphStyle) : undefined;
+    const characterRelief = pdf ? inheritRelief(characterStyle) : undefined;
     const paragraphStrike = pdf ? inheritStrike(paragraphStyle) : undefined;
     const characterStrike = pdf ? inheritStrike(characterStyle) : undefined;
     const resolve = (name: string) => {
@@ -110,22 +111,23 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
         if (tableStrike !== undefined && !strongerStrike) return tableStrike;
         return active;
       }
-      const inherited = inherit(characterStyle, name, inherit(paragraphStyle, name, fallback ? enabled(fallback) : false));
-      // Either relief tag replaces the weaker mode, including an explicit false.
-      // Enabled character styles still toggle the same paragraph property.
+      // Resolve the nearest relief mode in each chain before toggling across layers.
       if (name === "emboss" || name === "imprint") {
         if (direct) return enabled(direct);
         if (child(properties, name === "emboss" ? "imprint" : "emboss")) return false;
-        if (characterRelief !== undefined) return characterRelief === name && inherited;
+        const active = paragraphRelief === undefined ? !!fallback && enabled(fallback) : paragraphRelief === name;
+        if (characterRelief !== undefined) return characterRelief === name && !active;
+        if (!reliefDefined && name === "emboss" && tableEmboss !== undefined) return tableEmboss;
+        if (!reliefDefined && name === "imprint" && tableImprint !== undefined) return tableImprint;
+        return active;
       }
+      const inherited = inherit(characterStyle, name, inherit(paragraphStyle, name, fallback ? enabled(fallback) : false));
       if (name === "b" && tableBold !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableBold;
       if (name === "i" && tableItalic !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableItalic;
       if (name === "vanish" && tableHidden !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableHidden;
       if (name === "shadow" && tableShadow !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableShadow;
-      if (name === "imprint" && tableImprint !== undefined && !reliefDefined) return tableImprint;
       if (name === "strike" && tableStrike !== undefined && !strongerStrike) return tableStrike;
       if (name === "outline" && tableOutline !== undefined && !direct && !inheritedProperty(characterStyle, name) && !inheritedProperty(paragraphStyle, name)) return tableOutline;
-      if (name === "emboss" && tableEmboss !== undefined && !reliefDefined) return tableEmboss;
       return direct ? enabled(direct) : inherited;
     };
     const fallbackSize = child(defaults, "sz");

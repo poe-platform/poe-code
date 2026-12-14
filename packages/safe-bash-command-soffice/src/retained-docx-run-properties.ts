@@ -334,9 +334,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (emboss) embossDefined = true;
         const imprintEnabled = imprint && await enabled(definitions, imprint);
         const embossEnabled = emboss && await enabled(definitions, emboss);
-        if (imprintEnabled) activeImprint = !activeImprint;
-        if (embossEnabled) active ^= 1n << 63n;
-        if (!paragraph && inheritedRelief === undefined && (emboss || imprint))
+        if (inheritedRelief === undefined && (emboss || imprint))
           inheritedRelief = imprintEnabled ? "imprint" : embossEnabled ? "emboss" : "none";
         inheritedEmphasis ??= await emphasisKind(definitions, properties);
         inheritedScale ??= await horizontalScale(definitions, properties);
@@ -382,10 +380,10 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       }
       // The nearest case setting wins within a chain; only character layers toggle.
       if (inheritedCase !== undefined) active = (active & ~17n) | (paragraph ? inheritedCase : (active ^ inheritedCase) & inheritedCase);
-      // Character relief replaces the paragraph mode; retain positive style toggles.
+      // The nearest relief mode wins within a chain; only character layers toggle.
       if (inheritedRelief !== undefined) {
-        if (inheritedRelief !== "emboss") active &= ~(1n << 63n);
-        if (inheritedRelief !== "imprint") activeImprint = false;
+        active = inheritedRelief === "emboss" && (paragraph || !(active & (1n << 63n))) ? active | (1n << 63n) : active & ~(1n << 63n);
+        activeImprint = inheritedRelief === "imprint" && (paragraph || !activeImprint);
       }
       if (inheritedCombine !== undefined) active = inheritedCombine ? active | (1n << 51n) : active & ~(1n << 51n);
       activeRotation = inheritedRotation ?? activeRotation;

@@ -98,21 +98,21 @@ for (const failure of ["output limit", "cancellation", "storage"] as const) it(`
 });
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-for (const route of ["command", "sync"] as const) for (const source of ["defaults", "paragraph", "character", "toggle", "reset"] as const)
+for (const route of ["command", "sync"] as const) for (const source of ["defaults", "paragraph", "character", "repeated", "reset"] as const)
 it(`resolves engraved ${source} formatting without leaking to adjacent runs (${route})`, async () => {
   const input = createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr><w:pStyle w:val="Paragraph"/></w:pPr>
-      <w:r><w:rPr>${["character", "toggle", "reset"].includes(source) ? '<w:rStyle w:val="Child"/>' : ""}${source === "reset" ? '<w:imprint w:val="false"/>' : ""}</w:rPr><w:t>H</w:t></w:r>
+      <w:r><w:rPr>${["character", "repeated", "reset"].includes(source) ? '<w:rStyle w:val="Child"/>' : ""}${source === "reset" ? '<w:imprint w:val="false"/>' : ""}</w:rPr><w:t>H</w:t></w:r>
       <w:r><w:rPr><w:imprint w:val="off"/></w:rPr><w:t>H</w:t></w:r></w:p></w:body></w:document>`,
     "word/styles.xml": `<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${source === "defaults" ? '<w:imprint/>' : ""}</w:rPr></w:rPrDefault></w:docDefaults>
       <w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:imprint/></w:rPr></w:style>
       <w:style w:type="paragraph" w:styleId="Paragraph">${source === "paragraph" ? '<w:basedOn w:val="Base"/>' : ""}</w:style>
       <w:style w:type="character" w:styleId="Engraved"><w:rPr><w:imprint/></w:rPr></w:style>
-      <w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Engraved"/>${source === "toggle" ? '<w:rPr><w:imprint/></w:rPr>' : ""}</w:style></w:styles>`
+      <w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Engraved"/>${source === "repeated" ? '<w:rPr><w:imprint/></w:rPr>' : ""}</w:style></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
   const pdf = await convert(input, route, true), display = pdf.getPage(0).evaluateDisplayList();
   assert.equal(pdf.extractText().trim(), "HH");
-  assert.equal(display.paths.length, ["reset", "toggle"].includes(source) ? 0 : 1);
+  assert.equal(display.paths.length, source === "reset" ? 0 : 1);
   assert.deepEqual(display.glyphs[1]!.color, {r: 0, g: 0, b: 0});
 });
 

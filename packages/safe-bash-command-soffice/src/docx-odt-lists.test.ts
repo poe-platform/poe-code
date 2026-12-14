@@ -67,7 +67,7 @@ function verify(output: Uint8Array, bullet = false) {
     assert.ok(!content.some(node => attr(node, "start-value") || attr(node, "continue-list")));
     const marker = content.find(node => node.localName === "style" && attr(node, "name") === attr(level, "style-name"))!.children[0]!;
     assert.equal(attr(marker, "font-family"), "Arial");
-    assert.equal(attr(marker, "font-size"), "11pt");
+    assert.equal(attr(marker, "font-size"), undefined, "unspecified bullet size inherits from the item text");
     const alignment = [...elements(level)].find(node => node.localName === "list-level-label-alignment")!;
     assert.equal(attr(alignment, "label-followed-by"), "space");
     assert.equal(attr(alignment, "margin-left"), "36pt");

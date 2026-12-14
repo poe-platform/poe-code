@@ -128,7 +128,10 @@ async function readValue(lexer: CosRangeLexer, depth: number, nodes: number, opt
         try {if(request.kind === "container-push") await containers!.push(request.container); else container=await containers!.pop();}
         catch(error){options.onBackingError?.(error);throw error;}
         step=work.next(container);
-      } else step = request === undefined ? work.next() : work.next(request === "token" ? await lexer.nextToken() : request);
+      } else if (request === "token") {
+        const token = lexer.nextToken();
+        step = work.next(token instanceof Promise ? await token : token);
+      } else step = request === undefined ? work.next() : work.next(request);
       // Small indexed objects must not each pay a timer tick. Long values still
       // return control regularly, even with cached reads or a frozen worker clock.
       if (++turns % 64 === 0 && (turns % 4096 === 0 || performance.now() - yieldedAt >= 8)) {

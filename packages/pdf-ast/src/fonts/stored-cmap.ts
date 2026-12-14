@@ -63,7 +63,7 @@ export class StoredCMap {
   }
 }
 
-export async function parseStoredCMap(nextToken:()=>Promise<CosToken|undefined>,storage:PdfPixelStorage,
+export async function parseStoredCMap(nextToken:()=>CosToken|undefined|Promise<CosToken|undefined>,storage:PdfPixelStorage,
   options:PdfFontAllocationOptions&{unicode?:boolean;signal?:AbortSignal}={}):Promise<StoredCMap>{
   const {signal}=options;signal?.throwIfAborted();new PdfFontAllocation(options).admit(8192);
   const map=new StoredCMap(storage,options.unicode??false,signal),program=parseCMapActions();

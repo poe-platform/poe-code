@@ -770,15 +770,32 @@ export class CosRangeLexer {
     }
   }
 
-  async nextToken(): Promise<CosToken | undefined> {
-    if (this.active) throw new Error("PDF lexer operation is pending");
+  /** Resident tokens need no async turn; reads and stored strings keep the cursor
+   * locked until complete. Errors remain promise rejections on both paths. */
+  nextToken(): CosToken | undefined | Promise<CosToken | undefined> {
+    if (this.active) return Promise.reject(new Error("PDF lexer operation is pending"));
     this.active = true;
     try {
       // Covers the token, AST node/container and edit-copy bookkeeping.
       this.source.retainMemory?.(256);
-      const result = this.run(this.state.nextTokenSteps());
-      const token = result instanceof Promise ? await result : result,
-        storage = this.stringStorage;
+      const token = this.run(this.state.nextTokenSteps());
+      if (token instanceof Promise) return token.then(value => this.storeToken(value), error => {
+        this.active = false;
+        throw error;
+      });
+      if (this.stringStorage && token && (token.kind === "string" || token.kind === "hex-string"))
+        return this.storeToken(token);
+      this.active = false;
+      return token;
+    } catch (error) {
+      this.active = false;
+      return Promise.reject(error);
+    }
+  }
+
+  private async storeToken(token: CosToken | undefined): Promise<CosToken | undefined> {
+    try {
+      const storage = this.stringStorage;
       if (!storage || !token || (token.kind !== "string" && token.kind !== "hex-string"))
         return token;
       const length = token.byteLength!;

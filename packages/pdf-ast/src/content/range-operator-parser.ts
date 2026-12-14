@@ -82,7 +82,11 @@ export async function* parseContentRangeOperators(source: PdfFileSource, storage
         case "array-append": {
           result = await appendStoredRecord(options.pathStorage!, request.node, request.previous, signal); break;
         }
-        case "token": result = await lexer.nextToken(); break;
+        case "token": {
+          const token = lexer.nextToken();
+          result = token instanceof Promise ? await token : token;
+          break;
+        }
         case "byte": {
           const at = request.position;
           if (at < source.size) {

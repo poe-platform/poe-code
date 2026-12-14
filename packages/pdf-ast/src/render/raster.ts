@@ -1271,7 +1271,9 @@ function *fillEdgesScanline4x4Steps(
     // vertical crossings stay unchanged until an edge starts or ends.
     const updateBand = py >= bandEnd;
     if (active && updateBand) {
-      active.length = 0;
+      // Overwrite existing slots before trimming; clearing first discards the
+      // backing store on every band even when its crossings stay the same.
+      let activeCount = 0;
       verticalBand = true;
       bandEnd = py + 4;
       let stableEnd = Infinity;
@@ -1280,12 +1282,12 @@ function *fillEdgesScanline4x4Steps(
         // Once a crossing prevents reuse, only band membership matters.
         if (!verticalBand) {
           if ((edge.y0 <= py + 3.875 && edge.y1 > py + 0.125) ||
-              (edge.y1 <= py + 3.875 && edge.y0 > py + 0.125)) active.push(edge);
+              (edge.y1 <= py + 3.875 && edge.y0 > py + 0.125)) active[activeCount++] = edge;
           continue;
         }
         const low = Math.min(edge.y0, edge.y1), high = Math.max(edge.y0, edge.y1);
         if (low <= py + 3.875 && high > py + 0.125) {
-          active.push(edge);
+          active[activeCount++] = edge;
           if (edge.x0 !== edge.x1 || low > py + 0.125 || high <= py + 3.875) verticalBand = false;
           // A sloped or partial crossing already prevents reuse for this band.
           // Its boundary (and all later boundaries) cannot extend bandEnd.
@@ -1293,6 +1295,7 @@ function *fillEdgesScanline4x4Steps(
         } else if (verticalBand && low > py + 3.875) stableEnd = Math.min(stableEnd, Math.ceil(low - 0.875));
       }
       if (verticalBand) bandEnd = stableEnd;
+      active.length = activeCount;
       band = active;
     }
     // Disconnected contours can leave whole bands empty. Collapsed edges still
@@ -1412,11 +1415,12 @@ function *fillMaskScanline4x4Steps(
     // Resident paths have at most 128 edges. Reject edges outside four rows
     // once per band, preserving crossing order and exact per-sample arithmetic below.
     if (active && (py - startRow) % 4 === 0) {
-      active.length = 0;
+      let activeCount = 0;
       for (const edge of edges as Edge[]) {
         if ((edge.y0 <= py + 3.875 && edge.y1 > py + 0.125) ||
-            (edge.y1 <= py + 3.875 && edge.y0 > py + 0.125)) active.push(edge);
+            (edge.y1 <= py + 3.875 && edge.y0 > py + 0.125)) active[activeCount++] = edge;
       }
+      active.length = activeCount;
       band = active;
     }
     rowCounts.fill(0);

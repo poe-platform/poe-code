@@ -549,6 +549,26 @@ class CosLexerState {
   private *readLiteralString(): LexWork<CosToken> {
     const start = this.pos;
     this.pos++;
+    // Plain resident strings can be copied directly. Bound the lookahead by
+    // the retained-string prefix; escapes and longer strings use the grammar below.
+    if (this.stringMode !== "stream") {
+      const end = Math.min(this.end, this.windowStart + this.window.length, this.pos + 4097);
+      for (let at = this.pos; at < end; at++) {
+        const byte = this.window[at - this.windowStart]!;
+        if (byte === 0x28 || byte === 0x5c || byte === 0x0d) break;
+        if (byte !== 0x29) continue;
+        const length = at - this.pos;
+        if (length > this.maxTokenBytes) break;
+        if (this.stringMode === "buffer")
+          while (this.pos < at) { this.pos++; this.onTokenAllocation?.(32); }
+        const bytes = new Uint8Array(length);
+        bytes.set(this.window.subarray(start + 1 - this.windowStart, at - this.windowStart));
+        this.pos = at + 1;
+        return { kind: "string", bytes,
+          ...(this.stringMode === "buffer" ? {} : { byteLength: length }),
+          span: { start, end: this.pos } };
+      }
+    }
     let depth = 1;
     let recovery: { offset: number; length: number } | undefined;
     const out = new StringOutput(

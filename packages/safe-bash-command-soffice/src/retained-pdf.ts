@@ -2139,9 +2139,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       spaceOffset += length;
                     }
                   } else if (active?.spaceExpansion) {
+                    const adjustment = Math.trunc(-active.spaceExpansion / paintSize * 1000 + 0.5);
                     for (const character of value) {
-                      await pdf.append(`[${formatPdfNumber(-active.spaceExpansion / paintSize * 1000)}] TJ\n`);
-                      x += active.spaceExpansion + (await pdf.text(character, active.bold ?? heading, paintSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize : undefined, bodyPaint)) * scale;
+                      await pdf.append(`[${adjustment}] TJ\n`);
+                      x += -adjustment * paintSize / 1000 + (await pdf.text(character, active.bold ?? heading, paintSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize : undefined, bodyPaint)) * scale;
+                      layoutLoss += active.spaceExpansion + adjustment * paintSize / 1000;
                     }
                   } else x += (await pdf.text(value, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint)) * scale;
                   layoutLoss += spaceLayoutLoss * value.length;

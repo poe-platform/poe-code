@@ -80,5 +80,5 @@ export function docxRunWidth(character: string, size: number, bold: boolean, ita
 /** XML text boundaries do not split a portion with identical resolved properties. */
 export function sameDocxRunProperties<T extends object>(left: T | undefined, right: T | undefined): boolean {
   return left === right || !!left && !!right && (Object.keys({...left, ...right}) as (keyof T)[]).every(key =>
-    key === "start" || key === "length" || key === "end" || key === "preserveSpace" || left[key] === right[key]);
+    key === "start" || key === "length" || key === "end" || key === "preserveSpace" || key === "spaceExpansion" || left[key] === right[key]);
 }

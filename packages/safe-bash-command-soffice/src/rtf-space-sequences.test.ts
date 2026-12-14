@@ -55,11 +55,13 @@ for (const [control, legacy] of [[String.raw`{\*\generator Microsoft Word 16.0;}
   assert.equal(glyphs.map(g => g.unicode).join(""), "AA   BB");
   assert.ok(Math.abs(glyphs[5]!.matrix[4] - glyphs[1]!.matrix[4] - (legacy ? 47.880 : 34.632)) < 0.2);
 });
-for (const count of [1, 2, 3, 4]) it(`expands only repeated spaces (${count}) and retains the text`, async () => {
+// Recorded native last-H origin deltas for the exact legacy/modern inputs.
+for (const sync of [false, true])
+for (const [count, delta] of [[1, 0], [2, 7.968], [3, 11.952], [4, 15.936]] as const) it(`expands only repeated spaces (${count}) and retains the text (${sync ? "sync" : "command"})`, async () => {
   const body = String.raw`\f0\fs48 HH${" ".repeat(count)}HH`;
-  const legacy = await convert(body), modern = await convert(body, String.raw`\dntblnsbdb `);
+  const legacy = await convert(body, "", sync), modern = await convert(body, String.raw`\dntblnsbdb `, sync);
   assert.equal(legacy.map(g => g.unicode).join(""), `HH${" ".repeat(count)}HH`);
-  assert.ok(Math.abs(legacy.at(-1)!.matrix[4] - modern.at(-1)!.matrix[4] - (count === 1 ? 0 : count * 4)) < 0.05);
+  assert.ok(Math.abs(legacy.at(-1)!.matrix[4] - modern.at(-1)!.matrix[4] - delta) < 0.05);
 });
 
 for (const kind of ["body", "header", "footer"] as const) for (const sync of [false, true]) {

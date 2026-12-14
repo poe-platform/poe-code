@@ -2218,7 +2218,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if (rotationPaint?.start !== active!.start) rotationPaint = {start: active!.start, x, advance: 0};
                 x = rotationPaint.x + rotationPaint.advance;
               }
-              const expansion = (active?.spaceExpansion ?? 0) + Math.max(0, tracking);
+              // Compatibility expansion is a PDF adjustment, not a new styled portion.
+              const spaceExpansion = -Math.trunc(-(active?.spaceExpansion ?? 0) / spaceSize * 1000 + 0.5) * spaceSize / 1000;
+              const expansion = spaceExpansion + Math.max(0, tracking);
               const spaceLayoutLoss = preciseLayout
                 ? (docxFitWidth(" ", spaceSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - font.widthOfTextAtSize(" ", spaceSize)) * (active?.horizontalScale ?? 100) / 100 : 0;
               const advance = (!block.pagePosition && active?.verticalAlign ? docxFitWidth(" ", script.layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : font.widthOfTextAtSize(" ", spaceSize)) * (active?.horizontalScale ?? 100) / 100 + expansion + beforeSpace + afterSpace;
@@ -2242,7 +2244,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 ]});
                 page.setContentAst(content);
               }
-              layoutLoss += spaceLayoutLoss + Math.max(0, trackingLoss);
+              layoutLoss += spaceLayoutLoss + Math.max(0, trackingLoss) + (active?.spaceExpansion ?? 0) - spaceExpansion;
               spacingLoss += wordSpacing - beforeSpace - afterSpace;
               const underline = active?.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               const underlinePaint = active?.underlineColor;

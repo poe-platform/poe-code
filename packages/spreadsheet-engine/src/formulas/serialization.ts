@@ -68,6 +68,8 @@ export function serializeReference(first: ReferenceEndpoint, last: ReferenceEndp
   };
   const sheet = (name: string): string => {
     if (grammar.quoteSheetName) return grammar.quoteSheetName(name);
+    // Calc rejects separately quoted simple Excel span endpoints on recalculation.
+    if (grammar.id === "excel" && last?.sheet && last.sheet !== first.sheet && quoteNativeSheet(name) === name) return name;
     if (!grammar.unquotedSheets) return quoteFormulaString(name, "'", grammar);
     if (!name || Array.from(name).some(c => !(c >= "A" && c <= "Z" || c >= "a" && c <= "z" || c >= "0" && c <= "9")))
       throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: unquoted formula sheet name");

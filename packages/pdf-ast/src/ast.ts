@@ -504,7 +504,7 @@ export function cosName(decoded: string, rawBytes?: Uint8Array, span?: ByteSpan)
   };
 }
 
-export function cosString(value: string | Uint8Array, span?: ByteSpan): PdfCosString {
+export function cosString(value: string | Uint8Array, span?: ByteSpan, memory?: PdfMemoryArena): PdfCosString {
   if (typeof value === "string") {
     // Follow PDFBox COSString: PDFDocEncoding when representable, otherwise UTF-16BE.
     let needsUtf16 = false;
@@ -514,6 +514,7 @@ export function cosString(value: string | Uint8Array, span?: ByteSpan): PdfCosSt
         break;
       }
     }
+    memory?.retain(256 + (needsUtf16 ? 2 + value.length * 2 : value.length));
     if (needsUtf16) {
       const bytes = new Uint8Array(2 + value.length * 2);
       bytes[0] = 0xfe;

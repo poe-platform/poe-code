@@ -19,6 +19,7 @@ import {
   type PdfCosDict,
   type PdfCosNode,
   type PdfCosRef,
+  type PdfCosString,
   type PdfDictEntry,
   type PdfExtractedPage,
   type PdfExtractedTable,
@@ -74,6 +75,11 @@ export interface PdfMetadataInfo {
   readonly creator?: string | undefined;
   readonly producer?: string | undefined;
 }
+
+const metadataFields = [
+  ["title", "Title"], ["author", "Author"], ["subject", "Subject"],
+  ["keywords", "Keywords"], ["creator", "Creator"], ["producer", "Producer"],
+] as const;
 
 function collectLeafPages(
   cosDoc: ParsedCosDocument,
@@ -912,38 +918,57 @@ export class PdfDocument {
     };
   }
 
+  private encodeInfoString(value: string | readonly string[]): PdfCosString {
+    if (typeof value === "string") return cosString(value, undefined, this.cos.memory);
+    let length = Math.max(0, value.length - 1) * 2;
+    for (const keyword of value) length += keyword.length;
+    // The joined UTF-16 string and join's element slots are edit-owned scratch.
+    const release = this.cos.memory?.budget?.reserve(64 + length * 2 + value.length * 8);
+    try { return cosString(value.join(", "), undefined, this.cos.memory); }
+    finally { release?.(); }
+  }
+
   setTitle(title: string): void {
-    dictSet(this.ensureInfoDict(), "Title", cosString(title));
+    const value = this.encodeInfoString(title);
+    dictSet(this.ensureInfoDict(), "Title", value);
   }
 
   setAuthor(author: string): void {
-    dictSet(this.ensureInfoDict(), "Author", cosString(author));
+    const value = this.encodeInfoString(author);
+    dictSet(this.ensureInfoDict(), "Author", value);
   }
 
   setSubject(subject: string): void {
-    dictSet(this.ensureInfoDict(), "Subject", cosString(subject));
+    const value = this.encodeInfoString(subject);
+    dictSet(this.ensureInfoDict(), "Subject", value);
   }
 
   setKeywords(keywords: readonly string[] | string): void {
-    const val = Array.isArray(keywords) ? keywords.join(", ") : keywords;
-    dictSet(this.ensureInfoDict(), "Keywords", cosString(val as string));
+    const value = this.encodeInfoString(keywords);
+    dictSet(this.ensureInfoDict(), "Keywords", value);
   }
 
   setCreator(creator: string): void {
-    dictSet(this.ensureInfoDict(), "Creator", cosString(creator));
+    const value = this.encodeInfoString(creator);
+    dictSet(this.ensureInfoDict(), "Creator", value);
   }
 
   setProducer(producer: string): void {
-    dictSet(this.ensureInfoDict(), "Producer", cosString(producer));
+    const value = this.encodeInfoString(producer);
+    dictSet(this.ensureInfoDict(), "Producer", value);
   }
 
   setMetadata(info: Omit<PdfMetadataInfo, "keywords"> & { readonly keywords?: readonly string[] | string | undefined }): void {
-    if (info.title !== undefined) this.setTitle(info.title);
-    if (info.author !== undefined) this.setAuthor(info.author);
-    if (info.subject !== undefined) this.setSubject(info.subject);
-    if (info.keywords !== undefined) this.setKeywords(info.keywords);
-    if (info.creator !== undefined) this.setCreator(info.creator);
-    if (info.producer !== undefined) this.setProducer(info.producer);
+    let entries: PdfDictEntry[] | undefined;
+    // Prepare every value before changing Info so a refused batch leaves it intact.
+    for (const [field, key] of metadataFields) {
+      if (info[field] === undefined) continue;
+      const value = this.encodeInfoString(info[field]);
+      (entries ??= []).push({ key: cosName(key), value });
+    }
+    if (!entries) return;
+    const dict = this.ensureInfoDict();
+    for (const { key, value } of entries) dictSet(dict, key.decoded, value);
   }
 
   extractPage(index: number, modeOrOptions?: ExtractTextOptions["mode"] | ExtractTextOptions): PdfExtractedPage {

@@ -11,6 +11,9 @@ it.each([
   ["valid", ""],
   ["seek", "Installed native FUSE seek returned the wrong size"],
   ["read", "Installed native FUSE positioned read returned the wrong bytes"],
+  ["cancel-read", "Installed native FUSE read must preserve cancellation identity"],
+  ["cancel-write", "Installed native FUSE write must preserve cancellation identity"],
+  ["cancel-directory", "Installed native FUSE directory read must preserve cancellation identity"],
   ["release", "Installed native FUSE handle survived release"],
   ["directory-entries", "Installed native FUSE directory lost or repeated entries"],
   ["directory-cookie", "Installed native FUSE directory cookie must advance"],
@@ -33,9 +36,27 @@ it.each([
   const release = vi.spyOn(fs, "release");
   const releasedir = vi.spyOn(fs, "releasedir");
   if (defect === "seek") fs.seekEnd = async () => 0n;
-  if (defect === "read") fs.read = async () => new Uint8Array();
+  if (defect === "read") fs.read = async (_ino, _fh, _offset, _size, controls) => {
+    controls?.signal?.throwIfAborted();
+    return new Uint8Array();
+  };
+  if (defect === "cancel-read") {
+    const read = fs.read.bind(fs);
+    fs.read = (ino, fh, offset, size) => read(ino, fh, offset, size);
+  }
+  if (defect === "cancel-write") {
+    const write = fs.write.bind(fs);
+    fs.write = (ino, fh, offset, bytes) => write(ino, fh, offset, bytes);
+  }
+  if (defect === "cancel-directory") {
+    const readdir = fs.readdir.bind(fs);
+    fs.readdir = (ino, fh, offset, size) => readdir(ino, fh, offset, size);
+  }
   if (defect === "release") release.mockResolvedValue();
-  if (defect === "directory-entries") fs.readdir = async () => ({ entries: [], eof: true });
+  if (defect === "directory-entries") fs.readdir = async (_ino, _fh, _offset, _size, controls) => {
+    controls?.signal?.throwIfAborted();
+    return { entries: [], eof: true };
+  };
   if (defect === "directory-cookie") {
     const readdir = fs.readdir.bind(fs);
     fs.readdir = async (...args) => {
@@ -67,7 +88,10 @@ it.each([
       await unlink(...args);
       if (new TextDecoder().decode(args[1]) !== "renamed") return;
       if (defect === "mutation-retained-read") fs.read = async () => new Uint8Array();
-      else fs.write = async (_ino, _fh, _offset, data) => data.length;
+      else fs.write = async (_ino, _fh, _offset, data, controls) => {
+        controls?.signal?.throwIfAborted();
+        return data.length;
+      };
     };
   }
   const open = vi.fn(async () => fs);

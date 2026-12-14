@@ -4,10 +4,14 @@ import { FsError, mkdirFusePath, openFuseFile, readFuseFile, removeFusePath, ren
 import { openRealFuseFileSystem } from "@poe-platform/safe-fs/node";
 
 const expected = await readFile(new URL("./package.json", import.meta.url));
+const canceled = new Error("cancel installed native FUSE operation");
+const signal = AbortSignal.abort(canceled);
 const fs = await openRealFuseFileSystem(process.cwd());
 try {
   const file = await openFuseFile(fs, "/package.json", { flag: "r" });
   try {
+    await assert.rejects(fs.read(file.ino, file.fh, 0n, expected.length, { signal }),
+      error => error === canceled, "Installed native FUSE read must preserve cancellation identity");
     assert.equal(await fs.seekEnd(file.ino, file.fh), BigInt(expected.length),
       "Installed native FUSE seek returned the wrong size");
     assert.deepEqual(await fs.read(file.ino, file.fh, 1n, expected.length), new Uint8Array(expected.subarray(1)),
@@ -25,6 +29,8 @@ try {
   const expectedNames = await readdir(process.cwd());
   const directory = await fs.opendir(fs.root);
   try {
+    await assert.rejects(fs.readdir(fs.root, directory, 0n, 1, { signal }),
+      error => error === canceled, "Installed native FUSE directory read must preserve cancellation identity");
     const names = [];
     let offset = 0n;
     // The host listing bounds the loop even if native pagination never ends.
@@ -69,6 +75,8 @@ try {
       await assert.rejects(readFuseFile(fs, "/native-mutations/renamed"),
         error => error instanceof FsError && error.code === "ENOENT", "Installed native FUSE unlink left the renamed path");
       await writeFuseFile(fs, "/native-mutations/file", replacement);
+      await assert.rejects(fs.write(retained.ino, retained.fh, 0n, changed, { signal }),
+        error => error === canceled, "Installed native FUSE write must preserve cancellation identity");
       assert.deepEqual(await fs.read(retained.ino, retained.fh, 0n, 64), original,
         "Installed native FUSE retained handle lost bytes after rename, unlink and path reuse");
       assert.equal(await fs.write(retained.ino, retained.fh, 0n, changed), changed.length,

@@ -1,0 +1,227 @@
+[
+  {
+    "name": "crop-flip-h-rot270",
+    "margins": [
+      9.05,
+      0.0,
+      9.05,
+      0.05
+    ]
+  },
+  {
+    "name": "crop-flip-h-rot30",
+    "margins": [
+      4.95,
+      0.0,
+      4.8,
+      0.0
+    ]
+  },
+  {
+    "name": "crop-flip-h-rot90",
+    "margins": [
+      9.05,
+      0.05,
+      9.05,
+      0.0
+    ]
+  },
+  {
+    "name": "crop-flip-hv-rot0",
+    "margins": [
+      9.05,
+      0.0,
+      9.05,
+      0.0
+    ]
+  },
+  {
+    "name": "crop-flip-hv-rot270",
+    "margins": [
+      9.05,
+      0.0,
+      9.05,
+      0.0
+    ]
+  },
+  {
+    "name": "crop-flip-hv-rot30",
+    "margins": [
+      4.9,
+      0.0,
+      4.8,
+      0.0
+    ]
+  },
+  {
+    "name": "crop-flip-hv-rot90",
+    "margins": [
+      9.05,
+      0.0,
+      9.05,
+      0.0
+    ]
+  },
+  {
+    "name": "crop-flip-v-rot0",
+    "margins": [
+      9.05,
+      0.0,
+      9.05,
+      0.0
+    ]
+  },
+  {
+    "name": "crop-flip-v-rot270",
+    "margins": [
+      9.05,
+      0.05,
+      9.05,
+      0.0
+    ]
+  },
+  {
+    "name": "crop-flip-v-rot30",
+    "margins": [
+      4.8,
+      0.0,
+      4.95,
+      0.0
+    ]
+  },
+  {
+    "name": "crop-flip-v-rot90",
+    "margins": [
+      9.05,
+      0.0,
+      9.05,
+      0.05
+    ]
+  },
+  {
+    "name": "180-72x36-default",
+    "margins": [
+      9.05,
+      0.0,
+      9.05,
+      0.0
+    ]
+  },
+  {
+    "name": "270-72x36-default",
+    "margins": [
+      9.05,
+      0.0,
+      9.05,
+      0.0
+    ]
+  },
+  {
+    "name": "30-36x72-default",
+    "margins": [
+      -6.55,
+      0.0,
+      -6.6,
+      0.0
+    ]
+  },
+  {
+    "name": "30-72x36-default",
+    "margins": [
+      4.85,
+      0.0,
+      4.9,
+      0.0
+    ]
+  },
+  {
+    "name": "30-72x36-zero",
+    "margins": [
+      -4.2,
+      0.0,
+      -4.15,
+      0.0
+    ]
+  },
+  {
+    "name": "330-36x72-default",
+    "margins": [
+      -6.55,
+      0.0,
+      -6.6,
+      0.0
+    ]
+  },
+  {
+    "name": "330-72x36-default",
+    "margins": [
+      4.85,
+      0.0,
+      4.9,
+      0.0
+    ]
+  },
+  {
+    "name": "45-36x72-default",
+    "margins": [
+      6.9,
+      0.0,
+      6.85,
+      0.0
+    ]
+  },
+  {
+    "name": "45-72x36-default",
+    "margins": [
+      -11.15,
+      0.0,
+      -11.1,
+      0.0
+    ]
+  },
+  {
+    "name": "45-72x36-zero",
+    "margins": [
+      -20.2,
+      0.0,
+      -20.15,
+      0.0
+    ]
+  },
+  {
+    "name": "60-36x72-default",
+    "margins": [
+      4.9,
+      0.0,
+      4.8,
+      0.0
+    ]
+  },
+  {
+    "name": "60-72x36-default",
+    "margins": [
+      -6.55,
+      0.0,
+      -6.6,
+      0.0
+    ]
+  },
+  {
+    "name": "60-72x36-zero",
+    "margins": [
+      -15.6,
+      0.0,
+      -15.6,
+      0.0
+    ]
+  },
+  {
+    "name": "90-72x36-default",
+    "margins": [
+      9.05,
+      0.0,
+      9.05,
+      0.0
+    ]
+  }
+]

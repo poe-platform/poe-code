@@ -3,6 +3,7 @@ import {createZipCodec, type ZipSealedArchive} from "@poe-code/office-package";
 import {readImageMetadataFromSource} from "@poe-code/image-ast";
 import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
 import {yieldTurn} from "safe-bash-contracts/yield";
+import {odtPictureMargins} from "./odt-picture-margins.js";
 import {docxCombineBrackets} from "./docx-combine-brackets.js";
 import {resolveDocxTableBorder} from "./docx-table-borders.js";
 import {RetainedSpans} from "./retained-spans.js";
@@ -77,8 +78,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const name = `Pictures/image${index + 1}.${png ? "png" : "jpg"}`;
     const position = image.pagePosition;
     let graphicProperties = Boolean(image.flipHorizontal) !== Boolean(image.flipVertical) ? ' style:mirror="horizontal"' : "";
+    const margins = odtPictureMargins(image);
     for (const side of ["left", "top", "right", "bottom"] as const) {
-      const margin = image.margins && (image.margins[side] ?? 0);
+      const margin = margins && (margins[side] ?? 0);
       if (margin !== undefined) graphicProperties += ` fo:margin-${side}="${margin}pt"`;
     }
     if (position) graphicProperties += ' style:horizontal-pos="from-left" style:horizontal-rel="page" style:vertical-pos="from-top" style:vertical-rel="page" style:wrap="run-through" style:run-through="foreground"';

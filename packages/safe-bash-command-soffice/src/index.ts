@@ -2332,7 +2332,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               const bold = active?.bold ?? heading, italic = active?.italic, runSize = active?.math ? docxMathSize : active?.size ?? size;
               if (link?.uri !== active?.uri) finishLink();
-              if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
+              // Clickable bounds follow glyph paint, not the authored layout origin.
+              if (active?.uri && !link) link = {uri: active.uri, left: x + (rotation ? 0 : textOriginOffset), right: x};
               const part = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
               if (active?.image) {
                 const {bytes, width, height, margins} = active.image;
@@ -2455,7 +2456,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 page.setContentAst(content); x = rotationPaint.x + rotation.width;
               }
               if (active && end === active.end) x += active.markerAdvance ?? 0;
-              if (link) link.right = x;
+              if (link) link.right = x + (rotation ? 0 : textOriginOffset);
               offset = end;
             }
           }

@@ -2061,7 +2061,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (paint !== nextPaint) { await pdf.append(`${nextPaint} rg\n`); paint = nextPaint; }
             if (active?.outline && !active.emboss && !active.imprint) await pdf.append(`2 Tr\n0.25 w\n${paint} RG\n1 1 1 rg\n`);
             if (link?.uri.position !== active?.uri?.position) await finishLink();
-            if (active?.uri && !link) link = {uri: active.uri, left: x, right: x};
+            // Clickable bounds follow glyph paint, not the authored layout origin.
+            if (active?.uri && !link) link = {uri: active.uri, left: x + textOriginOffset, right: x};
             const runSize = active?.math ? docxMathSize : active?.size ?? size;
             const scale = (active?.horizontalScale ?? 100) / 100;
             if (scale !== 1) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
@@ -2367,7 +2368,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append(`ET\nQ\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               paintedCharacter = ""; paintedStyle = undefined;
             }
-            if (link) link.right = x;
+            if (link) link.right = x + (rotation ? 0 : textOriginOffset);
             offset = end;
             await emitComments(offset);
           }

@@ -2155,7 +2155,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
             while(!decodedStep.done){
               if(!("charCode" in decodedStep.value)){decodedStep=decoded.next(yield decodedStep.value);continue;}
               const item=decodedStep.value;decodedStep=decoded.next();
-              if (st.textRenderMode >= 4 && st.textRenderMode <= 7) hasTextClip = true;
+              // Type3 CharProcs ignore text rendering modes other than invisible (Tr3).
+              if (font?.subtype !== "Type3" && st.textRenderMode >= 4 && st.textRenderMode <= 7) hasTextClip = true;
               const totalMatrix = multiplyMatrices(tm, st.ctm);
               const [px, py] = [totalMatrix[4], totalMatrix[5] + st.rise];
               const effectiveFontSize = st.fontSize * Math.hypot(totalMatrix[0], totalMatrix[1]);

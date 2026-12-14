@@ -42,9 +42,7 @@ it(`keeps body tracking within matching formatting: ${sample.tracking} ${sample.
     const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
     assert.equal(pdf.pageCount, 1);
     const display = pdf.getPage(0).evaluateDisplayList();
-    // The buffered renderer already collapses the later repeated space. Keep
-    // that behavior separate from the first/second run's tracking boundary.
-    assert.equal(display.glyphs.map(g => g.unicode).join(""), route === "sync" ? sample.text.replace("  ", " ") : sample.text);
+    assert.equal(display.glyphs.map(g => g.unicode).join(""), sample.text);
     const glyphs = display.glyphs.filter(g => g.unicode.trim());
     assert.equal(glyphs.length, sample.glyphs.length);
     for (const [index, glyph] of glyphs.entries()) {
@@ -55,11 +53,9 @@ it(`keeps body tracking within matching formatting: ${sample.tracking} ${sample.
       const {r, g, b} = glyph.color;
       [r, g, b].forEach((value, channel) => assert.ok(Math.abs(value - expected.color[channel]!) < 0.001));
       assert.ok(Math.abs(pdf.getPage(0).height - glyph.baselineY - expected.xy[1]!) < 0.01);
-      if (route !== "sync" || index < 4 || sample.variant === "bold-none") {
-        const actualX = glyph.matrix[4] - glyphs[0]!.matrix[4];
-        const expectedX = expected.xy[0]! - sample.glyphs[0]!.xy[0]!;
-        assert.ok(Math.abs(actualX - expectedX) < 0.15, `${glyph.unicode} relative x ${actualX}, expected ${expectedX}`);
-      }
+      const actualX = glyph.matrix[4] - glyphs[0]!.matrix[4];
+      const expectedX = expected.xy[0]! - sample.glyphs[0]!.xy[0]!;
+      assert.ok(Math.abs(actualX - expectedX) < 0.15, `${glyph.unicode} relative x ${actualX}, expected ${expectedX}`);
     }
   } finally {await fs.destroy();}
 });

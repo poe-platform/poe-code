@@ -902,7 +902,8 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         }
         else if (run.localName === "t" || run.localName === "tab") {
           const value = run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text) : run.text;
-          if (pdf && (ruby || rotation || combine || autoKerning || italicCs || fontFamilyCs || boldCs || sizeCs || border || imprint || shadow || emboss || outline || emphasis || horizontalScale || characterSpacing || smallCaps || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri)) styles.push({start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset});
+          // Preserve imported spaces independently of whether the run has explicit formatting.
+          if (pdf) styles.push({preserveSpace: true, start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset});
           text += value;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
@@ -2264,6 +2265,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               x += advance;
               if (runBox) runBox.right = x - Math.max(0, tracking);
               if (active && offset + 1 === active.end) x += active.markerAdvance ?? 0;
+              offset++;
             }
             if (afterTab && word) { x += layoutLoss; layoutLoss = 0; afterTab = false; }
             offset = text.indexOf(word, offset);

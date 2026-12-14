@@ -112,7 +112,7 @@ it("awaits bounded output chunks with a slow retained writer", async () => {
   assert.ok(writes > 0); assert.ok(peak <= 65536); assert.equal(outstanding, 0); await f.clean();
 });
 
-it("preserves flattened outlines, labels and duplicate attachments together", async () => {
+it("preserves outlines, labels and duplicate attachments together", async () => {
   const { cosArray, cosDict, cosName, cosNumber, cosString, cosStream, dictSet } = await import("@poe-code/pdf-ast");
   const doc = PdfDocument.create(); doc.setTitle("Merged navigation"); const page = doc.addPage([100, 100]);
   const catalog = doc.cos.resolveDict(doc.cos.rootRef)!;

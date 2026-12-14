@@ -1,5 +1,5 @@
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { cosDict, cosNumber, cosRef, cosString, decodePdfString, decodeStoredPdfString, dictSet, type PdfCosArray, type PdfCosDict, type PdfCosNode, type PdfCosRef, type PdfPixelStorage, type PdfXRefEntry } from "../ast.js";
+import { cosString, decodePdfString, decodeStoredPdfString, dictSet, type PdfCosArray, type PdfCosDict, type PdfCosNode, type PdfCosRef, type PdfPixelStorage, type PdfXRefEntry } from "../ast.js";
 import { readPdfDictionaryValue, readRawPdfDictionaryEntries } from "../content/stored-dictionary.js";
 import { appendStoredRecord, readStoredItems, StoredMetadataStack } from "../content/stored-record.js";
 import { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
@@ -14,7 +14,7 @@ import type { PdfRetainedDocument } from "../retained-document.js";
 interface OutlineRecord { title: PdfCosNode; pageIndex: number | undefined; level: number }
 export interface PdfStreamedOutline { readonly title: () => AsyncGenerator<string, void, void>; readonly pageIndex: number | undefined; readonly level: number }
 
-/** Flattens source outlines with caller-backed traversal, values and records. */
+/** Preserves source outline trees with caller-backed traversal, values and records. */
 export class PdfMergeOutlines {
   private readonly backing: PagedStorage;
   private readonly retained: PdfPixelStorage;
@@ -164,30 +164,52 @@ export class PdfMergeOutlines {
   }
   async finish(target: PdfMutableObjectStore, catalog: PdfCosDict, pageCount: number, page: (index: number) => Promise<PdfCosRef>): Promise<void> {
     if (!this.count || !pageCount) return;
-    const root = await target.allocate(), count = this.count; let ordinal = 0;
-    for await (const item of this.streamDetails()) {
-      await this.checkpoint(); ordinal++;
-      const ref = await target.allocate(), destination = item.pageIndex === undefined ? undefined : await page(Math.min(pageCount - 1, Math.max(0, item.pageIndex))), encoder = new TextEncoder();
+    const root = await target.allocate();
+    type Frame = { number: number; parent: number; previous: number; first: number; last: number; count: number; title?: PdfCosNode; pageIndex?: number };
+    const frames = new StoredMetadataStack<Frame>(this.retained, this.signal);
+    let current: Frame = { number: root.objectNumber, parent: 0, previous: 0, first: 0, last: 0, count: 0 };
+    const write = async (next?: PdfCosRef) => {
+      await this.checkpoint();
+      const frame = current, destination = frame.pageIndex === undefined ? undefined : await page(Math.min(pageCount - 1, Math.max(0, frame.pageIndex)));
+      const encoder = new TextEncoder(), text = frame.title ? () => this.text(frame.title!) : undefined;
       let utf16 = false;
-      for await (const part of item.title()) utf16 ||= cosString(part).format === "hex";
+      if (text) for await (const part of text()) utf16 ||= cosString(part).format === "hex";
       async function* body() {
-        yield encoder.encode(`<<\n/Title ${utf16 ? "<FEFF" : "("}`);
-        for await (const part of item.title()) {
-          if (utf16) { let hex = ""; for (let at = 0; at < part.length; at++) hex += part.charCodeAt(at).toString(16).padStart(4, "0").toUpperCase(); yield encoder.encode(hex); }
-          else { const bytes = serializeCosNodeBytes(cosString(part)); yield bytes.subarray(1, bytes.length - 1); }
+        yield encoder.encode("<<\n");
+        if (text) {
+          yield encoder.encode(`/Title ${utf16 ? "<FEFF" : "("}`);
+          for await (const part of text()) {
+            if (utf16) { let hex = ""; for (let at = 0; at < part.length; at++) hex += part.charCodeAt(at).toString(16).padStart(4, "0").toUpperCase(); yield encoder.encode(hex); }
+            else { const bytes = serializeCosNodeBytes(cosString(part)); yield bytes.subarray(1, bytes.length - 1); }
+          }
+          yield encoder.encode(`${utf16 ? ">" : ")"}\n/Parent ${frame.parent} 0 R\n`);
         }
-        yield encoder.encode(`${utf16 ? ">" : ")"}\n/Parent ${root.objectNumber} 0 R\n`);
         if (destination) yield encoder.encode(`/Dest [ ${destination.objectNumber} ${destination.generationNumber} R /Fit ]\n`);
-        if (ordinal > 1) yield encoder.encode(`/Prev ${ref.objectNumber - 1} 0 R\n`);
-        if (ordinal < count) yield encoder.encode(`/Next ${ref.objectNumber + 1} 0 R\n`);
+        if (frame.previous) yield encoder.encode(`/Prev ${frame.previous} 0 R\n`);
+        if (next) yield encoder.encode(`/Next ${next.objectNumber} 0 R\n`);
+        if (frame.first) yield encoder.encode(`/First ${frame.first} 0 R\n/Last ${frame.last} 0 R\n/Count ${frame.count}\n`);
         yield encoder.encode(">>");
       }
       const source = await PdfFileSource.fromStream(this.storage.fs, this.storage.directory, body(), { ...(this.storage.memoryBudget ? { memoryBudget: this.storage.memoryBudget } : {}), signal: this.signal }); let failed = false;
-      try { await target.setSerializedValue({ objectNumber: ref.objectNumber, generationNumber: 0, body: { length: source.size, chunks: source.stream(0, source.size, this.signal) } }); }
+      try { await target.setSerializedValue({ objectNumber: frame.number, generationNumber: 0, body: { length: source.size, chunks: source.stream(0, source.size, this.signal) } }); }
       catch (error) { failed = true; throw error; }
       finally { await source.close().catch(error => { if (!failed) throw error; }); }
+    };
+    const ascend = async (next?: PdfCosRef) => {
+      await write(next);
+      const child = current; current = (await frames.pop())!;
+      current.first ||= child.number; current.last = child.number; current.count += 1 + child.count;
+    };
+    for await (const row of readStoredItems<OutlineRecord>({ storage: this.retained, position: this.first, length: this.count }, this.signal)) {
+      await this.checkpoint();
+      const ref = await target.allocate();
+      while (frames.length >= row.level) await ascend(frames.length === row.level ? ref : undefined);
+      await frames.push(current);
+      current = { number: ref.objectNumber, parent: current.number, previous: current.last, first: 0, last: 0, count: 0, title: row.title,
+        ...(row.pageIndex === undefined ? {} : { pageIndex: row.pageIndex }) };
     }
-    await target.set({ objectNumber: root.objectNumber, generationNumber: 0, value: cosDict({ First: cosRef(root.objectNumber + 1), Last: cosRef(root.objectNumber + this.count), Count: cosNumber(this.count) }) });
+    while (frames.length) await ascend();
+    await write();
     dictSet(catalog, "Outlines", root);
   }
   async close(): Promise<void> { this.closed = true; await this.backing.close(); }

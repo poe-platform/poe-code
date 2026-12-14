@@ -620,7 +620,7 @@ pub(in super::super) struct PageOutput {
     structure: Option<usize>,
     structure_flags: [bool; 2],
     pages: Vec<usize>,
-    outlines: Vec<(String, usize)>,
+    outlines: Vec<(String, usize, usize)>,
     labels: Vec<u8>,
     attachments: Vec<(Vec<u8>, Vec<u8>)>,
     attachment_names: BTreeSet<String>,
@@ -1188,9 +1188,9 @@ impl PageOutput {
             self.pages.push(n);
         }
         if whole_document {
-            for (title, _, page) in source.objects.outlines(&source.catalog, &source.pages)? {
+            for (title, level, page) in source.objects.outlines(&source.catalog, &source.pages)? {
                 self.remaining = self.remaining.checked_sub(title.len())?;
-                self.outlines.push((title,page_offset.checked_add(page)?));
+                self.outlines.push((title,level,page_offset.checked_add(page)?));
             }
             for Attachment {
                 filename: name,
@@ -1345,21 +1345,44 @@ impl PageOutput {
             memory.reserve(bytes).ok()?;
         }
         if !self.outlines.is_empty() && !self.pages.is_empty() {
-            let count = self.outlines.len();
             let root = self.bodies.len() + 1;
             writeln!(self.bodies[0], "/Outlines {root} 0 R").ok()?;
-            self.bodies.push(format!("<<\n/First {} 0 R\n/Last {} 0 R\n/Count {count}\n>>",root+1,root+count).into_bytes());
-            for (i,(title,index)) in std::mem::take(&mut self.outlines).into_iter().enumerate() {
-                let page = self.pages[index.min(self.pages.len()-1)];
+            self.bodies.push(b"<<\n".to_vec());
+            struct Frame { number: usize, first: usize, last: usize, count: usize }
+            let mut stack = vec![Frame { number: root, first: 0, last: 0, count: 0 }];
+            let ascend = |stack: &mut Vec<Frame>, bodies: &mut Vec<Vec<u8>>| -> Option<()> {
+                let frame = stack.pop()?;
+                if frame.first != 0 {
+                    write!(bodies[frame.number - 1], "/First {} 0 R\n/Last {} 0 R\n/Count {}\n", frame.first, frame.last, frame.count).ok()?;
+                }
+                if let Some(parent) = stack.last_mut() { parent.count += frame.count; }
+                Some(())
+            };
+            let mut title_bytes = 0;
+            for (title,level,index) in std::mem::take(&mut self.outlines) {
+                while stack.len() > level { ascend(&mut stack, &mut self.bodies)?; }
+                let parent = stack.last_mut()?;
+                let number = self.bodies.len() + 1;
                 let mut body = b"<<\n/Title ".to_vec();
                 super::pdf_rewrite::encode(&super::pdf_string::encode(&title), &mut body).ok()?;
-                write!(body,"\n/Parent {root} 0 R\n/Dest [ {page} 0 R /Fit ]\n").ok()?;
-                if i > 0 {writeln!(body,"/Prev {} 0 R",root+i).ok()?;}
-                if i+1 < count {writeln!(body,"/Next {} 0 R",root+i+2).ok()?;}
-                body.extend_from_slice(b">>");
-                self.remaining = self.remaining.checked_sub(body.len().saturating_sub(title.len()))?;
+                let page = self.pages[index.min(self.pages.len()-1)];
+                write!(body,"\n/Parent {} 0 R\n/Dest [ {page} 0 R /Fit ]\n",parent.number).ok()?;
+                if parent.last != 0 {
+                    writeln!(self.bodies[parent.last - 1], "/Next {number} 0 R").ok()?;
+                    writeln!(body, "/Prev {} 0 R", parent.last).ok()?;
+                } else { parent.first = number; }
+                parent.last = number; parent.count += 1;
+                title_bytes += title.len();
                 self.bodies.push(body);
+                stack.push(Frame { number, first: 0, last: 0, count: 0 });
             }
+            while !stack.is_empty() { ascend(&mut stack, &mut self.bodies)?; }
+            let mut bytes = 0usize;
+            for body in &mut self.bodies[root - 1..] {
+                body.extend_from_slice(b">>");
+                bytes = bytes.checked_add(body.len())?;
+            }
+            self.remaining = self.remaining.checked_sub(bytes.saturating_sub(title_bytes))?;
         }
         self.write_attachments(false)?;
         let mut catalog = std::mem::take(&mut self.bodies[0]);

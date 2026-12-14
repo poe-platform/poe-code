@@ -59,7 +59,7 @@ export interface CopyRetainedPageOptions {
   readonly includePageLabels?: boolean;
   /** Preserve labels of selected pages, including reordered and repeated ranges. */
   readonly selectPageLabels?: boolean;
-  /** Flatten source outlines with full-document selection offsets and first-page fallback. */
+  /** Preserve source outline hierarchies with full-document selection offsets. */
   readonly includeOutlines?: boolean;
   /** Merge logical structure for complete input occurrences. */
   readonly includeStructure?: boolean;

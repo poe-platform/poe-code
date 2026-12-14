@@ -10,8 +10,8 @@ import { PdfRetainedDocument } from "../retained-document.js";
 import { cosArray, cosDict, cosName, cosNumber, cosString, dictSet } from "../ast.js";
 import { copyRetainedPagesChunks } from "./retained-page-copy.js";
 
-it("flattens nested outlines and resolves named destinations with exact merged bytes", async () => {
-  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const storage = { fs: fs, directory: "/scratch" }, expected = PdfDocument.create();
+it("preserves nested outlines and resolves named destinations", async () => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const storage = { fs: fs, directory: "/scratch" };
   async function* sources() {
     for (let i = 0; i < 2; i++) {
       const original = PdfDocument.create(); original.addPage([100, 100]); original.addPage([200, 200]);
@@ -20,21 +20,22 @@ it("flattens nested outlines and resolves named destinations with exact merged b
       const child = original.cos.allocateObject(cosDict({ Title: cosString("fallback"), Dest: cosName("missing") }));
       const first = original.cos.allocateObject(cosDict({ Title: cosString("日本語"), A: cosDict({ D: cosString("chapter") }), First: child }));
       dictSet(catalog, "Outlines", original.cos.allocateObject(cosDict({ First: first })));
-      const bytes = original.save(); expected.copyPagesFrom(PdfDocument.load(bytes), [0, 1]); await writeFuseFile(fs, "/input", bytes);
+      const bytes = original.save(); await writeFuseFile(fs, "/input", bytes);
       const source = await PdfFileSource.open(fs, "/input"), document = await PdfRetainedDocument.open(source, storage);
       try { yield { document, indices: [0, 1] }; } finally { await document.close(); await source.close(); }
     }
   }
   const chunks = []; for await (const bytes of copyRetainedPagesChunks(sources(), storage, { includeOutlines: true })) chunks.push(bytes);
-  const root = cosDict({}), rootRef = expected.cos.allocateObject(root), items: { dict: ReturnType<typeof cosDict>; ref: typeof rootRef }[] = [];
-  for (let i = 0; i < 4; i++) {
-    const dict = cosDict({ Title: cosString(i % 2 ? "fallback" : "日本語"), Parent: rootRef, ...(i % 2 ? {} : { Dest: cosArray([expected.getPage(i ^ 1).ref, cosName("Fit")]) }) });
-    const ref = expected.cos.allocateObject(dict), previous = items.at(-1);
-    if (previous) { dictSet(previous.dict, "Next", ref); dictSet(dict, "Prev", previous.ref); } else dictSet(root, "First", ref);
-    items.push({ dict, ref });
-  }
-  dictSet(root, "Last", items.at(-1)!.ref); dictSet(root, "Count", cosNumber(items.length)); dictSet(expected.cos.resolveDict(expected.cos.rootRef)!, "Outlines", rootRef);
-  expect(new Uint8Array(Buffer.concat(chunks))).toEqual(expected.save()); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  await writeFuseFile(fs, "/output", new Uint8Array(Buffer.concat(chunks)));
+  const source = await PdfFileSource.open(fs, "/output"), document = await PdfRetainedDocument.open(source, storage);
+  try {
+    const details = []; for await (const item of document.outlineDetails()) details.push(item);
+    expect(details).toEqual([
+      { title: "日本語", pageIndex: 1, level: 1 }, { title: "fallback", pageIndex: undefined, level: 2 },
+      { title: "日本語", pageIndex: 3, level: 1 }, { title: "fallback", pageIndex: undefined, level: 2 },
+    ]);
+  } finally { await document.close(); await source.close(); }
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each(["direct", "round", "outside", "missing", "absent", "legacy", "tree", "action"])("preserves %s outline destination semantics", async mode => {

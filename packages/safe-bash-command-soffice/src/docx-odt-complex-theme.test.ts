@@ -54,6 +54,35 @@ for (const [name, family] of [
   assert.deepEqual(inspect(files.get("/source.odt")!), [{text: name === "latin-minor" ? "ABC DEF 123." : "ABC אבג 123.", complex: family}]);
 });
 
+// Recorded supplemental selections from the bundled-font WASM converter.
+for (const [name, family] of [
+  ["heIL", "Times New Roman"], ["arSA", "Arial"], ["major-heIL", "Arial"],
+  ["no-language", "Arial"], ["missing-script", "Arial"],
+  ["empty-cs", "Times New Roman"], ["run-language-only", "Arial"],
+  ["latin-heIL", "Times New Roman"]
+]) it(`resolves recorded supplemental complex-script control ${name}`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-complex-theme/complex-supplemental-${name}.docx`, import.meta.url)));
+  const original = input.slice(), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(input, original);
+  assert.deepEqual(inspect(files.get("/source.odt")!), [{text: name === "latin-heIL" ? "ABC DEF 123." : "ABC אבג 123.", complex: family}]);
+});
+
+for (const [language, family, expected] of [
+  ["HE-il", "Times New Roman", "Times New Roman"],
+  ["unknown", "Times New Roman", "Arial"],
+  ["he-IL", "", "Arial"]
+]) it(`uses supplemental complex family '${family}' for ${language}`, async () => {
+  const parts = readZipArchiveEntries(new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-complex-theme/complex-supplemental-heIL.docx", import.meta.url))));
+  parts.set("word/settings.xml", encode(`<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:themeFontLang w:bidi="${language}"/></w:settings>`));
+  parts.set("word/theme/theme1.xml", encode(`<a:theme xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:themeElements><a:fontScheme><a:minorFont><a:latin typeface="Arial"/><a:cs typeface="Arial"/><a:font script="Hebr" typeface="${family}"/></a:minorFont></a:fontScheme></a:themeElements></a:theme>`));
+  const files = new Map([["/source.docx", createStoredZipArchive(Object.fromEntries(parts))]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(inspect(files.get("/source.odt")!), [{text: "ABC אבג 123.", complex: expected}]);
+});
+
 it("retains theme inheritance and direct explicit overrides independently of other slots", async () => {
   const input = document(
     run("Inherited אבג ", "", '<w:rStyle w:val="Child"/>') +
@@ -85,7 +114,7 @@ it(`keeps Western and Asian slots independent of complex selector ${selector}`, 
 for (const mode of ["file", "command", "storage", "cancel storage", "cancel publication", "input limit", "output limit"] as const)
 it(`keeps complex-script font export bounded and publication atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-complex-theme/complex-theme-direct-minor.docx", import.meta.url))), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = new Uint8Array(readFileSync(new URL("./fixtures/docx-odt-complex-theme/complex-supplemental-heIL.docx", import.meta.url))), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "", reached = false;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {

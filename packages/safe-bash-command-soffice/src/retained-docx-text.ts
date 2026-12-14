@@ -321,7 +321,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   let outlineLevels: Awaited<ReturnType<typeof retainDocxOutline>> | undefined;
   let tableProperties: Awaited<ReturnType<typeof retainDocxTableProperties>> | undefined;
   let paragraphProperties: Awaited<ReturnType<typeof retainDocxParagraphProperties>> | undefined;
-  let fonts: Awaited<ReturnType<typeof retainDocxFonts>>, defaultSourceFontFamily: string | undefined, eastAsiaThemeLanguage: string | undefined;
+  let fonts: Awaited<ReturnType<typeof retainDocxFonts>>, defaultSourceFontFamily: string | undefined, eastAsiaThemeLanguage: string | undefined, complexThemeLanguage: string | undefined;
   let runProperties: Awaited<ReturnType<typeof retainDocxRunProperties>>;
   let segmentNotes: FootnoteLine[] = [], remainingNotes = 0, endnoteCount = 0, sectionEndnoteCount = 0;
   let defaultEndnotePosition = "docEnd", noteSeparatorHeight = 0;
@@ -1018,7 +1018,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 properties = await retainDocxParagraphProperties(story, styleXml, storage, context);
                 storyRuns = await retainDocxRunProperties(story, styleXml, storage, context, true);
                 const themeXml = fontTheme ? await open(fontTheme) : undefined;
-                try { storyFonts = await retainDocxFonts(story, styleXml, storage, context, themeXml, undefined, undefined, eastAsiaThemeLanguage); }
+                try { storyFonts = await retainDocxFonts(story, styleXml, storage, context, themeXml, undefined, undefined, eastAsiaThemeLanguage, complexThemeLanguage); }
                 finally { await themeXml?.xml.close(); }
               }
               finally { await styleXml?.xml.close(); }
@@ -1319,7 +1319,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           try {
             const themeXml = fontTheme ? await open(fontTheme) : undefined;
             try {
-              noteFonts = await retainDocxFonts(noteXml, styleXml, storage, context, themeXml, undefined, undefined, eastAsiaThemeLanguage);
+              noteFonts = await retainDocxFonts(noteXml, styleXml, storage, context, themeXml, undefined, undefined, eastAsiaThemeLanguage, complexThemeLanguage);
               noteRuns = await retainDocxRunProperties(noteXml, styleXml, storage, context, true);
               noteProperties = await retainDocxParagraphProperties(noteXml, styleXml, storage, context);
             }
@@ -1673,11 +1673,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     try {
       settings = settingsPart ? await open(settingsPart) : undefined;
       if (settings) for await (const language of settings.elements(0, settings.count, ["themeFontLang"], true)) {
-        const range = await settings.attribute(language, "eastAsia");
-        if (!range) continue;
-        if (range.length > 128) throw new Error("Unsupported DOCX theme font language");
-        eastAsiaThemeLanguage = "";
-        for await (const bytes of settings.xml.value(range, true)) eastAsiaThemeLanguage += new TextDecoder().decode(bytes);
+        for (const slot of ["eastAsia", "bidi"] as const) {
+          const range = await settings.attribute(language, slot);
+          if (!range) continue;
+          if (range.length > 128) throw new Error("Unsupported DOCX theme font language");
+          let value = "";
+          for await (const bytes of settings.xml.value(range, true)) value += new TextDecoder().decode(bytes);
+          if (slot === "eastAsia") eastAsiaThemeLanguage = value;
+          else complexThemeLanguage = value;
+        }
       }
       if (documentBlocks) {
         documentBlocks.defaultTabStop = 36;
@@ -1719,7 +1723,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context, documentBlocks.addParaTableSpacing, lists);
         outlineLevels = await retainDocxOutline(xml, undefined, storage, context);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context, !!documentBlocks);
-        fonts = await retainDocxFonts(xml, undefined, storage, context, theme, lists, undefined, eastAsiaThemeLanguage);
+        fonts = await retainDocxFonts(xml, undefined, storage, context, theme, lists, undefined, eastAsiaThemeLanguage, complexThemeLanguage);
       }
       if ((markup || documentBlocks) && document && styles) {
         const owner = await open(styles); let styleFailed = true;
@@ -1729,7 +1733,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, documentBlocks.addParaTableSpacing, lists, tableProperties.paragraphAlignments, tableProperties.overrideTableStyleFontSize, tableProperties.paragraphAfterSpacings, tableProperties.paragraphBefore, tableProperties.paragraphLineSpacing, tableProperties.paragraphRightIndents, tableProperties.paragraphHangingIndents, tableProperties.paragraphLeftIndents, tableProperties.paragraphFirstLineIndents, tableProperties.paragraphTabStops);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks, tableProperties?.bolds, tableProperties.colors, tableProperties.sizes, tableProperties.overrideTableStyleFontSize, tableProperties.italics, tableProperties.strikes, tableProperties.underlines, tableProperties.doubleStrikes, tableProperties.shadows, tableProperties.smallCaps, tableProperties.outlines, tableProperties.verticalAligns, tableProperties.caps, tableProperties.spacings, tableProperties.scales, tableProperties.highlights, tableProperties.imprints, tableProperties.embosses, tableProperties.runShadings, tableProperties.emphases);
-            fonts = await retainDocxFonts(xml, owner, storage, context, theme, lists, tableProperties.fonts, eastAsiaThemeLanguage);
+            fonts = await retainDocxFonts(xml, owner, storage, context, theme, lists, tableProperties.fonts, eastAsiaThemeLanguage, complexThemeLanguage);
             if (documentBlocks?.preserveTextCase) defaultSourceFontFamily = await fonts?.defaultFontFamily();
           }
           for await (const style of owner.elements(0, owner.count, ["style"])) {

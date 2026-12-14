@@ -6,7 +6,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext } from "./retained-input.js";
 
 /** Retain the rendering family and source-name span per run in caller storage. */
-export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering, tableFonts?: IntegerTable, eastAsiaThemeLanguage?: string): Promise<{defaultFontFamily(): Promise<string | undefined>; inheritedFamilies: IntegerTable; runs: IntegerTable; runsCs: IntegerTable; runsAsian: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
+export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering, tableFonts?: IntegerTable, eastAsiaThemeLanguage?: string, complexThemeLanguage?: string): Promise<{defaultFontFamily(): Promise<string | undefined>; inheritedFamilies: IntegerTable; runs: IntegerTable; runsCs: IntegerTable; runsAsian: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) if (source) {
     for await (const ignored of source.elements(0, source.count, ["rFonts", "lang"], true, true)) { found = true; break; }
@@ -24,21 +24,25 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
   const themeFonts: {major?: string | undefined; minor?: string | undefined} = {};
   const asianThemeFonts: {majorEastAsia?: string | undefined; minorEastAsia?: string | undefined} = {};
   const complexThemeFonts: {majorBidi?: string | undefined; minorBidi?: string | undefined} = {};
-  // Theme language, not run language, selects the supplemental Asian face.
+  // Theme languages, not run languages, select supplemental faces.
   const asianScript = new Map([
     ["zh-cn", "Hans"], ["zh-sg", "Hans"], ["zh-hans", "Hans"],
     ["zh-tw", "Hant"], ["zh-hk", "Hant"], ["zh-mo", "Hant"], ["zh-hant", "Hant"],
     ["ja-jp", "Jpan"], ["ko-kr", "Hang"]
   ]).get(eastAsiaThemeLanguage?.toLowerCase() ?? "");
+  const complexScript = new Map([["he-il", "Hebr"], ["ar-sa", "Arab"]]).get(complexThemeLanguage?.toLowerCase() ?? "");
   if (theme) for (const name of ["major", "minor"] as const)
     for await (const group of theme.elements(0, theme.count, [name + "Font"])) {
       for await (const latin of theme.elements(group.open + 1, group.end, ["latin"], true)) themeFonts[name] = await value(theme, latin, "typeface");
       for await (const asian of theme.elements(group.open + 1, group.end, ["ea"], true)) asianThemeFonts[`${name}EastAsia`] = await value(theme, asian, "typeface");
       for await (const complex of theme.elements(group.open + 1, group.end, ["cs"], true)) complexThemeFonts[`${name}Bidi`] = await value(theme, complex, "typeface");
-      if (asianScript) for await (const font of theme.elements(group.open + 1, group.end, ["font"], true)) {
-        if (await value(theme, font, "script") !== asianScript) continue;
+      if (asianScript || complexScript) for await (const font of theme.elements(group.open + 1, group.end, ["font"], true)) {
+        const script = await value(theme, font, "script");
+        if (!script || script !== asianScript && script !== complexScript) continue;
         const family = await value(theme, font, "typeface");
-        if (family) asianThemeFonts[`${name}EastAsia`] = family;
+        if (!family) continue;
+        if (script === asianScript) asianThemeFonts[`${name}EastAsia`] = family;
+        if (script === complexScript) complexThemeFonts[`${name}Bidi`] = family;
       }
     }
   const key = async (text: string) => {

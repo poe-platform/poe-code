@@ -394,7 +394,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         (fill ? ` fo:background-color="#${fill}"` : "") + (line ? line.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${line.line / 240 * 100}%`}"` : "") +
         (await document.keepNext(snapshot, block) ? ' fo:keep-with-next="always"' : "") + (await document.keepLines(snapshot, block) ? ' fo:keep-together="always"' : "") +
         (breakBefore ? ' fo:break-before="page"' : "");
-      const paragraphStyle = await style("paragraph", `<style:paragraph-properties ${properties}/>`, pendingMaster);
+      const tabs = (await document.tabStops(snapshot, block)).map(stop => {
+        const leader = stop.leader === "dot" ? "." : stop.leader === "hyphen" ? "-" : stop.leader === "middleDot" ? "·" : stop.leader === "underscore" ? "_" : "";
+        return `<style:tab-stop style:position="${stop.position}pt"${stop.alignment === "decimal" ? ' style:type="char" style:char="."' : ` style:type="${stop.alignment}"`}${leader ? ` style:leader-style="solid" style:leader-text="${leader}"` : ""}/>`;
+      }).join("");
+      const paragraphStyle = await style("paragraph", `<style:paragraph-properties ${properties}><style:tab-stops>${tabs}</style:tab-stops></style:paragraph-properties>`, pendingMaster);
       const outline = await document.outline(snapshot, block), tag = outline ? "text:h" : "text:p";
       await append(body, `<${tag} text:style-name="${paragraphStyle}"${outline ? ` text:outline-level="${outline.level}"` : ""}>`);
       if (image) await picture(body, image);

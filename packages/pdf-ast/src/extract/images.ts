@@ -678,7 +678,22 @@ function *decodeSamplesToRgbaProgram(
       rgba[p * 4 + 2] = Math.round(bU * 255);
       rgba[p * 4 + 3] = 255;
     };
-    if (bpc === 16 && rawSamples.length >= pixelCount * 6) {
+    if (bpc === 1 || bpc === 2 || bpc === 4) {
+      const rowBytes = Math.ceil(width * 3 * bpc / 8);
+      const maximum = (1 << bpc) - 1;
+      const complete = rawSamples.length >= rowBytes * height;
+      for (let p = 0; p < pixelCount; p++) {
+        if (++work % 16384 === 0) yield;
+        // Preserve whole-image black fallback for incomplete RGB sample planes.
+        if (!complete) { rgba[p * 4 + 3] = 255; continue; }
+        const row = Math.floor(p / width) * rowBytes;
+        const rBit = (p % width) * 3 * bpc, gBit = rBit + bpc, bBit = gBit + bpc;
+        const r = (rawSamples[row + (rBit >>> 3)]! >>> (8 - bpc - (rBit & 7))) & maximum;
+        const g = (rawSamples[row + (gBit >>> 3)]! >>> (8 - bpc - (gBit & 7))) & maximum;
+        const b = (rawSamples[row + (bBit >>> 3)]! >>> (8 - bpc - (bBit & 7))) & maximum;
+        writeRgbPixel(p, r * 255 / maximum, g * 255 / maximum, b * 255 / maximum);
+      }
+    } else if (bpc === 16 && rawSamples.length >= pixelCount * 6) {
       for (let p = 0; p < pixelCount; p++) {
     if (++work % 16384 === 0) yield;
         writeRgbPixel(p, rawSamples[p * 6]!, rawSamples[p * 6 + 2]!, rawSamples[p * 6 + 4]!);

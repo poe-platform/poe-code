@@ -37,7 +37,10 @@ export async function* decodeRetainedSampleRows(source: Pick<PdfFileSource, "siz
   else if (color.isSeparation || color.isDeviceN) rowBytes = width * Math.max(1, color.components) * (bpc === 16 ? 2 : 1);
   else if (color.calibrated?.name === "Lab") rowBytes = width * 3 * (bpc === 16 ? 2 : 1);
   else if (color.colorSpace === "rgb") {
-    if (bpc === 16 && source.size >= pixels * 6) rowBytes = width * 6;
+    if (bpc === 1 || bpc === 2 || bpc === 4) {
+      rowBytes = Math.ceil(width * 3 * bpc / 8);
+      if (source.size < rowBytes * height) rowBytes = 0;
+    } else if (bpc === 16 && source.size >= pixels * 6) rowBytes = width * 6;
     else if (source.size >= pixels * 3) { bpc = 8; rowBytes = width * 3; }
     else rowBytes = 0;
   } else if (color.colorSpace === "gray") {

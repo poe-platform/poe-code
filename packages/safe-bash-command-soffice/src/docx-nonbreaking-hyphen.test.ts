@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument, dictGet, resolvePageFonts } from "@poe-code/pdf-ast";
 import { createStoredZipArchive, runSofficeCli } from "./index.js";
+import { docxDocumentPrefix, docxDocumentSuffix, docxMetadata } from "./docx-parts.js";
 
 for (const table of [false, true])
 for (const [element, expected] of [["<w:noBreakHyphen/>", "Alpha‑Beta"], ["<w:t>-</w:t>", "Alpha-Beta"], ["<w:softHyphen/>", "AlphaBeta"]])
@@ -29,13 +30,18 @@ it(`preserves DOCX hyphen semantics in ${table ? "table" : "body"}: ${element}`,
 });
 
 it("moves a nonbreaking hyphen and its neighboring words together to the next line", async () => {
-  const prefix = "x".repeat(77) + " ";
-  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
-    `<w:document xmlns:w="w"><w:body><w:p><w:r><w:t xml:space="preserve">${prefix}Alpha</w:t><w:noBreakHyphen/><w:t>Beta</w:t></w:r></w:p></w:body></w:document>`)});
+  const input = createStoredZipArchive({
+    ...Object.fromEntries(Object.entries(docxMetadata).map(([name, text]) => [name, new TextEncoder().encode(text)])),
+    "word/document.xml": new TextEncoder().encode(docxDocumentPrefix +
+      '<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">xxx Alpha</w:t><w:noBreakHyphen/><w:t>Beta</w:t></w:r></w:p>' +
+      '<w:sectPr><w:pgSz w:w="2880" w:h="4320"/><w:pgMar w:top="720" w:bottom="720" w:left="720" w:right="720"/></w:sectPr>' + docxDocumentSuffix)
+  });
   const files = new Map([["/input.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "pdf", "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(new Set(glyphs.map(glyph => glyph.baselineY)).size, 2);
+  assert.equal(glyphs.filter(glyph => glyph.baselineY === glyphs[0]!.baselineY).map(glyph => glyph.unicode).join(""), "xxx");
   const last = glyphs.slice(-10);
   assert.equal(last.map(glyph => glyph.unicode).join(""), "Alpha‑Beta");
   assert.equal(new Set(last.map(glyph => glyph.baselineY)).size, 1);

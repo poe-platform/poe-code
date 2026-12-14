@@ -52,7 +52,7 @@ for (const route of ["async", "file", "command"] as const) it(`preserves the sup
     assert.equal(settings.find(node => attr(node, "name") === "ContinuousEndnotes")?.text, "true");
     const styles = [...elements(parseXml(decode(parts.get("styles.xml"))))];
     const defaults = styles.find(node => node.localName === "default-style" && attr(node, "family") === "paragraph")!;
-    assert.equal(attr(defaults.children[0]!, "font-size"), "12pt", "source defaults also size the endnote separator");
+    assert.equal(attr(defaults.children.find(node => node.localName === "text-properties")!, "font-size"), "12pt", "source defaults also size the endnote separator");
     assert.equal(settings.find(node => attr(node, "name") === "AddExternalLeading")?.text, "true");
     const configuration = styles.find(node => node.localName === "notes-configuration" && attr(node, "note-class") === "endnote")!;
     assert.ok(configuration);

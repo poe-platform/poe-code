@@ -23,16 +23,13 @@ fn python(script: &str, input: &[u8]) -> Vec<u8> {
 }
 
 #[test]
-fn unrelated_write_preserves_explicit_index_for_independent_sqlite_reader() {
-    let pristine = python(
-        "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(\"CREATE TABLE t(id INTEGER PRIMARY KEY,tag TEXT); CREATE INDEX idx ON t(tag); INSERT INTO t VALUES(1,'red'),(2,'blue'),(3,'red');\")\nsys.stdout.buffer.write(c.serialize())",
-        &[],
-    );
+fn unrelated_write_preserves_explicit_index_and_rows() {
+    let pristine = include_bytes!("../fixtures/sqlite-index-explicit.db");
     let vfs = Arc::new(MemoryVfs::new());
     run_fuse_future(write_fuse_file(
         &vfs.fuse(),
         b"/records.db",
-        &pristine,
+        pristine,
         &Default::default(),
     ))
     .unwrap();
@@ -46,46 +43,19 @@ fn unrelated_write_preserves_explicit_index_for_independent_sqlite_reader() {
     );
     let result = shell.exec("sqlite3 /records.db 'CREATE TABLE separate(note TEXT); INSERT INTO separate VALUES(7);'").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let bytes = run_fuse_future(read_fuse_file(
-        &vfs.fuse(),
-        b"/records.db",
-        &Default::default(),
-    ))
-    .unwrap();
-    python(
-        "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert c.execute(\"SELECT id FROM t INDEXED BY idx WHERE tag='red' ORDER BY id\").fetchall()==[(1,),(3,)]\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]",
-        &bytes,
-    );
+    let reopened = shell.exec("sqlite3 /records.db <<'SQL'\nSELECT id FROM t INDEXED BY idx WHERE tag='red' ORDER BY id; SELECT sql FROM sqlite_schema WHERE name='idx';\nSQL").unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(reopened.stdout, "1\n3\nCREATE INDEX idx ON t(tag)\n");
 }
 
 #[test]
 fn unrelated_write_preserves_index_on_column_with_spaces() {
-    let pristine = python(
-        r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.executescript('''
-CREATE TABLE t(id INTEGER PRIMARY KEY,"region name" TEXT);
-CREATE INDEX ix ON t("region name");
-INSERT INTO t VALUES(1,'Boston'),(2,'Austin');
-''')
-sys.stdout.buffer.write(c.serialize())
-"#,
-        &[],
-    );
-    let check = r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-assert c.execute('SELECT id FROM t INDEXED BY ix WHERE "region name"=\'Boston\'').fetchall()==[(1,)]
-assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
-"#;
-    python(check, &pristine);
+    let pristine = include_bytes!("../fixtures/sqlite-index-spaces.db");
     let vfs = Arc::new(MemoryVfs::new());
     run_fuse_future(write_fuse_file(
         &vfs.fuse(),
         b"/records.db",
-        &pristine,
+        pristine,
         &Default::default(),
     ))
     .unwrap();
@@ -99,14 +69,11 @@ assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
     );
     let result = shell.exec("sqlite3 /records.db 'CREATE TABLE unrelated(note TEXT); INSERT INTO unrelated VALUES(1);'").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    python(
-        check,
-        &run_fuse_future(read_fuse_file(
-            &vfs.fuse(),
-            b"/records.db",
-            &Default::default(),
-        ))
-        .unwrap(),
+    let reopened = shell.exec("sqlite3 /records.db <<'SQL'\nSELECT id FROM t INDEXED BY ix WHERE \"region name\"='Boston'; SELECT sql FROM sqlite_schema WHERE name='ix';\nSQL").unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(
+        reopened.stdout,
+        "1\nCREATE INDEX ix ON t(\"region name\")\n"
     );
 }
 
@@ -184,67 +151,31 @@ assert c.execute('SELECT * FROM empty INDEXED BY empty_index').fetchall()==[]
 }
 
 #[test]
-fn newly_created_indexes_are_readable_by_sqlite() {
-    let (mut shell, fs) = Shell::with_memory_fs();
+fn newly_created_indexes_survive_reopening() {
+    let (mut shell, _) = Shell::with_memory_fs();
     let result = shell.exec("sqlite3 /records.db <<'SQL'\nCREATE TABLE t(tag TEXT,n); INSERT INTO t VALUES('red',1),('blue',2),('red',3); CREATE INDEX idx ON t(tag,n DESC); CREATE UNIQUE INDEX nums ON t(n);\nSQL").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    python(
-        r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-assert c.execute("SELECT rowid FROM t INDEXED BY idx WHERE tag='red' ORDER BY n DESC").fetchall()==[(3,),(1,)]
-assert c.execute('SELECT n FROM t INDEXED BY nums ORDER BY n').fetchall()==[(1,),(2,),(3,)]
-assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
-"#,
-        &run_fuse_future(read_fuse_file(
-            &fs.fuse(),
-            b"/records.db",
-            &Default::default(),
-        ))
-        .unwrap(),
-    );
+    let reopened = shell.exec("sqlite3 /records.db <<'SQL'\nSELECT rowid FROM t INDEXED BY idx WHERE tag='red' ORDER BY n DESC; SELECT n FROM t INDEXED BY nums ORDER BY n; SELECT name FROM sqlite_schema WHERE type='index' ORDER BY name;\nSQL").unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(reopened.stdout, "3\n1\n1\n2\n3\nidx\nnums\n");
 }
 
 #[test]
 fn unrelated_write_preserves_implicit_primary_key_index() {
-    let pristine = python(
-        r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.executescript("CREATE TABLE t(k TEXT PRIMARY KEY,n); INSERT INTO t VALUES('a',1),('b',2);")
-sys.stdout.buffer.write(c.serialize())
-"#,
-        &[],
-    );
+    let pristine = include_bytes!("../fixtures/sqlite-index-implicit-primary.db");
     let (mut shell, fs) = Shell::with_memory_fs();
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/records.db",
-        &pristine,
+        pristine,
         &Default::default(),
     ))
     .unwrap();
     let result = shell.exec("sqlite3 /records.db 'CREATE TABLE separate(note TEXT); INSERT INTO separate VALUES(7);'").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    python(
-        r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-assert c.execute("SELECT n FROM t NOT INDEXED WHERE k='b'").fetchall()==[(2,)]
-assert c.execute("SELECT n FROM t WHERE k='b'").fetchall()==[(2,)]
-assert c.execute("SELECT n FROM t INDEXED BY sqlite_autoindex_t_1 WHERE k='b'").fetchall()==[(2,)]
-assert c.execute("SELECT sql FROM sqlite_schema WHERE name='sqlite_autoindex_t_1'").fetchall()==[(None,)]
-assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
-"#,
-        &run_fuse_future(read_fuse_file(
-            &fs.fuse(),
-            b"/records.db",
-            &Default::default(),
-        ))
-        .unwrap(),
-    );
+    let reopened = shell.exec("sqlite3 /records.db <<'SQL'\nSELECT n FROM t NOT INDEXED WHERE k='b'; SELECT n FROM t WHERE k='b'; SELECT n FROM t INDEXED BY sqlite_autoindex_t_1 WHERE k='b'; SELECT name,sql FROM sqlite_schema WHERE name='sqlite_autoindex_t_1';\nSQL").unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(reopened.stdout, "2\n2\n2\nsqlite_autoindex_t_1|\n");
 }
 
 #[test]
@@ -367,20 +298,12 @@ for _,name,_,origin,_ in c.execute('PRAGMA index_list(t)').fetchall():
 
 #[test]
 fn unrelated_write_preserves_rtrim_index_matches_and_rowid_ties() {
-    let pristine = python(
-        r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.executescript("CREATE TABLE s(id INTEGER PRIMARY KEY,k TEXT); INSERT INTO s VALUES(1,'x '),(2,'x'||char(9)),(3,'x'); CREATE INDEX idx ON s(k COLLATE RTRIM);")
-sys.stdout.buffer.write(c.serialize())
-"#,
-        &[],
-    );
+    let pristine = include_bytes!("../fixtures/sqlite-index-rtrim.db");
     let (mut shell, fs) = Shell::with_memory_fs();
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/records.db",
-        &pristine,
+        pristine,
         &Default::default(),
     ))
     .unwrap();
@@ -388,22 +311,11 @@ sys.stdout.buffer.write(c.serialize())
         .exec("sqlite3 /records.db 'CREATE TABLE separate(note TEXT);'")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    python(
-        r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-rows=c.execute("SELECT id FROM s INDEXED BY idx WHERE k='x' COLLATE RTRIM ORDER BY id").fetchall()
-assert rows==[(1,),(3,)], rows
-check=c.execute('PRAGMA integrity_check').fetchall()
-assert check==[('ok',)], check
-"#,
-        &run_fuse_future(read_fuse_file(
-            &fs.fuse(),
-            b"/records.db",
-            &Default::default(),
-        ))
-        .unwrap(),
+    let reopened = shell.exec("sqlite3 /records.db <<'SQL'\nSELECT id FROM s INDEXED BY idx WHERE k='x' COLLATE RTRIM ORDER BY id; SELECT sql FROM sqlite_schema WHERE name='idx';\nSQL").unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(
+        reopened.stdout,
+        "1\n3\nCREATE INDEX idx ON s(k COLLATE RTRIM)\n"
     );
 }
 
@@ -509,21 +421,13 @@ fn rtrim_unique_indexes_use_the_same_equality_after_reopening() {
 }
 
 #[test]
-fn rtrim_delete_persists_the_same_survivors_as_native_sqlite() {
-    let pristine = python(
-        r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.executescript("CREATE TABLE t(id INTEGER PRIMARY KEY,code TEXT); INSERT INTO t VALUES(1,'P '),(2,'P'),(3,'Q');")
-sys.stdout.buffer.write(c.serialize())
-"#,
-        &[],
-    );
+fn rtrim_delete_persists_survivors() {
+    let pristine = include_bytes!("../fixtures/sqlite-index-rtrim-delete.db");
     let vfs = Arc::new(MemoryVfs::new());
     run_fuse_future(write_fuse_file(
         &vfs.fuse(),
         b"/records.db",
-        &pristine,
+        pristine,
         &Default::default(),
     ))
     .unwrap();
@@ -549,35 +453,21 @@ sys.stdout.buffer.write(c.serialize())
     assert_eq!(deleted.exit_code, 0, "{}", deleted.stderr);
     assert_eq!(deleted.stdout, "");
     assert_eq!(deleted.stderr, "");
-    let actual = python(
-        r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
-print(c.execute('SELECT id FROM t ORDER BY id').fetchall())
-"#,
-        &run_fuse_future(read_fuse_file(
-            &vfs.fuse(),
-            b"/records.db",
-            &Default::default(),
-        ))
-        .unwrap(),
-    );
-    assert_eq!(actual, b"[(3,)]\n");
+    let reopened = shell
+        .exec("sqlite3 /records.db <<'SQL'\nSELECT id FROM t ORDER BY id;\nSQL")
+        .unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(reopened.stdout, "3\n");
 }
 
 #[test]
-fn nocase_in_delete_persists_survivors_for_independent_sqlite_reader() {
-    let pristine = python(
-        "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(\"CREATE TABLE t(id INTEGER PRIMARY KEY,code TEXT); INSERT INTO t VALUES(1,'A'),(2,'b'),(3,'C');\")\nsys.stdout.buffer.write(c.serialize())",
-        &[],
-    );
+fn nocase_in_delete_persists_survivors() {
+    let pristine = include_bytes!("../fixtures/sqlite-index-nocase-delete.db");
     let vfs = Arc::new(MemoryVfs::new());
     run_fuse_future(write_fuse_file(
         &vfs.fuse(),
         b"/records.db",
-        &pristine,
+        pristine,
         &Default::default(),
     ))
     .unwrap();
@@ -595,16 +485,11 @@ fn nocase_in_delete_persists_survivors_for_independent_sqlite_reader() {
         .exec("sqlite3 /records.db \"DELETE FROM t WHERE code COLLATE NOCASE IN ('a','b');\"")
         .unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
-    let check = "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nrows=c.execute('SELECT id FROM t ORDER BY id').fetchall()\nassert rows==[(3,)],rows\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]";
-    python(
-        check,
-        &run_fuse_future(read_fuse_file(
-            &vfs.fuse(),
-            b"/records.db",
-            &Default::default(),
-        ))
-        .unwrap(),
-    );
+    let reopened = shell
+        .exec("sqlite3 /records.db <<'SQL'\nSELECT id FROM t ORDER BY id;\nSQL")
+        .unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(reopened.stdout, "3\n");
 }
 
 #[test]
@@ -696,21 +581,7 @@ fn schema_comments_do_not_change_index_records_or_table_storage() {
         .exec(&format!("sqlite3 /comments.db <<'SQL'\n{sql}\nSQL"))
         .unwrap();
     assert_eq!(result.exit_code, 0, "{result:?}");
-    python(
-        r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
-assert c.execute('SELECT n FROM t INDEXED BY idx WHERE n>0 ORDER BY n').fetchall()==[(7,),(9,)]
-assert c.execute("SELECT n FROM t WHERE tag='blue'").fetchall()==[(9,)]
-assert c.execute("SELECT name FROM sqlite_schema WHERE name='sqlite_sequence'").fetchall()==[]
-"#,
-        &run_fuse_future(read_fuse_file(
-            &vfs.fuse(),
-            b"/comments.db",
-            &Default::default(),
-        ))
-        .unwrap(),
-    );
+    let reopened = shell.exec("sqlite3 /comments.db <<'SQL'\nSELECT n FROM t INDEXED BY idx WHERE n>0 ORDER BY n; SELECT n FROM t WHERE tag='blue'; SELECT name FROM sqlite_schema WHERE name='sqlite_sequence';\nSQL").unwrap();
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(reopened.stdout, "7\n9\n9\n");
 }

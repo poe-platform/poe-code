@@ -169,7 +169,7 @@ function cachedDocumentXml(input: Uint8Array, options: DocumentXmlLimits, budget
   return budget[documentXmlCache].admitted?.has(input) ? { key, maxNodes: limits.maxNodes, maxBytes: limits.maxBytes } : {};
 }
 
-function retainDocumentXml(key: string | undefined, document: DocumentXml, budget: DocumentBudget, reservations: XmlParseReservations, maxNodes?: number, maxBytes?: number, staged = false): DocumentXml {
+function retainDocumentXml(key: string | undefined, document: DocumentXml, budget: DocumentBudget, reservations: XmlParseReservations, maxNodes?: number, maxBytes?: number, staged = false, owner?: { release?: () => void }): DocumentXml {
   if (key !== undefined) {
     // Cooperative host callbacks can reserve their own resources while parsing.
     // They belong to the host, not to a later replay of this immutable tree.
@@ -225,12 +225,21 @@ function retainDocumentXml(key: string | undefined, document: DocumentXml, budge
     (budget[documentXmlCache].immutableRoots ??= new WeakSet()).add(document.root);
     const bucket = entries.get(key) ?? [];
     const usage = budget.usage;
-    bucket.push({ document, source: new Uint8Array(document.bytes), maxNodes: maxNodes!, maxBytes: maxBytes!, elements, parseCost, ...(staged ? { replay: {
+    const entry = { document, source: new Uint8Array(document.bytes), maxNodes: maxNodes!, maxBytes: maxBytes!, elements, parseCost, ...(staged ? { replay: {
       xmlNodes: parseCost.xmlNodes + usage.xmlNodes - beforeRetention.xmlNodes,
       work: parseCost.work + usage.work - beforeRetention.work,
       retainedBytes: parseCost.retainedBytes + usage.retainedBytes - beforeRetention.retainedBytes
-    } } : {}) });
+    } } : {}) };
+    bucket.push(entry);
     entries.set(key, bucket);
+    // Only a newly retained parse grants eviction authority; reservations stay charged.
+    if (owner) owner.release = () => {
+      const current = entries.get(key);
+      const index = current?.indexOf(entry) ?? -1;
+      if (index < 0) return;
+      current!.splice(index, 1);
+      if (!current!.length) entries.delete(key);
+    };
   }
   return document;
 }
@@ -243,7 +252,7 @@ export function parseDocumentXml(input: Uint8Array, options: DocumentXmlLimits =
   try {
     while (true) {
       const step = parser.next();
-      if (step.done) return retainDocumentXml(cached.key, step.value, budget, reservations, cached.maxNodes, cached.maxBytes, cached.staged);
+      if (step.done) return retainDocumentXml(cached.key, step.value, budget, reservations, cached.maxNodes, cached.maxBytes, cached.staged, budget[documentXmlCache].candidates?.get(input));
       budget.charge("work", step.value);
       reservations.work += step.value;
     }
@@ -261,7 +270,7 @@ export async function parseDocumentXmlAsync(input: Uint8Array, options: Document
   try {
     while (true) {
       const step = parser.next();
-      if (step.done) return retainDocumentXml(cached.key, step.value, budget, reservations, cached.maxNodes, cached.maxBytes, cached.staged);
+      if (step.done) return retainDocumentXml(cached.key, step.value, budget, reservations, cached.maxNodes, cached.maxBytes, cached.staged, budget[documentXmlCache].candidates?.get(input));
       budget.charge("work", step.value);
       const pending = budget[reservedWorkTurn](step.value);
       if (pending) await pending;

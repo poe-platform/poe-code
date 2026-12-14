@@ -272,6 +272,7 @@ export class DocumentXmlEditor {
   readonly #limits: DocumentXmlLimits;
   readonly #spans: Map<Token, Span>;
   readonly #patches = new Map<Token, string>();
+  #candidate: { document: DocumentXml; release?: () => void } | undefined;
   readonly #namespaces: ReadonlyMap<ReadonlyMap<string, string>, ReadonlyMap<string, string>>;
   readonly #elements: ReadonlySet<XmlElement>;
   readonly #dialect: DocumentDialect | undefined;
@@ -800,6 +801,8 @@ export class DocumentXmlEditor {
   #stageReplacement(node:XmlElement,xml:string,preserveOpaque=false,checkMath=false,preflightOwnership=false):void {
     this.#budget.charge("retainedBytes", xml.length * 8);
     this.#budget.charge("work", xml.length * 4);
+    this.#budget.charge("retainedBytes", 192);
+    const owner: { release?: () => void } = {};
     this.#patches.set(node, xml);
     try {
       const bindings = [...node.namespaces].filter(([prefix]) => prefix !== "xml").map(([prefix, value]) => ` ${prefix ? "xmlns:" + prefix : "xmlns"}="${escapeValue(value, true)}"`).join("");
@@ -824,12 +827,20 @@ export class DocumentXmlEditor {
       const serialized = this.serialize();
       // Full candidate parts are owned snapshots, unlike repeatable fragments.
       // Subsequent package validation can share this exact bounded parse.
-      this.#budget[documentXmlCache].admitted?.add(serialized);
+      const cache = this.#budget[documentXmlCache];
+      cache.admitted?.add(serialized);
+      (cache.candidates ??= new WeakMap()).set(serialized, owner);
       const candidate = parseDocumentXml(serialized, this.#limits, this.#budget);
       if (this.#dialect) validateXmlDialect(candidate.root, this.#dialect, this.#profile, this.#budget);
       if (preserveOpaque && opaqueXmlContent(this.root, this.#budget, this.#profile) !== opaqueXmlContent(candidate.root, this.#budget, this.#profile)) unsupported();
       if (preflightOwnership) this.#budget.charge("insertedNodes", inserted);
-    } catch (error) { this.#patches.delete(node); throw error; }
+      // Release only this editor's superseded parse, after every check passes.
+      // Cache hits carry no release authority over another owner's tree.
+      if (candidate !== this.#candidate?.document) {
+        this.#candidate?.release?.();
+        this.#candidate = { document: candidate, ...owner };
+      }
+    } catch (error) { owner.release?.(); this.#patches.delete(node); throw error; }
   }
 
   /** Explicit bounded math authority; generic subtree replacement remains conservative. */

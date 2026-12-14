@@ -33,6 +33,7 @@ interface InvocationXmlCache {
   entries?: Map<string, CachedDocumentXml[]>;
   admitted?: WeakSet<Uint8Array>;
   staged?: WeakSet<Uint8Array>;
+  candidates?: WeakMap<Uint8Array, { release?: () => void }>;
   immutableRoots?: WeakSet<XmlElement>;
   compatibility?: WeakMap<XmlElement, Map<string, CachedCompatibility>>;
   dialects?: WeakMap<XmlElement, Map<string, { readonly view: MarkupCompatibility; readonly work: number; readonly retainedBytes: number }>>;

@@ -6783,28 +6783,36 @@ fn cmd_pdfunite(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileS
     }
     if !inputs.values().any(|bytes| is_legacy_pdf(bytes)) {
         let mut output =
-            pdf_reader::PageOutput::new(crate::budget::ShellLimits::default().max_output_bytes);
+            pdf_reader::PageOutput::new(budget.limits.max_output_bytes);
+        let memory = budget.alloc_guard.scope();
         for src in sources {
+            if let Err(error) = budget.check_cancelled() { return err_out(&format!("pdfunite: {error}\n"), 255); }
             let damaged = || {
                 err_out(
                     &format!("Syntax Error: Could not merge damaged documents ('{src}')\n"),
                     255,
                 )
             };
-            let Ok(mut source) = pdf_reader::PageSource::open(&inputs[src], "", false, None, &budget.limits) else {
+            let Ok(mut source) = pdf_reader::PageSource::open(&inputs[src], "", false, Some(memory.clone()), &budget.limits) else {
                 return damaged();
             };
             if let Err(error) = source.require_page_assembly() {
                 return err_out(&format!("pdfunite: {error}\n"), 255);
             }
-            if output.append(&mut source, None).is_none() {
-                return damaged();
+            if let Err(error) = output.append(&mut source, None) {
+                return err_out(&format!("pdfunite: {error}\n"), 255);
             }
         }
+        if let Err(error) = budget.check_cancelled() { return err_out(&format!("pdfunite: {error}\n"), 255); }
         return match output.finish() {
             Some(bytes) => write_copied_pdf(fs, budget, cwd, destination, &bytes, 255),
             None => err_out("pdfunite: output byte limit exceeded\n", 255),
         };
+    }
+    for bytes in inputs.values().filter(|bytes| !is_legacy_pdf(bytes)) {
+        if let Err(error) = pdf_reader::PageSource::open(bytes, "", false, Some(budget.alloc_guard.scope()), &budget.limits)
+            .and_then(|source| source.require_legacy_merge())
+        { return err_out(&format!("pdfunite: {error}\n"), 255); }
     }
     let mut out_doc = PdfDoc::new();
     for (idx, src) in sources.iter().enumerate() {
@@ -9720,7 +9728,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                 }
                 let bytes = if let Some(source) = &mut source {
                     let mut page = pdf_reader::PageOutput::new(limit);
-                    let Some(bytes) = page.append(source, Some(idx)).and_then(|()| page.finish())
+                    let Some(bytes) = page.append(source, Some(idx)).ok().and_then(|()| page.finish())
                     else {
                         return err_out("Error: Could not copy PDF page\n", 1);
                     };
@@ -17153,7 +17161,7 @@ pub fn svg_pages_to_pdf(
             .map_err(|error| format!("Could not export PDF page {}: {error}", index + 1))?;
         let mut source = pdf_reader::PageSource::open(&pdf, "", false, None, &Default::default())
             .map_err(|error| format!("Could not read PDF page {}: {error}", index + 1))?;
-        output.append(&mut source, None).ok_or("PDF page output exceeds limit")?;
+        output.append(&mut source, None)?;
         count += 1;
     }
     if count == 0 { return Err("No SVG pages to export".into()); }

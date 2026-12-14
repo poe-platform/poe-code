@@ -1360,7 +1360,9 @@
         "$TURBO_ROOT$/packages/poe-agent-rust/src/**",
         "$TURBO_ROOT$/packages/poe-agent-rust/assets/**",
         "$TURBO_ROOT$/packages/safe-bash-command-qpdf/src/fixtures/encryption-reports.json",
-        "$TURBO_ROOT$/packages/pdf-ast/src/fixtures/annotation-resources/**"
+        "$TURBO_ROOT$/packages/pdf-ast/src/fixtures/annotation-resources/**",
+        "$TURBO_ROOT$/tests/fixtures/media/tagged-duplicates.json",
+        "$TURBO_ROOT$/tests/fixtures/media/tagged-merge.pdf"
       ],
       "cache": false,
       "dependsOn": [

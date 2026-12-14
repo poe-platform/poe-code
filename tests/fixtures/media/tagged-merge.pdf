@@ -1,0 +1,70 @@
+%PDF-1.7
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 10 0 R /MarkInfo << /Marked true >> /Names << /Dests << /Names [(second) [4 0 R /Fit]] >> >> /OpenAction [4 0 R /Fit] /PageLabels << /Nums [0 << /S /D /P (A-) /St 3 >> 1 << /S /r /P (B-) /St 9 >>] >> >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 2 /Kids [3 0 R 4 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 7 0 R >> >> /Contents 5 0 R /Annots [8 0 R] /StructParents 0 >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Font << /F1 7 0 R >> >> /Contents 6 0 R /StructParents 1 >>
+endobj
+5 0 obj
+<< /Length 60 >>
+stream
+/P <</MCID 0>> BDC BT /F1 18 Tf 10 100 Td (FIRST) Tj ET EMC
+endstream
+endobj
+6 0 obj
+<< /Length 61 >>
+stream
+/P <</MCID 0>> BDC BT /F1 18 Tf 10 100 Td (SECOND) Tj ET EMC
+endstream
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+8 0 obj
+<< /Type /Annot /Subtype /Link /P 3 0 R /Rect [10 10 100 40] /Border [0 0 1] /StructParent 2 /A << /S /GoTo /D (second) /Next [<< /S /GoTo /D [4 0 R /Fit] >> << /S /URI /URI (https://example.org/) >>] >> >>
+endobj
+9 0 obj
+null
+endobj
+10 0 obj
+<< /Type /StructTreeRoot /K [11 0 R 12 0 R 13 0 R] /ParentTree 14 0 R /ParentTreeNextKey 3 >>
+endobj
+11 0 obj
+<< /Type /StructElem /S /P /P 10 0 R /Pg 3 0 R /K 0 >>
+endobj
+12 0 obj
+<< /Type /StructElem /S /P /P 10 0 R /Pg 4 0 R /K 0 >>
+endobj
+13 0 obj
+<< /Type /StructElem /S /Link /P 10 0 R /Pg 3 0 R /K << /Type /OBJR /Obj 8 0 R /Pg 3 0 R >> >>
+endobj
+14 0 obj
+<< /Nums [0 [11 0 R] 1 [12 0 R] 2 13 0 R] >>
+endobj
+xref
+0 15
+0000000000 65535 f 
+0000000009 00000 n 
+0000000274 00000 n 
+0000000337 00000 n 
+0000000496 00000 n 
+0000000639 00000 n 
+0000000748 00000 n 
+0000000858 00000 n 
+0000000928 00000 n 
+0000001150 00000 n 
+0000001170 00000 n 
+0000001280 00000 n 
+0000001351 00000 n 
+0000001422 00000 n 
+0000001533 00000 n 
+trailer << /Size 15 /Root 1 0 R >>
+startxref
+1594
+%%EOF

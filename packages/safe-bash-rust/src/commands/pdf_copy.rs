@@ -22,6 +22,11 @@ mod pdf_prune_resources;
 mod pdf_pdftk_structure;
 #[path = "pdf_duplicate_structure.rs"]
 mod pdf_duplicate_structure;
+#[path = "pdf_merge_structure.rs"]
+mod pdf_merge_structure;
+#[cfg(test)]
+#[path = "pdf_merge_structure_tests.rs"]
+mod pdf_merge_structure_tests;
 #[path = "pdf_copy_form_defaults.rs"]
 mod pdf_copy_form_defaults;
 #[path = "pdf_flatten_annotations.rs"]
@@ -548,6 +553,13 @@ impl<'a> PageSource<'a> {
         })
     }
 
+    pub(in super::super) fn require_legacy_merge(&self) -> Result<(), &'static str> {
+        if self.catalog.get(b"StructTreeRoot").is_some() {
+            return Err("Cannot merge PDF structure: tagged documents mixed with legacy PDF inputs");
+        }
+        Ok(())
+    }
+
     pub(in super::super) fn require_page_assembly(&mut self) -> Result<(), &'static str> {
         if let Some(form) = self.catalog.get(b"AcroForm").and_then(|v| self.objects.resolve(v))
             && let Some(xfa) = form.get(b"XFA")
@@ -584,6 +596,8 @@ pub(in super::super) struct PageOutput {
     pdftk_pages: Vec<usize>,
     pdftk_destinations: BTreeMap<ObjectId, usize>,
     optional_content: bool,
+    structure: Option<usize>,
+    structure_flags: [bool; 2],
     pages: Vec<usize>,
     outlines: Vec<(String, usize)>,
     labels: Vec<u8>,
@@ -604,6 +618,8 @@ impl PageOutput {
             pdftk_pages: Vec::new(),
             pdftk_destinations: BTreeMap::new(),
             optional_content: false,
+            structure: None,
+            structure_flags: [false; 2],
             pages: vec![],
             outlines: Vec::new(),
             labels: Vec::new(),
@@ -635,15 +651,33 @@ impl PageOutput {
         &mut self,
         source: &mut PageSource<'_>,
         single_page: Option<usize>,
-    ) -> Option<()> {
-        // pdfunite intentionally starts with no document-level metadata.
+    ) -> Result<(), &'static str> {
         if single_page.is_none() && self.bodies[2].is_empty() { self.bodies[2] = b"<<\n>>".to_vec(); }
         let selection = match single_page {
-            Some(i) => i..i.checked_add(1)?,
+            Some(i) => i..i.checked_add(1).ok_or("Invalid PDF page index")?,
             None => 0..source.len(),
         };
-        self.copy_pages(source, selection, single_page.is_none(), |_| None, None, None)?;
-        Some(())
+        let page_offset = self.pages.len();
+        let ids = self.copy_pages(source, selection, single_page.is_none(), |_| None, None, None)
+            .ok_or_else(|| source.objects.resource_error().unwrap_or("Could not copy PDF pages"))?;
+        if single_page.is_none() {
+            let mut copy = Copy {
+                objects: &mut source.objects, tree: &source.tree, ids, output: self, cairo: None,
+                selected_fields: BTreeMap::new(), reused_fields: BTreeSet::new(), destinations: BTreeMap::new(),
+            };
+            let mut copied = Vec::new();
+            for field in [b"StructTreeRoot".as_slice(), b"MarkInfo".as_slice()] {
+                let value = if let Some(value) = source.catalog.get(field) {
+                    let mut body = Vec::new();
+                    copy.value(value, &mut body, 0).ok_or_else(|| copy.objects.resource_error().unwrap_or("Cannot merge PDF structure: could not copy structure graph"))?;
+                    Some(super::Cursor(&body).value(0, &mut copy.objects.tokens, true).ok_or("Cannot merge PDF structure: invalid cloned structure")?.into_owned())
+                } else { None };
+                copied.push(value);
+            }
+            let mark = copied.pop().unwrap(); let root = copied.pop().unwrap();
+            self.merge_structure(root, mark, page_offset, &mut source.objects.tokens).map_err(|error| source.objects.resource_error().unwrap_or(error))?;
+        }
+        Ok(())
     }
 
     pub(in super::super) fn separate(
@@ -1332,6 +1366,13 @@ impl PageOutput {
             body.extend_from_slice(b"]\n>>");
             self.bodies.push(body);
         }
+        if let Some(root) = self.structure {
+            write!(catalog, "/StructTreeRoot {root} 0 R\n/MarkInfo << /Marked true").ok()?;
+            for (enabled, key) in self.structure_flags.into_iter().zip(["Suspects", "UserProperties"]) {
+                if enabled { write!(catalog, " /{key} true").ok()?; }
+            }
+            catalog.extend_from_slice(b" >>\n");
+        }
         catalog.extend_from_slice(b">>");
         self.bodies[0] = catalog;
         let mut tree =
@@ -1341,7 +1382,7 @@ impl PageOutput {
         }
         tree.extend_from_slice(b"]\n>>");
         self.bodies[1] = tree;
-        self.prune_structure()?;
+        if self.structure.is_none() { self.prune_structure()?; }
         write_objects(&self.version, &self.bodies, self.limit)
     }
 }

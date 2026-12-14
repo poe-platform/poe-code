@@ -148,6 +148,49 @@ describe("standalone public npm artifacts", () => {
       expect(fs.readFileSync(root + "/" + filename, "utf8")).toBe(contents);
     }
   });
+  it.each([false, true])("omits internal media fixtures only from qualified engine versions (changed version: %s)", changedVersion => {
+    const root = "/package", modules = root + "/dist/node_modules";
+    const engines = [
+      ["@poe-code/image-ast", "@poe-platform/image-ast", "0.0.24", ["heif-fixtures", "legacy-heif-fixture"]],
+      ["@poe-code/mp4-ast", "@poe-platform/mp4-ast", "0.0.2", ["caf-alac-fixture", "caf-ima-fixture"]],
+      ["safe-bash-command-ffprobe/node_modules/@poe-code/mp4-ast", "@poe-platform/mp4-ast", "0.0.13", ["caf-alac-fixture", "caf-ima-fixture"]]
+    ] as const;
+    vol.reset();
+    vol.fromJSON({
+      [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash", exports: { "./image-ast": "./dist/image-ast.js" } }),
+      [root + "/dist/image-ast.js"]: 'export * from "@poe-code/image-ast";',
+      [modules + "/other/dist/heif-fixtures.js"]: "unrelated fixture runtime"
+    });
+    for (const [location, name, version, fixtures] of engines) {
+      const exports = { ".": { types: "./dist/index.d.ts", import: "./dist/index.js" }, "./portable": "./dist/portable.js",
+        ...Object.fromEntries(fixtures.map(stem => ["./" + stem, { types: `./dist/${stem}.d.ts`, import: `./dist/${stem}.js` }])) };
+      vol.fromJSON({
+        [modules + "/" + location + "/package.json"]: JSON.stringify({ name, version: changedVersion ? "9.9.9" : version, exports }),
+        [modules + "/" + location + "/dist/index.js"]: "media runtime",
+        [modules + "/" + location + "/dist/index.d.ts"]: "media types",
+        [modules + "/" + location + "/dist/portable.js"]: "portable media runtime",
+        [modules + "/" + location + "/LICENSE"]: "media license"
+      });
+      for (const stem of fixtures) for (const filename of [`dist/${stem}.js`, `dist/${stem}.d.ts`, `dist/browser/${stem}.d.ts`]) {
+        vol.fromJSON({ [modules + "/" + location + "/" + filename]: "test data" });
+      }
+    }
+    const expected = vol.toJSON();
+    if (!changedVersion) for (const [location, , , fixtures] of engines) {
+      const manifestPath = modules + "/" + location + "/package.json";
+      const manifest = JSON.parse(expected[manifestPath] as string);
+      for (const stem of fixtures) {
+        delete manifest.exports["./" + stem];
+        for (const filename of [`dist/${stem}.js`, `dist/${stem}.d.ts`, `dist/browser/${stem}.d.ts`]) delete expected[modules + "/" + location + "/" + filename];
+      }
+      expected[manifestPath] = JSON.stringify(manifest, null, 2) + "\n";
+      expected[modules + "/" + location + "/dist/browser"] = null;
+    }
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(expected);
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(expected);
+  });
   it("strips only debug sections from the Python runtime without changing its executable behavior", () => {
     const root = "/package";
     const executable = Buffer.from("0061736d010000000105016000017f0302010007070103616e7300000a06010400412a0b", "hex");

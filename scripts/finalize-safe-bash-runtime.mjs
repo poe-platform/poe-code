@@ -37,6 +37,25 @@ export function finalizeBundledRuntime(directory) {
       });
     })) for (const { nested } of copies) fs.rmSync(nested, { recursive: true });
   }
+  // These internal engine subpaths contain test vectors, never runtime imports
+  // or Safe Bash public exports. Leave independently published engines unchanged.
+  for (const [location, name, version, fixtures] of [
+    ["@poe-code/image-ast", "@poe-platform/image-ast", "0.0.24", ["heif-fixtures", "legacy-heif-fixture"]],
+    ["@poe-code/mp4-ast", "@poe-platform/mp4-ast", "0.0.2", ["caf-alac-fixture", "caf-ima-fixture"]],
+    ["safe-bash-command-ffprobe/node_modules/@poe-code/mp4-ast", "@poe-platform/mp4-ast", "0.0.13", ["caf-alac-fixture", "caf-ima-fixture"]]
+  ]) {
+    const root = path.join(modules, location), filename = path.join(root, "package.json");
+    if (!fs.existsSync(filename)) continue;
+    const manifest = JSON.parse(fs.readFileSync(filename, "utf8"));
+    if (manifest.name !== name || manifest.version !== version) continue;
+    for (const stem of fixtures) {
+      delete manifest.exports?.["./" + stem];
+      for (const file of [`dist/${stem}.js`, `dist/${stem}.d.ts`, `dist/browser/${stem}.d.ts`]) {
+        fs.rmSync(path.join(root, file), { force: true });
+      }
+    }
+    fs.writeFileSync(filename, JSON.stringify(manifest, null, 2) + "\n");
+  }
   shareBundledFontData(directory);
   const python = path.join(directory, "dist/node_modules/@antonz/python-wasi/dist/python.wasm");
   if (fs.existsSync(python)) {

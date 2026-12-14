@@ -170,7 +170,9 @@ export function paragraphProperties(xml: DocumentXmlEditor, paragraph: XmlElemen
       if (next) changes.set(next, markup + xml.sourceXml(next)); else tail = markup;
     }
     const content = (container ? xml.sourceXml(container, changes, true) : "") + tail;
-    if (options.tabStopDelete !== undefined && stops.length === 1 && container?.content.every(c => c.kind === "element" && c.namespace === w && c.localName === "tab")) set("tabs", null);
+    if (options.tabStopDelete !== undefined && stops.length === 1 &&
+      container?.attributes.every(a => a.namespace === "http://www.w3.org/2000/xmlns/") &&
+      container.content.every(c => c.kind === "element" && c.namespace === w && c.localName === "tab")) set("tabs", null);
     else if (container) patches.set(container, runElementOpen(container) + content + `</${container.name}>`);
     else set("tabs", {}, content);
   }

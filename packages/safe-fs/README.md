@@ -385,8 +385,11 @@ Destroying the collection releases every repository's retained state.
 The provider itself refuses all writes, even without a read-only mount flag.
 Exclusions use absolute repository paths and apply to every descendant, including
 direct lookups. The predicate must be pure and stable for the view's lifetime.
-Symlinks are listed but cannot be followed (`ENOTSUP`); submodules are listed as
-directories but cannot be entered. Git LFS pointers remain ordinary file bytes.
+Symlinks are fetched lazily and followed within their repository, including linked
+skill directories. Absolute targets start at the repository root. Links cannot
+escape into other repositories or mounts, and excluded targets remain hidden.
+Submodules are listed as directories but cannot be entered (`ENOTSUP`).
+Git LFS pointers remain ordinary file bytes.
 Only UTF-8 names of at most 255 bytes and paths of at most 4,096 bytes are supported.
 Truncated GitHub tree responses fail instead of returning incomplete directories.
 

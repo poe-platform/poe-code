@@ -126,11 +126,11 @@ describe("GitHub admission and lifecycle", () => {
     await fs.destroy();
   });
 
-  it.each(["120000", "160000"])("never traverses symlinks or submodules (%s)", async mode => {
+  it("never traverses submodules", async () => {
     const { fetch, responses } = repository();
-    responses.set(`git/trees/${root}`, { sha: root, truncated: false, tree: [{ path: "link", sha: blob, mode, type: mode === "160000" ? "commit" : "blob", size: 4 }] });
+    responses.set(`git/trees/${root}`, { sha: root, truncated: false, tree: [{ path: "link", sha: blob, mode: "160000", type: "commit" }] });
     const fs = await openGithubFuseFileSystem({ owner: "owner", repo: "repo", fetch });
-    await expect(readFuseFile(fs, mode === "160000" ? "/link/file" : "/link")).rejects.toMatchObject({ code: "ENOTSUP" });
+    await expect(readFuseFile(fs, "/link/file")).rejects.toMatchObject({ code: "ENOTSUP" });
     expect(fetch).toHaveBeenCalledTimes(3);
     await fs.destroy();
   });

@@ -348,13 +348,13 @@ describe("lazy GitHub collection", () => {
     } finally { await mounted.destroy(); await fs.destroy(); await scratch.destroy(); }
   });
 
-  it("rejects cross-repository components and symlinks without reading their blobs", async () => {
+  it("rejects invalid components and reports dangling symlinks", async () => {
     const options = repository(), fs = await openGithubNamespaceFuseFileSystem(options);
     for (const name of ["..", ".", "a/b", "a\\b", "a%2fb", "a?secret", ""]) {
       await expect(fs.lookup(fs.root, encode(name))).rejects.toMatchObject({ code: "EINVAL" });
     }
-    await expect(readFuseFile(fs, "/owner--repo/link")).rejects.toMatchObject({ code: "ENOTSUP" });
-    expect(options.fetch.mock.calls.some(([url]) => url.includes("/blobs/"))).toBe(false);
+    await expect(readFuseFile(fs, "/owner--repo/link")).rejects.toMatchObject({ code: "ENOENT" });
+    expect(options.fetch.mock.calls.filter(([url]) => url.includes("/blobs/"))).toHaveLength(1);
     expect(options.resolveCommit).toHaveBeenCalledOnce();
     await fs.destroy();
   });

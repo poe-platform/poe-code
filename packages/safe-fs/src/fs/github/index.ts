@@ -435,7 +435,15 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
       if (files.get(fh) !== ino) throw new FsError("EBADF");
       files.delete(fh); nodes.get(ino)!.handles--; retire(ino);
     },
-    async readlink(ino, settings) { node(ino, settings); throw new FsError("ENOTSUP"); },
+    async readlink(ino, settings) {
+      const value = node(ino, settings);
+      if (value.entry.type !== "symlink") throw new FsError("EINVAL");
+      if (excluded(value.repository!, value.path)) throw new FsError("ENOENT");
+      const target = await blob(value.repository!, value.entry, settings?.signal);
+      if (target.includes(0)) throw new FsError("EIO");
+      // Lookup's repository boundary confines link expansion, including suffixes.
+      return target.slice();
+    },
     async opendir(ino, settings) {
       const value = node(ino, settings); directory(value);
       if (files.size + directories.size >= limits.maxHandles) throw new FsError("EMFILE");

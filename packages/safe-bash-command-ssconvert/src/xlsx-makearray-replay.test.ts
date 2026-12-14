@@ -1,13 +1,12 @@
 import { read, utils, write } from "@e965/xlsx";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSsconvertCommand } from "./commands.js";
 import { xlsxFormat } from "./formats/xlsx.js";
 
-// Exercise the changed evaluator through the real command and published XLSX codec.
-vi.mock("@poe-code/spreadsheet-engine", () => import(new URL("../../spreadsheet-engine/src/index.ts", import.meta.url).href));
+// Exercise the pinned published engine through the real command and XLSX codec.
 
 it.each(["recalc", "set", "cancel", "limit"])("retains MAKEARRAY reference values and publication guards: %s", async mode => {
   const rows = mode === "cancel" ? 1024 : 256;

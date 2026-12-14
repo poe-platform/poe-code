@@ -1,5 +1,5 @@
-/** Body fields other than PAGE and NUMPAGES retain their cached display text. */
-export function docxPageField(instruction: string): false | "PAGE" | "NUMPAGES" {
+/** Recognized body fields; unsupported instructions retain their cached display text. */
+export function docxBodyField(instruction: string): false | "PAGE" | "NUMPAGES" | "TITLE" {
   if (instruction.length > 256) return false;
   const words: string[] = [];
   let word = "";
@@ -8,7 +8,13 @@ export function docxPageField(instruction: string): false | "PAGE" | "NUMPAGES" 
     else if (word) { words.push(word.toUpperCase()); word = ""; }
   }
   if (word) words.push(word.toUpperCase());
-  return (words[0] === "PAGE" || words[0] === "NUMPAGES") && (words.length === 1 || words.length === 3 && words[1] === "\\*" && words[2] === "MERGEFORMAT") ? words[0] : false;
+  if (words[0] === "DOCPROPERTY" && (words[1] === "TITLE" || words[1] === '"TITLE"')) words.splice(0, 2, "TITLE");
+  return (words[0] === "PAGE" || words[0] === "NUMPAGES" || words[0] === "TITLE") && (words.length === 1 || words.length === 3 && words[1] === "\\*" && words[2] === "MERGEFORMAT") ? words[0] : false;
+}
+
+export function docxPageField(instruction: string): false | "PAGE" | "NUMPAGES" {
+  const field = docxBodyField(instruction);
+  return field === "TITLE" ? false : field;
 }
 
 export class DocxBodyFields {
@@ -16,19 +22,24 @@ export class DocxBodyFields {
   private instruction = "";
   private result = false;
   suppress = false;
+  title: {id: number; fixed: boolean} | undefined;
+  private id = 0;
+  private fixed = false;
 
-  marker(type: string | undefined): false | "PAGE" | "NUMPAGES" {
+  marker(type: string | undefined, id = 0, fixed = false): false | "PAGE" | "NUMPAGES" {
     if (type === "begin") {
-      if (this.depth++ === 0) { this.instruction = ""; this.result = false; this.suppress = false; }
+      if (this.depth++ === 0) { this.instruction = ""; this.result = false; this.suppress = false; this.title = undefined; this.id = id; this.fixed = fixed; }
     } else if (type === "separate" && this.depth === 1 && !this.result) {
       this.result = true;
-      const field = docxPageField(this.instruction);
+      const field = docxBodyField(this.instruction);
+      if (field === "TITLE") { this.title = {id: this.id, fixed: this.fixed}; return false; }
       this.suppress = !!field;
       return field;
     } else if (type === "end" && this.depth && --this.depth === 0) {
-      const page = !this.result && docxPageField(this.instruction);
+      const page = !this.result && docxBodyField(this.instruction);
+      this.title = undefined;
       this.suppress = false;
-      return page;
+      return page === "TITLE" ? false : page;
     }
     return false;
   }

@@ -166,6 +166,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const bodies = notes.flatMap(line => typeof line === "string" || !line.content ? [] : [line.content]);
     let noteIndex = 0, repeatedEndnote = false, currentProperties = "";
     let run = await iterator.next(), position = 0, opened = false, current: typeof run.value;
+    let titleField: typeof current.titleField;
     let ruby: {id: number; annotation: RetainedSpans; name: string} | undefined;
     const finishRuby = async () => {
       if (!ruby) return;
@@ -248,9 +249,15 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         const coalesced = opened && properties === currentProperties &&
           current?.uri?.position === active?.uri?.position && current?.uri?.size === active?.uri?.size &&
           (!bodyRuby || current?.ruby?.id === active?.ruby?.id && current?.ruby?.annotation === active?.ruby?.annotation) &&
+          current?.titleField?.id === active?.titleField?.id &&
           !current?.image && !active?.image && !current?.pageField && !active?.pageField &&
           !current?.footnoteReference && !active?.footnoteReference && !current?.endnote && !active?.endnote;
         if (!coalesced) await close();
+        if (titleField?.id !== active?.titleField?.id) {
+          if (titleField) await append(output, "</text:title>");
+          titleField = active?.titleField;
+          if (titleField) await append(output, `<text:title${titleField.fixed ? ' text:fixed="true"' : ""}>`);
+        }
         if (bodyRuby && ruby && ruby.id !== active?.ruby?.id) await finishRuby();
         current = active;
         if (bodyRuby && active?.ruby) {
@@ -358,6 +365,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await advanceRuns();
       await close();
       await finishRuby();
+      if (titleField) await append(output, "</text:title>");
       if (pictures) pictures.offset += position;
     } finally { try { await iterator.return?.(); } finally { await marks?.return?.(); } }
   };

@@ -101,6 +101,8 @@ Decimal lists remain editable lists in DOCX, preserving independent list starts,
 style-defined starting numbers, and explicit item restarts without adding numbers to the text.
 Bullet lists retain editable custom markers, symbol fonts, item order, and nested levels.
 Asynchronous DOCX-to-ODT conversion accepts `--convert-to odt` and `odt:writer8`.
+Document-title fields (`TITLE` and `DOCPROPERTY Title`) remain linked to the document title,
+including simple and complex fields with stale cached text. Authored field locks stay fixed.
 It preserves body text, page headers and footers, embedded PNG/JPEG bytes and sizes,
 basic tables with ordinary solid borders (including widths, colors, and cleared cell sides),
 paragraph alignment and spacing, linked editable footnotes and endnotes with their

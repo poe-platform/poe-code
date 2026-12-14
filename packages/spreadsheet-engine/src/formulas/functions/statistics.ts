@@ -16,6 +16,7 @@ const aggregates = ['AVEDEV', 'AVERAGE', 'EXCEL.AVERAGE', 'AVERAGEA', 'COUNT', '
 export function statisticalAggregate(name: string, values: readonly Value[], host: FunctionHost): Value {
   const xs: number[] = [], includeText = ['AVERAGEA','COUNTA','MAXA','MINA','STDEVA','STDEVPA','VARA','VARPA'].includes(name);
   const count = name === 'COUNT' || name === 'EXCEL.COUNT';
+  let counted = 0;
   for (let value of values) {
     if (name !== 'COUNTA' && (value.kind === 'string' || value.kind === 'boolean')) {
       let number = numeric(value);
@@ -29,13 +30,34 @@ export function statisticalAggregate(name: string, values: readonly Value[], hos
       if (number !== undefined) value = numericResult(number);
     }
     if (name === 'COUNTA') { for (const cell of collect(value,host)) { if (cell.kind === 'blank') continue; if (xs.length >= host.context.limits.cells) throw new SsconvertError('resource-limit','ssconvert calculation array limit exceeded'); xs.push(0); } continue; }
-    const numbers = statisticalNumbers(value, host, includeText, count);
+    if (count) {
+      const pending = [value];
+      let visited = 0;
+      while (pending.length) {
+        const input = pending.pop()!;
+        if (input.kind === 'set') {
+          for (let index = input.values.length - 1; index >= 0; index--) pending.push(input.values[index]!);
+          continue;
+        }
+        // Missing cells cannot contribute to COUNT; keep the full reference for dependency tracking.
+        const cells = input.kind === 'range' ? host.storedRangeValues(input) : collect(input, host);
+        for (const cell of cells) {
+          host.tick();
+          if (++visited > host.context.limits.cells) throw new SsconvertError('resource-limit','ssconvert calculation array limit exceeded');
+          if (cell.kind === 'number' && ++counted > host.context.limits.cells)
+            throw new SsconvertError('resource-limit','ssconvert calculation array limit exceeded');
+        }
+      }
+      continue;
+    }
+    const numbers = statisticalNumbers(value, host, includeText);
     if (!Array.isArray(numbers)) return numbers;
     if (numbers.length > host.context.limits.cells - xs.length) throw new SsconvertError('resource-limit','ssconvert calculation array limit exceeded');
     for (const number of numbers) { host.tick(); xs.push(number); }
   }
   const n = xs.length;
-  if (count || name === 'COUNTA') return numericResult(n);
+  if (count) return numericResult(counted);
+  if (name === 'COUNTA') return numericResult(n);
   if (['MAX','MAXA','MIN','MINA'].includes(name)) return numericResult(n ? xs.reduce((a,b) => name.startsWith('MAX') ? Math.max(a,b) : Math.min(a,b)) : 0);
   if (!n && name === 'GEOMEAN' && values.length) return error('#NUM!');
   if (!n) return error(['MEDIAN','MODE','MODE.MULT'].includes(name) ? '#N/A' : '#DIV/0!');

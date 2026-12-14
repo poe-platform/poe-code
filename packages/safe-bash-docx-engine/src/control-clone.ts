@@ -3,8 +3,8 @@ import type { DocumentBudget } from "./budget.js";
 import { xmlValue } from "./create-content.js";
 import { DocumentPackage, type PackageRelationship } from "./package.js";
 import { DocumentArchiveEditor } from "./package-write.js";
-import type { XmlElement } from "./package-xml.js";
-import { DocumentXmlEditor, UnsupportedEditError } from "./xml-write.js";
+import { parseDocumentXml, type XmlElement } from "./package-xml.js";
+import { DocumentXmlEditor, editActiveRelationshipXml, UnsupportedEditError } from "./xml-write.js";
 import { admitControlPng } from "./control-picture.js";
 import { containsRevision } from "./revision-markup.js";
 import { commentExtensionParts } from "./comment-extension-parts.js";
@@ -12,6 +12,9 @@ import { parseMediaType } from "./media-type.js";
 import { characterizeRasterHeader } from "./raster-header.js";
 import { storedIntegerIdentity, trimXmlWhitespace } from "./stored-lexical.js";
 import { activeXmlChildren } from "./xml-active-children.js";
+import { relationshipXmlRows } from "./relationship-xml.js";
+import { findRelationshipPart } from "./relationship-part.js";
+import { relationshipCompatibilityProfile } from "./compatibility.js";
 
 const word = ["http://schemas.openxmlformats.org/wordprocessingml/2006/main", "http://purl.oclc.org/ooxml/wordprocessingml/main"];
 const relationships = ["http://schemas.openxmlformats.org/officeDocument/2006/relationships", "http://purl.oclc.org/ooxml/officeDocument/relationships"];
@@ -232,6 +235,53 @@ export class ControlClonePlanner {
     }
     const result = rendered.get(item)!; budget.charge("retainedBytes", result.length * 8); budget.charge("work", result.length); return { xml: result };
   }
+  /** Only repeat replacement owns the removal of the old image occurrences. */
+  discardReplacedImageRelationships(archive: DocumentArchive, replaced: XmlElement, owner: string): DocumentArchive {
+    const budget = this.#context.budget, obsolete = new Set<string>();
+    for (const node of nodes(replaced, budget)) {
+      if (!drawingMain.includes(node.namespace) || node.localName !== "blip") continue;
+      for (const attr of node.attributes) {
+        if (!relationships.includes(attr.namespace) || attr.localName !== "embed") continue;
+        budget.charge("retainedBytes", 32 + attr.value.length * 2);
+        obsolete.add(attr.value);
+      }
+    }
+    if (!obsolete.size) return archive;
+    const ownerName = this.#package.getPart(owner).partname.slice(1);
+    budget.charge("work", archive.members.length);
+    const source = archive.members.find(member => member.name === ownerName)!;
+    const document = parseDocumentXml(source.bytes, {}, budget);
+    budget.charge("retainedBytes", 8);
+    const pending = [document.root];
+    while (pending.length) {
+      const node = pending.pop()!;
+      budget.charge("work", 1);
+      // Census physical XML, including inactive branches and opaque attributes.
+      for (const attr of node.attributes) {
+        budget.charge("work", 1 + attr.value.length);
+        budget.charge("retainedBytes", attr.value.length * 2);
+        obsolete.delete(trimXmlWhitespace(attr.value));
+      }
+      budget.charge("work", node.children.length);
+      budget.charge("retainedBytes", node.children.length * 8);
+      for (const child of node.children) pending.push(child);
+    }
+    if (!obsolete.size) return archive;
+    const name = findRelationshipPart(this.#package, owner, budget)!.partname.slice(1);
+    budget.charge("work", archive.members.length);
+    const member = archive.members.find(member => member.name === name)!;
+    const xml = new DocumentXmlEditor(member.bytes, {}, relationshipCompatibilityProfile, budget);
+    // Unreferenced baseline edges and media parts are outside this removal set.
+    for (const row of relationshipXmlRows(xml.root, budget)) {
+      if (obsolete.has(row.rId) && !row.is_external && relationships.some(namespace => row.reltype === `${namespace}/image`))
+        xml[editActiveRelationshipXml](row.element, null);
+    }
+    const bytes = xml.serialize();
+    budget.charge("work", archive.members.length);
+    budget.charge("retainedBytes", archive.members.length * 8);
+    return { ...archive, members: archive.members.map(item => item === member ? { ...item, bytes } : item) };
+  }
+
   finish(editor: DocumentArchiveEditor): DocumentArchive {
     for (const [owner, additions] of this.#relationships) {
       const slash = owner.lastIndexOf("/"), name = owner.slice(1, slash + 1) + "_rels/" + owner.slice(slash + 1) + ".rels"; const xml = editor.xml(name); const prefix = xml.root.name.includes(":") ? xml.root.name.slice(0, xml.root.name.indexOf(":") + 1) : "";

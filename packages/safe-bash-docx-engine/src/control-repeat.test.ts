@@ -147,6 +147,7 @@ it.each(["block", "row"])("reuses saved image-containing %s repeats without losi
     const comments = new DocumentXmlEditor(reopened.members.find(item => item.name === "word/comments.xml")!.bytes);
     for (const id of attrs("commentReference", "id")) expect(comments.root.children.find(node => node.attributes.some(attr => attr.localName === "id" && attr.value === id))?.children[0]?.children[0]?.children[0]?.text).toBe("Note");
     const relationships = new DocumentXmlEditor(reopened.members.find(item => item.name === "word/_rels/document.xml.rels")!.bytes);
+    expect(relationships.root.children.filter(node => node.attributes.some(attr => attr.localName === "Type" && attr.value.endsWith("/image")))).toHaveLength(values.length);
     for (const id of attrs("blip", "embed")) expect(relationships.root.children.find(node => node.attributes.some(attr => attr.localName === "Id" && attr.value === id))?.attributes.find(attr => attr.localName === "Target")?.value).toBe("media/pixel.png");
   }
   const changed = await readArchive(three.bytes, textContext);

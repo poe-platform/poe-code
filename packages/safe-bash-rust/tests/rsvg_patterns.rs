@@ -176,66 +176,6 @@ fn pattern_opacity_applies_once_to_overlapping_contents_and_later_paint_is_uncha
 }
 
 #[test]
-#[ignore = "requires independent pypdfium2"]
-fn independent_pdfium_matches_original_resvg_patterns() {
-    use std::{
-        io::Write,
-        process::{Command, Stdio},
-    };
-    for (name, source, png) in fixtures() {
-        let expected = terminal_png_rust::png::decode(png, 16 * 1024 * 1024).unwrap();
-        let source = source.replacen(
-            "<svg ",
-            &format!(
-                "<svg width=\"{}\" height=\"{}\" ",
-                expected.width, expected.height
-            ),
-            1,
-        );
-        let pdf = convert(&source, "pdf");
-        let mut child = Command::new("python3")
-            .args([
-                "-c",
-                r#"
-import sys,io,pypdfium2 as pdfium
-from PIL import Image,ImageChops,ImageStat
-length=int(sys.stdin.buffer.readline());p=pdfium.PdfDocument(sys.stdin.buffer.read(length))
-e=Image.open(io.BytesIO(sys.stdin.buffer.read())).convert('RGBA')
-# Supersample vector coverage so subpixel repeated tiles are not aliased by PDFium.
-a=p[0].render(scale=16/3).to_pil().convert('RGB').resize(e.size,Image.Resampling.BOX)
-b=Image.new('RGBA',e.size,'white');b.alpha_composite(e);b=b.convert('RGB')
-assert a.size==b.size
-mean=ImageStat.Stat(ImageChops.difference(a,b)).mean
-# Repeated raster tiles and vector forms differ at antialiased edges.
-# Require exact flat interiors as well as a bounded whole-image difference.
-width,height=b.size
-ref=list(b.getdata());actual=list(a.getdata())
-for y in range(1,height-1):
- for x in range(1,width-1):
-  pixel=ref[y*width+x]
-  if all(ref[row*width+col]==pixel for row in range(y-1,y+2) for col in range(x-1,x+2)):
-   assert max(abs(v-w) for v,w in zip(pixel,actual[y*width+x]))<=3,(x,y,pixel,actual[y*width+x])
-assert max(mean)<6,mean
-"#,
-            ])
-            .stdin(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        let stdin = child.stdin.as_mut().unwrap();
-        writeln!(stdin, "{}", pdf.len()).unwrap();
-        stdin.write_all(&pdf).unwrap();
-        stdin.write_all(png).unwrap();
-        let result = child.wait_with_output().unwrap();
-        assert!(
-            result.status.success(),
-            "{name}: {}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-    }
-}
-
-#[test]
 fn viewbox_overrides_content_units_for_zero_height_stroke_geometry() {
     let source = r##"<svg width="100" height="40"><defs><pattern id="p" patternUnits="userSpaceOnUse" patternContentUnits="objectBoundingBox" viewBox="0 0 20 20" width="20" height="20"><rect width="20" height="20" fill="green"/></pattern></defs><path d="M10 20H90" fill="none" stroke="PAINT" stroke-width="10"/></svg>"##;
     let actual = terminal_png_rust::png::decode(

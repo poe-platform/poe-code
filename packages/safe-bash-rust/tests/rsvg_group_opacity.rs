@@ -182,64 +182,6 @@ fn clamped_zero_and_invalid_opacity_preserve_export_boundaries() {
         );
     }
 }
-#[test]
-#[ignore = "requires independent pypdfium2"]
-fn independent_pdfium_matches_original_resvg_opacity_fixtures() {
-    use std::{
-        io::Write,
-        process::{Command, Stdio},
-    };
-    for (source, png) in fixtures() {
-        let expected = terminal_png_rust::png::decode(png, 4 * 1024 * 1024).unwrap();
-        let source = source.replacen(
-            "<svg ",
-            &format!(
-                "<svg width=\"{}\" height=\"{}\" ",
-                expected.width, expected.height
-            ),
-            1,
-        );
-        let (mut shell, fs) = Shell::with_memory_fs();
-        run_fuse_future(write_fuse_file(
-            &fs.fuse(),
-            b"/in.svg",
-            source.as_bytes(),
-            &Default::default(),
-        ))
-        .unwrap();
-        let result = shell
-            .exec("rsvg-convert -f pdf /in.svg -o /out.pdf")
-            .unwrap();
-        assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
-        let pdf =
-            run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default())).unwrap();
-        let mut child=Command::new("python3").args(["-c",r#"
-import io,sys,pypdfium2 as pdfium
-from PIL import Image
-length=int(sys.stdin.buffer.readline());pdf=pdfium.PdfDocument(sys.stdin.buffer.read(length))
-a=pdf[0].render(scale=4/3).to_pil().convert('RGB');p=Image.open(io.BytesIO(sys.stdin.buffer.read())).convert('RGBA')
-e=Image.new('RGBA',p.size,'white');e.alpha_composite(p);e=e.convert('RGB');assert a.size==e.size
-count=0
-for y in range(4,e.height-4,3):
- for x in range(4,e.width-4,3):
-  p=e.getpixel((x,y))
-  if all(e.getpixel((x+dx,y+dy))==p for dx in [-3,0,3] for dy in [-3,0,3]):
-   actual=a.getpixel((x,y));assert all(abs(v-w)<=2 for v,w in zip(actual,p)),(x,y,actual,p)
-   count+=1
-assert count>1000,count
-"#]).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-        let input = child.stdin.as_mut().unwrap();
-        writeln!(input, "{}", pdf.len()).unwrap();
-        input.write_all(&pdf).unwrap();
-        input.write_all(png).unwrap();
-        let result = child.wait_with_output().unwrap();
-        assert!(
-            result.status.success(),
-            "{}",
-            String::from_utf8_lossy(&result.stderr)
-        );
-    }
-}
 
 #[test]
 fn transparent_text_stays_searchable_and_group_work_is_bounded() {

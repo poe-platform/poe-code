@@ -1,4 +1,5 @@
 import { pdfImageDimensions } from "./pdf-geometry.js";
+import { compositePdfBackground } from "./pdf-background.js";
 import { embedPdfImage } from "./pdf-pixels.js";
 import {multiplySvgMatrices,applySvgTransform} from "./svg-transform.js";
 import type {SvgMatrix} from "./svg-renderer.js";
@@ -8,7 +9,7 @@ import {rasterSvgElement,svgInheritedFields,type SvgPixel} from "./svg-renderer.
 export type {SvgPixel} from "./svg-renderer.js";
 export {FONT_5X7} from "./font-5x7.js";
 import { PdfDocument, dictGet, renderPdfPageToPng } from "@poe-code/pdf-ast";
-import { type ImageMetadata, type RgbaImage, type SharpInputOptions } from "../ast.js";
+import { parseColor, type ImageMetadata, type RgbaImage, type SharpInputOptions } from "../ast.js";
 import { decodePngImage } from "./png.js";
 
 
@@ -80,16 +81,18 @@ export function readPdfMetadata(
 
 export function decodePdfImage(
   bytes: Uint8Array,
-  options?: Pick<SharpInputOptions, "page" | "density" | "densityY" | "useCropBox">
+  options?: Pick<SharpInputOptions, "page" | "density" | "densityY" | "useCropBox" | "pdfBackground">
 ): RgbaImage {
   const doc = PdfDocument.load(bytes);
   const pageIdx = Math.max(0, Math.min(doc.pageCount - 1, options?.page ?? 0));
   const density = options?.density ?? 72;
   const densityY = options?.densityY ?? density;
   const rotation = doc.getPage(pageIdx).getRotation(), quarter = rotation === 90 || rotation === 270;
-  const pngBytes = renderPdfPageToPng(bytes, pageIdx, { useCropBox: options?.useCropBox, ...(densityY === density ? { scale: density / 72 }
+  const background = parseColor(options?.pdfBackground ?? "white");
+  const pngBytes = renderPdfPageToPng(bytes, pageIdx, { transparent: background.a < 255, background: { r: background.r / 255, g: background.g / 255, b: background.b / 255 }, useCropBox: options?.useCropBox, ...(densityY === density ? { scale: density / 72 }
     : { dpiX: quarter ? densityY : density, dpiY: quarter ? density : densityY }) });
   const { properties: ignoredProperties, ...decoded } = decodePngImage(pngBytes);
+  compositePdfBackground(decoded.data, background);
   return {
     ...decoded,
     format: "pdf",

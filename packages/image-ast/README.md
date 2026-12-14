@@ -42,6 +42,10 @@ HEIF, and AVIF metadata can be inspected; pixel decoding supports the internal
 lossless payload and embedded JPEG/PNG previews. Unsupported HEVC/AV1 pixels
 fail explicitly. PDF and SVG rasterization use the PDF engine.
 
+Set `pdfBackground: "none"` to preserve PDF transparency, or a color such as
+`pdfBackground: "blue"` to render against that background. The default is white;
+this input option leaves other image formats unchanged.
+
 PDF inputs accept `density` and optional `densityY` in pixels per inch. Both axes
 are preserved in `resolution` after rotation. Metadata inspection reads PDF
 indexes without rasterizing pages. Set `useCropBox: true` to rasterize the visible

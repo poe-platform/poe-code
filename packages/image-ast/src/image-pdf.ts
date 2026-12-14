@@ -1,3 +1,5 @@
+import {compositePdfBackground} from "./codecs/pdf-background.js";
+import {parseColor} from "./ast.js";
 import {pdfImageDimensions} from "./codecs/pdf-geometry.js";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {checkLimitInputPixels} from "./limits.js";
@@ -49,12 +51,13 @@ export async function tryPdfDecode(source:ImageByteSource,storage:ImageByteStora
  let failed=false;
  try{
   const density=settings.density??72,densityY=settings.densityY??density;
-  const rendered=await renderRetainedPagePixels(owner.page,{fs,directory},{signal,useCropBox:settings.useCropBox,...(densityY===density?{scale:density/72}:{dpiX:owner.quarter?densityY:density,dpiY:owner.quarter?density:densityY}),imageStorage:storage,retainActualText:true,compactNumbers:true,compactKeywords:true,chunkBytes:4096,tileSize:64});
+  const background=parseColor(settings.pdfBackground??"white");
+  const rendered=await renderRetainedPagePixels(owner.page,{fs,directory},{signal,transparent:background.a<255,background:{r:background.r/255,g:background.g/255,b:background.b/255},useCropBox:settings.useCropBox,...(densityY===density?{scale:density/72}:{dpiX:owner.quarter?densityY:density,dpiY:owner.quarter?density:densityY}),imageStorage:storage,retainActualText:true,compactNumbers:true,compactKeywords:true,chunkBytes:4096,tileSize:64});
   const {width,height}=rendered,length=width*height*4;checkLimitInputPixels(width,height,settings);
   const position=storage.allocate(length);
   if(!Number.isSafeInteger(position)||position<0||!Number.isSafeInteger(position+length))throw new RangeError("Invalid PDF image backing allocation");
   let written=0;
-  for await(const bytes of rendered.pixels){signal.throwIfAborted();if(bytes.length>length-written)throw new Error("Excess PDF raster pixels");await storage.write(position+written,bytes,{signal});signal.throwIfAborted();written+=bytes.length;}
+  for await(const bytes of rendered.pixels){signal.throwIfAborted();if(bytes.length>length-written)throw new Error("Excess PDF raster pixels");compositePdfBackground(bytes,background);await storage.write(position+written,bytes,{signal});signal.throwIfAborted();written+=bytes.length;}
   if(written!==length)throw new Error("Truncated PDF raster pixels");
   return {format:"pdf",width,height,space:"srgb",channels:4,depth:"uchar",density,...(owner.metadata.resolution?{resolution:owner.metadata.resolution}:{}),hasAlpha:true,bitsPerSample:8,isProgressive:false,renderingIntent:"Undefined",pages:owner.metadata.pages!,position};
  }catch(error){failed=true;throw error;}

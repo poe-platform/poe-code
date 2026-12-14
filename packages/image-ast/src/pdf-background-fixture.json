@@ -1,0 +1,59 @@
+{
+  "reference": "MuPDF 1.26.7; get_pixmap(alpha=True, matrix=Matrix(96/72,96/72)); RGBA is unpremultiplied for comparison",
+  "pdf": "JVBERi0xLjcKJcKBwoHCgcKBCgoxIDAgb2JqCjw8Ci9UeXBlIC9DYXRhbG9nCi9QYWdlcyAyIDAgUgo+PgplbmRvYmoKCjIgMCBvYmoKPDwKL1R5cGUgL1BhZ2VzCi9Db3VudCAxCi9LaWRzIFsgNSAwIFIgXQo+PgplbmRvYmoKCjMgMCBvYmoKPDwKL1Byb2R1Y2VyIChAcG9lLWNvZGUvcGRmLWFzdCkKPj4KZW5kb2JqCgo0IDAgb2JqCjw8Ci9GaWx0ZXIgL0ZsYXRlRGVjb2RlCi9MZW5ndGggODcKPj4Kc3RyZWFtCnicK+Qy0DM3VTAAQl0oy8RUITmXyxAsBiGB3EIghAmZKhiiiRWlAxnlXCCmsYGCEVAglSuNKxAIQWoguqBqTEC8XC4zA5AhOSCukSmQzoCqB0MAgpYdQAplbmRzdHJlYW0KZW5kb2JqCgo1IDAgb2JqCjw8Ci9UeXBlIC9QYWdlCi9QYXJlbnQgMiAwIFIKL01lZGlhQm94IFsgMCAwIDYwIDQ1IF0KL1Jlc291cmNlcyA8PAovRm9udCA8PAo+Pgo+PgovQ29udGVudHMgNCAwIFIKPj4KZW5kb2JqCgp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMjAgMDAwMDAgbiAKMDAwMDAwMDA3MCAwMDAwMCBuIAowMDAwMDAwMTMwIDAwMDAwIG4gCjAwMDAwMDAxODIgMDAwMDAgbiAKMDAwMDAwMDM0MSAwMDAwMCBuIAp0cmFpbGVyCjw8Ci9TaXplIDYKL1Jvb3QgMSAwIFIKL0luZm8gMyAwIFIKPj4KCnN0YXJ0eHJlZgo0NTgKJSVFT0Y=",
+  "partial": {
+    "pdf": "JVBERi0xLjcKJcK1wrYKCjEgMCBvYmoKPDwvVHlwZS9DYXRhbG9nL1BhZ2VzIDIgMCBSPj4KZW5kb2JqCgoyIDAgb2JqCjw8L1R5cGUvUGFnZXMvQ291bnQgMS9LaWRzWzQgMCBSXT4+CmVuZG9iagoKMyAwIG9iago8PC9FeHRHU3RhdGU8PC9maXR6Y2E5OTUwPDwvQ0EgMS9jYSAuNT4+Pj4+PgplbmRvYmoKCjQgMCBvYmoKPDwvVHlwZS9QYWdlL01lZGlhQm94WzAgMCAxMiA4XS9Sb3RhdGUgMC9SZXNvdXJjZXMgMyAwIFIvUGFyZW50IDIgMCBSL0NvbnRlbnRzWzUgMCBSXT4+CmVuZG9iagoKNSAwIG9iago8PC9MZW5ndGggNDY+PgpzdHJlYW0KCnEKL2ZpdHpjYTk5NTAgZ3MKMiAyIDYuNSA0IHJlCmgKMSAwIDAgcmcgZgpRCgplbmRzdHJlYW0KZW5kb2JqCgp4cmVmCjAgNgowMDAwMDAwMDAwIDY1NTM1IGYgCjAwMDAwMDAwMTYgMDAwMDAgbiAKMDAwMDAwMDA2MiAwMDAwMCBuIAowMDAwMDAwMTE0IDAwMDAwIG4gCjAwMDAwMDAxNzUgMDAwMDAgbiAKMDAwMDAwMDI3OSAwMDAwMCBuIAoKdHJhaWxlcgo8PC9TaXplIDYvUm9vdCAxIDAgUi9JRFs8MjdDMjg1QzNBQjVFMTkwNzVBNEJDMjkzMTk0OUMyQTg+PDdDODZFOTIyREIwRTVBNUE1MzIyOUI4MTBDMUVEQzlCPl0+PgpzdGFydHhyZWYKMzc0CiUlRU9GCg==",
+    "pixels": [
+      [
+        0,
+        0,
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      [
+        2,
+        3,
+        [
+          255,
+          0,
+          0,
+          126
+        ]
+      ],
+      [
+        7,
+        3,
+        [
+          255,
+          0,
+          0,
+          126
+        ]
+      ],
+      [
+        8,
+        3,
+        [
+          255,
+          0,
+          0,
+          58
+        ]
+      ],
+      [
+        9,
+        3,
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ]
+    ]
+  }
+}

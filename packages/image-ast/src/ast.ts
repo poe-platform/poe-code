@@ -377,6 +377,8 @@ export interface SharpInputOptions {
   readonly density?: number;
   /** Vertical PDF raster density in pixels per inch; defaults to density. */
   readonly densityY?: number;
+  /** PDF raster background; defaults to white. Use "none" to retain transparency. */
+  readonly pdfBackground?: ColorInput;
   /** Rasterize the PDF CropBox instead of the default MediaBox. */
   readonly useCropBox?: boolean;
   readonly page?: number;

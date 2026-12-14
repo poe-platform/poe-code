@@ -9,7 +9,8 @@ import type { FunctionHost, FunctionImplementation, SpecialForm, Value } from ".
 import { SsconvertError } from "../../contracts.js";
 import { parseExpression } from "../parser.js";
 import type { FormulaNode } from "../ast.js";
-import type { CellValue } from "@poe-code/spreadsheet-ast";
+import { parseA1, type CellValue, type Sheet } from "@poe-code/spreadsheet-ast";
+import { metadataNode } from "../../codecs/xlsx-write-support.js";
 
 const aggregates = ['AVEDEV', 'AVERAGE', 'EXCEL.AVERAGE', 'AVERAGEA', 'COUNT', 'EXCEL.COUNT', 'COUNTA', 'DEVSQ', 'GEOMEAN', 'HARMEAN', 'KURT', 'KURTP', 'MAX', 'MAXA', 'MEDIAN', 'MIN', 'MINA', 'MODE', 'MODE.MULT', 'SKEW', 'SKEWP', 'STDEV', 'STDEVA', 'STDEVP', 'STDEVPA', 'VAR', 'VARA', 'VARP', 'VARPA'];
 export function statisticalAggregate(name: string, values: readonly Value[], host: FunctionHost): Value {
@@ -164,6 +165,34 @@ export const statisticsFunctions: Readonly<Record<string, FunctionImplementation
     return numericResult(sum(ps.filter((_,i) => xs[i]! >= lo && xs[i]! <= hi),h.tick));
   },
 };
+function subtotalFilterRows(sheet: Sheet, tick: () => void): [number, number][] {
+  const records = sheet.unsupportedRecords ?? [];
+  const raw = records.find(record => { tick(); return record.kind === "autoFilter"; });
+  const ranges: [number, number][] = [];
+  for (const record of raw ? [raw] : records) {
+    tick();
+    if (record.kind !== "autoFilter" && record.kind !== "Filters") continue;
+    const node = metadataNode(record.data, tick);
+    for (const filter of node ? raw ? [node] : node.children : []) {
+      tick();
+      const active = filter.children.some(field => {
+        tick();
+        return raw ? field.name === "filterColumn" && field.children.some(condition => {
+          tick();
+          return ["filters", "customFilters", "dynamicFilter", "top10", "colorFilter", "iconFilter"].includes(condition.name);
+        }) : field.name === "Field";
+      });
+      if (!active) continue;
+      const addresses = (raw ? filter.attributes.ref : filter.attributes.Area)?.split(":");
+      if (!addresses || addresses.length > 2) continue;
+      let first, last;
+      try { first = parseA1(addresses[0]!); last = parseA1(addresses[1] ?? addresses[0]!); } catch { continue; }
+      // The header and hidden rows outside the active filter remain manual rows.
+      ranges.push([first.row + 1, last.row]);
+    }
+  }
+  return ranges;
+}
 export function subtotalSpecialForm(aggregate: boolean, nodes: Parameters<SpecialForm>[0], host: FunctionHost): Value {
   if (aggregate && (nodes.length < 3 || nodes.length > 255)) return error("#VALUE!");
   if (!nodes.length) return error('#NUM!'); const code = host.scalar(host.evaluate(nodes[0]!));
@@ -209,16 +238,20 @@ export function subtotalSpecialForm(aggregate: boolean, nodes: Parameters<Specia
     if (value.kind !== 'range') { for (const cell of collect(value,host)) append(cell); return; }
     const area = value.sheets.length * (value.lastRow - value.firstRow + 1) * (value.lastColumn - value.firstColumn + 1);
     if (area > host.context.limits.cells) throw new SsconvertError('resource-limit','ssconvert calculation range limit exceeded');
-    for (const sheet of value.sheets) for (let row = value.firstRow; row <= value.lastRow; row++) {
-      host.tick();
-      if (hidden && sheet.rows?.some(metadata => { host.tick(); return metadata.index <= row && row < metadata.index + (metadata.repetitions ?? 1) && metadata.hidden; })) continue;
-      for (let column = value.firstColumn; column <= value.lastColumn; column++) {
-        host.tick(); const cell = host.cell(sheet,row,column);
-        if (ignoreNested && cell?.formula) {
-          const parsed = parseExpression(cell.formula,{ maximumDepth: host.context.limits.formulaDepth,position:{sheet:sheet.id,row,column},workbook:host.book,signal:host.context.signal,maximumLength:host.context.limits.inputBytes,maximumNodes:host.context.limits.workbookWork ?? host.context.limits.cells * 32 + host.context.limits.inputBytes});
-          if (parsed.ok && containsSubtotal(parsed.document.root)) continue;
+    for (const sheet of value.sheets) {
+      const filters = !aggregate && !hidden ? subtotalFilterRows(sheet, host.tick) : [];
+      for (let row = value.firstRow; row <= value.lastRow; row++) {
+        host.tick();
+        const excludeHidden = hidden || filters.some(([first, last]) => { host.tick(); return first <= row && row <= last; });
+        if (excludeHidden && sheet.rows?.some(metadata => { host.tick(); return metadata.index <= row && row < metadata.index + (metadata.repetitions ?? 1) && metadata.hidden; })) continue;
+        for (let column = value.firstColumn; column <= value.lastColumn; column++) {
+          host.tick(); const cell = host.cell(sheet,row,column);
+          if (ignoreNested && cell?.formula) {
+            const parsed = parseExpression(cell.formula,{ maximumDepth: host.context.limits.formulaDepth,position:{sheet:sheet.id,row,column},workbook:host.book,signal:host.context.signal,maximumLength:host.context.limits.inputBytes,maximumNodes:host.context.limits.workbookWork ?? host.context.limits.cells * 32 + host.context.limits.inputBytes});
+            if (parsed.ok && containsSubtotal(parsed.document.root)) continue;
+          }
+          append(host.read(sheet,row,column));
         }
-        append(host.read(sheet,row,column));
       }
     }
   };

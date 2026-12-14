@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosString, cosStream, dictSet } from "@poe-code/pdf-ast";
-import { createPdfinfoCommand, inspectPdfBytes } from "./index.js";
+import { createPdfinfoCommand, inspectPdfBytes, runPdfinfoCli } from "./index.js";
 
 for (const retained of [false, true]) {
   for (const comprehensive of [false, true]) {
@@ -73,4 +73,45 @@ for (const retained of [false, true]) {
       assert.deepEqual(await readFuseDirectory(fs, "/tmp"), []);
     });
   }
+}
+
+for (const [flags, pages, unreadableExcluded = false] of [
+  [[], [1, 2, 3]], [["-f", "2", "-l", "2"], [2]], [["-f", "2"], [2, 3]],
+  [["-l", "1"], [1]], [["-f", "2", "-l", "0"], [2, 3]],
+  [["-f", "2", "-l", "2"], [2], true],
+  [["-f", "4", "-l", "4"], []], [["-f", "3", "-l", "1"], []],
+] as const) {
+  it(`selects JavaScript pages across all inspection routes: ${flags.join(" ")} (unreadable excluded=${unreadableExcluded})`, async () => {
+    const doc = PdfDocument.create();
+    const action = (text: string) => cosDict({ S: cosName("JavaScript"), JS: cosString(text) });
+    const root = doc.cos.resolveDict(doc.cos.rootRef)!;
+    dictSet(root, "AA", cosDict({ WC: action("/* GLOBAL */") }));
+    for (let page = 1; page <= 3; page++) {
+      const dict = doc.addPage([32, 32]).pageDict;
+      const pageAction = action(`/* PAGE_${page} */`);
+      if (unreadableExcluded && page !== 2) dictSet(pageAction, "JS", doc.cos.allocateObject(cosStream(
+        cosDict({ Filter: cosName("UnsupportedFilter") }), new Uint8Array([1, 2, 3]),
+      )));
+      dictSet(dict, "AA", cosDict({ O: pageAction }));
+      dictSet(dict, "Annots", cosArray([cosDict({ Subtype: cosName("Link"), A: action(`/* LINK_${page} */`) })]));
+    }
+    const bytes = doc.save(), args = ["-js", ...flags, "in.pdf"];
+    const expected = pages.length ? "Before Close Document:\n/* GLOBAL */\n\n" + pages.map(page =>
+      `Page Open:\n/* PAGE_${page} */\n\nLink Annotation Activated:\n/* LINK_${page} */\n\n`).join("") : "";
+    const sync = inspectPdfBytes(bytes, args);
+    assert.equal(sync.exitCode, pages.length ? 0 : 99);
+    assert.equal(sync.stdout, expected);
+    if (pages.length) assert.equal(sync.stderr, "");
+    assert.deepEqual(await runPdfinfoCli(args, new Map([["in.pdf", bytes]])), sync);
+    const fs = createMemoryFuseFileSystem(); await writeFuseFile(fs, "/in.pdf", bytes);
+    let stdout = "", stderr = "";
+    const result = await createPdfinfoCommand().execute({
+      command: "pdfinfo", args, cwd: "/", env: {}, fs, signal: new AbortController().signal,
+      stdin: { async *[Symbol.asyncIterator]() {} },
+      stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+    });
+    assert.deepEqual({ ...result, stdout, stderr }, sync);
+    assert.deepEqual(await readFuseDirectory(fs, "/tmp"), []);
+  });
 }

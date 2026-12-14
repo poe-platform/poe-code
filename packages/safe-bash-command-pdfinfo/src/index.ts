@@ -438,7 +438,7 @@ function resolvePageBox(
   return fallback;
 }
 
-function collectJavaScriptActions(cos: ParsedCosDocument): Array<{ name: string; js: string }> {
+function collectJavaScriptActions(cos: ParsedCosDocument, firstPage = 1, lastPage = Infinity): Array<{ name: string; js: string }> {
   const actions: Array<{ name: string; js: string }> = [];
   const root = cos.resolveDict(cos.rootRef);
   if (!root) return actions;
@@ -535,7 +535,9 @@ function collectJavaScriptActions(cos: ParsedCosDocument): Array<{ name: string;
 
   const pagesNode = dictGet(root, "Pages");
   const visitedPages = new Set<PdfCosDict>();
+  let pageNumber = 0;
   const walkPages = (node: PdfCosNode | undefined) => {
+    if (pageNumber >= lastPage) return;
     const d = cos.resolveDict(node);
     if (!d || visitedPages.has(d)) return;
     visitedPages.add(d);
@@ -544,6 +546,7 @@ function collectJavaScriptActions(cos: ParsedCosDocument): Array<{ name: string;
     if (kids && (typeNode?.kind !== "name" || typeNode.decoded !== "Page")) {
       for (const k of kids.items) walkPages(k);
     } else {
+      if (++pageNumber < firstPage) return;
       extractAaDict(dictGet(d, "AA"), { O: "Page Open", C: "Page Close" });
       const annotsArr = cos.resolveArray(dictGet(d, "Annots"));
       if (annotsArr) {
@@ -1065,7 +1068,7 @@ options: PdfinfoInspectionOptions = {}): Generator<void, PdfinfoCliResult> {
   }
 
   if (args.js) {
-    const actions = collectJavaScriptActions(cos);
+    const actions = collectJavaScriptActions(cos, firstPage, args.lastPageExplicit ? lastPage : pageCount);
     let out = "";
     for (const act of actions) {
     yield;
@@ -1318,7 +1321,7 @@ export async function pdfinfo(context: CommandContext, options: PdfinfoCommandOp
       if (started || !omitEmpty) await emit(suffix);
     }
     if (args.js) {
-      for await (const action of doc.javaScripts()) await contents(action.contents(), `${action.name}:\n`, "\n\n");
+      for await (const action of doc.javaScripts({ firstPage, lastPage: args.lastPageExplicit ? lastPage : pageCount })) await contents(action.contents(), `${action.name}:\n`, "\n\n");
       return { exitCode: 0 };
     }
     if (args.struct) {

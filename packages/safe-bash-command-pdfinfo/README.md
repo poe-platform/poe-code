@@ -33,6 +33,6 @@ console.log(result.stdout);
 
 `pdfinfoCommands()` also registers `pdfunite`, `pdfseparate`, `pdffonts`, and `pdfdetach`. Image extraction and rendering have separate plugins. Large inputs need a filesystem with retained reads and scratch storage; a memory filesystem still stores bytes in RAM. `pdfinfo`, `pdffonts`, and `pdfdetach` share the shell’s `maxMemoryBytes` allowance across cooperating input, index, sorting, and output storage.
 
-Use `-url` for links, `-js` for JavaScript actions, `-struct` for structure, and `-custom` for custom metadata. `pdffonts -subst` reports unresolved substitute fonts rather than searching system fonts. Password-protected inputs accept `-upw` or `-opw`. Attachment extraction reduces embedded filenames to their final path component.
+Use `-url` for links, `-js` for JavaScript actions, `-struct` for structure, and `-custom` for custom metadata. With `-js`, `-f` and `-l` select page and annotation actions; document and field actions remain included. Omitted bounds include all pages. `pdffonts -subst` reports unresolved substitute fonts rather than searching system fonts. Password-protected inputs accept `-upw` or `-opw`. Attachment extraction reduces embedded filenames to their final path component.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

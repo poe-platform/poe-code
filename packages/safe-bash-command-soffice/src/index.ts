@@ -2360,7 +2360,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const active = style && style.start <= offset ? style : undefined;
               const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
               const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
-              const quantizedTracking = preciseTracking && active?.characterSpacing && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
+              const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
               const gridSpaces = bodyFit && wordSpacing > 0 && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
                 && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
@@ -2380,7 +2380,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 x += spacingLoss; spacingLoss = 0; paintStyleIndex = styleIndex;
               }
               let end = Math.min(limit, active ? active.end : style?.start ?? limit);
-              if (active?.rotation || active?.emphasis || active?.characterSpacing || !block.pagePosition && active?.verticalAlign) end = Math.min(end, offset + String.fromCodePoint(text.codePointAt(offset)!).length);
+              if (quantizedTracking || active?.rotation || active?.emphasis || active?.characterSpacing || !block.pagePosition && active?.verticalAlign) end = Math.min(end, offset + String.fromCodePoint(text.codePointAt(offset)!).length);
               // Keep standard-font spans intact and paint Unicode with its own
               // embedded face, matching the character metrics used for layout.
               if (!active?.image && !active?.math && !active?.pageField) {
@@ -2458,7 +2458,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   }
                   if (tracking < 0 && sameDocxRunProperties(previousStyle, active)) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
                   previousStyle = active;
-                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing!);
+                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing ?? 0);
                   const paintX = x + (rotation ? 0 : textOriginOffset) + (quantizedTracking ? trackedGlyphs!(segment.text) : 0);
                   const paint = active?.color;
                   if (active?.shadow && !active.emboss && !active.imprint) {

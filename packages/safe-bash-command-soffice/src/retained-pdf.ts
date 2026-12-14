@@ -2078,7 +2078,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
             const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
             const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
-            const quantizedTracking = preciseTracking && active?.characterSpacing && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
+            const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
             if (!quantizedTracking || range.space || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
             const gridSpaces = roundBodySpaces && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
               && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
@@ -2299,7 +2299,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   let patternLeft = x, firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
-                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing!);
+                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0);
                   if (active?.highlight) {
                     let width = 0;
                     let previous = paintedCharacter;

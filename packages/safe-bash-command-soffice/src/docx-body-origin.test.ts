@@ -32,12 +32,7 @@ it(`paints the LTR body origin: ${sample.name} (${route})`, async () => {
     const pdf = PdfDocument.load(route === "sync" || route === "async" ? files.get("/input.pdf")! : await readFuseFile(fs, "/input.pdf"));
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0), {glyphs} = page.evaluateDisplayList();
-    // Buffered text retains the authored inter-run space; the retained route
-    // already omitted it in the recorded control. Keep both contracts unchanged.
-    const expectedGlyphs = sample.name === "context-mixed-font" && (route === "sync" || route === "async")
-      ? [["M", "LiberationSans", 12, 90.1, 83.25], ["i", "LiberationSans", 12, 100.096, 83.25], ["x", "LiberationSans", 12, 102.76, 83.25], [" ", "LiberationSans", 12, 108.76, 83.25],
-        ...["A", "b", "1", "2"].map((char, i) => [char, "LiberationMono", 12, 112.096094 + i * 7.2, 83.25])]
-      : sample.glyphs;
+    const expectedGlyphs = sample.glyphs;
     assert.equal(page.width, 612); assert.equal(page.height, 792);
     assert.equal(glyphs.length, expectedGlyphs.length);
     for (const [index, expected] of expectedGlyphs.entries()) {

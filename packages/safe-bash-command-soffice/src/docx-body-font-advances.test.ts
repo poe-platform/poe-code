@@ -106,7 +106,10 @@ it(`preserves mixed-face paint positions and decoration at 9 and 18pt (${route})
         const glyph = glyphs[line * faces.length * 3 + index * 3 + character]!;
         assert.equal(glyph.fontSize, size);
         assert.ok(glyph.fontName.includes(face.family === "Arial" ? "LiberationSans" : "LiberationSerif"));
-        assert.ok(Math.abs(glyph.matrix[4] - x) < 0.00001, "glyph follows integer paint advances at the portion layout origin");
+        // At 9pt the two 682-unit advances quantize to a +1 PDF
+        // adjustment before the third glyph; decoration keeps its layout cursor.
+        const paintOffset = size === 9 && character === 2 && face.advances[0] === 682 ? -0.009 : 0;
+        assert.ok(Math.abs(glyph.matrix[4] - x - paintOffset) < 0.00001, "glyph follows quantized paint advances at the portion layout origin");
         assert.ok(Math.abs(glyph.advanceWidth - width * size / 1000) < 0.00001);
         const center = x + glyph.advanceWidth / 2;
         assert.ok(paths.some(path => {

@@ -222,6 +222,8 @@ export class PdfTextGlyphOrder {
 }
 
 export function textGlyphVisible(g: PdfPlacedGlyph, options: ExtractTextOptions): boolean {
+  // Unmapped overlays neither emit text nor advance the geometric text flow.
+  if (!g.unicode.length && g.advanceWidth === 0) return false;
   if (options.discardInvisible && (g.renderMode === 3 || g.renderMode === 7)) return false;
   if (options.pageBounds) {
     const [x0, y0, x1, y1] = options.pageBounds;

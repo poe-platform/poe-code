@@ -505,23 +505,27 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
           if (height > 1048576 || width > 16384) return error("#VALUE!");
           if (height * width > context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
           const [rowParameter, columnParameter] = [...parameters];
-          const rows: CellValue[][] = [];
-          for (let row = 1; row <= height; row++) {
-            const values: CellValue[] = [];
-            for (let column = 1; column <= width; column++) {
-              tick();
-              scope.set(rowParameter!, numericResult(row));
-              scope.set(columnParameter!, numericResult(column));
-              const value = evaluate(body, position, true, names, true, false, scope);
-              // Each callback supplies one cell; do not silently truncate nested arrays.
-              if (value.kind === "set" || value.kind === "matrix" && (value.rows.length !== 1 || value.rows[0]?.length !== 1) ||
-                value.kind === "range" && (value.sheets.length !== 1 || value.firstRow !== value.lastRow || value.firstColumn !== value.lastColumn)) return error("#CALC!");
-              const result = scalar(value, position);
-              values.push(result.kind === "blank" ? numericResult(0) : result);
+          // Retain the loop position and rows across cell reads. Only the current
+          // callback replays; completed positions never traverse the loop again.
+          return suspend((function* (): Calculation {
+            const rows: CellValue[][] = [];
+            for (let row = 1; row <= height; row++) {
+              const values: CellValue[] = [];
+              for (let column = 1; column <= width; column++) {
+                tick();
+                scope.set(rowParameter!, numericResult(row));
+                scope.set(columnParameter!, numericResult(column));
+                const value = yield { steps: evaluateSteps(() => evaluate(body, position, true, names, true, false, scope)), depth };
+                // Each callback supplies one cell; do not silently truncate nested arrays.
+                if (value.kind === "set" || value.kind === "matrix" && (value.rows.length !== 1 || value.rows[0]?.length !== 1) ||
+                  value.kind === "range" && (value.sheets.length !== 1 || value.firstRow !== value.lastRow || value.firstColumn !== value.lastColumn)) return error("#CALC!");
+                const result = (yield { steps: evaluateSteps(() => scalar(value, position)), depth }) as CellValue;
+                values.push(result.kind === "blank" ? numericResult(0) : result);
+              }
+              rows.push(values);
             }
-            rows.push(values);
-          }
-          return { kind: "matrix", rows };
+            return { kind: "matrix", rows };
+          })());
         }
         if (node.kind === "call" && node.name === "REDUCE") {
           let accumulator = evaluate(args[0]!, position, true, names, true, false, locals);

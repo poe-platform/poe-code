@@ -641,7 +641,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
                 while (trim < end && value[trim] !== "\n" && !value[trim]!.trim()) trim++;
                 while (end > trim && value[end - 1] !== "\n" && !value[end - 1]!.trim()) end--;
               }
-              const {alignment, spacing, direction, indent, tabStops} = paragraphProperties(paragraph, listMarker?.(paragraph)?.definition, resolvedTable?.paragraphAlignments[rowIndex]?.[column], resolvedTable?.paragraphAfterSpacings[rowIndex]?.[column], resolvedTable?.paragraphBefore[rowIndex]?.[column], resolvedTable?.paragraphLineSpacing[rowIndex]?.[column], resolvedTable?.paragraphRightIndents[rowIndex]?.[column], resolvedTable?.paragraphHangingIndents[rowIndex]?.[column], resolvedTable?.paragraphLeftIndents[rowIndex]?.[column], resolvedTable?.paragraphFirstLineIndents[rowIndex]?.[column], resolvedTable?.paragraphTabStops[rowIndex]?.[column]);
+              const {alignment, spacing, direction, indent, tabStops, context} = paragraphProperties(paragraph, listMarker?.(paragraph)?.definition, resolvedTable?.paragraphAlignments[rowIndex]?.[column], resolvedTable?.paragraphAfterSpacings[rowIndex]?.[column], resolvedTable?.paragraphBefore[rowIndex]?.[column], resolvedTable?.paragraphLineSpacing[rowIndex]?.[column], resolvedTable?.paragraphRightIndents[rowIndex]?.[column], resolvedTable?.paragraphHangingIndents[rowIndex]?.[column], resolvedTable?.paragraphLeftIndents[rowIndex]?.[column], resolvedTable?.paragraphFirstLineIndents[rowIndex]?.[column], resolvedTable?.paragraphTabStops[rowIndex]?.[column]);
               const paragraphIndent = docxIndent(indent?.[0], indent?.[1], indent?.[2], indent?.[3]);
               const font = styleFonts(paragraph, paragraph, resolvedTable?.bolds[rowIndex]?.[column], resolvedTable?.colors[rowIndex]?.[column], resolvedTable?.sizes[rowIndex]?.[column], resolvedTable?.italics[rowIndex]?.[column], resolvedTable?.strikes[rowIndex]?.[column], undefined, undefined, resolvedTable?.doubleStrikes[rowIndex]?.[column], resolvedTable?.shadows[rowIndex]?.[column], resolvedTable?.smallCaps[rowIndex]?.[column], undefined, resolvedTable?.verticalAligns[rowIndex]?.[column], resolvedTable?.caps[rowIndex]?.[column], resolvedTable?.spacings[rowIndex]?.[column], resolvedTable?.scales[rowIndex]?.[column], resolvedTable?.highlights[rowIndex]?.[column]);
               const mark = paragraph.children.find(child => child.localName === "pPr") ?? paragraph;
@@ -650,7 +650,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               const size = markSize === undefined ? font.size ?? 11 : docxRunSize(markSize);
               const family = fonts?.resolve(paragraph, mark, resolvedTable?.fonts[rowIndex]?.[column]);
               const paragraphMarkMetrics = {ascent: docxParagraphAscent(size, font.bold, font.italic, family), height: docxFontHeight(size, font.bold, font.italic, family)};
-              layout.push({left, top, direction, defaultTabStop, tabStops, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
+              layout.push({left, top, direction, spacingContext: context, defaultTabStop, tabStops, paragraphMarkMetrics, firstLine: paragraphIndent.firstLine, paragraphFontHeight: docxFontHeight(font.size ?? 11, font.bold, font.italic, fonts?.resolve(paragraph, paragraph, resolvedTable?.fonts[rowIndex]?.[column])), ...(nested ? {} : {margins: [margins[0] + paragraphIndent.left, margins[1] + (paragraphIndent.right ?? 0)], alignment: alignment === "center" || alignment === "right" ? alignment : undefined,
                 lineSpacing: docxLineSpacing(spacing[2], spacing[3]) ?? {line: 240, rule: "auto"}, before: docxParagraphSpacing(spacing[0]), after: docxParagraphSpacing(spacing[1])}), text: value.slice(trim, end),
                 styles: spans.slice(firstStyle).map(span => ({...span, start: span.start - first - trim, end: span.end - first - trim}))});
             }
@@ -2597,6 +2597,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             ...(block.cellDirections?.[rowIndex]?.[column] ? {lineSpacing: {line: 240, rule: "auto" as const}} : {})}];
         let extraTop = 0, paragraphTop = 0, previousAfter = 0;
         return paragraphs.flatMap((paragraph, paragraphIndex) => {
+          const context = paragraph.spacingContext;
+          const before = context?.enabled && paragraphs[paragraphIndex - 1]?.spacingContext?.style === context.style ? 0 : paragraph.before;
+          const after = context?.enabled && paragraphs[paragraphIndex + 1]?.spacingContext?.style === context.style ? 0 : paragraph.after;
           if (paragraph.image) {
             const margins = paragraph.image.margins;
             const scale = Math.min(1, Math.max(1, cellWidths[rowIndex]![column]! - cellPadding * 2 - (margins?.left ?? 0) - (margins?.right ?? 0)) / paragraph.image.width);
@@ -2642,19 +2645,19 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             position += character.length;
           }
           spans.push(lines.finish());
-          paragraphTop += Math.max(previousAfter, paragraph.before ?? 0);
+          paragraphTop += Math.max(previousAfter, before ?? 0);
           const minimumCellHeight = paragraph.lineSpacing && paragraphIndex === paragraphs.length - 1 && (paragraph.after ?? 0) > 0
             ? paragraphTop + paragraph.after! : undefined;
           const result = spans.map((span, index) => {
             const shaped = bidi?.line(byteOffsets[span.start]!, byteOffsets[span.end]!, available - span.left);
             return {...paragraph, shaped, tabWidth: (offset: number) => tabWidths.get(span.start + offset), tabOffset: span.left, minimumCellHeight, continuation: index > 0,
             inset: paragraph.margins![0] + span.left + (paragraph.alignment ? (available - span.left - (shaped?.width ?? span.width)) / (paragraph.alignment === "center" ? 2 : 1) : 0),
-            top: (paragraph.lineSpacing ? paragraphTop : paragraph.top + extraTop) + span.top, height: span.height + (paragraph.lineSpacing && index === spans.length - 1 ? paragraph.after ?? 0 : 0), text: paragraph.text.slice(span.start, span.end),
+            top: (paragraph.lineSpacing ? paragraphTop : paragraph.top + extraTop) + span.top, height: span.height + (paragraph.lineSpacing && index === spans.length - 1 ? after ?? 0 : 0), text: paragraph.text.slice(span.start, span.end),
             styles: paragraph.styles.filter(style => style.end > span.start && style.start < span.end).map(style => ({...style, start: style.start - span.start, end: style.end - span.start}))};
           });
           extraTop += lines.height - 15;
           paragraphTop += lines.paragraphAdvance;
-          previousAfter = paragraph.after ?? 0;
+          previousAfter = after ?? 0;
           return result;
         });
       }));

@@ -864,9 +864,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async *sourceParagraphs(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const position = Number(await cellParagraphs.get(BigInt(cell * 2))), size = Number(await cellParagraphs.get(BigInt(cell * 2 + 1)) ?? 0n);
-        for (let offset = 0; offset < size; offset += 208) {
+        for (let offset = 0; offset < size; offset += 216) {
           signal.throwIfAborted();
-          const bytes = await storage.read(position + offset, 208), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await storage.read(position + offset, 216), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const before = view.getFloat64(56), after = view.getFloat64(64);
           const alignment = view.getFloat64(32), line = view.getFloat64(40), rule = view.getFloat64(48);
           const lineSpacing: DocxLineSpacing | undefined = line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined;
@@ -884,6 +884,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const firstRecord = Number(await cellLayouts.get(BigInt(cell * 2))), size = Number(await cellLayouts.get(BigInt(cell * 2 + 1)));
         let paragraphTop = 0, previousAfter = 0;
+        let previousContext: bigint | undefined;
         const paragraphPosition = Number(await cellParagraphs.get(BigInt(cell * 2)));
         for (let offset = 0; offset < size; offset += 96) {
           signal.throwIfAborted();
@@ -894,10 +895,15 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             continue;
           }
           const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
-          const properties = await storage.read(paragraphPosition + offset / 96 * 208, 208);
+          const properties = await storage.read(paragraphPosition + offset / 96 * 216, 216);
           const spacing = new DataView(properties.buffer, properties.byteOffset, properties.length);
           const rule = spacing.getFloat64(48), before = spacing.getFloat64(56), after = spacing.getFloat64(64);
-          paragraphTop += Math.max(previousAfter, before ? (before - 1) / 20 : 0);
+          const context = spacing.getBigUint64(208);
+          const nextBytes = offset + 96 < size ? await storage.read(paragraphPosition + (offset / 96 + 1) * 216 + 208, 8) : undefined;
+          const nextContext = nextBytes ? new DataView(nextBytes.buffer, nextBytes.byteOffset, 8).getBigUint64(0) : undefined;
+          const suppressBefore = context % 2n === 1n && previousContext !== undefined && previousContext / 2n === context / 2n;
+          const suppressAfter = context % 2n === 1n && nextContext !== undefined && nextContext / 2n === context / 2n;
+          paragraphTop += Math.max(previousAfter, !suppressBefore && before ? (before - 1) / 20 : 0);
           // The final paragraph's lower spacing consumes its print area before
           // any lines paint. Keep this separate from baseline and row sizing.
           const minimumCellHeight = offset + 96 === size && after > 1 ? paragraphTop + (after - 1) / 20 : undefined;
@@ -941,7 +947,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
               }
             }
           } finally { await tabWidths?.return(undefined); }
-          previousAfter = after ? (after - 1) / 20 : 0;
+          previousAfter = !suppressAfter && after ? (after - 1) / 20 : 0;
+          previousContext = context;
           const last = line(lines.finish());
           yield {...last, height: last.height + previousAfter};
           paragraphTop += lines.paragraphAdvance;

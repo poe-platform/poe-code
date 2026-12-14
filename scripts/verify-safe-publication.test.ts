@@ -417,6 +417,50 @@ describe("public safe-package verification", () => {
     }
   });
 
+  it.each(["dependencies", "optionalDependencies", "peerDependencies"])(
+    "rejects incompatible release %s before downloading archives", async field => {
+      const context = fixture(false, "safe-bash", true);
+      Object.assign(context.metadata[2], { [field]: { "@poe-platform/safe-fs": "1.0.115" } });
+      const fetch = context.fetch.getMockImplementation()!;
+      context.fetch.mockImplementation(async (url, options) => context.metadata.some(item => item.dist.tarball === url)
+        ? new Response(null, { status: 503 }) : fetch(url, options));
+      await expect(context.verify()).rejects.toThrow(
+        `@poe-platform/safe-js@${safeJsVersion}: ${field}.@poe-platform/safe-fs requires 1.0.115, selected ${version}`
+      );
+      expect(context.fetch.mock.calls.map(([url]) => url)).toEqual(context.metadata.map(item =>
+        `${registry}/${encodeURIComponent(item.name)}/${item.version}`));
+      expect(context.run).not.toHaveBeenCalled();
+      expect(context.sleep).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([version, "^0.1.600", `npm:@poe-platform/safe-fs@${version}`, `${registry}/@poe-platform/safe-fs/-/safe-fs-${version}.tgz`])(
+    "verifies compatible release dependency %s without injecting SafeFS", async pin => {
+      const context = fixture(false, "safe-bash", true);
+      context.metadata[2].dependencies["@poe-platform/safe-fs"] = pin;
+      await context.verify({ maxAttempts: 1 });
+      for (const [command, args] of context.run.mock.calls) {
+        if (command === "npm" && args[0] === "install") expect(args).not.toContain(`@poe-platform/safe-fs@${version}`);
+      }
+    }
+  );
+
+  it("rejects root SDK requirements incompatible with the selected shell", async () => {
+    const context = fixture(false, "safe-bash", false, false, false, true);
+    Object.assign(context.metadata[2].dependencies, { "@poe-platform/safe-bash": "1.0.115" });
+    await expect(context.verify({ maxAttempts: 1 })).rejects.toThrow(
+      `poe-code@${rootVersion}: dependencies.@poe-platform/safe-bash requires 1.0.115, selected ${version}`
+    );
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
+  it("uses an optional dependency in place of the same ordinary dependency", async () => {
+    const context = fixture(false, "safe-bash", true);
+    context.metadata[2].dependencies["@poe-platform/safe-fs"] = "1.0.115";
+    Object.assign(context.metadata[2], { optionalDependencies: { "@poe-platform/safe-fs": version } });
+    await context.verify({ maxAttempts: 1 });
+  });
+
   it.each(["archive", "source", "workflow", "pin"])("rejects standalone SafeJS with an invalid SafeFS %s", async defect => {
     const context = fixture(false, "safe-js");
     const request = context.fetch.getMockImplementation()!;

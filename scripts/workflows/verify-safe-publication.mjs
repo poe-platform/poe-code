@@ -484,6 +484,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
       signal.throwIfAborted();
       log(`Verifying ${description}, attempt ${attempt}/${maxAttempts}`);
       const pending = [...releases];
+      const manifests = [];
       for (const release of pending) {
         const { name, version } = release;
         const metadata = JSON.parse((await readRegistry(`${registry}/${encodeURIComponent(name)}/${version}`, { maxBytes: 1_048_576, signal }, fetch)).toString("utf8"));
@@ -494,6 +495,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         const identity = metadataIdentity(metadata, name, version);
         if (identities.has(name) && JSON.stringify(identities.get(name)) !== JSON.stringify(identity)) throw new Error(`${name}: public archive identity changed during propagation`);
         identities.set(name, identity);
+        manifests.push(metadata);
         if (selectedPackage === "safe-js" && name === "@poe-platform/safe-js") {
           const version = metadata.dependencies?.["@poe-platform/safe-fs"];
           validateRelease(version, source);
@@ -544,6 +546,20 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         for (const field of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies", "overrides", "resolutions"]) checkPins(manifest[field], field);
         if (!directPackages) throw new Error("Consumer manifest has no direct packages from the verification selection");
         log("Consumer manifest package pins match the verified cohort; unrelated dependencies are outside this check");
+      }
+      for (const manifest of manifests) {
+        for (const field of ["dependencies", "optionalDependencies", "peerDependencies"]) {
+          for (const [name, specifier] of Object.entries(manifest[field] ?? {})) {
+            if (field === "dependencies" && Object.hasOwn(manifest.optionalDependencies ?? {}, name)) continue;
+            const identity = identities.get(name);
+            if (!identity) continue;
+            const range = typeof specifier === "string" && specifier.startsWith(`npm:${name}@`)
+              ? specifier.slice(name.length + 5) : specifier;
+            if (specifier !== identity.tarball && !(typeof range === "string" && semver.satisfies(identity.version, range))) {
+              throw new Error(`${manifest.name}@${manifest.version}: ${field}.${name} requires ${specifier}, selected ${identity.version}`);
+            }
+          }
+        }
       }
       // Reject incompatible consumers before large downloads or archive outages
       // can delay the actionable pin mismatch.

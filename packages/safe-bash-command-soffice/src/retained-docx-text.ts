@@ -2414,7 +2414,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks) await documentBlocks.setDirection(firstBlock!, documentBlocks.snapshot().count,
           await paragraphProperties?.directions.get(BigInt(block.first)) === 1n);
         if (documentBlocks) await documentBlocks.setParagraphFill(firstBlock!, documentBlocks.snapshot().count, paragraphFill);
-        if (documentBlocks) await documentBlocks.setParagraphSpacing(firstBlock!, documentBlocks.snapshot().count - 1, spaceBefore, spaceAfter);
+        if (documentBlocks) await documentBlocks.setParagraphSpacing(firstBlock!, documentBlocks.snapshot().count - 1, spaceBefore, spaceAfter, await paragraphProperties?.contexts.get(BigInt(block.first)));
         if (documentBlocks && bottomBorder) await documentBlocks.setBottomBorder(documentBlocks.snapshot().count - 1, bottomBorder);
       }
     }

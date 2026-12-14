@@ -9,6 +9,7 @@ import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.j
 
 /** Resolve paragraph alignment, indentation, spacing, tab stops and page breaks in bounded storage. */
 export async function retainDocxParagraphProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, numbering?: DocxNumbering, tableAlignments?: IntegerTable, overrideTableStyleJustification = false, tableAfterSpacings?: IntegerTable, tableBefore?: IntegerTable, tableLineSpacing?: IntegerTable, tableRightIndents?: IntegerTable, tableHangingIndents?: IntegerTable, tableLeftIndents?: IntegerTable, tableFirstLineIndents?: IntegerTable, tableTabStops?: IntegerTable) {
+  const contexts = new IntegerTable(storage);
   const spacing = new IntegerTable(storage), suppressedLineNumbers = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const directions = new IntegerTable(storage), widows = new IntegerTable(storage), tabStops = new IntegerTable(storage);
@@ -88,12 +89,13 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   let defaultIndent: (string | undefined)[] = [];
   let defaults: boolean | undefined, defaultStyle: OfficeElement | undefined, count = 0;
   let defaultAlignment: string | undefined, defaultSuppressLineNumbers: boolean | undefined;
-  let defaultRtl: boolean | undefined, defaultWidows: boolean | undefined;
+  let defaultRtl: boolean | undefined, defaultWidows: boolean | undefined, defaultContextualSpacing: boolean | undefined;
   if (styles) {
     for await (const fallback of styles.elements(0, styles.count, ["pPrDefault"])) {
       defaults = await property(styles, fallback);
       defaultRtl = await property(styles, fallback, "bidi");
       defaultWidows = await property(styles, fallback, "widowControl");
+      defaultContextualSpacing = await property(styles, fallback, "contextualSpacing");
       defaultSuppressLineNumbers = await property(styles, fallback, "suppressLineNumbers");
       defaultAlignment = await justification(styles, fallback);
       defaultIndent = await indentation(styles, fallback);
@@ -121,6 +123,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     let enabled = await property(xml, paragraph);
     let rtl = await property(xml, paragraph, "bidi");
     let widowControl = await property(xml, paragraph, "widowControl");
+    let contextualSpacing = await property(xml, paragraph, "contextualSpacing");
     let suppressLineNumbers = await property(xml, paragraph, "suppressLineNumbers");
     const directAlignment = await justification(xml, paragraph);
     let alignment: string | undefined;
@@ -131,6 +134,8 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     const paragraphSpacing = await spaces(xml, paragraph);
     let style = await lookup(xml, paragraph, "pStyle") ?? defaultStyle;
     const isDefaultStyle = style?.first === defaultStyle?.first;
+    // Retain the selected style, not its inherited formatting or parent identity.
+    const styleIdentity = style ? style.first + 1 : 0;
     for (let visited = 0; style && styles; visited++) {
       context.signal.throwIfAborted();
       if (visited >= count) throw new Error("Invalid DOCX style inheritance cycle");
@@ -138,6 +143,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       enabled ??= await property(styles, style);
       rtl ??= await property(styles, style, "bidi");
       widowControl ??= await property(styles, style, "widowControl");
+      contextualSpacing ??= await property(styles, style, "contextualSpacing");
       suppressLineNumbers ??= await property(styles, style, "suppressLineNumbers");
       alignment ??= await justification(styles, style);
       styleNumbering ??= await numberingId(styles, style);
@@ -181,6 +187,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       }
       await tabStops.set(BigInt(paragraph.first), BigInt(await storage.append(bytes)));
     }
+    await contexts.set(BigInt(paragraph.first), BigInt(styleIdentity) * 2n + BigInt(contextualSpacing ?? defaultContextualSpacing ?? false));
     if (suppressLineNumbers ?? defaultSuppressLineNumbers) await suppressedLineNumbers.set(BigInt(paragraph.first), 1n);
     if (widowControl ?? defaultWidows ?? true) await widows.set(BigInt(paragraph.first), 1n);
     if (enabled ?? defaults) await breaks.set(BigInt(paragraph.first), 1n);
@@ -259,7 +266,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         type === "nextColumn" && columnCount === 1)) await breaks.set(BigInt(sectionStart), 1n);
     sectionStart = undefined; afterSection = true;
   }
-  return {breaks, alignments, indents, spacing, directions, widows, tabStops, suppressedLineNumbers};
+  return {breaks, alignments, indents, spacing, directions, widows, tabStops, suppressedLineNumbers, contexts};
 }
 
 /** Decode the bounded tab-stop record retained by paragraph style resolution. */

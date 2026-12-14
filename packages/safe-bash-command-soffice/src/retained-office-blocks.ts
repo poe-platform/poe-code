@@ -247,15 +247,22 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const value = await this.endnoteSeparators.get(BigInt(snapshot.firstBlock + index));
     return value ? Number(value - 1n) / 20 : undefined;
   }
-  async setParagraphSpacing(first: number, last: number, before: number | undefined, after: number | undefined): Promise<void> {
+  async setParagraphSpacing(first: number, last: number, before: number | undefined, after: number | undefined, context?: bigint): Promise<void> {
     // Zero is the absent entry; keep explicit zero distinct from the layout default.
-    if (before !== undefined) await this.spacing.set(BigInt(first * 2), BigInt(Math.round(before * 20)) + 1n);
-    if (after !== undefined) await this.spacing.set(BigInt(last * 2 + 1), BigInt(Math.round(after * 20)) + 1n);
+    if (before !== undefined) await this.spacing.set(BigInt(first * 3), BigInt(Math.round(before * 20)) + 1n);
+    if (after !== undefined) await this.spacing.set(BigInt(last * 3 + 1), BigInt(Math.round(after * 20)) + 1n);
+    if (context !== undefined) for (let index = first; index <= last; index++) {
+      this.signal.throwIfAborted();
+      await this.spacing.set(BigInt(index * 3 + 2), context);
+      if ((index - first + 1) % 256 === 0) await yieldTurn(this.signal);
+    }
   }
   async paragraphSpacing(snapshot: RetainedTextSnapshot, index: number) {
-    const key = (snapshot.firstBlock + index) * 2;
+    const key = (snapshot.firstBlock + index) * 3;
+    const context = await this.spacing.get(BigInt(key + 2));
     const before = await this.spacing.get(BigInt(key)), after = await this.spacing.get(BigInt(key + 1));
-    return {before: before ? Number(before - 1n) / 20 : undefined, after: after ? Number(after - 1n) / 20 : undefined};
+    return {before: before ? Number(before - 1n) / 20 : undefined, after: after ? Number(after - 1n) / 20 : undefined,
+      context: context === undefined ? undefined : {style: context / 2n, enabled: context % 2n === 1n}};
   }
   async setBottomBorder(index: number, border: DocxParagraphBorder): Promise<void> {
     await this.paragraphBorders.set(BigInt(index * 3), BigInt(border.width * 8));

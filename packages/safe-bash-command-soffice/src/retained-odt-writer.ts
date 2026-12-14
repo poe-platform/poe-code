@@ -44,7 +44,7 @@ function odtColumnWidths(widths: number[]): number[] {
 /** Reuse the retained Word reader and ZIP codec: media, XML and indexes stay in caller storage. */
 export async function retainTextOdt(storage: PagedStorage, document: RetainedOfficeBlocks, signal: AbortSignal): Promise<ZipSealedArchive> {
   const body = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), masters = new RetainedSpans(storage, signal);
-  const labelStyles = new RetainedSpans(storage, signal);
+  const labelStyles = new RetainedSpans(storage, signal), paragraphStyles = new IntegerTable(storage);
   const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
   let serial = 0, imageCount = 0, endnoteCount = 0, hasFootnotes = false, hasTables = false, hasStories = false;
   const gutterAtTop = document.stories?.gutterAtTop;
@@ -63,9 +63,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       yield new Uint8Array(await storage.read(span.position + offset, Math.min(16384, span.size - offset)));
     }
   }
-  const style = async (family: string, properties: string, master = "") => {
+  const style = async (family: string, properties: string, master = "", parent = family === "graphic" ? "Graphics" : "") => {
     const name = `S${++serial}`;
-    await append(styles, `<style:style style:name="${name}" style:family="${family}"${family === "graphic" ? ' style:parent-style-name="Graphics"' : ""}${master ? ` style:master-page-name="${master}"` : ""}>${properties}</style:style>`);
+    await append(styles, `<style:style style:name="${name}" style:family="${family}"${parent ? ` style:parent-style-name="${parent}"` : ""}${master ? ` style:master-page-name="${master}"` : ""}>${properties}</style:style>`);
     return name;
   };
   const picture = async (output: RetainedSpans, image: RetainedImage) => {
@@ -660,10 +660,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const fill = await document.paragraphFill(snapshot, block), line = await document.lineSpacing(snapshot, block);
       const border = await document.bottomBorder(snapshot, block);
       const widows = await document.widowControl(snapshot, block) ? 2 : 0;
+      const parent = spacing.context ? `Paragraph${spacing.context.style}` : "";
+      if (spacing.context && !await paragraphStyles.get(spacing.context.style)) {
+        await append(labelStyles, `<style:style style:name="${parent}" style:family="paragraph"/>`);
+        await paragraphStyles.set(spacing.context.style, 1n);
+      }
       const justified = alignment === "both" || alignment === "distribute";
       const properties = `${!bodyStarted ? pageNumber : ""} fo:text-align="${justified ? "justify" : alignment ?? "left"}" style:writing-mode="${await document.direction(snapshot, block) === "rtl" ? "rl-tb" : "lr-tb"}"` +
         (justified ? ' style:justify-single-word="false"' : "") + (alignment === "distribute" ? ' fo:text-align-last="justify"' : "") +
         (indent ? ` fo:margin-left="${indent.left}pt" fo:margin-right="${indent.right ?? 0}pt" fo:text-indent="${indent.firstLine}pt"` : "") +
+        (spacing.context ? ` style:contextual-spacing="${spacing.context.enabled}"` : "") +
         (spacing.before !== undefined ? ` fo:margin-top="${spacing.before}pt"` : "") + (spacing.after !== undefined ? ` fo:margin-bottom="${spacing.after}pt"` : "") +
         (border ? ` fo:border-bottom="${border.width}pt solid #${border.color}" fo:padding-bottom="${border.space}pt"` : "") +
         (fill ? ` fo:background-color="#${fill}"` : "") + (line ? line.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${line.line / 240 * 100}%`}"` : "") +
@@ -674,7 +680,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         const leader = stop.leader === "dot" ? "." : stop.leader === "hyphen" ? "-" : stop.leader === "middleDot" ? "·" : stop.leader === "underscore" ? "_" : "";
         return `<style:tab-stop style:position="${stop.position}pt"${stop.alignment === "decimal" ? ' style:type="char" style:char="."' : ` style:type="${stop.alignment}"`}${leader ? ` style:leader-style="solid" style:leader-text="${leader}"` : ""}/>`;
       }).join("");
-      const paragraphStyle = await style("paragraph", `<style:paragraph-properties ${properties}><style:tab-stops>${tabs}</style:tab-stops></style:paragraph-properties>`, pendingMaster);
+      const paragraphStyle = await style("paragraph", `<style:paragraph-properties ${properties}><style:tab-stops>${tabs}</style:tab-stops></style:paragraph-properties>`, pendingMaster, parent);
       const outline = await document.outline(snapshot, block), tag = outline ? "text:h" : "text:p";
       await append(body, `<${tag} text:style-name="${paragraphStyle}"${outline ? ` text:outline-level="${outline.level}"` : ""}>`);
       if (image) await picture(body, image);

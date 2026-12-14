@@ -258,6 +258,40 @@ it("exercises the public FUSE contract and destroys its filesystem", async () =>
 });
 
 it.each([
+  ["absolute symlink", "FUSE absolute symlink escaped its granted root"],
+  ["read", "FUSE read escaped its granted root"],
+  ["write", "FUSE write escaped its granted root"],
+  ["remove", "FUSE removal escaped its granted root"]
+] as const)("rejects installed root confinement failures in %s", async (failure, message) => {
+  vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("@poe-platform/safe-fs/core")>();
+    return {
+      ...original,
+      readFuseFile(fs, path, options) {
+        if (options?.root && (failure === "absolute symlink" && path === "/absolute"
+          || failure === "read" && path === "/../file")) {
+          return original.readFuseFile(fs, "/file");
+        }
+        return original.readFuseFile(fs, path, options);
+      },
+      writeFuseFile(fs, path, input, options) {
+        if (options?.root && failure === "write" && path === "/../file") {
+          return original.writeFuseFile(fs, "/file", input);
+        }
+        return original.writeFuseFile(fs, path, input, options);
+      },
+      removeFusePath(fs, path, options) {
+        if (options?.root && failure === "remove" && path === "/../file") {
+          return original.removeFusePath(fs, "/file");
+        }
+        return original.removeFusePath(fs, path, options);
+      }
+    } satisfies typeof original;
+  });
+  await expect(import("./fixtures/safe-fuse-consumer.mjs")).rejects.toThrow(message);
+});
+
+it.each([
   ["directory continuation", "FUSE directory cookies lost or repeated entries"],
   ["directory release", "Released FUSE directory handle must reject"],
   ["stale revision", "Stale FUSE publication must reject"],

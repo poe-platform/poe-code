@@ -4,10 +4,13 @@ import * as coreExports from "@poe-platform/safe-fs/core";
 import {
   createMemoryFuseFileSystem,
   FsError,
+  mkdirFusePath,
   readFuseFile,
   readFuseFileStream,
   removeFusePath,
   renameFusePath,
+  rmdirFusePath,
+  symlinkFusePath,
   toByteSource,
   writeFuseFile
 } from "@poe-platform/safe-fs/core";
@@ -221,6 +224,43 @@ try {
     await fs.forget(target.ino, 1);
     await removeFusePath(fs, "/race-target");
   }
+
+  await mkdirFusePath(fs, "/confined");
+  await writeFuseFile(fs, "/confined/file", encoder.encode("confined contents"));
+  await symlinkFusePath(fs, "/file", "/confined/absolute");
+  await symlinkFusePath(fs, "..", "/confined/up");
+  const confined = await fs.lookup(fs.root, encoder.encode("confined"));
+  try {
+    const options = { root: confined.ino };
+    assert.equal(decoder.decode(await readFuseFile(fs, "/file", options)), "confined contents",
+      "FUSE read did not use its granted root");
+    assert.equal(decoder.decode(await readFuseFile(fs, "/absolute", options)), "confined contents",
+      "FUSE absolute symlink escaped its granted root");
+    for (const path of ["/../file", "/up/file"]) {
+      await assert.rejects(readFuseFile(fs, path, options),
+        error => error instanceof FsError && error.code === "EACCES", "FUSE read escaped its granted root");
+      await assert.rejects(writeFuseFile(fs, path, encoder.encode("escaped write"), options),
+        error => error instanceof FsError && error.code === "EACCES", "FUSE write escaped its granted root");
+      await assert.rejects(removeFusePath(fs, path, options),
+        error => error instanceof FsError && error.code === "EACCES", "FUSE removal escaped its granted root");
+      assert.equal(decoder.decode(await readFuseFile(fs, "/file")), "published contents",
+        "Denied FUSE operation changed contents outside its granted root");
+      assert.equal(decoder.decode(await readFuseFile(fs, "/file", options)), "confined contents",
+        "Denied FUSE operation changed contents inside its granted root");
+    }
+    await writeFuseFile(fs, "/absolute", encoder.encode("confined update"), options);
+    assert.equal(decoder.decode(await readFuseFile(fs, "/confined/file")), "confined update",
+      "FUSE write through an absolute symlink did not use its granted root");
+    await removeFusePath(fs, "/file", options);
+    await assert.rejects(readFuseFile(fs, "/confined/file"),
+      error => error instanceof FsError && error.code === "ENOENT", "FUSE confined removal left its target");
+    assert.equal(decoder.decode(await readFuseFile(fs, "/file")), "published contents",
+      "FUSE confined mutation changed contents outside its granted root");
+  } finally {
+    await fs.forget(confined.ino, 1);
+  }
+  for (const name of ["absolute", "up"]) await removeFusePath(fs, `/confined/${name}`);
+  await rmdirFusePath(fs, "/confined");
 
   const directory = await fs.opendir(fs.root);
   try {

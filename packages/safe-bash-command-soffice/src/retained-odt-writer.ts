@@ -439,7 +439,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${alignment}"/>`);
             await append(body, `<text:p text:style-name="${name}">`);
             firstParagraph = false;
-            await styledText(body, paragraph.text, paragraph.styles);
+            await styledText(body, paragraph.text, paragraph.styles, paragraph.notes);
           }
           if (firstParagraph) {
             await append(body, "<text:p>");

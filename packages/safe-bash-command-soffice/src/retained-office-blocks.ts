@@ -48,6 +48,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   defaultFont?: Pick<DocxStoryStyle, "size" | "fontFamily" | "bold" | "italic">;
   addParagraphSpacing = false;
   preserveTextCase = false;
+  retainTableFootnotes = false;
   hasUnsupportedOdtTable = false;
   hasComments = false;
   slidesAndNotes = false;
@@ -816,15 +817,16 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
       async *sourceParagraphs(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const position = Number(await cellParagraphs.get(BigInt(cell * 2))), size = Number(await cellParagraphs.get(BigInt(cell * 2 + 1)) ?? 0n);
-        for (let offset = 0; offset < size; offset += 136) {
+        for (let offset = 0; offset < size; offset += 152) {
           signal.throwIfAborted();
-          const bytes = await storage.read(position + offset, 136), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
+          const bytes = await storage.read(position + offset, 152), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
           const before = view.getFloat64(56), after = view.getFloat64(64);
           const alignment = view.getFloat64(32), line = view.getFloat64(40), rule = view.getFloat64(48);
           const lineSpacing: DocxLineSpacing | undefined = line ? {line, rule: rule === 1 ? "exact" : rule === 2 ? "atLeast" : "auto"} : undefined;
           const fontLength = view.getFloat64(88);
           const sourceFontFamily = fontLength ? new TextDecoder().decode(await storage.read(view.getFloat64(80), fontLength)) : undefined;
-          yield {size: view.getFloat64(72) || undefined, sourceFontFamily, before: before ? (before - 1) / 20 : undefined, after: after ? (after - 1) / 20 : undefined, lineSpacing, text: read(view.getFloat64(0), view.getFloat64(8)), styles: readStyles(view.getFloat64(16), view.getFloat64(24), 0),
+          const notes: FootnoteLine[] = view.getFloat64(144) ? JSON.parse(new TextDecoder().decode(await storage.read(view.getFloat64(136), view.getFloat64(144)))) : [];
+          yield {notes, size: view.getFloat64(72) || undefined, sourceFontFamily, before: before ? (before - 1) / 20 : undefined, after: after ? (after - 1) / 20 : undefined, lineSpacing, text: read(view.getFloat64(0), view.getFloat64(8)), styles: readStyles(view.getFloat64(16), view.getFloat64(24), 0),
             alignment: alignment === 1 ? "center" as const : alignment === 2 ? "right" as const : alignment === 3 ? "both" as const : "left" as const};
         }
       },
@@ -842,7 +844,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
             continue;
           }
           const left = view.getFloat64(72), right = view.getFloat64(80), available = Math.max(1, width - left - right);
-          const properties = await storage.read(paragraphPosition + offset / 96 * 136, 136);
+          const properties = await storage.read(paragraphPosition + offset / 96 * 152, 152);
           const spacing = new DataView(properties.buffer, properties.byteOffset, properties.length);
           const rule = spacing.getFloat64(48), before = spacing.getFloat64(56), after = spacing.getFloat64(64);
           paragraphTop += Math.max(previousAfter, before ? (before - 1) / 20 : 0);

@@ -360,6 +360,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     await documentBlocks!.setEndnoteSeparator(firstEndnote, noteSeparatorHeight);
     if (sectionEnd) sectionEndnoteCount = 0;
   };
+  const tableNoteReferences = new SpanMap(storage, signal);
   const resolveNotes = new Map<string, (reference: OfficeElement, customMark?: DocxNoteLabel) => Promise<SofficeSnapshot>>();
   let fieldValues: IntegerTable | undefined;
   const fieldValue = async (range: XmlRange | undefined) => {
@@ -498,7 +499,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (customMarkEnd < run.first) throw new Error(`Unsupported DOCX ${name === "footnoteReference" ? "footnote" : "endnote"} reference`);
           if (!customMark.text) throw new Error("Invalid DOCX custom note label");
         }
-        span = await resolveNotes.get(name)!(run, customMark);
+        // Cells retain both authored paragraphs and combined layout text.
+        // Resolve each anchor once so the second traversal cannot consume another number.
+        const key = table ? await literal(String(run.name.start)) : undefined;
+        span = key ? await tableNoteReferences.get(key) : undefined;
+        if (!span) {
+          span = await resolveNotes.get(name)!(run, customMark);
+          if (key) await tableNoteReferences.set(key, span);
+        }
       }
       else if (name === "t" && run.end !== run.open) span = await runText(xml, run);
       else if (name !== "t" && name !== "sym" && run.end === run.open) span = name === "tab" ? tab : newline;
@@ -1542,7 +1550,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           if (eachPage && first && typeof first !== "string") first.numbering = {source: reference.name.start, value: resolved, start};
           return markerSpan;
         });
-        for await (const table of xml.elements(0, xml.count, ["tbl"]))
+        if (kind !== "footnote" || !documentBlocks.retainTableFootnotes) for await (const table of xml.elements(0, xml.count, ["tbl"]))
           for await (const ignored of xml.elements(table.open + 1, table.end, [`${kind}Reference`], true)) throw new Error(`Unsupported DOCX ${kind} in table`);
       }
     }
@@ -1974,7 +1982,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
               const paragraphs = new RetainedSpans(storage, signal);
               const retainParagraph = async (paragraph: OfficeElement) => {
-                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill)), bytes = new Uint8Array(136), view = new DataView(bytes.buffer);
+                segmentNotes = [];
+                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill)), bytes = new Uint8Array(152), view = new DataView(bytes.buffer);
                 if (await emptyMergeParagraphs.get(BigInt(paragraph.first))) return span;
                 const spacingIndex = BigInt(paragraph.first) * 4n;
                 [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,
@@ -1996,6 +2005,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 view.setFloat64(112, docxParagraphAscent(markSize, Boolean(markRun & 2n), Boolean(markRun & 4n), markFamily));
                 view.setFloat64(120, docxFontHeight(markSize, Boolean(markRun & 2n), Boolean(markRun & 4n), markFamily));
                 view.setFloat64(128, Number(await paragraphProperties?.tabStops.get(BigInt(paragraph.first)) ?? -1n));
+                if (segmentNotes.length) {
+                  const notes = await literal(JSON.stringify(segmentNotes));
+                  view.setFloat64(136, notes.position); view.setFloat64(144, notes.size);
+                  segmentNotes = [];
+                }
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };

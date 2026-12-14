@@ -25,10 +25,10 @@ function inspect(output: Uint8Array) {
   });
   return {common, bindings, text: text(body), nodes};
 }
-function document(font: string, mode: string, direct = "") {
+function document(font: string, mode: string, direct = "", parentColor = "", childColor = "") {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive({
-    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Parent"><w:name w:val="Custom &amp; Character"/></w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child Character"/><w:basedOn w:val="Parent"/></w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Parent"><w:name w:val="Custom &amp; Character"/>${parentColor ? `<w:rPr><w:color w:val="${parentColor}"/></w:rPr>` : ""}</w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child Character"/><w:basedOn w:val="Parent"/>${childColor ? `<w:rPr><w:color w:val="${childColor}"/></w:rPr>` : ""}</w:style></w:styles>`),
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${["AV ", "VA", " AV"].map((value, index) => `<w:r><w:rPr>${mode === "all" || index === 1 && mode !== "none" ? `<w:rStyle w:val="${mode === "child" ? "Child" : mode === "missing" ? "Missing" : "Parent"}"/>` : ""}${font ? `<w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="24"/>` : ""}${direct}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`).join("")}</w:p></w:body></w:document>`)
   });
 }
@@ -95,7 +95,7 @@ it("ignores historical assignments and does not bind a paragraph style as a char
 for (const mode of ["file", "command", "storage", "cancel storage", "cancel publication", "input limit", "output limit"] as const)
 it(`keeps named character style output bounded and atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document("Arial", "child"), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = document("Arial", "child", "", "0000FF"), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "", reached = false;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -122,7 +122,13 @@ it(`keeps named character style output bounded and atomic (${mode})`, async t =>
     const pending = mode === "command" ? createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: controller.signal, stdin: toByteSource(""), ...io}) : runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, limits: mode === "input limit" ? {maxInputBytes: 10} : mode === "output limit" ? {maxOutputBytes: 100} : {}, ...io});
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      assert.equal(inspect(await readFuseFile(backing, "/source.odt")).bindings[0]?.text, "VA");
+      const output = inspect(await readFuseFile(backing, "/source.odt"));
+      assert.equal(output.bindings[0]?.text, "VA");
+      const parent = output.common.find(node => attr(node, "display-name") === "Custom & Character")!;
+      assert.equal(parent.children[0] && attr(parent.children[0], "color"), "#0000ff");
+      const inner = output.bindings[0]!.node.children[0]!;
+      const automatic = output.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(inner, "style-name"))!;
+      assert.equal(attr(automatic.children[0]!, "color"), undefined);
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
       else await assert.rejects(async () => await pending, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure);
@@ -133,4 +139,30 @@ it(`keeps named character style output bounded and atomic (${mode})`, async t =>
     assert.deepEqual(await readFuseFile(backing, "/source.docx"), input);
     assert.deepEqual((await readFuseDirectory(backing, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   } finally {await backing.destroy();}
+});
+
+// Recorded WASM controls: editing only the common parent/child color changes
+// inherited text, while genuinely direct overrides (even equal RGB) stay fixed.
+for (const font of ["Arial", "Times New Roman", "Courier New"])
+for (const mode of ["middle", "all", "child", "direct-override", "child-override", "none", "direct-same"])
+it(`keeps named character color editable (${font}, ${mode})`, async () => {
+  const child = mode === "child" || mode === "child-override";
+  const direct = mode === "direct-override" ? "008800" : mode === "direct-same" ? "0000FF" : "";
+  const result = inspect(await convert(document(font, child ? "child" : mode,
+    direct ? `<w:color w:val="${direct}"/>` : "", "0000FF", mode === "child-override" ? "008800" : "")));
+  assert.equal(result.text, "AV VA AV");
+  const parent = result.common.find(node => attr(node, "display-name") === "Custom & Character");
+  if (mode === "none") {assert.equal(result.common.length, 0); assert.equal(result.bindings.length, 0); return;}
+  assert.ok(parent);
+  assert.equal(parent.children[0] && attr(parent.children[0], "color"), "#0000ff");
+  const namedChild = result.common.find(node => attr(node, "display-name") === "Child Character");
+  if (child) {
+    assert.ok(namedChild);
+    assert.equal(attr(namedChild, "parent-style-name"), attr(parent, "name"));
+    assert.equal(namedChild.children[0] && attr(namedChild.children[0], "color"), mode === "child-override" ? "#008800" : undefined);
+  }
+  assert.deepEqual(result.bindings.map(binding => binding.text), [mode === "all" ? "AV VA AV" : "VA"]);
+  const inner = result.bindings[0]!.node.children[0]!;
+  const automatic = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(inner, "style-name"))!;
+  assert.equal(attr(automatic.children[0]!, "color"), direct ? `#${direct.toLowerCase()}` : undefined);
 });

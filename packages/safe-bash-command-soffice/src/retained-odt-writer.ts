@@ -38,7 +38,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   }
   const style = async (family: string, properties: string, master = "") => {
     const name = `S${++serial}`;
-    await append(styles, `<style:style style:name="${name}" style:family="${family}"${master ? ` style:master-page-name="${master}"` : ""}>${properties}</style:style>`);
+    await append(styles, `<style:style style:name="${name}" style:family="${family}"${family === "graphic" ? ' style:parent-style-name="Graphics"' : ""}${master ? ` style:master-page-name="${master}"` : ""}>${properties}</style:style>`);
     return name;
   };
   const picture = async (output: RetainedSpans, image: RetainedImage) => {
@@ -51,9 +51,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     const position = image.pagePosition;
     let graphicProperties = Boolean(image.flipHorizontal) !== Boolean(image.flipVertical) ? ' style:mirror="horizontal"' : "";
     for (const side of ["left", "top", "right", "bottom"] as const) {
-      const margin = image.margins?.[side];
+      const margin = image.margins && (image.margins[side] ?? 0);
       if (margin !== undefined) graphicProperties += ` fo:margin-${side}="${margin}pt"`;
     }
+    if (!position) graphicProperties += ' style:vertical-pos="top" style:vertical-rel="baseline"';
     if (image.crop?.some(edge => edge !== 0)) {
       const metadata = await readImageMetadataFromSource({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, signal);
       // ODF clips the natural bitmap size, then fits the remainder to the frame.
@@ -177,7 +178,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             }
             // Keep ordinary adjacent text in one span when its exported formatting is identical.
             const coalesced = opened && properties === currentProperties &&
-              !current?.uri && !active?.uri && !current?.pageField && !active?.pageField &&
+              !current?.image && !active?.image && !current?.uri && !active?.uri && !current?.pageField && !active?.pageField &&
               !current?.footnoteReference && !active?.footnoteReference && !current?.endnote && !active?.endnote;
             if (!coalesced) await close();
             current = active;
@@ -210,9 +211,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               if (active?.pageField === "PAGE") await append(output, '<text:page-number text:select-page="current">');
               else if (active?.pageField === "NUMPAGES") await append(output, "<text:page-count>");
             }
+            if (active?.image) await picture(output, active.image);
           }
           const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position);
-          if (!active?.noteLabel) await append(output, text(decoder.decode(bytes.subarray(offset, offset + count), {stream: true})));
+          if (!active?.noteLabel && !active?.image) await append(output, text(decoder.decode(bytes.subarray(offset, offset + count), {stream: true})));
           position += count; offset += count;
         }
         await yieldTurn(signal);
@@ -486,7 +488,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode("</office:text></office:body></office:document-content>");
   })(), attributes);
   await writer.addSource("styles.xml", (async function* () {
-    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph">${document.defaultTabStop === undefined ? "" : `<style:paragraph-properties style:tab-stop-distance="${document.defaultTabStop}pt"/>`}<style:text-properties fo:font-family="Liberation Sans" fo:font-size="${document.defaultFont?.size ?? 11}pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/>`);
+    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph">${document.defaultTabStop === undefined ? "" : `<style:paragraph-properties style:tab-stop-distance="${document.defaultTabStop}pt"/>`}<style:text-properties fo:font-family="Liberation Sans" fo:font-size="${document.defaultFont?.size ?? 11}pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/><style:style style:name="Graphics" style:family="graphic"/>`);
     if (hasFootnotes || endnoteCount) {
       // Word derives the separator's height from Normal, independently of the
       // note paragraph and its runs. Writer reads the named Standard style.

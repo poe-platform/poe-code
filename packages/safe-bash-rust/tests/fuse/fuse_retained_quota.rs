@@ -6,8 +6,7 @@ use std::sync::{
     atomic::{AtomicUsize, Ordering},
 };
 use std::task::{Context, Poll};
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 
 #[test]
 fn anonymous_growth_admits_the_replacement_peak_and_reclaims_on_final_release() {

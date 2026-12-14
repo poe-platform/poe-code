@@ -282,8 +282,7 @@ fn failed_creation_refunds_its_handle_reservation() {
         .unwrap();
 }
 
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 struct Source {
     chunk: Option<Vec<u8>>,
     pending: bool,

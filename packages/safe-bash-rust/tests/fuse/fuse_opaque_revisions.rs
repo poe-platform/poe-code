@@ -1,4 +1,4 @@
-#[path = "support/fresh_fuse.rs"]
+#[path = "../support/fresh_fuse.rs"]
 mod fresh_fuse;
 use fresh_fuse::FreshFs;
 use safe_bash_rust::vfs::fuse::*;

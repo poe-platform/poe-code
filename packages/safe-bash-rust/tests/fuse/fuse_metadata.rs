@@ -1,6 +1,5 @@
 use safe_bash_rust::vfs::fuse_runtime::*;
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 use fuse_async::block_on;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits};
@@ -457,7 +456,7 @@ fn metadata_guards_and_flush_observe_retained_handles_without_reacquisition() {
 
 #[test]
 fn shared_metadata_fixtures_validate_before_mutation() {
-    for row in include_str!("fixtures/fuse-metadata.tsv").lines().chain([
+    for row in include_str!("../fixtures/fuse-metadata.tsv").lines().chain([
         "file\tatimeNs\t1796770000000000001\tOK",
         "file\tmtimeNs\t1700000000123456789\tOK",
         "directory\tatimeNs\t1700000000123456789\tOK",

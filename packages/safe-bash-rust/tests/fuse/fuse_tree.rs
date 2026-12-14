@@ -1,13 +1,12 @@
 use safe_bash_rust::vfs::dirname_posix_path;
 use safe_bash_rust::vfs::fuse_runtime::*;
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 use safe_bash_rust::vfs::MemoryVfs;
 use safe_bash_rust::vfs::fuse::*;
 
 #[test]
 fn shared_tree_removal_fixtures_refuse_before_removing_any_entry() {
-    for row in include_str!("fixtures/fuse-tree.tsv").lines() {
+    for row in include_str!("../fixtures/fuse-tree.tsv").lines() {
         let columns: Vec<_> = row.split('\t').collect();
         let [mode, content, expected] = columns.as_slice() else {
             panic!("{row}")

@@ -1,6 +1,5 @@
 use safe_bash_rust::vfs::dirname_posix_path;
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 use safe_bash_rust::vfs::{MemoryVfs, VfsEntryKind};
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
@@ -1028,7 +1027,7 @@ fn invalid_counts_stop_output_and_failed_first_write_preserves_foreign_content()
 
 #[test]
 fn shared_output_flag_fixtures() {
-    for row in include_str!("fixtures/fuse-output.tsv").lines() {
+    for row in include_str!("../fixtures/fuse-output.tsv").lines() {
         let values: Vec<_> = row.split('\t').collect();
         let [initial, flag, data, outcome, expected] = values.as_slice() else {
             panic!("{row}")

@@ -1,6 +1,5 @@
 use safe_bash_rust::vfs::dirname_posix_path;
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 use safe_bash_rust::CancellationToken;
 use safe_bash_rust::vfs::MemoryVfs;
 use safe_bash_rust::vfs::fuse::*;
@@ -379,7 +378,7 @@ fn pdf_input_caps_abort_execution_and_close_open_and_stream_failures() {
     use safe_bash_rust::{BackendMode, Shell, ShellLimits, ShellOptions};
     use std::sync::{Arc, atomic::Ordering};
 
-    let input = include_bytes!("fixtures/qpdf-json-primary.json");
+    let input = include_bytes!("../fixtures/qpdf-json-primary.json");
     for seekable in [true, false] {
         for fail_release in [false, true] {
             for limit in [0, 1, 4096, input.len() - 1] {
@@ -870,7 +869,7 @@ fn cleanup_attempts_both_acquisitions_and_preserves_read_error() {
 
 #[test]
 fn shared_stream_and_collection_fixtures() {
-    for row in include_str!("fixtures/fuse-io.tsv").lines() {
+    for row in include_str!("../fixtures/fuse-io.tsv").lines() {
         let values: Vec<_> = row.split('\t').collect();
         let [kind, operation, start, end, cap, outcome, hex] = values.as_slice() else {
             panic!("{row}")

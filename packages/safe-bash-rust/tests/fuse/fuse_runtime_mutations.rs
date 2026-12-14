@@ -1,6 +1,5 @@
 use safe_bash_rust::vfs::dirname_posix_path;
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 use safe_bash_rust::vfs::MemoryVfs;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;

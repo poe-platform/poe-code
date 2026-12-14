@@ -4,8 +4,7 @@ use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::vfs::mount::{FuseMount, MountFuse};
 use std::sync::Arc;
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 
 fn mount(path: &str, core: Arc<dyn FuseFileSystem>, read_only: bool) -> FuseMount {
     FuseMount {

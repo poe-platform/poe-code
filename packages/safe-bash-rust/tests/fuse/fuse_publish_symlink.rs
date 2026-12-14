@@ -1,13 +1,12 @@
 use safe_bash_rust::vfs::dirname_posix_path;
 use safe_bash_rust::vfs::fuse_runtime::*;
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 use safe_bash_rust::vfs::MemoryVfs;
 use safe_bash_rust::vfs::fuse::*;
 
 #[test]
 fn shared_symlink_publication_fixtures_compare_before_replacement() {
-    for row in include_str!("fixtures/fuse-publish-symlink.tsv").lines() {
+    for row in include_str!("../fixtures/fuse-publish-symlink.tsv").lines() {
         let columns: Vec<_> = row.split('\t').collect();
         let [kind, expectation, outcome] = columns.as_slice() else {
             panic!("{row}")

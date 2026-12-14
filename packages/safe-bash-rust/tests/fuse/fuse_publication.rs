@@ -1,7 +1,6 @@
 use safe_bash_rust::vfs::dirname_posix_path;
 use safe_bash_rust::vfs::fuse_runtime::*;
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 use safe_bash_rust::CancellationToken;
 use safe_bash_rust::vfs::MemoryVfs;
 use safe_bash_rust::vfs::fuse::*;
@@ -850,7 +849,7 @@ fn failed_source_close_does_not_publish_and_dropping_pending_future_reclaims_sta
 
 #[test]
 fn shared_publication_fixture_preserves_entry_kind_revision_and_identity_rules() {
-    for row in include_str!("fixtures/fuse-publication.tsv").lines() {
+    for row in include_str!("../fixtures/fuse-publication.tsv").lines() {
         let columns: Vec<_> = row.split('\t').collect();
         let [kind, expectation, operation, outcome] = columns.as_slice() else {
             panic!("{row}")

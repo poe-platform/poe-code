@@ -1,0 +1,32 @@
+#[path = "../support/fuse_async.rs"]
+mod fuse_async;
+
+mod fuse;
+mod fuse_admission;
+mod fuse_atomic;
+mod fuse_backup_displacement;
+mod fuse_change_version;
+mod fuse_cleanup;
+mod fuse_directory_runtime;
+mod fuse_getpath;
+mod fuse_handle_guards;
+mod fuse_io;
+mod fuse_metadata;
+mod fuse_metadata_quota;
+mod fuse_mount;
+mod fuse_mutations;
+mod fuse_namespace;
+mod fuse_opaque_revisions;
+mod fuse_output;
+mod fuse_overlay;
+mod fuse_overlay_links;
+mod fuse_owned_output;
+mod fuse_publication;
+mod fuse_publish_symlink;
+mod fuse_quota_parity;
+mod fuse_restore;
+mod fuse_retained_quota;
+mod fuse_runtime_capabilities;
+mod fuse_runtime_mutations;
+mod fuse_tree;
+mod fuse_zero_read;

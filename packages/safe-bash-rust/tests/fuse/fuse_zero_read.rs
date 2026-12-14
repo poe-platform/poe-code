@@ -26,7 +26,7 @@ fn check_reads(snapshot: bool) {
         if unlinked {
             run_fuse_future(fs.unlink(fs.root(), b"file", &Default::default())).unwrap();
         }
-        for row in include_str!("fixtures/fuse-read-atime.tsv").lines() {
+        for row in include_str!("../fixtures/fuse-read-atime.tsv").lines() {
             let columns: Vec<_> = row.split('\t').collect();
             let [offset, size, expected, atime] = columns.as_slice() else {
                 panic!("{row}")

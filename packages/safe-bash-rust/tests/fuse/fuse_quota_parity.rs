@@ -2,8 +2,7 @@ use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::vfs::{MemoryVfs, MemoryVfsLimits};
 use std::task::{Context, Poll};
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 struct Bytes(Option<Vec<u8>>);
 impl FuseByteSource for Bytes {
     fn poll_next(&mut self, _: &mut Context<'_>) -> Poll<Option<Result<Vec<u8>, String>>> {

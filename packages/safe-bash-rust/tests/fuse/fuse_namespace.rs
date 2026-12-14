@@ -1,7 +1,6 @@
 use safe_bash_rust::vfs::dirname_posix_path;
 use safe_bash_rust::vfs::fuse_runtime::*;
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 use safe_bash_rust::vfs::MemoryVfs;
 use safe_bash_rust::vfs::fuse::*;
 
@@ -429,7 +428,7 @@ fn namespace_moves_and_links_validate_every_derived_key_before_effects() {
 
 #[test]
 fn shared_rename_fixtures_preserve_entry_identity_and_type_rules() {
-    for fixture in include_str!("fixtures/fuse-rename.tsv").lines() {
+    for fixture in include_str!("../fixtures/fuse-rename.tsv").lines() {
         let fields: Vec<_> = fixture.split('\t').collect();
         let storage = MemoryVfs::new();
         run_fuse_future(mkdir_fuse_path(

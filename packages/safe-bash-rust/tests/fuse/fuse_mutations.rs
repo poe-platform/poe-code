@@ -1,6 +1,5 @@
 use safe_bash_rust::vfs::fuse_runtime::*;
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 use safe_bash_rust::vfs::MemoryVfs;
 use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::resolve_fuse_path;
@@ -345,7 +344,7 @@ fn symlink_creation_never_follows_the_final_entry_and_refuses_invalid_targets() 
 
 #[test]
 fn shared_creation_flags_preserve_payload_and_acquisition_semantics() {
-    for fixture in include_str!("fixtures/fuse-create.tsv").lines() {
+    for fixture in include_str!("../fixtures/fuse-create.tsv").lines() {
         let fields: Vec<_> = fixture.split('\t').collect();
         let storage = MemoryVfs::new();
         if fields[0] == "exists" {

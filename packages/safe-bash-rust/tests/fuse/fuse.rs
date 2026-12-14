@@ -1,8 +1,7 @@
 use safe_bash_rust::vfs::dirname_posix_path;
 use safe_bash_rust::vfs::fuse::FuseAttributes;
 use safe_bash_rust::vfs::fuse_runtime::*;
-#[path = "support/fuse_async.rs"]
-mod fuse_async;
+use super::fuse_async;
 use fuse_async::block_on;
 use safe_bash_rust::vfs::fuse::{
     FuseAccess, FuseFileSystem, FuseOpenOptions, FuseOptions, FuseReadiness, FuseSpecialType,
@@ -714,7 +713,7 @@ fn fuse_directory_metadata_changes_do_not_invalidate_pages() {
 
 #[test]
 fn fuse_shared_retained_inode_fixtures() {
-    for fixture in include_str!("fixtures/fuse-retained.tsv").lines() {
+    for fixture in include_str!("../fixtures/fuse-retained.tsv").lines() {
         let fields: Vec<_> = fixture.split('\t').collect();
         let [initial, appended, replacement, retained, position] = fields.as_slice() else {
             panic!("invalid fixture")
@@ -1117,7 +1116,7 @@ fn fuse_retained_symlink_link_counts_follow_removal_and_snapshot_replacement() {
 
 #[test]
 fn fuse_shared_payload_sizes_preserve_atomic_append_and_requested_reads() {
-    for value in include_str!("fixtures/fuse-payload-sizes.txt").lines() {
+    for value in include_str!("../fixtures/fuse-payload-sizes.txt").lines() {
         let size: usize = value.parse().unwrap();
         let payload = vec![b'a'; size];
         let storage = MemoryVfs::new();

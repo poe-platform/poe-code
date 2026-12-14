@@ -65,6 +65,7 @@ export const developmentArtifactPaths = [
   "node_modules/math-intrinsics/test",
   "node_modules/object-inspect/test",
   "node_modules/pdf-lib/node_modules/tslib/test",
+  "node_modules/pdf-lib/src",
   "node_modules/setprototypeof/test",
   "node_modules/side-channel-list/test",
   "node_modules/side-channel-map/test",

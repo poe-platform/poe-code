@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import type { PdfDisplayList, PdfPaintOperation } from "../ast.js";
 import { renderDisplayListToBitmap } from "./raster.js";
 
-it("computes full-height vertical crossings once per pixel row", () => {
+it("computes full-height vertical crossings once per four-row band", () => {
   const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 8, height: 128,
     paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {
       segments: [{ kind: "rect", x: 0, y: 0, width: 8, height: 128 }],
@@ -15,7 +15,24 @@ it("computes full-height vertical crossings once per pixel row", () => {
     calls = ceil.mock.calls.length;
   } finally { ceil.mockRestore(); }
   expect(pixels).toEqual(Uint8Array.from({ length: 8 * 128 * 4 }, (_, i) => i % 4 === 0 || i % 4 === 3 ? 255 : 0));
-  expect(calls).toBeLessThan(200);
+  expect(calls).toBeLessThan(60);
+});
+
+it.each([true, false])("keeps collapsed and partial-band coverage local to its rows (AA=%s)", antialiasVector => {
+  const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 8, height: 16,
+    paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {
+      segments: [
+        { kind: "rect", x: 0, y: 0, width: 4, height: 16 },
+        { kind: "move", x: 6, y: 14.5 }, { kind: "line", x: 7, y: 14.5 }, { kind: "close" },
+        { kind: "rect", x: 5, y: 3.25, width: 2, height: 3.5 }
+      ],
+      strokeWidth: 0, fillColor: { r: 1, g: 0, b: 0 }
+    } }] };
+  const { data } = renderDisplayListToBitmap(page, { scale: 1, transparent: true, antialiasVector });
+  const alpha = (x: number) => Array.from({ length: 16 }, (_, y) => data[(y * 8 + x) * 4 + 3]);
+  expect(alpha(1)).toEqual(Array(16).fill(255));
+  expect(alpha(6)).toEqual([0, antialiasVector ? 32 : 255, 0, 0, 0, 0, 0, 0, 0,
+    antialiasVector ? 191 : 255, 255, 255, antialiasVector ? 191 : 255, 0, 0, 0]);
 });
 
 it("fills resident outlines without creating iterators for each scanline band", () => {

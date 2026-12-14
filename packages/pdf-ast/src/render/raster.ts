@@ -1188,6 +1188,7 @@ function *fillEdgesScanline4x4Steps(
   const active: Edge[] | undefined = intersections ? [] : undefined;
   let band = edges;
   let verticalBand = false;
+  const reuseCoverage = !degenerateEdges || (Array.isArray(degenerateEdges) && degenerateEdges.length === 0);
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
     if (!Array.isArray(edges) && (py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);
@@ -1206,14 +1207,18 @@ function *fillEdgesScanline4x4Steps(
       }
       band = active;
     }
-    rowCounts.fill(0);
-    for (let si = 0; si < (verticalBand ? 1 : 4); si++) {
-      if (intersections) computeResidentScanlineCounts(active!, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
-      else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas!, winding!, rowCounts, startColumn * 4);
+    // These crossings also stay fixed across the band's pixel rows. Collapsed
+    // geometry changes coverage below, so it must start from a fresh row.
+    if (!verticalBand || !reuseCoverage || (py - startRow) % 4 === 0) {
+      rowCounts.fill(0);
+      for (let si = 0; si < (verticalBand ? 1 : 4); si++) {
+        if (intersections) computeResidentScanlineCounts(active!, py + SUB_OFFSETS_4X4[si]!, fillRule, rowCounts, intersections, startColumn * 4);
+        else yield* computeSubScanlineCountsSteps(band, py + SUB_OFFSETS_4X4[si]!, fillRule, deltas!, winding!, rowCounts, startColumn * 4);
+      }
+      // Vertical edges spanning the whole band have identical crossings at all
+      // four subpixel heights. Keep interval ties and winding in the same routine.
+      if (verticalBand && active!.length) for (let px = 0; px < columns; px++) rowCounts[px] = rowCounts[px]! * 4;
     }
-    // Vertical edges spanning the whole band have identical crossings at all
-    // four subpixel heights. Keep interval ties and winding in the same routine.
-    if (verticalBand && active!.length) for (let px = 0; px < columns; px++) rowCounts[px] = rowCounts[px]! * 4;
     // Splash retains faint coverage for collapsed axis-aligned fill subpaths. Apply it to
     // paint only (never clips), and union it with ordinary fill coverage so
     // overlapping subpaths do not composite the same paint more than once.

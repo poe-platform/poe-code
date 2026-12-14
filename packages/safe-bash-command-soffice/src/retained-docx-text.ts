@@ -43,6 +43,7 @@ import { docxNoteSymbol, type DocxNoteLabel, formatNoteCounter, docxFootnotePara
 import { DocxStoryContent, DocxStoryLines, validateDocxStoryImageElement, docxStoryMargin, docxStoryTarget, docxStoryLayout, type DocxStories, type DocxStoryStyle } from "./docx-stories.js";
 import { retainedDocxImageAnchor } from "./docx-image-anchor.js";
 import { docxImageFlip } from "./docx-image-flip.js";
+import {docxImageShadow} from "./docx-image-shadow.js";
 import { docxImageCrop } from "./docx-image-crop.js";
 import { docxDefaultInlineDistance, docxImageDimension } from "./docx-image-size.js";
 import { docxImageRotation } from "./docx-image-rotation.js";
@@ -1851,11 +1852,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             const alt = alternative.count ? await alternative.finish() : undefined;
             const crop = await docxImageCrop(xml, drawing);
+            const shadow = documentBlocks.preserveTextCase && !pagePosition && !rotation && !flipHorizontal && !flipVertical ? await docxImageShadow(xml, drawing) : undefined;
             if (inline && (margins || pagePosition)) {
-              const image = await literal(JSON.stringify({...media, width, height, rotation, flipHorizontal, flipVertical, crop, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
+              const image = await literal(JSON.stringify({...media, width, height, rotation, flipHorizontal, flipVertical, crop, shadow, pagePosition, margins: margins ?? {left: 0, right: 0}, alt, title, description}));
               await inlineImages.set(BigInt(drawing.first * 2), BigInt(image.position));
               await inlineImages.set(BigInt(drawing.first * 2 + 1), BigInt(image.size));
-            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first);
+            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first, shadow);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
         }
       }

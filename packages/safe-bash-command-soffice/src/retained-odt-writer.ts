@@ -110,6 +110,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const [left, top, right, bottom] = image.crop;
       graphicProperties += ` fo:clip="rect(${top * height / 100000}pt, ${right * width / 100000}pt, ${bottom * height / 100000}pt, ${left * width / 100000}pt)"`;
     }
+    if (image.shadow) {
+      const {x, y, color, opacity} = image.shadow;
+      graphicProperties += ` draw:shadow="visible" draw:shadow-offset-x="${x}mm" draw:shadow-offset-y="${y}mm" draw:shadow-color="#${color.toString(16).padStart(6, "0")}" draw:shadow-opacity="${opacity}%" style:run-through="foreground"`;
+    }
     let transform = "";
     if (rotation) {
       // Explicit mirroring makes Writer import this as a rotated graphic, not a
@@ -127,8 +131,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       transform = ` draw:transform="rotate (${-radians}) translate (${x}pt ${y}pt)"`;
     }
     // LibreOffice imports parentless automatic graphic styles as Draw shapes.
-    // Only unrotated frames should inherit Graphics and keep Writer identity.
-    const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`, "", rotation ? "" : "Graphics") : "";
+    // Plain unrotated frames keep Writer identity, including empty/glow effects.
+    const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`, "", rotation || image.shadow ? "" : "Graphics") : "";
     const [width, height] = [image.width, image.height].map(size => {
       if (!rotation) return `${size}pt`;
       const hundredthsMm = Math.round(size * 2540 / 72);

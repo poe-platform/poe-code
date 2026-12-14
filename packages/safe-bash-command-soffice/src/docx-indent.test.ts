@@ -4,26 +4,28 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, readFuseDirectory } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
+import { createSofficeCommand, createLibreofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const paragraph = (text: string, properties = "") => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const fixture = (properties: string, text = "Target paragraph</w:t><w:br/><w:t>Continuation line") => createStoredZipArchive({
   "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("Anchor before")}${paragraph(text, properties)}${paragraph("Anchor after")}</w:body></w:document>`)
 });
 const modes = ["sync", "async", "soffice", "libreoffice"] as const;
-async function convert(input: Uint8Array, mode: typeof modes[number]) {
+async function convert(input: Uint8Array, mode: typeof modes[number] | "file") {
   const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/doc.docx"];
   const files = new Map([["/doc.docx", input]]), fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/doc.docx", input);
   let stderr = "";
+  const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); }}};
   const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
+    : mode === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
     : await (mode === "soffice" ? createSofficeCommand() : createLibreofficeCommand()).execute({
       command: mode, cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
-      stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}
+      stdin: toByteSource(""), ...io
     });
   assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
   assert.equal("stderr" in result ? result.stderr : stderr, "");
-  const command = mode === "soffice" || mode === "libreoffice";
+  const command = mode !== "sync" && mode !== "async";
   assert.deepEqual(command ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx"), input);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), command ? ["doc.docx", "doc.pdf"] : ["doc.docx"]);
   return PdfDocument.load(command ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!);
@@ -60,15 +62,16 @@ it(`preserves DOCX paragraph geometry against one unindented control (${mode})`,
   });
 });
 
-for (const mode of modes) it(`uses the remaining paragraph width when wrapping (${mode})`, async () => {
+for (const mode of [...modes, "file"] as const) it(`uses the remaining paragraph width when wrapping (${mode})`, async () => {
   const pdf = await convert(fixture('<w:ind w:left="720" w:firstLine="720"/>', "Word ".repeat(40)), mode);
   const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs.filter(g => g.unicode === "W");
   const lines = [...new Set(glyphs.map(g => g.baselineY))];
   assert.ok(lines.length > 1);
   assert.equal(glyphs[0]!.matrix[4], 126);
   for (const y of lines.slice(1)) assert.equal(glyphs.find(g => g.baselineY === y)!.matrix[4], 90);
-  assert.equal(glyphs.filter(g => g.baselineY === lines[0]).length, 14);
-  assert.equal(glyphs.filter(g => g.baselineY === lines[1]).length, 15);
+  // Recorded LibreOffice WASM 24.8.8 / converter 2.7.2, Arial 11pt,
+  // Letter with 54pt margins: first/continuation/final lines contain 14/16/10.
+  assert.deepEqual(lines.map(y => glyphs.filter(g => g.baselineY === y).length), [14, 16, 10]);
 });
 
 for (const mode of modes) it(`keeps a paragraph's continuation indent across an explicit page break (${mode})`, async () => {

@@ -1145,7 +1145,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const tabLayout = !!tabStops.length || text.defaultTabStop !== undefined;
     const rotations = new IntegerTable(storage);
     let hasInlineImages = false, hasEscapement = false, hasRunBorders = false;
-    let sized = !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
+    // Resolved document defaults need font measurements even without explicit run properties.
+    let sized = text.defaultFont !== undefined || !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
       if (style.rotation) {
         const decoder = new TextDecoder(); let advance = 0;

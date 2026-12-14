@@ -10,7 +10,7 @@ import type { DocxPageBorders } from "./docx-page-borders.js";
 import type { DocxTableBorders } from "./docx-table-borders.js";
 import type { DocxFontFamily } from "./docx-run-font.js";
 import type { DocxIndent } from "./docx-indent.js";
-import type { DocxStories } from "./docx-stories.js";
+import type { DocxStories, DocxStoryStyle } from "./docx-stories.js";
 import type { DocxMathBox } from "./docx-math.js";
 /** Scalar handles into a shared bounded collection of retained text blocks. */
 export interface RetainedTextSnapshot { readonly firstPage: number; readonly firstBlock: number; readonly count: number }
@@ -47,6 +47,7 @@ export interface RetainedTextBlocks {
   readonly doNotExpandShiftReturn?: boolean;
   readonly justifyLinesWithShrinking?: boolean;
   readonly defaultTabStop?: number;
+  readonly defaultFont?: Pick<DocxStoryStyle, "size" | "fontFamily" | "bold" | "italic">;
   readonly addParagraphSpacing?: boolean;
   readonly pageBackground?: string | undefined;
   pageBackgroundAt?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;

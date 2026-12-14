@@ -512,6 +512,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     } else {
       const alignment = await document.alignment(snapshot, block), indent = list?.indent ?? await document.indent(snapshot, block), spacing = await document.paragraphSpacing(snapshot, block);
       const fill = await document.paragraphFill(snapshot, block), line = await document.lineSpacing(snapshot, block);
+      const widows = await document.widowControl(snapshot, block) ? 2 : 0;
       const justified = alignment === "both" || alignment === "distribute";
       const properties = `fo:text-align="${justified ? "justify" : alignment ?? "left"}"` +
         (justified ? ' style:justify-single-word="false"' : "") + (alignment === "distribute" ? ' fo:text-align-last="justify"' : "") +
@@ -519,6 +520,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         (spacing.before !== undefined ? ` fo:margin-top="${spacing.before}pt"` : "") + (spacing.after !== undefined ? ` fo:margin-bottom="${spacing.after}pt"` : "") +
         (fill ? ` fo:background-color="#${fill}"` : "") + (line ? line.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${line.rule === "exact" ? `${line.line / 20}pt` : `${line.line / 240 * 100}%`}"` : "") +
         (await document.keepNext(snapshot, block) ? ' fo:keep-with-next="always"' : "") + (await document.keepLines(snapshot, block) ? ' fo:keep-together="always"' : "") +
+        ` fo:widows="${widows}" fo:orphans="${widows}"` +
         (breakBefore ? ` fo:break-before="${breakBefore}"` : "");
       const tabs = (await document.tabStops(snapshot, block)).map(stop => {
         const leader = stop.leader === "dot" ? "." : stop.leader === "hyphen" ? "-" : stop.leader === "middleDot" ? "·" : stop.leader === "underscore" ? "_" : "";

@@ -48,7 +48,8 @@ it("preserves supplied minimum row heights, table geometry and text in ODT", asy
   for (const properties of content.filter(node => node.localName === "table-cell-properties")) {
     for (const side of ["top", "right", "bottom", "left"]) assert.equal(attr(properties, `padding-${side}`), "0pt");
   }
-  for (const properties of content.filter(node => node.localName === "text-properties")) {
+  // Runs explicitly use 12pt; paragraph marks inherit the document's 11pt default.
+  for (const properties of content.filter(node => node.localName === "style" && attr(node, "family") === "text").flatMap(node => node.children.filter(child => child.localName === "text-properties"))) {
     assert.equal(attr(properties, "font-family"), "Times New Roman"); assert.equal(attr(properties, "font-size"), "12pt");
   }
 });

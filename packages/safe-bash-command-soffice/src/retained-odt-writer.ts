@@ -517,7 +517,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           gridColumn += colSpan;
           const margins = await table.vertical?.(row, column);
           const padding = margins ? `fo:padding-top="${margins.paddingTop ?? margins.top}pt" fo:padding-right="${margins.right ?? 0}pt" fo:padding-bottom="${margins.bottom}pt" fo:padding-left="${margins.left ?? 0}pt"` : 'fo:padding="0pt"';
-          const fill = await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties ${padding}${borders}${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
+          const fill = await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties ${padding} style:vertical-align="${margins?.alignment === "center" ? "middle" : margins?.alignment ?? "top"}"${borders}${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
           await append(body, `<table:table-cell table:style-name="${name}" office:value-type="string"${colSpan > 1 ? ` table:number-columns-spanned="${colSpan}"` : ""}${rowSpan > 1 ? ` table:number-rows-spanned="${rowSpan}"` : ""}>`);
           const iterator = table.images?.(row, column)[Symbol.asyncIterator]();
           const pictures = iterator ? {iterator, next: await iterator.next(), offset: 0} : undefined;

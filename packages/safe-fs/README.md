@@ -299,12 +299,14 @@ Each batch lists from the beginning because previous keys have been deleted; it 
 <summary>Read-only GitHub repositories</summary>
 
 Analyze a repository without cloning it. `openGithubFuseFileSystem` resolves `ref`
-(default `HEAD`) once, then fetches only visited directory trees and requested
-blobs from `api.github.com`. Keep the returned `commit.sha` for evidence or blame;
+(the repository's default branch when omitted) once, then fetches only visited
+directory trees and requested blobs from `api.github.com`. Keep the returned `commit.sha` for evidence or blame;
 later branch changes do not change this view.
 Supplying a full commit SHA also verifies that the response matches that pin.
 Opening fetches commit metadata only, never changed-file patches. Branches and
 tags first resolve through a SHA-only response; supplied pins skip that request.
+Omitting `ref` first reads repository metadata to find the default branch; a
+separate branch named `HEAD` does not override that choice.
 
 ```ts
 import { openGithubFuseFileSystem } from "@poe-platform/safe-fs/fs/github";

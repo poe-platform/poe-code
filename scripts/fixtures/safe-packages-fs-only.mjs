@@ -39,7 +39,8 @@ const fetchGithub = async (url, init) => {
   githubRequests.push(url);
   assert.equal(init.method, 'GET');
   assert.equal(new URL(url).search, '');
-  if (url.endsWith('/commits/HEAD')) {
+  if (url === 'https://api.github.com/repos/example/source') return Response.json({ default_branch: 'main' });
+  if (url.endsWith('/commits/refs%2Fheads%2Fmain')) {
     assert.equal(new Headers(init.headers).get('accept'), 'application/vnd.github.sha');
     return new Response(sha);
   }
@@ -59,7 +60,7 @@ const github = await openGithubFuseFileSystem({ owner: 'example', repo: 'source'
 const scratch = createMemoryFuseFileSystem();
 const mounted = createMountFuseFileSystem([{ path: '/', core: scratch, readOnly: false }, { path: '/repo', core: github, readOnly: true }]);
 try {
-  const opening = ['commits/HEAD', 'git/commits/' + sha].map(path => 'https://api.github.com/repos/example/source/' + path);
+  const opening = ['https://api.github.com/repos/example/source', ...['commits/refs%2Fheads%2Fmain', 'git/commits/' + sha].map(path => 'https://api.github.com/repos/example/source/' + path)];
   assert.deepEqual(githubRequests, opening);
   assert.equal(github.commit.sha, sha);
   assert.equal(github.commit.tree, tree);

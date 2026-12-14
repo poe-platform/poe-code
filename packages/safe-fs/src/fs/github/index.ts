@@ -25,6 +25,7 @@ export interface GithubLimits {
 export interface GithubFuseOptions {
   readonly owner: string;
   readonly repo: string;
+  /** Branch, tag or commit; omitted selects the repository's default branch. */
   readonly ref?: string;
   readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
   /** Pure predicate on absolute repository paths, e.g. /vendor. Excludes descendants too. */
@@ -229,6 +230,11 @@ async function openGithubFileSystem(options: GithubFuseOptions | GithubNamespace
           } catch { signal.throwIfAborted(); throw new FsError("EIO"); }
         }
         revision = repository.pin;
+      } else if (leaf?.ref === undefined) {
+        const branch = (await request(key, signal)).default_branch;
+        if (typeof branch !== "string" || !branch) throw new FsError("EIO");
+        // A literal HEAD branch or a same-named tag must not select other code.
+        revision = `refs/heads/${branch}`;
       }
       let pin = revision.toLowerCase();
       if (pin.length !== 40 || ![...pin].every(c => "0123456789abcdef".includes(c))) {

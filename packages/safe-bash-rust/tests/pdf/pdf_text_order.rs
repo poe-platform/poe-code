@@ -60,8 +60,8 @@ fn extract(bytes: &[u8], mode: &str) -> String {
 
 #[test]
 fn mixed_baselines_do_not_panic() {
-    // Reduced Helvetica input. Poppler removes two overprints in default/layout;
-    // Rust currently preserves them in every mode (also covered separately below).
+    // Reduced Helvetica input. Default/layout coalesce two exact overprints;
+    // raw mode retains the original paint sequence.
     let positions = [
         (55, 108),
         (70, 100),
@@ -95,7 +95,7 @@ fn mixed_baselines_do_not_panic() {
             text.chars()
                 .filter(|c| !c.is_whitespace())
                 .collect::<String>(),
-            "A".repeat(21),
+            "A".repeat(if mode == "-raw" { 21 } else { 19 }),
             "{mode}: {text:?}"
         );
     }
@@ -124,10 +124,10 @@ fn math_control_preserves_content() {
 }
 
 #[test]
-fn coincident_glyphs_keep_the_existing_overprint_policy() {
+fn coincident_glyphs_coalesce_except_in_raw_mode() {
     let bytes = pdf("BT /F1 12 Tf 1 0 0 1 20 100 Tm (A) Tj 1 0 0 1 20 100 Tm (A) Tj ET");
     for mode in ["", "-layout", "-raw"] {
-        assert_eq!(extract(&bytes, mode).trim(), "AA");
+        assert_eq!(extract(&bytes, mode).trim(), if mode == "-raw" { "AA" } else { "A" });
     }
 }
 

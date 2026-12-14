@@ -1121,7 +1121,7 @@ impl PageOutput {
                 self.attachments.push((name, encoded));
             }
         }
-        let destinations = if self.pdftk_fields.is_some() { source.objects.named_destinations(&source.catalog)? } else { BTreeMap::new() };
+        let destinations = source.objects.named_destinations(&source.catalog)?;
         let mut copy = Copy {
             destinations,
             objects: &mut source.objects,
@@ -1846,7 +1846,7 @@ impl<'a> Copy<'_, 'a> {
         self.objects.tokens.reserve(value.allocation_bytes())?;
         if depth > 128 { return None; }
         // Visit inline dictionaries too: encode_value's callback only sees references.
-        if self.output.pdftk_fields.is_some() {
+        if self.output.pdftk_fields.is_some() || !self.destinations.is_empty() {
             match value {
                 Value::Array(items) => {
                     out.extend_from_slice(b"[ ");
@@ -1860,7 +1860,7 @@ impl<'a> Copy<'_, 'a> {
                     for (key, original) in entries {
                         out.push(b'/'); out.extend_from_slice(key); out.push(b' ');
                         // Annotation ownership follows this occurrence, not a link's first target.
-                        if key.as_ref() == b"P"
+                        if self.output.pdftk_fields.is_some() && key.as_ref() == b"P"
                             && let Some(number) = original.reference().filter(|id| self.tree.contains_key(id)).and_then(|id| self.ids.get(&id)) {
                             writeln!(out, "{number} 0 R").ok()?;
                             continue;

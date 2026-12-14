@@ -71,6 +71,8 @@ fn linked_pdf(legacy: bool, unique: &str) -> Vec<u8> {
 fn named_destinations_follow_each_source_and_selected_page() {
     for legacy in [false, true] {
         for (operation, ranges, order) in [
+            ("pdfunite", "a.pdf b.pdf", vec!["A1", "A2", "B1", "B2"]),
+            ("pdfunite", "a.pdf a.pdf", vec!["A1", "A2", "A1", "A2"]),
             ("cat", "A B", vec!["A1", "A2", "B1", "B2"]),
             ("shuffle", "A B", vec!["A1", "B1", "A2", "B2"]),
             ("cat", "B2-1 A2-1", vec!["B2", "B1", "A2", "A1"]),
@@ -96,9 +98,11 @@ fn named_destinations_follow_each_source_and_selected_page() {
                 },
             );
             let result = shell
-                .exec(&format!(
-                    "pdftk A=a.pdf B=b.pdf {operation} {ranges} output out.pdf"
-                ))
+                .exec(&if operation == "pdfunite" {
+                    format!("pdfunite {ranges} out.pdf")
+                } else {
+                    format!("pdftk A=a.pdf B=b.pdf {operation} {ranges} output out.pdf")
+                })
                 .unwrap();
             assert_eq!(result.exit_code, 0, "{result:?}");
             let result = shell
@@ -115,7 +119,7 @@ fn named_destinations_follow_each_source_and_selected_page() {
                 }
                 let page = resolve(objects, pages[index].get("object").unwrap());
                 let annotations = array(resolve(objects, page.get("/Annots").unwrap()));
-                let target = order.iter().position(|p| *p == format!("{}2", &label[..1]));
+                let target = if operation == "pdfunite" { Some(index + 1) } else { order.iter().position(|p| *p == format!("{}2", &label[..1])) };
                 for position in [0, 1, 2, 4] {
                     let annot = resolve(objects, &annotations[position]);
                     let dest = if position == 1 {

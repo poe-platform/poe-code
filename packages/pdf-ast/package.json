@@ -68,7 +68,8 @@
       "scripts/pdf-pattern-rotation.test.ts",
       "scripts/pdf-flatten-resources.test.ts",
       "scripts/pdf-svg-images.test.ts",
-      "scripts/pdf-pattern-memory.test.ts"
+      "scripts/pdf-pattern-memory.test.ts",
+      "scripts/pdfunite-named-destinations.test.ts"
     ]
   },
   "devDependencies": {

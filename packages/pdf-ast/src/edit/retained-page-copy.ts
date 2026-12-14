@@ -341,7 +341,7 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
         const entries = [];
         for (const entry of node.entries) {
           if (pageTree && entry.key.decoded === "Parent") continue;
-          const value = formState && (entry.key.decoded === "Dest" || (entry.key.decoded === "D" && action?.kind === "name" && action.decoded === "GoTo")) ? await destination(entry.value) : entry.value;
+          const value = (formState || !(copyCatalog || options.preserveCatalog || pageMap)) && (entry.key.decoded === "Dest" || (entry.key.decoded === "D" && action?.kind === "name" && action.decoded === "GoTo")) ? await destination(entry.value) : entry.value;
           entries.push({ key: { ...entry.key }, value: await clone(value, depth + 1, pageTree && entry.key.decoded === "Contents") });
         }
         return { kind: "dict", entries };

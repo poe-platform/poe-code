@@ -373,7 +373,7 @@ export class PdfDocument {
           if (isPageTreeNode && entry.key.decoded === "Parent") continue;
           newEntries.push({
             key: { ...entry.key },
-            value: (yield* cloneNode(options.formState && (entry.key.decoded === "Dest" || (entry.key.decoded === "D" && action?.kind === "name" && action.decoded === "GoTo"))
+            value: (yield* cloneNode((options.formState || !(options.copyCatalog || options.preserveCatalog || options.pageMap)) && (entry.key.decoded === "Dest" || (entry.key.decoded === "D" && action?.kind === "name" && action.decoded === "GoTo"))
               ? resolveDestination(sourceDoc, entry.value) ?? entry.value : entry.value)),
           });
         }

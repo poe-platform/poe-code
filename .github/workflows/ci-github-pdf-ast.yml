@@ -31,6 +31,7 @@ on:
       - scripts/safe-command-publication.mjs
       - scripts/workerd-bundle.fixture.ts
       - scripts/workerd-package.fixture.ts
+      - scripts/pdfunite-named-destinations.test.ts
       - scripts/pdf-duplicate-destinations.test.ts
       - scripts/pdf-inline-lzw-size.test.ts
       - packages/safe-bash-command-pdfimages/src/**
@@ -79,6 +80,7 @@ on:
       - scripts/safe-command-publication.mjs
       - scripts/workerd-bundle.fixture.ts
       - scripts/workerd-package.fixture.ts
+      - scripts/pdfunite-named-destinations.test.ts
       - scripts/pdf-duplicate-destinations.test.ts
       - scripts/pdf-inline-lzw-size.test.ts
       - packages/safe-bash-command-pdfimages/src/**

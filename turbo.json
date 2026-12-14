@@ -1925,6 +1925,7 @@
         "$TURBO_ROOT$/scripts/publish-declarations.mjs",
         "$TURBO_ROOT$/scripts/safe-command-publication.mjs",
         "$TURBO_ROOT$/scripts/workerd-bundle.fixture.ts",
+        "$TURBO_ROOT$/scripts/pdfunite-named-destinations.test.ts",
         "$TURBO_ROOT$/scripts/pdf-duplicate-destinations.test.ts",
         "$TURBO_ROOT$/packages/safe-bash-command-qpdf/src/**",
         "$TURBO_ROOT$/scripts/pdf-inline-lzw-size.test.ts",

@@ -103,7 +103,8 @@ Bullet lists retain editable custom markers, symbol fonts, item order, and neste
 Asynchronous DOCX-to-ODT conversion accepts `--convert-to odt` and `odt:writer8`.
 It preserves body text, page headers and footers, embedded PNG/JPEG bytes and sizes,
 basic tables with ordinary solid borders (including widths, colors, and cleared cell sides),
-paragraph alignment and spacing, linked editable footnotes and endnotes,
+paragraph alignment and spacing, linked editable footnotes and endnotes with their
+automatic numbering formats and positive starting values,
 external hyperlinks, and inline text formatting in a
 self-contained OpenDocument package. XML and media use caller-backed storage and
 atomic publication; missing or external image resources leave the destination intact.

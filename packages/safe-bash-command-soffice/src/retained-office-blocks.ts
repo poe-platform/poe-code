@@ -33,7 +33,7 @@ type RetainedDocxList = Pick<NonNullable<Awaited<ReturnType<import("./retained-d
 /** Body structure uses scalar storage handles; repeating stories are page-bounded. */
 export class RetainedOfficeBlocks implements RetainedTextBlocks {
   renumberFootnotes?: NonNullable<RetainedTextBlocks["renumberFootnotes"]>;
-  noteNumberFormats: Partial<Record<"footnote" | "endnote", string>> = {};
+  noteNumbering: Partial<Record<"footnote" | "endnote", {format: string; start: number; restart: string}>> = {};
   documentKeywords?: SofficeSnapshot | undefined;
   documentSubject?: SofficeSnapshot | undefined;
   documentAuthor?: SofficeSnapshot | undefined;

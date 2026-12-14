@@ -497,8 +497,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     for (const kind of ["footnote", "endnote"] as const) {
       if (kind === "footnote" ? !hasFootnotes : !endnoteCount) continue;
       const formats: Record<string, string> = {decimal: "1", upperRoman: "I", lowerRoman: "i", upperLetter: "A", lowerLetter: "a"};
-      const format = formats[document.noteNumberFormats[kind] ?? ""] ?? (kind === "endnote" ? "i" : "1");
-      yield encoder.encode(`<text:notes-configuration text:note-class="${kind}"${kind === "endnote" ? ' text:citation-style-name="EndnoteSymbol" text:citation-body-style-name="EndnoteAnchor"' : ""} style:num-format="${format}"${format === "A" || format === "a" ? ' style:num-letter-sync="true"' : ""} text:start-value="0"/>`);
+      const numbering = document.noteNumbering[kind];
+      const format = formats[numbering?.format ?? ""] ?? (kind === "endnote" ? "i" : "1");
+      yield encoder.encode(`<text:notes-configuration text:note-class="${kind}"${kind === "endnote" ? ' text:citation-style-name="EndnoteSymbol" text:citation-body-style-name="EndnoteAnchor"' : ""} style:num-format="${format}"${format === "A" || format === "a" ? ' style:num-letter-sync="true"' : ""} text:start-value="${Math.max(0, (numbering?.start ?? 1) - 1)}"${kind === "footnote" ? ` text:start-numbering-at="${numbering?.restart === "eachPage" ? "page" : "document"}"` : ""}/>`);
     }
     yield encoder.encode('</office:styles><office:automatic-styles>');
     yield* read(styleSpan);

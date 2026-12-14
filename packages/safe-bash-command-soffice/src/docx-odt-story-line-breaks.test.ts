@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {it} from "node:test";
 import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import {parseXml, type XmlElement} from "@poe-code/safe-fs/xml";
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeFileCli} from "./index.js";
@@ -84,7 +85,7 @@ for (const lineBreak of ['<w:br w:type="textWrapping"/>', "<w:cr/>"])
 const mixed = ["First\nSecond\n", "", "Bold11\nTail", ""];
 const mixedBefore = [240, 120, 0, undefined];
 const mixedAfter = [120, 240, undefined, 0];
-const mixedLine = ['w:line="480"', 'w:line="360" w:lineRule="exact"', 'w:line="400" w:lineRule="atLeast"', 'w:line="240" w:lineRule="auto"'];
+const mixedLine = ['w:line="362"', 'w:line="360" w:lineRule="exact"', 'w:line="400" w:lineRule="atLeast"', 'w:line="240" w:lineRule="auto"'];
 // Recorded LibreOffice WASM 2.7.2: auto 240/480 exports 100%/200%,
 // with First/Second baseline intervals of 12.65pt/25.30pt in both stories.
 for (const [spacing, height] of [
@@ -95,6 +96,12 @@ for (const [spacing, height] of [
   ['w:line="240" w:lineRule="auto"', "100%"],
   ['w:line="480" w:lineRule="auto"', "200%"],
   ['w:line="360"', "150%"],
+  // Recorded LibreOffice WASM 2.7.2 header/footer controls: the 362 boundary
+  // rounds through hundredths of a millimetre before becoming a percentage.
+  ['w:line="360" w:lineRule="auto"', "150%"],
+  ['w:line="361" w:lineRule="auto"', "150%"],
+  ['w:line="362" w:lineRule="auto"', "151%"],
+  ['w:line="363" w:lineRule="auto"', "151%"],
   ['w:line="333"', "138%"],
   ['w:line="360" w:lineRule="exact"', "18pt"],
   ['w:line="600" w:lineRule="atLeast"', "30pt"],
@@ -124,18 +131,19 @@ it("rejects zero story line height without replacing existing output", async () 
   assert.deepEqual([...files.keys()], ["/source.docx", "/source.odt"]);
 });
 
-it("preserves inherited story line spacing and explicit single spacing resets", async () => {
+for (const [line, height, defaultLine, defaultHeight] of [[480, "200%", 360, "150%"], [362, "151%", 361, "150%"], [361, "150%", 362, "151%"]] as const)
+it(`preserves inherited story line spacing ${line}, default ${defaultLine}, and explicit single spacing resets`, async () => {
   const paragraphs = ["Inherited\nDouble", "Reset\nSingle", "Default\nHalf", ""];
   const parts = readZipArchiveEntries(input(paragraphs));
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  parts.set("word/styles.xml", encode(`<w:styles ${ns}><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:line="360"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Double"><w:pPr><w:spacing w:line="480"/></w:pPr></w:style></w:styles>`));
+  parts.set("word/styles.xml", encode(`<w:styles ${ns}><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:line="${defaultLine}"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:pPr><w:spacing w:line="${line}" w:lineRule="auto"/></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Double"><w:basedOn w:val="Base"/></w:style></w:styles>`));
   const story = paragraphs.map((value, index) => `<w:p><w:pPr><w:jc w:val="${alignments[index % alignments.length]}"/>${index < 2 ? '<w:pStyle w:val="Double"/>' : ""}${index === 1 ? '<w:spacing w:line="240" w:lineRule="auto"/>' : ""}</w:pPr><w:r><w:t>${value.replaceAll("\n", "</w:t><w:br/><w:t>")}</w:t></w:r></w:p>`).join("");
   for (const [kind, tag] of [["header", "hdr"], ["footer", "ftr"]])
     parts.set(`word/${kind}.xml`, encode(`<w:${tag} ${ns}>${story}</w:${tag}>`));
   const files = new Map([["/source.docx", createStoredZipArchive(Object.fromEntries(parts))]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  inspect(files.get("/source.odt")!, paragraphs, undefined, undefined, ["200%", "100%", "150%", "150%"]);
+  inspect(files.get("/source.odt")!, paragraphs, undefined, undefined, [height, "100%", defaultHeight, defaultHeight]);
 });
 // Recorded LibreOffice WASM 2.7.2: before=240 maps to a 12pt top margin,
 // and after=240 maps to a 12pt bottom margin. Either increases the
@@ -192,7 +200,7 @@ for (const route of ["file", "command"] as const) it(`preserves mixed stories th
     assert.equal(result.exitCode, 0); assert.ok(chunks);
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), source);
     const output = await readFuseFile(fs, "/source.odt");
-    inspect(output, mixed, mixedBefore, mixedAfter, ["200%", "18pt", "20pt", "100%"]);
+    inspect(output, mixed, mixedBefore, mixedAfter, ["151%", "18pt", "20pt", "100%"]);
     const styles = [...elements(parseXml(decode(readZipArchiveEntries(output).get("styles.xml")), {retainContent: true}))];
     for (const kind of ["header", "footer"]) {
       const story = [...elements(styles.find(node => node.localName === kind)!)];
@@ -210,19 +218,43 @@ for (const route of ["file", "command"] as const) it(`preserves mixed stories th
   } finally {await fs.destroy();}
 });
 
-for (const mode of ["input limit", "output limit", "cancel"] as const) it(`preserves story source and existing output on ${mode}`, async () => {
+for (const mode of ["input limit", "output limit", "cancel", "storage", "cancel storage"] as const) it(`preserves story source and existing output on ${mode}`, async t => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
   const source = mixedInput(), sentinel = encode("previous");
+  const scratch = new Set<unknown>();
+  let opened = 0, diagnostic = "";
+  const write = PagedStorage.prototype.write;
+  t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
+    assert.ok(bytes.length <= 16384);
+    await this.prepare();
+    if (decode(bytes).includes('fo:line-height="151%"')) {
+      if (mode === "storage") throw failure;
+      if (mode === "cancel storage") controller.abort(failure);
+    }
+    return write.call(this, position, bytes);
+  });
   try {
     await writeFuseFile(fs, "/source.docx", source); await writeFuseFile(fs, "/source.odt", sentinel);
     const filesystem = new Proxy(fs, {get(target, key) {
+      if (key === "createAnonymous") return async (...args: Parameters<NonNullable<typeof fs.createAnonymous>>) => {
+        const entry = await target.createAnonymous!(...args); scratch.add(entry.fh); opened++; return entry;
+      };
+      if (key === "release") return async (...args: Parameters<typeof fs.release>) => {scratch.delete(args[1]); return target.release(...args);};
+      if (key === "read") return async (...args: Parameters<typeof fs.read>) => {assert.ok(args[3] <= 16384); return target.read(...args);};
+      if (key === "write") return async (...args: Parameters<NonNullable<typeof fs.write>>) => {assert.ok(args[3].length <= 16384); return target.write!(...args);};
       if (key === "publish" && mode === "cancel") return async (...args: Parameters<NonNullable<typeof fs.publish>>) => {controller.abort(failure); return target.publish!(...args);};
       const value = Reflect.get(target, key, target); return typeof value === "function" ? value.bind(target) : value;
     }});
-    await assert.rejects(runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {filesystem, signal: controller.signal,
+    const pending = runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {filesystem, signal: controller.signal,
       limits: mode === "input limit" ? {maxInputBytes: 10} : mode === "output limit" ? {maxOutputBytes: 100} : {},
-      stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(decode(bytes));}}
-    }), error => mode === "cancel" ? error === failure : error instanceof RangeError);
+      stdout: {async write() {}}, stderr: {async write(bytes) {diagnostic += decode(bytes);}}
+    });
+    if (mode === "storage") {
+      assert.equal((await pending).exitCode, 1);
+      assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);
+    } else await assert.rejects(async () => await pending, error => mode === "cancel" || mode === "cancel storage" ? error === failure : error instanceof RangeError);
+    if (mode !== "input limit") assert.ok(opened > 0);
+    assert.equal(scratch.size, 0);
     assert.deepEqual(await readFuseFile(fs, "/source.docx"), source);
     assert.deepEqual(await readFuseFile(fs, "/source.odt"), sentinel);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);

@@ -404,8 +404,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const leader = stop.leader === "dot" ? "." : stop.leader === "hyphen" ? "-" : stop.leader === "middleDot" ? "·" : stop.leader === "underscore" ? "_" : "";
           return `<style:tab-stop style:position="${stop.position}pt"${stop.alignment === "decimal" ? ' style:type="char" style:char="."' : ` style:type="${stop.alignment}"`}${leader ? ` style:leader-style="${leader === "." ? "dotted" : "solid"}" style:leader-text="${leader}"` : ""}/>`;
         }).join("");
+        // Like body paragraphs, Writer rounds auto spacing to hundredths of a
+        // millimetre before truncating the percentage of a single line (423).
         const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${part.alignment}" fo:margin-top="${part.before ?? 0}pt" fo:margin-bottom="${part.after ?? 0}pt"` +
-          (line?.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${!line ? "normal" : line.rule === "exact" ? `${line.line / 20}pt` : `${Math.trunc(line.line * 100 / 240)}%`}"`) + `><style:tab-stops>${tabs ?? ""}</style:tab-stops></style:paragraph-properties>` +
+          (line?.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${!line ? "normal" : line.rule === "exact" ? `${line.line / 20}pt` : `${Math.trunc(Math.round(line.line * 127 / 72) * 100 / 423)}%`}"`) + `><style:tab-stops>${tabs ?? ""}</style:tab-stops></style:paragraph-properties>` +
           (part.paragraphFont?.size || part.paragraphFont?.sourceFontFamily ? `<style:text-properties${part.paragraphFont.size ? ` fo:font-size="${part.paragraphFont.size}pt"` : ""}${part.paragraphFont.sourceFontFamily ? ` fo:font-family="${escape(part.paragraphFont.sourceFontFamily)}"` : ""}/>` : ""));
         await append(masters, `${paragraphOpen ? "</text:p>" : ""}<text:p text:style-name="${name}">`);
         paragraphOpen = true;

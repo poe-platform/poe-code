@@ -76,12 +76,15 @@ it("preserves integer defaults, clamping and decimal suffix rules with retained 
   const records: unknown[] = [];
   for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs:fs, directory: "/scratch" })) {
     if (update.kind === "bookmark") records.push({ ...update, title: "chapter" });
-    else records.push(update);
+    else if (update.kind === "label" && typeof update.prefix === "function") {
+      let prefix = ""; for await (const part of update.prefix()) prefix += part;
+      records.push({ ...update, prefix });
+    } else records.push(update);
   }
   expect(records).toEqual([
     { kind: "bookmark", title: "chapter", level: 2, pageNumber: Number.MAX_SAFE_INTEGER },
-    { kind: "label", index: 0, start: 1, prefix: "", style: "D" },
     { kind: "page", pageNumber: 1, property: "rotation", values: [-90] },
+    { kind: "label", index: 0, start: 1, prefix: "", style: "D" },
   ]);
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
@@ -139,7 +142,7 @@ it("preserves exact style matching, whitespace and overwritten oversized styles"
   async function* chunks() {
     yield new TextEncoder().encode("PageLabelBegin\nPageLabelNumStyle: UppercaseLetters");
     for (let i = 0; i < 32; i++) yield new Uint8Array(4096).fill(120);
-    yield new TextEncoder().encode("\nPageLabelBegin\nPageLabelNumStyle: \tLowercaseRomanNumerals \r\nPageLabelBegin\nPageLabelNumStyle: invalid\nPageLabelNumStyle: DecimalArabicNumerals\n");
+    yield new TextEncoder().encode("\nPageLabelBegin\nPageLabelNewIndex: 2\nPageLabelNumStyle: \tLowercaseRomanNumerals \r\nPageLabelBegin\nPageLabelNewIndex: 3\nPageLabelNumStyle: invalid\nPageLabelNumStyle: DecimalArabicNumerals\n");
   }
   const styles = [];
   for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs:fs, directory: "/scratch" })) {
@@ -155,4 +158,32 @@ vi.mock("@poe-code/safe-fs/storage", async importOriginal => {
   return { ...storage, PagedStorage: class extends storage.PagedStorage {
     constructor(...args: ConstructorParameters<typeof storage.PagedStorage>) { super(args[0], args[1] ?? 1, args[2]); }
   } };
+});
+
+it("orders sparse label indices and replaces entire stanzas using caller backing", async () => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  let writes = 0;
+  const guarded = new Proxy(fs, { get(owner, key) {
+    if (key === "write") return async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
+      writes++; expect(args[3].length).toBeLessThanOrEqual(65536); return owner.write!(...args);
+    };
+    const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
+  } });
+  async function* chunks() {
+    for (let page = 64; page > 0; page--) {
+      yield new TextEncoder().encode(`PageLabelBegin\nPageLabelNewIndex: ${page * 1000}\nPageLabelPrefix: old\nPageLabelStart: 9\nPageLabelNumStyle: UppercaseRomanNumerals\n`);
+      yield new TextEncoder().encode(`PageLabelBegin\nPageLabelNewIndex: ${page * 1000}\n`);
+    }
+  }
+  let count = 0;
+  for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs: guarded, directory: "/scratch" })) {
+    expect(update.kind).toBe("label"); if (update.kind !== "label") throw new Error("expected label");
+    expect(update.index).toBe(++count * 1000 - 1); expect(update.start).toBe(1); expect(update.style).toBe("D");
+    let prefix = "";
+    if (typeof update.prefix === "function") for await (const part of update.prefix()) prefix += part;
+    else prefix = update.prefix ?? "";
+    expect(prefix).toBe("");
+  }
+  expect(count).toBe(64); expect(writes).toBeGreaterThan(0);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });

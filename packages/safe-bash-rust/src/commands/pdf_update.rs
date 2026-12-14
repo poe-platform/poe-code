@@ -14,7 +14,7 @@ pub(in super::super) struct Updates {
     ids: [Option<Vec<u8>>; 2],
     pages: BTreeMap<usize, Geometry>,
     bookmarks: Vec<(usize, String, usize)>,
-    labels: Vec<(usize, usize, String, String)>,
+    labels: BTreeMap<usize, (usize, String, String)>,
 }
 #[derive(Default)]
 struct Geometry {
@@ -63,15 +63,19 @@ impl Updates {
                     text(get("BookmarkTitle")),
                     pos("BookmarkPageNumber"),
                 )),
-                "PageLabelBegin" => edits.labels.push((
-                    pos("PageLabelNewIndex") - 1,
-                    pos("PageLabelStart"),
-                    text(get("PageLabelPrefix")),
-                    f.get("PageLabelNumStyle")
-                        .copied()
-                        .unwrap_or("DecimalArabicNumerals")
-                        .to_owned(),
-                )),
+                "PageLabelBegin" => {
+                    edits.labels.insert(
+                        pos("PageLabelNewIndex") - 1,
+                        (
+                            pos("PageLabelStart"),
+                            text(get("PageLabelPrefix")),
+                            f.get("PageLabelNumStyle")
+                                .copied()
+                                .unwrap_or("DecimalArabicNumerals")
+                                .to_owned(),
+                        ),
+                    );
+                }
                 "PageMediaBegin" if integer(get("PageMediaNumber")) >= 1. => {
                     let g = edits.pages.entry(pos("PageMediaNumber")).or_default();
                     if let Some(v) = f.get("PageMediaRotation") {
@@ -193,7 +197,7 @@ impl Updates {
             doc.page_labels = self
                 .labels
                 .into_iter()
-                .map(|(i, s, p, k)| ((i + 1).to_string(), s.to_string(), p, k))
+                .map(|(i, (s, p, k))| ((i + 1).to_string(), s.to_string(), p, k))
                 .collect();
         }
         for (p, g) in self.pages {
@@ -366,7 +370,7 @@ impl Updates {
         let word = |n: f64| Value::Word(n.to_string().into_bytes().into());
         if !self.labels.is_empty() {
             let mut nums = Vec::new();
-            for (i, s, p, k) in &self.labels {
+            for (i, (s, p, k)) in &self.labels {
                 let mut d: Dict = vec![(b"St".as_slice().into(), word(*s as f64))];
                 if !p.is_empty() {
                     set(&mut d, b"P", pdf_string::encode(p));

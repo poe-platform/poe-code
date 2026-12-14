@@ -2,7 +2,7 @@ import { parsePdftkStyleChunks } from "./info-style-stream.js";
 import { parsePdftkGeometryChunks } from "./info-geometry-stream.js";
 import { parsePdftkIntegerChunks } from "./info-integer-stream.js";
 import { decodePdftkEntityChunks } from "./info-entity-stream.js";
-import { PdfTextStore, type PdfIndexStorage, type RetainedInfoUpdate } from "@poe-code/pdf-ast";
+import { cosArray, cosNumber, cosString, decodePdfString, PdfMutableObjectStore, PdfTextStore, type PdfIndexStorage, type RetainedInfoUpdate } from "@poe-code/pdf-ast";
 import { hexToBytes } from "./info-text.js";
 
 const styles: Readonly<Record<string, string>> = { DecimalArabicNumerals: "D", UppercaseRomanNumerals: "R", LowercaseRomanNumerals: "r", UppercaseLetters: "A", LowercaseLetters: "a" };
@@ -88,7 +88,7 @@ async function* lines(chunks: AsyncIterable<Uint8Array>, texts: PdfTextStore, si
 }
 
 export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, signal: AbortSignal, storage: PdfIndexStorage, utf8 = false): AsyncGenerator<RetainedInfoUpdate> {
-  const texts = new PdfTextStore(storage, { signal }); let failed = false;
+  const texts = new PdfTextStore(storage, { signal }), labels = new PdfMutableObjectStore(storage, { signal }); let failed = false;
   try {
   let mode: "none" | "info" | "bookmark" | "pagelabel" | "pagemedia" = "none";
   let curKey: string | (() => AsyncIterable<string>) = "";
@@ -108,15 +108,14 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
   let pmDimensions: [number, number] | undefined;
   let pmCropBox: [number, number, number, number] | undefined;
 
-  const flushStanza = () => {
+  const flushStanza = async () => {
     if (mode === "bookmark" && bmTitle) {
       pending.push({ kind: "bookmark", title: bmTitle, level: Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, bmLevel)), pageNumber: Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, bmPage)) });
     } else if (mode === "pagelabel") {
-      pending.push({
-        kind: "label", index: Math.max(0, plNewIndex - 1),
-        start: Math.max(1, plStart),
-        prefix: plPrefix,
-        ...(styles[plStyle] ? { style: styles[plStyle]! } : {}),
+      // Caller-backed identities sort labels by page and replace earlier stanzas.
+      const prefix = await texts.append(typeof plPrefix === "string" ? plPrefix : plPrefix());
+      await labels.set({ objectNumber: Math.max(1, plNewIndex), generationNumber: 0,
+        value: cosArray([cosNumber(Math.max(1, plStart)), cosNumber(prefix), cosString(styles[plStyle] ?? "")]),
       });
     } else if (mode === "pagemedia" && pmNumber >= 1) {
       if (pmRotation !== undefined) pending.push({ kind: "page", pageNumber: pmNumber, property: "rotation", values: [Number.isFinite(pmRotation) ? pmRotation : 0] });
@@ -173,7 +172,7 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
         for await (const part of raw.text()) { signal.throwIfAborted(); void part; }
         plPrefix = raw.text;
       } else if (raw.field === "InfoKey:") {
-        flushStanza();
+        await flushStanza();
         yield* pending; pending.length = 0;
         mode = "info";
         let nonempty = false; for await (const part of raw.text()) nonempty ||= !!part.length;
@@ -186,20 +185,20 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
     }
     const line = raw.trim();
     if (line === "InfoBegin") {
-      flushStanza();
+      await flushStanza();
       yield* pending; pending.length = 0;
       mode = "info";
       curKey = "";
     } else if (line === "BookmarkBegin") {
-      flushStanza();
+      await flushStanza();
       yield* pending; pending.length = 0;
       mode = "bookmark";
     } else if (line === "PageLabelBegin") {
-      flushStanza();
+      await flushStanza();
       yield* pending; pending.length = 0;
       mode = "pagelabel";
     } else if (line === "PageMediaBegin") {
-      flushStanza();
+      await flushStanza();
       yield* pending; pending.length = 0;
       mode = "pagemedia";
     } else if (line.startsWith("PdfID0:")) {
@@ -209,8 +208,18 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
 
     }
   }
-  flushStanza();
+  await flushStanza();
   yield* pending;
+  for await (const label of labels.objects()) {
+    signal.throwIfAborted();
+    if (label.value.kind !== "array") throw new Error("Invalid page label record");
+    const [start, prefix, style] = label.value.items;
+    if (start?.kind !== "number" || prefix?.kind !== "number" || style?.kind !== "string") throw new Error("Invalid page label record");
+    const decodedStyle = decodePdfString(style);
+    yield { kind: "label", index: label.objectNumber - 1, start: start.value,
+      prefix: () => texts.text(prefix.value), ...(decodedStyle ? { style: decodedStyle } : {}),
+    };
+  }
   } catch (error) { failed = true; throw error; }
-  finally { await texts.close().catch(error => { if (!failed) throw error; }); }
+  finally { const results = await Promise.allSettled([texts.close(), labels.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
 }

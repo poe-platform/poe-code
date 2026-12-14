@@ -757,7 +757,7 @@ function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): voi
   let plStart = 1;
   let plPrefix = "";
   let plStyle = "DecimalArabicNumerals";
-  const pageLabels: Array<{ newIndex: number; start: number; prefix: string; style: string }> = [];
+  const pageLabels = new Map<number, { start: number; prefix: string; style: string }>();
 
   let pmNumber = 0;
   let pmRotation: number | undefined;
@@ -775,8 +775,7 @@ function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): voi
     if (mode === "bookmark" && bmTitle) {
       bookmarks.push({ title: bmTitle, level: Math.max(1, bmLevel), pageNumber: Math.max(1, bmPage) });
     } else if (mode === "pagelabel") {
-      pageLabels.push({
-        newIndex: Math.max(1, plNewIndex),
+      pageLabels.set(Math.max(0, plNewIndex - 1), {
         start: Math.max(1, plStart),
         prefix: plPrefix,
         style: plStyle,
@@ -935,12 +934,12 @@ function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): voi
     }
   }
 
-  if (pageLabels.length > 0) {
+  if (pageLabels.size > 0) {
     const catalog = doc.cos.resolveDict(doc.cos.rootRef);
     if (catalog) {
       const numsItems: PdfCosNode[] = [];
-      for (const pl of pageLabels) {
-        numsItems.push(cosNumber(Math.max(0, pl.newIndex - 1)));
+      for (const [index, pl] of [...pageLabels].sort(([a], [b]) => a - b)) {
+        numsItems.push(cosNumber(index));
         const lblEntries: Record<string, PdfCosNode> = {
           St: cosNumber(pl.start),
         };

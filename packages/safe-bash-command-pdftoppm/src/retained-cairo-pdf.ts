@@ -4,7 +4,7 @@ import {postscriptPageHeader,postscriptPixels} from "./postscript.js";
 import {parsePdftoppmArgsSteps} from "./parse.js";
 import {drainCooperativeSteps} from "safe-bash-contracts/yield";
 import {PagedStorage} from "@poe-code/safe-fs/storage";
-import {renderRetainedPagePixels,createRetainedPageCopy,PdfFileSource,PdfRetainedDocument,PdfStagingStorage,PdfError,type PdfRetainedPageCopy,type PdfRect} from "@poe-code/pdf-ast";
+import {renderRetainedPagePixels,createRetainedPageCopy,PdfFileSource,PdfRetainedDocument,PdfStagingStorage,PdfMemoryBudget,PdfError,type PdfRetainedPageCopy,type PdfRect} from "@poe-code/pdf-ast";
 import type {CommandContext} from "safe-bash-contracts/command";
 import {readBytes,writeBytes,type ByteSink} from "safe-bash-contracts/io";
 import {resolvePath} from "safe-bash-contracts/path";
@@ -15,7 +15,8 @@ import {publish} from "./retained.js";
 /** Retain document input and stage PDF/PS/EPS output without collecting pages.
  * PDF copies preserve resource identities; PostScript streams rendered page pixels. */
 export async function executeRetainedCairoDocument(context:CommandContext,plan:PdftocairoPlan,stdout:ByteSink,signal:AbortSignal,maximum:number):Promise<{exitCode:number}>{
- const directory=resolvePath(context.cwd,context.env.TMPDIR||"/tmp"),storage=new PdfStagingStorage({fs:context.fs,directory}),encoder=new TextEncoder();
+ const memoryBudget=context.memoryBudget?new PdfMemoryBudget(undefined,context.memoryBudget):undefined;
+ const directory=resolvePath(context.cwd,context.env.TMPDIR||"/tmp"),storage=new PdfStagingStorage({fs:context.fs,directory,memoryBudget}),encoder=new TextEncoder();
  async function diagnostic(message:string,exitCode:number){if(!plan.quiet)await writeBytes(context.stderr,encoder.encode(message),signal);return {exitCode};}
  let source:PdfFileSource|undefined,document:PdfRetainedDocument|undefined,copy:PdfRetainedPageCopy|undefined,result:PdfFileSource|undefined,failed=false;
  try{
@@ -23,8 +24,8 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
   try{
    if(plan.inputPath==="-"){
     async function* input(){let count=0;for await(const bytes of readBytes(context.stdin,signal)){count+=bytes.length;context.inputBudget?.check(count);yield bytes;}}
-    source=await PdfFileSource.fromStream(storage.fs,directory,input(),{maxInputBytes,signal});
-   }else{const path=resolvePath(context.cwd,plan.inputPath);source=await PdfFileSource.open(context.fs,path,{maxInputBytes,signal});context.inputBudget?.check(source.size);}
+    source=await PdfFileSource.fromStream(storage.fs,directory,input(),{maxInputBytes,signal,...(memoryBudget?{memoryBudget}:{})});
+   }else{const path=resolvePath(context.cwd,plan.inputPath);source=await PdfFileSource.open(context.fs,path,{maxInputBytes,signal,...(memoryBudget?{memoryBudget}:{})});context.inputBudget?.check(source.size);}
   }catch(error){signal.throwIfAborted();if(error instanceof Error&&"code" in error&&error.code==="ENOENT")return await diagnostic(`I/O Error: Couldn't open file '${plan.inputPath}'\n`,1);throw error;}
   let count=0;
   try{document=await PdfRetainedDocument.open(source,storage,{signal,...(plan.password?{password:plan.password}:{})});for await(const ignored of document.pages()){void ignored;count++;await yieldTurn(signal);}}
@@ -36,7 +37,7 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
   if(plan.format==="pdf"){
   // Cairo creates a new PDF 1.7 document, matching the buffered converter.
   copy=await createRetainedPageCopy(selections(),storage,{signal,version:"1.7",metadataSource:key=>document!.streamInfoValue(key),pageBoxes:(_size,_index,geometry)=>cairoPdfLayout(plan,geometry.mediaBox,geometry.rotation)});
-  result=await PdfFileSource.fromStream(storage.fs,directory,copy.chunks(),{signal});
+  result=await PdfFileSource.fromStream(storage.fs,directory,copy.chunks(),{signal,...(memoryBudget?{memoryBudget}:{})});
   }else{
    const selected=(page:number)=>page>=plan.firstPage&&page<=last&&!(plan.oddOnly&&page%2===0||plan.evenOnly&&page%2===1);
    let selectedCount=0,firstIndex=0;for(let page=plan.firstPage;page<=last;page++){if(selected(page)){if(!selectedCount)firstIndex=page-1;selectedCount++;}}
@@ -50,21 +51,22 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
      const raster=await drainCooperativeSteps(parsePdftoppmArgsSteps([...plan.forwardedArgs,"--",plan.inputPath],true),signal);
      if(!("inputPath" in raster))throw new PdfError("E_CAPABILITY","Invalid PostScript rendering options");
      const { dpiX, dpiY } = raster;
-     const imageStorage=new PagedStorage({fs:context.fs,cwd:directory,env:{},signal});
+     const imageStorage=new PagedStorage({fs:context.fs,cwd:directory,env:{},signal,...(memoryBudget?{memoryBudget}:{})});
+     const pageMemory=memoryBudget?new PdfMemoryBudget(undefined,memoryBudget):undefined;
      let pageFailed=false;
      try{
-      const bitmap=await renderRetainedPagePixels(page,storage,{dpiX,dpiY,signal,imageStorage,tileSize:256,
+      const bitmap=await renderRetainedPagePixels(page,storage,{dpiX,dpiY,signal,imageStorage,tileSize:256,onAllocation:bytes=>{pageMemory?.reserve(bytes);},
        ...(plan.hasCrop?{cropRect:{x:plan.cropX,y:plan.cropY,width:plan.cropW,height:plan.cropH}}:{})});
       yield encoder.encode(postscriptPageHeader(++ordinal,bitmap.width,bitmap.height,dpiX,dpiY,plan.format==="eps")+"\n");
       let work=0;
       for await(const pixels of bitmap.pixels)for(const chunk of postscriptPixels(pixels)){if(++work%64===0)await yieldTurn(signal);signal.throwIfAborted();yield encoder.encode(chunk);}
       yield encoder.encode("\ngrestore\nshowpage\n");
-     }catch(error){pageFailed=true;throw error;}finally{await imageStorage.close().catch(error=>{if(!pageFailed)throw error;});}
+     }catch(error){pageFailed=true;throw error;}finally{try{await imageStorage.close().catch(error=>{if(!pageFailed)throw error;});}finally{pageMemory?.close();}}
     }
     yield encoder.encode("%%Trailer\n%%EOF\n");
    }
    const producer=postscript();let producerFailed=false;
-   try{result=await PdfFileSource.fromStream(storage.fs,directory,producer,{signal});}
+   try{result=await PdfFileSource.fromStream(storage.fs,directory,producer,{signal,...(memoryBudget?{memoryBudget}:{})});}
    catch(error){producerFailed=true;throw error;}
    finally{await producer.return().catch(error=>{if(!producerFailed)throw error;});}
   }
@@ -73,5 +75,5 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
   else try{await publish(context,resolvePath(context.cwd,output),result.stream(0,result.size,signal),signal);}
   catch(error){signal.throwIfAborted();if(!(error instanceof Error)||!("code" in error))throw error;await writeBytes(context.stderr,encoder.encode(`Error opening output file ${output}\n`),signal);return {exitCode:2};}
   return {exitCode:0};
- }catch(error){failed=true;throw error;}finally{const results=await Promise.allSettled([result?.close(),copy?.close(),document?.close(),source?.close()]);if(!failed)for(const result of results)if(result.status==="rejected")await Promise.reject(result.reason);}
+ }catch(error){failed=true;throw error;}finally{const results=await Promise.allSettled([result?.close(),copy?.close(),document?.close(),source?.close()]);memoryBudget?.close();if(!failed)for(const result of results)if(result.status==="rejected")await Promise.reject(result.reason);}
 }

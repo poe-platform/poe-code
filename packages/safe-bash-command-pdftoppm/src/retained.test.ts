@@ -839,3 +839,93 @@ test.each([false, true])("single-file publication waits for page cleanup (filesy
     await f.clean();
   } finally { evaluateSpy.mockRestore(); closeSpy.mockRestore(); }
 });
+
+test.each([false, true])("retained raster shares finite memory admission and preserves output (Cairo=%s)", async cairo => {
+  const doc = PdfDocument.create(), page = doc.addPage([72, 72]);
+  page.drawImage(doc.embedRgbImage(2, 2, new Uint8Array(12).fill(80)), { x: 0, y: 0, width: 72, height: 72 });
+  const input = doc.save(), args = ["-png", "-singlefile", "-scale-to", "64", "in.pdf", "out"];
+  const command = cairo ? createPdftocairoCommand() : createPdftoppmCommand();
+  const baseline = await fixture(input, args);
+  assert.equal((await command.execute(baseline.context)).exitCode, 0);
+  const expected = await readFuseFile(baseline.fs, "/out.png");
+  let successfulPeak = 0;
+  for (const limit of [32 * 1024 * 1024, 0, 512, 131072, -1]) {
+    const maximum = limit < 0 ? successfulPeak - 1 : limit;
+    const f = await fixture(input, args), sentinel = new TextEncoder().encode("KEEP");
+    await writeFuseFile(f.fs, "/out.png", sentinel);
+    let live = 0, peak = 0, reservations = 0;
+    const memoryBudget = { reserve(bytes: number) {
+      reservations++;
+      if (bytes > maximum - live) throw new Error("shared memory quota");
+      live += bytes; peak = Math.max(peak, live);
+      return () => { live -= bytes; assert.ok(live >= 0); };
+    } };
+    if (limit !== 32 * 1024 * 1024) {
+      await assert.rejects(async () => command.execute({ ...f.context, memoryBudget }), /shared memory quota/);
+      assert.deepEqual(await readFuseFile(f.fs, "/out.png"), sentinel);
+    } else {
+      assert.equal((await command.execute({ ...f.context, memoryBudget })).exitCode, 0);
+      assert.deepEqual(await readFuseFile(f.fs, "/out.png"), expected);
+      assert.ok(peak > 0); successfulPeak = peak;
+    }
+    assert.ok(reservations > 0); assert.equal(live, 0); await f.clean();
+  }
+});
+
+test.each(["cancel", "publication"])("retained raster releases shared memory after %s", async mode => {
+  const f = await fixture(pdf(), ["-png", "-singlefile", "in.pdf", "out"]);
+  const sentinel = new TextEncoder().encode("KEEP"); await writeFuseFile(f.fs, "/out.png", sentinel);
+  let live = 0, reservations = 0;
+  const memoryBudget = { reserve(bytes: number) { reservations++; live += bytes; return () => { live -= bytes; assert.ok(live >= 0); }; } };
+  const reason = Object.assign(new Error("late output failure"), { code: "EIO" }), base = f.context.fs;
+  f.context.fs = new Proxy(base, { get(target, key) {
+    if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
+      const source = args[2];
+      args[2] = (async function* () { for await (const bytes of source) { yield bytes; if (mode === "cancel") f.controller.abort(reason); throw reason; } })();
+      return base.publish!(...args);
+    };
+    const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+  } });
+  if (mode === "cancel") await assert.rejects(async () => createPdftoppmCommand().execute({ ...f.context, memoryBudget }), error => error === reason);
+  else assert.equal((await createPdftoppmCommand().execute({ ...f.context, memoryBudget })).exitCode, 1);
+  assert.ok(reservations > 0); assert.equal(live, 0);
+  assert.deepEqual(await readFuseFile(f.fs, "/out.png"), sentinel); await f.clean();
+});
+
+
+test.each(["png", "tiff", "jpeg", "svg", "ps", "eps", "pdf"])("Cairo %s stages stdin with shared memory and releases it", async format => {
+  const args = ["-" + format, "-r", "72", "-", "out"], input = pdf();
+  const command = createPdftocairoCommand(), expected = await fixture(input, args, true);
+  assert.equal((await command.execute(expected.context)).exitCode, 0);
+  const f = await fixture(input, args, true);
+  let live = 0, calls = 0;
+  const memoryBudget = { reserve(bytes: number) {
+    if (bytes > 32 * 1024 * 1024 - live) throw new Error("shared quota");
+    live += bytes; calls++; return () => { live -= bytes; assert.ok(live >= 0); };
+  } };
+  assert.equal((await command.execute({ ...f.context, memoryBudget })).exitCode, 0);
+  assert.ok(calls > 0); assert.equal(live, 0);
+  for (const entry of await readFuseDirectory(expected.fs, "/")) {
+    const name = new TextDecoder().decode(entry.name);
+    if (name === "scratch" || name === "in.pdf") continue;
+    assert.deepEqual(await readFuseFile(f.fs, "/" + name), await readFuseFile(expected.fs, "/" + name));
+  }
+  await f.clean();
+});
+
+test("retained raster releases page admission when cancelled during evaluation", async () => {
+  const f = await fixture(pdf(), ["-png", "-singlefile", "in.pdf", "out"]), sentinel = new TextEncoder().encode("KEEP");
+  await writeFuseFile(f.fs, "/out.png", sentinel);
+  let live = 0;
+  const memoryBudget = { reserve(bytes: number) { live += bytes; return () => { live -= bytes; assert.ok(live >= 0); }; } };
+  const reason = new Error("cancel during paint"), evaluate = PdfRetainedPage.prototype.evaluateSteps;
+  const spy = vi.spyOn(PdfRetainedPage.prototype, "evaluateSteps").mockImplementation(async function* (this: PdfRetainedPage, ...args) {
+    assert.ok(live > 0);
+    assert.ok(args[1]?.onAllocation, "page and font allocations share admission");
+    for await (const event of evaluate.apply(this, args)) { yield event; f.controller.abort(reason); }
+  });
+  try {
+    await assert.rejects(async () => createPdftoppmCommand().execute({ ...f.context, memoryBudget }), error => error === reason);
+    assert.equal(live, 0); assert.deepEqual(await readFuseFile(f.fs, "/out.png"), sentinel); await f.clean();
+  } finally { spy.mockRestore(); }
+});

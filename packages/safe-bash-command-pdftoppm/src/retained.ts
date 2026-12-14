@@ -2,7 +2,7 @@ import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-out
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { monochromePixel } from "./monochrome.js";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
-import { PdfError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, PdfStagingStorage, renderRetainedPageToSvg, renderRetainedPagePixels, getDisplayListCropBox,
+import { PdfMemoryBudget, PdfError, PdfFileSource, PdfRetainedDocument, PdfStagedOutputs, PdfStagingStorage, renderRetainedPageToSvg, renderRetainedPagePixels, getDisplayListCropBox,
   encodeRetainedPng, encodeRetainedTiff, encodeJpegChunks, encodePortableBitmapChunks, type PdfOutputEntry } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { isErrnoCode } from "safe-bash-contracts/errors";
@@ -13,7 +13,8 @@ import type { PdftoppmPlan } from "./parse.js";
 
 export async function executeRetainedRaster(context: CommandContext, plan: PdftoppmPlan, stdout: ByteSink, signal: AbortSignal, maximum: number, publicationError?: (name: string) => { exitCode: number; stderr: string }, cairo = false, grayscaleJpeg = false): Promise<{ exitCode: number }> {
   const encoder = new TextEncoder(), directory = resolvePath(context.cwd, context.env.TMPDIR || "/tmp");
-  const storage = new PdfStagingStorage({ fs: context.fs, directory });
+  const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined;
+  const storage = new PdfStagingStorage({ fs: context.fs, directory, memoryBudget });
   const diagnostic = async (message: string, exitCode: number) => { if (!plan.quiet) await writeBytes(context.stderr, encoder.encode(message), signal); return { exitCode }; };
   const warnings = new Set<string>();
   const onWarning = (message: string) => { if (!plan.quiet) warnings.add(message); };
@@ -24,10 +25,10 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
     try {
       if (plan.inputPath === "-") {
         async function* input() { let total = 0; for await (const bytes of readBytes(context.stdin, signal)) { total += bytes.length; context.inputBudget?.check(total); yield bytes; } }
-        source = await PdfFileSource.fromStream(storage.fs, directory, input(), { maxInputBytes, signal });
+        source = await PdfFileSource.fromStream(storage.fs, directory, input(), { maxInputBytes, signal, ...(memoryBudget ? { memoryBudget } : {}) });
       } else {
         const path = resolvePath(context.cwd, plan.inputPath);
-        source = await PdfFileSource.open(context.fs, path, { maxInputBytes, signal }); context.inputBudget?.check(source.size);
+        source = await PdfFileSource.open(context.fs, path, { maxInputBytes, signal, ...(memoryBudget ? { memoryBudget } : {}) }); context.inputBudget?.check(source.size);
       }
     } catch (error) {
       signal.throwIfAborted();
@@ -71,19 +72,22 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
           if (scaleToX > 0) { dpiX = (scaleToX * 72) / (ptW || 1) * rounding; if (scaleToY < 0) dpiY = dpiX; }
           if (scaleToY > 0) { dpiY = (scaleToY * 72) / (ptH || 1) * rounding; if (scaleToX < 0) dpiX = dpiY; }
         }
+        const pageMemory = memoryBudget ? new PdfMemoryBudget(undefined, memoryBudget) : undefined;
+        const onAllocation = (bytes: number) => { pageMemory?.reserve(bytes); };
+        try {
         if(plan.format === "svg") {
-          yield {name:name(number),chunks:renderRetainedPageToSvg(page,storage,{...(cairo ? { dimensionUnit: "pt" as const } : {}),dpiX,dpiY,useCropBox:plan.useCropBox,hideAnnotations:plan.hideAnnotations,transparent:plan.transparent,signal,onWarning,
+          yield {name:name(number),chunks:renderRetainedPageToSvg(page,storage,{...(cairo ? { dimensionUnit: "pt" as const } : {}),dpiX,dpiY,useCropBox:plan.useCropBox,hideAnnotations:plan.hideAnnotations,transparent:plan.transparent,signal,onWarning,onAllocation,
             ...(plan.hasCrop?{cropRect:{x:plan.cropX,y:plan.cropY,width:plan.cropW,height:plan.cropH}}:{})})};
           if(plan.singleFile)break;
           continue;
         }
-        const imageStorage = new PagedStorage({ fs: context.fs, cwd: directory, env: {}, signal });
+        const imageStorage = new PagedStorage({ fs: context.fs, cwd: directory, env: {}, signal, ...(memoryBudget ? { memoryBudget } : {}) });
         let pageFailed = false;
         let pixelIterator: AsyncIterator<Uint8Array> | undefined;
         try {
         const swapAxes = (cairo || plan.scaleDimensionBeforeRotation) && !(scaleToX > 0 || scaleToY > 0) && (attributes.rotation === 90 || attributes.rotation === 270);
         const bitmap = await renderRetainedPagePixels(page, storage, { dpiX: swapAxes ? dpiY : dpiX, dpiY: swapAxes ? dpiX : dpiY, useCropBox: plan.useCropBox, hideAnnotations: plan.hideAnnotations, transparent: plan.transparent,
-          cairoSolidColors: cairo, splashImageSampling: !cairo, antialiasText: !cairo && plan.colorMode === "mono" ? false : plan.antialiasText, antialiasVector: plan.antialiasVector, thinLineMode: plan.thinLineMode, tileSize: 1024, signal, imageStorage, onWarning,
+          cairoSolidColors: cairo, splashImageSampling: !cairo, antialiasText: !cairo && plan.colorMode === "mono" ? false : plan.antialiasText, antialiasVector: plan.antialiasVector, thinLineMode: plan.thinLineMode, tileSize: 1024, signal, imageStorage, onWarning, onAllocation,
           ...(plan.hasCrop ? { cropRect: { x: plan.cropX, y: plan.cropY, width: plan.cropW, height: plan.cropH } } : {}) });
         pixelIterator = bitmap.pixels[Symbol.asyncIterator]();
         const ownedPixels = { [Symbol.asyncIterator]: () => pixelIterator! };
@@ -115,6 +119,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
           await imageStorage.close().catch(error => { if (!pageFailed) throw error; });
           if (!pageFailed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
         }
+        } finally { pageMemory?.close(); }
       }
     }
     const producer = entries();
@@ -133,6 +138,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
         for await (const entry of producer) yield {
           name: entry.name,
           async *contents() {
+            const release = memoryBudget?.reserve(65536);
             try {
               // Copy borrowed encoder fragments before advancing the encoder.
               // One fixed window also bounds read-ahead while publication waits.
@@ -155,6 +161,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
               await producer.return(undefined);
               await report();
             } catch (error) { producerFailed = true; throw error; }
+            finally { release?.(); }
           }
         };
       } else {
@@ -186,7 +193,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
       || error.code === "ECANCELED" || error.code === "EINTR") throw error;
     return await diagnostic(`I/O Error: ${error.code}: ${error.message}\n`, 1);
   }
-  finally { const results = await Promise.allSettled([outputs?.close(), document?.close(), source?.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
+  finally { const results = await Promise.allSettled([outputs?.close(), document?.close(), source?.close()]); memoryBudget?.close(); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
 }
 
 

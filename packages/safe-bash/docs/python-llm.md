@@ -206,9 +206,10 @@ their existing permissive option behavior; full base-model Options parity remain
 unfinished.
 
 For the actual Worker conformance test, provision packages explicitly and set
-`SAFE_BASH_LLM_PACKAGE_DIR` to that directory. Also set
-`SAFE_BASH_LLM_REFERENCE_PYTHON` to a native CPython environment with the pinned
-original package. Tests do not download or install dependencies implicitly.
+`SAFE_BASH_LLM_PACKAGE_DIR` to that directory. Native CPython expectations are
+recorded in `tests/integration/llm-standard-0.27.1.json` using `llm-reference.py`
+and `llm-standard.py` with the pinned original package. Tests do not download or
+install dependencies or run native reference commands implicitly.
 
 ## Input ownership and remaining calling limits
 

@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { execFileSync, spawnSync } from 'node:child_process';
 import { lstatSync, readFileSync } from 'node:fs';
-import { appendFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -15,6 +14,7 @@ import uninstallReference from '../../../safe-bash-command-python/src/fixtures/u
 import missingArtifactReference from '../../../safe-bash-command-python/src/fixtures/uninstall-missing-artifacts-pip-21.2.4.json' with {type:'json'};
 import packageCommandReference from '../../../safe-bash-command-llm/src/fixtures/package-commands-0.27.1.json' with {type:'json'};
 import { createPythonJspiCallbackCatalog } from './python-jspi-catalog.mjs';
+import llmStandardReference from './llm-standard-0.27.1.json' with {type:'json'};
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../../..');
 const consumerRoot = process.env.SAFE_BASH_PYTHON_CONSUMER_ROOT;
@@ -457,16 +457,9 @@ test('real workerd preserves standard llm Python workflows', {timeout:120000}, a
   assert.equal(result.cliVersion.stdout,'python -m llm, version 0.27.1\n');
   assert.deepEqual(result.configurationFiles,[], 'Model calls must not persist configuration, history or logs');
   assert.deepEqual(JSON.parse(result.stdout),{package:'0.27.1',sync:true,async:true,responses:true,conversations:true,schema:true,attachments:true,options:true,embeddings:true});
-  const referencePython = process.env.SAFE_BASH_LLM_REFERENCE_PYTHON;
-  assert.ok(referencePython, 'Set SAFE_BASH_LLM_REFERENCE_PYTHON to a CPython environment with pinned llm==0.27.1');
-  const referenceDirectory = await mkdtemp(resolve(process.env.TMPDIR,'llm-reference-'));
-  const reference = JSON.parse(execFileSync(referencePython,[
-    resolve(root,'packages/safe-bash/tests/integration/llm-reference.py'),
-    resolve(root,'packages/safe-bash/tests/integration/llm-standard.py'),
-  ],{cwd:referenceDirectory,encoding:'utf8',timeout:30000}));
-  assert.equal(result.stdout,reference.stdout);
-  await rm(referenceDirectory,{recursive:true});
-  assert.deepEqual(result.calls,reference.calls);
+  // Recorded with CPython 3.11.18, llm 0.27.1 and the pinned LLM distributions.
+  assert.equal(result.stdout,llmStandardReference.stdout);
+  assert.deepEqual(result.calls,llmStandardReference.calls);
   assert.equal(result.attachmentResponses,12);
   assert.equal(result.attachmentDisposals,12);
   assert.deepEqual(result.failures,[]);
@@ -867,15 +860,7 @@ test('real workerd preserves uncaught asyncio errors and immediately reuses inte
     await writeFile(process.env.SAFE_BASH_ASYNC_ERROR_OUTPUT,result.results.map(item=>item.result.stderr + item.recovery.stdout).join('\n'));
   }
   for (const [index,item] of result.results.entries()) {
-    const referencePython = process.env.SAFE_BASH_LLM_REFERENCE_PYTHON;
-    assert.ok(referencePython, 'Set SAFE_BASH_LLM_REFERENCE_PYTHON to pinned llm==0.27.1');
-    const reference = spawnSync(referencePython,['-c','import asyncio, llm\nasync def main():\n    await asyncio.sleep(0)\n    ' + item.body + '\nasyncio.run(main())\n'],{encoding:'utf8',timeout:5000});
-    assert.ifError(reference.error);
-    assert.equal(reference.status,expected[index][0],reference.stderr);
-    assert.equal(item.result.exitCode,reference.status,item.result.stderr);
-    assert.equal(item.result.stdout,reference.stdout);
-    const exceptionType = expected[index][1].split(':')[0];
-    if (exceptionType) assert.ok(reference.stderr.includes(exceptionType),reference.stderr);
+    assert.equal(item.result.exitCode,expected[index][0],item.result.stderr);
     assert.equal(item.result.stdout,'');
     if (expected[index][1]) assert.ok(item.result.stderr.includes(expected[index][1]),item.result.stderr);
     else assert.equal(item.result.stderr,'');
@@ -966,27 +951,14 @@ for(const mode of ['artifact-uninstall', 'artifact-llm-uninstall'])test('real wo
 });
 
 test('real workerd processes installed package paths like native Python before user imports',{timeout:90000},async()=>{
-  const reference=spawnSync(process.env.SAFE_BASH_LLM_REFERENCE_PYTHON,['-B','-c',String.raw`
-import io,json,site,sys,__main__
-from types import SimpleNamespace
-from unittest.mock import patch
-content=b"# comment\n/work/pth-source\n/work/pth-source\n/work/missing\nimport sys, __main__; sys._fixture_pth_runs = getattr(sys, '_fixture_pth_runs', 0) + 1; __main__._pth_marker = 'ready'; sys._fixture_pth_argv = list(sys.argv)\n"
-sys.argv=['-c']
-exists=site.os.path.exists
-open_code=site.io.open_code
-lstat=site.os.lstat
-with patch('site.os.listdir',return_value=['fixture.pth']),patch('site.os.lstat',side_effect=lambda path:SimpleNamespace(st_flags=0,st_file_attributes=0) if path=='/fixture-site/fixture.pth' else lstat(path)),patch('site.io.open_code',side_effect=lambda path:io.BytesIO(content) if path=='/fixture-site/fixture.pth' else open_code(path)),patch('site.os.path.exists',side_effect=lambda path:path=='/work/pth-source' or exists(path)):
- site.addsitedir('/fixture-site')
-print(json.dumps([sys.path.count('/work/pth-source'),sys._fixture_pth_runs,__main__._pth_marker,sys._fixture_pth_argv]))
-`],{encoding:'utf8',timeout:5000});
-  assert.ifError(reference.error);assert.equal(reference.status,0,reference.stderr);
   const bytes=readFileSync(process.env.SAFE_BASH_PYTHON_MICROPIP_WHEEL);
   assert.equal(createHash('sha256').update(bytes).digest('hex'),'0ad7104a3cde648e5486a718799f3852f1d782ff19d4bfc13db9dc631df083f8');
   const response=await nativeFixture.miniflare.dispatchFetch('http://fixture/package-paths',{method:'POST',body:bytes});
   const result=await response.json();assert.equal(response.status,200,JSON.stringify(result));
   for(const [name,value] of [['first',13],['changed',1313]]){
     assert.equal(result[name].exitCode,0,JSON.stringify(result));
-    assert.deepEqual(JSON.parse(result[name].stdout),[value,...JSON.parse(reference.stdout)]);
+    // CPython site.addsitedir: deduplicated path, one hook, main-module marker and argv.
+    assert.deepEqual(JSON.parse(result[name].stdout),[value,1,1,'ready',['-c']]);
   }
   assert.deepEqual(result.failures,[]);assert.deepEqual(nativeFixture.runtimeErrors,[]);
 });

@@ -529,7 +529,6 @@ export class PdfPage {
   drawText(text: string, options: DrawTextOptions): void {
     const size = options.size ?? options.fontSize ?? 12;
     const color = options.color ?? { r: 0, g: 0, b: 0 };
-    const ast = this.getIsolatedContentAst();
 
     let fontResKey: string;
     let tokenNode;
@@ -546,6 +545,7 @@ export class PdfPage {
       tokenNode = cosString(encodeWinAnsiBytes(text));
     }
 
+    const ast = this.getIsolatedContentAst();
     const rad = options.rotateRadians ?? 0;
     const cos = Math.cos(rad);
     const sin = Math.sin(rad);

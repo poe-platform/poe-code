@@ -12,6 +12,8 @@ import {
   resolveGlyphNameOptional,
 } from "./standard14.js";
 import { PdfDocument } from "../document.js";
+import { PdfError } from "../errors.js";
+import { PdfMemoryBudget } from "../memory-budget.js";
 import { createTrueTypeFontHandle } from "../canvas.js";
 import { embedTrueTypeFontInCos, parseTrueTypeFont } from "./truetype.js";
 
@@ -294,6 +296,53 @@ it.each(["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldObli
 );
 
 
+it.each(["", "0 0 m 10 10 l S"])("rejects unsupported custom-font text without changing page state (%j)", content => {
+  const memoryBudget = new PdfMemoryBudget(16777216);
+  try {
+    const doc = PdfDocument.create({ memoryBudget }), page = doc.addPage([200, 100]);
+    page.setRawContentStream(content);
+    const font = doc.embedFont(buildSyntheticTrueTypeBytes());
+    const before = doc.save(), ast = page.getContentAst(), nodes = structuredClone(ast);
+    const objects = structuredClone(doc.cos.objects), liveBytes = memoryBudget.liveBytes;
+    for (const [text, character, codePoint] of [["BCD", "B", "0042"], ["AAB", "B", "0042"], ["AA🙂", "🙂", "1F642"]] as const) {
+      expect(() => page.drawText(text, { font, x: 10, y: 30 })).toThrowError(new PdfError(
+        "E_CAPABILITY", `Custom font does not support character "${character}" (U+${codePoint})`,
+      ));
+      try { page.drawText(text, { font, x: 10, y: 30 }); }
+      catch (error) { expect(error).toMatchObject({ name: "PdfError", code: "E_CAPABILITY" }); }
+      expect(page.getContentAst()).toBe(ast);
+      expect(page.getContentAst()).toEqual(nodes);
+      expect(doc.cos.objects).toEqual(objects);
+      expect(memoryBudget.liveBytes).toBe(liveBytes);
+    }
+    expect(doc.save()).toEqual(before);
+    page.drawText("AA", { font, size: 20, x: 10, y: 30 });
+    const control = PdfDocument.create(), controlPage = control.addPage([200, 100]);
+    controlPage.setRawContentStream(content);
+    controlPage.drawText("AA", { font: control.embedFont(buildSyntheticTrueTypeBytes()), size: 20, x: 10, y: 30 });
+    expect(doc.save()).toEqual(control.save());
+    const loaded = PdfDocument.load(doc.save()), glyphs = loaded.getPage(0).evaluateDisplayList().glyphs;
+    expect(loaded.extractText()).toBe("AA");
+    expect(glyphs[1]!.matrix[4] - glyphs[0]!.matrix[4]).toBeCloseTo(13);
+  } finally { memoryBudget.close(); }
+});
+
+it("validates the whole custom-font run before charging the caller's allocation budget", () => {
+  const onAllocation = vi.fn();
+  const font = parseTrueTypeFont(buildSyntheticTrueTypeBytes(), { onAllocation });
+  onAllocation.mockClear();
+  for (const text of ["B", "AAB", "AA🙂", "AAB"]) {
+    expect(() => font.encodeTextToCidHex(text)).toThrowError(PdfError);
+    expect(onAllocation).not.toHaveBeenCalled();
+  }
+  expect(font.encodeTextToCidHex("AA")).toEqual({
+    hexBytes: new Uint8Array([0, 1, 0, 1]), usedGlyphs: new Map([[1, "A"]]),
+  });
+  expect(onAllocation).toHaveBeenCalledExactlyOnceWith(384);
+  onAllocation.mockImplementation(() => { throw new PdfError("E_LIMIT", "Font allocation denied"); });
+  expect(() => font.encodeTextToCidHex("A")).toThrow("Font allocation denied");
+});
+
 describe("shared embedded TrueType fonts", () => {
   function fonts(doc: PdfDocument) {
     return [...doc.cos.objects.values()].flatMap(({ value }) => {
@@ -308,8 +357,11 @@ describe("shared embedded TrueType fonts", () => {
   }
 
   it("reuses one resource and program for repeated words and spaces across pages", () => {
-    const doc = PdfDocument.create(), bytes = buildSyntheticTrueTypeBytes(), original = bytes.slice();
-    const font = doc.embedFont(bytes), page = doc.addPage([200, 100]);
+    const doc = PdfDocument.create(), bytes = buildSyntheticTrueTypeBytes(), view = new DataView(bytes.buffer);
+    view.setUint16(188, 3); // Space has a real glyph, not .notdef.
+    view.setUint32(224, 2);
+    view.setUint32(240, 32); view.setUint32(244, 32); view.setUint32(248, 2);
+    const original = bytes.slice(), font = doc.embedFont(bytes), page = doc.addPage([200, 100]);
     page.drawText("A", { font, x: 10, y: 70 });
     const firstSize = doc.save().length, firstObjects = doc.cos.objects.size;
     for (let i = 0; i < 16; i++) page.drawText(i % 2 ? " " : "A", { font, x: 10 + i * 8, y: 50 });
@@ -325,8 +377,10 @@ describe("shared embedded TrueType fonts", () => {
 
   it("extends ToUnicode for later runs and pages without changing earlier text", () => {
     const bytes = buildSyntheticTrueTypeBytes(), view = new DataView(bytes.buffer);
-    view.setUint16(188, 3); // Add B as glyph two, retaining the last advance width.
+    view.setUint16(188, 4); // B and space have glyphs two and three, retaining the last advance width.
     view.setUint32(232, 66);
+    view.setUint32(224, 2);
+    view.setUint32(240, 32); view.setUint32(244, 32); view.setUint32(248, 3);
     const doc = PdfDocument.create(), font = doc.embedFont(bytes);
     doc.addPage([200, 100]).drawText("A", { font, x: 10, y: 50 });
     expect(PdfDocument.load(doc.save()).extractText()).toBe("A");
@@ -335,7 +389,7 @@ describe("shared embedded TrueType fonts", () => {
     expect(resources).toHaveLength(1);
     const cmap = loaded.cos.resolve(dictGet(resources[0]!, "ToUnicode"));
     if (cmap?.kind !== "stream") throw new Error("Missing ToUnicode");
-    expect(parseToUnicodeCMap(loaded.cos.decodeStream(cmap)).decodeBytes(new Uint8Array([0, 1, 0, 2, 0, 0])).map(g => g.unicode)).toEqual(["A", "B", " "]);
+    expect(parseToUnicodeCMap(loaded.cos.decodeStream(cmap)).decodeBytes(new Uint8Array([0, 1, 0, 2, 0, 3])).map(g => g.unicode)).toEqual(["A", "B", " "]);
     expect(loaded.getPage(0).evaluateDisplayList().glyphs[0]!.unicode).toBe("A");
   });
 
@@ -356,8 +410,12 @@ describe("shared embedded TrueType fonts", () => {
   });
 
   it("keeps conflicting glyph mappings separate while sharing their program", () => {
-    const doc = PdfDocument.create(), font = doc.embedFont(buildSyntheticTrueTypeBytes());
-    const page = doc.addPage([200, 100]);
+    const bytes = buildSyntheticTrueTypeBytes(), view = new DataView(bytes.buffer);
+    // B and C both map to the same supported glyph.
+    view.setUint32(228, 66); view.setUint32(232, 66);
+    view.setUint32(224, 2);
+    view.setUint32(240, 67); view.setUint32(244, 67); view.setUint32(248, 1);
+    const doc = PdfDocument.create(), font = doc.embedFont(bytes), page = doc.addPage([200, 100]);
     for (const [index, text] of ["B", "C", "B", "C"].entries()) page.drawText(text, { font, x: 10, y: 80 - index * 20 });
     const loaded = PdfDocument.load(doc.save());
     expect(loaded.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode)).toEqual(["B", "C", "B", "C"]);

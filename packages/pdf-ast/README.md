@@ -47,6 +47,11 @@ const pdfBytes = doc.save({ normalizeContent: true });
 Metadata and form strings use PDFDocEncoding where possible and UTF-16BE
 otherwise, preserving Unicode characters through editing and saving.
 
+For custom fonts embedded with `doc.embedFont(bytes)`, `page.drawText()` rejects
+characters missing from the font with `PdfError` code `E_CAPABILITY`, naming the
+character and Unicode codepoint. The whole run is checked before page content,
+font resources or allocation accounting change; use a font that covers your text.
+
 When preserving the catalog, repeated tagged pages get separate structure branches,
 ParentTree keys, and annotation references. Unsupported duplicate relationships
 raise `E_CAPABILITY` before output is produced.

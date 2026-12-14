@@ -569,6 +569,12 @@ export function parseTrueTypeFont(bytes: Uint8Array, options: Pick<PdfFontAlloca
       return (sum * fontSize) / 1000;
     },
     encodeTextToCidHex(text: string): { hexBytes: Uint8Array; usedGlyphs: Map<number, string> } {
+      // Reject the entire run before charging its owner or creating font resources.
+      for (const ch of text) {
+        const cp = ch.codePointAt(0)!;
+        if (getGlyphId(cp) === 0) throw new PdfError("E_CAPABILITY",
+          `Custom font does not support character "${ch}" (U+${cp.toString(16).toUpperCase().padStart(4, "0")})`);
+      }
       allocation.admit(128 + text.length * 128);
       const out: number[] = [];
       const usedGlyphs = new Map<number, string>();
@@ -603,7 +609,7 @@ export function embedTrueTypeFontInCos(
   }
   const resources = cache.fonts.get(font) ?? [];
   resource: for (const resource of resources) {
-    // One glyph can stand for different Unicode characters (including .notdef).
+    // One glyph can stand for different Unicode characters.
     // Do not overwrite a mapping already used by an earlier text run.
     for (const [gid, ch] of usedGlyphs ?? []) {
       if (resource.glyphs.has(gid) && resource.glyphs.get(gid) !== ch) continue resource;

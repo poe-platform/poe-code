@@ -94,3 +94,24 @@ it("fills the fully covered interior of vertical intervals in bulk", () => {
   expect(pixels).toEqual(expected);
   expect(bulk).toBe(1);
 });
+
+it.each([2, 2.25])("stops ordinary fill rows at the outline bottom %s", top => {
+  const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 8, height: 8,
+    paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {
+      segments: [{ kind: "rect", x: 1, y: 8 - top - 2, width: 6, height: 2 }],
+      strokeWidth: 0, fillColor: { r: 1, g: 0, b: 0 }
+    } }] };
+  const fill = vi.spyOn(Uint8Array.prototype, "fill");
+  let pixels: Uint8Array, resets: number;
+  try {
+    pixels = renderDisplayListToBitmap(page, { scale: 1 }).data;
+    resets = fill.mock.calls.filter(([value]) => value === 0).length;
+  } finally { fill.mockRestore(); }
+  const expected = new Uint8Array(8 * 8 * 4).fill(255);
+  for (let y = 0; y < 8; y++) for (let x = 1; x < 7; x++) {
+    const covered = [0.125, 0.375, 0.625, 0.875].filter(dy => y + dy >= top && y + dy < top + 2).length;
+    expected[(y * 8 + x) * 4 + 1] = expected[(y * 8 + x) * 4 + 2] = Math.round(255 * (1 - covered / 4));
+  }
+  expect(pixels).toEqual(expected);
+  expect(resets).toBe(Math.ceil(top + 2) - Math.floor(top));
+});

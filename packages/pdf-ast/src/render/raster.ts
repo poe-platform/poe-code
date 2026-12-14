@@ -1203,7 +1203,10 @@ function *fillEdgesScanline4x4Steps(
   const clipMaxX = clipScreen ? Math.min(width - 1, Math.ceil(clipScreen[2]) - 1) : width - 1;
   const clipMaxY = clipScreen ? Math.min(height - 1, Math.ceil(clipScreen[3]) - 1) : height - 1;
   const startRow = Math.max(clipMinY, Math.floor(minY));
-  const endRow = Math.min(clipMaxY, Math.ceil(maxY));
+  const reuseCoverage = !degenerateEdges || (Array.isArray(degenerateEdges) && degenerateEdges.length === 0);
+  // Ordinary samples lie strictly inside their pixel row. The row at ceil(maxY)
+  // cannot intersect the outline; collapsed fills can still paint that boundary.
+  const endRow = Math.min(clipMaxY, Math.ceil(maxY) - (reuseCoverage ? 1 : 0));
   const startColumn = Math.max(clipMinX, Math.floor(minX));
   const endColumn = Math.min(clipMaxX, Math.floor(maxX));
   if (startRow > endRow || startColumn > endColumn) return;
@@ -1234,7 +1237,6 @@ function *fillEdgesScanline4x4Steps(
   const active: Edge[] | undefined = intersections ? [] : undefined;
   let band = edges;
   let verticalBand = false, bandEnd = startRow;
-  const reuseCoverage = !degenerateEdges || (Array.isArray(degenerateEdges) && degenerateEdges.length === 0);
   for (let py = startRow; py <= endRow; py++) {
     if (++work % 256 === 0) yield;
     if (!Array.isArray(edges) && (py - startRow) % 16 === 0) band = yield* cacheScanlineBandSteps(edges, py);

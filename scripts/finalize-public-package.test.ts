@@ -149,6 +149,22 @@ describe("standalone public npm artifacts", () => {
       expect(fs.readFileSync(root + "/" + filename, "utf8")).toBe(contents);
     }
   });
+  it("omits PDF development lockfiles while preserving runtime and unrelated locks", () => {
+    const root = "/package", modules = root + "/dist/node_modules";
+    const retained = { [root + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-bash" }),
+      [modules + "/other/yarn.lock"]: "unqualified lock" };
+    vol.reset();
+    for (const name of ["pdf-lib", "@pdf-lib/upng"]) Object.assign(retained, {
+      [modules + "/" + name + "/package.json"]: JSON.stringify({ name, main: "index.js" }),
+      [modules + "/" + name + "/index.js"]: "runtime", [modules + "/" + name + "/LICENSE.md"]: "MIT license"
+    });
+    vol.fromJSON(retained);
+    for (const name of ["pdf-lib", "@pdf-lib/upng"]) fs.writeFileSync(modules + "/" + name + "/yarn.lock", "development lock");
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(retained);
+    removeDevelopmentArtifacts(root);
+    expect(vol.toJSON()).toEqual(retained);
+  });
   it("retains UPNG's declared entry points while omitting its duplicate browser bundle", () => {
     const root = "/package", upng = root + "/dist/node_modules/@pdf-lib/upng";
     const manifest = { name: "@pdf-lib/upng", version: "1.0.1", main: "cjs/UPNG.js", module: "UPNG.js", unpkg: "dist/UPNG.min.js", types: "index.d.ts" };

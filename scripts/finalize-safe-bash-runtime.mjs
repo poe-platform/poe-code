@@ -8,6 +8,9 @@ export function finalizeBundledRuntime(directory) {
   // Keep the calendar pair together; dependency-free leaves qualify
   // independently. Retain complete canonical packages, including types/licenses.
   const modules = path.join(directory, "dist/node_modules");
+  for (const filename of ["pdf-lib/yarn.lock", "@pdf-lib/upng/yarn.lock"]) {
+    fs.rmSync(path.join(modules, filename), { force: true });
+  }
   for (const group of [
     [["moment", "2.31.0"], ["moment-timezone", "0.6.6"]],
     [["zod", "4.1.8"]], [["hyperdyperid", "1.2.0"]],

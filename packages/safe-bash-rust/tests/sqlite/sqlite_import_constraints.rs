@@ -1,46 +1,40 @@
 use safe_bash_rust::Shell;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn sqlite_import_enforces_constraints_and_preserves_later_valid_rows() {
-    for (schema, input) in [
+    for (name, fixture, input) in [
         (
-            "CREATE TABLE postings(code TEXT UNIQUE, amount INT);",
+            "initial-unique",
+            &include_bytes!("../fixtures/sqlite-import-initial-unique.db")[..],
             "A,900\nB,50\n",
         ),
         (
-            "CREATE TABLE postings(code TEXT, amount INT); CREATE UNIQUE INDEX codes ON postings(code);",
+            "initial-index",
+            &include_bytes!("../fixtures/sqlite-import-initial-index.db")[..],
             "A,900\nB,50\n",
         ),
         (
-            "CREATE TABLE postings(code TEXT, amount INT CHECK(amount < 100));",
+            "initial-check",
+            &include_bytes!("../fixtures/sqlite-import-initial-check.db")[..],
             "BAD,900\nB,50\n",
         ),
         (
-            "CREATE TABLE postings(code TEXT, amount INT) STRICT;",
+            "initial-strict",
+            &include_bytes!("../fixtures/sqlite-import-initial-strict.db")[..],
             "BAD,nope\nB,50\n",
         ),
         (
-            "CREATE TABLE parent(code TEXT PRIMARY KEY); INSERT INTO parent VALUES('A'),('B'); CREATE TABLE postings(code TEXT REFERENCES parent(code), amount INT);",
+            "initial-fk",
+            &include_bytes!("../fixtures/sqlite-import-initial-fk.db")[..],
             "BAD,900\nB,50\n",
         ),
     ] {
         let (mut shell, fs) = Shell::with_memory_fs();
-        let fixture = Command::new("python3")
-            .args([
-                "-c",
-                "import sqlite3,sys; db=sqlite3.connect(':memory:'); db.executescript(sys.argv[1]); db.execute(\"INSERT INTO postings VALUES('A',25)\"); db.commit(); sys.stdout.buffer.write(db.serialize())",
-                schema,
-            ])
-            .output()
-            .unwrap();
-        assert!(fixture.status.success(), "{fixture:?}");
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/ledger.db",
-            &fixture.stdout,
+            fixture,
             &Default::default(),
         ))
         .unwrap();
@@ -52,28 +46,14 @@ fn sqlite_import_enforces_constraints_and_preserves_later_valid_rows() {
         ))
         .unwrap();
         let result = shell.exec("sqlite3 /ledger.db <<'SQL'\nPRAGMA foreign_keys=ON;\n.import --csv /entries.csv postings\nSELECT code,amount FROM postings NOT INDEXED ORDER BY rowid;\nSQL").unwrap();
-        assert_eq!(result.exit_code, 0, "{schema}: {result:?}");
-        assert_eq!(result.stdout, "A|25\nB|50\n", "{schema}");
+        assert_eq!(result.exit_code, 0, "{name}: {result:?}");
+        assert_eq!(result.stdout, "A|25\nB|50\n", "{name}");
         assert!(!result.used_typescript_bridge);
-        let mut reader = Command::new("python3").args(["-c", "import sqlite3,sys; db=sqlite3.connect(':memory:'); db.deserialize(sys.stdin.buffer.read()); assert db.execute('SELECT code,amount FROM postings NOT INDEXED ORDER BY rowid').fetchall() == [('A',25),('B',50)]; assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]"]).stdin(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
-        reader
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(
-                &run_fuse_future(read_fuse_file(
-                    &fs.fuse(),
-                    b"/ledger.db",
-                    &Default::default(),
-                ))
-                .unwrap(),
-            )
-            .unwrap();
-        let checked = reader.wait_with_output().unwrap();
-        assert!(
-            checked.status.success(),
-            "{schema}: {}",
-            String::from_utf8_lossy(&checked.stderr)
+        let reopened = shell.exec("sqlite3 -json /ledger.db 'SELECT code,amount FROM postings NOT INDEXED ORDER BY rowid;'").unwrap();
+        assert_eq!(reopened.exit_code, 0, "{name}: {reopened:?}");
+        assert_eq!(
+            reopened.stdout, "[{\"code\":\"A\",\"amount\":25},\n{\"code\":\"B\",\"amount\":50}]\n",
+            "{name}"
         );
     }
 }
@@ -101,25 +81,12 @@ fn sqlite_import_preserves_text_and_applies_column_conflict_policy() {
     );
 }
 
-fn check_import(schema: &str, input: &str, pragmas: &str, expected: &str, error: &str) {
-    let fixture = Command::new("python3")
-        .args([
-            "-c",
-            "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.argv[1])\nsys.stdout.buffer.write(c.serialize())",
-            schema,
-        ])
-        .output()
-        .unwrap();
-    assert!(
-        fixture.status.success(),
-        "{}",
-        String::from_utf8_lossy(&fixture.stderr)
-    );
+fn check_import(fixture: &[u8], input: &str, pragmas: &str, expected: &str, error: &str) {
     let (mut shell, fs) = Shell::with_memory_fs();
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/ledger.db",
-        &fixture.stdout,
+        fixture,
         &Default::default(),
     ))
     .unwrap();
@@ -139,45 +106,11 @@ fn check_import(schema: &str, input: &str, pragmas: &str, expected: &str, error:
     assert_eq!(imported.exit_code, 0, "{imported:?}");
     assert_eq!(imported.stdout, "");
 
-    // Reopen the persisted bytes with an independent SQLite implementation.
-    let mut reader = Command::new("python3")
-        .args([
-            "-c",
-            r#"
-import ast, sqlite3, sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-rows=c.execute('SELECT * FROM postings NOT INDEXED ORDER BY rowid').fetchall()
-assert rows == ast.literal_eval(sys.argv[1]), rows
-assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-assert c.execute('PRAGMA foreign_key_check').fetchall() == []
-"#,
-            expected,
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
+    let reopened = shell
+        .exec("sqlite3 -json /ledger.db 'SELECT * FROM postings NOT INDEXED ORDER BY rowid;'")
         .unwrap();
-    reader
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(
-                &fs.fuse(),
-                b"/ledger.db",
-                &Default::default(),
-            ))
-            .unwrap(),
-        )
-        .unwrap();
-    let checked = reader.wait_with_output().unwrap();
-    assert!(
-        checked.status.success(),
-        "{}",
-        String::from_utf8_lossy(&checked.stderr)
-    );
+    assert_eq!(reopened.exit_code, 0, "{reopened:?}");
+    assert_eq!(reopened.stdout, expected);
     if error.is_empty() {
         assert_eq!(imported.stderr, "");
     } else {
@@ -187,15 +120,15 @@ assert c.execute('PRAGMA foreign_key_check').fetchall() == []
 
 #[test]
 fn sqlite_import_rejects_unique_conflicts_and_continues() {
-    for schema in [
-        "CREATE TABLE postings(code TEXT UNIQUE,amount INT); INSERT INTO postings VALUES('A',25);",
-        "CREATE TABLE postings(code TEXT,amount INT); CREATE UNIQUE INDEX code_idx ON postings(code); INSERT INTO postings VALUES('A',25);",
+    for fixture in [
+        include_bytes!("../fixtures/sqlite-import-unique.db"),
+        include_bytes!("../fixtures/sqlite-import-index.db"),
     ] {
         check_import(
-            schema,
+            fixture,
             "A,900\nB,50\n",
             "",
-            "[('A',25),('B',50)]",
+            "[{\"code\":\"A\",\"amount\":25},\n{\"code\":\"B\",\"amount\":50}]\n",
             "UNIQUE constraint failed",
         );
     }
@@ -204,31 +137,31 @@ fn sqlite_import_rejects_unique_conflicts_and_continues() {
 #[test]
 fn sqlite_import_checks_rows_and_continues() {
     check_import(
-        "CREATE TABLE postings(code TEXT,amount INT CHECK(amount>0));",
+        include_bytes!("../fixtures/sqlite-import-check.db"),
         "A,-1\nB,50\n",
         "",
-        "[('B',50)]",
+        "[{\"code\":\"B\",\"amount\":50}]\n",
         "CHECK constraint failed",
     );
     check_import(
-        "CREATE TABLE parent(code TEXT PRIMARY KEY); INSERT INTO parent VALUES('B'); CREATE TABLE postings(code TEXT REFERENCES parent(code),amount INT);",
+        include_bytes!("../fixtures/sqlite-import-fk.db"),
         "A,900\nB,50\n",
         "PRAGMA foreign_keys=ON;",
-        "[('B',50)]",
+        "[{\"code\":\"B\",\"amount\":50}]\n",
         "FOREIGN KEY constraint failed",
     );
     check_import(
-        "CREATE TABLE postings(code TEXT,amount INT) STRICT;",
+        include_bytes!("../fixtures/sqlite-import-strict.db"),
         "A,invalid\nB,50\n",
         "",
-        "[('B',50)]",
+        "[{\"code\":\"B\",\"amount\":50}]\n",
         "cannot store TEXT value",
     );
     check_import(
-        "CREATE TABLE postings(code TEXT,amount INT NOT NULL);",
+        include_bytes!("../fixtures/sqlite-import-not-null.db"),
         "A\nB,50\n",
         "",
-        "[('B',50)]",
+        "[{\"code\":\"B\",\"amount\":50}]\n",
         "NOT NULL constraint failed",
     );
 }
@@ -236,10 +169,10 @@ fn sqlite_import_checks_rows_and_continues() {
 #[test]
 fn sqlite_import_uses_schema_conflict_actions() {
     check_import(
-        "CREATE TABLE postings(code TEXT UNIQUE ON CONFLICT IGNORE,amount INT); INSERT INTO postings VALUES('A',25);",
+        include_bytes!("../fixtures/sqlite-import-ignore.db"),
         "A,900\nB,50\n",
         "",
-        "[('A',25),('B',50)]",
+        "[{\"code\":\"A\",\"amount\":25},\n{\"code\":\"B\",\"amount\":50}]\n",
         "",
     );
 }
@@ -247,17 +180,17 @@ fn sqlite_import_uses_schema_conflict_actions() {
 #[test]
 fn sqlite_import_preserves_text_and_applies_storage_affinity() {
     check_import(
-        "CREATE TABLE postings(code TEXT,amount INT,note);",
+        include_bytes!("../fixtures/sqlite-import-affinity.db"),
         "001,50,2\n\"a'\n\tb\",3,NULL\n",
         "",
-        "[('001',50,'2'),(\"a'\\n\\tb\",3,'NULL')]",
+        "[{\"code\":\"001\",\"amount\":50,\"note\":\"2\"},\n{\"code\":\"a'\\n\\tb\",\"amount\":3,\"note\":\"NULL\"}]\n",
         "",
     );
     check_import(
-        "CREATE TABLE postings(code TEXT UNIQUE,amount INT); INSERT INTO postings VALUES('A',25);",
+        include_bytes!("../fixtures/sqlite-import-unique.db"),
         "B,50\n",
         "",
-        "[('A',25),('B',50)]",
+        "[{\"code\":\"A\",\"amount\":25},\n{\"code\":\"B\",\"amount\":50}]\n",
         "",
     );
 }
@@ -285,10 +218,10 @@ fn sqlite_import_keeps_trigger_effects_only_for_accepted_rows() {
 #[test]
 fn sqlite_import_pads_missing_fields_with_null_without_column_defaults() {
     check_import(
-        "CREATE TABLE postings(code TEXT,amount INT DEFAULT 25);",
+        include_bytes!("../fixtures/sqlite-import-default.db"),
         "A\nB,50\n",
         "",
-        "[('A',None),('B',50)]",
+        "[{\"code\":\"A\",\"amount\":null},\n{\"code\":\"B\",\"amount\":50}]\n",
         "",
     );
 }

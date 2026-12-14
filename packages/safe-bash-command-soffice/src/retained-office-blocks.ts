@@ -38,6 +38,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   documentSubject?: SofficeSnapshot | undefined;
   documentAuthor?: SofficeSnapshot | undefined;
   documentTitle?: SofficeSnapshot | undefined;
+  documentRevision?: SofficeSnapshot | undefined;
   bookmarks?: NonNullable<RetainedTextBlocks["bookmarks"]>;
   bookmarkRanges?: (snapshot: RetainedTextSnapshot, index: number) => AsyncIterable<RetainedBookmark>;
   comments?: NonNullable<RetainedTextBlocks["comments"]>;

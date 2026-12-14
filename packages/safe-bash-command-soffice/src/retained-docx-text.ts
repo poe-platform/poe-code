@@ -123,6 +123,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const core = await names.get(await literal("docProps/core.xml"));
     if (core) {
       documentBlocks.documentKeywords = await retainDocumentProperty(storage, core, context, "keywords", "http://schemas.openxmlformats.org/package/2006/metadata/core-properties");
+      documentBlocks.documentRevision = await retainDocumentProperty(storage, core, context, "revision", "http://schemas.openxmlformats.org/package/2006/metadata/core-properties");
       documentBlocks.documentTitle = await retainDocumentProperty(storage, core, context, "title");
       documentBlocks.documentSubject = await retainDocumentProperty(storage, core, context, "subject");
       documentBlocks.documentAuthor = await retainDocumentProperty(storage, core, context, "creator");

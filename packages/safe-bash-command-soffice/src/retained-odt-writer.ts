@@ -695,12 +695,18 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode("</office:automatic-styles><office:master-styles>"); yield* read(masterSpan);
     yield encoder.encode("</office:master-styles></office:document-styles>");
   })(), attributes);
-  const title = document.documentTitle;
-  if (title?.size) await writer.addSource("meta.xml", (async function* () {
-    yield encoder.encode('<?xml version="1.0" encoding="UTF-8"?><office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" office:version="1.3"><office:meta><dc:title>');
-    const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
-    for await (const bytes of read(title)) yield encoder.encode(escape(decoder.decode(bytes, {stream: true})));
-    yield encoder.encode(escape(decoder.decode()) + "</dc:title></office:meta></office:document-meta>");
+  const properties = [["dc:title", document.documentTitle], ["meta:editing-cycles", document.documentRevision]] as const;
+  const hasMetadata = properties.some(([, value]) => value?.size);
+  if (hasMetadata) await writer.addSource("meta.xml", (async function* () {
+    yield encoder.encode('<?xml version="1.0" encoding="UTF-8"?><office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" office:version="1.3"><office:meta>');
+    for (const [name, value] of properties) {
+      if (!value?.size) continue;
+      yield encoder.encode(`<${name}>`);
+      const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+      for await (const bytes of read(value)) yield encoder.encode(escape(decoder.decode(bytes, {stream: true})));
+      yield encoder.encode(escape(decoder.decode()) + `</${name}>`);
+    }
+    yield encoder.encode("</office:meta></office:document-meta>");
   })(), attributes);
   const hasSettings = hasFootnotes || endnoteCount || gutterAtTop || hasTables || document.tabOverMargin !== undefined;
   if (hasSettings) await writer.addSource("settings.xml", (async function* () {
@@ -737,7 +743,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
   }
   await writer.addSource("META-INF/manifest.xml", (async function* () {
     yield encoder.encode(`<?xml version="1.0"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="${mime}"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/>`);
-    if (title?.size) yield encoder.encode('<manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>');
+    if (hasMetadata) yield encoder.encode('<manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>');
     if (hasSettings) yield encoder.encode('<manifest:file-entry manifest:full-path="settings.xml" manifest:media-type="text/xml"/>');
     for (let index = 0; index < imageCount; index++) {
       const png = await images.get(BigInt(index * 3 + 2));

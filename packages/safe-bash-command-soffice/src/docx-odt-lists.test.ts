@@ -173,7 +173,7 @@ it("retains list identity, nested restarts, overrides and paragraph controls", a
   const nested = list.children.map(item => item.children.find(node => node.localName === "list")!);
   assert.equal(nested.length, 2);
   for (const child of nested) {
-    const style = content.find(node => node.localName === "list-style" && attr(node, "name") === attr(child, "style-name"))!.children[0]!;
+    const style = content.find(node => node.localName === "list-style" && attr(node, "name") === attr(child, "style-name"))!.children.find(node => attr(node, "level") === "2")!;
     assert.equal(attr(style, "level"), "2");
     assert.equal(attr(style, "num-format"), "i");
     assert.equal(attr(style, "num-prefix"), "(");
@@ -207,8 +207,8 @@ it("keeps Unicode bullet definitions, label formatting, nesting and surrounding 
   assert.deepEqual(body.children[1]!.children.map(node => node.localName), ["list-item", "list-item"]);
   assert.equal(body.children[1]!.children[0]!.children[1]!.localName, "list");
   const levels = content.filter(node => node.localName === "list-level-style-bullet");
-  assert.deepEqual(levels.map(node => attr(node, "bullet-char")), ["•", "▪", "•"]);
-  assert.deepEqual(levels.map(node => attr(node, "level")), ["1", "2", "1"]);
+  assert.deepEqual(levels.map(node => attr(node, "bullet-char")), ["•", "•", "▪", "•"]);
+  assert.deepEqual(levels.map(node => attr(node, "level")), ["1", "1", "2", "1"]);
   assert.ok(!content.some(node => attr(node, "start-value") || attr(node, "continue-list")));
   for (const level of levels) {
     const marker = content.find(node => node.localName === "style" && attr(node, "name") === attr(level, "style-name"))!.children[0]!;

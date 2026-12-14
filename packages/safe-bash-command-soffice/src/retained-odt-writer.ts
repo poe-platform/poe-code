@@ -326,7 +326,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     if (tableOpen) await append(masters, "</table:table>");
     await append(masters, paragraphOpen ? "</text:p>" : "<text:p/>");
   };
-  const lists: {id: number; number: number; item: "list-item" | "list-header"}[] = [];
+  const lists: {id: number; number: number; item: "list-item" | "list-header"; definition: SofficeSnapshot}[] = [];
   const previousLists = new IntegerTable(storage);
   const closeLists = async (depth: number) => {
     while (lists.length > depth) await append(body, `</text:${lists.pop()!.item}></text:list>`);
@@ -364,10 +364,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       await previousLists.set(key, BigInt(serial));
       const tag = bullet ? "text:list-level-style-bullet" : "text:list-level-style-number";
       const properties = bullet ? `text:bullet-char="${escape(list.template)}"` : `style:num-format="${formats[list.format] ?? "1"}" style:num-prefix="${escape(prefix)}" style:num-suffix="${escape(suffix)}"${list.format.endsWith("Letter") ? ' style:num-letter-sync="true"' : ""} text:display-levels="${displayed}" text:start-value="${list.number}"`;
-      await append(styles, `<text:list-style style:name="${name}"><${tag} text:level="${level}" text:style-name="${markerStyle}" ${properties}><style:list-level-properties text:list-level-position-and-space-mode="label-alignment" fo:text-align="${list.alignment === "center" ? "center" : list.alignment === "right" || list.alignment === "end" ? "right" : "left"}"><style:list-level-label-alignment text:label-followed-by="${list.suffix === "\t" ? "listtab" : list.suffix === " " ? "space" : "nothing"}" text:list-tab-stop-position="${tab}pt" fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"/></style:list-level-properties></${tag}></text:list-style>`);
+      await append(styles, `<text:list-style style:name="${name}">`);
+      // Parent placeholders resolve formats inside this style, not its enclosing lists.
+      for (const ancestor of lists) await styles.add(ancestor.definition);
+      const first = styles.count;
+      await append(styles, `<${tag} text:level="${level}" text:style-name="${markerStyle}" ${properties}><style:list-level-properties text:list-level-position-and-space-mode="label-alignment" fo:text-align="${list.alignment === "center" ? "center" : list.alignment === "right" || list.alignment === "end" ? "right" : "left"}"><style:list-level-label-alignment text:label-followed-by="${list.suffix === "\t" ? "listtab" : list.suffix === " " ? "space" : "nothing"}" text:list-tab-stop-position="${tab}pt" fo:margin-left="${indent.left}pt" fo:text-indent="${indent.firstLine}pt"/></style:list-level-properties></${tag}>`);
+      const definition = await styles.finish(first);
+      await append(styles, "</text:list-style>");
       const item = level === list.level + 1 ? "list-item" : "list-header";
       await append(body, `<text:list xml:id="${name}" text:style-name="${name}"${bullet || previous === undefined ? "" : ` text:continue-list="List${previous}"`}><text:${item}${!bullet && item === "list-item" && (previousNumber === undefined || BigInt(list.number) !== previousNumber + 1n) ? ` text:start-value="${list.number}"` : ""}>`);
-      lists.push({id: list.id, number: list.number, item});
+      lists.push({id: list.id, number: list.number, item, definition});
     }
   };
   let breakBefore: "page" | "column" | undefined;

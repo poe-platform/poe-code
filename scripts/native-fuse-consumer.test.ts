@@ -15,13 +15,21 @@ it.each([
   ["directory-entries", "Installed native FUSE directory lost or repeated entries"],
   ["directory-cookie", "Installed native FUSE directory cookie must advance"],
   ["directory-replay", "Installed native FUSE directory cookie replay"],
-  ["directory-release", "Installed native FUSE directory handle survived release"]
+  ["directory-release", "Installed native FUSE directory handle survived release"],
+  ["mutation-rename", "Installed native FUSE rename left the old path"],
+  ["mutation-unlink", "Installed native FUSE unlink left the renamed path"],
+  ["mutation-retained-read", "Installed native FUSE retained handle lost bytes"],
+  ["mutation-retained-write", "Installed native FUSE retained handle lost writes"]
 ] as const)("checks the installed native filesystem: %s", async (defect, message) => {
   const expected = Buffer.from('{"name":"native-consumer"}');
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/package.json", expected);
   await writeFuseFile(fs, "/second", expected);
-  const destroy = vi.spyOn(fs, "destroy");
+  const originalDestroy = fs.destroy.bind(fs);
+  const destroy = vi.spyOn(fs, "destroy").mockImplementation(async () => {
+    await expect(fs.lookup(fs.root, new TextEncoder().encode("native-mutations"))).rejects.toMatchObject({ code: "ENOENT" });
+    await originalDestroy();
+  });
   const release = vi.spyOn(fs, "release");
   const releasedir = vi.spyOn(fs, "releasedir");
   if (defect === "seek") fs.seekEnd = async () => 0n;
@@ -45,13 +53,30 @@ it.each([
     };
   }
   if (defect === "directory-release") releasedir.mockResolvedValue();
+  if (defect === "mutation-rename") fs.rename = async () => {};
+  if (defect === "mutation-unlink") {
+    const unlink = fs.unlink.bind(fs);
+    fs.unlink = async (parent, name, ...args) => {
+      fs.unlink = unlink;
+      if (new TextDecoder().decode(name) !== "renamed") await unlink(parent, name, ...args);
+    };
+  }
+  if (defect === "mutation-retained-read" || defect === "mutation-retained-write") {
+    const unlink = fs.unlink.bind(fs);
+    fs.unlink = async (...args) => {
+      await unlink(...args);
+      if (new TextDecoder().decode(args[1]) !== "renamed") return;
+      if (defect === "mutation-retained-read") fs.read = async () => new Uint8Array();
+      else fs.write = async (_ino, _fh, _offset, data) => data.length;
+    };
+  }
   const open = vi.fn(async () => fs);
   vi.doMock("node:fs/promises", () => ({ readFile: async () => expected, readdir: async () => ["package.json", "second"] }));
   vi.doMock("@poe-platform/safe-fs/node", () => ({ openRealFuseFileSystem: open }));
   if (defect === "valid") await import("./fixtures/native-fuse-consumer.mjs");
   else await expect(import("./fixtures/native-fuse-consumer.mjs")).rejects.toThrow(message);
   expect(open).toHaveBeenCalledExactlyOnceWith(process.cwd());
-  expect(release).toHaveBeenCalledOnce();
-  if (defect === "valid" || defect.startsWith("directory-")) expect(releasedir).toHaveBeenCalledOnce();
+  expect(release).toHaveBeenCalled();
+  if (defect === "valid" || defect.startsWith("directory-") || defect.startsWith("mutation-")) expect(releasedir).toHaveBeenCalled();
   expect(destroy).toHaveBeenCalledOnce();
 });

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile, readdir } from "node:fs/promises";
-import { FsError, openFuseFile, readFuseFile } from "@poe-platform/safe-fs/core";
+import { FsError, mkdirFusePath, openFuseFile, readFuseFile, removeFusePath, renameFusePath, writeFuseFile } from "@poe-platform/safe-fs/core";
 import { openRealFuseFileSystem } from "@poe-platform/safe-fs/node";
 
 const expected = await readFile(new URL("./package.json", import.meta.url));
@@ -49,6 +49,42 @@ try {
   }
   await assert.rejects(fs.readdir(fs.root, directory, 0n, 1),
     error => error instanceof FsError && error.code === "EBADF", "Installed native FUSE directory handle survived release");
+
+  // Both runtimes use this same consumer sequentially; remove the fixture even on failure.
+  await mkdirFusePath(fs, "/native-mutations");
+  try {
+    const encoder = new TextEncoder();
+    const original = encoder.encode("original");
+    const changed = encoder.encode("modified");
+    const replacement = encoder.encode("replacement");
+    await writeFuseFile(fs, "/native-mutations/file", original);
+    const retained = await openFuseFile(fs, "/native-mutations/file", { flag: "r", access: "readwrite" });
+    try {
+      await renameFusePath(fs, "/native-mutations/file", "/native-mutations/renamed");
+      await assert.rejects(readFuseFile(fs, "/native-mutations/file"),
+        error => error instanceof FsError && error.code === "ENOENT", "Installed native FUSE rename left the old path");
+      assert.deepEqual(await readFuseFile(fs, "/native-mutations/renamed"), original,
+        "Installed native FUSE rename lost bytes");
+      await removeFusePath(fs, "/native-mutations/renamed");
+      await assert.rejects(readFuseFile(fs, "/native-mutations/renamed"),
+        error => error instanceof FsError && error.code === "ENOENT", "Installed native FUSE unlink left the renamed path");
+      await writeFuseFile(fs, "/native-mutations/file", replacement);
+      assert.deepEqual(await fs.read(retained.ino, retained.fh, 0n, 64), original,
+        "Installed native FUSE retained handle lost bytes after rename, unlink and path reuse");
+      assert.equal(await fs.write(retained.ino, retained.fh, 0n, changed), changed.length,
+        "Installed native FUSE retained handle returned the wrong write count");
+      assert.deepEqual(await fs.read(retained.ino, retained.fh, 0n, 64), changed,
+        "Installed native FUSE retained handle lost writes after unlink");
+      assert.deepEqual(await readFuseFile(fs, "/native-mutations/file"), replacement,
+        "Installed native FUSE retained writes changed the replacement file");
+    } finally {
+      await retained.release();
+    }
+    await assert.rejects(fs.read(retained.ino, retained.fh, 0n, 1),
+      error => error instanceof FsError && error.code === "EBADF", "Installed native FUSE retained handle survived release");
+  } finally {
+    await removeFusePath(fs, "/native-mutations", { recursive: true });
+  }
 } finally {
   await fs.destroy();
 }

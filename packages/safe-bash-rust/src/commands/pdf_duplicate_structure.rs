@@ -389,7 +389,7 @@ impl Repair<'_> {
             next = next.checked_add(1)?;
             self.save(annot.value, Some(annot.reference.reference()?.0))?;
         }
-        if next > 9_007_199_254_740_991 {
+        if next as u64 > 9_007_199_254_740_991 {
             return None;
         }
         let mut original_tree = self.read(&tree)?;

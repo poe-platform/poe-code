@@ -175,7 +175,8 @@ export async function editDocumentControlRepeats(input: Uint8Array, options: Doc
   const prospective = { changed: true, changes, output: dryRun ? null : { path: inPlace ? identity?.path ?? null : output ?? null, bytes: Math.min(settings.limits.maxArchiveBytes, Number.MAX_SAFE_INTEGER), sha256: "0".repeat(64) }, dryRun: dryRun ?? false };
   budget.check("serializedOutput", new TextEncoder().encode(JSON.stringify({ version: 1, operation: "controls.repeat", ok: true, data: prospective, affected: 1, locations: [after], warnings: [], errors: [] }) + "\n").length);
   xml.replaceElement(content, replacement);
-  const staged: DocumentArchive = planner.discardReplacedImageRelationships(planner.finish(editor), content, location.value.part);
+  let staged: DocumentArchive = planner.discardReplacedImageRelationships(planner.finish(editor), content, location.value.part);
+  staged = planner.discardReplacedComments(staged, content, location.value.part);
   const published = await publishDocumentArchive(staged, { ...(identity ? { input: identity } : {}), ...(output === undefined ? {} : { output }), ...(inPlace === undefined ? {} : { inPlace }), ...(force === undefined ? {} : { force }), ...(dryRun === undefined ? {} : { dryRun }), ...(json === undefined ? {} : { json }) }, { ...context, budget }, archive);
   return { ...prospective, output: published.published.length ? { path: published.published[0]!.path, bytes: published.published[0]!.bytes, sha256: published.archiveSha256! } : null };
 }

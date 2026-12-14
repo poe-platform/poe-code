@@ -27,6 +27,7 @@ it("owns cloned classic-comment bodies and anchors while retaining original iden
   const planner = new ControlClonePlanner(archive, textContext); const first = planner.clone(xml, item, "/word/document.xml"), second = planner.clone(xml, item, "/word/document.xml");
   expect(first.xml).not.toContain('w:id="9"'); expect(second.xml).not.toBe(first.xml);
   const staged = planner.finish(editor); const stored = new TextDecoder().decode(staged.members.find(member => member.name === "word/comments.xml")!.bytes);
+  expect(planner.discardReplacedComments(staged, item, "/word/document.xml")).toBe(staged);
   expect(stored.split('<w:comment ').length - 1).toBe(3); expect(stored).toContain('w:id="9"'); expect(stored.split('w:author="Editor"').length - 1).toBe(3); expect(stored.split('w:date="2025-01-01T00:00:00Z"').length - 1).toBe(3);
   const native = { ...archive, members: archive.members.map(member => member.name !== "word/document.xml" ? member : { ...member, bytes: new TextEncoder().encode(new TextDecoder().decode(member.bytes).replace('<w:sdt><w:sdtPr><w:id w:val="7"/>', '<w:sdt xmlns:v="http://schemas.microsoft.com/office/word/2012/wordml"><w:sdtPr><w:id w:val="1"/><v:repeatingSection/></w:sdtPr><w:sdtContent><w:sdt><w:sdtPr><v:repeatingSectionItem/><w:id w:val="7"/>').replace('</w:body>', '</w:sdtContent></w:sdt></w:body>')) }) };
   const fs = Volume.fromJSON({ "/input": "", "/output": "" }); await writeArchive(native, { async write(bytes) { fs.appendFileSync("/input", bytes); } }, { order: "input", compression: "store" }, textContext);
@@ -36,7 +37,7 @@ it("owns cloned classic-comment bodies and anchors while retaining original iden
   const publishedXml = new TextDecoder().decode(published.members.find(member => member.name === "word/document.xml")!.bytes);
   expect(publishedXml.split('<w:commentRangeStart').length - 1).toBe(2); expect(publishedXml).not.toContain('w:id="9"');
   const publishedComments = new TextDecoder().decode(published.members.find(member => member.name === "word/comments.xml")!.bytes);
-  expect(publishedComments.split('w:author="Editor"').length - 1).toBe(3); expect(publishedComments.split('w:date="2025-01-01T00:00:00Z"').length - 1).toBe(3);
+  expect(publishedComments.split('w:author="Editor"').length - 1).toBe(2); expect(publishedComments.split('w:date="2025-01-01T00:00:00Z"').length - 1).toBe(2);
 
 });
 

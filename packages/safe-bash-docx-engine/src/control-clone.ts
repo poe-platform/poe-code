@@ -282,6 +282,41 @@ export class ControlClonePlanner {
     return { ...archive, members: archive.members.map(item => item === member ? { ...item, bytes } : item) };
   }
 
+  /** Retire only comments owned by preflighted items that repeat has replaced. */
+  discardReplacedComments(archive: DocumentArchive, replaced: XmlElement, owner: string): DocumentArchive {
+    const budget = this.#context.budget, obsolete = new Set<number>();
+    for (const node of nodes(replaced, budget)) {
+      if (node.namespace !== replaced.namespace || node.localName !== "commentReference") continue;
+      budget.charge("retainedBytes", 32);
+      obsolete.add(number(attribute(node, "id"), false, Number.MAX_SAFE_INTEGER));
+    }
+    if (!obsolete.size) return archive;
+    // Check staged physical stories, including inactive branches, before removal.
+    for (const member of archive.members) {
+      budget.charge("work", 1);
+      if (!this.#source.has("/" + member.name)) continue;
+      for (const node of nodes(parseDocumentXml(member.bytes, {}, budget).root, budget)) {
+        if (word.includes(node.namespace) && ["commentRangeStart", "commentRangeEnd", "commentReference"].includes(node.localName))
+          obsolete.delete(number(attribute(node, "id"), false, Number.MAX_SAFE_INTEGER));
+      }
+    }
+    if (!obsolete.size) return archive;
+    const edge = this.#package.relationships(owner).find(edge => relationships.some(namespace => edge.reltype === `${namespace}/comments`))!;
+    const name = edge.target_part.partname.slice(1);
+    budget.charge("work", archive.members.length);
+    const member = archive.members.find(member => member.name === name)!;
+    const xml = new DocumentXmlEditor(member.bytes, {}, undefined, budget);
+    for (const body of xml.root.children) {
+      budget.charge("work", 1);
+      if (body.namespace === replaced.namespace && body.localName === "comment" && obsolete.has(number(attribute(body, "id"), false, Number.MAX_SAFE_INTEGER)))
+        xml.replaceElement(body, "");
+    }
+    const bytes = xml.serialize();
+    budget.charge("work", archive.members.length);
+    budget.charge("retainedBytes", archive.members.length * 8);
+    return { ...archive, members: archive.members.map(item => item === member ? { ...item, bytes } : item) };
+  }
+
   finish(editor: DocumentArchiveEditor): DocumentArchive {
     for (const [owner, additions] of this.#relationships) {
       const slash = owner.lastIndexOf("/"), name = owner.slice(1, slash + 1) + "_rels/" + owner.slice(slash + 1) + ".rels"; const xml = editor.xml(name); const prefix = xml.root.name.includes(":") ? xml.root.name.slice(0, xml.root.name.indexOf(":") + 1) : "";

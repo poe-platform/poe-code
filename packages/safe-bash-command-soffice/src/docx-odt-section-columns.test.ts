@@ -38,9 +38,9 @@ function inspect(output: Uint8Array, count: number, explicit: boolean) {
     assert.deepEqual(widths, expected);
     assert.equal(widths.reduce((a, b) => a + b, 0), 65535);
     for (const [index, node] of columns.children.entries()) {
-      const start = index ? 18 : 0, end = index + 1 < count ? 18 : 0;
-      assert.equal(attr(node, "start-indent"), `${start}pt`);
-      assert.equal(attr(node, "end-indent"), `${end}pt`);
+      const start = index ? 6.35 : 0, end = index + 1 < count ? 6.35 : 0;
+      assert.equal(attr(node, "start-indent"), `${start}mm`);
+      assert.equal(attr(node, "end-indent"), `${end}mm`);
     }
   }
   assert.deepEqual(section.children.map(text), Array.from({length: 70}, (_, i) => `Paragraph ${i}: natural column flow preserves this text.`));
@@ -108,14 +108,24 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel", 
   } finally {await backing.destroy();}
 });
 
-// Compact recorded outputs from LibreOffice WASM 2.7.2, including odd mm100 gaps.
-for (const [widths, gap, expected] of [
-  [[132, 264], 720, [22756, 42779]],
-  [[198, 198], 720, [32767, 32768]],
-  [[144, 288], 0, [21845, 43690]],
-  [[138, 276], 360, [22296, 43239]],
-  [[137.95, 276], 361, [22295, 43240]],
-  [[90, 90, 180], 720, [16383, 19114, 30038]]
+// Recorded LibreOffice WASM 2.7.2 widths and integer-mm100 half-gap controls.
+// The 3/121-twip raw half-gaps shifted reread text by 0.05pt; these indents
+// matched all 18 reference ODT rereads, including the ordinary gap controls.
+for (const [widths, gap, expected, halfGap] of [
+  [[132, 264], 720, [22756, 42779], 6.35],
+  [[198, 198], 720, [32767, 32768], 6.35],
+  [[144, 288], 0, [21845, 43690], 0],
+  [[138, 276], 360, [22296, 43239], 3.17],
+  [[137.95, 276], 361, [22295, 43240], 3.18],
+  [[90, 90, 180], 720, [16383, 19114, 30038], 6.35],
+  [[215.95, 216], 1, [32763, 32772], 0.01],
+  [[215.9, 216], 2, [32758, 32777], 0.02],
+  [[215.85, 216], 3, [32754, 32781], 0.02],
+  [[125, 270.15], 737, [21758, 43777], 6.5],
+  [[270.15, 125], 737, [43776, 21759], 6.5],
+  [[120, 120, 191.9], 1, [18207, 18211, 29117], 0.01],
+  [[50, 180, 201.8], 2, [7593, 27321, 30621], 0.02],
+  [[140, 140, 139.9], 121, [21695, 22151, 21689], 1.06]
 ] as const) it(`normalizes explicit ODT columns ${widths.join("/")} with ${gap} twip gaps`, async () => {
   const input = source(widths.length, true, [...widths], gap), original = input.slice();
   const files = new Map([["/source.docx", input]]);
@@ -125,7 +135,7 @@ for (const [widths, gap, expected] of [
   const nodes = [...elements(parseXml(decode(entries.get("content.xml")), {retainContent: true}))];
   const columns = nodes.find(node => node.localName === "columns")!;
   assert.deepEqual(columns.children.map(node => Number(attr(node, "rel-width")!.slice(0, -1))), expected);
-  assert.deepEqual(columns.children.map(node => [attr(node, "start-indent"), attr(node, "end-indent")]), widths.map((_, index) => [`${index ? gap / 40 : 0}pt`, `${index + 1 < widths.length ? gap / 40 : 0}pt`]));
+  assert.deepEqual(columns.children.map(node => [attr(node, "start-indent"), attr(node, "end-indent")]), widths.map((_, index) => [`${index ? halfGap : 0}mm`, `${index + 1 < widths.length ? halfGap : 0}mm`]));
   assert.deepEqual(nodes.find(node => node.localName === "section")!.children.map(text), Array.from({length: 70}, (_, i) => `Paragraph ${i}: natural column flow preserves this text.`));
   const styles = [...elements(parseXml(decode(entries.get("styles.xml"))))];
   const page = styles.find(node => node.localName === "page-layout-properties")!;

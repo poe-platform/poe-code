@@ -608,13 +608,12 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         const total = measured.reduce((sum, column, index) => sum + column.width + (index + 1 < count ? column.gap : 0), 0);
         const scale = 65535 / total;
         let remaining = 65535;
-        for (const [index, column] of columns.entries()) {
-          const start = index ? columns[index - 1]!.gap / 2 : 0, end = index + 1 < count ? column.gap / 2 : 0;
+        for (let index = 0; index < count; index++) {
           const left = index ? Math.floor(measured[index - 1]!.gap / 2) : 0;
           const right = index + 1 < count ? Math.floor(measured[index]!.gap / 2) : 0;
           const width = index + 1 === count ? remaining : Math.floor((measured[index]!.width + left + right) * scale);
           remaining -= width;
-          properties += `<style:column style:rel-width="${width}*" fo:start-indent="${start}pt" fo:end-indent="${end}pt"/>`;
+          properties += `<style:column style:rel-width="${width}*" fo:start-indent="${left / 100}mm" fo:end-indent="${right / 100}mm"/>`;
         }
       }
       properties += "</style:columns></style:section-properties>";

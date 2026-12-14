@@ -36,7 +36,7 @@ function inspect(output: Uint8Array, format: "pdf" | "odt", expected: typeof ref
   assert.deepEqual([...elements(section)].filter(node => node.localName === "p").map(node => [...elements(node)].flatMap(element => element.content.filter(part => part.kind === "text").map(part => part.text)).join("")), expected.labels);
   if (expected.relativeWidths.length) {
     assert.deepEqual(columns.children.map(node => Number(attr(node, "rel-width")!.slice(0, -1))), expected.relativeWidths);
-    assert.deepEqual(columns.children.map(node => [attr(node, "start-indent"), attr(node, "end-indent")]), expected.labels.map((_, index) => [`${index ? 9 : 0}pt`, `${index + 1 < expected.labels.length ? 9 : 0}pt`]));
+    assert.deepEqual(columns.children.map(node => [attr(node, "start-indent"), attr(node, "end-indent")]), expected.labels.map((_, index) => [`${index ? 3.17 : 0}mm`, `${index + 1 < expected.labels.length ? 3.17 : 0}mm`]));
   } else assert.equal(attr(columns, "column-gap"), "18pt");
 }
 

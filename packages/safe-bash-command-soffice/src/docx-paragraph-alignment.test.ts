@@ -50,7 +50,7 @@ const alignmentCases = [
   ["direct left over default", style("Normal", "center", "", true), '<w:jc w:val="left"/>', "left"],
   ["unselected style", centered, "", "left"]
 ];
-for (const route of routes) if (route !== "libreoffice") for (const [label, definitions, properties, alignment] of alignmentCases) {
+for (const route of ["sync", "file"] as const) for (const [label, definitions, properties, alignment] of alignmentCases) {
   it(`resolves paragraph alignment from ${label} (${route})`, async () => {
     const output = await convert(styledDocument(definitions!, properties!), route);
     const glyphs = PdfDocument.load(output).getPage(0).evaluateDisplayList().glyphs;
@@ -73,7 +73,7 @@ for (const route of routes) it(`centers the default-style reference fixture (${r
   assert.ok(Math.abs(glyphs[0]!.matrix[4] - 261.2) < 0.2, `x=${glyphs[0]!.matrix[4]}`);
 });
 
-for (const route of routes) if (route !== "libreoffice") for (const alignment of [undefined, "left", "center", "right"]) for (const before of [false, true]) {
+for (const route of ["sync", "file"] as const) for (const alignment of [undefined, "left", "center", "right"]) for (const before of [false, true]) {
   it(`positions each DOCX line and preserves neighboring paragraphs (${route}, ${alignment ?? "absent"}, break=${before})`, async () => {
     const output = await convert(document(alignment, undefined, before), route), pdf = PdfDocument.load(output);
     const independent = await PDFDocument.load(output), font = await independent.embedFont(StandardFonts.Helvetica);

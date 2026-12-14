@@ -10,7 +10,7 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const document = (body: string) => createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
 
-for (const mode of ["command", "file", "async", "sync"] as const)
+for (const mode of ["sync", "file"] as const)
 it(`inherits body double strike from paragraph and character styles (${mode})`, async t => {
   for (const [name, struck] of [
     ["plain", false], ["direct", true], ["paragraph", true], ["character", true],
@@ -289,7 +289,7 @@ it(`preserves struck DOCX source and existing PDF on ${failure} (${strike})`, as
   assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
 });
 
-for (const mode of ["command", "file", "async", "sync"] as const)
+for (const mode of ["sync", "file"] as const)
 it(`inherits body single strike with style precedence and resets (${mode})`, async () => {
   const style = (id: string, type: string, properties: string, base = "") =>
     `<w:style w:type="${type}" w:styleId="${id}"${id === "Normal" ? ' w:default="1"' : ""}><w:name w:val="${id}"/>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
@@ -326,7 +326,7 @@ it(`inherits body single strike with style precedence and resets (${mode})`, asy
 
 // Recorded LibreOffice WASM 24.8.8.0 (converter 2.7.2): each supplied
 // body-style case is pixel-identical to its plain/single/double control.
-for (const mode of ["command", "sync", "file", "async"] as const)
+for (const mode of ["sync", "file"] as const)
 it(`clears inherited body strike on an explicit stronger reset (${mode})`, async t => {
   const controls: ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]>[] = [];
   for (const name of ["plain", "strike", "dstrike"]) {

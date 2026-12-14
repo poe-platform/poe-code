@@ -1,3 +1,4 @@
+import { assembleStructure, type StructurePage } from "./assembly-structure.js";
 import { compareAttachmentPaths } from "./attachment-order.js";
 import { decodePdftkEntities, encodePdftkCharacter, hexToBytes } from "./info-text.js";
 import { formatBurstFilename } from "./burst-filename.js";
@@ -1599,6 +1600,25 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             }
         }
         for (const group of groups) {
+            const pages: StructurePage[] = [];
+            for (const [number, position] of group.pages) {
+                memoryBudget?.reserve(128);
+                pages.push({ source: group.source.getPage(number - 1).ref, target: resultDoc.getPage(position - 1).ref });
+            }
+            const structure = assembleStructure(group.source.cos.resolveDict(group.source.cos.rootRef)!, resultDoc.cos.rootRef, pages);
+            let step = structure.next();
+            while (!step.done) {
+                signal?.throwIfAborted();
+                if (++cooperativeWork % 64 === 0) yield;
+                memoryBudget?.reserve(256);
+                const request = step.value;
+                if ("source" in request) step = structure.next((request.source ? group.source : resultDoc).cos.resolve(request.node));
+                else {
+                    const ref = request.reference ?? resultDoc.cos.allocateObject(request.value);
+                    if (request.reference) resultDoc.cos.setObject(ref.objectNumber, request.value, ref.generationNumber);
+                    step = structure.next(ref);
+                }
+            }
             const ancestorLevels: number[] = [0];
             for (const bm of getDocBookmarks(group.source)) {
                 if (++cooperativeWork % 64 === 0) yield;

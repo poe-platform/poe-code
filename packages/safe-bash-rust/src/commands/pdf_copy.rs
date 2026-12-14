@@ -18,6 +18,8 @@ mod pdf_externalize;
 mod pdf_prune_structure;
 #[path = "pdf_prune_resources.rs"]
 mod pdf_prune_resources;
+#[path = "pdf_pdftk_structure.rs"]
+mod pdf_pdftk_structure;
 #[path = "pdf_duplicate_structure.rs"]
 mod pdf_duplicate_structure;
 #[path = "pdf_copy_form_defaults.rs"]
@@ -987,6 +989,9 @@ impl PageOutput {
             source.objects.tokens.reserve(256).ok_or(INVALID)?;
             if !bookmark_pages.contains_key(&key) { bookmark_order.push(key); }
             bookmark_pages.entry(key).or_default().insert(*number, id);
+        }
+        for key in &bookmark_order {
+            output.pdftk_structure(&mut sources.get_mut(key.0).ok_or(INVALID)?.0, &bookmark_pages[key])?;
         }
         let mut outlines = Vec::new();
         // Traverse each source occurrence in DFS order, independently of page order.

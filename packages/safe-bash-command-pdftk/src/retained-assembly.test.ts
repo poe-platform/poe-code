@@ -60,7 +60,11 @@ it.each(["cat", "shuffle"].flatMap(operation => ["bookmarks", "name-title", "mis
   const carrier = createCommandArguments(args); let stderr = "";
   const execution = createPdftkCommand({ limits: { maxInputBytes: first.length + second.length } }).execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () { const buffer = new Uint8Array(31); for (let offset = 0; offset < first.length; offset += buffer.length) { const length = Math.min(buffer.length, first.length - offset); buffer.set(first.subarray(offset, offset + length)); yield buffer.subarray(0, length); } })(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   if (expectedError) await expect(execution).rejects.toMatchObject({ message: (expectedError as Error).message });
-  else { const result = await execution; expect(result.exitCode, stderr).toBe(expected!.exitCode); expect(stderr).toBe(expected!.stderr); expect(await readFuseFile(fs, "/out.pdf")).toEqual(files.get("out.pdf")); }
+  else {
+    const result = await execution; expect(result.exitCode, stderr).toBe(expected!.exitCode); expect(stderr).toBe(expected!.stderr);
+    if (result.exitCode === 0) expect(await readFuseFile(fs, "/out.pdf")).toEqual(files.get("out.pdf"));
+    else { expect(files.has("out.pdf")).toBe(false); await expect(statFusePath(fs, "/out.pdf")).rejects.toMatchObject({ code: "ENOENT" }); }
+  }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 

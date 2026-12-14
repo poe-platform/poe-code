@@ -134,7 +134,7 @@ it.each(["short-io", "mutation", "quota", "cancel", "wrong-password", "empty-pas
     stdout: { async write() {} }, stderr: { async write(bytes) { errors += new TextDecoder().decode(bytes); } } });
   try {
     if (mode === "cancel") await expect(operation).rejects.toBe(reason);
-    else if (mode === "mutation") await expect(operation).rejects.toMatchObject({ code: "E_CAPABILITY" });
+    else if (mode === "mutation") { expect((await operation).exitCode).toBe(1); expect(errors).toContain("Retained PDF source changed after sealing"); }
     else if (mode === "quota") await expect(operation).rejects.toMatchObject({ code: "ENOSPC" });
     else expect((await operation).exitCode, errors).toBe(mode === "short-io" || mode === "correct-password" ? 0 : 1);
     if (["mutation", "quota", "cancel"].includes(mode)) expect(injected).toBe(true);

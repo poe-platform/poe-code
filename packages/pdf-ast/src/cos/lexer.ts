@@ -228,7 +228,14 @@ class CosLexerState {
   }
 
   *nextTokenSteps(): LexWork<CosToken | undefined> {
-    yield* this.skipWhitespaceAndCommentsSteps();
+    // Ordinary separators are already resident. Only comments and missing
+    // windows need the resumable scanner.
+    let first = this.window[this.pos - this.windowStart];
+    while (this.pos < this.end && first !== undefined && isPdfWhitespace(first)) {
+      first = this.window[++this.pos - this.windowStart];
+    }
+    if (this.pos < this.end && (first === undefined || first === 0x25))
+      yield* this.skipWhitespaceAndCommentsSteps();
     if (this.pos >= this.end) return undefined;
 
     const start = this.pos;

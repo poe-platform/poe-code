@@ -47,7 +47,12 @@ for (const mode of ["command", "async", "sync"] as const) {
       return bounds(path);
     });
     assert.ok(backgrounds.length > 0, "PDF must contain yellow background paint");
-    assert.equal(new Set(backgrounds.map(rect => rect[1])).size > 1, wrapped, "backgrounds wrap with their text");
+    // Upright and italic portions can have different background edges on one line.
+    const highlightedBaselines = page.glyphs.filter(glyph => backgrounds.some(rect => {
+      const x = glyph.matrix[4] + glyph.advanceWidth / 2;
+      return x > rect[0]! && x < rect[2]! && glyph.baselineY > rect[1]! && glyph.baselineY < rect[3]!;
+    })).map(glyph => glyph.baselineY);
+    assert.equal(new Set(highlightedBaselines).size > 1, wrapped, "backgrounds wrap with their text");
     const expected = [...runs.flatMap(([text, properties]) => Array.from(text).filter(c => c.trim()).map(c => [c, properties.includes(yellow)])),
       ...Array.from("Nextparagraph").map(c => [c, false])];
     const glyphs = page.glyphs.filter(glyph => glyph.unicode.trim());

@@ -55,8 +55,8 @@ it(`paints the LTR body origin: ${sample.name} (${route})`, async () => {
       assert.equal(rect.kind, "rect");
       if (rect.kind !== "rect") throw new Error("expected highlight rectangle");
       assert.equal(rect.x, 90); assert.equal(rect.y, 706.25); assert.equal(rect.height, 13.75);
-      // The pre-fix full-precision layout width has its own WASM residual.
-      assert.ok(Math.abs(rect.width - 50.021484375) < 0.000001);
+      // Inclusive bounds align inward on Writer's 720-DPI paint grid.
+      assert.ok(Math.abs(rect.width - 49.95) < 0.000001);
     }
   } finally { await fs.destroy(); }
 });

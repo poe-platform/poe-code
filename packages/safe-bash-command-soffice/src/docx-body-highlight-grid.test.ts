@@ -7,13 +7,13 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import measurements from "./fixtures/docx-body-highlight-grid/metrics.json" with {type: "json"};
 
-// Recorded @matbee/libreoffice-converter 2.7.2 WASM horizontal bounds.
-// Original glyph positions and vertical bounds must remain unchanged.
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM background bounds.
+// Original glyph positions must remain unchanged.
 const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-body-highlight-grid/${name}`, import.meta.url)));
 for (const route of ["sync", "file", "async", "command"] as const)
 for (const sample of measurements)
-if (route === "sync" || route === "file" || sample.name === "body-width-grid-10")
-it(`snaps body highlight horizontal bounds without moving glyphs: ${sample.name} (${route})`, async () => {
+if (route === "sync" || route === "file" || ["body-width-grid-10", "body-width-grid-13", "body-highlight-bounds-01", "body-highlight-bounds-19"].includes(sample.name))
+it(`snaps body highlight bounds without moving glyphs: ${sample.name} (${route})`, async () => {
   const input = await fixture(`${sample.name}.docx`), original = input.slice();
   const fs = createMemoryFuseFileSystem(), files = new Map([["/input.docx", input]]);
   const args = ["--headless", "--convert-to", "pdf", "/input.docx"];

@@ -1873,9 +1873,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         link = undefined;
       };
       let background: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; bottom: number; height: number; extend: (width: number) => Promise<void>} | undefined;
-      const fillBackground = async (left: number, bottom: number, width: number, height: number, active: NonNullable<typeof paragraphStyle>) => {
+      const fillBackground = async (left: number, bottom: number, width: number, height: number, active: NonNullable<typeof paragraphStyle>, portionSize: number) => {
         const right = left + width;
         const snap = bodyPaint && !frame && !active.italic && active.position === undefined && !active.verticalAlign && active.escapementSize === undefined && !active.rotation;
+        if (snap) {
+          // Keep the portion top and text baseline; only its background uses
+          // the formatted font height and inward-aligned inclusive paint edges.
+          const band = docxHighlightBounds(currentSize.height - bottom - height, docxFontHeight(portionSize, active.bold ?? heading, false, active.fontFamily));
+          height = band.width;
+          bottom = currentSize.height - band.left - height;
+        }
         if (background && background.active === active && background.bottom === bottom && background.height === height
           && width >= 0 && background.right >= background.left && Math.abs(background.right - left) < 1e-9) {
           await background.extend(snap ? docxHighlightBounds(background.left, right - background.left).width : right - background.left);
@@ -1895,7 +1902,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           : docxPosition(active.position, portionSize, active.bold ?? heading, !!active.italic, active.fontFamily);
         const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
         await pdf.append("ET\n");
-        await fillBackground(x + layoutLoss, y + rise - descent, width, ascent + descent, active);
+        await fillBackground(x + layoutLoss, y + rise - descent, width, ascent + descent, active, portionSize);
         await pdf.append(`BT\n${(active.horizontalScale ?? 100) / 100} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
       };
       let patternUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; rise: number; paint: string} | undefined;
@@ -2431,7 +2438,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const descent = portionDescent - (active.position === undefined ? 0 : 0.05);
             if (backgroundLeft + physicalWidth <= columnLeft() + lineIndent(firstLine) + lineWidth(firstLine)) {
               await pdf.append("ET\n");
-              await fillBackground(backgroundLeft, y + rise - descent, physicalWidth, ascent + descent, active);
+              await fillBackground(backgroundLeft, y + rise - descent, physicalWidth, ascent + descent, active, portionSize);
               await pdf.append(`BT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             }
           }

@@ -1,3 +1,4 @@
+import type { FsError } from "./errors.js";
 import type { FsOptions } from "./filesystem.js";
 import type { PathLimits } from "./virtual-path.js";
 import type { ByteSource } from "./io.js";
@@ -358,6 +359,10 @@ export interface FuseFileSystem {
   /** Observe child metadata without retaining its inode. Require parent search,
    * not child read permission. Symlinks return their own metadata. */
   statChild?(parent: FuseInode, name: Uint8Array, options?: FsOptions): Promise<FuseStat>;
+  /** statChild for 1 to 1000 names, duplicates allowed, in one operation. Results align with names;
+   * a name's failure is its FsError, and ENOTSUP for a name or the whole call
+   * means the caller observes it another way. */
+  statChildren?(parent: FuseInode, names: readonly Uint8Array[], options?: FsOptions): Promise<readonly (FuseStat | FsError)[]>;
   /** Return one complete directory of at most 128 entries without a handle.
    * Undefined name lists the retained parent itself, requiring read but no extra
    * search permission. Named children require parent search and directory read;

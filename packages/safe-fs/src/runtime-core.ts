@@ -9,7 +9,7 @@ export { basename, dirname, extname, isAbsolutePath, joinPath, posixPath } from 
 export type { MemoryFileSystemLimits, MemoryFileSystemOptions } from "./fs/memory/limits.js";
 
 export * from "./contracts/fuse.js";
-export { resolveFusePublicationTarget, resolveFusePath, readlinkFusePath, realpathFusePath, statFusePath, accessFusePath, openFuseFile, writeFuseFile, readFuseFile, readFuseFileStream, iterateFuseDirectory, readFuseDirectory } from "./fs/fuse-runtime.js";
+export { resolveFusePublicationTarget, resolveFusePath, readlinkFusePath, realpathFusePath, statFusePath, statFuseChildren, accessFusePath, openFuseFile, writeFuseFile, readFuseFile, readFuseFileStream, iterateFuseDirectory, readFuseDirectory } from "./fs/fuse-runtime.js";
 export type { OpenFuseFileOptions, FusePublicationTarget } from "./fs/fuse-runtime.js";
 export { createDeviceFuseFileSystem, type FuseDescriptorSource } from "./fs/devices/fuse.js";
 export { scopeFuseFileSystem } from "./fs/fuse-scoped.js";

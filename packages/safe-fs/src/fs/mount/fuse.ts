@@ -928,6 +928,28 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
         }, node);
       });
     },
+    statChildren(parent, inputs, options = {}) {
+      options = { ...options };
+      return invoke(async () => {
+        options.signal?.throwIfAborted();
+        const node = inode(parent), names = inputs.map(input => component(input));
+        if (node.type !== "directory") fail("ENOTDIR");
+        return invoke(async () => {
+          if (node.backing === undefined || !node.mount.core.statChildren) fail("ENOTSUP");
+          // Mount points shadow backing children; their callers stat them by path.
+          const shadowed = names.map(name => !!node.route?.children.has(key(name)));
+          const backed = names.filter((_, index) => !shadowed[index]);
+          const stats = backed.length ? await dispatch(node.mount, node.mount.core.statChildren!, options, node.backing, backed, options) : [];
+          if (stats.length !== backed.length) fail("EIO");
+          let index = 0;
+          return names.map((_, position) => {
+            if (shadowed[position]) return new FsError("ENOTSUP");
+            const stat = stats[index++]!;
+            return stat instanceof FsError ? stat : mountStat(node.mount, undefined, stat);
+          });
+        }, node);
+      });
+    },
     readdirChild(parent, input, maxEntries, options = {}) {
       options = { ...options };
       return invoke(async () => {
@@ -1302,6 +1324,7 @@ export function createMountFuseFileSystem(inputs: readonly Mount[]): FuseFileSys
   }
   if (!mounts.some(mount => mount.core.readAll)) delete core.readAll;
   if (!mounts.some(mount => mount.core.statChild)) delete core.statChild;
+  if (!mounts.some(mount => mount.core.statChildren)) delete core.statChildren;
   if (!mounts.some(mount => mount.core.readdirChild)) delete core.readdirChild;
   if (!mounts.some(mount => mount.core.readChild)) delete core.readChild;
   if (!mounts.some(mount => mount.core.writeChild)) delete core.writeChild;

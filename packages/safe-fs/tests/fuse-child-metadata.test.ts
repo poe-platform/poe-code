@@ -10,7 +10,7 @@ import { createQuotaFuseFileSystem } from "../src/fs/quota/fuse.js";
 import { createReadOnlyFuseFileSystem } from "../src/fs/readonly/index.js";
 import { scopeFuseFileSystem } from "../src/fs/fuse-scoped.js";
 import { createNodeFsBridge } from "../src/node/filesystem.js";
-import { iterateFuseDirectory, readFuseDirectory, statFusePath, writeFuseFile } from "../src/fs/fuse-runtime.js";
+import { iterateFuseDirectory, readFuseDirectory, statFuseChildren, statFusePath, writeFuseFile, resolveFusePath } from "../src/fs/fuse-runtime.js";
 
 const name = (value: string) => new TextEncoder().encode(value);
 async function fixture(count = 2) {
@@ -25,6 +25,15 @@ async function fixture(count = 2) {
       calls.push("stat");
       const entry = await core.lookup(parent, child, options);
       try { return { ...entry.attr, treeRemoval: true }; } finally { await core.forget(entry.ino, 1); }
+    },
+    async statChildren(parent: FuseInode, children: readonly Uint8Array[], options: FsOptions = {}) {
+      calls.push(`stats:${children.length}`);
+      return Promise.all(children.map(async child => {
+        try {
+          const entry = await core.lookup(parent, child, options);
+          try { return { ...entry.attr, treeRemoval: true }; } finally { await core.forget(entry.ino, 1); }
+        } catch (error) { if (error instanceof FsError) return error; throw error; }
+      }));
     },
     async readdirChild(parent: FuseInode, child: Uint8Array | undefined, maxEntries: number, options: FsOptions = {}) {
       calls.push(child === undefined ? "list-self" : "list-child");
@@ -150,6 +159,30 @@ test("mounted root listing preserves readonly parent search and injected mount/d
     const names = (await readFuseDirectory(scoped, "/")).map(entry => new TextDecoder().decode(entry.name));
     assert.ok(names.includes("home")); assert.ok(names.includes("dev"));
   } finally { await scoped.destroy(); await devices.destroy(); await quota.destroy(); await mount.destroy(); await root.destroy(); await home.destroy(); await f.core.destroy(); }
+});
+
+test("production stack batches child metadata and leaves mount points and failures to path stat", async () => {
+  const f = await fixture(1200), root = createMemoryFuseFileSystem(), home = createMemoryFuseFileSystem(), nested = createMemoryFuseFileSystem();
+  const mount = createMountFuseFileSystem([{ path: "/", core: root, readOnly: true }, { path: "/home", core: home, readOnly: true }, { path: "/home/user", core: f.fs, readOnly: false }, { path: "/home/user/dir/mounted", core: nested, readOnly: true }]);
+  const quota = createQuotaFuseFileSystem(mount, { maxOpenFiles: 32, maxFileBytes: 100 * 1024 * 1024 });
+  const devices = createDeviceFuseFileSystem(quota), scoped = createReadOnlyFuseFileSystem(scopeFuseFileSystem(devices, () => {}, new AbortController().signal));
+  const parent = await resolveFusePath(scoped, "/home/user/dir");
+  try {
+    const names = [...Array.from({ length: 1200 }, (_, i) => `f${i}`), "missing", "mounted"].map(name);
+    f.calls.length = 0; f.legacy.length = 0;
+    const stats = await statFuseChildren(scoped, parent.ino, names);
+    assert.deepEqual(f.calls, ["stats:1000", "stats:201"]);
+    assert.equal(stats.length, 1202);
+    assert.equal(stats[1199]!.size, 1n);
+    assert.equal(stats[1199]!.treeRemoval, false);
+    assert.equal(stats[1200], undefined);
+    assert.equal(stats[1201], undefined);
+    assert.deepEqual(f.legacy.filter(call => call === "lookup"), []);
+  } finally {
+    await parent.forget();
+    await scoped.destroy(); await devices.destroy(); await quota.destroy(); await mount.destroy();
+    await root.destroy(); await home.destroy(); await nested.destroy(); await f.core.destroy();
+  }
 });
 
 test("scoped writable roots decline statChild rather than lose metadata restrictions", async () => {

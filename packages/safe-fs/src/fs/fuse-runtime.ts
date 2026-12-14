@@ -89,6 +89,30 @@ export async function statFusePath(fs: FuseFileSystem, path: FusePath, options: 
   finally { await entry.forget(); }
 }
 
+/** Observe children of a retained directory in batches, without following
+ * symlinks. undefined marks a name the caller must observe with statFusePath,
+ * which also reports its error. */
+export async function statFuseChildren(fs: FuseFileSystem, parent: FuseInode, names: readonly Uint8Array[], options: { readonly signal?: AbortSignal } = {}): Promise<(FuseStat | undefined)[]> {
+  const stats: (FuseStat | undefined)[] = [];
+  const statChildren = fs.statChildren;
+  for (let start = 0; start < names.length; start += 1000) {
+    const batch = names.slice(start, start + 1000);
+    let page: readonly (FuseStat | FsError)[] | undefined;
+    if (statChildren) {
+      try { page = await statChildren.call(fs, parent, batch, options); }
+      catch (error) { options.signal?.throwIfAborted(); if (!isFsError(error, "ENOTSUP")) throw error; }
+    }
+    options.signal?.throwIfAborted();
+    if (page?.length !== batch.length) page = undefined;
+    for (let index = 0; index < batch.length; index++) {
+      const stat = page?.[index];
+      stats.push(!stat || stat instanceof FsError || !["file", "directory", "symlink", "character", "fifo", "socket"].includes(stat.type)
+        || typeof stat.size !== "bigint" || stat.size < 0n ? undefined : copyFuseStat(stat));
+    }
+  }
+  return stats;
+}
+
 export async function realpathFusePath(fs: FuseFileSystem, path: FusePath, options: ResolveFusePathOptions = {}): Promise<string> {
   const entry = await resolveFusePath(fs, path, options);
   let failed = false;
@@ -964,8 +988,10 @@ async function* directoryEntries(fs: FuseFileSystem, path: FusePath, options: Re
     let offset = 0n, count = 0, bytes = 0;
     // Brent's cycle detector retains one cookie, independent of directory size.
     let anchor = 0n, distance = 0n, power = 1n;
-    while (true) {
-      const maximum = Math.min(128, limit === Infinity ? Infinity : limit - count + 1);
+    // Early exits read one small page; long listings grow toward 1000 so
+    // remote directories cost a few round trips, not one per 128 entries.
+    for (let pageSize = 128; ; pageSize = Math.min(pageSize * 2, 1000)) {
+      const maximum = Math.min(pageSize, limit === Infinity ? Infinity : limit - count + 1);
       signal?.throwIfAborted();
       let page;
       if (resolved) {

@@ -75,11 +75,12 @@ describe("bounded native directory admission", () => {
     else expect(await operation).toEqual([]);
     expect(read).toHaveBeenCalledExactlyOnceWith(20, 0n, 1); expect(close).toHaveBeenCalledOnce();
   });
-  it("native unlimited listings still use bounded pages", async () => {
-    const { fs, read } = await directory(Array.from({ length: 300 }, (_, i) => String(i)));
-    expect((await readFuseDirectory(fs, "/", { maxEntries: Infinity })).length).toBe(300);
-    expect(read).toHaveBeenCalledTimes(3);
-    expect(read.mock.calls.every(call => call[2] === 128)).toBe(true);
+  it("native unlimited listings grow bounded pages", async () => {
+    const { fs, read } = await directory(Array.from({ length: 3000 }, (_, i) => String(i)));
+    expect((await readFuseDirectory(fs, "/", { maxEntries: Infinity })).length).toBe(3000);
+    const pages = read.mock.calls.map(call => call[2]);
+    expect(pages[0]).toBe(128);
+    expect(pages.slice(1).every(page => page === 256)).toBe(true);
   });
 
   it("shared count admission handles omission, zero, exact capacity and overflow", () => {

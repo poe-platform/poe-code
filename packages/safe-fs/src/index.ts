@@ -30,6 +30,6 @@ export { getFuseRuntimeIdentity } from "./fs/fuse-runtime-identity.js";
 export { createPortableFileSystemAdapterRegistry } from "./config.portable.js";
 
 
-export { resolveFusePath, readlinkFusePath, realpathFusePath, statFusePath, accessFusePath, openFuseFile, writeFuseFile, readFuseFile, readFuseFileStream, iterateFuseDirectory, readFuseDirectory } from "./fs/fuse-runtime.js";
+export { resolveFusePath, readlinkFusePath, realpathFusePath, statFusePath, statFuseChildren, accessFusePath, openFuseFile, writeFuseFile, readFuseFile, readFuseFileStream, iterateFuseDirectory, readFuseDirectory } from "./fs/fuse-runtime.js";
 export type { OpenFuseFileOptions } from "./fs/fuse-runtime.js";
 export { resolveFuseParent, mkdirFusePath, rmdirFusePath, removeFusePath, renameFusePath, linkFusePath, symlinkFusePath, setattrFusePath } from "./fs/fuse-path-mutations.js";

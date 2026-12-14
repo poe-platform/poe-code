@@ -121,3 +121,24 @@ it("rejects a truncated borrowed resident record before matching", async () => {
   await expect(storedRecordMatches(storage, 0, ["kind"], "glyph"))
     .rejects.toThrow("Incomplete capture record");
 });
+
+it.each(["value", "key"])("rejects an unknown %s tag even when an array prototype property matches", async field => {
+  const bytes = new Uint8Array(4096);
+  const storage: PdfPixelStorage = {
+    allocate() { return 0; },
+    async read(at, length) { return bytes.subarray(at, at + length); },
+    async write(at, value) { bytes.set(value, at); }
+  };
+  await writeStoredRecord(storage, field === "key" ? { kind: "glyph" } : "glyph");
+  // Tag 13 is unassigned. It must never become a string via inherited array keys.
+  bytes[field === "key" ? 17 : 16] = 13;
+  const property = "-19", previous = Object.getOwnPropertyDescriptor(Array.prototype, property);
+  Object.defineProperty(Array.prototype, property, { value: field === "key" ? "kind" : "glyph", configurable: true });
+  try {
+    await expect(storedRecordMatches(storage, 0, field === "key" ? ["kind"] : [], "glyph"))
+      .rejects.toThrow(field === "key" ? "Invalid capture key" : "Invalid capture tag");
+  } finally {
+    if (previous) Object.defineProperty(Array.prototype, property, previous);
+    else Reflect.deleteProperty(Array.prototype, property);
+  }
+});

@@ -343,9 +343,8 @@ function matchSmall(bytes: Uint8Array, view: DataView, path: readonly string[], 
   }
   function stringEquals(tag: number, expected: string | undefined): boolean {
     if (tag !== Tag.String) {
-      const value = strings[tag - Tag.KnownString];
-      if (value === undefined) throw new Error("Invalid capture key");
-      return value === expected;
+      if (tag < Tag.KnownString || tag >= Tag.KnownString + strings.length) throw new Error("Invalid capture key");
+      return strings[tag - Tag.KnownString] === expected;
     }
     const length = size(tag), at = take(length * 2);
     if (length !== expected?.length) return false;
@@ -356,7 +355,7 @@ function matchSmall(bytes: Uint8Array, view: DataView, path: readonly string[], 
     if (depth > 32) return undefined;
     const tag = bytes[take(1)]!;
     if (tag >= Tag.SmallInteger) return false;
-    if (tag === Tag.String || strings[tag - Tag.KnownString] !== undefined)
+    if (tag === Tag.String || (tag >= Tag.KnownString && tag < Tag.KnownString + strings.length))
       return stringEquals(tag, selected === path.length ? expected : undefined);
     if (tag === Tag.Object) {
       let matched = false;

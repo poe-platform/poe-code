@@ -28,7 +28,8 @@ function appearance(bytes: Uint8Array, name: keyof typeof reference) {
   assert.equal(text, name.startsWith("script") ? "Before سلام ABC سلام After\nSecond body paragraph." : name.includes("latin") ? "ABC" : "سلام");
   const display = pdf.getPage(0).evaluateDisplayList();
   const glyphs = display.glyphs.filter(g => g.unicode.trim()).sort((a, b) => b.matrix[5] - a.matrix[5] || a.matrix[4] - b.matrix[4]);
-  // Glyph geometry recorded before the fix: only mark placement may change.
+  // Outlines/transforms were recorded before the emphasis fix.
+  // Simple body advances use floor(hmtx * 1000 / 2048): 1366 -> 666, 569 -> 277.
   const before = glyphsBefore[name === "inherited" ? "emphasis-transform-arabic-italic" : name === "explicit-false" ? "emphasis-transform-arabic-plain" : name];
   assert.equal(glyphs.length, before.length);
   for (const [i, glyph] of glyphs.entries()) {

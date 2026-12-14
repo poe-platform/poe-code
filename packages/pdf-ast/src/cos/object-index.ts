@@ -274,7 +274,9 @@ export class PdfObjectIndex {
       const bytes = cached?.bytes ?? await this.source.read(start * recordBytes, this.source.chunkBytes, signal);
       this.assertOpen(signal);
       const count = bytes.length / recordBytes;
-      const first = decode(bytes).objectNumber, last = decode(bytes, bytes.length - recordBytes).objectNumber;
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const first = cached?.first ?? view.getFloat64(0);
+      const last = cached?.last ?? view.getFloat64(bytes.length - recordBytes);
       if (objectNumber >= first && objectNumber <= last) {
         this.ranges.delete(start);
         this.ranges.set(start, { first, last, count, bytes, release: cached?.release ?? release });
@@ -285,9 +287,11 @@ export class PdfObjectIndex {
       let left = 0, right = bytes.length / recordBytes;
       while (left < right) {
         const at = left + Math.floor((right - left) / 2);
-        const entry = decode(bytes, at * recordBytes);
-        if (entry.objectNumber === objectNumber) return entry;
-        if (entry.objectNumber < objectNumber) left = at + 1;
+        // Staging already validated these immutable records. Search only their
+        // keys and materialize the payload once, for the matching entry.
+        const key = view.getFloat64(at * recordBytes);
+        if (key === objectNumber) return decode(bytes, at * recordBytes);
+        if (key < objectNumber) left = at + 1;
         else right = at;
       }
       if (left === 0) high = start;

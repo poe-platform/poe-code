@@ -53,6 +53,7 @@ struct Glyph {
     projected_normal: f64,
     advance: f64,
     diagonal: bool,
+    reversed: bool,
 }
 // Keep span identity, not replacement equality: adjacent equal replacements
 // still represent distinct content. The outermost replacement owns nested spans.
@@ -301,7 +302,8 @@ impl PageSource<'_> {
         let max_x = w.filter(|v| *v > 0.).map_or(width, |v| min_x + v / scale);
         let min_y = h.filter(|v| *v > 0.).map_or(0., |v| max_y - v / scale);
         let cropping = boxpt.is_some() || options.crop.iter().any(Option::is_some);
-        let mut glyphs = Vec::new();
+        let mut glyphs: Vec<Glyph> = Vec::new();
+        let mut previous_letter: Option<([f64; 6], f64, usize)> = None;
         let (mut mask, mut forms) = (false, vec![]);
         let mut bytes = 0usize;
         let mut marked = Vec::new();
@@ -361,12 +363,12 @@ impl PageSource<'_> {
                 if norm == 0. {
                     return Some(());
                 }
-                let advance = bounds[2] - bounds[0];
+                let mut advance = bounds[2] - bounds[0];
+                let reflected = matrix[0] * matrix[3] - matrix[1] * matrix[2] < 0.;
                 // Draw carries unrotated font metrics. Orient them along the
                 // text baseline before applying the page's displayed rotation.
                 let bounds = if matrix[1] != 0. || matrix[0] < 0. {
                     let (ux, uy) = (matrix[0] / norm, matrix[1] / norm);
-                    let reflected = matrix[0] * matrix[3] - matrix[1] * matrix[2] < 0.;
                     let sign = if reflected { -1. } else { 1. };
                     let descent = (bounds[1] - matrix[5]) * sign;
                     let ascent = (bounds[3] - matrix[5]) * sign;
@@ -377,8 +379,8 @@ impl PageSource<'_> {
                 } else {
                     bounds
                 };
-                let bounds = transform_box(bounds);
-                let matrix = concat(matrix, page_transform);
+                let mut bounds = transform_box(bounds);
+                let mut matrix = concat(matrix, page_transform);
                 let (ux, uy) = (matrix[0] / norm, matrix[1] / norm);
                 let diagonal = ux.abs() > 0.1 && uy.abs() > 0.1;
                 if options.nodiag && diagonal {
@@ -393,7 +395,45 @@ impl PageSource<'_> {
                 {
                     return Some(());
                 }
-                let axis = if diagonal {
+                let mut text = if let Some(value)=unicode {std::borrow::Cow::Borrowed(value)}
+                    else if matches!(program,super::pdf_text_layout::Program::CidTrueType{..}) {return None;}
+                    else {std::borrow::Cow::Owned(super::super::text(&[u8::try_from(code).ok()?]))};
+                if !options.raw && diagonal && (text == " " || text == "\t") {
+                    return Some(());
+                }
+                let previous = previous_letter.take();
+                let mut baseline = y;
+                if !marked.iter().any(Option::is_some) {
+                    if text.chars().next().is_some_and(|c| c.len_utf8() == text.len()
+                        && mcp_protocol_rust::unicode::general_category(c).starts_with('L')) {
+                        previous_letter = Some((matrix, advance, glyphs.len()));
+                    }
+                    // Match TS/Poppler's geometric spacing-acute contract before
+                    // projecting onto reading axes. Font mappings stay untouched.
+                    if text == "\u{b4}" && let Some((base, width, index)) = previous {
+                        let length = base[0].hypot(base[1]);
+                        let (bx, by) = (base[0] / length, base[1] / length);
+                        let offset = x * ux + y * uy - (base[4] * bx + base[5] * by);
+                        let normal = -x * uy + y * ux - (-base[4] * by + base[5] * bx);
+                        let letter = &glyphs[index];
+                        if bx * ux + by * uy >= 0.999 && offset >= 0. && advance > 0.
+                            && offset + advance <= width && normal.abs() <= letter.size.abs() * 0.1 {
+                            text = std::borrow::Cow::Borrowed("\u{301}");
+                            bounds = letter.bounds;
+                            baseline = letter.baseline;
+                            advance = width - offset;
+                            matrix[4] += by * normal;
+                            matrix[5] -= bx * normal;
+                        }
+                    }
+                }
+                let (x, y) = (matrix[4], matrix[5]);
+                // Reflected text can advance against Poppler's reading axis.
+                // Order from the glyph's other edge, preserving painted bounds.
+                let reversed = reflected && !diagonal && (ux < -0.9 || uy.abs() > 0.9);
+                let axis = if reversed {
+                    [-ux, -uy]
+                } else if diagonal {
                     if (matrix[0] * matrix[3]).abs() > (matrix[1] * matrix[2]).abs() {
                         [
                             if matrix[0] > 0. || matrix[3] < 0. {
@@ -409,12 +449,6 @@ impl PageSource<'_> {
                 } else {
                     [ux, uy]
                 };
-                let text = if let Some(value)=unicode {std::borrow::Cow::Borrowed(value)}
-                    else if matches!(program,super::pdf_text_layout::Program::CidTrueType{..}) {return None;}
-                    else {std::borrow::Cow::Owned(super::super::text(&[u8::try_from(code).ok()?]))};
-                if !options.raw && diagonal && (text == " " || text == "\t") {
-                    return Some(());
-                }
                 bytes = bytes.checked_add(std::mem::size_of::<Glyph>() + text.len())?;
                 if bytes > options.limit {
                     return None;
@@ -423,13 +457,14 @@ impl PageSource<'_> {
                     text: text.into_owned(),
                     bounds,
                     size,
-                    baseline: y,
+                    baseline,
                     axis,
-                    along: x * axis[0] + y * axis[1],
-                    normal: -x * uy + y * ux,
+                    along: x * axis[0] + y * axis[1] - if reversed { advance } else { 0. },
+                    normal: (-x * uy + y * ux) * if reversed { -1. } else { 1. },
                     projected_normal: -x * axis[1] + y * axis[0],
-                    advance: advance * (ux * axis[0] + uy * axis[1]),
+                    advance: if reversed { advance } else { advance * (ux * axis[0] + uy * axis[1]) },
                     diagonal,
+                    reversed,
                 });
             }
             Some(())
@@ -465,6 +500,7 @@ impl PageSource<'_> {
                             .then(a.baseline.total_cmp(&b.baseline))
                             .then(a.projected_normal.total_cmp(&b.projected_normal))
                             .then(a.advance.total_cmp(&b.advance))
+                            .then(a.reversed.cmp(&b.reversed))
                             .then(a.bounds[0].total_cmp(&b.bounds[0]))
                             .then(a.bounds[1].total_cmp(&b.bounds[1]))
                             .then(a.bounds[2].total_cmp(&b.bounds[2]))
@@ -558,7 +594,10 @@ impl PageSource<'_> {
                         continue;
                     }
                     let split = previous.is_some_and(|p| {
-                        glyph.along - p.along - p.advance
+                        // Spatial output retains reflected glyphs as separate
+                        // words; raw output also retains their source boundaries.
+                        ((options.raw || options.spatial) && (p.reversed || glyph.reversed))
+                        || glyph.along - p.along - p.advance
                             > (p.size.max(glyph.size) * 0.1).max(minimum_gap)
                     });
                     if !separated && !split {

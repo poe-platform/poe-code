@@ -168,3 +168,48 @@ fn separate_diagonal_lines_keep_their_word_boundaries() {
         assert_eq!(bbox.matches(&format!(">{word}</word>")).count(), 2, "{bbox}");
     }
 }
+
+#[test]
+fn mirrored_latin_plain_order_distinguishes_reflection_from_rotation() {
+    // Recorded Poppler ordering: reflection reads left-to-right; a half turn
+    // retains the source order. No native reference executable is needed.
+    for matrix in ["1 0 0 1", "-1 0 0 -1", "-1 0 0 1"] {
+        let bytes = pdf(&format!("BT /F1 12 Tf {matrix} 100 50 Tm (AB) Tj ET"));
+        for mode in ["", "-layout"] {
+            assert_eq!(extract(&bytes, mode).trim(),
+                if matrix == "-1 0 0 1" { "BA" } else { "AB" },
+                "matrix {matrix}, mode {mode}");
+        }
+    }
+}
+
+#[test]
+fn mirrored_latin_raw_preserves_source_order_and_word_boundaries() {
+    for matrix in ["1 0 0 1", "-1 0 0 -1", "-1 0 0 1"] {
+        let bytes = pdf(&format!("BT /F1 12 Tf {matrix} 100 50 Tm (AB) Tj ET"));
+        assert_eq!(extract(&bytes, "-raw").trim(),
+            if matrix == "-1 0 0 1" { "A B" } else { "AB" },
+            "matrix {matrix}");
+    }
+}
+
+#[test]
+fn mirrored_latin_bbox_preserves_individual_glyph_bounds() {
+    for matrix in ["1 0 0 1", "-1 0 0 -1", "-1 0 0 1"] {
+        let bytes = pdf(&format!("BT /F1 12 Tf {matrix} 100 50 Tm (AB) Tj ET"));
+        for mode in ["-bbox", "-bbox-layout"] {
+            let output = extract(&bytes, mode);
+            let words: Vec<_> = output.lines().map(str::trim)
+                .filter(|line| line.starts_with("<word ")).collect();
+            if matrix == "-1 0 0 1" {
+                assert_eq!(words, [
+                    "<word xMin=\"83.992000\" yMin=\"91.384000\" xMax=\"91.996000\" yMax=\"102.484000\">B</word>",
+                    "<word xMin=\"91.996000\" yMin=\"91.384000\" xMax=\"100.000000\" yMax=\"102.484000\">A</word>",
+                ], "{mode}: {output}");
+            } else {
+                assert_eq!(words.len(), 1, "{mode}: {output}");
+                assert!(words[0].ends_with(">AB</word>"), "{mode}: {output}");
+            }
+        }
+    }
+}

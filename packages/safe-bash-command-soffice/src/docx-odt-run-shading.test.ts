@@ -61,10 +61,47 @@ it(`preserves solid run background ${color} and surrounding unshaded text`, asyn
   }
 });
 
+// LibreOffice WASM 2.7.2 keeps explicit no-paint shading distinct from omission.
+for (const table of [false, true])
+for (const [properties, background] of [
+  ["", undefined],
+  ['<w:shd w:val="nil" w:fill="auto"/>', "TRANSPARENT"],
+  ['<w:shd w:val="clear" w:fill="auto"/>', "TRANSPARENT"],
+  ['<w:shd w:val="nil"/>', "TRANSPARENT"],
+  ['<w:shd w:val="clear" w:fill="FFFFFF"/>', "#FFFFFF"]
+] as const)
+it(`retains explicit transparent run boundaries (table=${table}, ${properties || "absent"})`, async () => {
+  const paragraph = `<w:p>${[["Before ", ""], ["Shade", properties], [" After", ""]].map(([text, shading]) =>
+    `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>${shading}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p>`;
+  const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${table ? `<w:tbl><w:tr><w:tc>${paragraph}</w:tc></w:tr></w:tbl>` : paragraph}</w:body></w:document>`)});
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(inspect(files.get("/source.odt")!).map(({text, background}) => ({text, background})), background === undefined
+    ? [{text: "Before Shade After", background: undefined}]
+    : [{text: "Before ", background: undefined}, {text: "Shade", background}, {text: " After", background: undefined}]);
+});
+
+it("distinguishes inherited bare nil from direct resets and restores surrounding scopes", async () => {
+  const run = (text: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
+  const input = createStoredZipArchive({
+    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${run("Before")}</w:p><w:p><w:pPr><w:pStyle w:val="Paint"/></w:pPr>${run("Inherited", '<w:rStyle w:val="Bare"/>')}${run("Reset", '<w:rStyle w:val="Bare"/><w:shd w:val="nil"/>')}${run("Restored")}${run("Transparent", '<w:rStyle w:val="Transparent"/>')}${run("Yellow", '<w:shd w:val="nil"/><w:highlight w:val="yellow"/>')}</w:p><w:p>${run("After")}</w:p></w:body></w:document>`),
+    "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="Paint"><w:rPr><w:shd w:val="clear" w:fill="123456"/></w:rPr></w:style><w:style w:type="character" w:styleId="Bare"><w:rPr><w:shd w:val="nil"/></w:rPr></w:style><w:style w:type="character" w:styleId="Transparent"><w:rPr><w:shd w:val="nil" w:fill="auto"/></w:rPr></w:style></w:styles>')
+  });
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(inspect(files.get("/source.odt")!).map(({text, background}) => [text, background]), [
+    ["Before", undefined], ["Inherited", "#123456"], ["Reset", "TRANSPARENT"], ["Restored", "#123456"],
+    ["Transparent", "TRANSPARENT"], ["Yellow", "#FFFF00"], ["After", undefined]
+  ]);
+});
+
 it("preserves shaded table-cell spans across streaming chunks and yellow highlights", async () => {
   const cases = [
     ["Before ", "", undefined],
     [" café 🙂 ".repeat(600), '<w:shd w:val="clear" w:fill="123456"/>', "#123456"],
+    [" café 🙂 ".repeat(600), '<w:shd w:val="nil"/>', "TRANSPARENT"],
     ["Yellow", '<w:highlight w:val="yellow"/>', "#FFFF00"],
     [" After", "", undefined]
   ] as const;
@@ -78,7 +115,9 @@ it("preserves shaded table-cell spans across streaming chunks and yellow highlig
 
 for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage"] as const) it(`keeps run-background ODT IO bounded and publication atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = fixture("123456"), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
+  const parts = readZipArchiveEntries(fixture("123456"));
+  parts.set("word/document.xml", encode(decode(parts.get("word/document.xml")).replace('w:fill="123456"', 'w:fill="auto"')));
+  const input = createStoredZipArchive(Object.fromEntries(parts)), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -106,7 +145,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel", 
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      assert.equal(inspect(await readFuseFile(backing, "/source.odt")).find(run => run.text === "Shade")?.background, "#123456");
+      assert.equal(inspect(await readFuseFile(backing, "/source.odt")).find(run => run.text === "Shade")?.background, "TRANSPARENT");
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
       else await assert.rejects(async () => await pending, error => mode === "cancel" || mode === "cancel storage" ? error === failure : error instanceof RangeError);

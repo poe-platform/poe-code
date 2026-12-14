@@ -39,16 +39,16 @@ for (const [args, input, expected] of [
   });
 }
 
-test("grep retains byte-pattern admission when a VM pattern file is not UTF-8", async t => {
+for (const flags of [[], ["-a"]]) test(`grep ${flags.join(" ")} retains byte-pattern admission when a VM pattern file is not UTF-8`, async t => {
   const executor = new RegexExecutor(createBoundedRegexProvider());
   t.after(() => executor.dispose());
   const fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/patterns", Uint8Array.from([255, 10, 92, 98, 97, 10]));
-  const values = createCommandArguments(["-f", "/patterns"]);
+  const values = createCommandArguments([...flags, "-f", "/patterns"]);
   let stdout = "", stderr = "";
   const result = await createGrepCommands(executor, { ergonomicRegex: true })[0]!.execute({
     command: "grep", args: values.args, argumentValues: values, cwd: "/", env: {},
-    fs, stdin: toByteSource("a\n"),
+    fs, stdin: toByteSource("a\n\ufffd\n"),
     stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
     stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
     signal: new AbortController().signal,

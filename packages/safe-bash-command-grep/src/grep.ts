@@ -586,7 +586,7 @@ inspect the resulting state before repeating the action.
             nullData: parsed.flags.has("z"),
           };
           let prepared = prepareErgonomicRegex(ignoreCase ? patterns.map(pattern => decoder.decode(latin1Bytes(pattern))) : patterns, config);
-          if (prepared.mode === "vm" && !ignoreCase && !config.binaryText) {
+          if (prepared.mode === "vm" && !ignoreCase) {
             let decodedPatterns: string[] | undefined;
             try {
               decodedPatterns = patterns.map(pattern => decoder.decode(latin1Bytes(pattern)));

@@ -33,43 +33,45 @@ function geometry(glyph: PdfPlacedGlyph) {
 // are 7.1/4.7pt above baseline at 24pt, 3.5/2.2pt at 12pt.
 for (const route of ["command", "async", "sync"] as const)
 for (const kind of ["footnote", "endnote"] as const)
-for (const variant of ["plain", "direct", "off", "inherited", "reset", "small", "single"]) {
-  it(`preserves ${kind} double strike ${variant} (${route})`, async () => {
-    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-double-strike/double-strike-context-next-${kind}-${variant}.docx`, import.meta.url)));
-    const pdf = await convert(input, route), display = pdf.getPage(0).evaluateDisplayList();
-    assert.equal(pdf.pageCount, 1);
-    const start = display.glyphs.findIndex(g => g.unicode === "H");
-    const target = display.glyphs.slice(start, start + 5);
-    assert.equal(target.map(g => g.unicode).join(""), "HH HH");
-    const count = ["plain", "off", "reset"].includes(variant) ? 0 : variant === "single" ? 1 : 2;
-    const strokes = display.paths.filter(path => path.segments[0]?.kind === "move" && path.segments[0].y > target[0]!.baselineY && path.segments[0].y < target[0]!.baselineY + target[0]!.fontSize / 2);
-    assert.equal(strokes.length === 0, count === 0);
-    for (const glyph of target) {
-      assert.equal(glyph.fontSize, variant === "small" ? 12 : 24);
-      const covering = strokes.filter(path => {
-        const [left, right] = path.segments;
-        return left?.kind === "move" && right?.kind === "line" && left.x <= glyph.matrix[4] + 0.001 && right.x >= glyph.matrix[4] + glyph.advanceWidth - 0.001;
-      });
-      assert.equal(covering.length, count, "full glyph and space coverage");
-      for (const [index, path] of covering.entries()) {
-        const start = path.segments[0]!, end = path.segments[1]!;
-        assert.ok("x" in start && "y" in start && "x" in end);
-        assert.ok(start.x <= glyph.matrix[4] + 0.001 && end.x >= glyph.matrix[4] + glyph.advanceWidth - 0.001, "full run coverage including spaces");
-        if (count === 2) {
-          assert.equal(path.strokeWidth, variant === "small" ? 0.4 : 0.8);
-          assert.ok(Math.abs(start.y - glyph.baselineY - (variant === "small" ? [3.5, 2.2] : [7.1, 4.7])[index]!) < 0.001);
+it(`preserves ${kind} double strike variants (${route})`, async t => {
+  const plain = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-double-strike/double-strike-context-next-${kind}-plain.docx`, import.meta.url)));
+  const control = (await convert(plain, route)).getPage(0).evaluateDisplayList();
+  for (const variant of ["plain", "direct", "off", "inherited", "reset", "small", "single"]) {
+    await t.test(`preserves ${kind} double strike ${variant} (${route})`, async () => {
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-double-strike/double-strike-context-next-${kind}-${variant}.docx`, import.meta.url)));
+      const pdf = await convert(input, route), display = pdf.getPage(0).evaluateDisplayList();
+      assert.equal(pdf.pageCount, 1);
+      const start = display.glyphs.findIndex(g => g.unicode === "H");
+      const target = display.glyphs.slice(start, start + 5);
+      assert.equal(target.map(g => g.unicode).join(""), "HH HH");
+      const count = ["plain", "off", "reset"].includes(variant) ? 0 : variant === "single" ? 1 : 2;
+      const strokes = display.paths.filter(path => path.segments[0]?.kind === "move" && path.segments[0].y > target[0]!.baselineY && path.segments[0].y < target[0]!.baselineY + target[0]!.fontSize / 2);
+      assert.equal(strokes.length === 0, count === 0);
+      for (const glyph of target) {
+        assert.equal(glyph.fontSize, variant === "small" ? 12 : 24);
+        const covering = strokes.filter(path => {
+          const [left, right] = path.segments;
+          return left?.kind === "move" && right?.kind === "line" && left.x <= glyph.matrix[4] + 0.001 && right.x >= glyph.matrix[4] + glyph.advanceWidth - 0.001;
+        });
+        assert.equal(covering.length, count, "full glyph and space coverage");
+        for (const [index, path] of covering.entries()) {
+          const start = path.segments[0]!, end = path.segments[1]!;
+          assert.ok("x" in start && "y" in start && "x" in end);
+          assert.ok(start.x <= glyph.matrix[4] + 0.001 && end.x >= glyph.matrix[4] + glyph.advanceWidth - 0.001, "full run coverage including spaces");
+          if (count === 2) {
+            assert.equal(path.strokeWidth, variant === "small" ? 0.4 : 0.8);
+            assert.ok(Math.abs(start.y - glyph.baselineY - (variant === "small" ? [3.5, 2.2] : [7.1, 4.7])[index]!) < 0.001);
+          }
+          assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
         }
-        assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
       }
-    }
-    if (variant !== "small") {
-      const plain = new Uint8Array(await readFile(new URL(`./fixtures/docx-note-double-strike/double-strike-context-next-${kind}-plain.docx`, import.meta.url)));
-      const control = (await convert(plain, route)).getPage(0).evaluateDisplayList();
-      assert.deepEqual(display.glyphs.map(geometry), control.glyphs.map(geometry));
-      assert.deepEqual(display.paths.filter(path => !strokes.includes(path)), control.paths, "note separator is unchanged");
-    }
-  });
-}
+      if (variant !== "small") {
+        assert.deepEqual(display.glyphs.map(geometry), control.glyphs.map(geometry));
+        assert.deepEqual(display.paths.filter(path => !strokes.includes(path)), control.paths, "note separator is unchanged");
+      }
+    });
+  }
+});
 
 for (const kind of ["footnote", "endnote"] as const)
 for (const failure of ["none", "invalid value", "input limit", "output limit", "cancellation", "storage"] as const)

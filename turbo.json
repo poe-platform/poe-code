@@ -1936,7 +1936,8 @@
         "$TURBO_ROOT$/packages/safe-bash-command-pdftk/src/**",
         "$TURBO_ROOT$/scripts/pdf-actual-text-spans.test.ts",
         "$TURBO_ROOT$/packages/safe-bash-command-pdftotext/src/**",
-        "$TURBO_ROOT$/scripts/pdf-flatten-resources.test.ts"
+        "$TURBO_ROOT$/scripts/pdf-flatten-resources.test.ts",
+        "$TURBO_ROOT$/scripts/pdf-svg-images.test.ts"
       ]
     },
     "@poe-code/safe-fs#test:unit": {

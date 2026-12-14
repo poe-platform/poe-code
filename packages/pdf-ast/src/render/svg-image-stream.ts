@@ -24,7 +24,8 @@ export async function* encodeSvgImageChunks(image:PdfEvaluatedImage,pageHeight:n
  async function* pixels(){
   if(image.decodedRgba){for(let at=0;at<image.decodedRgba.length;at+=chunkBytes){signal?.throwIfAborted();yield image.decodedRgba.subarray(at,at+chunkBytes);}return;}
   const source=image.storedRgba!;
-  for(let at=0;at<width*height*4;){signal?.throwIfAborted();const count=Math.min(chunkBytes,width*height*4-at),bytes=await readStoredImagePixels(source,at,count,signal);if(bytes.length>count)throw new Error("Oversized SVG pixel read");if(!bytes.length)return;yield bytes;at+=bytes.length;}
+  // PagedStorage accepts at most 16 KiB per read, independently of output chunk size.
+  for(let at=0;at<width*height*4;){signal?.throwIfAborted();const count=Math.min(chunkBytes,16384,width*height*4-at),bytes=await readStoredImagePixels(source,at,count,signal);if(bytes.length>count)throw new Error("Oversized SVG pixel read");if(!bytes.length)return;yield bytes;at+=bytes.length;}
  }
  yield* emit(header);
  // Each base64 group owns only three source bytes. No payload-wide binary

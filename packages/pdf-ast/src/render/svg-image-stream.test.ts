@@ -2,10 +2,36 @@ import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core
 import {trackAnonymousFiles} from "../../testing/fuse.js";
 import {expect,it} from "vitest";
 import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
+import {PagedStorage} from "@poe-code/safe-fs/storage";
 import type {PdfDisplayList,PdfEvaluatedImage} from "../ast.js";
-import {renderDisplayListToSvg} from "./raster.js";
+import {decodePng,renderDisplayListToSvg} from "./raster.js";
 import {encodeSvgImageChunks} from "./svg-image-stream.js";
 const matrix=[13,2,3,9,7,11] as const;
+it.each([undefined, 4096, 65536].flatMap(chunkBytes => [[64, 64], [65, 64], [256, 256]].map(([width, height]) => ({ chunkBytes, width: width!, height: height! }))))
+  ("streams real paged pixels at $width x $height with chunk size $chunkBytes", async ({ chunkBytes, width, height }) => {
+    const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+    const live = trackAnonymousFiles(fs);
+    const backing = new PagedStorage({ fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1);
+    const data = Uint8Array.from({ length: width * height * 4 }, (_, i) => i % 4 === 3 ? 255 : i * 31 % 256);
+    backing.allocate(506); // Exercise reads spanning storage pages from an unaligned image offset.
+    const position = backing.allocate(data.length);
+    try {
+      await backing.write(position, data);
+      const image: PdfEvaluatedImage = { name: "Image", width, height, matrix, colorSpace: "DeviceRGB", bitsPerComponent: 8, storedRgba: { position, storage: backing } };
+      const chunks = [];
+      for await (const bytes of encodeSvgImageChunks(image, height, { fs, directory: "/scratch" }, chunkBytes === undefined ? {} : { chunkBytes })) {
+        expect(bytes.byteLength).toBeLessThanOrEqual(chunkBytes ?? 65536);
+        chunks.push(bytes);
+      }
+      const svg = Buffer.concat(chunks).toString();
+      const payload = svg.split('href="data:image/png;base64,')[1]!.split('"')[0]!;
+      const decoded = decodePng(Buffer.from(payload, "base64"));
+      expect([decoded.width, decoded.height]).toEqual([width, height]);
+      expect(Buffer.compare(decoded.data, data)).toBe(0);
+    } finally { await backing.close(); }
+    expect(live.size).toBe(0);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  });
 it.each([0,1,5,468].flatMap(length=>[false,true].map(stored=>({length,stored}))))("preserves SVG image bytes length=$length stored=$stored",async({length,stored})=>{
  const data=Uint8Array.from({length},(_,i)=>i%4===3?255:i*31%256),base={name:"Image",width:13,height:9,matrix,colorSpace:"DeviceRGB",bitsPerComponent:8},image:PdfEvaluatedImage={...base,decodedRgba:data};
  const display:PdfDisplayList={pageIndex:0,width:100,height:100,rotation:0,glyphs:[],paths:[],images:[image],operations:[{kind:"image",value:image}],annotations:[]};const svg=renderDisplayListToSvg(display),expected=svg.slice(svg.indexOf("<image "),svg.indexOf("/>",svg.indexOf("<image "))+2);

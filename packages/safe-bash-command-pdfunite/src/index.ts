@@ -246,7 +246,7 @@ function* runPdfuniteCliSteps(argv: readonly string[], files: Map<string, Uint8A
         if (srcOutlines)
             collectOutlinesFromSrc(dictGet(srcOutlines, "First"));
         const indices = Array.from({ length: srcDoc.pageCount }, (_, idx) => idx);
-        yield* merged.copyPagesFromSteps(srcDoc, indices);
+        yield* merged.copyPagesFromSteps(srcDoc, indices, { includeStructure: true });
         pageOffset += srcDoc.pageCount;
     }
     if (mergedOutlineItems.length > 0 && merged.pageCount > 0) {
@@ -329,7 +329,12 @@ export async function runPdfuniteCli(argv: readonly string[], files: Map<string,
     stdout: string;
     stderr: string;
 }> {
-    return drainSteps(runPdfuniteCliSteps(argv, files, signal, options), signal);
+    try { return await drainSteps(runPdfuniteCliSteps(argv, files, signal, options), signal); }
+    catch (error) {
+      signal?.throwIfAborted();
+      if (error instanceof PdfError && error.code === "E_CAPABILITY") return { exitCode: 255, stdout: "", stderr: `pdfunite: ${error.message}\n` };
+      throw error;
+    }
 }
 
 export function createPdfuniteCommand(options: PdfuniteCommandsOptions = {}): CommandDefinition {

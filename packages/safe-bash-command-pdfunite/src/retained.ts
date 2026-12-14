@@ -1,6 +1,6 @@
 import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
-import { PdfError, PdfFileSource, PdfRetainedDocument, copyRetainedPagesChunks, dictGet } from "@poe-code/pdf-ast";
+import { PdfMemoryBudget, PdfError, PdfFileSource, PdfRetainedDocument, copyRetainedPagesChunks, dictGet } from "@poe-code/pdf-ast";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { writeBytes } from "safe-bash-contracts/io";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -20,7 +20,8 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
     paths.push(arg);
   }
   if (paths.length < 2) return diagnostic(pdfuniteUsage, 99);
-  const destination = paths.pop()!, storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp") };
+  const memoryBudget = context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined;
+  const destination = paths.pop()!, storage = { fs: context.fs, directory: resolvePath(context.cwd, context.env.TMPDIR || "/tmp"), ...(memoryBudget ? { memoryBudget } : {}) };
   const charged = new Set<string>(); let inputBytes = 0, totalPages = 0;
   async function* sources() {
     for (const path of paths) {
@@ -29,7 +30,7 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
       try {
         try {
           const maximum = Math.min(limits.maxInputBytes ?? Infinity, context.inputBudget?.maxBytes ?? Infinity);
-          source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, path), { signal, maxInputBytes: charged.has(path) ? maximum : maximum - inputBytes });
+          source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, path), { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: charged.has(path) ? maximum : maximum - inputBytes });
           if (!charged.has(path)) { inputBytes += source.size; charged.add(path); }
           context.inputBudget?.check(inputBytes);
         } catch (error) {
@@ -62,16 +63,17 @@ export async function executeRetainedUnite(context: CommandContext, argv: readon
   let output: PdfFileSource | undefined, failed = false;
   try {
     await mkdirFusePath(context.fs, storage.directory, { recursive: true, signal });
-    const producer = copyRetainedPagesChunks(sources(), storage, { metadata: null, includeAttachments: true, includePageLabels: true, includeOutlines: true,
+    const producer = copyRetainedPagesChunks(sources(), storage, { metadata: null, includeAttachments: true, includePageLabels: true, includeOutlines: true, includeStructure: true,
       signal, ...(limits.maxPages === undefined ? {} : { maxPages: limits.maxPages }),
       ...(limits.maxOutputBytes === undefined ? {} : { maxOutputBytes: limits.maxOutputBytes }) });
-    try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { signal, ...(limits.maxOutputBytes === undefined ? {} : { maxInputBytes: limits.maxOutputBytes }) }); }
+    try { output = await PdfFileSource.fromStream(context.fs, storage.directory, producer, { ...(memoryBudget ? { memoryBudget } : {}), signal, ...(limits.maxOutputBytes === undefined ? {} : { maxInputBytes: limits.maxOutputBytes }) }); }
     finally { await producer.return(undefined); }
     try { await publish(context, resolvePath(context.cwd, destination), output.stream(0, output.size, signal), signal); }
     catch (error) { signal.throwIfAborted(); if (!(error instanceof Error) || !("code" in error)) throw error; return await diagnostic(`I/O Error: Couldn't open file '${destination}'\n`); }
     return { exitCode: 0 };
   } catch (error) {
     failed = true; signal.throwIfAborted();
+    if (error instanceof PdfError && error.code === "E_CAPABILITY") return await diagnostic(`pdfunite: ${error.message}\n`);
     if (error instanceof MergeInputError) return await diagnostic(error.message);
     throw error;
   } finally { await output?.close().catch(error => { if (!failed) throw error; }); }

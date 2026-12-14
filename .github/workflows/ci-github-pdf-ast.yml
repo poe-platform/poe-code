@@ -53,6 +53,10 @@ on:
       - scripts/qpdf-split-destinations.test.ts
       - scripts/pdf-xfa-assembly.test.ts
       - tests/fixtures/media/xfa-empty-fields.pdf
+      - scripts/pdfunite-tags.test.ts
+      - packages/safe-bash-command-pdfunite/src/**
+      - tests/fixtures/media/tagged-duplicates.json
+      - tests/fixtures/media/tagged-merge.pdf
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -105,6 +109,10 @@ on:
       - scripts/qpdf-split-destinations.test.ts
       - scripts/pdf-xfa-assembly.test.ts
       - tests/fixtures/media/xfa-empty-fields.pdf
+      - scripts/pdfunite-tags.test.ts
+      - packages/safe-bash-command-pdfunite/src/**
+      - tests/fixtures/media/tagged-duplicates.json
+      - tests/fixtures/media/tagged-merge.pdf
   workflow_dispatch: {}
 permissions:
   contents: read

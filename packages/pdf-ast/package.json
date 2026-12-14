@@ -71,7 +71,8 @@
       "scripts/pdf-pattern-memory.test.ts",
       "scripts/pdfunite-named-destinations.test.ts",
       "scripts/qpdf-split-destinations.test.ts",
-      "scripts/pdf-xfa-assembly.test.ts"
+      "scripts/pdf-xfa-assembly.test.ts",
+      "scripts/pdfunite-tags.test.ts"
     ]
   },
   "devDependencies": {

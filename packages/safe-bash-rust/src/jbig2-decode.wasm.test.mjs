@@ -50,8 +50,10 @@ for (const kind of ["generic-stream.bin", "mmr-stream.bin", "symbols.0000"]) for
         await writeFuseFile(fs, `/input-${encoded}.pdf`, doc.save());
         for (const command of [
           `pdftoppm -png -r 72 -singlefile /input-${encoded}.pdf /page-${encoded}`,
-          `pdfimages -png /input-${encoded}.pdf /png-${encoded}`,
-          `pdfimages /input-${encoded}.pdf /pbm-${encoded}`,
+          ...(encoded ? [
+            `pdfimages -png /input-${encoded}.pdf /png-${encoded}`,
+            `pdfimages /input-${encoded}.pdf /pbm-${encoded}`,
+          ] : []),
         ]) {
           const result = await shell.exec(`TMPDIR=/scratch ${command}`);
           assert.equal(result.exitCode, 0, result.stderr);

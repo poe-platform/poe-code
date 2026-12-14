@@ -659,6 +659,7 @@ export interface CosRangeLexerOptions {
  * The caller retains responsibility for closing the source. */
 export class CosRangeLexer {
   private readonly state: CosLexerState;
+  private readAhead = 4096;
   private active = false;
   private readonly signal: AbortSignal | undefined;
   private stringStorage: PdfPixelStorage | undefined;
@@ -734,13 +735,16 @@ export class CosRangeLexer {
     try {
       while (!step.done) {
         let bytes: Uint8Array;
-        if (typeof step.value === "number")
+        if (typeof step.value === "number") {
+          // Indexed values often end within a few tokens. Avoid copying a full
+          // source chunk for each lookup; sustained scans use full chunks.
           bytes = await this.source.read(
             step.value,
-            Math.min(this.source.chunkBytes, this.state.end - step.value),
+            Math.min(this.readAhead, this.source.chunkBytes, this.state.end - step.value),
             this.signal
           );
-        else {
+          this.readAhead = this.source.chunkBytes;
+        } else {
           if (!emit) throw new Error("Unexpected streamed PDF token");
           await emit(step.value);
           bytes = new Uint8Array();

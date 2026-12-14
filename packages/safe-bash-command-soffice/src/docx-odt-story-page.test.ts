@@ -27,7 +27,7 @@ function source(instruction = "PAGE \\* ROMAN", complex = false) {
     "word/footer.xml": encode(`<w:ftr ${ns}>${story}</w:ftr>`)
   });
 }
-function inspect(output: Uint8Array, format: string | undefined) {
+function inspect(output: Uint8Array, format: string | undefined, complex = false) {
   const parts = readZipArchiveEntries(output);
   const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
   assert.ok(content.some(node => node.localName === "p" && text(node).includes("First page")));
@@ -43,7 +43,9 @@ function inspect(output: Uint8Array, format: string | undefined) {
     assert.equal(text(story), "Page: 1 end");
     for (const span of [...elements(story)].filter(node => node.localName === "span")) {
       const style = styles.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
-      assert.equal(attr(style.children[0]!, "font-weight"), "bold");
+      const field = span.children.includes(fields[0]!);
+      assert.equal(attr(style.children[0]!, "font-weight"), field && complex ? undefined : "bold");
+      if (field) assert.equal(attr(style.children[0]!, "font-style"), "normal");
     }
   }
 }
@@ -57,7 +59,7 @@ for (const complex of [false, true]) for (const format of ["ROMAN", "roman", ""]
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  inspect(files.get("/source.odt")!, format && order !== "prefix" ? format === "ROMAN" ? "I" : "i" : undefined);
+  inspect(files.get("/source.odt")!, format && order !== "prefix" ? format === "ROMAN" ? "I" : "i" : undefined, complex);
   assert.deepEqual(input, original);
 });
 

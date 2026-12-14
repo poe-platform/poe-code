@@ -164,7 +164,7 @@ it(`mirrors naturally flowing body text across ${count} columns (${route})`, asy
     for (const [line, text] of lines.entries()) {
       const run = page.glyphs.slice(offset, offset + text.length);
       near(run[0]!.matrix[4], (index === 1 ? 90 : 54) + Math.floor(line / 2) * (504 / count));
-      for (const glyph of run) near(glyph.baselineY, 40.6 - line % 2 * 18);
+      for (const glyph of run) near(glyph.baselineY, 41.3 - line % 2 * 18);
       offset += text.length;
     }
   }

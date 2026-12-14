@@ -31,7 +31,7 @@ function limit(value: number | undefined): number {
 
 /** Visit every live COS object in identity order, including unreachable objects.
  * Encoded payloads stream from retained input. Decrypted streams use caller
- * backing to determine their output length without retaining payload bytes.
+ * backing above one bounded private window to determine their output length.
  * Consume each stream before advancing; returning closes that stream's backing.
  * The caller keeps the document/source open and owns their lifetime. */
 export async function* retainedCosObjects(document: PdfRetainedDocument, storage: PdfIndexStorage, options: PdfRetainedObjectsOptions = {}): AsyncGenerator<PdfRetainedOutputObject, void, void> {
@@ -117,7 +117,7 @@ export async function* retainedCosObjects(document: PdfRetainedDocument, storage
       const checked = chunks();
       try {
         if (document.encryption) {
-          staged = await PdfFileSource.fromStream(storage.fs, storage.directory, checked, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), ...(signal ? { signal } : {}), maxInputBytes: maxStreamBytes });
+          staged = await PdfFileSource.fromDecodedStream(storage.fs, storage.directory, checked, { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), ...(signal ? { signal } : {}), maxInputBytes: maxStreamBytes });
           if (identity.value.kind !== "dict") throw new PdfError("E_PARSE", "Expected a retained stream dictionary");
           const value = await decryptedPdfStreamDictionary(document.encryption, entry.objectNumber, identity.value, staged.size,
             async node => node?.kind === "ref" ? (await document.lookup(node))?.value : node);

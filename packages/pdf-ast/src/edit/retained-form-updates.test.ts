@@ -54,7 +54,7 @@ it.each(["producer", "cancel"])("cleans retained form updates after %s failure",
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
-it.each([32, 64])("streams %i generated updates through bounded caller writes", async count => {
+it.each([32, 64])("keeps %i small generated updates resident with bounded output chunks", async count => {
   const fs=createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); const original=PdfDocument.create(); original.addPage();
   await writeFuseFile(fs, "/input",original.save()); let writes=0, outstanding=0;
   const guarded={...fs, write: async (...args: Parameters<NonNullable<FuseFileSystem["write"]>>) => {
@@ -68,7 +68,7 @@ it.each([32, 64])("streams %i generated updates through bounded caller writes", 
     try {let size=0; for await(const chunk of saveRetainedDocumentChunks(edited.document,storage)){expect(chunk.buffer.byteLength).toBeLessThanOrEqual(65536);size+=chunk.length;await Promise.resolve();} expect(size).toBeGreaterThan(count*4096);}
     finally {await edited.close();}
   } finally {await document.close();await source.close();}
-  expect(writes).toBeGreaterThanOrEqual(count - 1); expect(writes).toBeLessThanOrEqual(count * 2); expect(outstanding).toBe(0);expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  expect(writes).toBe(0); expect(outstanding).toBe(0);expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 for (const kind of ["Tx", "Ch", "Btn"]) {

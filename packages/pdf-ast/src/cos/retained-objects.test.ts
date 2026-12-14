@@ -157,7 +157,7 @@ it.each([65536, 262144].flatMap(length => (["preserve", "compress", "uncompress"
   try {
     const first = await objects.next(); if (first.done) throw new Error("missing object"); if (streamMode !== "compress") expect(first.value.stream!.length).toBe(length);
     let read = 0; const payload = streamMode === "compress" ? inflateChunks(first.value.stream!.chunks) : first.value.stream!.chunks; for await (const bytes of payload) { for (const byte of bytes) if (byte !== expected[read++]) throw new Error("Decrypted bytes changed"); await Promise.resolve(); }
-    expect(read).toBe(length); if (streamMode === "compress" && !incompressible) expect(writes).toBe(0); else expect(writes).toBeGreaterThan(0); expect(peak).toBeLessThanOrEqual(65536); expect(pulled).toBe(0); expect(closed).toBe(true);
+    expect(read).toBe(length); if ((streamMode === "preserve" && length <= 65536) || (streamMode === "compress" && !incompressible)) expect(writes).toBe(0); else expect(writes).toBeGreaterThan(0); expect(peak).toBeLessThanOrEqual(65536); expect(pulled).toBe(0); expect(closed).toBe(true);
   } finally { await objects.return(); }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); expect(live.size).toBe(0);
 });

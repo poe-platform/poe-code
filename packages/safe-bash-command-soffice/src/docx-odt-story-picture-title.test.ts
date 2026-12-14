@@ -20,8 +20,8 @@ function text(node: XmlElement, body = false): string {
 // Nonempty titles and descriptions remain separate in recorded Writer WASM
 // (@matbee/libreoffice-converter 2.7.2) output; absent/empty fields are omitted.
 const cases = [
-  {title: "Revenue <growth> & costs"}, {title: "Résumé Δ", descr: "Distinct description"},
-  {}, {title: ""}, {descr: "Description only"}, {title: "", descr: "Not a title"},
+  {title: "Revenue <growth> & costs"}, {title: "Résumé Δ", descr: "Unicode 🟥 café\nsecond line"},
+  {}, {title: "", descr: ""}, {descr: "Exact alternative <&> text"}, {title: "", descr: "Not a title"},
   {title: "  spaced\tline\nnext  "}, {title: "Title only", descr: ""}
 ];
 function document(metadata: {title?: string; descr?: string}[]) {
@@ -54,29 +54,33 @@ function inspect(output: Uint8Array, input: Uint8Array, metadata: {title?: strin
       const fields = frame.children.filter(node => node.localName === "title");
       assert.deepEqual(fields.map(node => text(node)), metadata[index]!.title ? [metadata[index]!.title] : [], `${kind} picture ${index} title`);
       if (fields.length) assert.equal(fields[0]!.name, "svg:title");
+      const descriptions = frame.children.filter(node => node.localName === "desc");
+      assert.deepEqual(descriptions.map(node => text(node)), metadata[index]!.descr ? [metadata[index]!.descr] : [], `${kind} picture ${index} description`);
+      if (descriptions.length) assert.equal(descriptions[0]!.name, "svg:desc");
       const image = frame.children.find(node => node.localName === "image")!;
       assert.deepEqual(entries.get(attr(image, "href")!), readZipArchiveEntries(input).get("word/media/pic.png"));
     }
     assert.equal(nodes.filter(node => node.localName === "p").map(node => text(node, true)).join(""), metadata.map((_, index) => `Before${index}After${index}`).join(""));
   }
 }
-it("retains exact header/footer picture titles in the synchronous story reader", () => {
+it("retains exact header/footer picture titles and descriptions in the synchronous story reader", () => {
   const entries = readZipArchiveEntries(document(cases));
   const stories = parseDocxStories(parseXml(decode(entries.get("word/document.xml"))), entries, 612, 792)!;
   for (const kind of ["header", "footer"] as const) {
     const pictures = stories[0]![kind].filter(part => "image" in part);
     assert.deepEqual(pictures.map(part => part.title ? decode(part.title) : undefined), cases.map(entry => entry.title || undefined));
+    assert.deepEqual(pictures.map(part => part.description ? decode(part.description) : undefined), cases.map(entry => entry.descr || undefined));
   }
 });
-it("retains exact header/footer picture titles in async ODT conversion", async () => {
+it("retains exact header/footer picture titles and descriptions in async ODT conversion", async () => {
   const input = document(cases), original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   inspect(files.get("/source.odt")!, input, cases);
   assert.deepEqual(input, original);
 });
-for (const mode of ["file", "command", "input limit", "output limit", "storage", "cancel storage", "publish"] as const) it(`streams header/footer picture titles with bounded IO and atomic output (${mode})`, async t => {
-  const metadata = [{title: "a".repeat(16383) + "🟥<&\t\nRésumé".repeat(100), descr: "Distinct description"}];
+for (const mode of ["file", "command", "input limit", "output limit", "storage", "cancel storage", "publish"] as const) it(`streams header/footer picture metadata with bounded IO and atomic output (${mode})`, async t => {
+  const metadata = [{title: "a".repeat(16383) + "🟥<&\t\nRésumé".repeat(100), descr: "d".repeat(16383) + "🟥<&\t\nRésumé".repeat(100)}];
   const input = document(metadata), saved = encode("previous ODT"), backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const scratch = new Set<unknown>(), failure = new Error(mode);
   let diagnostic = "", injected = false;
@@ -84,7 +88,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "storage",
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).includes("<svg:title>")) {
+    if (decode(bytes).includes("<svg:desc>")) {
       injected = true;
       if (mode === "storage") throw failure;
       if (mode === "cancel storage") controller.abort(failure);

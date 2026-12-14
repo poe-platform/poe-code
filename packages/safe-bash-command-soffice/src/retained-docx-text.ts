@@ -1076,13 +1076,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     } finally { await imageRels.xml.close(); }
                     const media = target ? await names.get(await literal(target)) : undefined;
                     if (!media) throw new Error(`Missing referenced DOCX ${kind} image`);
-                    let title: SofficeSnapshot | undefined;
+                    let title: SofficeSnapshot | undefined, description: SofficeSnapshot | undefined;
                     for await (const properties of story.elements(drawing.open + 1, drawing.end, ["docPr"], true, true)) {
-                      const range = await story.attribute(properties, "title");
-                      if (range) title = await retain(story.xml.value(range, true));
+                      const titleRange = await story.attribute(properties, "title"), descriptionRange = await story.attribute(properties, "descr");
+                      if (titleRange) title = await retain(story.xml.value(titleRange, true));
+                      if (descriptionRange) description = await retain(story.xml.value(descriptionRange, true));
                       break;
                     }
-                    content.addImage(media, width, height, title);
+                    content.addImage(media, width, height, title, description);
                     index = drawing.end; break;
                   }
                 } else if (["pPr", "rPr", "t", "fldSimple", "fldChar", "instrText"].includes(name)) {

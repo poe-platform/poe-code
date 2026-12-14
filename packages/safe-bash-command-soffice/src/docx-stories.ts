@@ -88,7 +88,7 @@ export interface DocxStories<Image = Uint8Array> {
   margins: { top: number; bottom: number; left: number; right: number; header: number; footer: number };
 }
 
-export type DocxStoryPart<Image> = {direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; paragraphEnd?: true} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image};
+export type DocxStoryPart<Image> = {direction?: "ltr" | "rtl"; paragraphFont?: Pick<DocxStoryStyle, "size" | "sourceFontFamily" | "bold" | "italic">; alignment: "left" | "center" | "right"; before?: number; after?: number; lineSpacing?: DocxLineSpacing; tabStops?: DocxTabStop[]} | ({text: string; paragraphEnd?: true} & DocxStoryStyle) | ({ field: "PAGE" | "NUMPAGES"; numberFormat?: "ROMAN" | "roman" } & DocxStoryStyle) | { row: DocxStoryCell<Image>[]; continuesTable?: boolean } | {image: Image; width: number; height: number; title?: Image; description?: Image};
 export interface DocxStoryCell<Image> { width: number; parts: DocxStoryPart<Image>[] }
 
 // Collection bounds must also admit text that DOCX/RTF can preserve but our PDF
@@ -123,13 +123,13 @@ export class DocxStoryContent<Image = never> {
     for (const line of renderDocxStory([{row: cells}], this.width, this.height, 1, 1, "decimal", false, retainedStoryWidth)) this.bounds.endLine(line.height);
     this.parts.push({row: cells, ...(continuesTable ? {continuesTable: true} : {})});
   }
-  addImage(image: Image, width: number, height: number, title?: Image): void {
+  addImage(image: Image, width: number, height: number, title?: Image, description?: Image): void {
     if (this.field) {
       if (!this.field.result) throw new Error("Invalid DOCX header/footer field instruction content");
       return;
     }
     this.bounds.addImage(image, width, height);
-    this.parts.push({image, width, height, ...(title ? {title} : {})});
+    this.parts.push({image, width, height, ...(title ? {title} : {}), ...(description ? {description} : {})});
   }
   add(text: string, style: DocxStoryStyle = {}): void {
     if (this.field) {
@@ -977,8 +977,8 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
           const image = entries.get(target);
           if (!image) throw new Error(`Missing referenced DOCX ${kind} image`);
           const properties = drawing.find(item => item.localName === "docPr");
-          const title = properties && attribute(properties, "title");
-          content.addImage(image, docxImageDimension(extent && attribute(extent, "cx"), 432), docxImageDimension(extent && attribute(extent, "cy"), 226.8), title ? new TextEncoder().encode(title) : undefined);
+          const title = properties && attribute(properties, "title"), description = properties && attribute(properties, "descr");
+          content.addImage(image, docxImageDimension(extent && attribute(extent, "cx"), 432), docxImageDimension(extent && attribute(extent, "cy"), 226.8), title ? new TextEncoder().encode(title) : undefined, description ? new TextEncoder().encode(description) : undefined);
           return;
         }
         if (element.localName === "t") { content.add(element.text, style); return; }

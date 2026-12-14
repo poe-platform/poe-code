@@ -16,6 +16,47 @@ function entry(value: Value, row: number, column: number, host: FunctionHost): C
   return value.kind === "range" ? host.read(value.sheets[0]!, value.firstRow + row, value.firstColumn + column)
     : value.kind === "matrix" ? value.rows[row]?.[column] ?? error("#N/A") : host.scalar(value);
 }
+export function* filter(args: Parameters<SpecialForm>[0], host: FunctionHost): Generator<() => Value, Value, Value> {
+  if (args.length < 2 || args.length > 3) return error("#VALUE!");
+  const source = yield () => host.evaluate(args[0]!, true, true);
+  const include = yield () => host.evaluate(args[1]!, true, true);
+  if (source.kind === "error") return source;
+  if (include.kind === "error") return include;
+  if (source.kind === "range" && source.sheets.length !== 1 || include.kind === "range" && include.sheets.length !== 1)
+    return error("#VALUE!");
+  const dims = dimensions(source), mask = dimensions(include);
+  const vertical = mask.width === 1 && mask.height === dims.height;
+  if (!vertical && !(mask.height === 1 && mask.width === dims.width)) return error("#VALUE!");
+  const length = vertical ? dims.height : dims.width;
+  if (length > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+  const selected: number[] = [];
+  for (let index = 0; index < length; index++) {
+    const value = (yield () => entry(include, vertical ? index : 0, vertical ? 0 : index, host)) as CellValue;
+    if (value.kind === "error") return value;
+    const keep = asBoolean(value);
+    if (keep === undefined) return error("#VALUE!");
+    if (keep) selected.push(index);
+  }
+  if (!selected.length) {
+    if (!args[2]) return error("#CALC!");
+    if (args[2].kind === "omitted") return numericResult(0);
+    const fallback = yield () => host.evaluate(args[2]!, true, true);
+    return fallback.kind === "range" ? yield () => host.matrix(fallback) : fallback;
+  }
+  const height = vertical ? selected.length : dims.height, width = vertical ? dims.width : selected.length;
+  if (height * width > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+  const rows: CellValue[][] = [];
+  for (let row = 0; row < height; row++) {
+    const values: CellValue[] = [];
+    for (let column = 0; column < width; column++) {
+      const value = (yield () => entry(source, vertical ? selected[row]! : row, vertical ? column : selected[column]!, host)) as CellValue;
+      values.push(value.kind === "blank" ? numericResult(0) : value);
+    }
+    rows.push(values);
+  }
+  return admitMatrix(rows, host);
+}
+
 function find(value: Value, seek: CellValue, vertical: boolean, mode: number, searchMode: number, host: FunctionHost, legacy = false): number {
   if (value.kind === "range" && value.sheets.length !== 1) return -2;
   const { height, width } = dimensions(value), length = vertical ? height : width;
@@ -483,39 +524,6 @@ export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
     return admitMatrix(Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => {
       host.tick();
       const value = rows[byColumn ? row : indices[row]!]![byColumn ? indices[column]! : column]!;
-      return value.kind === "blank" ? numericResult(0) : value;
-    })), host);
-  },
-  "EXCEL.FILTER": (args, host) => {
-    if (args.length < 2 || args.length > 3) return error("#VALUE!");
-    const source = host.evaluate(args[0]!, true, true), include = host.evaluate(args[1]!, true, true);
-    if (source.kind === "error") return source;
-    if (include.kind === "error") return include;
-    if (source.kind === "range" && source.sheets.length !== 1 || include.kind === "range" && include.sheets.length !== 1)
-      return error("#VALUE!");
-    const dims = dimensions(source), mask = dimensions(include);
-    const vertical = mask.width === 1 && mask.height === dims.height;
-    if (!vertical && !(mask.height === 1 && mask.width === dims.width)) return error("#VALUE!");
-    const length = vertical ? dims.height : dims.width;
-    if (length > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
-    const selected: number[] = [];
-    for (let index = 0; index < length; index++) {
-      const value = entry(include, vertical ? index : 0, vertical ? 0 : index, host);
-      if (value.kind === "error") return value;
-      const keep = asBoolean(value);
-      if (keep === undefined) return error("#VALUE!");
-      if (keep) selected.push(index);
-    }
-    if (!selected.length) {
-      if (!args[2]) return error("#CALC!");
-      if (args[2].kind === "omitted") return numericResult(0);
-      const fallback = host.evaluate(args[2], true, true);
-      return fallback.kind === "range" ? host.matrix(fallback) : fallback;
-    }
-    const height = vertical ? selected.length : dims.height, width = vertical ? dims.width : selected.length;
-    if (height * width > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
-    return admitMatrix(Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => {
-      const value = entry(source, vertical ? selected[row]! : row, vertical ? column : selected[column]!, host);
       return value.kind === "blank" ? numericResult(0) : value;
     })), host);
   },

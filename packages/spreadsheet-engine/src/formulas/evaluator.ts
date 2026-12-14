@@ -19,6 +19,7 @@ import { cellValueFormat } from "../workbook/value-format.js";
 import type { ExternalFormulaRequest, FormulaRecalculationOptions } from "../formulas.js";
 import type { Reference, Matrix, Value, FunctionHost } from "./functions/types.js";
 import { callFunction } from "./functions/registry.js";
+import { filter } from "./functions/lookup.js";
 import { matchNumber } from "./functions/text.js";
 import { excelGrammar, indirectR1C1Grammar, gnumericGrammar } from "./conventions.js";
 
@@ -750,7 +751,18 @@ export function* recalculateWorkbookSteps(input: Workbook, context: CapabilityCo
         }
       };
       if (activeCell && ["INDIRECT", "EXCEL.INDIRECT", "OFFSET", "EXCEL.OFFSET", "INDEX", "EXCEL.INDEX", "CHOOSE"].includes(node.name)) dynamicCells.add(activeCell);
-      const result = callFunction(node.name, node.args, host);
+      const result = node.name === "EXCEL.FILTER" ? suspend((function* (): Calculation {
+        // Keep FILTER loop state outside the synchronous operation being retried.
+        const steps = filter(node.args, host);
+        let value: Value = blank;
+        try {
+          while (true) {
+            const next = steps.next(value);
+            if (next.done) return next.value;
+            value = yield { steps: evaluateSteps(next.value), depth };
+          }
+        } finally { steps.return(blank); }
+      })()) : callFunction(node.name, node.args, host);
       if (result) {
         trackRange(result);
         if (result.kind === "range" && activeCell) dynamicCells.add(activeCell);

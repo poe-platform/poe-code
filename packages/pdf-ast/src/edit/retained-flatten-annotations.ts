@@ -150,13 +150,15 @@ export async function flattenRetainedAnnotations(document: PdfRetainedDocument, 
                   yield* page.streamContents(); yield encoder.encode(`\nq ${scaleX} 0 0 ${scaleY} ${tx} ${ty} cm${matSuffix}\n${Math.min(bx0, bx1)} ${Math.min(by0, by1)} ${Math.abs(bx1 - bx0)} ${Math.abs(by1 - by0)} re W n\n`);
                   yield* input.stream(0, input.size, signal); yield encoder.encode("\nQ\n");
                 }
-                await editor.replace(page, chunks()); isolated = false; continue;
+                await editor.replace(page, chunks()); isolated = false;
               }
             } catch (error) { appearanceFailed = true; throw error; }
             finally {
               const results = await Promise.allSettled([content.close(), backing.close(), names.close()]);
               if (!appearanceFailed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
             }
+            // A valid appearance, including an empty stream, replaces fallback text.
+            continue;
           }
           const contents = dictGet(annotation.value, "Contents"); let text = contents?.kind === "string" ? decodePdfString(contents).trim() : "";
           if (!text) {

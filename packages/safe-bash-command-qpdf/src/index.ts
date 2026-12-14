@@ -2431,8 +2431,9 @@ function* executeQpdfCli(
             combined.set(apBytes, curContent.length + prefix.length);
             combined.set(suffix, curContent.length + prefix.length + apBytes.length);
             page.setRawContentStream(combined);
-            continue;
           }
+          // A valid appearance, including an empty stream, replaces fallback text.
+          continue;
         }
 
         const contentsNode = dictGet(annotDict, "Contents");

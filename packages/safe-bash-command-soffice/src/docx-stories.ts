@@ -1,3 +1,4 @@
+import {docxPageInstruction, docxFieldWords} from "./docx-body-fields.js";
 import type { DocxRuby } from "./docx-ruby.js";
 import { docxRotationAdvance, docxRotationMetrics, sameRotatedRun } from "./docx-character-rotation.js";
 import {docxBidiText} from "./docx-bidi.js";
@@ -148,21 +149,11 @@ export class DocxStoryContent<Image = never> {
   simple(instruction: string, style: DocxStoryStyle = {}): void {
     if (this.field) throw new Error("Unsupported nested DOCX header/footer field");
     if (instruction.length > 256) throw new Error("Unsupported DOCX header/footer field instruction");
-    const words: string[] = [];
-    let word = "";
-    for (const char of instruction) {
-      if (!char.trim()) { if (word) words.push(word); word = ""; }
-      else word += char;
-    }
-    if (word) words.push(word);
-    const name = words[0]?.toUpperCase();
-    // The first switch selects numbering; MERGEFORMAT keeps section numbering.
-    const numberFormat = name === "PAGE" && (words[2] === "ROMAN" || words[2] === "roman") ? words[2] : undefined;
-    if ((name !== "PAGE" && name !== "NUMPAGES") || !(words.length === 1 ||
-      words.length === 3 && words[1] === "\\*" && (words[2]?.toUpperCase() === "MERGEFORMAT" || numberFormat) ||
-      words.length === 5 && words[1] === "\\*" && words[3] === "\\*" &&
-        (numberFormat && words[4]?.toUpperCase() === "MERGEFORMAT" ||
-          name === "PAGE" && words[2]?.toUpperCase() === "MERGEFORMAT" && (words[4] === "ROMAN" || words[4] === "roman"))))
+    const words = docxFieldWords(instruction);
+    const parsed = docxPageInstruction(instruction);
+    const name = parsed?.field;
+    const numberFormat = words[2] === "ROMAN" || words[2] === "roman" ? words[2] : undefined;
+    if (!name || words.some(word => ["alphabetic", "Arabic", "ARABIC", "arabic"].includes(word)))
       throw new Error("Unsupported DOCX header/footer field instruction");
     this.bounds.addField(numberFormat === "ROMAN" ? "I" : numberFormat === "roman" ? "i" : "1", style);
     this.parts.push({field: name, ...(numberFormat ? {numberFormat} : {}), ...style});

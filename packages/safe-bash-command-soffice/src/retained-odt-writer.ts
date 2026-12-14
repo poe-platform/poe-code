@@ -12,7 +12,7 @@ import type {RetainedTextBlocks, RetainedImage} from "./retained-blocks.js";
 import type {SofficeSnapshot} from "./retained-input.js";
 import type {DocxTabStop} from "./docx-tab-stops.js";
 import type {DocxStories, DocxStoryStyle} from "./docx-stories.js";
-import {sameDocxPageSize, type DocxPageSize} from "./docx-page-size.js";
+import {docxPageNumberFormats, sameDocxPageSize, type DocxPageSize} from "./docx-page-size.js";
 
 const mime = "application/vnd.oasis.opendocument.text";
 const namespaces = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"';
@@ -306,7 +306,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               await append(output, `<text:note text:id="Footnote${++serial}" text:note-class="footnote"><text:note-citation${active.customNoteLabel === undefined ? "" : ` text:label="${escape(active.customNoteLabel)}"`}>`);
             }
           }
-          if (active?.pageField === "PAGE") await append(output, '<text:page-number text:select-page="current">');
+          if (active?.pageField === "PAGE") await append(output, `<text:page-number text:select-page="current"${active.pageFieldFormat ? ` style:num-format="${["1", "i", "I", "a", "A"][docxPageNumberFormats.indexOf(active.pageFieldFormat)]}"` : ""}>`);
           else if (active?.pageField === "NUMPAGES") await append(output, "<text:page-count>");
         }
         if (active?.image) await picture(output, active.image);

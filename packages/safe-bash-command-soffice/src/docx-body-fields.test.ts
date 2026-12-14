@@ -61,3 +61,31 @@ for (const mode of ["command", "sync"] as const) {
     });
   }
 }
+
+it("keeps a PAGE instruction containing a nested field opaque", async () => {
+  const {DocxBodyFields} = await import("./docx-body-fields.js");
+  const fields = new DocxBodyFields();
+  fields.marker("begin");
+  fields.addInstruction("PAGE \\* roman ");
+  fields.marker("begin");
+  fields.addInstruction("PAGE");
+  assert.equal(fields.marker("separate"), false);
+  assert.equal(fields.marker("end"), false);
+  assert.equal(fields.marker("separate"), false);
+  assert.equal(fields.suppress, false);
+  assert.equal(fields.numberFormat, undefined);
+  fields.marker("end");
+  fields.marker("begin");
+  fields.addInstruction("PAGE");
+  assert.equal(fields.marker("separate"), "PAGE");
+  assert.equal(fields.numberFormat, undefined);
+});
+
+it("shares case-sensitive PAGE switch parsing with story fields", async () => {
+  const {docxPageInstruction} = await import("./docx-body-fields.js");
+  assert.deepEqual(docxPageInstruction("page \\* roman \\* MERGEFORMAT"), {field: "PAGE", numberFormat: "lowerRoman"});
+  assert.deepEqual(docxPageInstruction("PAGE \\* ROMAN \\* mergeformat"), {field: "PAGE", numberFormat: "upperRoman"});
+  assert.deepEqual(docxPageInstruction("PAGE \\* MERGEFORMAT \\* roman"), {field: "PAGE"});
+  for (const instruction of ["PAGE \\* Roman", "PAGE \\* roman \\* ROMAN", "NUMPAGES \\* roman", "PAGE \\* roman junk", "PAGE \\* __proto__", " PAGE " + " ".repeat(256)])
+    assert.equal(docxPageInstruction(instruction), undefined, instruction);
+});

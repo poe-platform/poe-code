@@ -1,13 +1,35 @@
-/** Recognized body fields; unsupported instructions retain their cached display text. */
-export function docxBodyField(instruction: string): false | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
-  if (instruction.length > 256) return false;
+export function docxFieldWords(instruction: string): string[] {
   const words: string[] = [];
+  if (instruction.length > 256) return words;
   let word = "";
   for (const char of instruction) {
     if (char.trim()) word += char;
-    else if (word) { words.push(word.toUpperCase()); word = ""; }
+    else if (word) { words.push(word); word = ""; }
   }
-  if (word) words.push(word.toUpperCase());
+  if (word) words.push(word);
+  return words;
+}
+
+/** The first numeric switch controls display; retain its case independently of identity. */
+export function docxPageInstruction(instruction: string): {field: "PAGE" | "NUMPAGES"; numberFormat?: string} | undefined {
+  const words = docxFieldWords(instruction), field = words[0]?.toUpperCase();
+  if (field !== "PAGE" && field !== "NUMPAGES") return;
+  const formats: Record<string, string> = {roman: "lowerRoman", ROMAN: "upperRoman", alphabetic: "lowerLetter", Arabic: "decimal", ARABIC: "decimal", arabic: "decimal"};
+  const numberFormat = field === "PAGE" ? (Object.hasOwn(formats, words[2]!) ? formats[words[2]!] : undefined) : undefined;
+  if (!(words.length === 1 ||
+    words.length === 3 && words[1] === "\\*" && (words[2]?.toUpperCase() === "MERGEFORMAT" || numberFormat) ||
+    words.length === 5 && words[1] === "\\*" && words[3] === "\\*" &&
+      (numberFormat && words[4]?.toUpperCase() === "MERGEFORMAT" || field === "PAGE" && words[2]?.toUpperCase() === "MERGEFORMAT" && Object.hasOwn(formats, words[4]!)))) return;
+  return {field, ...(numberFormat ? {numberFormat} : {})};
+}
+
+/** Recognized body fields; unsupported instructions retain their cached display text. */
+export function docxBodyField(instruction: string): false | "PAGE" | "NUMPAGES" | "TITLE" | "KEYWORDS" | "SUBJECT" | "REVNUM" | "COMMENTS" | "AUTHOR" | "LASTSAVEDBY" | "DOCPROPERTY LASTSAVEDBY" {
+  if (instruction.length > 256) return false;
+  const words = docxFieldWords(instruction);
+  const page = docxPageInstruction(instruction);
+  if (page) return page.field;
+  for (let i = 0; i < words.length; i++) words[i] = words[i]!.toUpperCase();
   if (words[0] === "DOCPROPERTY") {
     const property = words[1]?.startsWith('"') && words[1].endsWith('"') ? words[1].slice(1, -1) : words[1];
     if (property === "KEYWORDS" || property === "TITLE" || property === "SUBJECT" || property === "COMMENTS") words.splice(0, 2, property);
@@ -24,6 +46,7 @@ export function docxPageField(instruction: string): false | "PAGE" | "NUMPAGES" 
 
 export class DocxBodyFields {
   private depth = 0;
+  numberFormat: string | undefined;
   private instruction = "";
   private result = false;
   suppress = false;
@@ -33,15 +56,18 @@ export class DocxBodyFields {
 
   marker(type: string | undefined, id = 0, fixed = false): false | "PAGE" | "NUMPAGES" {
     if (type === "begin") {
-      if (this.depth++ === 0) { this.instruction = ""; this.result = false; this.suppress = false; this.document = undefined; this.id = id; this.fixed = fixed; }
+      if (this.depth++ === 0) { this.instruction = ""; this.numberFormat = undefined; this.result = false; this.suppress = false; this.document = undefined; this.id = id; this.fixed = fixed; }
+      else if (!this.result) this.instruction = " ".repeat(257);
     } else if (type === "separate" && this.depth === 1 && !this.result) {
       this.result = true;
       const field = docxBodyField(this.instruction);
       if (field === "KEYWORDS" || field === "TITLE" || field === "SUBJECT" || field === "REVNUM" || field === "COMMENTS" || field === "AUTHOR" || field === "LASTSAVEDBY" || field === "DOCPROPERTY LASTSAVEDBY") { this.document = {name: field === "KEYWORDS" ? "keywords" : field === "TITLE" ? "title" : field === "SUBJECT" ? "subject" : field === "REVNUM" ? "editing-cycles" : field === "COMMENTS" ? "description" : field === "AUTHOR" ? "initial-creator" : "creator", id: this.id, fixed: field === "AUTHOR" || field === "LASTSAVEDBY" || this.fixed}; return false; }
+      this.numberFormat = docxPageInstruction(this.instruction)?.numberFormat;
       this.suppress = !!field;
       return field;
     } else if (type === "end" && this.depth && --this.depth === 0) {
       const page = !this.result && docxBodyField(this.instruction);
+      this.numberFormat = docxPageInstruction(this.instruction)?.numberFormat;
       this.document = undefined;
       this.suppress = false;
       return page === "PAGE" || page === "NUMPAGES" ? page : false;

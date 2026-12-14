@@ -1,3 +1,4 @@
+import {docxPageNumberFormats} from "./docx-page-size.js";
 import { docxCombineBrackets } from "./docx-combine-brackets.js";
 import { docxCellDirection } from "./docx-cell-direction.js";
 import { docxRubyAlignment, docxRubyRuns, type DocxRuby } from "./docx-ruby.js";
@@ -14,7 +15,7 @@ import {docxCellMargin} from "./docx-cell-lines.js";
 import type {DocxCellVertical} from "./docx-cell-vertical.js";
 import { docxLineAdvance, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { retainDocxCell } from "./retained-docx-cell.js";
-import { DocxBodyFields, docxBodyField } from "./docx-body-fields.js";
+import { DocxBodyFields, docxBodyField, docxPageInstruction } from "./docx-body-fields.js";
 import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxPageEdges, docxPageBorder, docxPageBorderMargins, validateDocxPageBorders, type DocxPageBorders } from "./docx-page-borders.js";
 import { docxTableBorder, resolveDocxTableBorder, type DocxTableBorders } from "./docx-table-borders.js";
@@ -475,15 +476,17 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (name === "pPr") { propertiesEnd = run.end; continue; }
       if (run.first <= propertiesEnd) continue;
       let pageField: false | "PAGE" | "NUMPAGES" = false;
+      let pageFieldFormat: string | undefined;
       if (name === "instrText") { fields.addInstruction(await fieldValue(run.body)); continue; }
       if (name === "fldChar") {
         pageField = fields.marker(await fieldValue(await xml.attribute(run, "fldCharType")), run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
+        pageFieldFormat = fields.numberFormat;
         if (!documentBlocks && pageField === "NUMPAGES") { fields.suppress = false; pageField = false; }
         if (!pageField) continue;
       } else if (fields.suppress) continue;
       if (name === "fldSimple") {
-        const field = docxBodyField(await fieldValue(await xml.attribute(run, "instr")));
-        if (field === "PAGE" || field === "NUMPAGES") pageField = field;
+        const field = docxPageInstruction(await fieldValue(await xml.attribute(run, "instr")));
+        if (field) { pageField = field.field; pageFieldFormat = field.numberFormat; }
       }
       const documentField = documentBlocks ? simpleDocument ?? fields.document : undefined;
       const imagePosition = name === "drawing" ? await inlineImages.get(BigInt(run.first * 2)) : undefined;
@@ -638,7 +641,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           // The high nibble keeps 1–4 for marks and 5 for explicit none; 0 is unspecified.
           bytes[118] |= emphasis << 4;
           view.setFloat64(96, sourceFontPosition); view.setFloat64(104, sourceFontSize);
-          bytes[91] = pageField === "NUMPAGES" ? 2 : Number(!!pageField);
+          bytes[91] = (pageField === "NUMPAGES" ? 2 : Number(!!pageField)) | ((pageFieldFormat ? docxPageNumberFormats.indexOf(pageFieldFormat) + 1 : 0) << 2);
           bytes[86] = strike === "double" ? 2 : Number(strike);
           bytes[87] = underline;
           bytes[88] = image ? 3 : 0;

@@ -129,9 +129,9 @@ it("recalculates exported total-page fields when the ODT gains another page", as
   } finally {await fs.destroy();}
 });
 
-for (const mode of ["input limit", "output limit", "cancel"] as const) it(`preserves total-page input and output sentinel on ${mode}`, async () => {
+for (const formatted of [false, true]) for (const mode of ["input limit", "output limit", "cancel"] as const) it(`preserves ${formatted ? "formatted PAGE" : "total-page"} input and output sentinel on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = fixture("numpages-complex-2"), saved = encode("previous");
+  const input = formatted ? formattedPage(true, "PAGE \\* roman") : fixture("numpages-complex-2"), saved = encode("previous");
   try {
     await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", saved);
     await assert.rejects(runSofficeFileCli(["--convert-to", "odt", "/source.docx"], {
@@ -143,4 +143,58 @@ for (const mode of ["input limit", "output limit", "cancel"] as const) it(`prese
     assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
   } finally {await fs.destroy();}
+});
+
+for (const complex of [false, true]) for (const [instruction, format] of [
+  ["PAGE", undefined], ["PAGE \\* MERGEFORMAT", undefined],
+  ["PAGE \\* roman", "i"], ["PAGE \\* ROMAN", "I"],
+  ["PAGE \\* alphabetic", "a"], ["PAGE \\* Arabic", "1"],
+] as const) it(`retains ${instruction} in ${complex ? "complex" : "simple"} body fields`, async () => {
+  const input = formattedPage(complex, instruction), original = input.slice();
+  const files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(input, original);
+  const {fields, paragraphs} = inspect(files.get("/source.odt")!);
+  assert.equal(fields.length, 2);
+  assert.deepEqual(fields.map(field => attr(field, "num-format")), [format, format]);
+  assert.ok(fields.every(field => attr(field, "select-page") === "current"));
+  assert.deepEqual(paragraphs, ["Sheet 1: 1 done", "Sheet 2: 1 done"]);
+});
+
+function formattedPage(complex: boolean, instruction: string) {
+  const parts = readZipArchiveEntries(fixture(`page-${complex ? "complex" : "simple"}-2`));
+  parts.set("word/document.xml", encode(decode(parts.get("word/document.xml")).replaceAll(" PAGE ", ` ${instruction} `)));
+  return createStoredZipArchive(Object.fromEntries(parts));
+}
+
+for (const [route, instruction, format, values] of [["file", "roman", "i", ["i", "ii"]], ["command", "ROMAN", "I", ["I", "II"]], ["command", "alphabetic", "a", ["a", "b"]]] as const) it(`recalculates explicit body PAGE ${instruction} through ${route}`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = formattedPage(true, `PAGE \\* ${instruction}`);
+  try {
+    await writeFuseFile(fs, "/source.docx", input);
+    const args = ["--convert-to", "odt", "/source.docx"];
+    const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
+    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr
+    });
+    assert.equal(result.exitCode, 0);
+    assert.deepEqual(inspect(await readFuseFile(fs, "/source.odt")).fields.map(field => attr(field, "num-format")), [format, format]);
+    const rendered = await runSofficeFileCli(["--convert-to", "pdf", "/source.odt"], {filesystem: fs, stdout, stderr});
+    assert.equal(rendered.exitCode, 0);
+    const pdf = PdfDocument.load(await readFuseFile(fs, "/source.pdf"));
+    assert.equal(pdf.pageCount, 2);
+    assert.deepEqual(pdf.extractPages().map(page => page.blocks.flatMap(block => block.lines.map(line => line.text)).filter(Boolean).join("\n")), values.map((value, index) => `Sheet ${index + 1}: ${value} done`));
+    assert.deepEqual(await readFuseFile(fs, "/source.docx"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt", "source.pdf"]);
+  } finally {await fs.destroy();}
+});
+
+for (const complex of [false, true]) for (const instruction of ["PAGE \\* unknown", "PAGE \\* constructor", "PAGE " + "x".repeat(300)])
+it(`keeps opaque body field ${instruction.slice(0, 24)} (${complex})`, async () => {
+  const input = formattedPage(complex, instruction), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const {fields, paragraphs} = inspect(files.get("/source.odt")!);
+  assert.equal(fields.length, 0);
+  assert.deepEqual(paragraphs, ["Sheet 1: 99 done", "Sheet 2: 99 done"]);
 });

@@ -24,14 +24,14 @@ function inspect(output: Uint8Array) {
     assert.ok(style);
     const properties = style.children.find(node => node.localName === "text-properties");
     assert.ok(properties);
-    return {text: text(span), underline: attr(properties, "text-underline-style"), type: attr(properties, "text-underline-type"), strike: attr(properties, "text-line-through-style"), strikeType: attr(properties, "text-line-through-type"), strikeWidth: attr(properties, "text-line-through-width"), italic: attr(properties, "font-style"), bold: attr(properties, "font-weight"), color: attr(properties, "color")};
+    return {text: text(span), underline: attr(properties, "text-underline-style"), type: attr(properties, "text-underline-type"), mode: attr(properties, "text-underline-mode"), strike: attr(properties, "text-line-through-style"), strikeType: attr(properties, "text-line-through-type"), strikeWidth: attr(properties, "text-line-through-width"), italic: attr(properties, "font-style"), bold: attr(properties, "font-weight"), color: attr(properties, "color")};
   });
   return {styles, content, runs};
 }
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM reread of these inputs:
-// Both stories paint solid single/double underlines or strikethroughs.
-for (const [fixture, decoration, type] of [["underline", "underline", "single"], ["underline-double", "underline", "double"], ["strike", "strike", "single"]] as const)
+// Both stories paint solid single/double or word-only underlines, or strikethroughs.
+for (const [fixture, decoration, type, mode] of [["underline", "underline", "single"], ["underline-double", "underline", "double"], ["underline-words", "underline", "single", "skip-white-space"], ["strike", "strike", "single"]] as const)
 for (const kind of ["header", "footer"] as const) it(`preserves supplied ${fixture} ${kind} in ODT`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-odt-story-${fixture}/${kind}.docx`, import.meta.url)));
   const original = input.slice(), files = new Map([["/source.docx", input]]);
@@ -40,8 +40,9 @@ for (const kind of ["header", "footer"] as const) it(`preserves supplied ${fixtu
   assert.deepEqual(input, original);
   const {styles, content, runs} = inspect(files.get("/source.odt")!);
   const story = styles.find(node => node.localName === kind)!;
-  assert.deepEqual(runs([...elements(story)]).map(run => [run.text, run[decoration]]), [[type === "double" ? "Alpha Beta Gamma" : "Story Ab12", "solid"]]);
+  assert.deepEqual(runs([...elements(story)]).map(run => [run.text, run[decoration]]), [[type === "double" || mode ? "Alpha Beta Gamma" : "Story Ab12", "solid"]]);
   assert.deepEqual(runs([...elements(story)]).map(run => decoration === "underline" ? run.type : run.strikeType), [type]);
+  assert.deepEqual(runs([...elements(story)]).map(run => run.mode), [mode]);
   assert.equal(content.filter(node => node.localName === "p").map(text).join(""), "BODY marker");
 });
 
@@ -49,6 +50,9 @@ const cases = [
   ["Plain", "", "none", "none"], ["Underlined", "<w:u/>", "solid", "none"],
   ["Double", '<w:u w:val="double"/>', "solid", "none", "double"],
   ["Double strike", '<w:u w:val="double"/><w:strike/>', "solid", "solid", "double"],
+  ["Alpha  Beta Gamma", '<w:u w:val="words"/>', "solid", "none", "single", "skip-white-space"],
+  ["Off after words", '<w:u w:val="none"/>', "none", "none"],
+  ["Words strike", '<w:u w:val="words"/><w:strike/>', "solid", "solid", "single", "skip-white-space"],
   ["Single", '<w:u w:val="single"/>', "solid", "none"],
   ...["none", "0", "false", "off"].map(value => [value, `<w:u w:val="${value}"/>`, "none", "none"] as const),
   ["Strike", "<w:strike/>", "none", "solid"],
@@ -105,12 +109,12 @@ for (const route of ["async", "file", "command"] as const) it(`preserves mixed h
     for (const kind of ["header", "footer"]) {
       const story = [...elements(styles.find(node => node.localName === kind)!)];
       assert.deepEqual(runs(story).flatMap(run => Array.from(run.text, character => ({...run, text: character}))),
-        cases.flatMap(([text, , underline, strike, type = "single"]) => Array.from(text, character => ({text: character, underline, type: underline === "solid" ? type : undefined, strike, strikeType: strike === "solid" ? "single" : undefined, strikeWidth: strike === "solid" ? "auto" : undefined, italic: "italic", bold: "bold", color: "#123456"}))));
+        cases.flatMap(([text, , underline, strike, type = "single", mode]) => Array.from(text, character => ({text: character, underline, type: underline === "solid" ? type : undefined, mode, strike, strikeType: strike === "solid" ? "single" : undefined, strikeWidth: strike === "solid" ? "auto" : undefined, italic: "italic", bold: "bold", color: "#123456"}))));
       assert.deepEqual(story.filter(node => node.localName === "p" && text(node)).map(text), [cases.map(([text]) => text).join(""), "11"]);
       assert.equal(story.filter(node => node.localName === "page-number").length, 1);
       assert.equal(story.filter(node => node.localName === "page-count").length, 1);
     }
-    assert.deepEqual(runs(content), [{text: "Body", underline: "solid", type: "single", strike: undefined, strikeType: undefined, strikeWidth: undefined, italic: "normal", bold: "bold", color: "#654321"}]);
+    assert.deepEqual(runs(content), [{text: "Body", underline: "solid", type: "single", mode: undefined, strike: undefined, strikeType: undefined, strikeWidth: undefined, italic: "normal", bold: "bold", color: "#654321"}]);
   } finally {await fs.destroy();}
 });
 

@@ -407,7 +407,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         const name = await style("text", `<style:text-properties fo:font-weight="${part.bold ? "bold" : "normal"}" fo:font-style="${part.italic ? "italic" : "normal"}"${part.color ? ` fo:color="#${part.color}"` : ""}` +
           (part.size ? ` fo:font-size="${part.size}pt"` : "") +
           (part.fontFamily ? ` fo:font-family="${escape(part.sourceFontFamily ?? (part.fontFamily === "Courier" ? "Liberation Mono" : part.fontFamily === "Times-Roman" ? "Liberation Serif" : part.fontFamily === "Helvetica" ? "Liberation Sans" : part.fontFamily))}"` : "") +
-          (part.underline === true || part.underline === 1 || part.underline === 2 ? ` style:text-underline-style="solid" style:text-underline-type="${part.underline === 2 ? "double" : "single"}" style:text-underline-width="auto" style:text-underline-color="font-color"` : ' style:text-underline-style="none"') +
+          (part.underline === true || part.underline === 1 || part.underline === 2 || part.underline === 3 ? ` style:text-underline-style="solid" style:text-underline-type="${part.underline === 2 ? "double" : "single"}" style:text-underline-width="auto" style:text-underline-color="font-color"` : ' style:text-underline-style="none"') +
+          (part.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +
           (part.strike === true ? ' style:text-line-through-style="solid" style:text-line-through-type="single" style:text-line-through-width="auto"' : ' style:text-line-through-style="none"') + "/>");
         await append(masters, `<text:span text:style-name="${name}">${text(part.text)}</text:span>`);
       }

@@ -117,3 +117,53 @@ it.each([false, true])("attempts every cursor cleanup and preserves primary fail
   await expect(primaryFailure ? work.throw(primary) : work.return()).rejects.toBe(primaryFailure ? primary : cleanupFailure);
   expect(removals).toBeGreaterThanOrEqual(2); await f.close();
 });
+
+it.each(["exhaust", "return", "cancel", "decode-error"] as const)("retires root and nested cursor reservations on %s", async finish => {
+  const f = await fixture(), controller = new AbortController(), failure = new Error(finish);
+  const before = await readFuseDirectory(f.storage.fs, "/scratch");
+  let live = 0, opened = 0, released = 0;
+  if (finish === "decode-error") {
+    const decode = f.document.objects.decodeStream.bind(f.document.objects);
+    let streams = 0;
+    vi.spyOn(f.document.objects, "decodeStream").mockImplementation(async function* (...args) {
+      if (++streams === 2) throw failure;
+      yield* decode(...args);
+    });
+  }
+  const work = evaluateRetainedContentSteps(f.document, f.retainedPage.streamContents(), f.params, f.storage, {
+    chunkBytes: 16, signal: controller.signal,
+    onAllocation(bytes) {
+      if (bytes !== 80) return;
+      live++; opened++;
+      return () => { live--; released++; };
+    },
+  });
+  try {
+    if (finish === "decode-error") await expect(work.next()).rejects.toBe(failure);
+    else {
+      expect((await work.next()).done).toBe(false);
+      expect(live).toBe(2);
+      if (finish === "cancel") {
+        controller.abort(failure);
+        await expect(work.next()).rejects.toBe(failure);
+      } else if (finish === "return") await work.return();
+      else for await (const ignored of work) void ignored;
+    }
+    expect(opened).toBe(2);
+    expect(released).toBe(opened);
+    expect(live).toBe(0);
+    expect(await readFuseDirectory(f.storage.fs, "/scratch")).toEqual(before);
+  } finally { await work.return(); await f.close(); }
+});
+
+it("reuses cursor admission within the evaluator's own resource limit", async () => {
+  const f = await fixture();
+  const content = new TextEncoder().encode("/Fm Do ".repeat(40));
+  let paints = 0;
+  try {
+    for await (const ignored of evaluateRetainedContentSteps(f.document, [content], f.params, f.storage, { maxResourceBytes: 128 * 1024 })) {
+      void ignored; paints++;
+    }
+    expect(paints).toBe(40);
+  } finally { await f.close(); }
+});

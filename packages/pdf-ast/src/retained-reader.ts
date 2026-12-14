@@ -463,7 +463,8 @@ export class PdfRetainedPage {
     const configured = { ...options, maxResourceBytes: Infinity, onAllocation(bytes: number) {
       options.signal?.throwIfAborted();
       if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > Math.min(maximum, Number.MAX_SAFE_INTEGER) - admitted) throw new PdfError("E_LIMIT", "PDF page resource byte limit exceeded");
-      options.onAllocation?.(bytes); admitted += bytes;
+      const release = options.onAllocation?.(bytes); admitted += bytes;
+      return () => { admitted -= bytes; release?.(); };
     } };
     const shared = new PdfStagingStorage(storage, options.maxStagingBytes);
     configured.onAllocation(256);

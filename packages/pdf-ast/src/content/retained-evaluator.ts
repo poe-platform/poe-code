@@ -25,12 +25,15 @@ import type { ParseContentRangeOptions } from "./range-operator-parser.js";
 
 export interface PdfRetainedEvaluationOptions extends ParseContentRangeOptions, Pick<PdfContentEvaluationOptions, "maxFormDepth"> {
   readonly onWarning?: ((message: string) => void) | undefined;
-  /** Conservative cumulative resource admission for this traversal. Path and
-   * composite capture arrays and object-reader caches have separate ownership. */
+  /** Conservative resource admission for this traversal; cursor scratch retires
+   * when each cursor closes. Path/composite captures and object-reader caches
+   * have separate ownership. */
   readonly maxResourceBytes?: number;
   /** Optional caller-owned image and path backing; remains live while operations are used. */
   readonly imageStorage?: import("../ast.js").PdfPixelStorage;
-  readonly onAllocation?: (bytes: number) => void;
+  /** A returned release callback retires transient cursor reservations. Other
+   * resources remain owned by the caller until retained operations are retired. */
+  readonly onAllocation?: (bytes: number) => void | (() => void);
   /** Text extraction skips image painting except masks that can paint pattern text. */
   readonly skipImages?: boolean;
   readonly skipGlyphOutlines?: boolean;
@@ -60,7 +63,8 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
   function charge(bytes: number) {
     signal?.throwIfAborted();
     if (!Number.isSafeInteger(bytes) || bytes < 0 || bytes > Math.min(maximum, Number.MAX_SAFE_INTEGER) - admitted) throw new PdfError("E_LIMIT", "PDF evaluation resource byte limit exceeded");
-    options.onAllocation?.(bytes); admitted += bytes;
+    const release = options.onAllocation?.(bytes); admitted += bytes;
+    return () => { admitted -= bytes; release?.(); };
   }
   const identities = new WeakMap<PdfCosStream, PdfCosRef>();
   async function resolve(node: PdfCosNode | undefined, storeRootArray = false, arrayPathPrefix?: readonly string[], storeRootDictionary = false): Promise<PdfCosNode | undefined> {
@@ -79,9 +83,10 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
     return reference ? document.objects.decodeStream(reference.objectNumber, reference.generationNumber, selection)
       : decodePdfStreamChunks(stream.dict, async function* () { yield stream.rawBytes; }, { ...selection, chunkBytes, ...(signal ? { signal } : {}) });
   }
-  function cursor(chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>) {
-    charge(chunkBytes * 5);
-    return parseContentStreamEvents(chunks, shared, { ...options, chunkBytes, ...(options.imageStorage ? {pathStorage:options.imageStorage} : {}) });
+  async function* cursor(chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>) {
+    const release = charge(chunkBytes * 5);
+    try { yield* parseContentStreamEvents(chunks, shared, { ...options, chunkBytes, ...(options.imageStorage ? {pathStorage:options.imageStorage} : {}) }); }
+    finally { release(); }
   }
   async function decodeImage(image: Pick<PdfRetainedImage, "dict" | "resources" | "contents">,
     fillColor: { r: number; g: number; b: number; alpha: number } | undefined, matrix: import("../ast.js").PdfEvaluatedImage["matrix"]): Promise<DecodedDisplayImage | (Omit<DecodedDisplayImage, "rgba"> & {readonly storedRgba: import("../ast.js").PdfStoredPixels})> {

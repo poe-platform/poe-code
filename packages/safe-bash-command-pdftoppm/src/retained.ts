@@ -75,7 +75,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
           if (scaleToY > 0) { dpiY = (scaleToY * 72) / (ptH || 1) * rounding; if (scaleToX < 0) dpiX = dpiY; }
         }
         const pageMemory = memoryBudget ? new PdfMemoryBudget(undefined, memoryBudget) : undefined;
-        const onAllocation = (bytes: number) => { pageMemory?.reserve(bytes); };
+        const onAllocation = (bytes: number) => pageMemory?.reserve(bytes);
         try {
         if(plan.format === "svg") {
           yield {name:name(number),chunks:renderRetainedPageToSvg(page,storage,{...(cairo ? { dimensionUnit: "pt" as const } : {}),dpiX,dpiY,useCropBox:plan.useCropBox,hideAnnotations:plan.hideAnnotations,transparent:plan.transparent,signal,onWarning,onAllocation,

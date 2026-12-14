@@ -32,12 +32,13 @@ export async function prepareRetainedPageContent(document: PdfRetainedReader, pa
     }
     return resolved?.value;
   }
-  function cursor(stream: PdfCosStream) {
-    options.onAllocation?.(chunkBytes * 5);
+  async function* cursor(stream: PdfCosStream) {
     const reference = identities.get(stream);
     const chunks = reference ? document.objects.decodeStream(reference.objectNumber, reference.generationNumber)
       : decodePdfStreamChunks(stream.dict, async function* () { yield stream.rawBytes; }, { chunkBytes, ...(options.signal ? { signal: options.signal } : {}) });
-    return parseContentStreamEvents(chunks, storage, { ...options, ...(options.imageStorage ? {pathStorage:options.imageStorage} : {}) });
+    const release = options.onAllocation?.(chunkBytes * 5);
+    try { yield* parseContentStreamEvents(chunks, storage, { ...options, ...(options.imageStorage ? {pathStorage:options.imageStorage} : {}) }); }
+    finally { release?.(); }
   }
   async function* appearances(outputResources: PdfCosDict, emit: boolean): AsyncGenerator<PdfContentEvent, void, void> {
     const work = preparePageAppearanceSteps(page.dict, pageResources, outputResources, rotation, options.hideAnnotations, options.onAllocation);
@@ -97,9 +98,10 @@ export async function prepareRetainedPageContent(document: PdfRetainedReader, pa
   }
   for await (const ignored of appearances(resources, false)) { void ignored; }
   async function* events(): AsyncGenerator<PdfContentEvent, void, void> {
-    options.onAllocation?.(chunkBytes * 5);
     yield { kind: "begin-group", group: { kind: "graphics-group", ops: [] } };
-    yield* parseContentStreamEvents(page.streamContents(), storage, { ...options, ...(options.imageStorage ? {pathStorage:options.imageStorage} : {}) });
+    const release = options.onAllocation?.(chunkBytes * 5);
+    try { yield* parseContentStreamEvents(page.streamContents(), storage, { ...options, ...(options.imageStorage ? {pathStorage:options.imageStorage} : {}) }); }
+    finally { release?.(); }
     yield { kind: "end-group", groupKind: "graphics-group" };
     // Keep generated widget resources from the prepass intact.
     options.onAllocation?.(64);

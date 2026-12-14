@@ -48,6 +48,7 @@ on:
       - scripts/pdf-annotation-rotation.test.ts
       - scripts/pdf-flatten-resources.test.ts
       - scripts/pdf-svg-images.test.ts
+      - scripts/pdf-pattern-memory.test.ts
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -95,6 +96,7 @@ on:
       - scripts/pdf-annotation-rotation.test.ts
       - scripts/pdf-flatten-resources.test.ts
       - scripts/pdf-svg-images.test.ts
+      - scripts/pdf-pattern-memory.test.ts
   workflow_dispatch: {}
 permissions:
   contents: read

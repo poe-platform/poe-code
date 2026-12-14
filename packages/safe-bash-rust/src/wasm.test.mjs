@@ -2243,8 +2243,9 @@ test("a rejected beforeExec hook leaves stdin untouched", async () => {
 });
 
 
-test("async Rust commands pull stdin on demand and resume independently", {skip: !WebAssembly.Suspending}, async () => {
-  const bash = new RustWasmBash();
+test("async Rust commands pull stdin on demand and resume independently", {skip: !WebAssembly.Suspending}, async t => {
+  const bash = new RustWasmBash(), timers = [];
+  t.mock.method(globalThis, "setTimeout", (resume, ms) => { timers.push({resume, ms}); });
   try {
     const events = [];
     const unused = { [Symbol.asyncIterator]() { events.push("open"); return {
@@ -2253,6 +2254,7 @@ test("async Rust commands pull stdin on demand and resume independently", {skip:
     assert.equal((await bash.exec("echo ok",{stdin:unused})).stdout, "ok\n");
     assert.deepEqual(events, ["open","close"]);
     for (const order of [[0,1],[1,0]]) {
+      timers.length = 0;
       const entered = order.map(()=>Promise.withResolvers()), gates = order.map(()=>Promise.withResolvers());
       const jobs = gates.map((gate,i)=>bash.exec(`echo ready > /flag${i}; sleep ${i+1}; { head -c1 <&3; head -c1; } 3<&0; echo :$SECONDS`,{
         stdin:{async *[Symbol.asyncIterator]() {
@@ -2260,6 +2262,9 @@ test("async Rust commands pull stdin on demand and resume independently", {skip:
           yield Uint8Array.of(65+i,97+i); throw Error("unexpected extra pull");
         }},
       }));
+      await new Promise(resolve => setImmediate(resolve));
+      assert.deepEqual(timers.map(timer => timer.ms), [1000, 2000]);
+      for (const i of order) timers[i].resume();
       await Promise.all(entered.map(e=>e.promise));
       assert.equal(bash.execSync("cat /flag0 /flag1").stdout,"ready\nready\n");
       bash.exports.memory.grow(1);

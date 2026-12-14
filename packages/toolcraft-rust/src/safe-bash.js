@@ -1,5 +1,5 @@
 import path from "node:path";
-import {readFuseFile,writeFuseFile,statFusePath,renameFusePath,removeFusePath} from "@poe-code/safe-fs/core";
+import {FsError,readFuseFile,writeFuseFile,statFusePath,renameFusePath,removeFusePath} from "@poe-code/safe-fs/core";
 import {createRequire} from "node:module";
 import {cloneDefaultValue,toJsonSchema,validate} from "toolcraft-schema-rust";
 import {executeCLICommand,formatCLIName} from "./cli.js";
@@ -17,7 +17,13 @@ function invoke(operation,args){
 
 function handlerFileSystem(invocation){
   const {fs,signal,cwd}=invocation;
-  const resolve=value=>path.posix.resolve(cwd,value);
+  const resolve=value=>{
+    for(const input of [cwd,value]){
+      if(input.includes("\0")||Buffer.from(input,"utf8").toString("utf8")!==input)
+        throw new FsError("EINVAL",{syscall:"resolve"});
+    }
+    return path.posix.resolve(cwd,value);
+  };
   return {
     async readFile(value,encoding="utf8"){
       return Buffer.from(await readFuseFile(fs,resolve(value),{signal})).toString(encoding);

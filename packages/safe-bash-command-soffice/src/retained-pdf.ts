@@ -1881,7 +1881,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         link = undefined;
       };
-      let background: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; bottom: number; height: number; extend: (width: number) => Promise<void>} | undefined;
+      let background: {active: NonNullable<typeof paragraphStyle>; paintedLeft: number; left: number; right: number; bottom: number; height: number; extend: (width: number) => Promise<void>} | undefined;
       const fillBackground = async (left: number, bottom: number, width: number, height: number, active: NonNullable<typeof paragraphStyle>, portionSize: number, terminalItalic = false) => {
         const snap = bodyPaint && !frame && active.position === undefined && !active.verticalAlign && active.escapementSize === undefined && !active.rotation;
         // Writer reserves one twelfth of the formatted height at a terminal italic portion.
@@ -1894,14 +1894,18 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           height = band.width;
           bottom = currentSize.height - band.left - height;
         }
-        if (background && background.active === active && background.bottom === bottom && background.height === height
+        if (background && sameDocxRunProperties(background.active, active) && background.bottom === bottom && background.height === height
           && width >= 0 && background.right >= background.left && Math.abs(background.right - left) < 1e-9) {
-          await background.extend(snap ? docxHighlightBounds(background.left, right - background.left).width : right - background.left);
+          // Keep each source portion's snapped outer edge when joining equivalent runs.
+          if (background.active !== active) background.left = left;
+          const bounds = snap ? docxHighlightBounds(background.left, right - background.left) : {left: background.left, width: right - background.left};
+          await background.extend(bounds.left + bounds.width - background.paintedLeft);
+          background.active = active;
           background.right = right;
         } else {
           const bounds = snap ? docxHighlightBounds(left, width) : {left, width};
           const extend = await pdf.textBackground(bounds.left, bottom, bounds.width, height, active.highlight!);
-          background = {active, left, right, bottom, height, extend};
+          background = {active, paintedLeft: bounds.left, left, right, bottom, height, extend};
         }
       };
       const highlight = async (width: number, active: NonNullable<typeof paragraphStyle>, paintSize: number, rise: number, terminalItalic = false) => {

@@ -114,7 +114,7 @@ it(`keeps background and style changes separate without moving glyphs (${propert
       assert.equal(rect.kind, "rect");
       if (rect.kind === "rect") {
         const origin = page.glyphs[offset]!.matrix[4] - 0.1;
-        const unsnapped = run.style.includes("<w:i/>") || properties.includes("vertAlign");
+        const unsnapped = properties.includes("vertAlign");
         const left = unsnapped ? origin : Math.ceil(Math.round(origin * 20) / 2) / 10;
         assert.ok(Math.abs(rect.x - left) < 1e-7);
         const next = page.glyphs[offset + run.text.length];

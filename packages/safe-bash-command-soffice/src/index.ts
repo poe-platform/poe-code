@@ -2123,9 +2123,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               height = band.width;
               y = page.height - band.left - height;
             }
-            if (background && background.active === active && background.rect.y === y && background.rect.height === height
+            if (background && sameDocxRunProperties(background.active, active) && background.rect.y === y && background.rect.height === height
               && width >= 0 && background.rect.width >= 0 && Math.abs(background.right - x) < 1e-9) {
-              background.rect.width = snap ? docxHighlightBounds(background.left, right - background.left).width : right - background.left;
+              // Keep each source portion's snapped outer edge when joining equivalent runs.
+              if (background.active !== active) background.left = x;
+              const bounds = snap ? docxHighlightBounds(background.left, right - background.left) : {left: background.left, width: right - background.left};
+              background.rect.width = bounds.left + bounds.width - background.rect.x;
+              background.active = active;
               background.right = right;
               page.setContentAst(page.getContentAst());
             } else {

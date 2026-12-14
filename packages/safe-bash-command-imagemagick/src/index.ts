@@ -9948,7 +9948,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }
                 if (parsed.pageSpec !== undefined) {
                     let inspection: IdentifyInspection | undefined;
-                    if (reader) yield { async run() { inspection = await reader(readerPath, 0, false); } };
+                    if (reader) yield { async run() { inspection = await reader(readerPath, { page: 0 }, false); } };
                     const bytes = baseInPath === "-" ? stdinBytes : files.get(baseInPath);
                     if (!bytes && !inspection) {
                         errParts.push(`identify: unable to open image '${inPath}': No such file or directory\n`);
@@ -9960,7 +9960,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                         let metadata = inspection?.metadata ?? target.apngFrames?.[0] ?? readImageMetadata(bytes!, { page: 0 });
                         if (["pbm", "pgm", "ppm", "pam"].includes(metadata.format)) {
                             if (reader) {
-                                yield { async run() { inspection = await reader(readerPath, undefined, false); } };
+                                yield { async run() { inspection = await reader(readerPath, {}, false); } };
                                 if (inspection && "error" in inspection) throw inspection.error;
                                 metadata = inspection!.metadata;
                             } else metadata = readImageMetadata(bytes!);
@@ -10013,8 +10013,9 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             return rawRasterInput(readState.sizeWidth, readState.sizeHeight, readState.inputDepth ?? 16, readState.inputEndian ?? "lsb", size,
                 rawCoder === "rgb" ? 3 : rawCoder === "gray" ? 1 : rawCoder === "graya" ? 2 : rawCoder === "cmyk" ? 4 : rawCoder === "cmyka" ? 5 : rawCoder, readState.inputOffset);
         } : undefined;
+        const inputOptions = { coalesce: false, ...(density === undefined ? {} : { density: Math.max(1, Math.round(parseMagickDensity(density).width)) }), ...(pageIdx !== undefined && !rawInput ? { page: pageIdx } : {}) };
         let inspected:IdentifyInspection|undefined;
-        if(reader && !inlineImage)yield {async run(){inspected=await reader(readerPath,pageIdx,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):async (metadata,size,pixels)=>{ if (!ping) await pixels(); return formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{...(metadata as MagickImage)[magickInput],filePath:baseInPath,originalInput:target.originalInput,byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,identifyDepths,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal); },convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,async (metadata, pixels, storage) => {
+        if(reader && !inlineImage)yield {async run(){inspected=await reader(readerPath,inputOptions,verbose,customFormat===undefined?(locateMaximum ? async (_metadata,_size,pixels)=>identifyStoredMaximum(await pixels(),locateLimit,precision,signal) : undefined):async (metadata,size,pixels)=>{ if (!ping) await pixels(); return formatRetainedIdentify(customFormat!,density === undefined ? metadata : applyMagickDensity(metadata, density),{...(metadata as MagickImage)[magickInput],filePath:baseInPath,originalInput:target.originalInput,byteLen:size,sceneIdx:pageIdx??0,outputScene:target.outputScene??pageIdx??0,listIndex:target.listIndex,sceneCount:sceneCount??metadata.pages??1,precision,analysis,channelSelection,ping,identifyDepths,optionProperties:{format:customFormat!}},density === undefined ? pixels : async () => { const raster = await pixels(); return { ...raster, image: applyMagickDensity(raster.image, density) }; },signal); },convexHull && verbose && customFormat === undefined ? precision : undefined,moments && verbose && customFormat === undefined ? precision : undefined,precision,rawInput,async (metadata, pixels, storage) => {
             const geometry = applyInlineGeometry && inlineGeom !== undefined;
             if (!geometry && (ping || metadata.format !== "jpeg" || !identifyDepths.length)) return;
             let image = await pixels();
@@ -10051,7 +10052,6 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 }
                 bytes = next.value;
             }
-            const inputOptions = { coalesce: false, ...(pageIdx !== undefined && !rawInput ? { page: pageIdx } : {}) };
             if(inspected&&"error" in inspected)throw inspected.error;
             const size = inlineInput ? 0 : inspected?.size??byteLength!;
             let meta: ImageMetadata = inlineImage??inspected?.metadata??identifyDisplayMetadata(readImageMetadata(bytes!, inputOptions), requestedCoder, bytes);

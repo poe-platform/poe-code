@@ -375,6 +375,8 @@ export interface SharpInputOptions {
   /** Scratch directory in the supplied filesystem. Defaults to output directory for toFile, input directory for file stats, or "." for byte/generated stats. */
   readonly workingDirectory?: string;
   readonly density?: number;
+  /** Vertical PDF raster density in pixels per inch; defaults to density. */
+  readonly densityY?: number;
   readonly page?: number;
   readonly pages?: number;
   readonly animated?: boolean;

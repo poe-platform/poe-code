@@ -6,8 +6,8 @@ import {parseSvgNumber} from "./svg-number.js";
 import {rasterSvgElement,svgInheritedFields,type SvgPixel} from "./svg-renderer.js";
 export type {SvgPixel} from "./svg-renderer.js";
 export {FONT_5X7} from "./font-5x7.js";
-import { PdfDocument, renderPdfPageToPng } from "@poe-code/pdf-ast";
-import { type ImageMetadata, type RgbaImage } from "../ast.js";
+import { PdfDocument, dictGet, renderPdfPageToPng } from "@poe-code/pdf-ast";
+import { type ImageMetadata, type RgbaImage, type SharpInputOptions } from "../ast.js";
 import { decodePngImage } from "./png.js";
 
 
@@ -50,15 +50,19 @@ export function isSvgBytes(bytes: Uint8Array): boolean {
 
 export function readPdfMetadata(
   bytes: Uint8Array,
-  options?: { readonly page?: number; readonly density?: number }
+  options?: Pick<SharpInputOptions, "page" | "density" | "densityY">
 ): ImageMetadata {
   const doc = PdfDocument.load(bytes);
   const pageIdx = Math.max(0, Math.min(doc.pageCount - 1, options?.page ?? 0));
   const page = doc.getPage(pageIdx);
   const density = options?.density ?? 72;
-  const scale = density / 72;
-  const width = Math.max(1, Math.round(page.width * scale));
-  const height = Math.max(1, Math.round(page.height * scale));
+  const unit = doc.cos.resolve(dictGet(page.pageDict, "UserUnit"));
+  const userUnit = unit?.kind === "number" && Number.isFinite(unit.value) && unit.value > 0 ? unit.value : 1;
+  const densityY = options?.densityY ?? density;
+  const rotation = page.getRotation(), quarter = rotation === 90 || rotation === 270;
+  const round = densityY === density ? Math.round : Math.ceil;
+  const width = Math.max(1, round((quarter ? page.height : page.width) * userUnit * density / 72));
+  const height = Math.max(1, round((quarter ? page.width : page.height) * userUnit * densityY / 72));
 
   return {
     format: "pdf",
@@ -68,6 +72,7 @@ export function readPdfMetadata(
     channels: 4,
     depth: "uchar",
     density,
+    ...(options?.densityY === undefined ? {} : { resolution: { x: density, y: densityY, unit: "inch" as const } }),
     hasAlpha: true,
     pages: doc.pageCount,
     pagePrimary: pageIdx,
@@ -77,18 +82,21 @@ export function readPdfMetadata(
 
 export function decodePdfImage(
   bytes: Uint8Array,
-  options?: { readonly page?: number; readonly density?: number }
+  options?: Pick<SharpInputOptions, "page" | "density" | "densityY">
 ): RgbaImage {
   const doc = PdfDocument.load(bytes);
   const pageIdx = Math.max(0, Math.min(doc.pageCount - 1, options?.page ?? 0));
   const density = options?.density ?? 72;
-  const scale = density / 72;
-  const pngBytes = renderPdfPageToPng(bytes, pageIdx, { scale });
+  const densityY = options?.densityY ?? density;
+  const rotation = doc.getPage(pageIdx).getRotation(), quarter = rotation === 90 || rotation === 270;
+  const pngBytes = renderPdfPageToPng(bytes, pageIdx, densityY === density ? { scale: density / 72 }
+    : { dpiX: quarter ? densityY : density, dpiY: quarter ? density : densityY });
   const { properties: ignoredProperties, ...decoded } = decodePngImage(pngBytes);
   return {
     ...decoded,
     format: "pdf",
     density,
+    ...(options?.densityY === undefined ? {} : { resolution: { x: density, y: densityY, unit: "inch" as const } }),
     pages: doc.pageCount
   };
 }

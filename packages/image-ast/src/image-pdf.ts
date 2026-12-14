@@ -28,9 +28,11 @@ async function openPdfImage(source:ImageByteSource,fs:FuseFileSystem,directory:s
   let pages=0,selected:PdfRetainedPage|undefined;
   for await(const page of document.pages()){pages++;if(page.index<=Math.max(0,settings.page??0))selected=page;}
   if(!selected)throw new PdfError("E_CAPABILITY","Page index out of bounds: 0");
-  const {mediaBox}=await selected.attributes(),density=settings.density??72,scale=density/72;
-  const metadata:ImageMetadata={format:"pdf",width:Math.max(1,Math.round(Math.abs(mediaBox[2]-mediaBox[0])*scale)),height:Math.max(1,Math.round(Math.abs(mediaBox[3]-mediaBox[1])*scale)),space:"srgb",channels:4,depth:"uchar",density,hasAlpha:true,pages,pagePrimary:selected.index,size};
-  checkLimitInputPixels(metadata.width,metadata.height,settings);return {metadata,page:selected,close:cleanup};
+  const {mediaBox,rotation,userUnit}=await selected.attributes(),density=settings.density??72,densityY=settings.densityY??density,unit=userUnit??1;
+  const quarter=rotation===90||rotation===270,round=densityY===density?Math.round:Math.ceil;
+  const width=Math.max(1,round(Math.abs(mediaBox[quarter?3:2]-mediaBox[quarter?1:0])*unit*density/72)),height=Math.max(1,round(Math.abs(mediaBox[quarter?2:3]-mediaBox[quarter?0:1])*unit*densityY/72));
+  const metadata:ImageMetadata={format:"pdf",width,height,space:"srgb",channels:4,depth:"uchar",density,...(settings.densityY===undefined?{}:{resolution:{x:density,y:densityY,unit:"inch" as const}}),hasAlpha:true,pages,pagePrimary:selected.index,size};
+  checkLimitInputPixels(metadata.width,metadata.height,settings);return {metadata,page:selected,quarter,close:cleanup};
  }catch(error){await cleanup().catch(()=>{});throw error;}
 }
 
@@ -45,14 +47,15 @@ export async function tryPdfDecode(source:ImageByteSource,storage:ImageByteStora
  const settings={...options};const owner=await openPdfImage(source,fs,directory,signal,settings,storage);if(!owner)return undefined;
  let failed=false;
  try{
-  const rendered=await renderRetainedPagePixels(owner.page,{fs,directory},{signal,scale:(settings.density??72)/72,imageStorage:storage,retainActualText:true,compactNumbers:true,compactKeywords:true,chunkBytes:4096,tileSize:64});
+  const density=settings.density??72,densityY=settings.densityY??density;
+  const rendered=await renderRetainedPagePixels(owner.page,{fs,directory},{signal,...(densityY===density?{scale:density/72}:{dpiX:owner.quarter?densityY:density,dpiY:owner.quarter?density:densityY}),imageStorage:storage,retainActualText:true,compactNumbers:true,compactKeywords:true,chunkBytes:4096,tileSize:64});
   const {width,height}=rendered,length=width*height*4;checkLimitInputPixels(width,height,settings);
   const position=storage.allocate(length);
   if(!Number.isSafeInteger(position)||position<0||!Number.isSafeInteger(position+length))throw new RangeError("Invalid PDF image backing allocation");
   let written=0;
   for await(const bytes of rendered.pixels){signal.throwIfAborted();if(bytes.length>length-written)throw new Error("Excess PDF raster pixels");await storage.write(position+written,bytes,{signal});signal.throwIfAborted();written+=bytes.length;}
   if(written!==length)throw new Error("Truncated PDF raster pixels");
-  return {format:"pdf",width,height,space:"srgb",channels:4,depth:"uchar",density:settings.density??72,hasAlpha:true,bitsPerSample:8,isProgressive:false,renderingIntent:"Undefined",pages:owner.metadata.pages!,position};
+  return {format:"pdf",width,height,space:"srgb",channels:4,depth:"uchar",density,...(owner.metadata.resolution?{resolution:owner.metadata.resolution}:{}),hasAlpha:true,bitsPerSample:8,isProgressive:false,renderingIntent:"Undefined",pages:owner.metadata.pages!,position};
  }catch(error){failed=true;throw error;}
  finally{await owner.close().catch(error=>{if(!failed)throw error;});}
 }

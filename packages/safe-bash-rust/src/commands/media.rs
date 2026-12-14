@@ -34460,26 +34460,13 @@ mod media_unit_tests {
                         "/",
                         &fs, &crate::ExecutionBudget::default(),
                     );
-                    if result.exit_code != 0
-                        || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap_or_default()
-                            != hex_dec(&string(field("output")))
-                    {
-                        let actual = fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap_or_default();
-                        let expected = hex_dec(&string(field("output")));
-                        let pos = actual
-                            .iter()
-                            .zip(&expected)
-                            .position(|(a, b)| a != b)
-                            .unwrap_or(actual.len().min(expected.len()));
+                    let actual = hex_enc(&sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/output", &Default::default())).unwrap_or_default()));
+                    let expected = string(field("outputSha256"));
+                    if result.exit_code != 0 || actual != expected {
                         failures.push(format!(
-                            "{}: {} lengths {}:{} first {} actual {:?} expected {:?}",
+                            "{}: {} actual SHA256 {actual} expected {expected}",
                             string(field("name")),
                             result.stderr,
-                            actual.len(),
-                            expected.len(),
-                            pos,
-                            &actual[pos..actual.len().min(pos + 16)],
-                            &expected[pos..expected.len().min(pos + 16)]
                         ));
                     }
                 }

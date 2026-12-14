@@ -22519,6 +22519,7 @@ test("QOI native encoding decoding copying and probe writers work through Wasm",
 
 test("EXR native decoding encoding float samples operations and probes work through Wasm", async () => {
   const {readFile}=await import("node:fs/promises");
+  const {createHash}=await import("node:crypto");
   const fixture=JSON.parse(await readFile(new URL("../tests/fixtures/exr.json",import.meta.url),"utf8"));
   const bash=new RustWasmBash({cwd:"/",forceNative:true});
   try {
@@ -22526,7 +22527,7 @@ test("EXR native decoding encoding float samples operations and probes work thro
       await writeFuseFile(bash.fs, "/input.exr",Buffer.from(fixture.inputs[sample.input],"hex"));
       const result=await bash.exec(["ffmpeg",...sample.args].join(" "));
       assert.equal(result.exitCode,0,`${sample.name}: ${result.stderr}`);
-      assert.equal(Buffer.from(await readFuseFile(bash.fs, "/output")).toString("hex"),sample.output,sample.name);
+      assert.equal(createHash("sha256").update(await readFuseFile(bash.fs, "/output")).digest("hex"),sample.outputSha256,sample.name);
     }
     for(const sample of fixture.probes) {
       await writeFuseFile(bash.fs, "/input.exr",Buffer.from(fixture.inputs[sample.input],"hex"));
@@ -22537,12 +22538,12 @@ test("EXR native decoding encoding float samples operations and probes work thro
     const name="gbrapf32le-2x2-none-float",input=Buffer.from(fixture.inputs[name],"hex");
     const pipe=await bash.exec("ffmpeg -f exr_pipe -i - -f rawvideo -",{stdin:input});
     assert.equal(pipe.exitCode,0,pipe.stderr);
-    assert.equal(Buffer.from(pipe.stdoutBytes).toString("hex"),fixture.cases.find(c=>c.name===name+"-float").output);
+    assert.equal(createHash("sha256").update(pipe.stdoutBytes).digest("hex"),fixture.cases.find(c=>c.name===name+"-float").outputSha256);
     await writeFuseFile(bash.fs, "/input.exr",input);
     const sequence=await bash.exec("ffmpeg -stream_loop 1 -i input.exr out%d.exr");
     assert.equal(sequence.exitCode,0,sequence.stderr);
-    const encoded=fixture.cases.find(c=>c.name===name+"-reencode").output;
-    for(const path of ["/out1.exr","/out2.exr"]) assert.equal(Buffer.from(await readFuseFile(bash.fs, path)).toString("hex"),encoded);
+    const encoded=fixture.cases.find(c=>c.name===name+"-reencode").outputSha256;
+    for(const path of ["/out1.exr","/out2.exr"]) assert.equal(createHash("sha256").update(await readFuseFile(bash.fs, path)).digest("hex"),encoded);
     await writeFuseFile(bash.fs, "/keep.exr",Buffer.from("keep"));
     const limited=await bash.exec("ffmpeg -y -i input.exr keep.exr",{limits:{maxInputBytes:256}});
     assert.notEqual(limited.exitCode,0);assert.equal(Buffer.from(await readFuseFile(bash.fs, "/keep.exr")).toString(),"keep");

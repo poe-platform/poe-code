@@ -21,8 +21,8 @@ function inspect(output: Uint8Array, format: "pdf" | "odt", expected: typeof ref
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected.labels.join(""));
     for (const [index, x] of expected.x.entries()) {
       const glyph = glyphs[index * 2]!;
-      // The recorded WASM renderer quantizes explicit column widths to twips.
-      assert.ok(Math.abs(glyph.matrix[4] - x) <= 0.26, `${glyph.matrix[4]} != ${x}`);
+      // Explicit frames must agree to sub-twip precision; automatic frames retain their existing tolerance.
+      assert.ok(Math.abs(glyph.matrix[4] - x) <= (expected.relativeWidths.length ? 1e-8 : 0.26), `${glyph.matrix[4]} != ${x}`);
       assert.ok(Math.abs(glyph.baselineY - 705.6) <= 0.11);
     }
     return;
@@ -126,7 +126,7 @@ it(`validates explicit column count against usable page width (${count}, ${route
     assert.equal(pdf.pageCount, 1);
     const {glyphs} = pdf.getPage(0).evaluateDisplayList();
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "A".repeat(count));
-    for (const [index, glyph] of glyphs.entries()) assert.ok(Math.abs(glyph.matrix[4] - 90 - index * 18) <= 0.11);
+    for (const [index, glyph] of glyphs.entries()) assert.ok(Math.abs(glyph.matrix[4] - 90 - index * 17.95) <= 0.11);
   } else {
     assert.ok(result.stderr.includes("total width"), result.stderr);
     assert.deepEqual(files.get("/input.pdf"), previous);

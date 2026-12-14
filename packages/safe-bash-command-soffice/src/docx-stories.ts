@@ -12,7 +12,7 @@ import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxParagraphProperties } from "./docx-paragraph-properties.js";
 import { docxLineAdvance, docxLineSpacing, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { formatCounter } from "./retained-docx-numbering.js";
-import { docxColumnGap, docxExplicitColumn, validateDocxColumnElement, validateDocxColumnImageElement } from "./docx-columns.js";
+import { docxColumnFrames, docxColumnGap, docxExplicitColumn, validateDocxColumnElement, validateDocxColumnImageElement } from "./docx-columns.js";
 import { docxRunFont, DocxRunFonts, type DocxFontFamily } from "./docx-run-font.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
@@ -735,6 +735,7 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     throw new Error("Invalid DOCX explicit columns: count or total width");
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
+  const columns = stories.columns ? docxColumnFrames(stories.columns, storyWidth) : undefined;
   const measure = stories.bodyFontMetrics ? docxFitWidth : docxRunWidth;
   const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, stories.headerFontMetrics);
   const footerSpacing = stories.footerDescent === undefined && stories.footerMinHeight === undefined;
@@ -847,7 +848,7 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     + (stories.footerDescent === undefined ? 8 : 0) : 3);
   if (top - bottom < 26 || header.length && headerY > height || footer.length && footerY > height)
     throw new Error("DOCX header/footer leaves no usable body area");
-  return {left, contentWidth, top, baselineInset, bottom, headerY, footerY, header, footer};
+  return {left, contentWidth: columns?.[stories.columnRtl ? columns.length - 1 : 0]?.width ?? contentWidth, columns, top, baselineInset, bottom, headerY, footerY, header, footer};
 }
 
 const attribute = (element: XmlElement, name: string) => element.attributes.find(attr => attr.localName === name)?.value;

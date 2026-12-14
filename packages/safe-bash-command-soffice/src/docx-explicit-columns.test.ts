@@ -219,3 +219,44 @@ for (const columns of [
   assert.equal(result.exitCode, 1); assert.ok(result.stderr.includes("column"));
   assert.deepEqual(files.get("/input.docx"), original); assert.deepEqual(files.get("/input.pdf"), previous);
 });
+
+// Exact column origins recorded from Matbee LibreOffice WASM 2.7.2.
+// Include the three zero-gap controls that already agreed before quantization.
+const physicalGeometry = [
+  {widths: [1320, 2640, 3960], gap: 360, x: [90.1, 174.05, 324]},
+  {widths: [756, 1512, 2268, 3024], gap: 360, x: [90.1, 145.85, 239.4, 370.75]},
+  {widths: [480, 960, 1440, 1920, 2400], gap: 360, x: [90.1, 132.05, 198, 287.95, 401.9]},
+  {widths: [1140, 1140, 1140, 1140, 1140, 1140], gap: 360, x: [90.1, 165.05, 240, 314.95, 389.9, 464.85]},
+  {widths: [925, 925, 925, 925, 925, 925, 930], gap: 360, x: [90.1, 154.3, 218.5, 282.7, 346.9, 411.1, 475.3]},
+  {widths: [765, 765, 765, 765, 765, 765, 765, 765], gap: 360, x: [90.1, 146.3, 202.5, 258.7, 314.9, 371.1, 427.3, 483.5]},
+  {widths: [540, 540, 540, 540, 540, 540, 540, 540, 540, 540], gap: 360, x: [90.1, 135.05, 180, 224.95, 269.9, 314.85, 359.8, 404.75, 449.7, 494.65]},
+  {widths: [2880, 5760], gap: 0, x: [90.1, 234.1]},
+  {widths: [5760, 2880], gap: 0, x: [90.1, 378.1]},
+  {widths: [4320, 4320], gap: 0, x: [90.1, 306.05]},
+  {widths: [2880, 2880, 2880], gap: 0, x: [90.1, 234.1, 378.1]},
+  {widths: [1440, 1440, 1440, 1440, 1440, 1440], gap: 0, x: [90.1, 162.05, 234, 305.95, 377.9, 449.85]}
+];
+for (const route of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
+for (const {widths, gap, x} of physicalGeometry.filter(row => route === "sync" || route === "bytes" || row.widths.length === 10))
+it(`quantizes physical column frames ${widths.join(":")}, gap ${gap} (${route})`, async () => {
+  const body = widths.map((_, index) => paragraph(`C${index + 1}`).replace("<w:t>", `${index ? '<w:br w:type="column"/>' : ""}<w:t>`)).join("");
+  const input = createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:equalWidth="0" w:num="${widths.length}" w:space="${gap}">${widths.map((width, index) => `<w:col w:w="${width}" w:space="${index + 1 < widths.length ? gap : 0}"/>`).join("")}</w:cols></w:sectPr></w:body></w:document>`)});
+  const pages = await convert(input, route);
+  assert.equal(pages.length, 1);
+  const glyphs = pages[0]!.glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), widths.map((_, index) => `C${index + 1}`).join(""));
+  assert.deepEqual(glyphs.filter(g => g.unicode === "C").map(g => Math.round(g.matrix[4] * 1e8) / 1e8), x);
+  assert.ok(glyphs.every(g => g.baselineY === 705.6 && g.fontSize === 12 && g.fontName === "LiberationSans"));
+});
+
+for (const route of ["sync", "bytes"] as const)
+it(`wraps at the physical frame width and reflows into the final column (${route})`, async () => {
+  // Four 12pt Arial Ms fit the authored 40pt width, but not its 39.95pt frame.
+  const input = createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraph("M".repeat(16))}<w:sectPr><w:pgSz w:w="12240" w:h="3960"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:equalWidth="0" w:space="0"><w:col w:w="800"/><w:col w:w="7840"/></w:cols></w:sectPr></w:body></w:document>`)});
+  const pages = await convert(input, route);
+  assert.equal(pages.length, 1);
+  const glyphs = pages[0]!.glyphs;
+  assert.equal(glyphs.map(g => g.unicode).join(""), "M".repeat(16));
+  assert.deepEqual(glyphs.map(g => g.baselineY), [111.6, 111.6, 111.6, 93.6, 93.6, 93.6, 75.6, 75.6, 75.6, ...Array<number>(7).fill(111.6)]);
+  assert.ok(Math.abs(glyphs[9]!.matrix[4] - 130.05) < 1e-8);
+});

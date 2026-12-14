@@ -1371,17 +1371,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
   let changedFootnotes = false, pageFootnoteCount = 0;
   let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
   const physicalColumn = () => stories?.columnRtl ? (stories.columnCount ?? 1) - 1 - column : column;
-  const contentWidth = () => stories?.columns?.[physicalColumn()]?.width ?? layout.contentWidth;
-  const left = (index = physicalColumn()) => layout.left + (stories?.columns
-    ? stories.columns.slice(0, index).reduce((sum, column) => sum + column.width + column.gap, 0)
-    : index * (contentWidth() + (stories?.columnGap ?? 0)));
+  const contentWidth = () => layout.columns?.[physicalColumn()]?.width ?? layout.contentWidth;
+  const left = (index = physicalColumn()) => layout.left + (layout.columns?.[index]?.left
+    ?? index * (contentWidth() + (stories?.columnGap ?? 0)));
   // Each section owns a column region; retain its lowest cursor when columns advance.
   const finishColumnSeparators = () => {
     if (stories?.columnSeparator) {
       const bottom = Math.max(layout.bottom, Math.min(columnBottom, y) + layout.baselineInset);
       const top = columnTop + layout.baselineInset;
       for (let boundary = 1; boundary < (stories.columnCount ?? 1) && bottom < top; boundary++) {
-        const x = left(boundary) - (stories.columns?.[boundary - 1]?.gap ?? stories.columnGap ?? 0) / 2;
+        const x = left(boundary) - (layout.columns?.[boundary]?.marginLeft ?? (stories.columnGap ?? 0) / 2);
         page.drawRect({x, y: bottom, width: 0.1, height: top - bottom, fill: rgb(0, 0, 0), stroke: rgb(0, 0, 0), strokeWidth: 0.1});
       }
     }

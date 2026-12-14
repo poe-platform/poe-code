@@ -23,6 +23,26 @@ export function docxExplicitColumn(width: string | undefined, space: string | un
   return {width: Number(width) / 20, gap: Number(space ?? 0) / 20};
 }
 
+/** Writer imports explicit widths in mm100, normalizes frames to 65535,
+ * then allocates integer twips. The final frame owns both remainders. */
+export function docxColumnFrames(columns: {width: number; gap: number}[], availableWidth: number) {
+  const measured = columns.map(column => ({width: Math.round(column.width * 2540 / 72), gap: Math.round(column.gap * 2540 / 72)}));
+  const total = measured.reduce((sum, column, index) => sum + column.width + (index + 1 < columns.length ? column.gap : 0), 0);
+  const available = Math.round(availableWidth * 20);
+  let remaining = 65535, position = 0;
+  return measured.map((column, index) => {
+    const left = index ? Math.floor(measured[index - 1]!.gap / 2) : 0;
+    const right = index + 1 < columns.length ? Math.floor(column.gap / 2) : 0;
+    const weight = index + 1 === columns.length ? remaining : Math.floor((column.width + left + right) * (65535 / total));
+    remaining -= weight;
+    const frame = index + 1 === columns.length ? available - position : Math.floor(weight * available / 65535);
+    const marginLeft = Math.round(left * 72 / 127), marginRight = Math.round(right * 72 / 127);
+    const result = {left: (position + marginLeft) / 20, width: (frame - marginLeft - marginRight) / 20, marginLeft: marginLeft / 20};
+    position += frame;
+    return result;
+  });
+}
+
 export function validateDocxColumnElement(name: string, value?: string): void {
   if (["tblpPr", "drawing", "pict", "object", "framePr"].includes(name) ||
       name === "bidi" && !["0", "false", "off"].includes(value ?? "") ||

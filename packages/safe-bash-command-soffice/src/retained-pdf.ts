@@ -125,9 +125,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let frameY = 0;
   let imageAdvance = 0, imageLineHeight = 0, imageLineAscent = 0, imageParagraphTop = 0, imageLineOffset = 0;
   const physicalColumn = () => stories?.columnRtl ? (stories.columnCount ?? 1) - 1 - column : column;
-  const columnLeft = (index = physicalColumn()) => left + (stories?.columns
-    ? stories.columns.slice(0, index).reduce((sum, column) => sum + column.width + column.gap, 0)
-    : index * (contentWidth + (stories?.columnGap ?? 0)));
+  const columnLeft = (index = physicalColumn()) => left + (layout.columns?.[index]?.left
+    ?? index * (contentWidth + (stories?.columnGap ?? 0)));
   const storyImages = new Map<string, NonNullable<Awaited<ReturnType<typeof retainPdfImage>>>>();
   const bodyBottom = () => layout.bottom + (pageNotes.length ? footnoteHeight(pageNotes) + 10 : 0);
   const finishColumnNotes = async () => {
@@ -266,7 +265,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const top = columnTop + layout.baselineInset;
       for (let boundary = 1; boundary < (stories.columnCount ?? 1) && bottom < top; boundary++) {
         signal.throwIfAborted();
-        const x = columnLeft(boundary) - (stories.columns?.[boundary - 1]?.gap ?? stories.columnGap ?? 0) / 2;
+        const x = columnLeft(boundary) - (layout.columns?.[boundary]?.marginLeft ?? (stories.columnGap ?? 0) / 2);
         await pdf.append(`q\n0 g 0 G 0.1 w\n${x} ${bottom} 0.1 ${top - bottom} re B\nQ\n`);
       }
     }
@@ -295,7 +294,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   };
   const nextColumn = async () => {
     columnBottom = Math.min(columnBottom, y);
-    if (column + 1 < (stories?.columnCount ?? 1)) { await finishColumnNotes(); column++; contentWidth = stories?.columns?.[physicalColumn()]?.width ?? layout.contentWidth; y = columnTop; previousAfter = 0; previousLeading = 0; }
+    if (column + 1 < (stories?.columnCount ?? 1)) { await finishColumnNotes(); column++; contentWidth = layout.columns?.[physicalColumn()]?.width ?? layout.contentWidth; y = columnTop; previousAfter = 0; previousLeading = 0; }
     else await finishPage();
   };
   // Reverse measurement accumulates each chain once in caller storage. Oversized

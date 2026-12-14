@@ -506,7 +506,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     // List levels resolve named character styles, unlike ordinary inline spans.
     const markerStyle = `S${++serial}`;
-    await append(labelStyles, `<style:style style:name="${markerStyle}" style:family="text"><style:text-properties fo:font-weight="${run?.bold ? "bold" : "normal"}" fo:font-style="${run?.italic ? "italic" : "normal"}"${run?.size ? ` fo:font-size="${run.size}pt"` : ""}${run?.color ? ` fo:color="#${run.color}"` : ""}${run?.fontFamily ? ` fo:font-family="${escape(run.sourceFontFamily ?? (run.fontFamily === "Helvetica" ? "Liberation Sans" : run.fontFamily === "Times-Roman" ? "Liberation Serif" : run.fontFamily === "Courier" ? "Liberation Mono" : run.fontFamily))}"` : ""}/></style:style>`);
+    // Numeric labels inherit uniform item formatting unless the level overrides it.
+    const bold = bullet ? Boolean(run?.bold) : list.bold;
+    await append(labelStyles, `<style:style style:name="${markerStyle}" style:family="text"><style:text-properties${bold === undefined ? "" : ` fo:font-weight="${bold ? "bold" : "normal"}"`} fo:font-style="${run?.italic ? "italic" : "normal"}"${run?.size ? ` fo:font-size="${run.size}pt"` : ""}${run?.color ? ` fo:color="#${run.color}"` : ""}${run?.fontFamily ? ` fo:font-family="${escape(run.sourceFontFamily ?? (run.fontFamily === "Helvetica" ? "Liberation Sans" : run.fontFamily === "Times-Roman" ? "Liberation Serif" : run.fontFamily === "Courier" ? "Liberation Mono" : run.fontFamily))}"` : ""}/></style:style>`);
     const formats: Record<string, string> = {decimal: "1", upperRoman: "I", lowerRoman: "i", upperLetter: "A", lowerLetter: "a"};
     const first = list.template.indexOf("%"), last = list.template.lastIndexOf("%");
     const prefix = first < 0 ? list.template : list.template.slice(0, first), suffix = last < 0 ? "" : list.template.slice(last + 2);

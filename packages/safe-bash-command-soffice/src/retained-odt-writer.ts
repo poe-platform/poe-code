@@ -63,7 +63,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       yield new Uint8Array(await storage.read(span.position + offset, Math.min(16384, span.size - offset)));
     }
   }
-  const style = async (family: string, properties: string, master = "", parent = family === "graphic" ? "Graphics" : "") => {
+  const style = async (family: string, properties: string, master = "", parent = "") => {
     const name = `S${++serial}`;
     await append(styles, `<style:style style:name="${name}" style:family="${family}"${parent ? ` style:parent-style-name="${parent}"` : ""}${master ? ` style:master-page-name="${master}"` : ""}>${properties}</style:style>`);
     return name;
@@ -112,7 +112,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const y = (position?.y ?? 0) + (height - image.width * sin - image.height * cos) / 2;
       transform = ` draw:transform="rotate (${-radians}) translate (${x}pt ${y}pt)"`;
     }
-    const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`) : "";
+    // LibreOffice imports parentless automatic graphic styles as Draw shapes.
+    // Only unrotated frames should inherit Graphics and keep Writer identity.
+    const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`, "", rotation ? "" : "Graphics") : "";
     await append(output, `<draw:frame draw:name="Image${index + 1}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "char" : "as-char"}" svg:width="${image.width}pt" svg:height="${image.height}pt"${transform}${position ? ` svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`);
     for (const [name, value] of [["title", image.title], ["desc", image.description]] as const) {
       if (!value?.size) continue;

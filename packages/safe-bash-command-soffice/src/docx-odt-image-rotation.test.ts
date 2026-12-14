@@ -20,6 +20,14 @@ function inspect(output: Uint8Array, input: Uint8Array, degrees: number, width: 
   const frame = frames[0]!;
   assert.equal(attr(frame, "width"), "72pt"); assert.equal(attr(frame, "height"), "36pt");
   assert.equal(attr(frame, "anchor-type"), "as-char");
+  const graphic = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(frame, "style-name"))!;
+  // LibreOffice imports parentless automatic graphic styles as Draw shapes.
+  // Rotated pictures need that path; unrotated pictures need Writer identity.
+  assert.equal(attr(graphic, "family"), "graphic");
+  assert.equal(attr(graphic, "parent-style-name"), degrees ? undefined : "Graphics");
+  const named = [...elements(parseXml(decode(entries.get("styles.xml"))))].find(node => node.localName === "style" && attr(node, "name") === "Graphics")!;
+  assert.equal(attr(named, "family"), "graphic");
+  assert.equal(named.children.length, 0);
   const transform = attr(frame, "transform");
   if (degrees) {
     assert.ok(transform, "rotation must survive ODT export");

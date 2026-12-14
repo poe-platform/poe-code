@@ -23,6 +23,10 @@ function inspect(output: Uint8Array, input: Uint8Array, expected: boolean, cropp
   assert.equal(attr(frame, "anchor-type"), "as-char");
   assert.equal(attr(frame, "transform"), vertical ? "rotate (-3.141592653589793) translate (72pt 36pt)" : undefined);
   const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(frame, "style-name"));
+  assert.equal(attr(style!, "parent-style-name"), vertical ? undefined : "Graphics");
+  const named = [...elements(parseXml(decode(entries.get("styles.xml"))))].find(node => node.localName === "style" && attr(node, "name") === "Graphics")!;
+  assert.equal(attr(named, "family"), "graphic");
+  assert.equal(named.children.length, 0);
   const properties = style?.children.find(node => node.localName === "graphic-properties");
   assert.equal(properties && attr(properties, "mirror"), expected ? "horizontal" : undefined);
   if (cropped) assert.equal(attr(properties!, "clip"), "rect(0pt, 0pt, 0pt, 15pt)");

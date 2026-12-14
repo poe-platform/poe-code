@@ -30,6 +30,10 @@ function inspect(output: Uint8Array, input: Uint8Array, expected: readonly numbe
   assert.equal(attr(frame, "width"), "72pt"); assert.equal(attr(frame, "height"), "36pt");
   assert.equal(attr(frame, "anchor-type"), "as-char");
   const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(frame, "style-name"));
+  assert.equal(attr(style!, "parent-style-name"), "Graphics");
+  const named = [...elements(parseXml(decode(entries.get("styles.xml"))))].find(node => node.localName === "style" && attr(node, "name") === "Graphics")!;
+  assert.equal(attr(named, "family"), "graphic");
+  assert.equal(named.children.length, 0);
   const clip = style?.children.find(node => node.localName === "graphic-properties");
   if (expected) {
     assert.ok(clip, "cropped frame must reference a graphic style");
@@ -53,13 +57,13 @@ for (const [name, expected] of cases) it(`preserves editable ${name} image geome
   inspect(files.get("/source.odt")!, input, expected);
   assert.deepEqual(input, original);
 });
-for (const format of ["png", "jpeg"] as const) for (const density of [96, 192]) for (const left of [25000, -10000, 0])
+for (const format of ["png", "jpeg"] as const) for (const density of [96, 144, 192, 300]) for (const left of [25000, -10000, 0])
 it(`uses natural ${format} dimensions at ${density} dpi for crop ${left}`, async () => {
   const bitmap = {format: "raw", width: 160, height: 80, space: "srgb", channels: 4, depth: "uchar", density, hasAlpha: false, data: new Uint8Array(160 * 80 * 4).fill(255)} as const;
   const media = format === "png" ? encodePngImage(bitmap, {density}) : encodeJpegImage(bitmap, {density});
   const encode = (value: string) => new TextEncoder().encode(value);
   const input = createStoredZipArchive({
-    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:t>Before</w:t></w:r></w:p><w:p><w:r><w:drawing><wp:inline><wp:extent cx="914400" cy="457200"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="image"/><a:srcRect l="${left}" t="0" r="0" b="0"/></pic:blipFill></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>`),
+    "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:t>Before</w:t></w:r></w:p><w:p><w:r><w:drawing><wp:inline><wp:extent cx="914400" cy="457200"/><a:graphic><a:graphicData><pic:pic><pic:blipFill><a:blip r:embed="image"/><a:srcRect l="${left}" t="0" r="0" b="0"/></pic:blipFill><pic:spPr><a:xfrm rot="0"/></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p><w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>`),
     "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="image" Target="media/image.${format}"/></Relationships>`),
     [`word/media/image.${format}`]: media
   });

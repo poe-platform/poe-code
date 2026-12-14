@@ -4,7 +4,7 @@ use safe_bash_rust::Shell;
 #[test]
 fn yq_alias_exit_status_matches_native_output_formats() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-yq/src/alias-exit-cases.json"),
+        include_bytes!("../../../safe-bash-command-yq/src/alias-exit-cases.json"),
         Default::default(),
     )
     .unwrap() else {

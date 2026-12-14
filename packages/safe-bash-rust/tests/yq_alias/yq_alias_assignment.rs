@@ -6,7 +6,7 @@ use safe_bash_rust::{ExecOptions, Shell, ShellLimits};
 #[test]
 fn yq_alias_assignment_matches_native() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/yq-alias-assignment.json"),
+        include_bytes!("../fixtures/yq-alias-assignment.json"),
         Default::default(),
     )
     .unwrap() else {

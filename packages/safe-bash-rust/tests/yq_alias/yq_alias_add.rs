@@ -4,7 +4,7 @@ use safe_bash_rust::{ExecOptions, Shell};
 #[test]
 fn yq_alias_addition_matches_native() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-yq/src/alias-add-cases.json"),
+        include_bytes!("../../../safe-bash-command-yq/src/alias-add-cases.json"),
         Default::default(),
     )
     .unwrap() else {

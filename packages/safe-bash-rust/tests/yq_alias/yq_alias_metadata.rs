@@ -4,7 +4,7 @@ use safe_bash_rust::Shell;
 #[test]
 fn yq_alias_metadata_matches_native() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-yq/src/alias-metadata-cases.json"),
+        include_bytes!("../../../safe-bash-command-yq/src/alias-metadata-cases.json"),
         Default::default(),
     )
     .unwrap() else {

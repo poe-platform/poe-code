@@ -5,7 +5,7 @@ use safe_bash_rust::{ExecOptions, Shell};
 #[test]
 fn yq_alias_multiply_match_native() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../safe-bash-command-yq/src/alias-multiply-cases.json"),
+        include_bytes!("../../../safe-bash-command-yq/src/alias-multiply-cases.json"),
         Default::default(),
     )
     .unwrap() else {

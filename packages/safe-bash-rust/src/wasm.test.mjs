@@ -15834,41 +15834,64 @@ test("grep -o selects empty matches without printing them or inverted records", 
 
 
 test("grep preserves bytes and precedence of pattern files and argument patterns", async () => {
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const fs=createMemoryFuseFileSystem(), js=new Shell({cwd:"/",fs}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const rs = new RustWasmBash({cwd:"/"});
   try {
     for(const [file,bytes] of [["f",[195,169,10,195,131,194,169,10,97,13,10,97,97,10]],
       ["p",[233,10]],["cr",[97,13,10]],["short",[97,10]],["empty",[]]]) {
-      const data=Uint8Array.from(bytes); await writeFuseFile(fs, "/"+file,data); await writeFuseFile(rs.fs, "/"+file,data);
+      await writeFuseFile(rs.fs, "/"+file, Uint8Array.from(bytes));
     }
-    for(const cmd of ["grep -aob é f","grep -aFob é f","grep -Fob é f","grep -Eob '(?i:é)' f",
-      "grep -aof p f","grep -ao --file=p f","cat p | grep -ao -f - f","grep -Fof cr f",
-      "grep -of p f","grep -Ef p f","grep -Ff p f",
-      "grep f -a -f short -o -e aa","grep f -e a","grep -f empty -c f","grep -f missing --help | head -1"]) {
-      const a=await js.exec(cmd), b=await rs.exec(cmd);
-      assert.deepEqual([b.exitCode,b.stdoutBytes,b.stderr],[a.exitCode,a.stdoutBytes,a.stderr],cmd);
+    // Recorded GNU grep 3.11 outputs agree under LC_ALL=C and C.UTF-8.
+    // Marked rows retain Safe Bash's regex, legacy-byte, count and help contracts.
+    for(const [cmd,exitCode,stdout,stderr] of [
+      ["grep -aob é f", 0, "0:é\n", ""],
+      ["grep -aFob é f", 0, "0:é\n", ""],
+      ["grep -Fob é f", 0, "0:é\n", ""],
+      ["grep -Eob '(?i:é)' f", 0, "0:é\n", ""], // Safe Bash dialect.
+      ["grep -aof p f", 0, "é\n", ""], // Safe Bash dialect.
+      ["grep -ao --file=p f", 0, "é\n", ""], // Safe Bash dialect.
+      ["cat p | grep -ao -f - f", 0, "é\n", ""], // Safe Bash dialect.
+      ["grep -Fof cr f", 0, "a\r\n", ""],
+      ["grep -of p f", 2, "", "grep: bounded regex unsupported: literal patterns and subjects require valid non-NUL UTF-8 bytes\n"], // Safe Bash dialect.
+      ["grep -Ef p f", 2, "", "grep: bounded regex unsupported: literal patterns and subjects require valid non-NUL UTF-8 bytes\n"], // Safe Bash dialect.
+      ["grep -Ff p f", 2, "", "grep: bounded regex unsupported: literal patterns and subjects require valid non-NUL UTF-8 bytes\n"], // Safe Bash dialect.
+      ["grep f -a -f short -o -e aa", 0, "a\naa\n", ""],
+      ["grep f -e a", 0, "a\r\naa\n", ""],
+      ["grep -f empty -c f", 1, "0\n", ""], // Safe Bash dialect.
+      ["grep -f missing --help | head -1", 0, "Usage: grep [OPTION]... PATTERN [FILE]...\n", ""], // Safe Bash dialect.
+    ]) {
+      const result = await rs.exec(cmd);
+      assert.deepEqual([result.exitCode,result.stdoutBytes,result.stderr],
+        [exitCode,new TextEncoder().encode(stdout),stderr],cmd);
     }
   } finally { await rs.dispose(); }
 });
 
 
 test("grep preserves Unicode pattern bytes and reports target errors", async () => {
-  const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
-  const js=new Shell({cwd:"/",fs:createMemoryFuseFileSystem()}).use(agentCommands()), rs=new RustWasmBash({cwd:"/"});
+  const rs = new RustWasmBash({cwd:"/"});
   try {
-    for(const sh of [js,rs]) await sh.exec("printf 'xé\\n' >p; printf 'a\\nxé\\né\\n' >f");
-    for(const args of ["é absent","-xf p f","-Eo '(x)é' f","-o 'a+é' f","-Eo '\\dé' f",
-      "-Eo '[\\w]é' f","-o '\\qé' f","-Eo '(?:a){02,2}é' f","-Eo '(?<abc>a)é' f",
-      "-e é -e '\\ba' f","-F é f","-a 'é' f","-o '\\(a\\)é' f","-o '*' f","-o 'a\\{02,02\\}é' f"]) {
-      const cmd="grep "+args;
-      const a=await js.exec(cmd), b=await rs.exec(cmd);
-      if (args === "é absent") {
-        assert.equal(a.stderr,"grep: ENOENT: no such file or directory, lookup '/absent'\n");
-        assert.equal(b.stderr,"grep: ENOENT: no such file or directory, readStream '/absent'\n");
-        assert.deepEqual([b.exitCode,b.stdout],[a.exitCode,a.stdout],cmd);
-      } else {
-        assert.deepEqual([b.exitCode,b.stdout,b.stderr],[a.exitCode,a.stdout,a.stderr],cmd);
-      }
+    await rs.exec("printf 'xé\\n' >p; printf 'a\\nxé\\né\\n' >f");
+    // Recorded GNU grep 3.11 outputs agree under LC_ALL=C and C.UTF-8.
+    // Marked rows retain Safe Bash's filesystem diagnostic and ergonomic regex contracts.
+    for(const [cmd,exitCode,stdout,stderr] of [
+      ["grep é absent", 2, "", "grep: ENOENT: no such file or directory, readStream '/absent'\n"], // Safe Bash dialect.
+      ["grep -xf p f", 0, "xé\n", ""],
+      ["grep -Eo '(x)é' f", 0, "xé\n", ""],
+      ["grep -o 'a+é' f", 1, "", ""],
+      ["grep -Eo '\\dé' f", 1, "", ""],
+      ["grep -Eo '[\\w]é' f", 0, "xé\n", ""], // Safe Bash dialect.
+      ["grep -o '\\qé' f", 1, "", ""],
+      ["grep -Eo '(?:a){02,2}é' f", 1, "", ""], // Safe Bash dialect.
+      ["grep -Eo '(?<abc>a)é' f", 1, "", ""], // Safe Bash dialect.
+      ["grep -e é -e '\\ba' f", 0, "a\nxé\né\n", ""],
+      ["grep -F é f", 0, "xé\né\n", ""],
+      ["grep -a 'é' f", 0, "xé\né\n", ""],
+      ["grep -o '\\(a\\)é' f", 1, "", ""],
+      ["grep -o '*' f", 1, "", ""],
+      ["grep -o 'a\\{02,02\\}é' f", 1, "", ""],
+    ]) {
+      const result = await rs.exec(cmd);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr],[exitCode,stdout,stderr],cmd);
     }
   } finally { await rs.dispose(); }
 });

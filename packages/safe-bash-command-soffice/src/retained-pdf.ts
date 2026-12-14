@@ -50,6 +50,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   title: string | { position: number; size: number } | undefined, context: RetainedSofficeContext, filterOptions?: string, storyPageCount = 1, fieldValues?: IntegerTable, footnotePass = 0): Promise<{ size: number; read(): AsyncGenerator<Uint8Array> }> {
   const { signal } = context, wordBorders = new IntegerTable(storage), paintAdjustments = new IntegerTable(storage), words = new IntegerTable(storage), pdf = new RetainedPdf(storage, context, useTaggedPdf(filterOptions));
   const retainGaps = !(text instanceof RetainedPlainText);
+  const paragraphSpacing = async (block: number) => {
+    const spacing = await text.paragraphSpacing?.(snapshot, block);
+    if (!spacing?.context?.enabled || text.addParagraphSpacing) return spacing;
+    const previous = block > 0 ? await text.paragraphSpacing?.(snapshot, block - 1) : undefined;
+    const next = block + 1 < snapshot.count ? await text.paragraphSpacing?.(snapshot, block + 1) : undefined;
+    // Resolve only layout margins; editable exports retain the authored values.
+    // Word's collapsed spacing suppresses each enabled paragraph's own side.
+    return {...spacing,
+      before: previous?.context?.style === spacing.context.style ? 0 : spacing.before,
+      after: next?.context?.style === spacing.context.style ? 0 : spacing.after};
+  };
   let skipEmptyPages = true, exportNotes = true, losslessImages = true, imageQuality = 90, maxImageResolution = 0;
   if (filterOptions?.trim().startsWith("{")) {
     try {
@@ -499,7 +510,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     }
     const paragraphPaintTop = y + (layout.baselineInset || docxParagraphAscent(11)) + previousAfter + previousLeading;
     previousLeading = 0;
-    const spacing = await text.paragraphSpacing?.(snapshot, block);
+    const spacing = await paragraphSpacing(block);
     const bottomBorder = await text.bottomBorder?.(snapshot, block);
     const image = await text.image?.(snapshot, block);
     // Floating pictures do not consume paragraph space.
@@ -1455,7 +1466,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (measuring && stories?.balanceColumns && notes.length) await balanceDisabled.set(BigInt(sectionIndex), 1n);
     const balanceFirst = balanceCount + 1;
     const precedingSpacing = measuring && stories?.balanceColumns && block > 0 && (await text.pageSizeAt?.(snapshot, block - 1))?.sectionIndex === sectionIndex
-      ? await text.paragraphSpacing?.(snapshot, block - 1) : undefined;
+      ? await paragraphSpacing(block - 1) : undefined;
     const balanceBefore = Math.max(0, (spacing?.before ?? 0) - (precedingSpacing?.after ?? 0));
 
     if (!measuring && (keepNext || keepLines)) {
@@ -2472,7 +2483,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await frameHeights.set(BigInt(block), BigInt(Math.round(measuredHeight * 1_000_000)) + following);
       }
       if (keepNext && nextNeeded) {
-        const following = await text.paragraphSpacing?.(snapshot, block + 1);
+        const following = await paragraphSpacing(block + 1);
         measuredNeed = Math.max(measuredNeed, measuredHeight + Math.max(spacing?.after ?? (heading ? 4 : 5), following?.before ?? 0) + nextNeeded);
       }
       await keeps.set(BigInt(block), BigInt(Math.ceil((measuredNeed + (notes.length ? footnoteHeight(notes) + 10 : 0)) * 1_000_000)));

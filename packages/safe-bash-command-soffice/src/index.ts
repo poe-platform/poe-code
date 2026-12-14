@@ -1007,6 +1007,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       if (keepNext && [undefined, "1", "true", "on"].includes(attribute(keepNext, "val")))
         for (let index = firstBlock; index < blocks.length; index++) blocks[index]!.keepNext = true;
       if (blocks.length > firstBlock) {
+        if (pdf && properties) for (let index = firstBlock; index < blocks.length; index++) blocks[index]!.spacingContext = properties.context;
         if (spaceBefore !== undefined) blocks[firstBlock]!.spaceBefore = spaceBefore;
         if (spaceAfter !== undefined) blocks.at(-1)!.spaceAfter = spaceAfter;
         if (bottomBorder) blocks.at(-1)!.bottomBorder = bottomBorder;
@@ -1308,6 +1309,13 @@ function parsePptxSlides(zipBytes: Uint8Array, pdf = false) {
 
 function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {width = 612, height = 792, pageBackground, stories: storySections, pageBorders, tagged = false, skipEmptyPages = true, twipSpacing = false, bodyTextOriginOffset = 0, renumberFootnotes}: {bodyTextOriginOffset?: number; renumberFootnotes?: ((numbers: ReadonlyMap<number, number>) => DocBlock[]) | undefined; width?: number; height?: number; pageBackground?: string | undefined; stories?: DocxStories[] | undefined; pageBorders?: (DocxPageBorders | undefined)[] | undefined; tagged?: boolean; skipEmptyPages?: boolean; twipSpacing?: boolean} = {}, storyPageCount = 1, footnotePass = 0): Generator<undefined, Uint8Array> {
   const doc = PdfDocument.create();
+  const paragraphSpacing = (index: number) => {
+    const block = blocks[index], context = block?.spacingContext;
+    return {
+      before: context?.enabled && blocks[index - 1]?.spacingContext?.style === context.style ? 0 : block?.spaceBefore,
+      after: context?.enabled && blocks[index + 1]?.spacingContext?.style === context.style ? 0 : block?.spaceAfter
+    };
+  };
   const embeddedFonts = new Map<ReturnType<typeof docxEmbeddedFont>, ReturnType<typeof doc.embedFont>>();
   let cjkFont: ReturnType<typeof doc.embedFont> | undefined;
   const runFont = (family?: DocxFontFamily | ReturnType<typeof docxEmbeddedFont>, bold = false, italic = false, text = "", bodyPaint = false) => {
@@ -1626,10 +1634,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       previousAfter = 0;
     }
     previousLeading = 0;
+    const spacing = paragraphSpacing(blockIndex);
     if (!measuring && !block.pagePosition) {
       // Writer adds heading paragraph margins to the surrounding spacing.
       y -= twipSpacing && (block.kind === "heading" || blocks[blockIndex - 1]?.kind === "heading")
-        ? block.spaceBefore ?? 0 : Math.max(0, (block.spaceBefore ?? 0) - previousAfter);
+        ? spacing.before ?? 0 : Math.max(0, (spacing.before ?? 0) - previousAfter);
       previousAfter = 0;
     }
     if (block.kind === "heading" || block.kind === "paragraph") {
@@ -1841,7 +1850,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const color = heading ? rgb(0.1, 0.15, 0.28) : rgb(0, 0, 0);
       const balanceFirst = balanceLines.length;
       const preceding = blocks[blockIndex - 1];
-      const balanceBefore = Math.max(0, (block.spaceBefore ?? 0) - (preceding?.pageSize?.sectionIndex === sectionIndex ? preceding.spaceAfter ?? (preceding.kind === "heading" ? 4 : 5) : 0));
+      const balanceBefore = Math.max(0, (spacing.before ?? 0) - (preceding?.pageSize?.sectionIndex === sectionIndex ? paragraphSpacing(blockIndex - 1).after ?? (preceding.kind === "heading" ? 4 : 5) : 0));
       let offset = 0, styleIndex = 0, measuredHeight = 0, measuredNeed = 0;
       for (let lineIndex = 0; ; lineIndex++) {
         const next = flowingColumns ? wrapped.next() : {value: lines[lineIndex], done: lineIndex === lines.length};
@@ -1975,7 +1984,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
         if (measuring) {
           if (stories?.balanceColumns) balanceLines.push({
-            height: advance + leadingChange + borderHeight + (lineIndex === 0 ? balanceBefore : 0) + (lastLine ? block.spaceAfter ?? (heading ? 4 : 5) : 0),
+            height: advance + leadingChange + borderHeight + (lineIndex === 0 ? balanceBefore : 0) + (lastLine ? spacing.after ?? (heading ? 4 : 5) : 0),
             next: balanceLines.length + 1
           });
           if (block.keepLines || block.keepNext && keeps.has(blockIndex + 1) || lineIndex === 0) measuredNeed = Math.max(measuredNeed, measuredHeight + leadingChange + lineNeeded);
@@ -2005,7 +2014,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           continue;
         }
         if (lineIndex === 0 && block.endnoteSeparator)
-          page.drawRect(docxNoteSeparator(left(), contentWidth(), y + size + (block.spaceBefore ?? 0), block.endnoteSeparator));
+          page.drawRect(docxNoteSeparator(left(), contentWidth(), y + size + (spacing.before ?? 0), block.endnoteSeparator));
         if (lineIndex === 0 && block.outline) outline.add(block.outline.level, block.outline.title, page.ref, y);
         if (block.paragraphFill) {
           // Fill only this line's paragraph area, before painting any text.
@@ -2552,11 +2561,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const nextSize = blocks[blockIndex + 1]?.pageSize;
         const next = !nextSize || sameDocxPageSize(nextSize, currentSize) ? keeps.get(blockIndex + 1) : undefined;
         if (block.keepNext && next !== undefined) measuredNeed = Math.max(measuredNeed,
-          measuredHeight + Math.max(block.spaceAfter ?? (heading ? 4 : 5), blocks[blockIndex + 1]!.spaceBefore ?? 0) + next);
+          measuredHeight + Math.max(spacing.after ?? (heading ? 4 : 5), paragraphSpacing(blockIndex + 1).before ?? 0) + next);
         keeps.set(blockIndex, measuredNeed + (block.footnotes?.length ? footnoteHeight(block.footnotes) + 10 : 0));
         continue;
       }
-      previousAfter = block.spaceAfter ?? (heading ? 4 : 5);
+      previousAfter = spacing.after ?? (heading ? 4 : 5);
       y -= previousAfter;
       // The following paragraph's top margin adds to the graphic paragraph gap.
       if (graphicOnly) previousAfter = 0;
@@ -3061,7 +3070,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       if (!block.pagePosition) {
         imageAdvance += boxWidth; imageLineHeight = Math.max(imageLineHeight, boxHeight);
         if (!block.imageContinues) {
-          previousAfter = block.spaceAfter ?? 12;
+          previousAfter = spacing.after ?? 12;
           y -= imageLineHeight + previousAfter;
           imageAdvance = 0; imageLineHeight = 0;
         }

@@ -75,6 +75,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     if (["1", "true", "on"].includes(attribute(style, "default") ?? "")) defaultStyle = style;
   }
   const defaults = property(child(child(root, "docDefaults"), "pPrDefault"));
+  const defaultContextualSpacing = property(child(child(root, "docDefaults"), "pPrDefault"), "contextualSpacing");
   const defaultSuppressLineNumbers = property(child(child(root, "docDefaults"), "pPrDefault"), "suppressLineNumbers");
   const defaultRtl = property(child(child(root, "docDefaults"), "pPrDefault"), "bidi");
   const defaultAlignment = justification(child(child(root, "docDefaults"), "pPrDefault"));
@@ -94,10 +95,11 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
         type === "nextColumn" && Number(attribute(child(section, "cols"), "num") ?? 1) === 1)) sectionBreaks.add(sectionStart);
     sectionStart = undefined; afterSection = true;
   }
-  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string, tableBefore?: string, tableLineSpacing?: readonly (string | undefined)[], tableRightIndent?: string, tableHangingIndent?: string, tableLeftIndent?: string, tableFirstLineIndent?: string, tableTabStops?: readonly XmlElement[]): {pageBreakBefore: boolean; suppressLineNumbers: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | "distribute" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; tabStops: DocxTabStop[]} => {
+  return (paragraph: XmlElement, numberingLevel?: XmlElement, tableAlignment?: string, tableAfterSpacing?: string, tableBefore?: string, tableLineSpacing?: readonly (string | undefined)[], tableRightIndent?: string, tableHangingIndent?: string, tableLeftIndent?: string, tableFirstLineIndent?: string, tableTabStops?: readonly XmlElement[]): {pageBreakBefore: boolean; suppressLineNumbers: boolean; direction: "ltr" | "rtl"; alignment: "center" | "right" | "both" | "distribute" | undefined; indent: (string | undefined)[] | undefined; spacing: (string | undefined)[]; context: {style: string; enabled: boolean}; tabStops: DocxTabStop[]} => {
     const stops = new Map<number, DocxTabStop | undefined>();
     inheritTabs(child(child(paragraph, "pPr"), "tabs")?.children, stops);
     let enabled = property(paragraph);
+    let contextualSpacing = property(paragraph, "contextualSpacing");
     let rtl = property(paragraph, "bidi");
     let suppressLineNumbers = property(paragraph, "suppressLineNumbers");
     const directAlignment = justification(paragraph);
@@ -109,10 +111,12 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
     const spaces = spacing(paragraph);
     let style = definitions.get(attribute(child(child(paragraph, "pPr"), "pStyle"), "val") ?? "") ?? defaultStyle;
     const isDefaultStyle = style === defaultStyle;
+    const styleIdentity = attribute(style, "styleId") ?? "";
     for (let visited = 0; style; visited++) {
       if (visited >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
       inheritTabs(child(child(style, "pPr"), "tabs")?.children, stops);
       enabled ??= property(style);
+      contextualSpacing ??= property(style, "contextualSpacing");
       rtl ??= property(style, "bidi");
       suppressLineNumbers ??= property(style, "suppressLineNumbers");
       alignment ??= justification(style);
@@ -153,6 +157,7 @@ export function docxParagraphProperties(root: XmlElement | undefined, document: 
       direction: rtl ? "rtl" : "ltr",
       suppressLineNumbers: suppressLineNumbers ?? defaultSuppressLineNumbers ?? false,
       spacing: spaces,
+      context: {style: styleIdentity, enabled: contextualSpacing ?? defaultContextualSpacing ?? false},
       tabStops: [...stops.values()].filter((stop): stop is DocxTabStop => stop !== undefined).sort((a, b) => a.position - b.position),
       pageBreakBefore: sectionBreaks.has(paragraph) || (paragraph.localName === "p" && (enabled ?? defaults ?? false)),
       indent: indent.some(value => value !== undefined) ? indent : undefined,

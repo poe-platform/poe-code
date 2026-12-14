@@ -36,6 +36,7 @@ export interface DocBlock {
   defaultTabStop?: number;
   paragraphFill?: string | undefined;
   spaceBefore?: number;
+  spacingContext?: {style: string; enabled: boolean};
   spaceAfter?: number;
   endnoteSeparator?: number;
   bottomBorder?: DocxParagraphBorder;

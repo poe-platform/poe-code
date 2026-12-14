@@ -193,7 +193,18 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-${{ github.sha }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-github-package-${{ inputs.package }}-node${{ steps.node.outputs.node-version }}-
       - name: Build, lint, and test this package
-        run: npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }}
+        run: |-
+          npx --no-install turbo run build lint test:unit --filter="./packages/$PACKAGE" --force=${{ inputs.package == 'safe-fs' }} --summarize
+          node --input-type=module <<'NODE'
+          import { globSync, readFileSync, rmSync } from 'node:fs';
+          import { basename } from 'node:path';
+          const current = new Set([...globSync('.turbo/runs/*.json')].flatMap(file =>
+            JSON.parse(readFileSync(file, 'utf8')).tasks.flatMap(task =>
+              ['.tar.zst', '-meta.json', '-manifest.json'].map(suffix => task.hash + suffix))));
+          for (const file of globSync('.turbo/cache/*')) {
+            if (!current.has(basename(file))) rmSync(file);
+          }
+          NODE
       - name: Prepare publication manifest
         if: steps.publication.outputs.publish == 'true'
         run: node scripts/isolated-package.mjs pack "$PACKAGE"

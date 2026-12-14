@@ -648,7 +648,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
           if (!image && !math && (language || documentField || hidden || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({language, documentField, hidden: hidden || undefined, rotation, customNoteLabel: customMark?.text, endnote: endnote ? JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))) : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({language, documentField, hidden: hidden || undefined, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
           if (background && !image && !math && !(bytes[118] & 2)) {
@@ -1808,7 +1808,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const image = await literal(JSON.stringify({...media, width, height, rotation, flipHorizontal, flipVertical, crop, margins, alt, title, description}));
               await inlineImages.set(BigInt(drawing.first * 2), BigInt(image.position));
               await inlineImages.set(BigInt(drawing.first * 2 + 1), BigInt(image.size));
-            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph);
+            } else await documentBlocks.addImage(media, width, height, rotation, flipHorizontal, flipVertical, crop, inCell ? undefined : pagePosition, inCell ? textOffset : undefined, margins, continues, alt, title, description, cellParagraph, drawing.first);
           } else if (media) await addBlock({ position: 0, size: 0 }, false, true);
         }
       }

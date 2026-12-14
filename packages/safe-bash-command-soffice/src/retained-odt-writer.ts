@@ -175,7 +175,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     if (start < note.text.size || !paragraph) await emit(note.text.size);
   };
-  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], skip = 0, pictures?: {iterator: AsyncIterator<RetainedImage & {textOffset: number; paragraph: number}>; next: IteratorResult<RetainedImage & {textOffset: number; paragraph: number}>; offset: number; paragraph: number}, bookmarks?: AsyncIterable<RetainedBookmark>, bodyRuby = false) => {
+  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], skip = 0, pictures?: {iterator: AsyncIterator<RetainedImage & {textOffset: number; paragraph: number; source: number}>; next: IteratorResult<RetainedImage & {textOffset: number; paragraph: number; source: number}>; offset: number; paragraph: number}, bookmarks?: AsyncIterable<RetainedBookmark>, bodyRuby = false) => {
     const iterator = runs[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     const marks = bookmarks?.[Symbol.asyncIterator]();
     let mark = await marks?.next();
@@ -339,6 +339,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       while (!run.done && run.value.start + run.value.length <= position) {
         // Empty citations still own a semantic anchor, including at paragraph end.
         if (run.value.start === position && run.value.length === 0 && run.value.endnote) {
+          // At a shared text offset, XML position orders empty anchors and pictures.
+          await insertPictures(run.value.endnote.source);
           await activate(run.value);
           await close(); current = undefined; repeatedEndnote = false;
         }
@@ -358,8 +360,9 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         mark = await marks!.next();
       }
     };
-    const insertPictures = async () => {
-      while (pictures && !pictures.next.done && pictures.next.value.paragraph === pictures.paragraph && pictures.next.value.textOffset <= pictures.offset + position) {
+    const insertPictures = async (beforeSource = Infinity) => {
+      while (pictures && !pictures.next.done && pictures.next.value.paragraph === pictures.paragraph && pictures.next.value.textOffset <= pictures.offset + position &&
+        (pictures.next.value.textOffset < pictures.offset + position || pictures.next.value.source < beforeSource)) {
         await close(); current = undefined; repeatedEndnote = false;
         await picture(output, pictures.next.value);
         pictures.next = await pictures.iterator.next();
@@ -371,8 +374,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         position += offset;
         while (offset < bytes.length) {
           await insertBookmarks();
-          await insertPictures();
           await advanceRuns();
+          await insertPictures();
           const active = !run.done && run.value.start <= position ? run.value : undefined;
           await activate(active);
           const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position,
@@ -388,8 +391,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await yieldTurn(signal);
       }
       await insertBookmarks();
-      await insertPictures();
       await advanceRuns();
+      await insertPictures();
       await close();
       await finishRuby();
       if (documentField) await append(output, `</text:${documentField.name}>`);

@@ -28,3 +28,4 @@ mod pdf_validation;
 mod pdf_widgets;
 mod pdf_winansi;
 mod png_modes;
+mod pdf_output_encoding;

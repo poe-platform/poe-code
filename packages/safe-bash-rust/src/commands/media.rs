@@ -10615,6 +10615,69 @@ fn cmd_pdffonts(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
     ok_out(&out)
 }
 
+// Keep the compatibility substitutions aligned with pdftotext's TypeScript output encoder.
+fn encode_pdf_text_output(text: String, encoding: &str, limit: usize) -> Option<Vec<u8>> {
+    use unicode_normalization::UnicodeNormalization;
+
+    if encoding == "UTF-16" {
+        if text.encode_utf16().count() > limit / 2 {
+            return None;
+        }
+        return Some(text.encode_utf16().flat_map(u16::to_be_bytes).collect());
+    }
+    if !matches!(encoding, "ASCII7" | "Latin1") {
+        return (text.len() <= limit).then(|| text.into_bytes());
+    }
+    let ascii = encoding == "ASCII7";
+    let mut output = Vec::new();
+    for ch in text.chars() {
+        let mapped: Option<&[u8]> = match ch {
+            'ﬀ' => Some(b"ff"),
+            'ﬁ' => Some(b"fi"),
+            'ﬂ' => Some(b"fl"),
+            'ﬃ' => Some(b"ffi"),
+            'ﬄ' => Some(b"ffl"),
+            '‘' => Some(b"`"),
+            '’' => Some(b"'"),
+            '“' | '”' => Some(b"\""),
+            '–' => Some(b"-"),
+            '—' => Some(b"--"),
+            '•' if !ascii => Some(b"\xb7"),
+            '…' => Some(b"..."),
+            '™' => Some(b"TM"),
+            '\u{a0}' => Some(b" "),
+            '©' if ascii => Some(b"(c)"),
+            '®' if ascii => Some(b"(R)"),
+            '·' | '•' if ascii => Some(b"*"),
+            '¼' if ascii => Some(b"1/4"),
+            '½' if ascii => Some(b"1/2"),
+            '¾' if ascii => Some(b"3/4"),
+            'Æ' if ascii => Some(b"AE"),
+            'æ' if ascii => Some(b"ae"),
+            _ => None,
+        };
+        if let Some(bytes) = mapped {
+            if bytes.len() > limit.saturating_sub(output.len()) {
+                return None;
+            }
+            output.extend_from_slice(bytes);
+        } else if (ch as u32) <= if ascii { 0x7f } else { 0xff } {
+            if output.len() == limit {
+                return None;
+            }
+            output.push(ch as u8);
+        } else if ascii {
+            for normalized in std::iter::once(ch).nfkd().filter(char::is_ascii) {
+                if output.len() == limit {
+                    return None;
+                }
+                output.push(normalized as u8);
+            }
+        }
+    }
+    Some(output)
+}
+
 fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     let mut password = "";
     let mut first_p = 1usize;
@@ -11189,13 +11252,8 @@ fn cmd_pdftotext(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             ""
         }
     );
-    let output = if encoding == "UTF-16" {
-        if rendered.encode_utf16().count() > budget.limits.max_output_bytes / 2 {
-            return err_out("PDF text output limit exceeded\n", 1);
-        }
-        rendered.encode_utf16().flat_map(u16::to_be_bytes).collect::<Vec<_>>()
-    } else {
-        rendered.into_bytes()
+    let Some(output) = encode_pdf_text_output(rendered, encoding, budget.limits.max_output_bytes) else {
+        return err_out("PDF text output limit exceeded\n", 1);
     };
     if out_target == "-" {
         BuiltinOutcome {

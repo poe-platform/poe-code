@@ -1999,6 +1999,8 @@ dependencies = [
  "subtle",
  "terminal-png-rust",
  "tzdb",
+ "unicode-normalization",
+ "zlib-rs",
 ]
 
 [[package]]

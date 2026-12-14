@@ -699,6 +699,21 @@ export async function createRetainedPageCopy(input: PdfRetainedDocument | Iterab
           if (subtype?.kind === "name" && subtype.decoded === "Widget") dictSet(field, "P", pageRef);
           await store.set({ objectNumber: replacements.get(number)!.objectNumber, generationNumber: 0, value: field });
         }
+        // Resolve associations only after every annotation in this occurrence has an ID.
+        if (replacements.size) for (const annot of items) {
+          await checkpoint();
+          const reference = annot.kind === "ref" ? replacements.get(annot.objectNumber) ?? annot : annot;
+          const owned = await targetDict(reference), subtype = owned && dictGet(owned, "Subtype");
+          if (!owned || (subtype?.kind === "name" && subtype.decoded === "Widget")) continue;
+          let changed = false;
+          for (const key of subtype?.kind === "name" && subtype.decoded === "Popup" ? ["Popup", "IRT", "Parent"] : ["Popup", "IRT"]) {
+            const target = dictGet(owned, key);
+            if (target?.kind === "ref" && replacements.has(target.objectNumber)) {
+              dictSet(owned, key, replacements.get(target.objectNumber)!); changed = true;
+            }
+          }
+          if (changed && reference.kind === "ref") await store.set({ objectNumber: reference.objectNumber, generationNumber: 0, value: owned });
+        }
         if (replacements.size || items.some((item, index) => item !== annots.items[index])) {
           dictSet(page, "Annots", cosArray(items.map(annot => annot.kind === "ref" ? replacements.get(annot.objectNumber) ?? annot : annot)));
           await store.set({ objectNumber: pageRef.objectNumber, generationNumber: 0, value: page });

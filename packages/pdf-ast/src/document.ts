@@ -685,6 +685,17 @@ export class PdfDocument {
         if (subtype?.kind === "name" && subtype.decoded === "Widget") dictSet(field, "P", page.ref);
         this.cos.setObject(replacements.get(number)!.objectNumber, field, 0);
       }
+      // Resolve associations only after every annotation in this occurrence has an ID.
+      if (replacements.size) for (const annot of items) {
+        if (++work % 16 === 0) yield;
+        const reference = annot.kind === "ref" ? replacements.get(annot.objectNumber) ?? annot : annot;
+        const owned = this.cos.resolveDict(reference), subtype = owned && dictGet(owned, "Subtype");
+        if (!owned || (subtype?.kind === "name" && subtype.decoded === "Widget")) continue;
+        for (const key of subtype?.kind === "name" && subtype.decoded === "Popup" ? ["Popup", "IRT", "Parent"] : ["Popup", "IRT"]) {
+          const target = dictGet(owned, key);
+          if (target?.kind === "ref" && replacements.has(target.objectNumber)) dictSet(owned, key, replacements.get(target.objectNumber)!);
+        }
+      }
       if (replacements.size || items.some((item, index) => item !== annots.items[index])) dictSet(page.pageDict, "Annots", cosArray(items.map(annot => annot.kind === "ref" ? replacements.get(annot.objectNumber) ?? annot : annot)));
     }
 

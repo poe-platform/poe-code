@@ -409,7 +409,7 @@ mod tests {
             let args=["-y","-f","concat","-safe",if num("safe")==0{"0"}else{"1"},"-i","list","-c:a","pcm_s16le","-f","s16le","out.pcm"].map(str::to_owned);
             let r=cmd_media_doc("ffmpeg",&args,"","/",&fs, &crate::ExecutionBudget::default());
             if num("exit")==0 {
-                if r.exit_code!=0 || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.pcm", &Default::default())).unwrap()!=super::super::hex_dec(text("pcm")) {failures.push(format!("{}: PCM or status differs: {}",text("name"),r.stderr));}
+                if r.exit_code!=0 || super::super::hex_enc(&super::super::sha256_bytes(&fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.pcm", &Default::default())).unwrap()))!=text("pcmSha256") {failures.push(format!("{}: PCM or status differs: {}",text("name"),r.stderr));}
             } else if r.exit_code!=num("exit") || fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out.pcm", &Default::default())).unwrap()!=b"keep" || fields.iter().any(|(k,v)|k=="error" && matches!(v,JVal::Str(s) if !r.stderr.contains(s))) {
                 failures.push(format!("{}: expected failure preserving output: {}",text("name"),r.stderr));
             }

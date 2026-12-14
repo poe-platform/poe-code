@@ -26851,6 +26851,7 @@ test("concat chapters match native metadata, copied audio and validation", async
 
 test("concat manifests match native filename syntax, timing and validation", async () => {
   const {readFile}=await import("node:fs/promises");
+  const {createHash}=await import("node:crypto");
   const fixture=JSON.parse(await readFile(new URL("../tests/fixtures/concat-manifests.json",import.meta.url),"utf8"));
   const sh=new RustWasmBash({cwd:"/"}),failures=[];
   try {
@@ -26861,7 +26862,7 @@ test("concat manifests match native filename syntax, timing and validation", asy
       await writeFuseFile(sh.fs, "/out.pcm",Buffer.from("keep"));
       const result=await sh.exec(`ffmpeg -y -f concat -safe ${c.safe} -i list -c:a pcm_s16le -f s16le out.pcm`);
       const output=Buffer.from(await readFuseFile(sh.fs, "/out.pcm"));
-      if(result.exitCode!==c.exit || (c.exit===0 ? output.toString("hex")!==c.pcm : output.toString()!=="keep" || c.error&&!result.stderr.includes(c.error))) {
+      if(result.exitCode!==c.exit || (c.exit===0 ? createHash("sha256").update(output).digest("hex")!==c.pcmSha256 : output.toString()!=="keep" || c.error&&!result.stderr.includes(c.error))) {
         failures.push({name:c.name,status:result.exitCode,expected:c.exit,bytes:output.length,stderr:result.stderr});
       }
     }

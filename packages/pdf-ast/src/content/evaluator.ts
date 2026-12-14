@@ -1192,12 +1192,18 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
   let type3Depth = 0;
   let textShowSequence = 0;
   function* emit(operation: PdfPaintOperation): EvaluationWork {
-    if (type3Depth > 0) operation = { ...operation, textSource: true };
+    // Each call owns its new operation and its path/glyph/group value until
+    // publication. Images may come from the caller, so copy those before adding
+    // graphics state. Never copy an entire glyph merely to attach its clips.
+    if (type3Depth > 0) Object.assign(operation, { textSource: true });
     const { clipPaths, storedClipPaths, clipImages, softMask, transferMaps } = curState();
-    if (transferMaps && operation.kind !== "group") operation = { ...operation, value: { ...operation.value, transferMaps } } as PdfPaintOperation;
-    if (clipPaths || storedClipPaths || clipImages || softMask) operation = { ...operation, value: { ...operation.value,
-      ...(clipPaths ? { clipPaths } : {}), ...(storedClipPaths ? { storedClipPaths } : {}), ...(clipImages ? { clipImages } : {}), ...(softMask ? { softMask } : {}),
-    } } as PdfPaintOperation;
+    if (operation.kind === "image" && (clipPaths || storedClipPaths || clipImages || softMask || transferMaps))
+      Object.assign(operation, { value: { ...operation.value } });
+    if (transferMaps && operation.kind !== "group") Object.assign(operation.value, { transferMaps });
+    if (clipPaths) Object.assign(operation.value, { clipPaths });
+    if (storedClipPaths) Object.assign(operation.value, { storedClipPaths });
+    if (clipImages) Object.assign(operation.value, { clipImages });
+    if (softMask) Object.assign(operation.value, { softMask });
     if (capturedOperations instanceof StoredOperationsWriter) yield {kind:"capture-append",writer:capturedOperations,operation};
     else capturedOperations?.push(operation);
     yield { kind: "paint", operation, captured: capturedOperations !== undefined, insideSoftMask };

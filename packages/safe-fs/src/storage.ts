@@ -196,8 +196,15 @@ export class PagedStorage {
     }
     this.pages.set(number, page);
     this.cache?.retain(page, async () => {
-      if (!this.descriptor) await this.createBackingStorage();
-      await this.flush(number, page);
+      try {
+        this.signal.throwIfAborted();
+        if (!this.descriptor) await this.createBackingStorage();
+        await this.flush(number, page);
+      } catch (error) {
+        // close() retires this owner's data, but must not cancel the requester.
+        // Preserve backing faults and external cancellation reasons unchanged.
+        if (!this.controller.signal.aborted || error !== this.controller.signal.reason) throw error;
+      }
       this.pages.delete(number);
     });
     return page;

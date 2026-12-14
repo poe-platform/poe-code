@@ -61,15 +61,14 @@ it("waits for another store's eviction IO before closing a shared-cache owner", 
     await left.append(new Uint8Array([37]));
     const address = right.allocate(1);
     const eviction = right.write(address, new Uint8Array([42]));
-    const failure = eviction.then(() => undefined, error => error);
+    const result = eviction.then(() => undefined, error => error);
     await pending;
     const closing = left.close();
     await Promise.resolve(); await Promise.resolve();
     expect(closed).toBe(0);
     release();
-    expect(await failure).toMatchObject({code: "ECANCELED"}); await closing;
+    expect(await result).toBeUndefined(); await closing;
     expect(closed).toBe(1);
-    await right.write(address, new Uint8Array([42]));
     expect(await right.read(address, 1)).toEqual(new Uint8Array([42]));
   } finally { release(); await Promise.all([left.close(), right.close()]); }
   expect(cache.residentBytes).toBe(0);

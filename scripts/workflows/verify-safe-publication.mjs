@@ -510,6 +510,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         function checkPins(entries, field, parent) {
           const direct = field !== "overrides" && field !== "resolutions";
           for (const [key, specifier] of Object.entries(entries ?? {})) {
+            if (field === "dependencies" && Object.hasOwn(manifest.optionalDependencies ?? {}, key)) continue;
             const selectedName = packageNames.find(name => key === name || key.startsWith(`${name}@`));
             if (!selectedName && packageNames.some(name => key.includes(name))) {
               throw new Error(`Consumer ${key}: unsupported package selector`);

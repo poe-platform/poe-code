@@ -215,6 +215,27 @@ describe("public safe-package verification", () => {
     }
   );
 
+  it("binds the consumer optional dependency that overrides an ordinary dependency", async () => {
+    const context = fixture();
+    await context.files.writeFile("/consumer.json", JSON.stringify({
+      dependencies: { "@poe-platform/safe-bash": "1.0.29" },
+      optionalDependencies: { "@poe-platform/safe-bash": version }
+    }));
+    await context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 });
+    expect(context.log.mock.calls.flat().join(" ")).toContain("Consumer manifest package pins match the verified cohort");
+  });
+
+  it("rejects a consumer optional dependency overriding a matching ordinary dependency", async () => {
+    const context = fixture();
+    await context.files.writeFile("/consumer.json", JSON.stringify({
+      dependencies: { "@poe-platform/safe-bash": version },
+      optionalDependencies: { "@poe-platform/safe-bash": "1.0.29" }
+    }));
+    await expect(context.verify({ consumerManifest: "/consumer.json", maxAttempts: 1 }))
+      .rejects.toThrow(`Consumer @poe-platform/safe-bash: 1.0.29 does not match ${version}`);
+    expect(context.run).not.toHaveBeenCalled();
+  });
+
   it("reports incompatible consumer pins before an archive outage can mask them", async () => {
     const context = fixture();
     await context.files.writeFile("/consumer.json", JSON.stringify({

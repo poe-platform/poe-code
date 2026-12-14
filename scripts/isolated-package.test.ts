@@ -545,24 +545,24 @@ describe("isolated Safe Bash shared runtime", () => {
     }
   });
 
-  it("gives Python and its command dependencies one selected filesystem and Contracts runtime", async () => {
-    const python = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
-    python.set("safe-bash-command-python", { directory: "safe-bash-command-python", manifest: {
-      name: "safe-bash-command-python", devDependencies: {
+  it.each(["safe-bash-command-python", "safe-bash-command-llm"])("gives %s and its dependencies one selected filesystem and Contracts runtime", async directory => {
+    const selectedPackage = new Map<string, { directory: string; manifest: Record<string, unknown> }>(selected);
+    selectedPackage.set(directory, { directory, manifest: {
+      name: directory, devDependencies: {
         "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.3",
         "@poe-code/safe-fs": "npm:@poe-platform/safe-fs@1.0.7"
       }
     } });
-    python.set("@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } });
+    selectedPackage.set("@poe-code/safe-fs", { directory: "safe-fs", manifest: { name: "@poe-code/safe-fs" } });
     const filesystem = "node_modules/@poe-code/safe-fs";
     const child = "node_modules/command/node_modules/@poe-code/safe-fs";
     vol.fromJSON({
-      "package.json": JSON.stringify({ workspaces: ["packages/safe-bash-command-python"] }),
+      "package.json": JSON.stringify({ workspaces: ["packages/" + directory] }),
       [filesystem + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.7" }),
       [filesystem + "/dist/core.js"]: "selected published filesystem",
       [child + "/package.json"]: JSON.stringify({ name: "@poe-platform/safe-fs", version: "1.0.0" })
     }, process.cwd());
-    await normalizeSharedRuntimes("safe-bash-command-python", python);
+    await normalizeSharedRuntimes(directory, selectedPackage);
     expect(memoryFs.existsSync(child)).toBe(false);
     expect(memoryFs.existsSync(nested)).toBe(false);
     expect(memoryFs.readFileSync(filesystem + "/dist/core.js", "utf8")).toBe("selected published filesystem");

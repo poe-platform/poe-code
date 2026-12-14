@@ -99,6 +99,9 @@ jobs:
       - name: Use the published shared command runtime
         if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-python'
         run: node scripts/isolated-package.mjs shared-runtime "$PACKAGE"
+      - name: Use the published LLM command runtime
+        if: inputs.package == 'safe-bash-command-llm'
+        run: node packages/safe-bash-command-llm/scripts/prepare-runtime.mjs
       - name: Install Rust WebAssembly target
         if: hashFiles(format('packages/{0}/Cargo.toml', inputs.package)) != ''
         run: rustup target add wasm32-unknown-unknown

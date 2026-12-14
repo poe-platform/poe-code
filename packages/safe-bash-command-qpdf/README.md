@@ -4,6 +4,17 @@
 
 Inspect, check, encrypt, decrypt, merge, split, rotate, and transform PDFs at the COS and page-tree level inside `safe-bash` virtual shells or directly from TypeScript. `--min-version=1.7` raises the output PDF header version without lowering newer inputs; `--force-version=1.4` sets it exactly and disables incompatible object streams and encryption. Both apply to split outputs and accept `major.minor` versions. Output compresses unfiltered streams by default, including images; `--stream-data=compress` selects this explicitly, and `--stream-data=preserve` keeps existing stream encoding. `--overlay` and `--underlay` center stamps without enlarging them, shrink oversized stamps to fit, and account for page rotation and nonzero origins. Use `--password-file=pw.txt` to read the input password from the first line of a file in the shell filesystem, keeping it out of command arguments; `--password-file=-` reads it from stdin. Use `-` as the input to read a PDF from stdin or as the output to write a PDF to stdout. `qpdf in.pdf -` leaves stdin unread; `qpdf - -` transforms stdin to stdout. `qpdf @args.txt` reads one argument per line and resolves referenced files from the shell working directory.
 
+Pass `limits: { maxMemoryBytes }` to the command factory, or set
+`maxMemoryBytes` on the shell execution limits to share an allowance across
+nested commands and pipeline stages. The command limit also reserves against
+the shell allowance. Values are nonnegative safe integers or `Infinity`; zero
+admits no working buffers, and omission preserves existing defaults. This is
+cooperative allocation admission, independent of input/output file sizes and
+process RSS. Sources, decoded streams and retained index caches reserve before
+allocation and release on close, failure or cancellation. Caller-owned input and
+output bytes, filesystem backing, and runtime/GC overhead are outside this
+accounting; use a disk or external filesystem backend to spill large payloads.
+
 ## Features
 
 | Capability | CLI Flag | Description |

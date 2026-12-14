@@ -1,4 +1,3 @@
-import { readFuseFile, writeFuseFile, mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { encodeBase64 as encodeBytesBase64 } from "safe-bash-byte-codec-engine";
 import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
 import { attachmentDetails, emptyAttachmentTreeWarning } from "./attachments.js";
@@ -21,9 +20,8 @@ import { parseQpdfPageRange, QpdfPageRangeError } from "./page-range.js";
 export { parseQpdfPageRange, iterateQpdfPageRange } from "./page-range.js";
 import { displayNodeParts } from "./display.js";
 import { executeRetainedQpdf } from "./retained.js";
-import { dirname, resolvePath } from "safe-bash-contracts/path";
+import { resolvePath } from "safe-bash-contracts/path";
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import {
   commandRuntimeIdentity,
   getCommandArguments,
@@ -35,6 +33,7 @@ import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
 import {
   PdfDocument,
+  PdfMemoryBudget,
   parseContentStream,
   serializeContentAst,
   CosByteLexer,
@@ -132,6 +131,7 @@ function replacePdfNameToken(content: string, oldName: string, newName: string):
 }
 
 export interface QpdfLimits {
+  readonly maxMemoryBytes?: number;
   readonly maxInputBytes: number;
   readonly maxOutputBytes: number;
   readonly maxArgumentBytes: number;
@@ -140,7 +140,7 @@ export interface QpdfLimits {
 function resolveLimits(options: QpdfCommandOptions): QpdfLimits {
   const limits = { maxInputBytes: Infinity, maxOutputBytes: Infinity, maxArgumentBytes: Infinity, ...options.limits };
   for (const [name, value] of Object.entries(limits)) {
-    if (value !== Infinity && (!Number.isSafeInteger(value) || value < 0)) throw new RangeError(`${name} limit must be a nonnegative safe integer or Infinity`);
+    if (value !== undefined && value !== Infinity && (!Number.isSafeInteger(value) || value < 0)) throw new RangeError(`${name} limit must be a nonnegative safe integer or Infinity`);
   }
   return limits;
 }
@@ -2954,6 +2954,9 @@ function* executeQpdfCli(
 
 export async function qpdf(context: CommandContext, options: QpdfCommandOptions = {}): Promise<{ exitCode: number }> {
   const limits = resolveLimits(options);
+  const memoryBudget = limits.maxMemoryBytes === undefined || limits.maxMemoryBytes === Infinity
+    ? context.memoryBudget ? new PdfMemoryBudget(undefined, context.memoryBudget) : undefined
+    : new PdfMemoryBudget(limits.maxMemoryBytes, context.memoryBudget);
   let outputBytes = 0;
   const chargeOutput = (bytes: number) => {
     outputBytes += bytes;
@@ -2966,8 +2969,6 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
     let argumentBytes = argv.reduce((total, arg) => total + new TextEncoder().encode(arg).byteLength + 1, 0);
     if (argumentBytes > limits.maxArgumentBytes) throw new RangeError("Argument byte limit exceeded");
 
-    // Collect referenced VFS files into a working Map and write back any modified/created outputs
-    const vfsFiles = new Map<string, Uint8Array>();
     let accountedBytes = 0;
     const chargeBytes = (delta: number) => {
       if (delta > 0) {
@@ -2984,7 +2985,7 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
       if (!token.startsWith("@")) { expanded.push(token); continue; }
       const path = token.slice(1);
       let source: PdfFileSource;
-      try { source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, path), { signal: invocation.signal, chunkBytes: 16384 }); }
+      try { source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, path), { ...(memoryBudget ? { memoryBudget } : {}), signal: invocation.signal, chunkBytes: 16384 }); }
       catch {
         invocation.signal.throwIfAborted();
         await writeBytes(context.stderr, encoder.encode(`qpdf: cannot open ${path}\n`), invocation.signal);
@@ -3020,7 +3021,7 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
         accept(pending + tail, pendingBytes + encoder.encode(tail).length, true);
       } catch (error) {
         failed = true; invocation.signal.throwIfAborted();
-        if (!reading) throw error;
+        if (!reading || error instanceof PdfError && error.code === "E_LIMIT") throw error;
         await writeBytes(context.stderr, encoder.encode(`qpdf: cannot open ${path}\n`), invocation.signal);
         return { exitCode: 2 };
       }
@@ -3031,140 +3032,40 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
 
     const parsed = parseQpdfArguments(argv);
     if (parsed.options) {
-      const defaults = parseQpdfArguments([]).options!;
-      const retained = Object.entries(parsed.options).every(([key, value]) => {
-        if (["inputFile", "outputFile", "password", "passwordFile", "replaceInput", "warningExit0", "noWarn", "decrypt", "check", "showNpages", "showEncryption", "showObject", "rawStreamData", "filteredStreamData", "isEncrypted", "requiresPassword", "showPages", "withImages", "showXref", "removeInfo", "removeMetadata", "removeStructure", "removeAcroform", "removePageLabels", "emptyInput", "pageSpecs", "collateCounts", "listAttachments", "verbose", "showAttachmentKey", "showLinearization", "rotateSpecs", "splitPagesGroup", "linearize", "objectStreamsMode", "minVersion", "forceVersion", "qdf", "normalizeContentFlag", "streamDataMode", "pageLabelSpecs", "jsonVersion", "jsonKeys", "jsonObjectSelectors", "jsonStreamDataMode", "decodeLevel", "jsonStreamPrefix", "removeAttachmentKeys", "addAttachmentSpecs", "copyAttachmentsSpecs", "flattenRotation", "encryptConfig", "removeUnreferencedResources", "externalizeInlineImages", "iiMinBytes", "stampSpecs", "flattenAnnotations", "generateAppearances", "jsonInput", "updateFromJsonFiles"].includes(key)) return true;
-        const baseline = defaults[key as keyof typeof defaults];
-        return Array.isArray(value) ? value.length === 0 : value === baseline;
-      });
-      if (retained) {
-        if (parsed.options.passwordFile !== undefined) {
-          const path = parsed.options.passwordFile;
-          let source: PdfFileSource | undefined;
-          try { if (path !== "-") source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, path), { signal: invocation.signal, chunkBytes: 16384 }); }
-          catch {
-            invocation.signal.throwIfAborted();
-            await writeBytes(context.stderr, encoder.encode(`qpdf: cannot open ${path}\n`), invocation.signal);
-            return { exitCode: 2 };
+      if (parsed.options.passwordFile !== undefined) {
+        const path = parsed.options.passwordFile;
+        let source: PdfFileSource | undefined;
+        try { if (path !== "-") source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, path), { ...(memoryBudget ? { memoryBudget } : {}), signal: invocation.signal, chunkBytes: 16384 }); }
+        catch {
+          invocation.signal.throwIfAborted();
+          await writeBytes(context.stderr, encoder.encode(`qpdf: cannot open ${path}\n`), invocation.signal);
+          return { exitCode: 2 };
+        }
+        try {
+          if (source) chargeBytes(source.size);
+          const decoder = new TextDecoder(); let password = "";
+          const stream = source ? source.stream(0, source.size, invocation.signal) : readBytes(context.stdin, invocation.signal);
+          for await (const bytes of stream) {
+            if (!source) chargeBytes(bytes.byteLength);
+            const newline = bytes.indexOf(10);
+            password += decoder.decode(newline < 0 ? bytes : bytes.subarray(0, newline), { stream: true });
+            if (newline >= 0) break;
           }
-          try {
-            if (source) chargeBytes(source.size);
-            const decoder = new TextDecoder(); let password = "";
-            const stream = source ? source.stream(0, source.size, invocation.signal) : readBytes(context.stdin, invocation.signal);
-            for await (const bytes of stream) {
-              if (!source) chargeBytes(bytes.byteLength);
-              const newline = bytes.indexOf(10);
-              password += decoder.decode(newline < 0 ? bytes : bytes.subarray(0, newline), { stream: true });
-              if (newline >= 0) break;
-            }
-            password += decoder.decode();
-            parsed.options.password = password.endsWith("\r") ? password.slice(0, -1) : password;
-          } finally { await source?.close(); }
-        }
-        if (parsed.stderr) await writeBytes(context.stderr, encoder.encode(parsed.stderr), invocation.signal);
-        return await executeRetainedQpdf({ ...context, stdout: invocation.child(context.stdout).output }, parsed.options, limits, invocation.signal, accountedBytes);
+          password += decoder.decode();
+          parsed.options.password = password.endsWith("\r") ? password.slice(0, -1) : password;
+        } finally { await source?.close(); }
       }
+      if (parsed.stderr) await writeBytes(context.stderr, encoder.encode(parsed.stderr), invocation.signal);
+      return await executeRetainedQpdf({ ...context, stdout: invocation.child(context.stdout).output }, parsed.options, limits, invocation.signal, accountedBytes, memoryBudget);
     }
-    const inputs = parsed.options ? [
-      parsed.options.inputFile,
-      parsed.options.passwordFile,
-      ...parsed.options.updateFromJsonFiles,
-      ...[...parsed.options.pageSpecs, ...parsed.options.stampSpecs,
-        ...parsed.options.addAttachmentSpecs, ...parsed.options.copyAttachmentsSpecs].map(spec => spec.file),
-    ] : [];
-    for (const candidate of new Set(inputs)) {
-      await yieldTurn(invocation.signal);
-      if (!candidate || candidate === "-" || candidate === ".") continue;
-      const abs = resolvePath(context.cwd, candidate);
-      let bytes: Uint8Array;
-      try {
-        bytes = await readFuseFile(context.fs, abs, { signal: invocation.signal });
-      } catch {
-        invocation.signal.throwIfAborted();
-        // Might be an output file or range spec
-        continue;
-      }
-      chargeBytes(bytes.byteLength);
-      vfsFiles.set(candidate, bytes);
+    const result = parsed.result;
+    if (result.stderr) await writeBytes(context.stderr, encoder.encode(result.stderr), invocation.signal);
+    if (result.stdout) {
+      const bytes = encoder.encode(result.stdout);
+      chargeOutput(bytes.byteLength);
+      await writeBytes(invocation.child(context.stdout).output, bytes, invocation.signal);
     }
-
-    if (argv.includes("--json-input") || argv.some(t => t.startsWith("--update-from-json="))) {
-      for (const fileBytes of [...vfsFiles.values()]) {
-        let parsed: Record<string, unknown>;
-        try { parsed = JSON.parse(new TextDecoder().decode(fileBytes)) as Record<string, unknown>; }
-        catch { continue; }
-        if (!parsed || typeof parsed !== "object") continue;
-        const objs = Array.isArray(parsed.qpdf) && typeof parsed.qpdf[1] === "object"
-          ? parsed.qpdf[1] as Record<string, unknown>
-          : typeof parsed.objects === "object" && parsed.objects !== null
-            ? parsed.objects as Record<string, unknown> : undefined;
-        if (!objs) continue;
-        for (const entry of Object.values(objs)) {
-          if (typeof entry !== "object" || entry === null || !("stream" in entry)) continue;
-          const stream = (entry as { stream?: { datafile?: unknown } }).stream;
-          if (!stream || typeof stream.datafile !== "string" || vfsFiles.has(stream.datafile)) continue;
-          let bytes: Uint8Array;
-          try { bytes = await readFuseFile(context.fs, resolvePath(context.cwd, stream.datafile), { signal: invocation.signal }); }
-          catch { invocation.signal.throwIfAborted(); continue; }
-          chargeBytes(bytes.byteLength);
-          vfsFiles.set(stream.datafile, bytes);
-        }
-      }
-    }
-
-    const existingSnap = new Map(vfsFiles);
-    const res = await runQpdfCli(argv, vfsFiles, async () => {
-      const chunks: Uint8Array[] = [];
-      let total = 0;
-      for await (const chunk of readBytes(context.stdin, invocation.signal)) {
-        chargeBytes(chunk.byteLength);
-        chunks.push(chunk);
-        total += chunk.byteLength;
-      }
-      const bytes = new Uint8Array(total);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-      vfsFiles.set("-", bytes);
-      existingSnap.set("-", bytes);
-    }, invocation.signal);
-
-    if (res.stderr) {
-      await writeBytes(context.stderr, new TextEncoder().encode(res.stderr), invocation.signal);
-    }
-    if (res.stdoutBytes || res.stdout) {
-      const outBytes = res.stdoutBytes ?? new TextEncoder().encode(res.stdout);
-      chargeOutput(outBytes.byteLength);
-      const stdout = invocation.child(context.stdout);
-      await writeBytes(stdout.output, outBytes, invocation.signal);
-    }
-
-    for (const [fileKey, fileBytes] of vfsFiles.entries()) {
-      if (existingSnap.get(fileKey) !== fileBytes) {
-        chargeOutput(fileBytes.byteLength);
-        if (fileKey === "-") {
-          const stdout = invocation.child(context.stdout);
-          await writeBytes(stdout.output, fileBytes, invocation.signal);
-        } else {
-          const abs = resolvePath(context.cwd, fileKey);
-          try {
-            await writeFileOutput(context, fileBytes, async data => {
-              await mkdirFusePath(context.fs, dirname(abs), { recursive: true });
-              await writeFuseFile(context.fs, abs, data, { signal: invocation.signal });
-            });
-          } catch (error) {
-            invocation.signal.throwIfAborted();
-            if (!(error instanceof Error) || !("code" in error)) throw error;
-            await writeBytes(context.stderr, new TextEncoder().encode(`qpdf: open ${fileKey}: ${error.code === "ENOENT" ? "No such file or directory" : error.code}\n`), invocation.signal);
-            return { exitCode: 2 };
-          }
-        }
-      }
-    }
-
-    return { exitCode: res.exitCode };
+    return { exitCode: result.exitCode };
   } catch (error) {
     if (!(error instanceof QpdfPageRangeError)) throw error;
     await writeBytes(context.stderr, new TextEncoder().encode(`qpdf: ${error.message}\n`), invocation.signal);

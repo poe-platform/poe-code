@@ -102,7 +102,7 @@
     "@noble/hashes": "2.4.0",
     "@pdf-lib/fontkit": "1.1.1",
     "@poe-code/image-ast": "npm:@poe-platform/image-ast@0.0.21",
-    "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.14",
+    "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.18",
     "safe-bash-pdf-engine": "npm:@poe-platform/safe-bash-pdf-engine@0.0.14",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.138.tgz",
     "htmlparser2": "^10.0.0",

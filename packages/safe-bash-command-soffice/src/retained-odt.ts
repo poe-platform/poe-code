@@ -57,6 +57,8 @@ export async function retainOdtText(storage: PagedStorage, source: SofficeSnapsh
       if (metadata) {
         options.blocks.documentKeywords = await retainDocumentProperty(storage, metadata, context, "keyword", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0", ", ");
         options.blocks.documentRevision = await retainDocumentProperty(storage, metadata, context, "editing-cycles", "urn:oasis:names:tc:opendocument:xmlns:meta:1.0");
+        options.blocks.documentLastEditor = await retainDocumentProperty(storage, metadata, context, "creator");
+        options.blocks.documentModified = await retainDocumentProperty(storage, metadata, context, "date");
         options.blocks.documentTitle = await retainDocumentProperty(storage, metadata, context, "title");
         options.blocks.documentSubject = await retainDocumentProperty(storage, metadata, context, "subject");
         options.blocks.documentDescription = await retainDocumentProperty(storage, metadata, context, "description");

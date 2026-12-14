@@ -333,7 +333,7 @@ tasks:
       rewriting and packed-consumer routes before choosing integration details.
 
       Check the latest release-safe workflow and
-      scripts/verify-safe-publication.mjs. Ensure private command packages are
+      scripts/workflows/verify-safe-publication.mjs. Ensure private command packages are
       never standalone publication candidates and safe-bash packing includes
       their required bytes, types, licenses and explicit assets. Prefer
       maintained declarations over command-name switch statements. Use npm run
@@ -612,7 +612,7 @@ Inspected checkout HEAD `8960ebd242ce1d3354babb2a741295c637d4eefc`. This section
 | `scripts/package-safe.mjs`, `rewriteModuleSpecifiers`, canonical private workspace handling, `addDependency` | AST-based rewriting copies qualified private JS and declarations into relative packed paths, validates profiles and rejects leaked bare private/CLI runtime imports. Browser bundles externalize canonical private owners before rewriting; this deliberately avoids duplicate brands. Existing op/pandoc special recipes are not a template for another command-name switch. |
 | `packages/package-lint/src/rules/{no-published-to-private-dep,bundle-self-contained,shipped-dist-deps-unresolvable,imported-workspace-dep-unresolvable,no-cross-package-relative-import,exports-subpath-resolvable,runtime-file-assets-packaged}.ts`; `packages/package-lint/src/bundle-policy.ts` | Dependency/publication, bundle external edges, shipped resolution, package ownership, export resolution and assets have distinct gates. Canonical declaration traversal in bundle-policy currently concerns safe-fs; it is not proof of arbitrary command declarations. Do not exempt commands from maintained rules or confuse root CLI bundle validation with scoped packed validation. |
 | `scripts/package-safe.test.ts`; `.github/workflows/release-safe.yml`; `scripts/fixtures/safe-packages-{mixed-entry-runtime,opt-in,optional,optional-no-yaml,browser,types}.mjs` (types fixture is `.mts`); `scripts/fixtures/safe-packages-opt-in.d.mts` | Maintained pack tests include memfs private-profile/declaration rewriting and canonical relative artifact checks. Release packs only safe-fs/safe-js/safe-bash and installs tarballs in isolated consumers for Node/Bun, strict NodeNext types and browser bundling. These generic routes need actual new-command coverage; their existence is not evidence that a future command passes them. |
-| `scripts/verify-safe-publication.mjs` | Verifies the three scoped public libraries against registry metadata, integrity and provenance after GitHub publication. Private command/engine/contracts workspaces are not standalone publication candidates. |
+| `scripts/workflows/verify-safe-publication.mjs` | Verifies the three scoped public libraries against registry metadata, integrity and provenance after GitHub publication. Private command/engine/contracts workspaces are not standalone publication candidates. |
 
 The maintained `createWorkspaceBuildPlan(process.cwd())` completed successfully. Its relevant edges (consumer → prerequisite) are safe-bash → contracts, wkhtmltopdf and exiftool; wkhtmltopdf → contracts; exiftool → contracts and safe-fs; contracts → safe-fs. Its zero-based layers put contracts at 1, both command packages at 2 and safe-bash at 3. Neither command nor contracts has a safe-bash return edge. Future engines remain prerequisite leaves; declare every required first-party edge and rerun this planner before command integration. A development-only return edge is still a cycle.
 

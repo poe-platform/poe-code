@@ -6,7 +6,7 @@ native process startup outside unit deadlines; store temporary evidence under
 for successful native process startup; do not widen unit deadlines or production
 executor limits.
 
-1. Import `runCommand` from `scripts/verify-safe-publication.mjs`. Execute
+1. Import `runCommand` from `scripts/workflows/verify-safe-publication.mjs`. Execute
    `/bin/sh -c 'exit 7'` with `timeout: 60000`; require rejection with `code: 7`.
 2. Execute `/bin/sh -c 'while :; do :; done'` with `timeout: 50`; require
    rejection with `signal: "SIGKILL"`.

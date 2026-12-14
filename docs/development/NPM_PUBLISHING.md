@@ -125,7 +125,7 @@ ref during verification, use the corrected verifier from main against the
 shared version selected by that same run, its original commit, and original ref:
 
 ```sh
-node scripts/verify-safe-publication.mjs --cloudflare \
+node scripts/workflows/verify-safe-publication.mjs --cloudflare \
   --version <exact-version-from-existing-run> \
   --source <original-40-character-commit> \
   --source-ref refs/heads/<original-frozen-branch>
@@ -134,7 +134,7 @@ node scripts/verify-safe-publication.mjs --cloudflare \
 For an independent SafeJS release:
 
 ```sh
-node scripts/verify-safe-publication.mjs --package safe-js \
+node scripts/workflows/verify-safe-publication.mjs --package safe-js \
   --version <exact-safe-js-version-from-existing-run> \
   --source <original-safe-js-40-character-commit>
 ```
@@ -143,7 +143,7 @@ To verify all three libraries in one installed consumer, add an independently
 published SafeJS version and source to the matching SafeFS/Safe Bash check:
 
 ```sh
-node scripts/verify-safe-publication.mjs \
+node scripts/workflows/verify-safe-publication.mjs \
   --version <exact-safe-fs-and-bash-version> \
   --source <safe-fs-and-bash-40-character-commit> \
   --with-safe-js <exact-safe-js-version>@<safe-js-40-character-commit>

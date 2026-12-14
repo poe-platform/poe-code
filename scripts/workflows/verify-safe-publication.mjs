@@ -522,7 +522,7 @@ export async function verifyPublication({ package: selectedPackage = "safe-bash"
         }
         await verifyInstalled(files, consumer, identities.values(), installer);
         const cloudflareGuest = cloudflare ? await verifyCloudflareArtifacts(files, path.join(consumer, "node_modules", "@poe-platform/safe-bash")) : undefined;
-        await files.writeFile(path.join(consumer, "fuse-consumer.mjs"), await files.readFile(new URL("./fixtures/safe-fuse-consumer.mjs", import.meta.url)));
+        await files.writeFile(path.join(consumer, "fuse-consumer.mjs"), await files.readFile(new URL("../fixtures/safe-fuse-consumer.mjs", import.meta.url)));
         const smoke = (withSafeJs ? combinedSmoke : selectedPackage === "safe-js" ? safeJsSmoke : importSmoke) +
           (withToolcraft ? toolcraftSmoke : "") + '\nawait import("./fuse-consumer.mjs");';
         await run(process.execPath, ["--permission", "--allow-fs-read=" + consumer, "--input-type=module", "--eval", smoke], { cwd: consumer, env: { ...env, PATH: "" }, signal, timeout: 30_000 });
@@ -542,11 +542,11 @@ assert.equal(typeof checkpointBrowserProfile, "function");
         await run("bun", ["--no-install", "--no-env-file", "--eval", smoke], { cwd: consumer, env, signal, timeout: 30_000 });
         if (withPoeCode) {
           await files.writeFile(path.join(consumer, "root-fuse-consumer.mts"),
-            await files.readFile(new URL("./fixtures/root-fuse-consumer.mts", import.meta.url)));
+            await files.readFile(new URL("../fixtures/root-fuse-consumer.mts", import.meta.url)));
         }
         if (withTerminalPilot) {
           await files.writeFile(path.join(consumer, "terminal-pilot-consumer.mts"),
-            await files.readFile(new URL("../packages/terminal-pilot/scripts/fuse-consumer.mts", import.meta.url), "utf8") + `
+            await files.readFile(new URL("../../packages/terminal-pilot/scripts/fuse-consumer.mts", import.meta.url), "utf8") + `
 import { createTerminalPilotMCPGroup } from "terminal-pilot-mcp";
 const mcpGroup = createTerminalPilotMCPGroup();
 export const terminalPilotGroup = defineGroup({

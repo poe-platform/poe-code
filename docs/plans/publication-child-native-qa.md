@@ -1,7 +1,7 @@
 # Publication child execution native QA
 
 Execute these controls through `runCommand` exported by
-`scripts/verify-safe-publication.mjs` on the normal Node stack. No package
+`scripts/workflows/verify-safe-publication.mjs` on the normal Node stack. No package
 publication, network request, repository mutation or LLM call is involved. The
 unit suite mocks the child execution port and verifies exact error identity,
 caller timeout preservation, the one-MiB output cap and SIGKILL termination.

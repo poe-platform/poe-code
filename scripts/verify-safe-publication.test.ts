@@ -8,7 +8,7 @@ import { gzipSync } from "node:zlib";
 import ts from "typescript";
 import { createFsFromVolume, Volume } from "memfs";
 import { describe, expect, it, vi } from "vitest";
-import { readRegistry, runCommand, verifyCloudflareArtifacts, verifyPublication } from "./verify-safe-publication.mjs";
+import { readRegistry, runCommand, verifyCloudflareArtifacts, verifyPublication } from "./workflows/verify-safe-publication.mjs";
 
 vi.mock("node:child_process", async importOriginal => {
   const actual = await importOriginal<typeof import("node:child_process")>();
@@ -1783,10 +1783,10 @@ describe("bounded child execution", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const mkdir = vi.fn().mockRejectedValue(new Error("Unexpected filesystem access"));
     try {
-      process.argv = [process.execPath, fileURLToPath(new URL("./verify-safe-publication.mjs", import.meta.url)), "--version", "latest", "--source", source];
+      process.argv = [process.execPath, fileURLToPath(new URL("./workflows/verify-safe-publication.mjs", import.meta.url)), "--version", "latest", "--source", source];
       vi.doMock("node:fs/promises", () => ({ mkdir }));
       vi.resetModules();
-      await import("./verify-safe-publication.mjs");
+      await import("./workflows/verify-safe-publication.mjs");
       expect(process.exitCode).toBe(1);
       expect(error).toHaveBeenCalledWith(expect.stringContaining("exact"));
       expect(mkdir).not.toHaveBeenCalled();

@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { Command } from "commander";
 import { parse } from "shell-quote";
 import { stageRootPackage } from "./stage-root-package.mjs";
-import { verifyInstalledDependencySources, verifyInstalledRuntimeTree } from "./verify-safe-publication.mjs";
+import { verifyInstalledDependencySources, verifyInstalledRuntimeTree } from "./workflows/verify-safe-publication.mjs";
 
 // ── Smoke test commands ──────────────────────────────────────
 // Each entry is a command that must exit 0.

@@ -82,12 +82,12 @@ for (const complex of [false, true]) it(`preserves title field ranges, split cac
   assert.equal(attr(fields[0]!, "fixed"), "true");
   assert.notEqual(attr(fields[1]!, "fixed"), "true");
   assert.equal(body, "Before Stale CacheOriginal Title literal TITLE Subject After");
-  const spans = [...elements(fields[0]!)].filter(node => node.name === "text:span");
-  assert.equal(spans.length, 2);
-  const properties = spans.map(span => nodes.find(node => node.name === "style:style" && attr(node, "name") === attr(span, "style-name"))!.children[0]!);
-  assert.equal(attr(properties[0]!, "font-weight"), "bold");
-  assert.equal(attr(properties[1]!, "font-style"), "italic");
-  assert.equal(attr(properties[1]!, "color"), "#125678");
+  assert.equal(fields[0]!.children.length, 0);
+  assert.equal(fields[0]!.content.filter(part => part.kind === "text").map(part => part.text).join(""), "Stale Cache");
+  const span = nodes.find(node => node.name === "text:span" && node.children.includes(fields[0]!))!;
+  const properties = nodes.find(node => node.name === "style:style" && attr(node, "name") === attr(span, "style-name"))!.children[0]!;
+  assert.equal(attr(properties, "font-weight"), "bold");
+  assert.equal(attr(properties, "font-style"), "normal");
   const pdf = PdfDocument.load(await convert(output, "odt", "pdf"));
   assert.equal(pdf.getPage(0).extractText().replaceAll(" ", "").trim(), "BeforeStaleCacheChangedTitleliteralTITLESubjectAfter");
 });

@@ -20,6 +20,11 @@ function text(node: XmlElement): string {
 function inspect(output: Uint8Array) {
   const parts = readZipArchiveEntries(output);
   const nodes = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
+  // Fixed presentation is imported from direct characters, not child elements.
+  for (const field of nodes.filter(node => node.name === "text:creator" && attr(node, "fixed") === "true")) {
+    assert.equal(field.content.filter(part => part.kind === "text").map(part => part.text).join(""), text(field));
+    assert.equal(field.children.length, 0);
+  }
   return {parts, nodes, fields: nodes.filter(node => node.name === "text:creator"), body: text(nodes.find(node => node.name === "office:text")!)};
 }
 async function convert(input: Uint8Array, from = "docx", to = "odt", mode: "async" | "file" | "command" = "async") {

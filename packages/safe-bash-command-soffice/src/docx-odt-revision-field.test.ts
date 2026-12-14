@@ -91,12 +91,20 @@ for (const complex of [false, true]) it(`keeps revision ranges and split cache f
   assert.notEqual(attr(fields[1]!, "text:fixed"), "true");
   assert.equal(body, "Before 999999 literal 7 After");
   for (const field of fields) {
-    const spans = [...elements(field)].filter(node => node.name === "text:span");
+    const fixed = attr(field, "text:fixed") === "true";
+    if (fixed) {
+      assert.equal(field.children.length, 0);
+      assert.equal(field.content.filter(part => part.kind === "text").map(part => part.text).join(""), "999");
+    }
+    const spans = fixed ? nodes.filter(node => node.name === "text:span" && node.children.includes(field)) : [...elements(field)].filter(node => node.name === "text:span");
     const properties = spans.map(span => nodes.find(node => node.name === "style:style" && attr(node, "style:name") === attr(span, "text:style-name"))!.children[0]!);
-    assert.equal(properties.length, 2);
+    assert.equal(properties.length, fixed ? 1 : 2);
     assert.equal(attr(properties[0]!, "fo:font-weight"), "bold");
-    assert.equal(attr(properties[1]!, "fo:font-style"), "italic");
-    assert.equal(attr(properties[1]!, "fo:color"), "#125678");
+    if (fixed) assert.equal(attr(properties[0]!, "fo:font-style"), "normal");
+    else {
+      assert.equal(attr(properties[1]!, "fo:font-style"), "italic");
+      assert.equal(attr(properties[1]!, "fo:color"), "#125678");
+    }
   }
   const pdf = PdfDocument.load(await convert(output, "file", "odt", "pdf"));
   assert.equal(pdf.getPage(0).extractText().replaceAll(" ", "").trim(), "Before99942literal7After");

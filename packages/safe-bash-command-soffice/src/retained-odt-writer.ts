@@ -186,7 +186,11 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(ruby!.annotation, escape(decoder.decode()));
         return;
       }
-      await append(output, text(decoder.decode()));
+      await append(output, documentField?.fixed ? escape(decoder.decode()) : text(decoder.decode()));
+      if (documentField?.fixed) {
+        await append(output, `</text:${documentField.name}>`);
+        documentField = undefined;
+      }
       if (current?.pageField === "PAGE") await append(output, "</text:page-number>");
       else if (current?.pageField === "NUMPAGES") await append(output, "</text:page-count>");
       if (repeatedEndnote) await append(output, "</text:note-ref>");
@@ -202,6 +206,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       opened = false;
     };
     const activate = async (active: typeof current) => {
+      // Writer imports a fixed field's cache from direct character data only.
+      // Keep its first run's formatting outside the whole field, including when
+      // the DOCX cache is split across differently styled runs.
+      if (documentField?.fixed && documentField.id === active?.documentField?.id) return;
       if (active !== current) {
         const nextRepeatedEndnote = active?.endnote ? Boolean(await endnotes.get(BigInt(active.endnote.id))) : false;
         let properties = "";
@@ -260,7 +268,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         if (documentField?.id !== active?.documentField?.id) {
           if (documentField) await append(output, `</text:${documentField.name}>`);
           documentField = active?.documentField;
-          if (documentField) await append(output, `<text:${documentField.name}${documentField.fixed ? ' text:fixed="true"' : ""}>`);
+          if (documentField && !documentField.fixed) await append(output, `<text:${documentField.name}>`);
         }
         if (bodyRuby && ruby && ruby.id !== active?.ruby?.id) await finishRuby();
         current = active;
@@ -308,6 +316,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           }
           if (active?.pageField === "PAGE") await append(output, `<text:page-number text:select-page="current"${active.pageFieldFormat ? ` style:num-format="${["1", "i", "I", "a", "A"][docxPageNumberFormats.indexOf(active.pageFieldFormat)]}"` : ""}>`);
           else if (active?.pageField === "NUMPAGES") await append(output, "<text:page-count>");
+          if (documentField?.fixed) await append(output, `<text:${documentField.name} text:fixed="true">`);
         }
         if (active?.image) await picture(output, active.image);
       }
@@ -358,7 +367,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           if (!active?.noteLabel && !active?.image) {
             const value = decoder.decode(bytes.subarray(offset, offset + count), {stream: true});
             if (bodyRuby && active?.ruby?.annotation) await append(ruby!.annotation, escape(value));
-            else await append(output, text(value));
+            else await append(output, documentField?.fixed ? escape(value) : text(value));
           }
           position += count; offset += count;
         }

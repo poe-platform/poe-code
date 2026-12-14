@@ -83,7 +83,7 @@ for (const mode of modes) it(`preserves page-relative size, fractional offsets a
 const supported = anchor(288, 216);
 for (const mode of modes) it(`diagnoses unsupported floating picture forms atomically (${mode})`, async () => {
   for (const position of [
-    supported.replace('relativeFrom="page"', 'relativeFrom="margin"'),
+    supported.replace('relativeFrom="page"', 'relativeFrom="column"'),
     supported.replace("<wp:posOffset>3657600</wp:posOffset>", "<wp:align>center</wp:align>"),
     supported.replace('<wp:wrapNone/>', '<wp:wrapTight><wp:wrapPolygon/></wp:wrapTight>'),
     supported.replace('<wp:wrapNone/>', '<wp:wrapSquare/>'),
@@ -130,4 +130,11 @@ for (const mode of modes) it(`rejects background pictures explicitly in PDF expo
     assert.match(result.stderr, /Unsupported DOCX floating picture: behind-text PDF export/);
     assert.deepEqual(result.output, result.previous);
   }
+});
+
+for (const mode of modes) it(`rejects margin-relative pictures explicitly in PDF export (${mode})`, async () => {
+  const result = await convert(mode, document(supported.replace('relativeFrom="page"', 'relativeFrom="margin"')));
+  assert.equal(result.exitCode, 1);
+  assert.match(result.stderr, /Unsupported DOCX floating picture: margin-relative PDF export/);
+  assert.deepEqual(result.output, result.previous);
 });

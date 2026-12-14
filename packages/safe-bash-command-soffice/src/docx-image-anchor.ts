@@ -2,11 +2,12 @@ import type { XmlElement } from "@poe-code/safe-fs/xml";
 import type { OfficeElement, OfficeXml } from "./retained-office-xml.js";
 import type { RetainedImage } from "./retained-blocks.js";
 
-/** Supported floating pictures use explicit page offsets and do not wrap text. */
+/** Supported floating pictures use explicit offsets and do not wrap text. */
 class PageAnchor {
   private x: number | undefined;
   private y: number | undefined;
   private wrap = false;
+  private horizontalRelativeFrom: "page" | "margin" = "page";
   private readonly behindText: boolean;
   constructor(simplePos: string | undefined, behindDoc: string | undefined) {
     if (!["0", "false"].includes(simplePos?.trim() ?? "") || !["0", "false", "1", "true"].includes(behindDoc?.trim() ?? ""))
@@ -16,12 +17,13 @@ class PageAnchor {
   element(name: string, relativeFrom?: string, offset?: string): void {
     if (name === "positionH" || name === "positionV") {
       const value = offset?.trim() ?? "", digits = value.startsWith("-") || value.startsWith("+") ? value.slice(1) : value;
-      if (relativeFrom !== "page" || (offset?.length ?? 0) > 64 || !digits || [...digits].some(c => c < "0" || c > "9") ||
+      if ((relativeFrom !== "page" && !(name === "positionH" && relativeFrom === "margin")) || (offset?.length ?? 0) > 64 || !digits || [...digits].some(c => c < "0" || c > "9") ||
           !Number.isInteger(Number(value)) || Number(value) < -2147483648 || Number(value) > 2147483647)
         throw new Error("Unsupported DOCX floating picture: expected integer page offsets");
       const axis = name === "positionH" ? "x" : "y";
       if (this[axis] !== undefined) throw new Error("Unsupported DOCX floating picture: duplicate position");
       this[axis] = Number(value) / 12700;
+      if (name === "positionH") this.horizontalRelativeFrom = relativeFrom;
     } else if (name === "wrapNone" && !this.wrap) this.wrap = true;
     else if (!["simplePos", "extent", "effectExtent", "docPr", "cNvGraphicFramePr", "graphic"].includes(name))
       throw new Error(`Unsupported DOCX floating picture: ${name}`);
@@ -29,7 +31,7 @@ class PageAnchor {
   position(): NonNullable<RetainedImage["pagePosition"]> {
     if (this.x === undefined || this.y === undefined || !this.wrap)
       throw new Error("Unsupported DOCX floating picture: expected both page offsets and wrapNone");
-    return {x: this.x, y: this.y, behindText: this.behindText};
+    return {x: this.x, y: this.y, horizontalRelativeFrom: this.horizontalRelativeFrom, behindText: this.behindText};
   }
 }
 

@@ -37,8 +37,8 @@ struct Attributes {
     flags: i32,
     max_len: Option<f64>,
 }
-#[derive(Clone, Copy)]
 enum FieldEdit<'a> {
+    Index(&'a mut BTreeMap<String, Vec<(ObjectId, Attributes)>>),
     Update(&'a str, &'a Input),
     Generate { force: bool },
 }
@@ -529,8 +529,8 @@ impl<'a> Fill<'_, 'a> {
     fn field(
         &mut self,
         node: &mut Value<'a>,
-        a: &Attributes,
-        edit: FieldEdit,
+        inherited: &Attributes,
+        edit: &mut FieldEdit,
         active: &mut BTreeSet<ObjectId>,
         depth: usize,
     ) -> Result<bool, String> {
@@ -538,7 +538,7 @@ impl<'a> Fill<'_, 'a> {
             return Err("PDF form field depth limit exceeded".into());
         }
         self.objects.tokens.consume(1).ok_or(LIMIT)?;
-        let Some((id, Value::Dict(mut d))) = self.resolve(node) else {
+        let Some((mut id, Value::Dict(mut d))) = self.resolve(node) else {
             return Ok(false);
         };
         if let Some(r) = id
@@ -546,7 +546,7 @@ impl<'a> Fill<'_, 'a> {
         {
             return Ok(false);
         }
-        let mut a = a.clone();
+        let mut a = inherited.clone();
         if let Some(t) = self
             .attr(&d, b"T")
             .as_ref()
@@ -594,10 +594,34 @@ impl<'a> Fill<'_, 'a> {
                     matched |= self.field(k, &a, edit, active, depth + 1)?;
                 }
             }
+        } else if let FieldEdit::Index(index) = edit {
+            if !a.path.is_empty() {
+                self.objects.tokens.reserve(
+                    a.path.len()
+                        .saturating_add(inherited.path.len())
+                        .saturating_add(inherited.kind.len())
+                        .saturating_add(std::mem::size_of::<Attributes>() + 256),
+                ).ok_or(super::WORKING_MEMORY_LIMIT)?;
+                let owner = if let Some(id) = id {
+                    id
+                } else {
+                    // Give inline fields a stable address without retaining the
+                    // whole tree or replaying its ancestors for every update.
+                    self.objects.tokens.reserve(node.allocation_bytes())
+                        .ok_or(super::WORKING_MEMORY_LIMIT)?;
+                    let allocated = self.allocate()?;
+                    id = Some(allocated);
+                    *node = Value::Ref(allocated);
+                    matched = true;
+                    allocated
+                };
+                index.entry(a.path).or_default().push((owner, inherited.clone()));
+            }
         } else if let FieldEdit::Update(key, input) = edit
             && !a.path.is_empty()
-            && a.path == key
+            && a.path == *key
         {
+            let input = *input;
             matched = true;
             if matches!(input, Input::Check(_)) || a.kind == "Btn" {
                 let default;
@@ -731,7 +755,7 @@ impl<'a> Fill<'_, 'a> {
             let has_normal = self
                 .attr(&d, b"AP")
                 .is_some_and(|ap| ap.get(b"N").is_some());
-            if force || !has_normal {
+            if *force || !has_normal {
                 matched = true;
                 if a.kind == "Btn" {
                     set(&mut d, b"AS", name(text(&v).as_deref().unwrap_or("Off")));
@@ -854,7 +878,7 @@ pub(super) fn apply<'a>(
                 fill.field(
                     item,
                     &Attributes::default(),
-                    FieldEdit::Generate { force },
+                    &mut FieldEdit::Generate { force },
                     &mut BTreeSet::new(),
                     0,
                 )?;
@@ -933,18 +957,28 @@ impl<'a> Fill<'_, 'a> {
                 Some((r, Value::Array(a))) => (r, a),
                 _ => (None, vec![]),
             };
+            let mut index = BTreeMap::new();
+            for field in &mut fields {
+                self.field(
+                    field,
+                    &Attributes::default(),
+                    &mut FieldEdit::Index(&mut index),
+                    &mut BTreeSet::new(),
+                    0,
+                )?;
+            }
             for (key, input) in updates {
-                let mut matched = false;
-                for field in &mut fields {
-                    matched |= self.field(
-                        field,
-                        &Attributes::default(),
-                        FieldEdit::Update(&key, &input),
-                        &mut BTreeSet::new(),
-                        0,
-                    )?;
-                }
-                if !matched {
+                if let Some(targets) = index.get(&key) {
+                    for (id, inherited) in targets {
+                        self.field(
+                            &mut Value::Ref(*id),
+                            inherited,
+                            &mut FieldEdit::Update(&key, &input),
+                            &mut BTreeSet::new(),
+                            0,
+                        )?;
+                    }
+                } else {
                     let mut d = vec![];
                     set(
                         &mut d,
@@ -972,6 +1006,12 @@ impl<'a> Fill<'_, 'a> {
                     let id = self.allocate()?;
                     self.values.insert(id, Value::Dict(d));
                     fields.push(Value::Ref(id));
+                    if !key.is_empty() {
+                        self.objects.tokens.reserve(key.len().saturating_add(
+                            std::mem::size_of::<Attributes>() + 256,
+                        )).ok_or(super::WORKING_MEMORY_LIMIT)?;
+                        index.insert(key, vec![(id, Attributes::default())]);
+                    }
                 }
             }
             if let Some(r) = fid {
@@ -1094,7 +1134,7 @@ mod tests {
                     fill.field(
                         &mut field,
                         &Attributes::default(),
-                        FieldEdit::Update(&updates[0].0, &updates[0].1),
+                        &mut FieldEdit::Update(&updates[0].0, &updates[0].1),
                         &mut BTreeSet::new(),
                         0
                     )
@@ -1161,7 +1201,7 @@ mod tests {
                     fill.field(
                         &mut field,
                         &Attributes::default(),
-                        FieldEdit::Update(&updates[0].0, &updates[0].1),
+                        &mut FieldEdit::Update(&updates[0].0, &updates[0].1),
                         &mut BTreeSet::new(),
                         0
                     )
@@ -1210,3 +1250,7 @@ mod tests {
         assert!(fill.bodies.is_empty());
     }
 }
+
+#[cfg(test)]
+#[path = "pdf_fill_index_tests.rs"]
+mod index_tests;

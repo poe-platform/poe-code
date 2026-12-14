@@ -24,6 +24,8 @@ export interface ByteSink {
 export type Cleanup = () => void | Promise<void>;
 export interface Operation {
   readonly signal: AbortSignal;
+  /** Shared caller allowance for cooperating retained storage; not a process memory cap. */
+  readonly memoryBudget?: import("@poe-code/safe-fs/storage").PagedStorageContext["memoryBudget"];
   /** Stdin provenance supplied by the host; independent of bytes or EOF. */
   readonly stdinIsDefault?: boolean;
   readonly registerCleanup?: (cleanup: Cleanup) => void;

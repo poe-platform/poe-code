@@ -138,7 +138,8 @@ export function createEngine(supplied: EngineOptions = {}): Engine {
     operation.signal.throwIfAborted();
     const cleanups: Cleanup[] = [];
     const working = config.workingFiles;
-    const storage = working && new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal: operation.signal }, workingCacheBytes === undefined ? undefined : workingCacheBytes / 16384);
+    const storage = working && new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal: operation.signal,
+      ...(operation.memoryBudget === undefined ? {} : { memoryBudget: operation.memoryBudget }) }, workingCacheBytes === undefined ? undefined : workingCacheBytes / 16384);
     if (storage) cleanups.push(() => storage.close());
     let diagnosticBytes = 0;
     let closed = false;

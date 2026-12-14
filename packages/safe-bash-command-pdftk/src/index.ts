@@ -50,6 +50,11 @@ export interface PdftkCommandOptions {
   readonly replace?: boolean;
 }
 
+export interface PdftkCliOptions {
+  readonly limits?: Pick<PdftkLimits, "maxMemoryBytes">;
+  readonly memoryBudget?: Pick<PdfMemoryBudget, "reserve">;
+}
+
 export interface PdftkCliResult {
   readonly exitCode: number;
   readonly stdout: string;
@@ -990,7 +995,7 @@ function attachFilesToDocument(
     if (!bytes) continue;
     const baseName = fp.slice(fp.lastIndexOf("/") + 1);
     const efStreamRef = doc.cos.allocateObject(
-      cosStream(bytes, {
+      cosStream(bytes, { memory: doc.cos.memory,
         dict: cosDict({ Type: cosName("EmbeddedFile") }),
         compress: true,
       })
@@ -1265,7 +1270,7 @@ function applyOverlayToDocument(
         const text = rewritePdfResourceNames(rawText, renamedResources);
         srcList.push(
           targetDoc.cos.allocateObject(
-            cosStream(iso88591ToBytes(text), { compress: false })
+            cosStream(iso88591ToBytes(text), { compress: false, memory: targetDoc.cos.memory })
           )
         );
       } else {
@@ -1321,7 +1326,7 @@ function normalizeQuarterTurn(degrees: number): 0 | 90 | 180 | 270 {
   return 0;
 }
 
-function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal): Generator<void, PdftkCliResult, void> {
+function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal, memoryBudget?: PdfMemoryBudget): Generator<void, PdftkCliResult, void> {
     let cooperativeWork = 63;
     const parsed = yield* parsePdftkArgumentsSteps(argv);
     if (parsed.result) return parsed.result;
@@ -1334,8 +1339,8 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
         const pdfBytes = files.get(input.file);
         if (!pdfBytes) return { exitCode: 1, stdout: "", stderr: `Error: Unable to find file '${input.file}'\n` };
         let doc: PdfDocument;
-        try { doc = PdfDocument.load(pdfBytes, input.password ? { password: input.password } : undefined); }
-        catch (error) { return { exitCode: 1, stdout: "", stderr: `Error: Failed to open PDF '${input.file}': ${(error as Error).message}\n` }; }
+        try { doc = PdfDocument.load(pdfBytes, { memoryBudget, ...(input.password ? { password: input.password } : {}) }); }
+        catch (error) { if (error instanceof PdfError && error.code === "E_LIMIT") throw error; return { exitCode: 1, stdout: "", stderr: `Error: Failed to open PDF '${input.file}': ${(error as Error).message}\n` }; }
         handles.set(input.handle, doc);
         if (!handles.has("")) handles.set("", doc);
         orderedDocs.push({ handle: input.handle, doc });
@@ -1369,7 +1374,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
         const pattern = outputTarget ?? "pg_%04d.pdf";
         for (let p = 1; p <= primaryDoc.pageCount; p++) {
             yield;
-            const singleDoc = PdfDocument.create();
+            const singleDoc = PdfDocument.create({ memoryBudget });
             copyPrimaryMetadata(primaryDoc, singleDoc);
             singleDoc.copyPagesFrom(primaryDoc, [p - 1]);
             if (shouldFlatten) {
@@ -1387,7 +1392,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
                     singleDoc.cos.objects.set(obj.objectNumber, {
                         ...obj,
                         value: cosStream(raw, {
-                            dict: obj.value.dict,
+                            memory: singleDoc.cos.memory, dict: obj.value.dict,
                             compress: !uncompressStreams && compressStreams
                         })
                     });
@@ -1462,7 +1467,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
         flattenDocumentFormFields(resultDoc.cos);
     }
     else if (operation === "cat" || operation === "shuffle") {
-        resultDoc = PdfDocument.create();
+        resultDoc = PdfDocument.create({ memoryBudget });
         copyPrimaryMetadata(primaryDoc, resultDoc);
         const selections: ExpandedPageSelection[] = [];
         if (opArgs.length === 0) {
@@ -1624,7 +1629,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
         if (!overlayBytes) {
             return { exitCode: 1, stdout: "", stderr: `Error: Unable to open '${overlayPath ?? ""}'\n` };
         }
-        const overlayDoc = PdfDocument.load(overlayBytes);
+        const overlayDoc = PdfDocument.load(overlayBytes, { memoryBudget });
         applyOverlayToDocument(resultDoc, overlayDoc, operation.includes("background") ? "background" : "stamp", operation.startsWith("multi"));
         if (shouldFlatten) {
             flattenDocumentFormFields(resultDoc.cos);
@@ -1687,7 +1692,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             resultDoc.cos.objects.set(obj.objectNumber, {
                 ...obj,
                 value: cosStream(raw, {
-                    dict: obj.value.dict,
+                    memory: resultDoc.cos.memory, dict: obj.value.dict,
                     compress: !uncompressStreams && compressStreams,
                 }),
             });
@@ -1700,24 +1705,35 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
     files.set(outputTarget, savedBytes);
     return { exitCode: 0, stdout: "", stderr: "" };
 }
-export async function runPdftkCli(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal): Promise<PdftkCliResult> {
+export async function runPdftkCli(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal, options: PdftkCliOptions = {}): Promise<PdftkCliResult> {
+    const memoryBudget = options.limits?.maxMemoryBytes !== undefined || options.memoryBudget
+        ? new PdfMemoryBudget(options.limits?.maxMemoryBytes, options.memoryBudget) : undefined;
     try {
-        return await drainSteps(runPdftkCliSteps(argv, files, signal), signal);
+        memoryBudget?.reserve(files.size * 128);
+        const staged = memoryBudget ? new Map(files) : files;
+        const result = await drainSteps(runPdftkCliSteps(argv, staged, signal, memoryBudget), signal);
+        if (result.exitCode === 0) for (const [path, bytes] of staged) files.set(path, bytes);
+        return result;
     } catch (error) {
         if (!(error instanceof PdftkPageRangeError)) throw error;
         return { exitCode: 1, stdout: "", stderr: error.message };
-    }
+    } finally { memoryBudget?.close(); }
 }
-export function runPdftkCliSync(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal): PdftkCliResult {
+export function runPdftkCliSync(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal, options: PdftkCliOptions = {}): PdftkCliResult {
+    const memoryBudget = options.limits?.maxMemoryBytes !== undefined || options.memoryBudget
+        ? new PdfMemoryBudget(options.limits?.maxMemoryBytes, options.memoryBudget) : undefined;
     try {
-        const steps = runPdftkCliSteps(argv, files, signal);
+        memoryBudget?.reserve(files.size * 128);
+        const staged = memoryBudget ? new Map(files) : files;
+        const steps = runPdftkCliSteps(argv, staged, signal, memoryBudget);
         let next = steps.next();
         while (!next.done) next = steps.next();
+        if (next.value.exitCode === 0) for (const [path, bytes] of staged) files.set(path, bytes);
         return next.value;
     } catch (error) {
         if (!(error instanceof PdftkPageRangeError)) throw error;
         return { exitCode: 1, stdout: "", stderr: error.message };
-    }
+    } finally { memoryBudget?.close(); }
 }
 
 async function executePdftk(context: CommandContext, retainedContext: CommandContext, memoryBudget: PdfMemoryBudget | undefined): Promise<{ exitCode: number }> {
@@ -1733,7 +1749,7 @@ async function executePdftk(context: CommandContext, retainedContext: CommandCon
     if (!(error instanceof PdftkPageRangeError)) throw error;
     await writeBytes(context.stderr, new TextEncoder().encode(error.message), invocation.signal);
     return { exitCode: 1 };
-  } finally { await invocation.close(); }
+  } finally { try { await invocation.close(); } finally { memoryBudget?.close(); } }
 }
 
 export function createPdftkCommand(options: PdftkCommandOptions = {}): CommandDefinition {

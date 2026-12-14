@@ -1,3 +1,4 @@
+import { docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
 import {docxColumnBalance} from "./docx-column-balance.js";
 import { docxRotationAdvance, docxRotationMetrics } from "./docx-character-rotation.js";
 import { docxFitWidth } from "./docx-pdf-font.js";
@@ -1782,6 +1783,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Keep layout advances for portion origins and background coverage,
       // independently of the integer widths emitted in the PDF font.
       let layoutLoss = 0, spacingLoss = 0, afterTab = false;
+      let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
       let x = lineLeft, link: {uri: {position: number; size: number}; left: number; right: number} | undefined;
       let runBox: {border: DocxRunBorder; left: number; right: number; ascent: number; descent: number} | undefined;
       const finishRunBorder = async () => {
@@ -2000,7 +2002,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           await emitBookmarks(offset);
           await emitComments(offset);
-          x = next; afterTab = true;
+          x = next; afterTab = true; trackedGlyphs = undefined;
           await emitComments(offset + 1);
           await pdf.append(`1 0 0 1 ${x} ${y} Tm\n`);
           continue;
@@ -2019,6 +2021,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
             const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
             const preciseLayout = preciseTracking && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+            const quantizedTracking = preciseTracking && active?.characterSpacing && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
+            if (!quantizedTracking || range.space || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
             if (paintedStyle !== active) {
               const sameProperties = sameDocxRunProperties(paintedStyle, active);
               const adjustment = (sameProperties ? 0 : layoutLoss) + (endnoteSeparator !== undefined || roundBodySpaces ? spacingLoss : 0);
@@ -2178,18 +2182,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const {size: paintSize, layoutSize} = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
               if (rise) await pdf.append(`${rise} Ts\n`);
-              const paintText = async (value: string, fontSize: number) => {
+              const paintText = async (value: string, fontSize: number, paintOffset = 0) => {
+                const paintX = x + paintOffset;
+                if (quantizedTracking) await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n`);
                 if (active?.shadow && !active.emboss && !active.imprint && value) {
                   await pdf.append("ET\n");
-                  for (const shadow of docxTextShadow(value, x, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.color ?? (heading ? "1A2647" : "000000"), scale, 0, false, fontSize, bodyPaint)) {
+                  for (const shadow of docxTextShadow(value, paintX, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.color ?? (heading ? "1A2647" : "000000"), scale, 0, false, fontSize, bodyPaint)) {
                     signal.throwIfAborted();
                     await pdf.append(serializeContentAst([shadow]));
                   }
-                  await pdf.append(`\nBT\n${scale} 0 0 1 ${x} ${y} Tm\n`);
+                  await pdf.append(`\nBT\n${scale} 0 0 1 ${paintX} ${y} Tm\n`);
                 }
                 if ((active?.emboss || active?.imprint) && value) {
-                  await pdf.emboss(docxEmbossPaths(value, x, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, scale, undefined, active.imprint ? -0.3 : 0.3, bodyPaint), paint);
-                  await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n${paint === "0 0 0" ? "1 1 1" : paint} rg\n`);
+                  await pdf.emboss(docxEmbossPaths(value, paintX, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, scale, undefined, active.imprint ? -0.3 : 0.3, bodyPaint), paint);
+                  await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n${paint === "0 0 0" ? "1 1 1" : paint} rg\n`);
                 }
                 const painted = await pdf.text(value, active?.bold ?? heading, fontSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint);
                 if (preciseLayout)
@@ -2205,6 +2211,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   let patternLeft = x, firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
+                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing!);
                   if (active?.highlight) {
                     let width = 0;
                     let previous = paintedCharacter;
@@ -2223,10 +2230,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       && (manualBreak || x + width + docxRunWidth(" ", part.size, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint) * scale > columnLeft() + lineIndent(firstLine) + lineWidth(firstLine))) width -= tracking;
                     await highlight(width, active, part.size, rise);
                   }
-                  if (active && (rotation || active.emphasis || tracking || active.autoKerning || kernEnabled)) {
+                  if (active && (rotation || active.emphasis || tracking || quantizedTracking || active.autoKerning || kernEnabled)) {
                     let run = "";
                     for (const character of part.text) {
                       const previousStyle = firstCharacter ? previousPaintedStyle : active;
+                      const paintOffset = quantizedTracking ? trackedGlyphs!(character) : 0;
                       const kern = (kernEnabled ? runKerning(paintedCharacter, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * paintedSize * (previousStyle?.horizontalScale ?? 100) / 100 : 0)
                         + (tracking < 0 && paintedCharacter && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(paintedCharacter, character, tracking) : 0);
                       layoutLoss += Math.max(0, layoutTracking) - Math.max(0, tracking)
@@ -2247,10 +2255,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         // Position in points: the preceding font owns this advance,
                         // while text() selects the next run's PDF font and size.
                         x += kern;
-                        await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`); run = "";
+                        if (!quantizedTracking) await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                        run = "";
                       }
                       if (active.emphasis) {
-                        const segments = docxEmphasisPath(character, active.emphasis, x, y + rise, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, scale);
+                        const segments = docxEmphasisPath(character, active.emphasis, x + paintOffset, y + rise, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, scale);
                         if (segments.length) {
                           let path = "";
                           for (const segment of segments) {
@@ -2263,12 +2272,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         }
                       }
                       run += character; paintedCharacter = character; paintedSize = part.size;
-                      if (rotation || tracking > 0 || active.emphasis) {
-                        x += (await paintText(run, part.size)) * scale + Math.max(0, tracking);
-                        await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`); run = "";
+                      if (rotation || tracking > 0 || active.emphasis || quantizedTracking) {
+                        x += (await paintText(run, part.size, paintOffset)) * scale + Math.max(0, tracking);
+                        if (!quantizedTracking) await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                        run = "";
                       }
                     }
                     if (run) x += (await paintText(run, part.size)) * scale;
+                    if (quantizedTracking) await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
                   } else {
                     x += (await paintText(part.text, part.size)) * scale;
                     paintedCharacter = part.text.slice(-1); paintedSize = part.size; firstCharacter = false;

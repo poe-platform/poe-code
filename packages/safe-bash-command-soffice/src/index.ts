@@ -1,3 +1,4 @@
+import { docxTrackedGlyphs } from "./docx-tracked-glyphs.js";
 import {docxColumnBalance, type ColumnBalanceLine} from "./docx-column-balance.js";
 import {docxCellTabWidth} from "./docx-cell-tab-widths.js";
 import { docxRubyAlignment, docxRubyNoteRuns, type DocxRuby } from "./docx-ruby.js";
@@ -2062,6 +2063,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           // PDF glyph widths are truncated; the next styled portion and its
           // background still use the font's full layout advances.
           let layoutLoss = 0, spacingLoss = 0, paintStyleIndex = styleIndex, afterTab = false;
+          let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
           let previousStyle: typeof styles[number] | undefined;
           let background: {active: typeof styles[number]; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
           const fillBackground = (x: number, y: number, width: number, height: number, active: typeof styles[number]) => {
@@ -2172,7 +2174,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   page.setContentAst(content);
                 }
               }
-              x = next; afterTab = true;
+              x = next; afterTab = true; trackedGlyphs = undefined;
               continue;
             }
             if (index && !(tabStops && words[index - 1] === "\t")) {
@@ -2180,6 +2182,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
               const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
               const preciseLayout = preciseTracking && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+              trackedGlyphs = undefined;
               changeRunBorder(active);
               const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const spaceSize = sized ? script.size : size, rise = active?.baselineRise ?? script.baselineRise;
@@ -2276,6 +2279,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const active = style && style.start <= offset ? style : undefined;
               const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
               const preciseLayout = preciseTracking && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+              const quantizedTracking = preciseTracking && active?.characterSpacing && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
+              if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
               changeRunBorder(active);
               if (paintStyleIndex !== styleIndex) {
                 if (layoutLoss && !sameDocxRunProperties(styles[paintStyleIndex], active)) { x += layoutLoss; layoutLoss = 0; }
@@ -2351,19 +2356,21 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   }
                   if (tracking < 0 && sameDocxRunProperties(previousStyle, active)) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
                   previousStyle = active;
+                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing!);
+                  const paintX = x + (quantizedTracking ? trackedGlyphs!(segment.text) : 0);
                   const paint = active?.color;
                   if (active?.shadow && !active.emboss && !active.imprint) {
                     const content = page.getContentAst();
-                    for (const shadow of docxTextShadow(segment.text, x, y + rise, segment.size, active.bold ?? heading, !!active.italic, active.fontFamily, paint ?? (heading ? "1A2647" : "000000"), (active.horizontalScale ?? 100) / 100, 0, false, segment.size, bodyPaint)) content.push(shadow);
+                    for (const shadow of docxTextShadow(segment.text, paintX, y + rise, segment.size, active.bold ?? heading, !!active.italic, active.fontFamily, paint ?? (heading ? "1A2647" : "000000"), (active.horizontalScale ?? 100) / 100, 0, false, segment.size, bodyPaint)) content.push(shadow);
                     page.setContentAst(content);
                   }
-                  const textOptions = {x, y: y + rise, size: segment.size, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color};
+                  const textOptions = {x: paintX, y: y + rise, size: segment.size, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color};
                   if (active?.emboss || active?.imprint) {
                     const black = textOptions.color.r === 0 && textOptions.color.g === 0 && textOptions.color.b === 0;
                     const white = textOptions.color.r === 1 && textOptions.color.g === 1 && textOptions.color.b === 1;
                     const relief = black || white ? rgb(0, 0, 0) : rgb(192 / 255, 192 / 255, 192 / 255);
                     const content = page.getContentAst();
-                    for (const segments of docxEmbossPaths(segment.text, x, y + rise, segment.size, active.bold ?? heading, !!active.italic, active.fontFamily, (active.horizontalScale ?? 100) / 100, undefined, active.imprint ? -0.3 : 0.3, bodyPaint)) content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
+                    for (const segments of docxEmbossPaths(segment.text, paintX, y + rise, segment.size, active.bold ?? heading, !!active.italic, active.fontFamily, (active.horizontalScale ?? 100) / 100, undefined, active.imprint ? -0.3 : 0.3, bodyPaint)) content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
                       {kind: "state-op", operator: "rg", operands: [relief.r, relief.g, relief.b].map(value => cosNumber(value))},
                       {kind: "path-op", segments, paint: "f"}
                     ]}]});
@@ -2378,7 +2385,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     ]});
                     page.setContentAst(content);
                   }
-                  if (active?.emphasis) page.drawPath(docxEmphasisPath(segment.text, active.emphasis, x, y + rise, segment.size, bold, italic, active.fontFamily, (active.horizontalScale ?? 100) / 100), {fill: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color, fillRule: "evenodd"});
+                  if (active?.emphasis) page.drawPath(docxEmphasisPath(segment.text, active.emphasis, paintX, y + rise, segment.size, bold, italic, active.fontFamily, (active.horizontalScale ?? 100) / 100), {fill: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color, fillRule: "evenodd"});
                   const advance = (rotation ? docxRotationAdvance(segment.text, {...active, size: segment.size, horizontalScale: 100, characterSpacing: 0}) : !block.pagePosition && active?.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 + Math.max(0, tracking);
                   const underline = (active?.underline === 1 || active?.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(segment.size, active.bold, !!active.italic, active.fontFamily) : undefined;
                   const underlinePaint = active?.underlineColor ?? paint;

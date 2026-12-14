@@ -7,9 +7,9 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import reference from "./fixtures/docx-body-tracking-layout/reference.json" with {type: "json"};
 
-// Marker deltas recorded from @matbee/libreoffice-converter 2.7.2 WASM.
-// Origins record the existing painter, independently of its layout rounding:
-// the next portion must move without changing any internal glyph position.
+// Marker deltas and relative glyph origins recorded from
+// @matbee/libreoffice-converter 2.7.2 WASM. The independent page-origin
+// offset is excluded; zero spacing retains the existing 600-unit advances.
 const source = await readFile(new URL("./fixtures/docx-body-tracking-layout/body.docx", import.meta.url));
 function fixture(size: number, count: number, tracking: number) {
   const entries = readZipArchiveEntries(source);
@@ -43,12 +43,12 @@ async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "
 for (const route of ["command", "sync", "file", "async"] as const)
 for (const size of route === "command" || route === "sync" ? [12, 18, 24] : [24])
 for (const count of route === "command" || route === "sync" ? [4, 12, 36] : [36])
-it(`positions the next body run at its full tracking advance: ${size}pt, ${count} glyphs (${route})`, async () => {
+it(`positions body glyphs and the following run from tracking advances: ${size}pt, ${count} glyphs (${route})`, async () => {
   const control = await convert(fixture(size, count, 0), route);
   const zero = reference.find(sample => sample.size === size && sample.count === count && sample.tracking === 0)!;
   assert.equal(control.map(glyph => glyph.unicode).join(""), `${"H".repeat(count)}X`);
   for (const [index, glyph] of control.entries())
-    assert.ok(Math.abs(glyph.matrix[4] - zero.origins[index]!) < 0.001, "unchanged zero-spacing origin");
+    assert.ok(Math.abs(glyph.matrix[4] - (90 + (index < count ? zero.relativeOrigins[index]! : size * 0.6 * count))) < 0.001, "unchanged zero-spacing origin");
   for (const tracking of [-20, 20]) {
     const glyphs = await convert(fixture(size, count, tracking), route);
     const sample = reference.find(sample => sample.size === size && sample.count === count && sample.tracking === tracking)!;
@@ -59,9 +59,22 @@ it(`positions the next body run at its full tracking advance: ${size}pt, ${count
       assert.deepEqual(glyph.color, control[index]!.color);
       assert.equal(glyph.baselineY, control[index]!.baselineY);
       assert.ok(Math.abs(792 - glyph.baselineY - sample.baseline) < 0.001);
-      if (index < count) assert.ok(Math.abs(glyph.matrix[4] - sample.origins[index]!) < 0.001, "unchanged internal paint position");
+      if (index < count) assert.ok(Math.abs(glyph.matrix[4] - glyphs[0]!.matrix[4] - sample.relativeOrigins[index]!) < 0.001,
+        `${tracking} twips, glyph ${index}: ${glyph.matrix[4] - glyphs[0]!.matrix[4]}, expected ${sample.relativeOrigins[index]}`);
     }
     const advance = glyphs.at(-1)!.matrix[4] - control.at(-1)!.matrix[4];
     assert.ok(Math.abs(advance - sample.markerAdvance) < 0.001, `${tracking} twips: marker advance ${advance}, expected ${sample.markerAdvance}`);
   }
+});
+
+for (const route of ["command", "sync"] as const)
+it(`continues glyph quantization across matching XML run boundaries (${route})`, async () => {
+  const entries = readZipArchiveEntries(fixture(24, 36, -20));
+  const xml = new TextDecoder().decode(entries.get("word/document.xml"));
+  const properties = xml.slice(xml.indexOf("<w:rPr>"), xml.indexOf("</w:rPr>") + "</w:rPr>".length);
+  entries.set("word/document.xml", new TextEncoder().encode(xml.replace("H".repeat(36),
+    `${"H".repeat(13)}</w:t></w:r><w:r>${properties}<w:t>${"H".repeat(23)}`)));
+  const glyphs = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
+  const control = await convert(fixture(24, 36, -20), route);
+  assert.deepEqual(glyphs, control);
 });

@@ -99,9 +99,10 @@ it(`preserves mixed-face paint positions and decoration at 9 and 18pt (${route})
   }
 });
 
+for (const fixture of ["docx-body-font-advances/arial-t-c1", "docx-body-tracking-layout/body"])
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
-it(`keeps embedded font painting bounded and atomic on ${failure}`, async t => {
-  const input = new Uint8Array(await readFile(new URL("./fixtures/docx-body-font-advances/arial-t-c1.docx", import.meta.url)));
+it(`keeps ${fixture} painting bounded and atomic on ${failure}`, async t => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.docx`, import.meta.url)));
   const backing = createMemoryFuseFileSystem(), controller = new AbortController();
   const previous = new TextEncoder().encode("existing PDF"), scratch = new Set<unknown>();
   let painted = false, largestRead = 0, largestWrite = 0;
@@ -111,7 +112,7 @@ it(`keeps embedded font painting bounded and atomic on ${failure}`, async t => {
   });
   t.mock.method(PagedStorage.prototype, "write", async function (this: PagedStorage, position: number, bytes: Uint8Array) {
     largestWrite = Math.max(largestWrite, bytes.length);
-    if (new TextDecoder().decode(bytes).includes("/Embedded")) {
+    if (new TextDecoder().decode(bytes).includes(fixture === "docx-body-tracking-layout/body" ? "103.392" : "/Embedded")) {
       await this.prepare(); painted = true;
       if (failure === "cancellation") controller.abort();
       if (failure === "storage") throw new Error("font storage failed");

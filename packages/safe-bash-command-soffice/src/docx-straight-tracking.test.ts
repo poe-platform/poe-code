@@ -327,23 +327,32 @@ for (const route of ["command", "sync"] as const)
 for (const story of ["table", "header", "footer"] as const)
 for (const style of ["single", "double"])
 it(`joins ${style} negative tracking across regional run boundaries in ${story} (${route})`, async () => {
-  // Table portions must share paint properties to continue negative tracking.
+  // Portions must share paint properties to continue negative tracking.
   const properties = font("Arial", 12) + '<w:spacing w:val="-40"/>';
   const content = (underline: string) => run("Before ", font("Arial", 12))
-    + run("HH", properties + `<w:u w:val="${underline}"/>${story === "table" ? '<w:highlight w:val="yellow"/>' : ""}`)
+    + run("HH", properties + `<w:u w:val="${underline}"/><w:highlight w:val="yellow"/>`)
     + run(" HH", properties + `<w:u w:val="${underline}"/><w:highlight w:val="yellow"/>`)
     + run(" After", font("Arial", 12));
   const actual = await convert(fixture(story, content(style)), route);
   const plain = await convert(fixture(story, content("none")), route);
   assert.deepEqual(layout(actual), layout(plain));
   const strokes = actual.paths.filter(path => path.strokeWidth === (style === "single" ? 0.6 : 0.4));
-  assert.equal(strokes.length, style === "single" ? 2 : 4);
   assert.deepEqual(actual.paths.filter(path => !strokes.includes(path)), plain.paths);
-  for (const index of style === "single" ? [0] : [0, 1]) {
-    const end = strokes[index]!.segments.at(-1), start = strokes[index + (style === "single" ? 1 : 2)]!.segments[0];
-    assert.ok(end?.kind === "line" && start?.kind === "move");
-    assert.equal(end.y, start.y);
-    assert.ok(Math.abs(end.x - start.x) < 0.001, `underline gap ${end.x}..${start.x}`);
+  const spans = strokes.map(stroke => {
+    const start = stroke.segments[0], end = stroke.segments.at(-1);
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.equal(start.y, end.y);
+    return {left: start.x, right: end.x, y: start.y};
+  });
+  const levels = new Set(spans.map(span => span.y));
+  assert.equal(levels.size, style === "single" ? 1 : 2);
+  const glyphs = actual.glyphs.filter(glyph => glyph.unicode === "H");
+  for (const y of levels) {
+    const line = spans.filter(span => span.y === y).sort((a, b) => a.left - b.left);
+    assert.ok(line[0]!.left <= glyphs[0]!.matrix[4]);
+    assert.ok(line.at(-1)!.right > glyphs.at(-1)!.matrix[4]);
+    for (let index = 1; index < line.length; index++)
+      assert.ok(Math.abs(line[index - 1]!.right - line[index]!.left) < 0.001, "continuous underline across XML runs");
   }
 });
 

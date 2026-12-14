@@ -185,9 +185,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       }
       if ("alignment" in part) {
         const line = part.lineSpacing;
+        // An empty collection suppresses reader-provided header/footer stops.
         const tabs = part.tabStops?.map(stop => `<style:tab-stop style:position="${stop.position}pt"${stop.alignment === "decimal" ? ' style:type="char" style:char="."' : ` style:type="${stop.alignment}"`}/>`).join("");
         const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${part.alignment}" fo:margin-top="${part.before ?? 0}pt" fo:margin-bottom="${part.after ?? 0}pt"` +
-          (line?.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${!line ? "normal" : line.rule === "exact" ? `${line.line / 20}pt` : `${Math.trunc(line.line * 100 / 240)}%`}"`) + (tabs ? `><style:tab-stops>${tabs}</style:tab-stops></style:paragraph-properties>` : "/>"));
+          (line?.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${!line ? "normal" : line.rule === "exact" ? `${line.line / 20}pt` : `${Math.trunc(line.line * 100 / 240)}%`}"`) + `><style:tab-stops>${tabs ?? ""}</style:tab-stops></style:paragraph-properties>`);
         await append(masters, `${paragraphOpen ? "</text:p>" : ""}<text:p text:style-name="${name}">`);
         paragraphOpen = true;
       } else if ("text" in part) {
@@ -408,7 +409,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     yield encoder.encode("</office:text></office:body></office:document-content>");
   })(), attributes);
   await writer.addSource("styles.xml", (async function* () {
-    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph"><style:text-properties fo:font-family="Liberation Sans" fo:font-size="${document.defaultFontSize ?? 11}pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/>`);
+    yield encoder.encode(`<?xml version="1.0" encoding="UTF-8"?><office:document-styles ${namespaces} office:version="1.3"><office:styles><style:default-style style:family="paragraph">${document.defaultTabStop === undefined ? "" : `<style:paragraph-properties style:tab-stop-distance="${document.defaultTabStop}pt"/>`}<style:text-properties fo:font-family="Liberation Sans" fo:font-size="${document.defaultFontSize ?? 11}pt"/></style:default-style><style:style style:name="Hyperlink" style:family="text"/>`);
     if (endnoteCount) yield encoder.encode('<style:style style:name="EndnoteSymbol" style:family="text"/><style:style style:name="EndnoteAnchor" style:family="text"><style:text-properties style:text-position="super 58%"/></style:style><text:notes-configuration text:note-class="endnote" text:citation-style-name="EndnoteSymbol" text:citation-body-style-name="EndnoteAnchor" style:num-format="i" text:start-value="0"/>');
     yield encoder.encode('</office:styles><office:automatic-styles>');
     yield* read(styleSpan);

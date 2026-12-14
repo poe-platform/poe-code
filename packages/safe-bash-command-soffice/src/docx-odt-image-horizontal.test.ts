@@ -10,16 +10,18 @@ import {createSofficeCommand, readZipArchiveEntries, runSofficeCli, runSofficeFi
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
-const source = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/${name === "flip-false" ? "docx-odt" : "docx"}-image-transform-${name}.docx`, import.meta.url)));
-// Horizontal mirror recorded from @matbee/libreoffice-converter 2.7.2.
-const cases = [["plain", false], ["flip-h", true], ["flip-false", false], ["crop-flip-h", true]] as const;
-function inspect(output: Uint8Array, input: Uint8Array, expected: boolean, cropped = false) {
+const source = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/${(name === "flip-false" || name === "flip-hv") ? "docx-odt" : "docx"}-image-transform-${name}.docx`, import.meta.url)));
+// Reflection orientation recorded from @matbee/libreoffice-converter 2.7.2.
+// A vertical flip uses a half-turn and horizontal mirror; both flags use only the half-turn.
+const cases = [["plain", false], ["flip-h", true], ["flip-false", false], ["crop-flip-h", true], ["flip-v", true], ["flip-hv", false]] as const;
+function inspect(output: Uint8Array, input: Uint8Array, expected: boolean, cropped = false, vertical = false) {
   const entries = readZipArchiveEntries(output), nodes = [...elements(parseXml(decode(entries.get("content.xml")), {retainContent: true}))];
   const frames = nodes.filter(node => node.localName === "frame");
   assert.equal(frames.length, 1);
   const frame = frames[0]!;
   assert.equal(attr(frame, "width"), "72pt"); assert.equal(attr(frame, "height"), "36pt");
   assert.equal(attr(frame, "anchor-type"), "as-char");
+  assert.equal(attr(frame, "transform"), vertical ? "rotate (-3.141592653589793) translate (72pt 36pt)" : undefined);
   const style = nodes.find(node => node.localName === "style" && attr(node, "name") === attr(frame, "style-name"));
   const properties = style?.children.find(node => node.localName === "graphic-properties");
   assert.equal(properties && attr(properties, "mirror"), expected ? "horizontal" : undefined);
@@ -35,12 +37,12 @@ for (const [name, expected] of cases) it(`preserves editable ${name} image geome
   const input = await source(name), original = input.slice(), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  inspect(files.get("/source.odt")!, input, expected, name === "crop-flip-h");
+  inspect(files.get("/source.odt")!, input, expected, name === "crop-flip-h", name === "flip-v" || name === "flip-hv");
   assert.deepEqual(input, original);
 });
 for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage"] as const) it(`keeps mirrored ODT IO bounded and publication atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = await source("flip-h"), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
+  const input = await source("flip-v"), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -68,7 +70,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel", 
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      inspect(await readFuseFile(backing, "/source.odt"), input, true);
+      inspect(await readFuseFile(backing, "/source.odt"), input, true, false, true);
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
       else await assert.rejects(async () => await pending, error => mode === "cancel" || mode === "cancel storage" ? error === failure : error instanceof RangeError);

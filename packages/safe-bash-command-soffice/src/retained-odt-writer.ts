@@ -49,7 +49,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     for (const [field, value] of [image.position, image.size, Number(png)].entries()) await images.set(BigInt(index * 3 + field), BigInt(value));
     const name = `Pictures/image${index + 1}.${png ? "png" : "jpg"}`;
     const position = image.pagePosition;
-    let graphicProperties = image.flipHorizontal ? ' style:mirror="horizontal"' : "";
+    let graphicProperties = Boolean(image.flipHorizontal) !== Boolean(image.flipVertical) ? ' style:mirror="horizontal"' : "";
     if (image.crop?.some(edge => edge !== 0)) {
       const metadata = await readImageMetadataFromSource({size: image.size, read: (offset, length) => storage.read(image.position + offset, length)}, signal);
       // ODF clips the natural bitmap size, then fits the remainder to the frame.
@@ -61,8 +61,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const [left, top, right, bottom] = image.crop;
       graphicProperties += ` fo:clip="rect(${top * height / 100000}pt, ${right * width / 100000}pt, ${bottom * height / 100000}pt, ${left * width / 100000}pt)"`;
     }
+    // A half-turn plus horizontal mirroring preserves vertical reflection in Writer.
+    const transform = image.flipVertical ? ` draw:transform="rotate (${-Math.PI}) translate (${(position?.x ?? 0) + image.width}pt ${(position?.y ?? 0) + image.height}pt)"` : "";
     const graphicStyle = graphicProperties ? await style("graphic", `<style:graphic-properties${graphicProperties}/>`) : "";
-    await append(output, `<draw:frame draw:name="Image${index + 1}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "page" : "as-char"}" svg:width="${image.width}pt" svg:height="${image.height}pt"${position ? ` text:anchor-page-number="1" svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`);
+    await append(output, `<draw:frame draw:name="Image${index + 1}"${graphicStyle ? ` draw:style-name="${graphicStyle}"` : ""} text:anchor-type="${position ? "page" : "as-char"}" svg:width="${image.width}pt" svg:height="${image.height}pt"${transform}${position ? ` text:anchor-page-number="1" svg:x="${position.x}pt" svg:y="${position.y}pt"` : ""}><draw:image xlink:href="${name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`);
   };
   const noteBody = async (output: RetainedSpans, note: NonNullable<Exclude<FootnoteLine, string>["content"]>) => {
     const blocks = new RetainedOfficeBlocks(storage, signal);

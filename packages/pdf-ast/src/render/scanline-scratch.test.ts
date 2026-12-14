@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import type { PdfDisplayList, PdfPaintOperation } from "../ast.js";
 import { renderDisplayListToBitmap } from "./raster.js";
 
-it.each([false, true])("reuses bounded crossing buffers across paints (clip=%s)", clip => {
+it.each([false, true])("reuses bounded scanline buffers across paints (clip=%s)", clip => {
   const operation: PdfPaintOperation = { kind: "path", value: {
     segments: [{ kind: "rect", x: 2, y: 2, width: 8, height: 8 }],
     ...(clip ? { clipPaths: [{ fillRule: "nonzero" as const, segments: [
@@ -15,7 +15,11 @@ it.each([false, true])("reuses bounded crossing buffers across paints (clip=%s)"
     annotations: [], paths: [], glyphs: [], images: [],
     operations: Array.from({ length: 64 }, () => operation) };
   const expected = renderDisplayListToBitmap(page, { scale: 1 });
-  let crossings = 0;
+  let crossings = 0, rows = 0;
+  vi.stubGlobal("Uint8Array", new Proxy(Uint8Array, { construct(target, args) {
+    if (typeof args[0] === "number" && args[0] > 4 && args[0] <= page.width) rows++;
+    return Reflect.construct(target, args);
+  } }));
   vi.stubGlobal("Float64Array", new Proxy(Float64Array, { construct(target, args) {
     crossings++;
     return Reflect.construct(target, args);
@@ -26,9 +30,11 @@ it.each([false, true])("reuses bounded crossing buffers across paints (clip=%s)"
   expect(actual.data).toEqual(expected.data);
   // Clipping and paint consume at most 128 sorted crossings sequentially.
   expect(crossings).toBe(clip ? 2 : 1);
+  // One coverage row is shared by clips and paints within this layer.
+  expect(rows).toBe(1);
 });
 
-it("ignores stale crossings when successive outlines grow and shrink", () => {
+it("ignores stale coverage and crossings when successive outlines grow and shrink", () => {
   const widths = [1, 8, 2, 14, 3];
   const page: PdfDisplayList = { pageIndex: 0, width: 16, height: 12, rotation: 0,
     annotations: [], paths: [], glyphs: [], images: [], operations: widths.map((width, i) => ({

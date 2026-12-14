@@ -1147,6 +1147,7 @@ function* alignStrokeEdgesSteps(edges: Iterable<Edge | undefined>, thinStrokeWid
 
 interface ScanlineScratch {
   intersections?: Float64Array;
+  rowCounts?: Uint8Array;
 }
 
 function *fillEdgesScanline4x4Steps(
@@ -1211,7 +1212,8 @@ function *fillEdgesScanline4x4Steps(
     (!blendMode || blendMode === "Normal" || blendMode === "Compatible")
     ? [color.r, color.g, color.b].map(value => Math.round(Math.min(1, Math.max(0, value)) * 255))
     : undefined;
-  const rowCounts = new Uint8Array(columns);
+  if (!scratch.rowCounts || scratch.rowCounts.length < columns) scratch.rowCounts = new Uint8Array(columns);
+  const rowCounts = scratch.rowCounts.length === columns ? scratch.rowCounts : scratch.rowCounts.subarray(0, columns);
   let intersections: Float64Array | undefined;
   if (Array.isArray(edges) && edges.length <= 128) {
     const length = edges.length * 2;
@@ -1342,7 +1344,8 @@ function *fillMaskScanline4x4Steps(
     return;
   }
   const columns = endColumn - startColumn + 1;
-  const rowCounts = new Uint8Array(columns);
+  if (!scratch.rowCounts || scratch.rowCounts.length < columns) scratch.rowCounts = new Uint8Array(columns);
+  const rowCounts = scratch.rowCounts.length === columns ? scratch.rowCounts : scratch.rowCounts.subarray(0, columns);
   let intersections: Float64Array | undefined;
   if (Array.isArray(edges) && edges.length <= 128) {
     const length = edges.length * 2;
@@ -1702,8 +1705,8 @@ function *renderDisplayListLayerSteps(
     work += pixels.length;
   }
 
-  // Clips and paints use at most 128 sorted crossings sequentially. Grow only
-  // as needed; each recursive compositor layer owns its scratch.
+  // Clips and paints share at most 128 crossings and one window-width coverage
+  // row sequentially. Grow as needed; each compositor layer owns its scratch.
   const scanline: ScanlineScratch = {};
   const aaVec = options.antialiasVector !== false;
   const aaTxt = options.antialiasText !== false;

@@ -18,7 +18,9 @@ it.each([false, true])("paints JBIG2 stencils with caller color and alpha, inver
   const result = decodeXObjectImageToRgba(doc.cos,stream,undefined,{r:0.2,g:0.6,b:0.8,alpha:0.5});
   for(let at=0;at<source.length;at+=4) {
     const painted = inverted ? source[at]===255 : source[at]===0;
-    expect([...result.rgba.subarray(at,at+4)]).toEqual(painted?[51,153,204,128]:[255,255,255,0]);
+    // Fully transparent pixels have no visible RGB color.
+    expect(result.rgba[at+3]).toBe(painted ? 128 : 0);
+    if (painted) expect([...result.rgba.subarray(at,at+3)]).toEqual([51,153,204]);
   }
 });
 

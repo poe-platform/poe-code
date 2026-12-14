@@ -35,46 +35,48 @@ async function convert(input: Uint8Array, mode: "command" | "sync") {
 const glyphLayout = (glyphs: Awaited<ReturnType<typeof convert>>["glyphs"]) => glyphs.map(({unicode, matrix, advanceWidth, fontSize, fontName, color}) => ({unicode, matrix: matrix.map(value => Math.round(value * 1000) / 1000), advanceWidth: Math.round(advanceWidth * 1000) / 1000, fontSize, fontName, color}));
 
 for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const) {
-  for (const [name, definitions, paragraph, properties, surrounding, target] of [
-    ["plain", "", "", "", false, false],
-    ["direct underline", "", "", '<w:u w:val="single"/>', false, true],
-    ["direct off", "", "", '<w:u w:val="none"/>', false, false],
-    ["implicit underline", "", "", '<w:u/>', false, true],
-    ["paragraph basedOn", style("Base", "<w:u/>", "", "paragraph") + style("Note", "", "Base", "paragraph"), '<w:pStyle w:val="Note"/>', "", true, true],
-    ["character basedOn", style("Base", "<w:u/>") + style("Middle", "", "Base") + style("Target", "", "Middle"), "", '<w:rStyle w:val="Target"/>', false, true],
-    ["paragraph reset", style("Note", "<w:u/>", "", "paragraph"), '<w:pStyle w:val="Note"/>', '<w:u w:val="none"/>', true, false],
-    ["character reset", style("Target", "<w:u/>"), "", '<w:rStyle w:val="Target"/><w:u w:val="none"/>', false, false],
-    ["repeated style value", style("Base", "<w:u/>") + style("Target", "<w:u/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
-    ["nearest style reset", style("Base", "<w:u/>") + style("Target", '<w:u w:val="none"/>', "Base"), "", '<w:rStyle w:val="Target"/>', false, false],
-    ["nearest style enables", style("Base", '<w:u w:val="none"/>') + style("Target", "<w:u/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
-    ["character overrides paragraph", style("Note", "<w:u/>", "", "paragraph") + style("Target", '<w:u w:val="none"/>'), '<w:pStyle w:val="Note"/>', '<w:rStyle w:val="Target"/>', true, false],
-    ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:u/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:u w:val="none"/>', true, false]
-  ] as const) it(`${kind} retains ${name} on exactly its note runs (${mode})`, async () => {
-    const page = await convert(fixture(kind, properties, definitions, paragraph), mode);
+  it(`${kind} retains inherited underline on exactly its note runs (${mode})`, async t => {
     const control = await convert(fixture(kind, ""), mode);
-    assert.deepEqual(glyphLayout(page.glyphs), glyphLayout(control.glyphs), "underline does not change text, font, advance or note layout");
-    const text = page.glyphs.map(glyph => glyph.unicode).join("");
-    const before = text.indexOf("Before"), marker = text.indexOf("MARKER"), after = text.indexOf("After");
-    assert.ok(before > 0 && marker > before && after > marker, text);
-    // Generated labels have a separate formatting policy; inspect the authored note body.
-    for (let index = before; index < page.glyphs.length; index++) {
-      const glyph = page.glyphs[index]!;
-      const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
-      const strokes = page.paths.filter(path => {
-        const [start, end] = path.segments;
-        return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle
-          && start.y === end.y && start.y < glyph.baselineY && start.y > glyph.baselineY - 3;
-      });
-      const expected = index >= marker && index < after ? target : surrounding;
-      assert.equal(strokes.length, Number(expected), `underline coverage for ${index}: ${glyph.unicode}`);
-    }
-    if (target && !surrounding) {
-      const path = page.paths.find(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].x - page.glyphs[marker]!.matrix[4]) < 0.002)!;
-      assert.ok(path, "one underline begins at MARKER");
-      const end = path.segments[1]!;
-      assert.ok(end.kind === "line");
-      assert.ok(Math.abs(end.x - page.glyphs[after]!.matrix[4]) < 0.002, "underline stops before adjacent text");
-    }
+    for (const [name, definitions, paragraph, properties, surrounding, target] of [
+      ["plain", "", "", "", false, false],
+      ["direct underline", "", "", '<w:u w:val="single"/>', false, true],
+      ["direct off", "", "", '<w:u w:val="none"/>', false, false],
+      ["implicit underline", "", "", '<w:u/>', false, true],
+      ["paragraph basedOn", style("Base", "<w:u/>", "", "paragraph") + style("Note", "", "Base", "paragraph"), '<w:pStyle w:val="Note"/>', "", true, true],
+      ["character basedOn", style("Base", "<w:u/>") + style("Middle", "", "Base") + style("Target", "", "Middle"), "", '<w:rStyle w:val="Target"/>', false, true],
+      ["paragraph reset", style("Note", "<w:u/>", "", "paragraph"), '<w:pStyle w:val="Note"/>', '<w:u w:val="none"/>', true, false],
+      ["character reset", style("Target", "<w:u/>"), "", '<w:rStyle w:val="Target"/><w:u w:val="none"/>', false, false],
+      ["repeated style value", style("Base", "<w:u/>") + style("Target", "<w:u/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
+      ["nearest style reset", style("Base", "<w:u/>") + style("Target", '<w:u w:val="none"/>', "Base"), "", '<w:rStyle w:val="Target"/>', false, false],
+      ["nearest style enables", style("Base", '<w:u w:val="none"/>') + style("Target", "<w:u/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
+      ["character overrides paragraph", style("Note", "<w:u/>", "", "paragraph") + style("Target", '<w:u w:val="none"/>'), '<w:pStyle w:val="Note"/>', '<w:rStyle w:val="Target"/>', true, false],
+      ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:u/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:u w:val="none"/>', true, false]
+    ] as const) await t.test(`${kind} retains ${name} on exactly its note runs (${mode})`, async () => {
+      const page = await convert(fixture(kind, properties, definitions, paragraph), mode);
+      assert.deepEqual(glyphLayout(page.glyphs), glyphLayout(control.glyphs), "underline does not change text, font, advance or note layout");
+      const text = page.glyphs.map(glyph => glyph.unicode).join("");
+      const before = text.indexOf("Before"), marker = text.indexOf("MARKER"), after = text.indexOf("After");
+      assert.ok(before > 0 && marker > before && after > marker, text);
+      // Generated labels have a separate formatting policy; inspect the authored note body.
+      for (let index = before; index < page.glyphs.length; index++) {
+        const glyph = page.glyphs[index]!;
+        const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+        const strokes = page.paths.filter(path => {
+          const [start, end] = path.segments;
+          return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle
+            && start.y === end.y && start.y < glyph.baselineY && start.y > glyph.baselineY - 3;
+        });
+        const expected = index >= marker && index < after ? target : surrounding;
+        assert.equal(strokes.length, Number(expected), `underline coverage for ${index}: ${glyph.unicode}`);
+      }
+      if (target && !surrounding) {
+        const path = page.paths.find(path => path.segments[0]?.kind === "move" && Math.abs(path.segments[0].x - page.glyphs[marker]!.matrix[4]) < 0.002)!;
+        assert.ok(path, "one underline begins at MARKER");
+        const end = path.segments[1]!;
+        assert.ok(end.kind === "line");
+        assert.ok(Math.abs(end.x - page.glyphs[after]!.matrix[4]) < 0.002, "underline stops before adjacent text");
+      }
+    });
   });
   it(`${kind} keeps inherited underline and RGB paint independent (${mode})`, async () => {
     const font = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>';

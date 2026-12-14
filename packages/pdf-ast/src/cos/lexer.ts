@@ -455,7 +455,27 @@ class CosLexerState {
   private *readName(): LexWork<CosToken> {
     const start = this.pos;
     this.pos++;
-    const decodedBytes: number[] = [];
+    // Resident ASCII names need no numeric accumulation array or UTF-8 decode.
+    // Escapes, non-ASCII bytes and window crossings share the fallback below.
+    const begin = this.pos - this.windowStart;
+    const end = Math.min(this.end, this.windowStart + this.window.length);
+    let ascii = "";
+    while (this.pos < end) {
+      const b = this.window[this.pos - this.windowStart]!;
+      if (b === 0x23 || b > 0x7f || isPdfWhitespace(b) || isPdfDelimiter(b)) break;
+      if (this.pos - start + 1 > this.maxTokenBytes)
+        throw new PdfError("E_LIMIT", "PDF name token exceeds maximum byte length");
+      this.onTokenAllocation?.(32);
+      ascii += String.fromCharCode(b);
+      this.pos++;
+    }
+    const next = this.window[this.pos - this.windowStart];
+    if (this.pos === this.end || (next !== undefined && (isPdfWhitespace(next) || isPdfDelimiter(next)))) {
+      const rawBytes = new Uint8Array(this.pos - this.windowStart - begin);
+      for (let i = 0; i < rawBytes.length; i++) rawBytes[i] = this.window[begin + i]!;
+      return { kind: "name", decoded: ascii, rawBytes, span: { start, end: this.pos } };
+    }
+    const decodedBytes = Array.from(this.window.subarray(begin, this.pos - this.windowStart));
 
     while (this.pos < this.end) {
       const b = this.window[this.pos - this.windowStart] ?? (yield* this.byte(this.pos))!;

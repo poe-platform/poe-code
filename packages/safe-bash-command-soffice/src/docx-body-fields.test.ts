@@ -89,3 +89,13 @@ it("shares case-sensitive PAGE switch parsing with story fields", async () => {
   for (const instruction of ["PAGE \\* Roman", "PAGE \\* roman \\* ROMAN", "NUMPAGES \\* roman", "PAGE \\* roman junk", "PAGE \\* __proto__", " PAGE " + " ".repeat(256)])
     assert.equal(docxPageInstruction(instruction), undefined, instruction);
 });
+
+it("bounds the Arabic case-alias grammar without losing live PAGE identity", async () => {
+  const {docxPageInstruction} = await import("./docx-body-fields.js");
+  for (const spelling of ["ARABIC", "arabic"]) {
+    for (const instruction of [`PAGE \\* ${spelling}`, `page \\* ${spelling} \\* MERGEFORMAT`, `PAGE \\* MERGEFORMAT \\* ${spelling}`])
+      assert.deepEqual(docxPageInstruction(instruction), {field: "PAGE"}, instruction);
+    for (const instruction of [`NUMPAGES \\* ${spelling}`, `PAGE \\* ${spelling} junk`, `PAGE \\* ${spelling} \\* ROMAN`, `PAGE \\* ${spelling} \\* MERGEFORMAT junk`, `PAGE \\* ${spelling}`.padEnd(257)])
+      assert.equal(docxPageInstruction(instruction), undefined, instruction);
+  }
+});

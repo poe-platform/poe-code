@@ -2087,7 +2087,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const rgb = (markRun >> 17n) & 33554431n;
                   const marker = (list.caps ?? Boolean(markRun & 1n))
                     ? docxDisplayUppercase(list.marker, list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(paragraph.name.start)))) : list.marker;
+                  const fontPosition = await fonts?.markers.get(BigInt(paragraph.first * 3 + 1));
+                  const fontLength = await fonts?.markers.get(BigInt(paragraph.first * 3 + 2));
                   const metadata = await literal(JSON.stringify({
+                    fontFamily: fontLength ? new TextDecoder().decode(await storage.read(Number(fontPosition), Number(fontLength))) : undefined,
                     id: list.id, level: list.level, number: list.number, initialStarts: list.initialStarts,
                     format: list.format, template: list.format === "bullet" ? marker : list.template,
                     suffix: list.suffix, alignment: list.alignment, bold: list.bold, italic: list.italic, size: list.size, prefixBytes: 0,
@@ -2095,7 +2098,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     markerStyle: {bold: list.bold ?? Boolean(markRun & 2n), italic: list.italic ?? Boolean(markRun & 4n),
                       // Implicit bullet sizes inherit from the item text in ODF.
                       size: list.size ?? (list.format === "bullet" ? undefined : markSize), color: list.color ?? (rgb ? ((Number(rgb) - 1) & 0xffffff).toString(16).padStart(6, "0") : undefined),
-                      fontFamily: docxFontFamilies[Number(await fonts?.markers.get(BigInt(paragraph.first)) ?? 0n) - 1]}
+                      fontFamily: docxFontFamilies[Number(await fonts?.markers.get(BigInt(paragraph.first * 3)) ?? 0n) - 1]}
                   }));
                   view.setFloat64(192, metadata.position); view.setFloat64(200, metadata.size);
                 }
@@ -2312,10 +2315,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const prefix = encoder.encode(marker ? marker + (documentBlocks ? list!.suffix : " ") : "");
               const marked = prefix.length ? await retain((async function* () { yield prefix; yield* read(value); })()) : value;
               if (documentBlocks) {
-                if (list && (list.ordered || list.format === "bullet")) await documentBlocks.setDocxList({
-                  id: list.id, level: list.level, number: list.number, initialStarts: list.initialStarts, format: list.format, template: list.format === "bullet" ? marker! : list.template,
-                  suffix: list.suffix, alignment: list.alignment, bold: list.bold, italic: list.italic, size: list.size, prefixBytes: prefix.length, indent
-                });
+                if (list && (list.ordered || list.format === "bullet")) {
+                  const fontPosition = await fonts?.markers.get(BigInt(block.first * 3 + 1));
+                  const fontLength = await fonts?.markers.get(BigInt(block.first * 3 + 2));
+                  await documentBlocks.setDocxList({
+                    fontFamily: fontLength ? new TextDecoder().decode(await storage.read(Number(fontPosition), Number(fontLength))) : undefined,
+                    id: list.id, level: list.level, number: list.number, initialStarts: list.initialStarts, format: list.format, template: list.format === "bullet" ? marker! : list.template,
+                    suffix: list.suffix, alignment: list.alignment, bold: list.bold, italic: list.italic, size: list.size, prefixBytes: prefix.length, indent
+                  });
+                }
                 if (list?.marker) {
                   const label = new Uint8Array(120), view = new DataView(label.buffer);
                   // Body styles keep their existing prefix shift; the label starts before it.
@@ -2343,7 +2351,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   label[119] = Number(list.emboss ?? Boolean(inherited & (1n << 63n)));
                   if (list.shadow ?? Boolean(await runProperties?.shadows.get(BigInt(block.name.start)))) label[118] |= 4;
                   if (list.imprint ?? Boolean(await runProperties?.imprints.get(BigInt(block.name.start)))) label[118]! |= 8;
-                  label[89] = Number(await fonts?.markers.get(BigInt(block.first)) ?? 0n);
+                  label[89] = Number(await fonts?.markers.get(BigInt(block.first * 3)) ?? 0n);
                   const smallCaps = (list.smallCaps ?? Boolean(inherited & 16n)) && !(list.caps ?? Boolean(inherited & 1n));
                   const turkishCase = list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)));
                   label[90] = Number(smallCaps);

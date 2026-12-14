@@ -156,10 +156,18 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     }
     const level = await numbering?.resolve(xml, paragraph);
     if (level) {
-      const selection = (await properties(level.xml, level.definition)).western
-        ?? (await inherit(await lookup(level.xml, level.definition, "rStyle"))).western ?? markSelection;
+      const authored = (await properties(level.xml, level.definition)).western
+        ?? (await inherit(await lookup(level.xml, level.definition, "rStyle"))).western;
+      const selection = authored ?? markSelection;
       const font = selection ? await westernFont(selection) : undefined;
-      if (font) await markers.set(BigInt(paragraph.first), BigInt(docxFontFamilies.indexOf(font.family) + 1));
+      if (font) {
+        await markers.set(BigInt(paragraph.first * 3), BigInt(docxFontFamilies.indexOf(font.family) + 1));
+        // Keep the authored name separate from the rendering fallback.
+        if (authored) {
+          await markers.set(BigInt(paragraph.first * 3 + 1), BigInt(font.source.position));
+          await markers.set(BigInt(paragraph.first * 3 + 2), BigInt(font.source.size));
+        }
+      }
     }
     for await (const run of docxRubyRuns(xml, paragraph)) {
       const character = await inherit(await lookup(xml, run, "rStyle") ?? characterStyle), direct = await properties(xml, run);

@@ -231,7 +231,7 @@ for (const format of ["bullet", "decimal"]) it(`resolves ${format} label formatt
     ["<w:b/>", {"font-weight": "bold"}],
     ["<w:i/>", {"font-style": "italic"}],
     ['<w:color w:val="FF0000"/>', {color: "#FF0000"}],
-    ['<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>', {"font-family": "Liberation Mono"}]
+    ['<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>', {"font-family": "Courier New"}]
   ] as const;
   const input = createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body>${controls.map((_, index) => `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="${index + 1}"/></w:numPr></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:b w:val="0"/><w:i w:val="0"/><w:color w:val="0000FF"/></w:rPr><w:t>Item ${index}</w:t></w:r></w:p>`).join("")}</w:body></w:document>`),

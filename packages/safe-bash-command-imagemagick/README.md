@@ -14,6 +14,7 @@ flowchart LR
 | ------------------ | ------------------------------------------- |
 | Resize an image    | `magick /input.png -resize 50% /half.png`   |
 | Rasterize a PDF CropBox | `magick -density 72 -define pdf:use-cropbox=true /input.pdf /crop.png` |
+| Preserve PDF transparency | `magick -background none /input.pdf /transparent.png` |
 | Inspect dimensions | `identify /input.png`                       |
 | Create a canvas    | `magick -size 320x200 xc:white /canvas.png` |
 
@@ -34,6 +35,10 @@ console.log(result.exitCode, result.stdout);
 The plugin provides the supported `magick`, `convert`, `identify`, and related command profiles. Operations include geometry changes, compositing, drawing, color/alpha operations, and comparisons; accepted formats and operations depend on the engine's implemented profiles. It does not launch native ImageMagick or arbitrary delegates.
 
 Use `magick a.png b.png -metric RMSE -compare -format "%[distortion]" info:` for numeric comparison. A successful pipeline comparison returns 0 even when images differ. SVG output represents rendered pixels, not preserved source vector paths. Unsupported delegate-dependent operations are not implied by familiar flag names; `-fft` warns and leaves images unchanged.
+
+PDF inputs render on white by default. Place `-background none` or a color such as
+`-background blue` before the PDF filename to select its raster background. Later
+alpha removal and output formats apply to the resulting pixels.
 
 Configure byte, pixel, frame, and work limits for the images you accept. Retained conversions share one scratch page cache using SafeFS `defaultStorageCacheBytes`; input caches and integer-table entries add separate memory costs. Use external backing for large workloads: a memory filesystem still retains spilled pixels in RAM. Buffered operations have additional allocation ceilings, not a total-process memory guarantee. Earlier explicit writes can survive a later failure. Bundled reference images are copyright ImageMagick Studio LLC and include the ImageMagick License.
 

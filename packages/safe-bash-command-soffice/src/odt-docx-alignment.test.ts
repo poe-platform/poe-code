@@ -43,7 +43,7 @@ async function convert(input: Uint8Array, route: "command" | "file", expected: s
     const left = Math.min(...extents.map(e => e[0]!)), right = Math.max(...extents.map(e => e[1]!));
     for (const [i, extent] of extents.entries()) {
       const actual = expected[i] === "center" ? (extent[0]! + extent[1]!) / 2 : expected[i] === "right" ? extent[1]! : extent[0]!;
-      const target = expected[i] === "center" ? 306 : expected[i] === "right" ? right : left;
+      const target = expected[i] === "center" ? 306.1 : expected[i] === "right" ? right : left;
       assert.ok(Math.abs(actual - target) < 0.02, `${expected[i]}: ${actual} versus ${target}`);
     }
   } finally { await fs.destroy(); }

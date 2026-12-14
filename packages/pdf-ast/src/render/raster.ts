@@ -1203,6 +1203,8 @@ function *fillEdgesScanline4x4Steps(
   if (degenerateEdges && !Array.isArray(degenerateEdges)) degenerateEdges = yield* cacheEdgesSteps(degenerateEdges);
   if (alignGlyphStems || (thinStrokeWidths && !(thinStrokeWidths[0] >= 1 && thinStrokeWidths[1] >= 1)))
     edges = yield* alignStrokeEdgesSteps(edges, thinStrokeWidths, thinLineShape, alignGlyphStems);
+  const resident = Array.isArray(edges) ? edges : undefined;
+  let nonHorizontal = 0;
   let work = 0;
   let minY = Infinity;
   let maxY = -Infinity;
@@ -1216,7 +1218,11 @@ function *fillEdgesScanline4x4Steps(
     if (e.y1 < minY) minY = e.y1;
     if (e.y0 > maxY) maxY = e.y0;
     if (e.y1 > maxY) maxY = e.y1;
+    if (resident && e.y0 !== e.y1) resident[nonHorizontal++] = e;
   }
+  // Bounds and collapsed fills retain horizontal geometry, but horizontal
+  // edges cannot cross a scanline. Compact the owned cache before band scans.
+  if (resident) resident.length = nonHorizontal;
   // Splash applies shape opacity only when the complete adjusted outline
   // occupies one device row or column, never separately to compound subpaths.
   if (antialias && thinLineShape !== undefined &&
@@ -1257,7 +1263,6 @@ function *fillEdgesScanline4x4Steps(
   const whiteCoverage = scratch.whiteCoverage ??= [];
   whiteCoverage.length = 0;
   let intersections: Float64Array | undefined;
-  const resident = Array.isArray(edges) ? edges : undefined;
   if (resident && resident.length <= 128) {
     const length = resident.length * 2;
     if (!scratch.intersections || scratch.intersections.length < length) scratch.intersections = new Float64Array(length);
@@ -1283,7 +1288,6 @@ function *fillEdgesScanline4x4Steps(
       let stableEnd = Infinity;
       for (let i = 0; i < resident!.length; i++) {
         const edge = resident![i]!;
-        if (edge.y0 === edge.y1) continue;
         // Test membership before ordering endpoints: expired edges need no
         // reuse boundary, and sloped bands need only their active crossings.
         if ((edge.y0 <= py + 3.875 && edge.y1 > py + 0.125) ||

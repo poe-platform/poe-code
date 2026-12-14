@@ -29,7 +29,7 @@ it.each([false, true])("reuses bounded scanline buffers across paints (clip=%s)"
   finally { vi.unstubAllGlobals(); }
   expect(actual.data).toEqual(expected.data);
   // Clipping and paint consume at most 128 sorted crossings sequentially.
-  expect(crossings).toBe(clip ? 2 : 1);
+  expect(crossings).toBe(1);
   // One coverage row is shared by clips and paints within this layer.
   expect(rows).toBe(1);
 });

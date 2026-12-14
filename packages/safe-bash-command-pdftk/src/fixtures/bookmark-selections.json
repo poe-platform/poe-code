@@ -1,0 +1,11 @@
+[
+  {"selection": "shuffle A B", "pages": ["A1", "B1", "A2", "B2", "A3", "B3"], "bookmarks": [["A root", -1, 1], ["A child", 0, 3], ["A grandchild", 1, 5], ["A sibling", 0, 3], ["B root", -1, 2], ["B child", 4, 4], ["B grandchild", 5, 6], ["B sibling", 4, 4]]},
+  {"selection": "cat A3-1", "pages": ["A3", "A2", "A1"], "bookmarks": [["A root", -1, 3], ["A child", 0, 2], ["A grandchild", 1, 1], ["A sibling", 0, 2]]},
+  {"selection": "cat A2 B2", "pages": ["A2", "B2"], "bookmarks": [["A child", -1, 1], ["A sibling", -1, 1], ["B child", -1, 2], ["B sibling", -1, 2]]},
+  {"selection": "cat A1 A3 B3", "pages": ["A1", "A3", "B3"], "bookmarks": [["A root", -1, 1], ["A grandchild", 0, 2], ["B grandchild", -1, 3]]},
+  {"selection": "cat A2 A2 B2", "pages": ["A2", "A2", "B2"], "bookmarks": [["A child", -1, 1], ["A sibling", -1, 1], ["A child", -1, 2], ["A sibling", -1, 2], ["B child", -1, 3], ["B sibling", -1, 3]]},
+  {"selection": "cat A1 A2 A2 A3", "pages": ["A1", "A2", "A2", "A3"], "bookmarks": [["A root", -1, 1], ["A child", 0, 2], ["A grandchild", 1, 4], ["A sibling", 0, 2], ["A child", -1, 3], ["A sibling", -1, 3]]},
+  {"selection": "cat B A B", "pages": ["B1", "B2", "B3", "A1", "A2", "A3", "B1", "B2", "B3"], "bookmarks": [["B root", -1, 1], ["B child", 0, 2], ["B grandchild", 1, 3], ["B sibling", 0, 2], ["A root", -1, 4], ["A child", 4, 5], ["A grandchild", 5, 6], ["A sibling", 4, 5], ["B root", -1, 7], ["B child", 8, 8], ["B grandchild", 9, 9], ["B sibling", 8, 8]]},
+  {"selection": "cat A1-3 B1-3", "pages": ["A1", "A2", "A3", "B1", "B2", "B3"], "bookmarks": [["A root", -1, 1], ["A child", 0, 2], ["A grandchild", 1, 3], ["A sibling", 0, 2], ["B root", -1, 4], ["B child", 4, 5], ["B grandchild", 5, 6], ["B sibling", 4, 5]]},
+  {"selection": "cat", "pages": ["A1", "A2", "A3", "B1", "B2", "B3"], "bookmarks": [["A root", -1, 1], ["A child", 0, 2], ["A grandchild", 1, 3], ["A sibling", 0, 2], ["B root", -1, 4], ["B child", 4, 5], ["B grandchild", 5, 6], ["B sibling", 4, 5]]}
+]

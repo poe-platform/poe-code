@@ -925,7 +925,8 @@ impl PageOutput {
         let mut field_copies = BTreeMap::<(&str, usize), BTreeMap<ObjectId, usize>>::new();
         let mut occurrences = BTreeMap::<(&str, usize), usize>::new();
         let mut used = Vec::new();
-        let mut outlines = Vec::new();
+        let mut bookmark_pages = BTreeMap::<(&str, usize), BTreeMap<usize, usize>>::new();
+        let mut bookmark_order = Vec::new();
         for (handle, number, rotation) in selected {
             let (source, seen) = match sources.entry(handle) {
                 std::collections::btree_map::Entry::Occupied(e) => e.into_mut(),
@@ -937,7 +938,6 @@ impl PageOutput {
                 used.push(handle);
             }
             let index = number.checked_sub(1).ok_or(INVALID)?;
-            let doc = &docs[handle];
             let occurrence = occurrences.entry((handle.as_str(), index)).or_default();
             let key = (handle.as_str(), *occurrence);
             *occurrence += 1;
@@ -956,9 +956,30 @@ impl PageOutput {
             destinations.insert(handle, std::mem::take(&mut output.pdftk_destinations));
             field_copies.insert(key, output.pdftk_fields.take().ok_or(INVALID)?);
             let id = *output.pages.last().ok_or(INVALID)?;
+            source.objects.tokens.reserve(256).ok_or(INVALID)?;
+            if !bookmark_pages.contains_key(&key) { bookmark_order.push(key); }
+            bookmark_pages.entry(key).or_default().insert(*number, id);
+        }
+        let mut outlines = Vec::new();
+        // Traverse each source occurrence in DFS order, independently of page order.
+        // Missing destinations promote descendants to the nearest surviving ancestor.
+        for key in bookmark_order {
+            let doc = &docs[key.0];
+            let pages = &bookmark_pages[&key];
+            let source = &sources[key.0].0;
+            let mut ancestor_levels = vec![0];
             for (title, level, destination) in &doc.bookmarks {
-                if destination.parse::<usize>() == Ok(*number) {
-                    outlines.push((level.parse().unwrap_or(1), title.clone(), (id,0)));
+                let level = level.parse::<usize>().unwrap_or(1).max(1);
+                if ancestor_levels.len() <= level {
+                    source.objects.tokens.reserve((level + 1 - ancestor_levels.len()).saturating_mul(std::mem::size_of::<usize>())).ok_or(INVALID)?;
+                    ancestor_levels.resize(level + 1, 0);
+                }
+                let parent_level = ancestor_levels[level - 1];
+                let page = destination.parse::<usize>().ok().and_then(|number| pages.get(&number));
+                ancestor_levels[level] = parent_level + usize::from(page.is_some());
+                if let Some(&id) = page {
+                    source.objects.tokens.reserve(title.len().saturating_add(64)).ok_or(INVALID)?;
+                    outlines.push((parent_level + 1, title.clone(), (id, 0)));
                 }
             }
         }

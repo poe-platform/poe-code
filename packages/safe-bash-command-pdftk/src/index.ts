@@ -1529,7 +1529,6 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             level: number;
             pageNumber: number;
         }> = [];
-        const wholeDocumentCat = operation === "cat" && opArgs.every(arg => handles.has(arg));
         const destinations = new Map<PdfDocument, Map<number, number>>();
         for (const [position, sel] of selections.entries()) {
             if (++cooperativeWork % 64 === 0) yield;
@@ -1544,7 +1543,9 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             if (!reference) { reference = resultDoc.cos.allocateObject({ kind: "null" }); pageReferences.set(position, reference); }
             return reference;
         };
-        const fieldCopies = new Map<PdfDocument, { occurrences: Map<number, number>; forms: Map<number, Map<number, ReturnType<typeof cosRef>>> }>();
+        type Occurrence = { source: PdfDocument; fields: Map<number, ReturnType<typeof cosRef>>; pages: Map<number, number> };
+        const groups: Occurrence[] = [];
+        const fieldCopies = new Map<PdfDocument, { occurrences: Map<number, number>; forms: Map<number, Occurrence> }>();
         for (let sIdx = 0; sIdx < selections.length; sIdx++) {
             if (++cooperativeWork % 64 === 0)
                 yield;
@@ -1554,9 +1555,10 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             if (!state) { state = { occurrences: new Map(), forms: new Map() }; fieldCopies.set(srcDoc, state); }
             const occurrence = state.occurrences.get(sel.pageNumber) ?? 0;
             state.occurrences.set(sel.pageNumber, occurrence + 1);
-            let formState = state.forms.get(occurrence);
-            if (!formState) { formState = new Map(); state.forms.set(occurrence, formState); }
-            const [copied] = yield* resultDoc.copyPagesFromSteps(srcDoc, [sel.pageNumber - 1], { formState, pageReferences: [pageReference(sIdx)], pageDestination: index => { const position = destinations.get(srcDoc)!.get(index); return position === undefined ? undefined : pageReference(position); } });
+            let group = state.forms.get(occurrence);
+            if (!group) { group = { source: srcDoc, fields: new Map(), pages: new Map() }; state.forms.set(occurrence, group); groups.push(group); }
+            group.pages.set(sel.pageNumber, sIdx + 1);
+            const [copied] = yield* resultDoc.copyPagesFromSteps(srcDoc, [sel.pageNumber - 1], { formState: group.fields, pageReferences: [pageReference(sIdx)], pageDestination: index => { const position = destinations.get(srcDoc)!.get(index); return position === undefined ? undefined : pageReference(position); } });
             if (copied && sel.rotation) {
                 const currentRot = copied.getRotation();
                 const rawRot = sel.rotation.kind === "absolute"
@@ -1564,20 +1566,16 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
                     : currentRot + sel.rotation.degrees;
                 copied.setRotation(normalizeQuarterTurn(rawRot));
             }
-            // Complete documents keep their original DFS order and hierarchy.
-            // Ranges and shuffle retain their existing per-selected-page behavior.
-            if (wholeDocumentCat && sel.pageNumber !== 1)
-                continue;
-            for (const bm of getDocBookmarks(srcDoc)) {
-                if (++cooperativeWork % 64 === 0)
-                    yield;
-                if (wholeDocumentCat || bm.pageNumber === sel.pageNumber) {
-                    remappedBookmarks.push({
-                        title: bm.title,
-                        level: bm.level,
-                        pageNumber: sIdx + (wholeDocumentCat ? bm.pageNumber : 1),
-                    });
-                }
+        }
+        for (const group of groups) {
+            const ancestorLevels: number[] = [0];
+            for (const bm of getDocBookmarks(group.source)) {
+                if (++cooperativeWork % 64 === 0) yield;
+                const parentLevel = ancestorLevels[bm.level - 1] ?? 0;
+                const pageNumber = group.pages.get(bm.pageNumber);
+                const level = parentLevel + (pageNumber === undefined ? 0 : 1);
+                ancestorLevels[bm.level] = level;
+                if (pageNumber !== undefined) remappedBookmarks.push({ title: bm.title, level, pageNumber });
             }
         }
         setDocumentBookmarks(resultDoc, remappedBookmarks);

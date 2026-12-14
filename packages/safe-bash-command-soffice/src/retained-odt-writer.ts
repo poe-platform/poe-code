@@ -271,6 +271,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (active.caps ? ' fo:text-transform="uppercase"' : "") +
             (locale?.length === 2 ? ` fo:language="${escape(locale[0]!)}" fo:country="${escape(locale[1]!)}"` : "") +
             (active.position ? ` style:text-position="${active.position * 50 / (size ?? 11)}% 100%"` :
+              active.baselineReset ? ' style:text-position="0% 100%"' :
               verticalAlign || nextRepeatedEndnote ? ` style:text-position="${nextRepeatedEndnote || verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
           if (active.border) properties += odtRunBorder(active.border);
           else if (active.borderNone) properties += ' loext:border="none" loext:padding="0pt"';
@@ -435,10 +436,14 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       } else if ("text" in part) {
         // The paragraph container already represents this retained terminator.
         if (part.paragraphEnd) continue;
+        const size = part.escapementSize ?? part.size;
         const properties = `<style:text-properties fo:font-weight="${part.bold ? "bold" : "normal"}" fo:font-style="${part.italic ? "italic" : "normal"}"${part.color ? ` fo:color="#${part.color}"` : ""}` +
           ` style:font-weight-complex="${part.boldCs ? "bold" : "normal"}"` +
           ` style:font-style-complex="${part.italicCs ? "italic" : "normal"}"` +
-          (part.size ? ` fo:font-size="${part.size}pt"` : "") +
+          (size ? ` fo:font-size="${size}pt"` : "") +
+          (part.position ? ` style:text-position="${part.position * 50 / (size ?? 11)}% 100%"` :
+            part.baselineReset ? ' style:text-position="0% 100%"' :
+            part.escapementSize ? ` style:text-position="${(part.baselineRise ?? 0) > 0 ? "super" : "sub"} 58%"` : "") +
           (part.hidden === undefined ? "" : ` text:display="${part.hidden ? "none" : "true"}"`) +
           (part.sizeCs ? ` style:font-size-complex="${part.sizeCs}pt"` : "") +
           (part.fontFamily ? ` fo:font-family="${escape(part.sourceFontFamily ?? (part.fontFamily === "Courier" ? "Liberation Mono" : part.fontFamily === "Times-Roman" ? "Liberation Serif" : part.fontFamily === "Helvetica" ? "Liberation Sans" : part.fontFamily))}"` : "") +

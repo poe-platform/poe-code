@@ -1,5 +1,5 @@
-// ResetForm strings name fields, whereas its references already follow the
-// object clone map. Retarget only names of fields owned by this occurrence.
+// ResetForm targets can be names or references. Indirect actions and Fields
+// arrays may already be copied, so retarget both for fields owned by this occurrence.
 use super::super::{Cursor, pdf_rewrite::set, pdf_string};
 use super::{Copy, ObjectId, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -22,6 +22,7 @@ impl Copy<'_, '_> {
         &mut self,
         pages: &[usize],
         fields: &[ObjectId],
+        references: &BTreeMap<usize, usize>,
     ) -> Option<()> {
         let mut names = BTreeMap::new();
         for &id in fields {
@@ -70,7 +71,7 @@ impl Copy<'_, '_> {
                 names.insert(old, new);
             }
         }
-        if names.is_empty() {
+        if names.is_empty() && references.is_empty() {
             return Some(());
         }
         let mut owners = fields
@@ -90,7 +91,7 @@ impl Copy<'_, '_> {
                 if let Some((number, _)) = annot.reference() {
                     owners.insert(number);
                 } else if let Some(replacement) =
-                    self.reset_actions(annot, &names, &mut BTreeSet::new(), 0)?
+                    self.reset_actions(annot, &names, references, &mut BTreeSet::new(), 0)?
                 {
                     *annot = replacement;
                     changed = true;
@@ -106,7 +107,7 @@ impl Copy<'_, '_> {
         for number in owners {
             let node = self.copied_value(&Value::Ref((number, 0)))?;
             if let Some(Value::Dict(replacement)) =
-                self.reset_actions(&node, &names, &mut BTreeSet::new(), 0)?
+                self.reset_actions(&node, &names, references, &mut BTreeSet::new(), 0)?
             {
                 self.output.edit_field(number, |entries| {
                     *entries = replacement;
@@ -118,11 +119,12 @@ impl Copy<'_, '_> {
     }
 
     // Changed indirect actions become inline in their owning annotation. The
-    // first occurrence keeps the shared original action and its original name.
+    // first occurrence keeps the shared original action and its original targets.
     fn reset_actions(
         &mut self,
         node: &Value<'_>,
         names: &BTreeMap<String, String>,
+        references: &BTreeMap<usize, usize>,
         active: &mut BTreeSet<ObjectId>,
         depth: usize,
     ) -> Option<Option<Value<'static>>> {
@@ -135,7 +137,7 @@ impl Copy<'_, '_> {
                 return Some(None);
             }
             let value = self.copied_value(node)?;
-            let result = self.reset_actions(&value, names, active, depth + 1);
+            let result = self.reset_actions(&value, names, references, active, depth + 1);
             active.remove(&id);
             return result;
         }
@@ -144,7 +146,9 @@ impl Copy<'_, '_> {
         match &mut value {
             Value::Array(items) => {
                 for item in items {
-                    if let Some(replacement) = self.reset_actions(item, names, active, depth + 1)? {
+                    if let Some(replacement) =
+                        self.reset_actions(item, names, references, active, depth + 1)?
+                    {
                         *item = replacement;
                         changed = true;
                     }
@@ -160,7 +164,13 @@ impl Copy<'_, '_> {
                         if let Value::Array(mut targets) = self.copied_value(item)? {
                             let mut renamed = false;
                             for target in &mut targets {
-                                if let Value::String { bytes, .. } = self.copied_value(target)?
+                                if let Some((old, _)) = target.reference()
+                                    && let Some(&new) = references.get(&old)
+                                {
+                                    *target = Value::Ref((new, 0));
+                                    renamed = true;
+                                } else if let Value::String { bytes, .. } =
+                                    self.copied_value(target)?
                                     && let Some(name) = names.get(&pdf_string::decode(&bytes))
                                 {
                                     *target = pdf_string::encode(name);
@@ -174,7 +184,7 @@ impl Copy<'_, '_> {
                         }
                     } else if matches!(key.as_ref(), b"A" | b"Next") {
                         if let Some(replacement) =
-                            self.reset_actions(item, names, active, depth + 1)?
+                            self.reset_actions(item, names, references, active, depth + 1)?
                         {
                             *item = replacement;
                             changed = true;
@@ -185,7 +195,7 @@ impl Copy<'_, '_> {
                         let mut renamed = false;
                         for (_, action) in &mut events {
                             if let Some(replacement) =
-                                self.reset_actions(action, names, active, depth + 1)?
+                                self.reset_actions(action, names, references, active, depth + 1)?
                             {
                                 *action = replacement;
                                 renamed = true;

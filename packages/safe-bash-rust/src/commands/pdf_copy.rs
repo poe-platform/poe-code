@@ -1311,7 +1311,7 @@ impl PageOutput {
         if copy.output.pdftk_fields.is_some() {
             let pages = copy.output.pages[page_offset..].to_vec();
             let fields = copy.selected_fields.keys().copied().collect::<Vec<_>>();
-            copy.reset_form_targets(&pages, &fields)?;
+            copy.reset_form_targets(&pages, &fields, &BTreeMap::new())?;
         }
         for (i, number, repeated) in duplicates {
             let id = source.pages[i];
@@ -1629,7 +1629,11 @@ impl<'a> Copy<'_, 'a> {
         self.value(&page, &mut body, 0)?;
         self.output.remaining = self.output.remaining.checked_sub(body.len())?;
         self.output.bodies[number - 1] = body;
-        self.reset_form_targets(&[number], &fields.keys().copied().collect::<Vec<_>>())?;
+        self.objects.tokens.reserve(fields.len().saturating_mul(64))?;
+        let references = saved.iter().filter(|(id, _)| fields.contains_key(id))
+            .filter_map(|(id, previous)| previous.map(|old| (old, self.ids[id])))
+            .collect();
+        self.reset_form_targets(&[number], &fields.keys().copied().collect::<Vec<_>>(), &references)?;
         for (id, previous) in saved {
             match previous {
                 Some(previous) => {

@@ -1,6 +1,6 @@
 import { docxShading } from "./docx-shading.js";
 import { docxCombineBrackets } from "./docx-combine-brackets.js";
-import { docxRunBorder, packRunBorder } from "./docx-run-border.js";
+import { docxRunBorder, noRunBorder, packRunBorder } from "./docx-run-border.js";
 import { docxNoteHighlight, docxNoteHighlightColors } from "./docx-highlight.js";
 import { docxRunColor } from "./docx-color.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
@@ -103,7 +103,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const value = await attribute(owner, property, name);
         values.push(value ? await small(owner.text(value)) : undefined);
       }
-      return packRunBorder(docxRunBorder(values[0], values[1], values[2], values[3]));
+      return values[0] === "none" || values[0] === "nil" ? noRunBorder : packRunBorder(docxRunBorder(values[0], values[1], values[2], values[3]));
     };
     const runShading = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = pdf && await child(owner, properties, "shd");

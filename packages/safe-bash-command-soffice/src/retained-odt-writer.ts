@@ -186,6 +186,15 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (active.caps ? ' fo:text-transform="uppercase"' : "") +
             (active.position ? ` style:text-position="${active.position * 50 / (size ?? 11)}% 100%"` :
               verticalAlign || nextRepeatedEndnote ? ` style:text-position="${nextRepeatedEndnote || verticalAlign === "superscript" ? "super" : "sub"} 58%"` : "");
+          if (active.border) {
+            const border = active.border;
+            const kind = border.style === "thick" || !border.style ? "solid" : border.style === "dotDash" ? "dash-dot" : border.style === "dotDotDash" ? "dash-dot-dot" : border.style;
+            properties += ` loext:border="${border.width}pt ${kind} #${border.color}" loext:padding="${border.space}pt"`;
+            if (border.style === "double") {
+              const component = border.width / 3;
+              properties += ` loext:border-line-width="${component}pt ${component}pt ${component}pt"`;
+            }
+          } else if (active.borderNone) properties += ' loext:border="none" loext:padding="0pt"';
         }
         // Keep adjacent text in one span when its formatting and retained link are identical.
         const coalesced = opened && properties === currentProperties &&

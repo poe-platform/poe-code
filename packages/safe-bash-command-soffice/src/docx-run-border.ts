@@ -5,6 +5,9 @@ import { docxParagraphBorder, type DocxParagraphBorder } from "./docx-paragraph-
 
 export interface DocxRunBorder extends DocxParagraphBorder { style?: "double" | "dashed" | "dotted" | "thick" | "dotDotDash" | "dotDash" }
 
+// Retain an authored none/nil for editable exports without creating PDF paint.
+export const noRunBorder = 7n << 37n;
+
 export function docxRunBorder(style: string | undefined, size: string | undefined, color: string | undefined, space: string | undefined): DocxRunBorder | undefined {
   if (style !== "single" && style !== "double" && style !== "dashed" && style !== "dotted" && style !== "thick" && style !== "dotDotDash" && style !== "dotDash") return undefined;
   const border = docxParagraphBorder("single", size, color, space)!;
@@ -17,6 +20,7 @@ export function packRunBorder(border: DocxRunBorder | undefined): bigint {
   return border ? BigInt(parseInt(border.color, 16)) | BigInt((border.style === "double" ? border.width / 3 : border.width) * 8) << 24n | BigInt(border.space) << 32n | (border.style === "double" ? 1n : border.style === "dashed" ? 3n : border.style === "dotted" ? 2n : border.style === "thick" ? 4n : border.style === "dotDash" ? 6n : border.style === "dotDotDash" ? 5n : 0n) << 37n : 0n;
 }
 export function unpackRunBorder(value: bigint): DocxRunBorder | undefined {
+  if (value === noRunBorder) return undefined;
   const style = value >> 37n === 1n ? "double" : value >> 37n === 3n ? "dashed" : value >> 37n === 2n ? "dotted" : value >> 37n === 4n ? "thick" : value >> 37n === 5n ? "dotDotDash" : value >> 37n === 6n ? "dotDash" : undefined;
   return value ? {...(style ? {style} : {}), color: Number(value & 0xffffffn).toString(16).padStart(6, "0"), width: Number(value >> 24n & 255n) / 8 * (style === "double" ? 3 : 1), space: Number(value >> 32n & 31n)} : undefined;
 }

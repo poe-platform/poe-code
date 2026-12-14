@@ -3,7 +3,7 @@ import { docxCellDirection } from "./docx-cell-direction.js";
 import { docxRubyAlignment, docxRubyRuns, type DocxRuby } from "./docx-ruby.js";
 import { runKerning } from "./pptx-kerning.js";
 import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
-import { unpackRunBorder } from "./docx-run-border.js";
+import { noRunBorder, unpackRunBorder } from "./docx-run-border.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
 import { RetainedDocxBookmarks } from "./retained-docx-bookmarks.js";
@@ -574,7 +574,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         const reference = resolveNotes.has(name);
         const characterSpacing = !reference && !math ? Number(await runProperties?.spacing.get(BigInt(run.name.start)) ?? 2147483648n) - 2147483648 : 0;
-        let runBorder = !reference && !math && !image && !pageField ? unpackRunBorder(await runProperties?.borders.get(BigInt(run.name.start)) ?? 0n) : undefined;
+        const borderKey = !reference && !math && !image && !pageField ? await runProperties?.borders.get(BigInt(run.name.start)) ?? 0n : 0n;
+        const borderNone = borderKey === noRunBorder;
+        let runBorder = unpackRunBorder(borderKey);
         if (table && (runBorder?.style === "thick" || runBorder?.style === "dotDotDash" || runBorder?.style === "dotDash")) runBorder = undefined;
         const shading = !reference && !math && !image && !pageField ? await runProperties?.shading.get(BigInt(run.name.start)) ?? 0n : 0n;
         if (!table && shading && inherited & 8n && (rgb === 0n || rgb === 0x1000001n))
@@ -591,7 +593,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const boldCs = (!reference || name === "footnoteReference") && !math && !image && !pageField && Boolean(await runProperties?.boldsCs.get(BigInt(run.name.start)));
         const italicCs = (!reference || name === "footnoteReference") && !math && !image && Boolean(await runProperties?.italicsCs.get(BigInt(run.name.start)));
         const sizeCs = (!reference || name === "footnoteReference") && !math && !image && !pageField ? Number(await runProperties?.sizesCs.get(BigInt(run.name.start)) ?? 0n) / 2 : 0;
-        if (caps || ruby || combine || rotation || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || imprint || shadow || shading || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (caps || ruby || combine || rotation || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const endnote = name === "endnoteReference" ? await endnoteReferences.get(await literal(String(span.position))) : undefined;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
@@ -612,9 +614,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[87] = underline;
           bytes[88] = image ? 3 : 0;
           const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
-          if (!image && !math && (customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || sizeCs || italicCs || boldCs || fontFamilyCs || pageField === "PAGE" && background)) {
+          if (!image && !math && (customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyCs || pageField === "PAGE" && background)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({customNoteLabel: customMark?.text, endnote: endnote ? JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))) : undefined, ruby, combineBrackets, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({customNoteLabel: customMark?.text, endnote: endnote ? JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))) : undefined, ruby, combineBrackets, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
           if (background && !image && !math && !(bytes[118] & 2)) {

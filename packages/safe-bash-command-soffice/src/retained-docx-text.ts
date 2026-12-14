@@ -1417,6 +1417,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             for await (const numbering of xml.elements(properties.open + 1, properties.end, ["numFmt"], true)) format = (await value(xml, numbering, "val"))!;
             for await (const numbering of xml.elements(properties.open + 1, properties.end, ["numRestart"], true)) restart = (await value(xml, numbering, "val"))!;
           }
+          documentBlocks.noteNumberFormats[kind] = format;
           const eachPage = customMark === undefined && kind === "footnote" && restart === "eachPage";
           const number = start + (customMark === undefined ? resolvedNotes++ : resolvedNotes);
           const resolved = eachPage ? Number(await footnoteNumbers?.get(BigInt(reference.name.start)) ?? BigInt(start)) : number;

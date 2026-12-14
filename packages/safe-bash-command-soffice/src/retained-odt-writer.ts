@@ -493,7 +493,13 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const font = document.defaultFont, family = font?.fontFamily;
       yield encoder.encode(`<style:style style:name="Standard" style:family="paragraph"><style:text-properties fo:font-size="${font?.size ?? 11}pt" fo:font-family="${escape(!family || family === "Helvetica" ? "Liberation Sans" : family === "Times-Roman" ? "Liberation Serif" : family === "Courier" ? "Liberation Mono" : family)}" fo:font-weight="${font?.bold ? "bold" : "normal"}" fo:font-style="${font?.italic ? "italic" : "normal"}"/></style:style>`);
     }
-    if (endnoteCount) yield encoder.encode('<style:style style:name="EndnoteSymbol" style:family="text"/><style:style style:name="EndnoteAnchor" style:family="text"><style:text-properties style:text-position="super 58%"/></style:style><text:notes-configuration text:note-class="endnote" text:citation-style-name="EndnoteSymbol" text:citation-body-style-name="EndnoteAnchor" style:num-format="i" text:start-value="0"/>');
+    if (endnoteCount) yield encoder.encode('<style:style style:name="EndnoteSymbol" style:family="text"/><style:style style:name="EndnoteAnchor" style:family="text"><style:text-properties style:text-position="super 58%"/></style:style>');
+    for (const kind of ["footnote", "endnote"] as const) {
+      if (kind === "footnote" ? !hasFootnotes : !endnoteCount) continue;
+      const formats: Record<string, string> = {decimal: "1", upperRoman: "I", lowerRoman: "i", upperLetter: "A", lowerLetter: "a"};
+      const format = formats[document.noteNumberFormats[kind] ?? ""] ?? (kind === "endnote" ? "i" : "1");
+      yield encoder.encode(`<text:notes-configuration text:note-class="${kind}"${kind === "endnote" ? ' text:citation-style-name="EndnoteSymbol" text:citation-body-style-name="EndnoteAnchor"' : ""} style:num-format="${format}"${format === "A" || format === "a" ? ' style:num-letter-sync="true"' : ""} text:start-value="0"/>`);
+    }
     yield encoder.encode('</office:styles><office:automatic-styles>');
     yield* read(styleSpan);
     yield encoder.encode("</office:automatic-styles><office:master-styles>"); yield* read(masterSpan);

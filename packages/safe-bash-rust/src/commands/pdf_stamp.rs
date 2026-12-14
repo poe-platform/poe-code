@@ -764,7 +764,69 @@ impl PageSource<'_> {
                 src.append_page_contents(other.get(b"Contents"), &mut paint, |_| {})
                     .ok_or(BAD)?;
             }
-            if let Some(source) = attribute(src, &self.tree, &other, b"Resources", |_, v| Some(v)) {
+            let source = attribute(src, &self.tree, &other, b"Resources", |_, v| Some(v));
+            let group = if qpdf {
+                other.get(b"Group").and_then(|v| src.lookup_value(v))
+            } else {
+                None
+            };
+            if let Some((_, group @ Value::Dict(_))) = group {
+                // A graphics-state save cannot isolate transparency. Keep the
+                // stamp group and its resource namespace on a separate Form.
+                let bbox = trim_box(src, &self.tree, &other)
+                    .into_iter()
+                    .map(|n| Value::Word(n.to_string().into_bytes().into()))
+                    .collect();
+                let dict = Value::Dict(vec![
+                    (
+                        b"Type".as_slice().into(),
+                        Value::Word(b"/XObject".as_slice().into()),
+                    ),
+                    (
+                        b"Subtype".as_slice().into(),
+                        Value::Word(b"/Form".as_slice().into()),
+                    ),
+                    (b"BBox".as_slice().into(), Value::Array(bbox)),
+                    (b"Group".as_slice().into(), edit.copy(src, group, 0)?),
+                    (
+                        b"Resources".as_slice().into(),
+                        edit.copy(src, source.unwrap_or(Value::Dict(vec![])), 0)?,
+                    ),
+                ]);
+                let form = edit.allocate()?;
+                let mut body = Vec::new();
+                write_stream(
+                    &mut body,
+                    dict,
+                    &paint,
+                    Some(mode.unwrap_or(true)),
+                    edit.left,
+                    &edit.memory,
+                )?;
+                edit.store(form, body)?;
+                let found = res
+                    .iter()
+                    .find(|(k, _)| k.as_ref() == b"XObject")
+                    .and_then(|(_, v)| state.lookup(dst, edit.bodies, v));
+                let (owner, mut forms) = match found {
+                    Some((owner, Value::Dict(forms))) => (owner, forms),
+                    _ => (None, vec![]),
+                };
+                let name = loop {
+                    state.names += 1;
+                    let name = format!("QStp{}", state.names);
+                    if !forms.iter().any(|(key, _)| pdf_string::name(key) == name) {
+                        break name;
+                    }
+                };
+                forms.push((encode_name(&name).into(), Value::Ref(form)));
+                if let Some(owner) = owner {
+                    state.owners.insert(owner, forms);
+                } else {
+                    set(&mut res, b"XObject", Value::Dict(forms));
+                }
+                paint = format!("/{name} Do\n").into_bytes();
+            } else if let Some(source) = source {
                 for key in [
                     b"Font".as_slice(),
                     b"XObject",

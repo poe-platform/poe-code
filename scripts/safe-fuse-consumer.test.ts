@@ -186,6 +186,47 @@ it.each([
 });
 
 it.each([
+  ["buffered producer", "FUSE streamed write must settle before pulling another chunk"],
+  ["ignored short write", "FUSE streamed write lost bytes after short writes"],
+  ["ignored cancellation", "FUSE streamed write must preserve cancellation identity"],
+  ["unclosed producer", "Canceled FUSE streamed write must close its producer"]
+] as const)("rejects installed streamed writes with %s", async (failure, message) => {
+  vi.doMock("@poe-platform/safe-fs/core", async importOriginal => {
+    const original = await importOriginal<typeof import("@poe-platform/safe-fs/core")>();
+    return {
+      ...original,
+      async writeFuseFile(fs, path, input, options = {}) {
+        if (path !== "/stream-write" || input instanceof Uint8Array) {
+          return original.writeFuseFile(fs, path, input, options);
+        }
+        if (failure === "buffered producer") {
+          const chunks = [];
+          for await (const chunk of input) chunks.push(chunk);
+          return original.writeFuseFile(fs, path, (async function* () { yield* chunks; })(), options);
+        }
+        if (failure === "ignored short write") {
+          const write = fs.write!;
+          fs.write = async (...args) => {
+            await write(...args);
+            return args[3].length;
+          };
+          try { return await original.writeFuseFile(fs, path, input, options); }
+          finally { fs.write = write; }
+        }
+        if (failure === "ignored cancellation") {
+          return original.writeFuseFile(fs, path, input, { ...options, signal: undefined });
+        }
+        const iterator = input[Symbol.asyncIterator]();
+        return original.writeFuseFile(fs, path, {
+          [Symbol.asyncIterator]: () => ({ next: iterator.next.bind(iterator) })
+        }, options);
+      }
+    } satisfies typeof original;
+  });
+  await expect(import("./fixtures/safe-fuse-consumer.mjs")).rejects.toThrow(message);
+});
+
+it.each([
   ["ignored signal", "FUSE stream must preserve cancellation identity"],
   ["extra read", "Canceled FUSE stream must not read again"],
   ["leaked handle", "Canceled FUSE stream must release its handle"]

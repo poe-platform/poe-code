@@ -61,6 +61,55 @@ try {
       fs.release = release;
     }
   }
+  const write = fs.write;
+  let writes = 0;
+  fs.write = async (ino, handle, offset, bytes, options) => {
+    // Exercise the public helper against a valid adapter that settles short writes.
+    const count = await write.call(fs, ino, handle, offset, bytes.subarray(0, 2), options);
+    writes++;
+    return count;
+  };
+  fs.release = (...args) => {
+    releases++;
+    return release.call(fs, ...args);
+  };
+  try {
+    const beforeRelease = releases;
+    await writeFuseFile(fs, "/stream-write", (async function* () {
+      yield encoder.encode("first");
+      assert.ok(writes > 0, "FUSE streamed write must settle before pulling another chunk");
+      yield new Uint8Array();
+      yield encoder.encode("next");
+    })());
+    assert.equal(releases, beforeRelease + 1, "FUSE streamed write must release its handle");
+    assert.equal(decoder.decode(await readFuseFile(fs, "/stream-write")), "firstnext",
+      "FUSE streamed write lost bytes after short writes");
+
+    writes = 0;
+    const controller = new AbortController();
+    const canceled = new Error("cancel installed FUSE streamed write");
+    let closed = false;
+    const beforeCanceledRelease = releases;
+    await assert.rejects(writeFuseFile(fs, "/stream-write", (async function* () {
+      try {
+        yield encoder.encode("first");
+        assert.ok(writes > 0, "FUSE streamed write must settle before pulling another chunk");
+        controller.abort(canceled);
+        yield encoder.encode("unwritten");
+      } finally {
+        closed = true;
+      }
+    })(), { signal: controller.signal }), error => error === canceled,
+    "FUSE streamed write must preserve cancellation identity");
+    assert.ok(closed, "Canceled FUSE streamed write must close its producer");
+    assert.equal(releases, beforeCanceledRelease + 1, "Canceled FUSE streamed write must release its handle");
+    assert.equal(decoder.decode(await readFuseFile(fs, "/stream-write")), "first",
+      "Canceled FUSE streamed write must preserve only the settled prefix");
+  } finally {
+    fs.write = write;
+    fs.release = release;
+    await removeFusePath(fs, "/stream-write", { force: true });
+  }
   const original = await fs.lookup(fs.root, encoder.encode("file"));
   try {
     assert.ok(original.attr.revision, "Published FUSE entries need revisions");

@@ -1,5 +1,5 @@
 /** Recognized body fields; unsupported instructions retain their cached display text. */
-export function docxBodyField(instruction: string): false | "PAGE" | "NUMPAGES" | "TITLE" | "SUBJECT" | "COMMENTS" {
+export function docxBodyField(instruction: string): false | "PAGE" | "NUMPAGES" | "TITLE" | "SUBJECT" | "REVNUM" | "COMMENTS" {
   if (instruction.length > 256) return false;
   const words: string[] = [];
   let word = "";
@@ -11,8 +11,9 @@ export function docxBodyField(instruction: string): false | "PAGE" | "NUMPAGES" 
   if (words[0] === "DOCPROPERTY") {
     const property = words[1]?.startsWith('"') && words[1].endsWith('"') ? words[1].slice(1, -1) : words[1];
     if (property === "TITLE" || property === "SUBJECT" || property === "COMMENTS") words.splice(0, 2, property);
+    if (property === "REVISIONNUMBER") words.splice(0, 2, "REVNUM");
   }
-  return (words[0] === "PAGE" || words[0] === "NUMPAGES" || words[0] === "TITLE" || words[0] === "SUBJECT" || words[0] === "COMMENTS") && (words.length === 1 || words.length === 3 && words[1] === "\\*" && words[2] === "MERGEFORMAT") ? words[0] : false;
+  return (words[0] === "PAGE" || words[0] === "NUMPAGES" || words[0] === "TITLE" || words[0] === "SUBJECT" || words[0] === "REVNUM" || words[0] === "COMMENTS") && (words.length === 1 || words.length === 3 && words[1] === "\\*" && words[2] === "MERGEFORMAT") ? words[0] : false;
 }
 
 export function docxPageField(instruction: string): false | "PAGE" | "NUMPAGES" {
@@ -25,7 +26,7 @@ export class DocxBodyFields {
   private instruction = "";
   private result = false;
   suppress = false;
-  document: {name: "title" | "subject" | "description"; id: number; fixed: boolean} | undefined;
+  document: {name: "title" | "subject" | "editing-cycles" | "description"; id: number; fixed: boolean} | undefined;
   private id = 0;
   private fixed = false;
 
@@ -35,7 +36,7 @@ export class DocxBodyFields {
     } else if (type === "separate" && this.depth === 1 && !this.result) {
       this.result = true;
       const field = docxBodyField(this.instruction);
-      if (field === "TITLE" || field === "SUBJECT" || field === "COMMENTS") { this.document = {name: field === "TITLE" ? "title" : field === "SUBJECT" ? "subject" : "description", id: this.id, fixed: this.fixed}; return false; }
+      if (field === "TITLE" || field === "SUBJECT" || field === "REVNUM" || field === "COMMENTS") { this.document = {name: field === "TITLE" ? "title" : field === "SUBJECT" ? "subject" : field === "REVNUM" ? "editing-cycles" : "description", id: this.id, fixed: this.fixed}; return false; }
       this.suppress = !!field;
       return field;
     } else if (type === "end" && this.depth && --this.depth === 0) {

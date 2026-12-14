@@ -412,9 +412,9 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       }
       const token = await index.token(at);
       if (documentField && at >= documentField.end) documentField = undefined;
-      if (token.kind === "start-name" && ["title", "subject", "description"].includes(await index.name(token.range))) {
-        for await (const field of index.elements(at, end, ["title", "subject", "description"], true)) {
-          if (await attribute(field, "fixed") !== "true") documentField = {end: field.end, emitted: false, value: await index.name(field.name) === "title" ? blocks.documentTitle : await index.name(field.name) === "subject" ? blocks.documentSubject : blocks.documentDescription};
+      if (token.kind === "start-name" && ["title", "subject", "editing-cycles", "description"].includes(await index.name(token.range))) {
+        for await (const field of index.elements(at, end, ["title", "subject", "editing-cycles", "description"], true)) {
+          if (await attribute(field, "fixed") !== "true") documentField = {end: field.end, emitted: false, value: await index.name(field.name) === "title" ? blocks.documentTitle : await index.name(field.name) === "subject" ? blocks.documentSubject : await index.name(field.name) === "editing-cycles" ? blocks.documentRevision : blocks.documentDescription};
           break;
         }
       }

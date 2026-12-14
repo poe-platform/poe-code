@@ -6434,7 +6434,7 @@ export class Runtime {
       ...publicIO, ...{ xpgEcho: !!state.xpg_echo, shellStartedAt: state.shellStartedAt ??= Date.now() }, command: name, args: argumentValues.args, ...(allStrings ? {} : { argumentValues }), env,
       get cwd() { return contextCwd ??= state.cwd; }, set cwd(value: string) { contextCwd = value; },
       checkBudget: () => { this.commandSignal.throwIfAborted(); this.budget.yieldCheckpoint(); },
-      memoryBudget: this.budget.memoryBudget,
+      ...(this.budget.limits.maxMemoryBytes === Infinity ? {} : { memoryBudget: this.budget.memoryBudget }),
       commandDiscovery: {
         defaultPath: state.variables.PATH ?? (state.pathUnset ? undefined : defaultCommandPath),
         isExecutable: path => this.virtualExecutable(path) !== undefined,

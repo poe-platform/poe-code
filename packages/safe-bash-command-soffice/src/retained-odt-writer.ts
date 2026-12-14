@@ -57,7 +57,7 @@ function odtColumnWidths(widths: number[]): number[] {
 /** Reuse the retained Word reader and ZIP codec: media, XML and indexes stay in caller storage. */
 export async function retainTextOdt(storage: PagedStorage, document: RetainedOfficeBlocks, signal: AbortSignal): Promise<ZipSealedArchive> {
   const body = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), masters = new RetainedSpans(storage, signal);
-  const labelStyles = new RetainedSpans(storage, signal), paragraphStyles = new IntegerTable(storage);
+  const labelStyles = new RetainedSpans(storage, signal), paragraphStyles = new IntegerTable(storage), storyParagraphStyles = new IntegerTable(storage);
   const endnotes = new IntegerTable(storage), images = new IntegerTable(storage), encoder = new TextEncoder(), snapshot = document.snapshot();
   let serial = 0, imageCount = 0, endnoteCount = 0, hasFootnotes = false, hasTables = false, hasStories = false;
   const gutterAtTop = document.stories?.gutterAtTop;
@@ -431,9 +431,15 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         // Paragraph-style sizes remain named properties. Promoting them to
         // direct formatting changes Writer's shaping at equal-sized run edges.
         const inheritedSize = part.paragraphFont?.inheritedSize && part.paragraphFont.size;
-        const parent = inheritedSize ? `StoryParagraph${++serial}` : "";
-        if (parent) await append(labelStyles, `<style:style style:name="${parent}" style:family="paragraph"><style:text-properties fo:font-size="${inheritedSize}pt"/></style:style>`);
+        // Contextual spacing compares source style identity, even when two
+        // styles have equal formatting or a paragraph directly resets the flag.
+        const parent = part.context ? `DocxStoryParagraph${part.context.style}` : inheritedSize ? `StoryParagraph${++serial}` : "";
+        if (parent && (!part.context || !await storyParagraphStyles.get(BigInt(part.context.style)))) {
+          await append(labelStyles, `<style:style style:name="${parent}" style:family="paragraph">${inheritedSize ? `<style:text-properties fo:font-size="${inheritedSize}pt"/>` : ""}</style:style>`);
+          if (part.context) await storyParagraphStyles.set(BigInt(part.context.style), 1n);
+        }
         const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${part.alignment}" fo:margin-top="${part.before ?? 0}pt" fo:margin-bottom="${part.after ?? 0}pt"` +
+          (part.context ? ` style:contextual-spacing="${part.context.enabled}"` : "") +
           (line?.rule === "atLeast" ? ` style:line-height-at-least="${line.line / 20}pt"` : ` fo:line-height="${!line ? "normal" : line.rule === "exact" ? `${line.line / 20}pt` : `${Math.trunc(Math.round(line.line * 127 / 72) * 100 / 423)}%`}"`) + `><style:tab-stops>${tabs ?? ""}</style:tab-stops></style:paragraph-properties>` +
           (part.paragraphFont?.size || part.paragraphFont?.sourceFontFamily ? `<style:text-properties${part.paragraphFont.size && !inheritedSize ? ` fo:font-size="${part.paragraphFont.size}pt"` : ""}${part.paragraphFont.sourceFontFamily ? ` fo:font-family="${escape(part.paragraphFont.sourceFontFamily)}"` : ""}/>` : ""), "", parent);
         await append(masters, `${paragraphOpen ? "</text:p>" : ""}<text:p text:style-name="${name}">`);

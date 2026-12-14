@@ -1055,7 +1055,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const fontPosition = Number(await storyFonts?.paragraphStyles.get(key * 3n + 1n) ?? 0n);
                   const fontLength = Number(await storyFonts?.paragraphStyles.get(key * 3n + 2n) ?? 0n);
                   const paragraphSize = Number((paragraphRun >> 5n) & 2047n) / 2;
+                  const paragraphContext = await properties.contexts.get(key);
                   content.parts.push({
+                    ...(paragraphContext === undefined ? {} : {context: {style: Number(paragraphContext / 2n), enabled: paragraphContext % 2n === 1n}}),
                     ...(paragraphSize || fontLength || (paragraphRun & 6n) ? {paragraphFont: {
                       ...(paragraphSize ? {size: paragraphSize, inheritedSize: true} : {}),
                       ...(fontLength ? {sourceFontFamily: new TextDecoder().decode(await storage.read(fontPosition, fontLength))} : {}),

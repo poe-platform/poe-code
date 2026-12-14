@@ -707,11 +707,17 @@ class WasmShell {
     if (!limits || typeof limits !== "object" || !this.exports.safe_bash_set_limit) {
       return;
     }
+    const memory = limits.maxMemoryBytes;
+    if (memory !== undefined && memory !== Infinity && (!Number.isSafeInteger(memory) || memory < 0)) {
+      throw new RangeError("maxMemoryBytes must be a nonnegative safe integer or Infinity");
+    }
     for (const [k, v] of Object.entries(limits)) {
-      if (typeof v === "number" && Number.isFinite(v) && v >= 0) {
+      if (k === "maxMemoryBytes" ? v !== undefined : typeof v === "number" && Number.isFinite(v) && v >= 0) {
         const kb = this._allocBytes(encoder.encode(k));
         try {
-          this.exports.safe_bash_set_limit(this.sessionId, kb.ptr, kb.len, Math.trunc(v));
+          // Wasm32 cannot address more than 4 GiB. Saturate an unlimited or
+          // larger host allowance instead of wrapping it into a smaller quota.
+          this.exports.safe_bash_set_limit(this.sessionId, kb.ptr, kb.len, k === "maxMemoryBytes" ? Math.min(v, 0xffffffff) : Math.trunc(v));
         } finally {
           this._freeBytes(kb);
         }

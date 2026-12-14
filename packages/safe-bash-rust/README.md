@@ -140,6 +140,13 @@ unusable. Current-directory hashes are rechecked even with `checkhash` off.
 
 Inside a registered Rust command, `ctx.invoke(name, args, options, &mut stdin)` runs literal arguments in a child with the current filesystem and execution budget. It returns the exit status and both output streams; changes to the child’s variables and working directory stay in the child.
 
+`limits.maxMemoryBytes` accepts a nonnegative safe integer or `Infinity`; zero
+admits no PDF working memory. Omission retains Rust's existing 64 MiB default.
+The Wasm32 adapter saturates allowances above its 4 GiB address range instead of
+wrapping them. PDF decoded bytes use this allowance independently of
+`maxInputBytes`. Cooperative allocation accounting does not measure process RSS
+or include filesystem backing, runtime overhead or caller-owned buffers.
+
 Native Rust callers can pass `ExecOptions { fs: Some(filesystem), ..Default::default() }` to read and write a different `FuseFileSystem` for one call. Subsequent calls use the shell’s original filesystem. Rust image callers can also crop, resize with ImageMagick's default filter, and rotate or flip PNG buffers directly through `commands::archive::{crop_png, resize_png, orient_png}`, avoiding filesystem copies while retaining the command algorithms and metadata behavior. `shell.exec_with_stream(script, chunks)` takes an iterator of `Result<Vec<u8>, String>`. Commands pull stdin on demand and duplicated descriptors share unread bytes. Streamed calls use the native backend, including in hybrid mode, so an unknown command returns status 127 without replaying the script. TypeScript-only mode rejects streamed calls.
 
 Supply a live JavaScript filesystem with `new RustWasmBash({ fs, cwd })`. Commands and sessions use that root; `exec(script, { fs: other })` overrides it for one call. Host filesystem execution requires WebAssembly Promise Integration. Seed files through the supplied filesystem itself. With the built-in Wasm filesystem, the constructor accepts seed directories, files and symlinks, and `execSync` runs a script synchronously.

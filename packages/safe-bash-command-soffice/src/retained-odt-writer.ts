@@ -391,10 +391,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         await append(masters, "</text:span>"); textProperties = "";
       }
       if (tableOpen && (!("row" in part) || !part.continuesTable)) {
-        await append(masters, "</table:table><text:p>");
-        tableOpen = false; paragraphOpen = true;
+        await append(masters, "</table:table>");
+        tableOpen = false;
       }
-      if (!paragraphOpen && !tableOpen && !("alignment" in part)) {
+      if (!paragraphOpen && !tableOpen && !("alignment" in part) && !("row" in part)) {
         await append(masters, "<text:p>"); paragraphOpen = true;
       }
       if ("alignment" in part) {
@@ -435,7 +435,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           hasTables = true;
           const width = part.row.reduce((total, cell) => total + cell.width, 0);
           const name = await style("table", `<style:table-properties table:align="left" style:width="${width}pt"/>`);
-          await append(masters, `</text:p><table:table table:name="Story${++serial}" table:style-name="${name}">`);
+          await append(masters, `${paragraphOpen ? "</text:p>" : ""}<table:table table:name="Story${++serial}" table:style-name="${name}">`);
           for (const width of odtColumnWidths(part.row.map(cell => cell.width))) {
             const column = await style("table-column", `<style:table-column-properties style:column-width="${width}pt"/>`);
             await append(masters, `<table:table-column table:style-name="${column}"/>`);
@@ -449,7 +449,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     if (textProperties) await append(masters, "</text:span>");
     if (tableOpen) await append(masters, "</table:table>");
-    await append(masters, paragraphOpen ? "</text:p>" : "<text:p/>");
+    if (paragraphOpen) await append(masters, "</text:p>");
+    else if (!parts.length) await append(masters, "<text:p/>");
   };
   const lists: {id: number; number: number; item: "list-item" | "list-header"}[] = [];
   const previousLists = new IntegerTable(storage);

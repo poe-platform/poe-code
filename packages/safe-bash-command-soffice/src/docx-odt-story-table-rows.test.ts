@@ -27,7 +27,7 @@ function source(story: string) {
     "word/footer.xml": encode(`<w:ftr ${ns}>${story}</w:ftr>`)
   });
 }
-function inspect(output: Uint8Array, expected: string[][], between = false, widths = expected.map(() => 200), columns = expected.map(() => [60, 139.95])) {
+function inspect(output: Uint8Array, expected: (string | string[])[], widths = expected.filter(Array.isArray).map(() => 200), columns = expected.filter(Array.isArray).map(() => [60, 139.95])) {
   const parts = readZipArchiveEntries(output);
   const styles = [...elements(parseXml(decode(parts.get("styles.xml")), {retainContent: true}))];
   const content = [...elements(parseXml(decode(parts.get("content.xml")), {retainContent: true}))];
@@ -35,7 +35,9 @@ function inspect(output: Uint8Array, expected: string[][], between = false, widt
   for (const kind of ["header", "footer"]) {
     const story = styles.find(node => node.localName === kind)!;
     const tables = story.children.filter(node => node.localName === "table");
-    assert.deepEqual(tables.map(table => table.children.filter(node => node.localName === "table-row").map(text)), expected);
+    assert.deepEqual(story.children.map(node => node.localName), expected.map(block => Array.isArray(block) ? "table" : "p"), kind);
+    assert.deepEqual(story.children.map(node => node.localName === "table" ? node.children.filter(child => child.localName === "table-row").map(text) : text(node)), expected, kind);
+    assert.equal(new Set(tables.map(table => attr(table, "name"))).size, tables.length);
     for (const [index, table] of tables.entries()) {
       const styleName = attr(table, "style-name");
       assert.ok(styleName, `${kind} table must bind its width style`);
@@ -51,9 +53,11 @@ function inspect(output: Uint8Array, expected: string[][], between = false, widt
         return attr(columnStyle.children.find(node => node.localName === "table-column-properties")!, "column-width");
       }), columns[index]!.map(width => `${width}pt`));
       assert.ok(table.children.every(node => ["table-column", "table-row"].includes(node.localName)));
-      for (const row of table.children.filter(node => node.localName === "table-row")) assert.equal(row.children.length, 2);
+      for (const row of table.children.filter(node => node.localName === "table-row")) {
+        assert.equal(row.children.length, 2);
+        for (const cell of row.children) assert.deepEqual(cell.children.map(node => node.localName), ["p"]);
+      }
     }
-    assert.deepEqual(story.children.filter(node => node.localName === "p").map(text).filter(Boolean), between ? ["Between", "After table"] : ["After table"]);
     for (const span of [...elements(story)].filter(node => node.localName === "span")) {
       const style = styles.find(node => node.localName === "style" && attr(node, "name") === attr(span, "style-name"))!;
       assert.equal(attr(style.children[0]!, "font-weight"), "bold");
@@ -70,7 +74,25 @@ for (const shape of ["multi", "single", "separate", "adjacent", "paragraph"] as 
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  inspect(files.get("/source.odt")!, shape === "multi" ? [["A1B1", "A2B2"]] : shape === "single" ? [["A1B1"]] : shape === "paragraph" ? [] : [["A1B1"], ["A2B2"]], shape === "separate");
+  inspect(files.get("/source.odt")!, [...(shape === "multi" ? [["A1B1", "A2B2"]] : shape === "single" ? [["A1B1"]] : shape === "paragraph" ? [] : [["A1B1"], ...(shape === "separate" ? ["Between"] : []), ["A2B2"]]), "After table"]);
+  assert.deepEqual(input, original);
+});
+
+// Blank source paragraphs remain editable, including unstyled self-closing ones.
+for (const blocks of [
+  [["A1B1"]],
+  ["", ["A1B1"]],
+  [["A1B1"], ""],
+  ["", ["A1B1"], ""],
+  [["A1B1"], "", ["A1B1"]],
+  [["A1B1"], "Between", ["A1B1"]],
+  [["A1B1"], ["A1B1"]]
+] satisfies (string | string[])[][]) it(`preserves authored story blocks ${JSON.stringify(blocks)}`, async () => {
+  const input = source(blocks.map(block => Array.isArray(block) ? table([row("A1", "B1")]) : block ? paragraph(block) : "<w:p/>").join(""));
+  const original = input.slice(), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  inspect(files.get("/source.odt")!, blocks);
   assert.deepEqual(input, original);
 });
 
@@ -84,7 +106,7 @@ for (const [left, right] of [[96, 192], [144, 288], [144, 144], [108, 108], [216
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  inspect(files.get("/source.odt")!, [["AB", "AB"], ["SeparateTable"]], true, [width, 200], [[left === right ? left : left - 0.05, left === right ? right - 0.05 : right], [60, 139.95]]);
+  inspect(files.get("/source.odt")!, [["AB", "AB"], "Between", ["SeparateTable"], "After table"], [width, 200], [[left === right ? left : left - 0.05, left === right ? right - 0.05 : right], [60, 139.95]]);
   assert.deepEqual(input, original);
 });
 
@@ -124,7 +146,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel", 
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      inspect(await readFuseFile(backing, "/source.odt"), [["A1B1", "A2B2"]]);
+      inspect(await readFuseFile(backing, "/source.odt"), [["A1B1", "A2B2"], "After table"]);
     } else {
       if (mode === "nested table" || mode === "storage") {
         assert.equal((await pending).exitCode, 1);

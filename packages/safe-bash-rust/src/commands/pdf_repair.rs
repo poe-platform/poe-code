@@ -126,6 +126,7 @@ pub(super) fn recover<'a>(
     qpdf: bool,
     limits: &crate::ShellLimits,
 ) -> Result<(Objects<'a>, Value<'a>), &'static str> {
+    if limits.max_memory_bytes == 0 { return Err(super::DECODED_BYTE_LIMIT); }
     const INVALID: &str = "invalid PDF object graph";
     header_version(bytes).ok_or(INVALID)?;
     let mut objects = Objects::new(bytes, limits);

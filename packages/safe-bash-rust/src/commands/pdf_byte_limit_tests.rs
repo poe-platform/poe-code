@@ -6,9 +6,9 @@ use std::borrow::Cow;
 fn reader_uses_effective_caller_limits_before_indexing() {
     let bytes = super::empty_pdf(4096).unwrap();
     for (input, memory, expected) in [
-        (100 * 1024 * 1024, 512 * 1024 * 1024, 100 * 1024 * 1024),
+        (100 * 1024 * 1024, 512 * 1024 * 1024, 512 * 1024 * 1024),
         (8192, 2048, 2048),
-        (8192, 0, 8192),
+        (8192, 0, 0),
     ] {
         let limits = crate::ShellLimits {
             max_input_bytes: input,
@@ -16,6 +16,11 @@ fn reader_uses_effective_caller_limits_before_indexing() {
             ..Default::default()
         };
         assert_eq!(Objects::new(&bytes, &limits).remaining_bytes, expected);
+        if memory == 0 {
+            assert!(super::index(&bytes, "", true, &limits).is_err());
+            assert!(super::pdf_repair::recover(&bytes, Some(""), true, &limits).is_err());
+            continue;
+        }
         let (objects, _) = super::index(&bytes, "", true, &limits).unwrap();
         assert_eq!(objects.remaining_bytes, expected);
         let (objects, _) = super::pdf_repair::recover(&bytes, Some(""), true, &limits).unwrap();
@@ -78,10 +83,10 @@ fn qpdf_rewrite_honors_caller_decode_budget_without_publishing_partial_output() 
     let checksum = malformed.windows(b"\nendstream".len()).position(|w| w == b"\nendstream").unwrap() - 1;
     malformed[checksum] ^= 1;
     for (input, input_limit, memory_limit, expected_error) in [
-        (&input, 2048, 65536, "qpdf: PDF decoded byte limit exceeded\n"),
+        (&input, 2048, 65536, ""),
         (&input, 8192, 65536, ""),
         (&input, 8192, 2048, "qpdf: PDF decoded byte limit exceeded\n"),
-        (&input, 8192, 0, ""),
+        (&input, 8192, 0, "qpdf: PDF decoded byte limit exceeded\n"),
         (&malformed, 8192, 65536, "qpdf: invalid PDF object graph\n"),
     ] {
         let (mut shell, _) = crate::Shell::with_memory_fs();

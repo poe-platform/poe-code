@@ -579,11 +579,7 @@ impl<'a> Objects<'a> {
             streams: BTreeMap::new(),
             loading: BTreeSet::new(),
             tokens: Tokens::new(1_000_000),
-            remaining_bytes: if limits.max_memory_bytes == 0 {
-                limits.max_input_bytes
-            } else {
-                limits.max_input_bytes.min(limits.max_memory_bytes)
-            },
+            remaining_bytes: limits.max_memory_bytes,
             decoded_byte_limit_exceeded: false,
             preserve_hex: false,
             decode_error: None,
@@ -1028,6 +1024,7 @@ pub(super) fn encryption_status(bytes: &[u8], password: &str) -> Result<bool, &'
 }
 
 fn index<'a>(bytes: &'a [u8], password: &str, qpdf: bool, limits: &crate::ShellLimits) -> Result<(Objects<'a>, Value<'a>), &'static str> {
+    if limits.max_memory_bytes == 0 { return Err(DECODED_BYTE_LIMIT); }
     let mut objects = Objects::new(bytes, limits);
     let trailer = strict_index(&mut objects, qpdf);
     if objects.decoded_byte_limit_exceeded { return Err(DECODED_BYTE_LIMIT); }

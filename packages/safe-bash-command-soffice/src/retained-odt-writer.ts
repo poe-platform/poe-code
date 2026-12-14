@@ -1,3 +1,4 @@
+import type {RetainedBookmark} from "./retained-docx-bookmarks.js";
 import {createZipCodec, type ZipSealedArchive} from "@poe-code/office-package";
 import {readImageMetadataFromSource} from "@poe-code/image-ast";
 import {IntegerTable, type PagedStorage} from "@poe-code/safe-fs/storage";
@@ -136,8 +137,10 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     if (start < note.text.size || !paragraph) await emit(note.text.size);
   };
-  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], skip = 0, pictures?: {iterator: AsyncIterator<RetainedImage & {textOffset: number}>; next: IteratorResult<RetainedImage & {textOffset: number}>; offset: number}) => {
+  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], skip = 0, pictures?: {iterator: AsyncIterator<RetainedImage & {textOffset: number}>; next: IteratorResult<RetainedImage & {textOffset: number}>; offset: number}, bookmarks?: AsyncIterable<RetainedBookmark>) => {
     const iterator = runs[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+    const marks = bookmarks?.[Symbol.asyncIterator]();
+    let mark = await marks?.next();
     const bodies = notes.flatMap(line => typeof line === "string" || !line.content ? [] : [line.content]);
     let noteIndex = 0, repeatedEndnote = false, currentProperties = "";
     let run = await iterator.next(), position = 0, opened = false, current: typeof run.value;
@@ -228,6 +231,19 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         run = await iterator.next();
       }
     };
+    const insertBookmarks = async () => {
+      while (mark && !mark.done && mark.value.offset <= position) {
+        await close(); current = undefined; repeatedEndnote = false;
+        await append(output, `<text:${mark.value.kind} text:name="`);
+        const nameDecoder = new TextDecoder("utf-8", {ignoreBOM: true});
+        for await (const bytes of read(mark.value.name)) {
+          await append(output, escape(nameDecoder.decode(bytes, {stream: true})));
+          await yieldTurn(signal);
+        }
+        await append(output, `${escape(nameDecoder.decode())}"/>`);
+        mark = await marks!.next();
+      }
+    };
     const insertPictures = async () => {
       while (pictures && !pictures.next.done && pictures.next.value.textOffset <= pictures.offset + position) {
         await close(); current = undefined; repeatedEndnote = false;
@@ -240,22 +256,25 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         let offset = Math.min(bytes.length, Math.max(0, skip - position));
         position += offset;
         while (offset < bytes.length) {
+          await insertBookmarks();
           await insertPictures();
           await advanceRuns();
           const active = !run.done && run.value.start <= position ? run.value : undefined;
           await activate(active);
           const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position,
-            pictures && !pictures.next.done ? pictures.next.value.textOffset - pictures.offset - position : Infinity);
+            pictures && !pictures.next.done ? pictures.next.value.textOffset - pictures.offset - position : Infinity,
+            mark && !mark.done ? mark.value.offset - position : Infinity);
           if (!active?.noteLabel && !active?.image) await append(output, text(decoder.decode(bytes.subarray(offset, offset + count), {stream: true})));
           position += count; offset += count;
         }
         await yieldTurn(signal);
       }
+      await insertBookmarks();
       await insertPictures();
       await advanceRuns();
       await close();
       if (pictures) pictures.offset += position;
-    } finally { await iterator.return?.(); }
+    } finally { try { await iterator.return?.(); } finally { await marks?.return?.(); } }
   };
   const story = async (parts: DocxStories<SofficeSnapshot>["header"]) => {
     let paragraphOpen = false, tableOpen = false;
@@ -475,7 +494,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${alignment}"/>`);
               await append(body, `<text:p text:style-name="${name}">`);
               firstParagraph = false;
-              await styledText(body, paragraph.text, paragraph.styles, paragraph.notes, 0, pictures);
+              await styledText(body, paragraph.text, paragraph.styles, paragraph.notes, 0, pictures, paragraph.bookmarks);
             }
             if (firstParagraph) {
               await append(body, "<text:p>");
@@ -505,7 +524,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const outline = await document.outline(snapshot, block), tag = outline ? "text:h" : "text:p";
       await append(body, `<${tag} text:style-name="${paragraphStyle}"${outline ? ` text:outline-level="${outline.level}"` : ""}>`);
       if (image) await picture(body, image);
-      else await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), list?.prefixBytes);
+      else await styledText(body, document.streamBlock(snapshot, block), document.styles(snapshot, block), await document.footnotes(snapshot, block), list?.prefixBytes, undefined, document.bookmarkRanges?.(snapshot, block));
       await append(body, `</${tag}>`);
     }
     breakBefore = undefined; bodyStarted = true; pendingMaster = "";

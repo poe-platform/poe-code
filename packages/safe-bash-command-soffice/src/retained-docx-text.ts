@@ -6,6 +6,7 @@ import { docxDisplayUppercase, docxSmallCaps } from "./docx-small-caps.js";
 import { unpackRunBorder } from "./docx-run-border.js";
 import { retainDocumentProperty } from "./retained-document-property.js";
 import type { FootnoteLine } from "./docx-footnotes.js";
+import { RetainedDocxBookmarks } from "./retained-docx-bookmarks.js";
 import { RetainedDocxComments } from "./retained-docx-comments.js";
 import { retainTextPdf } from "./retained-pdf.js";
 import { retainDocxTableProperties } from "./retained-docx-table-properties.js";
@@ -203,6 +204,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const gap = await literal(separator), newline = await literal("\n"), tab = await literal("\t");
   const xml = await open(document);
   const comments = new RetainedDocxComments(storage, signal);
+  const bookmarks = new RetainedDocxBookmarks(storage, signal);
+  if (documentBlocks) documentBlocks.bookmarkRanges = (snapshot, index) => bookmarks.read(snapshot.firstBlock + index);
   let blocks = 0;
   const html = markup?.format === "html";
   const plainText = !documentBlocks && !markup && separator === "\n";
@@ -384,8 +387,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return {position: span.position + Math.max(0, first), size: first < 0 ? 0 : last - first};
   };
-  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false, table = false, automaticColor?: string): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot }> => {
+  const text = async (element: OfficeElement, preserveStyles = false, linkScope = element, heading = false, table = false, automaticColor?: string): Promise<SofficeSnapshot & { styles?: SofficeSnapshot; comments?: SofficeSnapshot; bookmarks?: SofficeSnapshot }> => {
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), points = new RetainedSpans(storage, signal);
+    const marks = new RetainedSpans(storage, signal), bookmarkStarts = new SpanMap(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
     let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
     const owners = docxRubyRuns(xml, linkScope)[Symbol.asyncIterator]();
@@ -402,7 +406,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const fields = new DocxBodyFields();
     let ruby: DocxRuby | undefined;
     async function* content(parent: OfficeElement): AsyncGenerator<OfficeElement> {
-      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", ...(inlinePictures ? ["drawing"] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
+      for await (const run of xml.elements(parent.open + 1, parent.end, ["pPr", "t", "sym", "tab", "br", "cr", "noBreakHyphen", ...(inlinePictures ? ["drawing"] : []), ...(documentBlocks ? ["ruby", "oMath", "oMathPara", "commentRangeEnd", "commentReference", "bookmarkStart", "bookmarkEnd"] : []), ...(documentBlocks || fieldValues ? ["fldSimple", "fldChar", "instrText"] : []), ...resolveNotes.keys()], true)) {
         if (await xml.name(run.name) === "ruby") {
           if (ruby) throw new Error("Unsupported nested DOCX ruby");
           let alignment: DocxRuby["alignment"] = "center", annotationSize: number | undefined, baseSize: number | undefined;
@@ -450,6 +454,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     for await (const run of contents) {
       if (run.first <= customMarkEnd) continue;
       const name = await xml.name(run.name);
+      if (name === "bookmarkStart" || name === "bookmarkEnd") { await bookmarks.endpoint(xml, run, length, marks, bookmarkStarts); continue; }
       if (name === "commentRangeEnd" || name === "commentReference") { await comments.endpoint(xml, run, length, points); continue; }
       if (name === "pPr") { propertiesEnd = run.end; continue; }
       if (run.first <= propertiesEnd) continue;
@@ -646,7 +651,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const joined = await runs.finish();
     // A standalone page break already has its paragraph's text boundary.
     if (plainText && pageBreaks === 1 && joined.size === 1 && await xml.name(element.name) === "p") return {position: joined.position, size: 0};
-    return {...joined, ...(preserveStyles ? {styles: await styles.finish(), comments: await points.finish()} : {})};
+    return {...joined, ...(preserveStyles ? {styles: await styles.finish(), comments: await points.finish(), bookmarks: await marks.finish()} : {})};
   };
   const inlineHtml = async (element: OfficeElement): Promise<SofficeSnapshot> => {
     const runs = new RetainedSpans(storage, signal);
@@ -1983,7 +1988,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const paragraphs = new RetainedSpans(storage, signal);
               const retainParagraph = async (paragraph: OfficeElement) => {
                 segmentNotes = [];
-                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill)), bytes = new Uint8Array(152), view = new DataView(bytes.buffer);
+                const span = await text(paragraph, true, paragraph, false, true, docxCellTextColor(fill)), bytes = new Uint8Array(168), view = new DataView(bytes.buffer);
                 if (await emptyMergeParagraphs.get(BigInt(paragraph.first))) return span;
                 const spacingIndex = BigInt(paragraph.first) * 4n;
                 [span.position, span.size, span.styles?.position ?? 0, span.styles?.size ?? 0,
@@ -2010,6 +2015,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   view.setFloat64(136, notes.position); view.setFloat64(144, notes.size);
                   segmentNotes = [];
                 }
+                view.setFloat64(152, span.bookmarks?.position ?? 0); view.setFloat64(160, span.bookmarks?.size ?? 0);
                 await paragraphs.add({position: await storage.append(bytes), size: bytes.length});
                 return span;
               };
@@ -2214,7 +2220,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 if (emptyEndnote) break;
               }
             }
-            if (value.size || emptyEndnote || value.comments?.size || list || plainText) {
+            if (value.size || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText) {
               const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
               const marker = documentBlocks && list?.marker && (list.caps ?? Boolean(inherited & 1n))
                 ? docxDisplayUppercase(list.marker, list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)))) : list?.marker;
@@ -2310,6 +2316,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 }
                 await documentBlocks.addFootnotes(segmentNotes);
                 if (value.comments?.size) await comments.attach(documentBlocks.snapshot().count, value.comments, prefix.length, marked.size);
+                if (value.bookmarks?.size) await bookmarks.attach(documentBlocks.snapshot().count, value.bookmarks, prefix.length);
                 await documentBlocks.paragraph(marked, paragraphHeading, value.styles, prefix.length, alignment, indent, tabStops);
                 if (indent) indent = {...indent, firstLine: 0};
               }

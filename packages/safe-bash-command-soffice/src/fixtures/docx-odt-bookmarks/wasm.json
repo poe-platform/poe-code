@@ -1,0 +1,75 @@
+{
+  "range": [
+    {
+      "text": "BeforeOpen targetAfter",
+      "marks": []
+    },
+    {
+      "text": "DestinationTARGETtail",
+      "marks": [
+        {
+          "tag": "bookmark-start",
+          "name": "Target_A",
+          "offset": 11
+        },
+        {
+          "tag": "bookmark-end",
+          "name": "Target_A",
+          "offset": 17
+        }
+      ]
+    }
+  ],
+  "point": [
+    {
+      "text": "BeforeOpen targetAfter",
+      "marks": []
+    },
+    {
+      "text": "DestinationTARGETtail",
+      "marks": [
+        {
+          "tag": "bookmark",
+          "name": "Target_A",
+          "offset": 11
+        }
+      ]
+    }
+  ],
+  "two": [
+    {
+      "text": "BeforeOpen targetAfter",
+      "marks": []
+    },
+    {
+      "text": "DestinationTARGETtail",
+      "marks": [
+        {
+          "tag": "bookmark-start",
+          "name": "Target_A",
+          "offset": 11
+        },
+        {
+          "tag": "bookmark-end",
+          "name": "Target_A",
+          "offset": 17
+        }
+      ]
+    },
+    {
+      "text": "SECOND",
+      "marks": [
+        {
+          "tag": "bookmark-start",
+          "name": "Target_B",
+          "offset": 0
+        },
+        {
+          "tag": "bookmark-end",
+          "name": "Target_B",
+          "offset": 6
+        }
+      ]
+    }
+  ]
+}

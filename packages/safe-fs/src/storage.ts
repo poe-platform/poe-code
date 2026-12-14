@@ -211,7 +211,7 @@ export class PagedStorage {
         const resident = this.page(Math.floor(target / this.pageBytes));
         const page = resident instanceof Promise ? await resident : resident;
         const count = Math.min(bytes.length - offset, this.pageBytes - target % this.pageBytes);
-        page.bytes.set(bytes.subarray(offset, offset + count), target % this.pageBytes);
+        page.bytes.set(count === bytes.length ? bytes : bytes.subarray(offset, offset + count), target % this.pageBytes);
         page.dirty = true;
         offset += count;
       }

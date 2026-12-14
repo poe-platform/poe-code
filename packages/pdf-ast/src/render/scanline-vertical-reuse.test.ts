@@ -73,3 +73,24 @@ it("accumulates vertical sample rows in one coverage pass", () => {
   expect(Array.from(pixels.subarray(4, 8))).toEqual([255, 0, 0, 255]);
   expect(writes).toBeLessThanOrEqual(7);
 });
+
+it("fills the fully covered interior of vertical intervals in bulk", () => {
+  const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 128, height: 8,
+    paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {
+      segments: [{ kind: "rect", x: 1.5, y: 0, width: 125, height: 8 }],
+      strokeWidth: 0, fillColor: { r: 1, g: 0, b: 0 }
+    } }] };
+  const fill = vi.spyOn(Uint8Array.prototype, "fill");
+  let pixels: Uint8Array, bulk: number;
+  try {
+    pixels = renderDisplayListToBitmap(page, { scale: 1 }).data;
+    bulk = fill.mock.calls.filter(([value]) => value === 16).length;
+  } finally { fill.mockRestore(); }
+  const expected = new Uint8Array(128 * 8 * 4).fill(255);
+  for (let y = 0; y < 8; y++) for (let x = 1; x <= 126; x++) {
+    const channel = x === 1 || x === 126 ? 128 : 0;
+    expected[(y * 128 + x) * 4 + 1] = expected[(y * 128 + x) * 4 + 2] = channel;
+  }
+  expect(pixels).toEqual(expected);
+  expect(bulk).toBe(1);
+});

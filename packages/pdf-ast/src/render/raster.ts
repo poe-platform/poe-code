@@ -1006,7 +1006,11 @@ function computeResidentScanlineCounts(edges: readonly Edge[], scanY: number,
         if (firstPixel === lastPixel) rowCounts[firstPixel] = rowCounts[firstPixel]! + (end - first) * rows;
         else {
           rowCounts[firstPixel] = rowCounts[firstPixel]! + (4 - first % 4) * rows;
-          for (let pixel = firstPixel + 1; pixel < lastPixel; pixel++) rowCounts[pixel] = rowCounts[pixel]! + 4 * rows;
+          // Sorted intervals cannot overlap an interior pixel. Four identical
+          // sample rows cover it completely; only their boundary pixels can
+          // share coverage with another interval. Short spans cost less inline.
+          if (rows === 4 && lastPixel - firstPixel > 32) rowCounts.fill(16, firstPixel + 1, lastPixel);
+          else for (let pixel = firstPixel + 1; pixel < lastPixel; pixel++) rowCounts[pixel] = rowCounts[pixel]! + 4 * rows;
           rowCounts[lastPixel] = rowCounts[lastPixel]! + (end - lastPixel * 4) * rows;
         }
       }

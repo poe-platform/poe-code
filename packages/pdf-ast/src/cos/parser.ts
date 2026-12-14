@@ -1,3 +1,4 @@
+import { PdfMemoryArena, type PdfMemoryBudget } from "../memory-budget.js";
 import { repairCandidateSteps } from "./repair-scanner.js";
 import { parseValueSteps } from "./value-parser.js";
 import { drainWork } from "../work.js";
@@ -22,6 +23,8 @@ import { CosByteLexer, type CosToken } from "./lexer.js";
 import { authenticateStandardEncryption, decryptCosDocumentSteps } from "./security.js";
 
 export interface ParseCosOptions {
+  /** Retained parser arenas belong to the caller until memoryBudget.close(). */
+  readonly memoryBudget?: PdfMemoryBudget | undefined;
   /** Recover damaged stream lengths at the first endstream, as QPDF does. */
   readonly streamRecovery?: "qpdf";
   /** Match qpdf: unknown xref entries are null; recovery replaces dangling roots with discovered catalogs. */
@@ -36,6 +39,7 @@ export interface ParseCosOptions {
 }
 
 export class ParsedCosDocument {
+  readonly memory: PdfMemoryArena | undefined;
   /** Report recoverable calculator errors while evaluating content. */
   onWarning?: ((message: string) => void) | undefined;
   version: string;
@@ -54,6 +58,7 @@ export class ParsedCosDocument {
   private readonly maxRecursionDepth: number;
 
   constructor(params: {
+    memory?: PdfMemoryArena | undefined;
     version: string;
     bytes: Uint8Array;
     objects: Map<number, PdfIndirectObject>;
@@ -66,6 +71,7 @@ export class ParsedCosDocument {
     maxDecompressedBytes?: number | undefined;
     maxRecursionDepth?: number | undefined;
   }) {
+    this.memory = params.memory;
     this.version = params.version;
     this.bytes = params.bytes;
     this.objects = params.objects;
@@ -93,6 +99,7 @@ export class ParsedCosDocument {
   }
 
   setObject(objectNumber: number, value: PdfCosNode, generationNumber = 0): void {
+    this.memory?.retain(256);
     this.objects.set(objectNumber, {
       objectNumber,
       generationNumber,
@@ -147,7 +154,7 @@ export class ParsedCosDocument {
       assertDecodedByteBudget(stream.decodedBytes.byteLength, this.maxDecompressedBytes);
       return stream.decodedBytes;
     }
-    const decoded = decodeStreamObject(stream, this.maxDecompressedBytes, n => this.resolve(n));
+    const decoded = decodeStreamObject(stream, this.maxDecompressedBytes, n => this.resolve(n), false, this.memory);
     assertDecodedByteBudget(decoded.byteLength, this.maxDecompressedBytes);
     (stream as { decodedBytes?: Uint8Array }).decodedBytes = decoded;
     return decoded;
@@ -169,7 +176,7 @@ export class ParsedCosDocument {
   }
 }
 
-function* parseNodeFromLexerSteps(lexer: CosByteLexer, bytes: Uint8Array, maxDepth: number, repair = false, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>, streamRecovery?: ParseCosOptions["streamRecovery"]): Generator<void, PdfCosNode | undefined, void> {
+function* parseNodeFromLexerSteps(lexer: CosByteLexer, bytes: Uint8Array, maxDepth: number, repair = false, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>, streamRecovery?: ParseCosOptions["streamRecovery"], memory?: PdfMemoryArena): Generator<void, PdfCosNode | undefined, void> {
   const work = parseValueSteps(lexer, maxDepth, repair, Infinity, { onWarning });
   try {
     let step = work.next();
@@ -179,7 +186,7 @@ function* parseNodeFromLexerSteps(lexer: CosByteLexer, bytes: Uint8Array, maxDep
         step = work.next();
       } else {
         if (step.value !== "token" && step.value.kind !== "dict") throw new TypeError("Stored values require asynchronous parsing");
-        step = work.next(step.value === "token" ? lexer.nextToken() : parseDictionaryStream(step.value, lexer, bytes, onWarning, xref, streamRecovery));
+        step = work.next(step.value === "token" ? lexer.nextToken() : parseDictionaryStream(step.value, lexer, bytes, onWarning, xref, streamRecovery, memory));
       }
     }
     return step.value;
@@ -190,14 +197,14 @@ function resolveIndirectIntegerFromBytes(
   bytes: Uint8Array,
   objectNumber: number,
   generationNumber: number,
-  xref?: ReadonlyMap<number, PdfXRefEntry>
+  xref?: ReadonlyMap<number, PdfXRefEntry>, memory?: PdfMemoryArena
 ): number | undefined {
   // Only the active xref identifies an object: matching text may be a suffix,
   // an obsolete revision, or bytes inside a stream.
   const entry = xref?.get(objectNumber);
   if (entry?.type !== "uncompressed" || entry.generationNumber !== generationNumber ||
       entry.offset === undefined || !Number.isSafeInteger(entry.offset) || entry.offset < 0 || entry.offset >= bytes.length) return undefined;
-  const lex = new CosByteLexer(bytes, entry.offset);
+  const lex = new CosByteLexer(bytes, entry.offset, undefined, undefined, undefined, memory?.retain.bind(memory));
   const object = lex.nextToken(), generation = lex.nextToken(), keyword = lex.nextToken();
   if (object?.kind !== "number" || !object.isInteger || object.value !== objectNumber ||
       generation?.kind !== "number" || !generation.isInteger || generation.value !== generationNumber ||
@@ -210,14 +217,14 @@ function resolveIndirectIntegerFromBytes(
   return undefined;
 }
 
-function findEndstreamBeforeEndobj(bytes: Uint8Array, fromIndex: number): number {
+function findEndstreamBeforeEndobj(bytes: Uint8Array, fromIndex: number, memory?: PdfMemoryArena): number {
   let searchPos = fromIndex;
   let firstMatch = -1;
   while (searchPos <= bytes.length - ENDSTREAM_BYTES.length) {
     const idx = findSubsequence(bytes, ENDSTREAM_BYTES, searchPos);
     if (idx < 0) break;
     if (firstMatch < 0) firstMatch = idx;
-    const lex = new CosByteLexer(bytes, idx + ENDSTREAM_BYTES.length);
+    const lex = new CosByteLexer(bytes, idx + ENDSTREAM_BYTES.length, undefined, undefined, undefined, memory?.retain.bind(memory));
     const nextTok = lex.nextToken();
     if (nextTok?.kind === "keyword" && nextTok.value === "endobj") {
       return idx;
@@ -228,7 +235,7 @@ function findEndstreamBeforeEndobj(bytes: Uint8Array, fromIndex: number): number
 }
 
 
-function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes: Uint8Array, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>, streamRecovery?: ParseCosOptions["streamRecovery"]): PdfCosNode {
+function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes: Uint8Array, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>, streamRecovery?: ParseCosOptions["streamRecovery"], memory?: PdfMemoryArena): PdfCosNode {
   const savedAfterDict = lexer.offset;
   const maybeStreamTok = lexer.nextToken();
   if (maybeStreamTok?.kind === "keyword" && maybeStreamTok.value === "stream") {
@@ -246,13 +253,13 @@ function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes:
       lengthEntry?.kind === "number"
         ? lengthEntry.value
         : lengthEntry?.kind === "ref"
-          ? resolveIndirectIntegerFromBytes(bytes, lengthEntry.objectNumber, lengthEntry.generationNumber, xref)
+          ? resolveIndirectIntegerFromBytes(bytes, lengthEntry.objectNumber, lengthEntry.generationNumber, xref, memory)
           : undefined;
     let rawStreamBytes: Uint8Array | undefined;
     let streamEnd = streamStart;
     if (resolvedLength !== undefined && resolvedLength >= 0 && streamStart + resolvedLength <= bytes.length) {
       const candidateEnd = streamStart + resolvedLength;
-      const tailLexer = new CosByteLexer(bytes, candidateEnd);
+      const tailLexer = new CosByteLexer(bytes, candidateEnd, undefined, undefined, undefined, memory?.retain.bind(memory));
       let endToken: CosToken | undefined;
       try {
         endToken = tailLexer.nextToken();
@@ -270,7 +277,7 @@ function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes:
       onWarning?.(`Recovered stream length at byte offset ${streamStart}`);
       const marker = streamRecovery === "qpdf"
         ? findSubsequence(bytes, ENDSTREAM_BYTES, streamStart)
-        : findEndstreamBeforeEndobj(bytes, streamStart);
+        : findEndstreamBeforeEndobj(bytes, streamStart, memory);
       if (marker < 0) {
         throw new PdfError("E_PARSE", "Missing endstream keyword in PDF stream object");
       }
@@ -327,10 +334,10 @@ function parseHeader(bytes: Uint8Array): { version: string; offset: number } {
   return { version: head.slice(idx + 5, idx + 8), offset: idx };
 }
 
-function* parseObjectAtOffsetSteps(bytes: Uint8Array, offset: number, maxRecursionDepth: number, repair = false, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>, streamRecovery?: ParseCosOptions["streamRecovery"]): Generator<void, PdfIndirectObject, void> {
+function* parseObjectAtOffsetSteps(bytes: Uint8Array, offset: number, maxRecursionDepth: number, repair = false, onWarning?: ParseCosOptions["onWarning"], xref?: ReadonlyMap<number, PdfXRefEntry>, streamRecovery?: ParseCosOptions["streamRecovery"], memory?: PdfMemoryArena): Generator<void, PdfIndirectObject, void> {
   yield;
 
-  const lexer = new CosByteLexer(bytes, offset);
+  const lexer = new CosByteLexer(bytes, offset, undefined, undefined, undefined, memory?.retain.bind(memory));
   const objNumTok = lexer.nextToken();
   const genNumTok = lexer.nextToken();
   const objKwTok = lexer.nextToken();
@@ -342,7 +349,7 @@ function* parseObjectAtOffsetSteps(bytes: Uint8Array, offset: number, maxRecursi
   ) {
     throw new PdfError("E_PARSE", `Malformed indirect object header at byte offset ${offset}`);
   }
-  const value = (yield* parseNodeFromLexerSteps(lexer, bytes, maxRecursionDepth, repair, onWarning, xref, streamRecovery));
+  const value = (yield* parseNodeFromLexerSteps(lexer, bytes, maxRecursionDepth, repair, onWarning, xref, streamRecovery, memory));
   if (!value) {
     throw new PdfError("E_PARSE", `Empty indirect object ${objNumTok.value} at offset ${offset}`);
   }
@@ -354,14 +361,14 @@ function* parseObjectAtOffsetSteps(bytes: Uint8Array, offset: number, maxRecursi
   };
 }
 
-function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDecompressedBytes: number, maxRecursionDepth: number, maxObjects: number, onWarning?: ParseCosOptions["onWarning"], xrefMode?: ParseCosOptions["xrefMode"], headerOffset = 0, previousRevision = false, streamRecovery?: ParseCosOptions["streamRecovery"]): Generator<void, PdfRevision, void> {
+function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDecompressedBytes: number, maxRecursionDepth: number, maxObjects: number, onWarning?: ParseCosOptions["onWarning"], xrefMode?: ParseCosOptions["xrefMode"], headerOffset = 0, previousRevision = false, streamRecovery?: ParseCosOptions["streamRecovery"], memory?: PdfMemoryArena): Generator<void, PdfRevision, void> {
   yield;
   let work = 0;
 
   if (!Number.isSafeInteger(xrefOffset) || xrefOffset < headerOffset || xrefOffset >= bytes.length) {
     throw new PdfError("E_PARSE", `Invalid xref offset: ${xrefOffset}`);
   }
-  const lexer = new CosByteLexer(bytes, xrefOffset);
+  const lexer = new CosByteLexer(bytes, xrefOffset, undefined, undefined, undefined, memory?.retain.bind(memory));
   const firstTok = lexer.nextToken();
   if (!firstTok) {
     throw new PdfError("E_PARSE", `Empty xref at offset ${xrefOffset}`);
@@ -426,7 +433,7 @@ function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDec
         if (entries.size > maxObjects + 1) throw new PdfError("E_LIMIT", "PDF object count limit exceeded while reading xref entries");
       }
     }
-    const trailerNode = (yield* parseNodeFromLexerSteps(lexer, bytes, maxRecursionDepth));
+    const trailerNode = (yield* parseNodeFromLexerSteps(lexer, bytes, maxRecursionDepth, undefined, undefined, undefined, undefined, memory));
     if (!trailerNode || trailerNode.kind !== "dict") {
       throw new PdfError("E_PARSE", "Missing trailer dictionary after xref table");
     }
@@ -440,7 +447,7 @@ function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDec
   }
 
   // Cross-reference stream (PDF 1.5+)
-  const xrefObj = (yield* parseObjectAtOffsetSteps(bytes, xrefOffset, maxRecursionDepth, false, onWarning, undefined, streamRecovery));
+  const xrefObj = (yield* parseObjectAtOffsetSteps(bytes, xrefOffset, maxRecursionDepth, false, onWarning, undefined, streamRecovery, memory));
   if (xrefObj.value.kind !== "stream") {
     throw new PdfError("E_PARSE", `Expected xref table or XRef stream at offset ${xrefOffset}`);
   }
@@ -477,7 +484,7 @@ function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDec
     subsections.push([0, sizeNode.value]);
   }
 
-  const decoded = decodeStreamObject(xrefObj.value, maxDecompressedBytes);
+  const decoded = decodeStreamObject(xrefObj.value, maxDecompressedBytes, undefined, false, memory);
   const entries = new Map<number, PdfXRefEntry>();
   let pos = 0;
 
@@ -546,7 +553,7 @@ function* parseXrefRevisionAtSteps(bytes: Uint8Array, xrefOffset: number, maxDec
   };
 }
 
-function* repairScanCosDocumentSteps(bytes: Uint8Array, maxObjects: number, maxRecursionDepth: number, streamRecovery?: ParseCosOptions["streamRecovery"]): Generator<void, {
+function* repairScanCosDocumentSteps(bytes: Uint8Array, maxObjects: number, maxRecursionDepth: number, streamRecovery?: ParseCosOptions["streamRecovery"], memory?: PdfMemoryArena): Generator<void, {
   objects: Map<number, PdfIndirectObject>;
   trailers: PdfCosDict[];
 }, void> {
@@ -565,12 +572,12 @@ function* repairScanCosDocumentSteps(bytes: Uint8Array, maxObjects: number, maxR
       else {
         try {
           if (request.kind === "trailer") {
-            const lexer = new CosByteLexer(bytes, request.offset);
-            const value = yield* parseNodeFromLexerSteps(lexer, bytes, maxRecursionDepth, true);
+            const lexer = new CosByteLexer(bytes, request.offset, undefined, undefined, undefined, memory?.retain.bind(memory));
+            const value = yield* parseNodeFromLexerSteps(lexer, bytes, maxRecursionDepth, true, undefined, undefined, undefined, memory);
             if (value?.kind === "dict") trailers.push(value);
             result = lexer.offset;
           } else {
-            const parsed = yield* parseObjectAtOffsetSteps(bytes, request.offset, maxRecursionDepth, true, undefined, undefined, streamRecovery);
+            const parsed = yield* parseObjectAtOffsetSteps(bytes, request.offset, maxRecursionDepth, true, undefined, undefined, streamRecovery, memory);
             objects.set(parsed.objectNumber, parsed);
             if (parsed.value.kind === "stream") {
               const type = dictGet(parsed.value.dict, "Type");
@@ -590,7 +597,7 @@ function* repairScanCosDocumentSteps(bytes: Uint8Array, maxObjects: number, maxR
   return { objects, trailers };
 }
 
-function* unpackRecoveredObjectsSteps(objects: Map<number, PdfIndirectObject>, maxObjects: number, maxDecompressedBytes: number, maxRecursionDepth: number): Generator<void, void, void> {
+function* unpackRecoveredObjectsSteps(objects: Map<number, PdfIndirectObject>, maxObjects: number, maxDecompressedBytes: number, maxRecursionDepth: number, memory?: PdfMemoryArena): Generator<void, void, void> {
   yield;
   let work = 0;
 
@@ -602,7 +609,7 @@ function* unpackRecoveredObjectsSteps(objects: Map<number, PdfIndirectObject>, m
       const t = dictGet(obj.value.dict, "Type");
       if (t?.kind === "name" && t.decoded === "ObjStm") {
         try {
-          for (const [unpackedNum, unpackedVal] of (yield* unpackObjectStreamSteps(obj.value, maxDecompressedBytes, maxRecursionDepth, true)).entries()) {
+          for (const [unpackedNum, unpackedVal] of (yield* unpackObjectStreamSteps(obj.value, maxDecompressedBytes, maxRecursionDepth, true, undefined, memory)).entries()) {
       if (++work % 16 === 0) yield;
 
             if (!objects.has(unpackedNum)) {
@@ -650,7 +657,7 @@ function* unpackObjectStreamSteps(
   maxDecompressedBytes: number,
   maxRecursionDepth: number,
   repair = false,
-  onWarning?: ParseCosOptions["onWarning"]
+  onWarning?: ParseCosOptions["onWarning"], memory?: PdfMemoryArena
 ): Generator<void, Map<number, PdfCosNode>, void> {
   yield;
   let work = 0;
@@ -660,8 +667,8 @@ function* unpackObjectStreamSteps(
   if (nNode?.kind !== "number" || firstNode?.kind !== "number") {
     throw new PdfError("E_PARSE", "Invalid /ObjStm dictionary: missing /N or /First");
   }
-  const decoded = decodeStreamObject(streamObj, maxDecompressedBytes);
-  const headerLexer = new CosByteLexer(decoded, 0);
+  const decoded = decodeStreamObject(streamObj, maxDecompressedBytes, undefined, false, memory);
+  const headerLexer = new CosByteLexer(decoded, 0, undefined, undefined, undefined, memory?.retain.bind(memory));
   const pairs: Array<{ objectNumber: number; relativeOffset: number }> = [];
   for (let i = 0; i < nNode.value; i++) {
       if (++work % 16 === 0) yield;
@@ -677,8 +684,8 @@ function* unpackObjectStreamSteps(
       if (++work % 16 === 0) yield;
 
     try {
-      const valLexer = new CosByteLexer(decoded, firstNode.value + pair.relativeOffset);
-      const node = (yield* parseNodeFromLexerSteps(valLexer, decoded, maxRecursionDepth, repair, onWarning));
+      const valLexer = new CosByteLexer(decoded, firstNode.value + pair.relativeOffset, undefined, undefined, undefined, memory?.retain.bind(memory));
+      const node = (yield* parseNodeFromLexerSteps(valLexer, decoded, maxRecursionDepth, repair, onWarning, undefined, undefined, memory));
       if (node) {
         result.set(pair.objectNumber, node);
       }
@@ -692,6 +699,8 @@ function* unpackObjectStreamSteps(
 
 export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptions = {}): Generator<void, ParsedCosDocument, void> {
   yield;
+  const memory = options.memoryBudget ? new PdfMemoryArena(options.memoryBudget) : undefined;
+  memory?.retain(bytes.buffer.byteLength);
   let work = 0;
 
   const { version, offset: headerOffset } = parseHeader(bytes);
@@ -719,7 +728,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
       throw new PdfError("E_PARSE", "Invalid PDF trailer: missing startxref");
     }
   } else {
-    const startLexer = new CosByteLexer(bytes, startXrefIdx + STARTXREF_BYTES.length);
+    const startLexer = new CosByteLexer(bytes, startXrefIdx + STARTXREF_BYTES.length, undefined, undefined, undefined, memory?.retain.bind(memory));
     const offsetTok = startLexer.nextToken();
     if (offsetTok?.kind !== "number") {
       if (recovery === "repair") {
@@ -735,7 +744,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
       if (++work % 16 === 0) yield;
 
           visitedOffsets.add(currentXrefOffset);
-          const rev: PdfRevision = (yield* parseXrefRevisionAtSteps(bytes, currentXrefOffset, maxDecompressedBytes, maxRecursionDepth, maxObjects, options.onWarning, options.xrefMode, headerOffset, revisions.length > 0, options.streamRecovery));
+          const rev: PdfRevision = (yield* parseXrefRevisionAtSteps(bytes, currentXrefOffset, maxDecompressedBytes, maxRecursionDepth, maxObjects, options.onWarning, options.xrefMode, headerOffset, revisions.length > 0, options.streamRecovery, memory));
           revisions.push(rev);
           for (const [num, entry] of rev.entries.entries()) {
       if (++work % 16 === 0) yield;
@@ -790,7 +799,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
       if (++work % 16 === 0) yield;
 
         if (entry.type !== "uncompressed") continue;
-        const parsed = (yield* parseObjectAtOffsetSteps(bytes, entry.offset ?? 0, maxRecursionDepth, recovery === "repair", options.onWarning, mergedXref, options.streamRecovery));
+        const parsed = (yield* parseObjectAtOffsetSteps(bytes, entry.offset ?? 0, maxRecursionDepth, recovery === "repair", options.onWarning, mergedXref, options.streamRecovery, memory));
         // PDF.js fetchUncompressed validates both identifiers before using the
         // object. Bad offsets can otherwise silently substitute another object.
         if (parsed.objectNumber !== objNum || parsed.generationNumber !== (entry.generationNumber ?? 0)) {
@@ -811,7 +820,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
     }
     useRepair = true;
     options.onWarning?.("Damaged cross-reference data; reconstructing cross-reference table");
-    const scanned = (yield* repairScanCosDocumentSteps(bytes, maxObjects, maxRecursionDepth, options.streamRecovery));
+    const scanned = (yield* repairScanCosDocumentSteps(bytes, maxObjects, maxRecursionDepth, options.streamRecovery, memory));
     objects = scanned.objects;
     revisions.length = 0;
     mergedXref.clear();
@@ -853,7 +862,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
     encryptRef = encrypt?.kind === "ref" ? encrypt : undefined;
     idArray = id?.kind === "array" ? id : undefined;
     // Without any trailer, an unencrypted catalog may itself be compressed.
-    if (!rootRef && !encryptNode) (yield* unpackRecoveredObjectsSteps(objects, maxObjects, maxDecompressedBytes, maxRecursionDepth));
+    if (!rootRef && !encryptNode) (yield* unpackRecoveredObjectsSteps(objects, maxObjects, maxDecompressedBytes, maxRecursionDepth, memory));
     const fallback = recoveredReferences(objects);
     rootRef ??= fallback.rootRef;
     infoRef ??= fallback.infoRef;
@@ -863,6 +872,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
   }
 
   const doc = new ParsedCosDocument({
+    memory,
     version,
     bytes,
     objects,
@@ -898,7 +908,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
   }
 
   if (useRepair) {
-    (yield* unpackRecoveredObjectsSteps(objects, maxObjects, maxDecompressedBytes, maxRecursionDepth));
+    (yield* unpackRecoveredObjectsSteps(objects, maxObjects, maxDecompressedBytes, maxRecursionDepth, memory));
     const fallback = recoveredReferences(objects);
     if (options.xrefMode === "qpdf" && !doc.getObject(doc.rootRef.objectNumber) && fallback.rootRef) {
       doc.rootRef = fallback.rootRef;
@@ -917,7 +927,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
       if (!unpacked) {
         const stmObj = objects.get(entry.objectStreamNumber)?.value;
         if (stmObj?.kind === "stream") {
-          unpacked = (yield* unpackObjectStreamSteps(stmObj, maxDecompressedBytes, maxRecursionDepth, recovery === "repair", options.onWarning));
+          unpacked = (yield* unpackObjectStreamSteps(stmObj, maxDecompressedBytes, maxRecursionDepth, recovery === "repair", options.onWarning, memory));
           objStmCache.set(entry.objectStreamNumber, unpacked);
         }
       }

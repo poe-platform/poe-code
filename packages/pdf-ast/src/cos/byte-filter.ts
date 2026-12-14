@@ -3,6 +3,7 @@ import {RustByteDecoder, CodecFormat, CodecStatus} from "safe-bash-byte-codec-en
 import {PdfError} from "../errors.js";
 import type {PdfFilterDecodeParms} from "./filters.js";
 import type {PdfInflateOptions} from "./flate-stream.js";
+import type {PdfMemoryArena} from "../memory-budget.js";
 
 const errors: Readonly<Partial<Record<CodecStatus, string>>> = {
   [CodecStatus.Invalid]: "Invalid LZW code in stream",
@@ -13,13 +14,15 @@ const errors: Readonly<Partial<Record<CodecStatus, string>>> = {
 };
 
 export function createPdfByteFilterDecoder(format: CodecFormat, earlyChange = 1) {
-  return (bytes: Uint8Array, maximum = Infinity): Uint8Array => {
+  return (bytes: Uint8Array, maximum = Infinity, memory?: PdfMemoryArena): Uint8Array => {
     if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("Invalid maxDecodedBytes");
-    const codec = new RustByteDecoder(format, earlyChange), chunks: Uint8Array[] = [];
+    const codec = new RustByteDecoder(format, earlyChange, false, memory?.budget), chunks: Uint8Array[] = [];
     let at = 0, total = 0;
     try {
       for (;;) {
-        const output = new Uint8Array(Math.min(65536, maximum - total));
+        const capacity = Math.min(65536, maximum - total);
+        memory?.retain(capacity + 64);
+        const output = new Uint8Array(capacity);
         const step = codec.push(bytes.subarray(at), output, true);
         at += step.read; total += step.written;
         if (step.status === CodecStatus.Finalize) at = bytes.length;
@@ -30,6 +33,7 @@ export function createPdfByteFilterDecoder(format: CodecFormat, earlyChange = 1)
         if (step.status === CodecStatus.End || (step.status === CodecStatus.Input && at === bytes.length)) break;
       }
     } finally {codec.close();}
+    memory?.retain(total);
     const output = new Uint8Array(total);
     let offset = 0;
     for (const chunk of chunks) {output.set(chunk, offset); offset += chunk.length;}

@@ -31,6 +31,7 @@ import {
 } from "../ast.js";
 import { PdfError } from "../errors.js";
 import type { ParsedCosDocument } from "./parser.js";
+import type { PdfMemoryArena } from "../memory-budget.js";
 import { decodeStreamObject } from "./filters.js";
 import { assertDecodedByteBudget } from "./limits.js";
 import { serializeCosDocumentSteps, type SerializeCosOptions } from "./writer.js";
@@ -541,20 +542,22 @@ function isSignatureDictionary(node: PdfCosDict): boolean {
 export function* transformNodeStringsAndStreamsSteps(
   node: PdfCosNode,
   transform: (bytes: Uint8Array) => Uint8Array,
-  transformStream?: (stream: PdfCosStream) => PdfCosStream
+  transformStream?: (stream: PdfCosStream) => PdfCosStream,
+  memory?: PdfMemoryArena
 ): Generator<void, PdfCosNode, void> {
   yield;
+  memory?.retain(256 + (node.kind === "string" ? node.bytes.length * 8 + 1024 : node.kind === "stream" ? node.rawBytes.length * 8 + 1024 : 0));
   switch (node.kind) {
     case "string": return { kind: "string", format: "hex", bytes: transform(node.bytes) };
     case "array": {
       const items: PdfCosNode[] = [];
-      for (const item of node.items) items.push(yield* transformNodeStringsAndStreamsSteps(item, transform, transformStream));
+      for (const item of node.items) items.push(yield* transformNodeStringsAndStreamsSteps(item, transform, transformStream, memory));
       return { kind: "array", items };
     }
     case "dict": {
       const signature = isSignatureDictionary(node);
       const entries: PdfCosDict["entries"] = [];
-      for (const e of node.entries) entries.push({ key: e.key, value: signature && e.key.decoded === "Contents" ? e.value : yield* transformNodeStringsAndStreamsSteps(e.value, transform, transformStream) });
+      for (const e of node.entries) entries.push({ key: e.key, value: signature && e.key.decoded === "Contents" ? e.value : yield* transformNodeStringsAndStreamsSteps(e.value, transform, transformStream, memory) });
       return { kind: "dict", entries };
     }
     case "stream": {
@@ -562,7 +565,7 @@ export function* transformNodeStringsAndStreamsSteps(
       if (type?.kind === "name" && type.decoded === "XRef") return node;
       const stream = transformStream ? transformStream(node) : { ...node, rawBytes: transform(node.rawBytes) };
       const entries: PdfCosDict["entries"] = [];
-      for (const e of stream.dict.entries) entries.push({ key: e.key, value: e.key.decoded === "Length" ? cosNumber(stream.rawBytes.length) : yield* transformNodeStringsAndStreamsSteps(e.value, transform, transformStream) });
+      for (const e of stream.dict.entries) entries.push({ key: e.key, value: e.key.decoded === "Length" ? cosNumber(stream.rawBytes.length) : yield* transformNodeStringsAndStreamsSteps(e.value, transform, transformStream, memory) });
       return { kind: "stream", dict: { kind: "dict", entries }, rawBytes: stream.rawBytes };
     }
     default: return node;
@@ -683,6 +686,7 @@ export function createPdfEncryption(options: EncryptPdfOptions = {}) {
 export function* prepareEncryptedCosDocumentSteps(doc: ParsedCosDocument, options: EncryptPdfOptions = {}): Generator<void, SerializeCosOptions, void> {
   yield;
 
+  doc.memory?.retain(1024 * 1024 + doc.objects.size * 256); // Password hashing, cipher scratch and output object table.
   const { state, encryptDict, idBytes, revision } = createPdfEncryption(options);
   let maxObjNum = 0;
   for (const obj of doc.objects.values()) maxObjNum = Math.max(maxObjNum, obj.objectNumber);
@@ -702,7 +706,7 @@ export function* prepareEncryptedCosDocumentSteps(doc: ParsedCosDocument, option
           return { ...stream, dict, rawBytes };
         }
         return { ...stream, rawBytes: encryptPdfBuffer(state, obj.objectNumber, obj.generationNumber, stream.rawBytes, stream.dict) };
-      }
+      }, doc.memory
     ));
     encryptedObjects.push({ objectNumber: obj.objectNumber, generationNumber: obj.generationNumber, value: transformed });
   }
@@ -714,7 +718,7 @@ export function* prepareEncryptedCosDocumentSteps(doc: ParsedCosDocument, option
   // R6 is also supported by PDF 1.7 Adobe extension level 8.
   const minimumVersion = revision === 6 ? (level?.kind === "number" && level.value >= 8 ? 1.7 : 2) : revision === 2 ? 1.1 : 1.4;
   return {
-    trailer: doc.trailer, objects: encryptedObjects, rootRef: doc.rootRef, infoRef: doc.infoRef,
+    memory: doc.memory, trailer: doc.trailer, objects: encryptedObjects, rootRef: doc.rootRef, infoRef: doc.infoRef,
     encryptRef: cosRef(encryptObjNum), encryption: state,
     idArray: cosArray([cosHexString(idBytes), cosHexString(idBytes)]),
     version: options.encryption ? doc.version : Number(doc.version) < minimumVersion ? minimumVersion.toFixed(1) : doc.version,
@@ -737,6 +741,7 @@ function decryptStream(
 ): PdfCosStream {
   const type = doc.resolve(dictGet(stream.dict, "Type"));
   const decrypt = (bytes: Uint8Array, cryptName?: Name) => {
+    doc.memory?.retain(bytes.length * 8 + 1024);
     const input = new Stream(bytes);
     input.dict = new Dict();
     if (type?.kind === "name") input.dict.set("Type", Name.get(type.decoded));
@@ -761,7 +766,7 @@ function decryptStream(
       const name = parameter?.kind === "dict" ? doc.resolve(dictGet(parameter, "Name")) : undefined;
       bytes = decrypt(bytes, Name.get(name?.kind === "name" ? name.decoded : "Identity"));
     } else {
-      bytes = decodeStreamObject({ kind: "stream", rawBytes: bytes, dict: cosDict({ Filter: filter, DecodeParms: parameter }) }, doc.maxDecompressedBytes, node => doc.resolve(node));
+      bytes = decodeStreamObject({ kind: "stream", rawBytes: bytes, dict: cosDict({ Filter: filter, DecodeParms: parameter }) }, doc.maxDecompressedBytes, node => doc.resolve(node), false, doc.memory);
     }
     assertDecodedByteBudget(bytes.length, doc.maxDecompressedBytes);
   }
@@ -793,7 +798,7 @@ export function* decryptCosDocumentSteps(doc: ParsedCosDocument, state: PdfEncry
     const transform = handler?.factory.createCipherTransform(obj.objectNumber, obj.generationNumber);
     const decrypted = (yield* transformNodeStringsAndStreamsSteps(obj.value,
       cipher => decryptPdfBuffer(state, obj.objectNumber, obj.generationNumber, cipher),
-      transform ? stream => decryptStream(doc, stream, transform) : undefined
+      transform ? stream => decryptStream(doc, stream, transform) : undefined, doc.memory
     ));
     doc.objects.set(num, { objectNumber: obj.objectNumber, generationNumber: obj.generationNumber, value: decrypted, span: obj.span });
   }

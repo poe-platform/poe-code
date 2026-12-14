@@ -20,6 +20,19 @@ it("retains the host allowance across independently limited PDF operations", () 
 it("preserves a host failure without consuming the child's allowance", () => {
   const failure = new Error("host refused memory");
   const budget = new PdfMemoryBudget(32, { reserve() { throw failure; } });
-  expect(() => budget.reserve(16)).toThrow(failure);
+  expect(() => budget.reserve(16)).toThrow(failure.message);
+  try { budget.reserve(16); } catch (error) { expect(error).toMatchObject({ code: "E_LIMIT" }); }
   expect(budget.liveBytes).toBe(0);
+});
+
+it("retires an invocation's outstanding reservations without resetting its allowance", () => {
+  const host = new PdfMemoryBudget(32), invocation = new PdfMemoryBudget(24, host);
+  const first = invocation.reserve(8), second = invocation.reserve(16);
+  invocation.close(); invocation.close();
+  expect(host.liveBytes).toBe(0);
+  expect(invocation.liveBytes).toBe(0);
+  first(); second();
+  expect(host.liveBytes).toBe(0);
+  expect(() => invocation.reserve(1)).toThrow("closed");
+  host.reserve(32)();
 });

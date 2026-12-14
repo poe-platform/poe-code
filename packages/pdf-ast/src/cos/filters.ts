@@ -7,6 +7,7 @@ import { createByteCodec, transformBytes, ByteCodecError } from "@poe-code/compr
 import { FlateStream, Stream } from "../vendor/pdfjs-fonts.mjs";
 import { dictGet, type PdfCosDict, type PdfCosNode, type PdfCosStream } from "../ast.js";
 import { PdfError } from "../errors.js";
+import type { PdfMemoryArena } from "../memory-budget.js";
 
 export interface PdfFilterDecodeParms {
   readonly Predictor?: number | undefined;
@@ -23,13 +24,16 @@ export interface PdfFilterDecodeParms {
 
 const DEFAULT_MAX_DECODED_BYTES = Infinity;
 
-export function encodeFlate(bytes: Uint8Array): Uint8Array {
-  return transformBytes(bytes, { direction: "encode", format: "zlib" });
+export function encodeFlate(bytes: Uint8Array, memory?: PdfMemoryArena): Uint8Array {
+  // Retain the encoder and result admissions until the document owner closes.
+  const memoryBudget = memory ? { reserve(bytes: number) { memory.retain(bytes); return () => {}; } } : undefined;
+  memory?.retain(512 * 1024); // Deflate hash/window scratch.
+  return transformBytes(bytes, { direction: "encode", format: "zlib", ...(memoryBudget ? { memoryBudget } : {}) });
 }
 
 // Keep PDF.js recovery while checking the budget before any output-buffer growth.
 class BoundedFlateStream extends FlateStream {
-  constructor(bytes: Uint8Array, private readonly maxDecodedBytes: number) {
+  constructor(bytes: Uint8Array, private readonly maxDecodedBytes: number, private readonly memory?: PdfMemoryArena) {
     super(new Stream(bytes));
   }
 
@@ -41,6 +45,7 @@ class BoundedFlateStream extends FlateStream {
     let size = this.minBufferLength;
     while (size < requested) size *= 2;
     const prev = this.buffer;
+    this.memory?.retain(Math.min(size, this.maxDecodedBytes));
     const buffer = new Uint8Array(Math.min(size, this.maxDecodedBytes));
     buffer.set(prev);
     // PDF.js shares the initial empty buffer across all decoder instances.
@@ -55,12 +60,14 @@ export function decodeFlate(
   bytes: Uint8Array,
   parms?: PdfFilterDecodeParms,
   maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES,
-  rejectInvalidDistances = false
+  rejectInvalidDistances = false,
+  memory?: PdfMemoryArena
 ): Uint8Array {
+  memory?.retain(65536); // Huffman tables and the synchronous decoder's working state.
   if (rejectInvalidDistances) validateFlateDistances(bytes, maxDecodedBytes);
   let inflated: Uint8Array;
   try {
-    inflated = new BoundedFlateStream(bytes, maxDecodedBytes).getBytes();
+    inflated = new BoundedFlateStream(bytes, maxDecodedBytes, memory).getBytes();
   } catch (error) {
     if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
     // Like pypdf, retain useful output when a wrapped stream ends prematurely.
@@ -69,6 +76,7 @@ export function decodeFlate(
       (bytes.length >= 2 && (bytes[0]! & 15) === 8 && (bytes[0]! >>> 4) <= 7 &&
         ((bytes[0]! << 8) | bytes[1]!) % 31 === 0);
     const decoder = createByteCodec({
+      ...(memory?.budget ? { memoryBudget: memory.budget } : {}),
       direction: "decode",
       format: wrapped ? "zlib-or-gzip" : "raw",
       chunkSize: Math.max(1, Math.min(64 * 1024, maxDecodedBytes + 1)),
@@ -77,6 +85,7 @@ export function decodeFlate(
     let length = 0;
     try {
       for (const chunk of decoder.push(bytes, true)) {
+        memory?.retain(chunk.buffer.byteLength + 64);
         length += chunk.length;
         if (length > maxDecodedBytes) {
           throw new PdfError("E_LIMIT", "FlateDecode output exceeds maximum decoded byte budget");
@@ -89,6 +98,7 @@ export function decodeFlate(
         throw new PdfError("E_CAPABILITY", "Invalid FlateDecode compressed stream");
       }
     } finally { decoder.close(); }
+    memory?.retain(length);
     inflated = new Uint8Array(length);
     let offset = 0;
     for (const chunk of chunks) {
@@ -96,10 +106,10 @@ export function decodeFlate(
       offset += chunk.length;
     }
   }
-  return applyPredictor(inflated, parms);
+  return applyPredictor(inflated, parms, memory);
 }
 
-export function applyPredictor(bytes: Uint8Array, parms?: PdfFilterDecodeParms): Uint8Array {
+export function applyPredictor(bytes: Uint8Array, parms?: PdfFilterDecodeParms, memory?: PdfMemoryArena): Uint8Array {
   const predictor = parms?.Predictor ?? 1;
   if (predictor <= 1) return bytes;
 
@@ -115,6 +125,7 @@ export function applyPredictor(bytes: Uint8Array, parms?: PdfFilterDecodeParms):
 
   if (predictor === 2) {
     const rows = Math.floor(bytes.length / rowBytes);
+    memory?.retain(rows * rowBytes);
     const out = new Uint8Array(bytes.subarray(0, rows * rowBytes));
     unfilterTiffRows(out, colors, bits, columns);
     return out;
@@ -123,6 +134,7 @@ export function applyPredictor(bytes: Uint8Array, parms?: PdfFilterDecodeParms):
   if (predictor >= 10 && predictor <= 15) {
     const stride = rowBytes + 1;
     const rows = Math.floor(bytes.length / stride);
+    memory?.retain(rows * rowBytes);
     const out = new Uint8Array(rows * rowBytes);
     for (let r = 0; r < rows; r++) {
       const srcBase = r * stride;
@@ -217,9 +229,9 @@ export function encodeLzw(bytes: Uint8Array): Uint8Array {
   } finally { codec.close(); }
 }
 
-export function decodeLzw(bytes: Uint8Array, parms?: PdfFilterDecodeParms, maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES): Uint8Array {
+export function decodeLzw(bytes: Uint8Array, parms?: PdfFilterDecodeParms, maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES, memory?: PdfMemoryArena): Uint8Array {
   const decode = createPdfByteFilterDecoder(CodecFormat.Lzw, parms?.EarlyChange ?? 1);
-  return applyPredictor(decode(bytes, maxDecodedBytes), parms);
+  return applyPredictor(decode(bytes, maxDecodedBytes, memory), parms, memory);
 }
 
 export function decodePdfFilter(
@@ -227,27 +239,28 @@ export function decodePdfFilter(
   bytes: Uint8Array,
   parms?: PdfFilterDecodeParms,
   maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES,
-  rejectInvalidDistances = false
+  rejectInvalidDistances = false,
+  memory?: PdfMemoryArena
 ): Uint8Array {
   switch (filterName) {
     case "FlateDecode":
     case "Fl":
-      return decodeFlate(bytes, parms, maxDecodedBytes, rejectInvalidDistances);
+      return decodeFlate(bytes, parms, maxDecodedBytes, rejectInvalidDistances, memory);
     case "LZWDecode":
     case "LZW":
-      return decodeLzw(bytes, parms, maxDecodedBytes);
+      return decodeLzw(bytes, parms, maxDecodedBytes, memory);
     case "ASCIIHexDecode":
     case "AHx":
-      return decodeAsciiHex(bytes, maxDecodedBytes);
+      return decodeAsciiHex(bytes, maxDecodedBytes, memory);
     case "ASCII85Decode":
     case "A85":
-      return decodeAscii85(bytes, maxDecodedBytes);
+      return decodeAscii85(bytes, maxDecodedBytes, memory);
     case "RunLengthDecode":
     case "RL":
-      return decodeRunLength(bytes, maxDecodedBytes);
+      return decodeRunLength(bytes, maxDecodedBytes, memory);
     case "CCITTFaxDecode":
     case "CCF":
-      return decodeCcittFax(bytes, parms);
+      return decodeCcittFax(bytes, parms, memory);
     case "DCTDecode":
     case "DCT":
     case "JPXDecode":
@@ -265,11 +278,12 @@ export function decodePdfFilterPipeline(
   bytes: Uint8Array,
   parmsList?: readonly (PdfFilterDecodeParms | undefined)[],
   maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES,
-  rejectInvalidDistances = false
+  rejectInvalidDistances = false,
+  memory?: PdfMemoryArena
 ): Uint8Array {
   let current = bytes;
   for (let i = 0; i < filters.length; i++) {
-    current = decodePdfFilter(filters[i]!, current, parmsList?.[i], maxDecodedBytes, rejectInvalidDistances);
+    current = decodePdfFilter(filters[i]!, current, parmsList?.[i], maxDecodedBytes, rejectInvalidDistances, memory);
   }
   return current;
 }
@@ -306,7 +320,8 @@ export function decodeStreamObject(
   stream: PdfCosStream,
   maxDecodedBytes = DEFAULT_MAX_DECODED_BYTES,
   resolve: (node: PdfCosNode | undefined) => PdfCosNode | undefined = n => n,
-  rejectInvalidDistances = false
+  rejectInvalidDistances = false,
+  memory?: PdfMemoryArena
 ): Uint8Array {
   const filterNode = resolve(dictGet(stream.dict, "Filter") ?? dictGet(stream.dict, "F"));
   if (!filterNode) return stream.rawBytes;
@@ -314,7 +329,7 @@ export function decodeStreamObject(
   const parmsNode = resolve(dictGet(stream.dict, "DecodeParms") ?? dictGet(stream.dict, "DP"));
   if (filterNode.kind === "name") {
     const parms = parmsNode?.kind === "dict" ? extractDecodeParms(parmsNode, resolve) : undefined;
-    return decodePdfFilter(filterNode.decoded, stream.rawBytes, parms, maxDecodedBytes, rejectInvalidDistances);
+    return decodePdfFilter(filterNode.decoded, stream.rawBytes, parms, maxDecodedBytes, rejectInvalidDistances, memory);
   }
   if (filterNode.kind === "array") {
     const filters: string[] = [];
@@ -346,7 +361,7 @@ export function decodeStreamObject(
         }
       }
     }
-    return decodePdfFilterPipeline(filters, stream.rawBytes, parmsList, maxDecodedBytes, rejectInvalidDistances);
+    return decodePdfFilterPipeline(filters, stream.rawBytes, parmsList, maxDecodedBytes, rejectInvalidDistances, memory);
   }
   return stream.rawBytes;
 }

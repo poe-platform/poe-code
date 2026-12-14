@@ -1,3 +1,4 @@
+import type { PdfMemoryArena } from "../memory-budget.js";
 import { parseContentOperators } from "./operator-parser.js";
 import { parseContentRangeOperators } from "./range-operator-parser.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
@@ -14,8 +15,9 @@ function lineEndings(bytes: Uint8Array, state = { cr: false }): Uint8Array {
 }
 
 /** Inline images contain binary data, even inside otherwise textual content. */
-export function normalizeContentBytes(bytes: Uint8Array): Uint8Array {
+export function normalizeContentBytes(bytes: Uint8Array, memory?: PdfMemoryArena): Uint8Array {
   if (!bytes.includes(13)) return bytes;
+  memory?.retain(bytes.length * 256); // Operator/token state plus output and line-ending copies.
   const output = new Uint8Array(bytes.length);
   let start = 0, length = 0;
   for (const operator of parseContentOperators(bytes)) {

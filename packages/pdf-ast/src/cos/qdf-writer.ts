@@ -9,6 +9,7 @@ type Work<T> = Generator<Uint8Array | { object: number } | { stream: number } | 
 /** QDF requires consecutive objects and a separate length immediately after each
  * stream so fix-qdf can repair lengths and offsets after a text edit. */
 export function* qdfOutput(ids: readonly number[], options: Omit<SerializeCosStreamOptions, "objects">): Work<void> {
+  options.memory?.retain(ids.length * 512);
   const numbers = new Map<number, number>(), comments = new Map<number, string>();
   const read = function* (id: number): Work<LinearizationObject> { return yield { object: id }; };
   let next = 1;
@@ -47,6 +48,7 @@ export function* qdfOutput(ids: readonly number[], options: Omit<SerializeCosStr
   const root = (yield* read(options.rootRef.objectNumber)).value;
   if (root.kind === "dict") yield* visit(dictGet(root, "Pages"));
   function remap(node: PdfCosNode, depth = 0): PdfCosNode {
+    options.memory?.retain(256);
     if (depth > (options.maxRecursionDepth ?? Infinity)) throw new PdfError("E_LIMIT", "PDF object graph nesting depth exceeded");
     if (node.kind === "ref") return numbers.has(node.objectNumber) ? cosRef(numbers.get(node.objectNumber)!) : { kind: "null" };
     if (node.kind === "array") return { ...node, items: node.items.map(item => remap(item, depth + 1)) };
@@ -60,6 +62,7 @@ export function* qdfOutput(ids: readonly number[], options: Omit<SerializeCosStr
     offset += length;
   }
   function* text(value: string): Work<void> {
+    options.memory?.retain(value.length * 8);
     const bytes = encoder.encode(value); account(bytes.length);
     const size = options.chunkBytes ?? 65536;
     for (let start = 0; start < bytes.length; start += size) yield bytes.slice(start, start + size);
@@ -88,7 +91,7 @@ export function* qdfOutput(ids: readonly number[], options: Omit<SerializeCosStr
       yield* text("  ".repeat(depth) + "]");
       return;
     }
-    for (const bytes of serializeCosNodeChunks(value, { chunkBytes: options.chunkBytes ?? 65536, maxOutputBytes: (options.maxOutputBytes ?? Infinity) - offset, maxRecursionDepth: options.maxRecursionDepth ?? Infinity })) {
+    for (const bytes of serializeCosNodeChunks(value, { memory: options.memory, chunkBytes: options.chunkBytes ?? 65536, maxOutputBytes: (options.maxOutputBytes ?? Infinity) - offset, maxRecursionDepth: options.maxRecursionDepth ?? Infinity })) {
       account(bytes.length); yield bytes;
     }
   }

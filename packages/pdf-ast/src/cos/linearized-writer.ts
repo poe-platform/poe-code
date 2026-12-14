@@ -11,11 +11,13 @@ type Work<T> = Generator<Uint8Array | Request | void, T, LinearizationObject>;
 /** Shared layout for buffered and retained writers. Requests read one dictionary
  * at a time; stream payloads are never needed to calculate offsets. */
 export function* linearizedOutput(ids: readonly number[], options: Omit<SerializeCosStreamOptions, "objects">): Work<void> {
+  options.memory?.retain(ids.length * 1024);
   const encoder = new TextEncoder(), chunkBytes = options.chunkBytes ?? 65536;
   const inherited = new Map<number, PdfCosDict>(), pages: number[] = [], excluded = new Set<number>();
   const identities = new Set(ids);
   const read = function* (id: number): Work<LinearizationObject> { return yield { object: id }; };
   const resolve = function* (node: PdfCosNode | undefined): Work<PdfCosNode | undefined> {
+    options.memory?.retain(ids.length * 32);
     const seen = new Set<number>();
     while (node?.kind === "ref") {
       if (seen.has(node.objectNumber)) return undefined;
@@ -31,6 +33,7 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
     if (id !== undefined) { if (visited.has(id)) return; visited.add(id); }
     node = yield* resolve(node);
     if (node?.kind !== "dict") return;
+    options.memory?.retain(256 + (attrs.entries.length + node.entries.length) * 128);
     const entries = attrs.entries.slice();
     for (const key of ["Resources", "MediaBox", "CropBox", "Rotate"]) {
       const value = dictGet(node, key);
@@ -52,6 +55,7 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
   }
   if (!pages.length) throw new PdfError("E_CAPABILITY", "Cannot linearize a PDF with no pages");
   function* reachable(start: PdfCosNode, page?: number): Work<Set<number>> {
+    options.memory?.retain(ids.length * 256);
     const found = new Set<number>(), pending: { node: PdfCosNode; top: boolean }[] = [{ node: start, top: true }];
     while (pending.length) {
       yield;
@@ -64,6 +68,7 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
         if (type?.kind === "name" && ((type.decoded === "Page" && !current.top) || (type.decoded === "Pages" && page !== undefined))) continue;
         found.add(id);
       }
+      options.memory?.retain(node.kind === "array" ? node.items.length * 128 : node.kind === "dict" ? node.entries.length * 128 : 128);
       if (node.kind === "array") for (const item of node.items) pending.push({ node: item, top: false });
       if (node.kind === "dict") {
         const type = dictGet(node, "Type"), isPage = type?.kind === "name" && type.decoded === "Page";
@@ -120,6 +125,7 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
   }
   if (size - 1 > (options.maxObjects ?? Infinity)) throw new PdfError("E_LIMIT", "PDF largest object number exceeds limit");
   function remap(node: PdfCosNode, depth = 0): PdfCosNode {
+    options.memory?.retain(256);
     if (depth > (options.maxRecursionDepth ?? Infinity)) throw new PdfError("E_LIMIT", "PDF object graph nesting depth exceeded");
     if (node.kind === "ref") return numbers.has(node.objectNumber) ? cosRef(numbers.get(node.objectNumber)!) : { kind: "null" };
     if (node.kind === "array") return { ...node, items: node.items.map(item => remap(item, depth + 1)) };
@@ -132,12 +138,12 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
   const shared = [...groups[0]!, ...otherShared], sharedIndex = new Map(shared.map((id, index) => [id, index]));
   const sharedRefs = dependencies.map((set, index) => index === 0 ? [] : [...set].filter(id => (uses.get(id)?.length ?? 0) > 1 && sharedIndex.has(id)).map(id => sharedIndex.get(id)!));
   const lengths = new Map<number, number>(), offsets = new Map<number, number>();
-  const nodeBytes = (node: PdfCosNode) => serializeCosNodeBytes(node, 0, options.maxRecursionDepth);
+  const nodeBytes = (node: PdfCosNode) => serializeCosNodeBytes(node, 0, options.maxRecursionDepth, options.memory);
   const prefix = (number: number) => encoder.encode(`${number} 0 obj\n`);
   const suffix = encoder.encode("\nendobj\n\n");
   function packedValue(id: number, value: PdfCosNode): PdfCosNode {
     const head = encoder.encode(`${numbers.get(id)!} 0\n`);
-    return cosStream(concatByteArrays([head, nodeBytes(value)]), {
+    return cosStream(concatByteArrays([head, nodeBytes(value)], options.memory), {
       dict: cosDict({ Type: cosName("ObjStm"), N: cosNumber(1), First: cosNumber(head.length) }), compress: false,
     });
   }
@@ -146,7 +152,7 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
     let value = remap(inherited.get(id) ?? object.value);
     if (packed.has(id)) value = packedValue(id, value);
     let length = prefix(packed.get(id) ?? numbers.get(id)!).length + suffix.length;
-    for (const bytes of serializeCosNodeChunks(value, { chunkBytes, maxRecursionDepth: options.maxRecursionDepth ?? Infinity })) length += bytes.length;
+    for (const bytes of serializeCosNodeChunks(value, { memory: options.memory, chunkBytes, maxRecursionDepth: options.maxRecursionDepth ?? Infinity })) length += bytes.length;
     if (object.streamLength !== undefined) length += 8 + object.streamLength + 10;
     lengths.set(id, length);
   }
@@ -158,6 +164,7 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
   const header = encoder.encode(`%PDF-${packed.size && Number.parseFloat(version) < 1.5 ? "1.5" : version}\n%\x81\x81\x81\x81\n\n`);
   const frontXref = header.length + prefix(1).length + nodeBytes(linear()).length + suffix.length;
   function xref(front: boolean) {
+    options.memory?.retain(size * 128);
     if (packed.size) {
       const data = new Uint8Array(size * 7), view = new DataView(data.buffer);
       const entry = (id: number, type: number, offset: number, index = 0) => {
@@ -194,6 +201,7 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
   for (const id of order) if (!open.has(id)) { offsets.set(id, offset); offset += lengths.get(id)!; if (id === groups[0]!.at(-1)) firstEnd = offset; }
   mainXref = offset; total = offset + xref(false).length;
   if (total > (options.maxOutputBytes ?? Infinity)) throw new PdfError("E_LIMIT", "PDF output byte limit exceeded");
+  options.memory?.retain(hintSize * 4);
   const hints = new Uint8Array(hintSize), view = new DataView(hints.buffer); let at = 0;
   const u32 = (n: number) => { if (!Number.isInteger(n) || n < 0 || n > 0xffffffff) throw new PdfError("E_LIMIT", "PDF linearization hint exceeds 32-bit range"); view.setUint32(at, n); at += 4; }, u16 = (n: number) => { view.setUint16(at, n); at += 2; };
   const adjusted = (n: number) => n >= hintOffset ? n - hintLength : n;
@@ -217,12 +225,12 @@ export function* linearizedOutput(ids: readonly number[], options: Omit<Serializ
     u32(numbers.get(outlineGroup[0]!)!); u32(adjusted(offsets.get(outlineGroup[0]!)!));
     u32(outlineGroup.length); u32(outlineGroup.reduce((n, id) => n + lengths.get(id)!, 0));
   }
-  function* bytes(data: Uint8Array): Work<void> { for (let at = 0; at < data.length; at += chunkBytes) yield data.slice(at, at + chunkBytes); }
+  function* bytes(data: Uint8Array): Work<void> { for (let at = 0; at < data.length; at += chunkBytes) { options.memory?.retain(Math.min(data.length - at, chunkBytes)); yield data.slice(at, at + chunkBytes); } }
   function* object(id: number): Work<void> {
     const value = yield* read(id);
     yield* bytes(prefix(packed.get(id) ?? numbers.get(id)!));
     const node = remap(inherited.get(id) ?? value.value);
-    for (const chunk of serializeCosNodeChunks(packed.has(id) ? packedValue(id, node) : node, { chunkBytes, maxRecursionDepth: options.maxRecursionDepth ?? Infinity })) yield chunk;
+    for (const chunk of serializeCosNodeChunks(packed.has(id) ? packedValue(id, node) : node, { memory: options.memory, chunkBytes, maxRecursionDepth: options.maxRecursionDepth ?? Infinity })) yield chunk;
     if (value.streamLength !== undefined) { yield* bytes(encoder.encode("\nstream\n")); yield { stream: id }; yield* bytes(encoder.encode("\nendstream")); }
     yield* bytes(suffix);
   }

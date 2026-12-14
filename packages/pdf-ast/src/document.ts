@@ -43,6 +43,7 @@ import { PdfError } from "./errors.js";
 import { buildSemanticAstFromPages } from "./extract/semantic-ast.js";
 import { formatExtractedPageText, type ExtractTextOptions } from "./extract/text.js";
 import type { Standard14FontName } from "./fonts/standard14.js";
+import { PdfMemoryArena } from "./memory-budget.js";
 import { decodePng } from "./render/raster.js";
 import { parseTrueTypeFont } from "./fonts/truetype.js";
 import { renderDisplayListToBitmap, renderDisplayListToPng, type RenderToPngOptions, type RgbaBitmap } from "./render/raster.js";
@@ -114,11 +115,13 @@ export class PdfDocument {
     this.rebuildPagesList();
   }
 
-  static create(): PdfDocument {
+  static create(options: Pick<ParseCosOptions, "memoryBudget"> = {}): PdfDocument {
+    options.memoryBudget?.reserve(4096);
     const catalog = cosDict({ Type: cosName("Catalog"), Pages: cosRef(2) });
     const pages = cosDict({ Type: cosName("Pages"), Count: cosNumber(0), Kids: cosArray([]) });
     const info = cosDict({ Producer: cosString("@poe-code/pdf-ast") });
     const rawBytes = serializeCosDocument({
+      memory: options.memoryBudget ? new PdfMemoryArena(options.memoryBudget) : undefined,
       objects: [
         { objectNumber: 1, generationNumber: 0, value: catalog },
         { objectNumber: 2, generationNumber: 0, value: pages },
@@ -127,7 +130,7 @@ export class PdfDocument {
       rootRef: cosRef(1),
       infoRef: cosRef(3),
     });
-    return new PdfDocument(parseCosDocument(rawBytes));
+    return new PdfDocument(parseCosDocument(rawBytes, options));
   }
 
   static *loadSteps(bytes: Uint8Array, options?: ParseCosOptions): Generator<void, PdfDocument, void> {
@@ -316,6 +319,7 @@ export class PdfDocument {
     }
 
     const cloneNode = function* (this: PdfDocument, node: PdfCosNode): Generator<void, PdfCosNode, void> {
+      this.cos.memory?.retain(256 + (node.kind === "stream" ? node.rawBytes.length + (node.decodedBytes?.length ?? 0) : node.kind === "string" ? node.bytes.length : node.kind === "name" ? node.rawBytes.length : 0));
       if (++work % 16 === 0) yield;
 
       if (node.kind === "ref") {
@@ -943,6 +947,7 @@ export class PdfDocument {
   async *saveStream(options: SavePdfStreamOptions = {}, storage?: PdfOutputStorage): AsyncGenerator<Uint8Array, void, void> {
     const { signal } = options;
     signal?.throwIfAborted();
+    this.cos.memory?.retain(this.cos.objects.size * 256);
     this.prepareSave(options.removeUnreferencedObjects);
     if (options.encrypt) {
       const prepared = await drainWorkAsync(prepareEncryptedCosDocumentSteps(this.cos, options.encrypt), signal);
@@ -965,7 +970,7 @@ export class PdfDocument {
       return;
     }
     yield* serializeCosDocumentChunks({
-      trailer: this.cos.trailer, objects, rootRef: this.cos.rootRef, infoRef: this.cos.infoRef, idArray: this.cos.idArray, version: this.cos.version,
+      memory: this.cos.memory, trailer: this.cos.trailer, objects, rootRef: this.cos.rootRef, infoRef: this.cos.infoRef, idArray: this.cos.idArray, version: this.cos.version,
       qdf: options.qdf, normalizeContent: options.normalizeContent, decodeLevel: options.decodeLevel, objectStreams: options.objectStreams, linearize: options.linearize,
       chunkBytes: options.chunkBytes, maxOutputBytes: options.maxOutputBytes, signal,
     }, storage);
@@ -981,8 +986,7 @@ export class PdfDocument {
 
   *saveSteps(options: SavePdfOptions = {}): Generator<void, Uint8Array, void> {
     yield;
-
-
+    this.cos.memory?.retain(this.cos.objects.size * 256);
     this.prepareSave(options.removeUnreferencedObjects);
     if (options.encrypt) {
       return (yield* encryptCosDocumentSteps(this.cos, options.encrypt));
@@ -994,6 +998,7 @@ export class PdfDocument {
       return appendIncrementalRevision(this.cos.bytes, this.cos, allObjects);
     }
     return (yield* serializeCosDocumentSteps({
+      memory: this.cos.memory,
       trailer: this.cos.trailer,
       objects: allObjects,
       rootRef: this.cos.rootRef,

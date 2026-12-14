@@ -22,8 +22,10 @@ import { PdfError } from "../errors.js";
 import { normalizeContentBytes } from "../content/normalize.js";
 import { decodeStreamObject, encodeFlate } from "./filters.js";
 import type { ParsedCosDocument } from "./parser.js";
+import type { PdfMemoryArena } from "../memory-budget.js";
 
 export interface SerializeCosOptions {
+  readonly memory?: PdfMemoryArena | undefined;
   readonly trailer?: PdfCosDict | undefined;
   readonly objects: readonly PdfIndirectObject[];
   readonly rootRef: PdfCosRef;
@@ -46,6 +48,7 @@ export interface SerializeCosOptions {
 const textEncoder = new TextEncoder();
 
 export interface SerializeCosNodeOptions {
+  readonly memory?: PdfMemoryArena | undefined;
   readonly chunkBytes?: number;
   readonly maxOutputBytes?: number;
   readonly maxRecursionDepth?: number;
@@ -53,7 +56,8 @@ export interface SerializeCosNodeOptions {
 }
 
 /** Token parts shared by the synchronous and retained chunk writers. */
-export function* cosNodeParts(node: PdfCosNode, depth: number, maxDepth: number, textChunk: number): Generator<string | Uint8Array, void, void> {
+export function* cosNodeParts(node: PdfCosNode, depth: number, maxDepth: number, textChunk: number, memory?: PdfMemoryArena): Generator<string | Uint8Array, void, void> {
+  memory?.retain(256);
   if (depth > maxDepth) throw new PdfError("E_LIMIT", "PDF object graph nesting depth exceeded");
   switch (node.kind) {
     case "null": yield "null"; return;
@@ -72,6 +76,7 @@ export function* cosNodeParts(node: PdfCosNode, depth: number, maxDepth: number,
       return;
     }
     case "name": {
+      memory?.retain(Math.min(node.rawBytes.length * 3, textChunk + 2) * 32);
       yield "/";
       let part = "";
       for (const code of node.rawBytes) {
@@ -88,6 +93,7 @@ export function* cosNodeParts(node: PdfCosNode, depth: number, maxDepth: number,
       yield hex ? "<" : "(";
       // Literal bytes are not UTF-8 text. Keep escaping independent of encoding.
       const capacity = Math.min(textChunk, Math.max(1, node.bytes.length * 2));
+      memory?.retain(capacity);
       let bytes = new Uint8Array(capacity);
       let used = 0;
       for (const byte of node.bytes) {
@@ -102,10 +108,10 @@ export function* cosNodeParts(node: PdfCosNode, depth: number, maxDepth: number,
           first = 0x5c; second = byte === 0x0a ? 0x6e : byte === 0x0d ? 0x72 : 0x74;
         }
         bytes[used++] = first;
-        if (used === capacity) { yield bytes; bytes = new Uint8Array(capacity); used = 0; }
+        if (used === capacity) { yield bytes; memory?.retain(capacity); bytes = new Uint8Array(capacity); used = 0; }
         if (second !== undefined) {
           bytes[used++] = second;
-          if (used === capacity) { yield bytes; bytes = new Uint8Array(capacity); used = 0; }
+          if (used === capacity) { yield bytes; memory?.retain(capacity); bytes = new Uint8Array(capacity); used = 0; }
         }
       }
       if (used) yield bytes.subarray(0, used);
@@ -115,15 +121,15 @@ export function* cosNodeParts(node: PdfCosNode, depth: number, maxDepth: number,
     case "ref": yield `${node.objectNumber} ${node.generationNumber} R`; return;
     case "array":
       yield "[ ";
-      for (const item of node.items) { yield* cosNodeParts(item, depth + 1, maxDepth, textChunk); yield " "; }
+      for (const item of node.items) { yield* cosNodeParts(item, depth + 1, maxDepth, textChunk, memory); yield " "; }
       yield "]";
       return;
     case "dict":
       yield "<<\n";
       for (const entry of node.entries) {
-        yield* cosNodeParts(entry.key, depth + 1, maxDepth, textChunk);
+        yield* cosNodeParts(entry.key, depth + 1, maxDepth, textChunk, memory);
         yield " ";
-        yield* cosNodeParts(entry.value, depth + 1, maxDepth, textChunk);
+        yield* cosNodeParts(entry.value, depth + 1, maxDepth, textChunk, memory);
         yield "\n";
       }
       yield ">>";
@@ -134,18 +140,18 @@ export function* cosNodeParts(node: PdfCosNode, depth: number, maxDepth: number,
       yield "<<\n";
       let hasLength = false;
       for (const entry of node.dict.entries) {
-        yield* cosNodeParts(entry.key, depth + 2, maxDepth, textChunk);
+        yield* cosNodeParts(entry.key, depth + 2, maxDepth, textChunk, memory);
         yield " ";
         if (entry.key.decoded === "Length") {
           hasLength = true;
-          yield* cosNodeParts(cosNumber(node.rawBytes.length), depth + 2, maxDepth, textChunk);
-        } else yield* cosNodeParts(entry.value, depth + 2, maxDepth, textChunk);
+          yield* cosNodeParts(cosNumber(node.rawBytes.length), depth + 2, maxDepth, textChunk, memory);
+        } else yield* cosNodeParts(entry.value, depth + 2, maxDepth, textChunk, memory);
         yield "\n";
       }
       if (!hasLength) {
-        yield* cosNodeParts(cosName("Length"), depth + 2, maxDepth, textChunk);
+        yield* cosNodeParts(cosName("Length"), depth + 2, maxDepth, textChunk, memory);
         yield " ";
-        yield* cosNodeParts(cosNumber(node.rawBytes.length), depth + 2, maxDepth, textChunk);
+        yield* cosNodeParts(cosNumber(node.rawBytes.length), depth + 2, maxDepth, textChunk, memory);
         yield "\n";
       }
       yield ">>\nstream\n";
@@ -164,12 +170,12 @@ export function* serializeCosNodeChunks(node: PdfCosNode, options: SerializeCosN
   if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("maxOutputBytes must be a nonnegative safe integer or Infinity");
   if (maxDepth !== Infinity && (!Number.isSafeInteger(maxDepth) || maxDepth < 1)) throw new RangeError("maxRecursionDepth must be a positive safe integer or Infinity");
   options.signal?.throwIfAborted();
-  const capacity = Math.min(chunkBytes, maximum);
+  const capacity = Math.min(chunkBytes, maximum, options.memory ? 4096 : Infinity);
   if (capacity === 0) throw new PdfError("E_LIMIT", "PDF output byte limit exceeded");
   let total = 0;
   let output: Uint8Array | undefined;
   let used = 0;
-  for (const part of cosNodeParts(node, depth, maxDepth, capacity)) {
+  for (const part of cosNodeParts(node, depth, maxDepth, capacity, options.memory)) {
     options.signal?.throwIfAborted();
     let length = typeof part === "string" ? 0 : part.length;
     if (typeof part === "string") {
@@ -180,11 +186,12 @@ export function* serializeCosNodeChunks(node: PdfCosNode, options: SerializeCosN
     }
     if (length > maximum - total) throw new PdfError("E_LIMIT", "PDF output byte limit exceeded");
     total += length;
+    if (typeof part === "string") options.memory?.retain(length);
     const bytes = typeof part === "string" ? textEncoder.encode(part) : part;
     let position = 0;
     while (position < bytes.length) {
       options.signal?.throwIfAborted();
-      output ??= new Uint8Array(capacity);
+      if (!output) { options.memory?.retain(capacity); output = new Uint8Array(capacity); }
       const count = Math.min(bytes.length - position, capacity - used);
       output.set(bytes.subarray(position, position + count), used);
       used += count;
@@ -199,12 +206,13 @@ export function* serializeCosNodeChunks(node: PdfCosNode, options: SerializeCosN
   if (output && used) yield output.subarray(0, used);
 }
 
-export function serializeCosNodeBytes(node: PdfCosNode, depth = 0, maxRecursionDepth = Infinity): Uint8Array {
-  return concatByteArrays([...serializeCosNodeChunks(node, { maxRecursionDepth }, depth)]);
+export function serializeCosNodeBytes(node: PdfCosNode, depth = 0, maxRecursionDepth = Infinity, memory?: PdfMemoryArena): Uint8Array {
+  return concatByteArrays([...serializeCosNodeChunks(node, { maxRecursionDepth, memory }, depth)], memory);
 }
 
-export function concatByteArrays(chunks: readonly Uint8Array[]): Uint8Array {
+export function concatByteArrays(chunks: readonly Uint8Array[], memory?: PdfMemoryArena): Uint8Array {
   const total = chunks.reduce((sum, c) => sum + c.length, 0);
+  memory?.retain(total);
   const out = new Uint8Array(total);
   let cursor = 0;
   for (const c of chunks) {
@@ -229,6 +237,7 @@ function* serializeCosDocumentOutput(options: SerializeCosStreamOptions): Genera
   yield;
 
   let work = 0;
+  options.memory?.retain(options.objects.length * 512);
 
   const maxOutputBytes = options.maxOutputBytes ?? Infinity;
   const chunkBytes = options.chunkBytes ?? 64 * 1024;
@@ -238,13 +247,14 @@ function* serializeCosDocumentOutput(options: SerializeCosStreamOptions): Genera
   function* emit(bytes: Uint8Array): Generator<Uint8Array, void, void> {
     if (bytes.length > maxOutputBytes - offset) throw new PdfError("E_LIMIT", "PDF output byte limit exceeded");
     for (let position = 0; position < bytes.length; position += chunkBytes) {
+      options.memory?.retain(Math.min(bytes.length - position, chunkBytes));
       const chunk = new Uint8Array(bytes.subarray(position, Math.min(bytes.length, position + chunkBytes)));
       offset += chunk.length;
       yield chunk;
     }
   }
   function* emitNode(node: PdfCosNode): Generator<Uint8Array, void, void> {
-    for (const chunk of serializeCosNodeChunks(node, { chunkBytes, maxOutputBytes: maxOutputBytes - offset,
+    for (const chunk of serializeCosNodeChunks(node, { memory: options.memory, chunkBytes, maxOutputBytes: maxOutputBytes - offset,
       ...(options.maxRecursionDepth === undefined ? {} : { maxRecursionDepth: options.maxRecursionDepth }),
       ...(options.signal === undefined ? {} : { signal: options.signal }) })) {
       offset += chunk.length;
@@ -289,7 +299,7 @@ function* serializeCosDocumentOutput(options: SerializeCosStreamOptions): Genera
         const object = objects.get(node.objectNumber);
         if (!object) return;
         if (object.value.kind === "stream") {
-          const bytes = normalizeContentBytes(decodeStreamObject(object.value, Infinity, ref => ref?.kind === "ref" ? objects.get(ref.objectNumber)?.value : ref));
+          const bytes = normalizeContentBytes(decodeStreamObject(object.value, Infinity, ref => ref?.kind === "ref" ? objects.get(ref.objectNumber)?.value : ref, false, options.memory), options.memory);
           objects.set(node.objectNumber, { ...object, value: cosStream(bytes, { dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => !["Filter", "DecodeParms", "Length"].includes(entry.key.decoded)) } }) });
         } else normalize(object.value);
       } else if (node?.kind === "array") for (const item of node.items) normalize(item);
@@ -369,14 +379,14 @@ function* serializeCosDocumentOutput(options: SerializeCosStreamOptions): Genera
         if (++work % 16 === 0) yield;
 
         headerPairs.push(`${pObj.objectNumber} ${relOffset}`);
-        const bBytes = serializeCosNodeBytes(pObj.value, 0, options.maxRecursionDepth);
+        const bBytes = serializeCosNodeBytes(pObj.value, 0, options.maxRecursionDepth, options.memory);
         const nl = textEncoder.encode("\n");
         bodyChunks.push(bBytes, nl);
         relOffset += bBytes.length + nl.length;
       }
       const headerBytes = textEncoder.encode(headerPairs.join(" ") + "\n");
-      const rawObjStm = concatByteArrays([headerBytes, ...bodyChunks]);
-      const compObjStm = encodeFlate(rawObjStm);
+      const rawObjStm = concatByteArrays([headerBytes, ...bodyChunks], options.memory);
+      const compObjStm = encodeFlate(rawObjStm, options.memory);
       const objStmValue = cosStream(compObjStm, {
         dict: cosDict({
           Type: cosName("ObjStm"),
@@ -408,6 +418,7 @@ function* serializeCosDocumentOutput(options: SerializeCosStreamOptions): Genera
       }
       const xrefOffset = offset;
       const size = xrefStmNum + 1;
+      options.memory?.retain(size * 7);
       const xrefRaw = new Uint8Array(size * 7);
       const writeEntry7 = (objIdx: number, type: number, f1: number, f2: number) => {
         const base = objIdx * 7;
@@ -434,7 +445,7 @@ function* serializeCosDocumentOutput(options: SerializeCosStreamOptions): Genera
           writeEntry7(i, 0, 0, 65535);
         }
       }
-      const compXref = encodeFlate(xrefRaw);
+      const compXref = encodeFlate(xrefRaw, options.memory);
       const xrefStreamNode = cosStream(compXref, {
         dict: cosDict({
           ...applicationTrailer(options.trailer),
@@ -514,11 +525,14 @@ export function* serializeCosDocumentSteps(options: SerializeCosOptions): Genera
   const work = serializeCosDocumentOutput(options);
   let step = work.next();
   while (!step.done) {
-    if (step.value) chunks.push(step.value.byteLength === step.value.buffer.byteLength ? step.value : new Uint8Array(step.value));
+    if (step.value) {
+      options.memory?.retain(64 + (step.value.byteLength === step.value.buffer.byteLength ? 0 : step.value.byteLength));
+      chunks.push(step.value.byteLength === step.value.buffer.byteLength ? step.value : new Uint8Array(step.value));
+    }
     yield;
     step = work.next();
   }
-  return concatByteArrays(chunks);
+  return concatByteArrays(chunks, options.memory);
 }
 
 /** Layout is measured before output, so linearized bytes stream without patching. */
@@ -556,6 +570,8 @@ export function* appendIncrementalRevisionChunks(
   updatedObjects: readonly PdfIndirectObject[],
   options: SerializeCosNodeOptions = {},
 ): Generator<Uint8Array, void, void> {
+  options = { memory: doc.memory, ...options };
+  options.memory?.retain(updatedObjects.length * 256);
   const chunkBytes = options.chunkBytes ?? 64 * 1024;
   const maximum = options.maxOutputBytes ?? Infinity;
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1) throw new RangeError("chunkBytes must be a positive safe integer");
@@ -565,6 +581,7 @@ export function* appendIncrementalRevisionChunks(
     if (bytes.length > maximum - offset) throw new PdfError("E_LIMIT", "PDF output byte limit exceeded");
     for (let position = 0; position < bytes.length; position += chunkBytes) {
       options.signal?.throwIfAborted();
+      options.memory?.retain(Math.min(bytes.length - position, chunkBytes));
       const chunk = new Uint8Array(bytes.subarray(position, Math.min(bytes.length, position + chunkBytes)));
       offset += chunk.length;
       yield chunk;
@@ -610,5 +627,5 @@ export function appendIncrementalRevision(originalBytes: Uint8Array, doc: Parsed
   for (const chunk of appendIncrementalRevisionChunks(originalBytes, doc, updatedObjects)) {
     chunks.push(chunk.byteLength === chunk.buffer.byteLength ? chunk : new Uint8Array(chunk));
   }
-  return concatByteArrays(chunks);
+  return concatByteArrays(chunks, doc.memory);
 }

@@ -3,6 +3,7 @@ import { PdfError } from "../errors.js";
 import type { PdfFilterDecodeParms } from "./filters.js";
 import type { PdfInflateOptions } from "./flate-stream.js";
 import type { PdfPredictorOptions } from "./predictor-stream.js";
+import type { PdfMemoryArena } from "../memory-budget.js";
 
 export interface PdfCcittOptions extends PdfInflateOptions, PdfPredictorOptions {}
 type Steps<T> = Generator<"input" | Uint8Array, T, void>;
@@ -104,7 +105,7 @@ const CCITT_BLACK_CODES: ReadonlyMap<string, number> = new Map([
   ...CCITT_SHARED_MAKEUP,
 ]);
 
-function* decodeRows(input: BitInput, parms: PdfFilterDecodeParms | undefined, limits: Limits): Steps<boolean> {
+function* decodeRows(input: BitInput, parms: PdfFilterDecodeParms | undefined, limits: Limits, memory?: PdfMemoryArena): Steps<boolean> {
   const { columns, rowBytes, chunkBytes, maximum } = limits;
   const maxRows = parms?.Rows && parms.Rows > 0 ? parms.Rows : Infinity;
   const k = parms?.K ?? 0;
@@ -135,6 +136,7 @@ function* decodeRows(input: BitInput, parms: PdfFilterDecodeParms | undefined, l
 
   let rowCount = 0;
   let decodedBytes = 0;
+  memory?.retain(2 * rowBytes);
   let refLine = new Uint8Array(rowBytes);
   let curLine = new Uint8Array(rowBytes);
   while (rowCount < maxRows) {
@@ -255,6 +257,7 @@ function* decodeRows(input: BitInput, parms: PdfFilterDecodeParms | undefined, l
     if (rowBytes > Math.min(maximum, Number.MAX_SAFE_INTEGER) - decodedBytes) throw new PdfError("E_LIMIT", "CCITT decoded byte limit exceeded");
     decodedBytes += rowBytes;
     for (let offset = 0; offset < rowBytes; offset += chunkBytes) {
+      memory?.retain(Math.min(chunkBytes, rowBytes - offset) + 64);
       const chunk = curLine.slice(offset, offset + chunkBytes);
       if (!blackIs1) for (let i = 0; i < chunk.length; i++) chunk[i] = chunk[i]! ^ 255;
       if (offset + chunk.length === rowBytes && columns % 8) chunk[chunk.length - 1] = chunk[chunk.length - 1]! & (255 << (8 - columns % 8));
@@ -269,10 +272,10 @@ function* decodeRows(input: BitInput, parms: PdfFilterDecodeParms | undefined, l
 }
 
 /** Buffering convenience API over the same row decoder as the streaming path. */
-export function decodeCcittFax(bytes: Uint8Array, parms?: PdfFilterDecodeParms): Uint8Array {
+export function decodeCcittFax(bytes: Uint8Array, parms?: PdfFilterDecodeParms, memory?: PdfMemoryArena): Uint8Array {
   const input = new BitInput();
   input.bytes = bytes; input.eof = true;
-  const work = decodeRows(input, parms, admit(parms, {}));
+  const work = decodeRows(input, parms, admit(parms, {}), memory);
   const chunks: Uint8Array[] = [];
   let length = 0;
   let step = work.next();
@@ -282,6 +285,7 @@ export function decodeCcittFax(bytes: Uint8Array, parms?: PdfFilterDecodeParms):
     step = work.next();
   }
   if (!step.value) return bytes;
+  memory?.retain(length);
   const result = new Uint8Array(length);
   let offset = 0;
   for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }

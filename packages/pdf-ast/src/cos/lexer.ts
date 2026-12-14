@@ -612,12 +612,14 @@ export class CosByteLexer extends CosLexerState {
     start = 0,
     end = bytes.length,
     maxTokenBytes = Infinity,
-    knownCommands?: ReadonlySet<string>
+    knownCommands?: ReadonlySet<string>,
+    private readonly admit?: (bytes: number) => void
   ) {
-    super(bytes, start, end, maxTokenBytes, knownCommands);
+    super(bytes, start, end, maxTokenBytes, knownCommands, admit);
   }
 
   nextToken(): CosToken | undefined {
+    this.admit?.(256);
     const step = this.nextTokenSteps().next();
     if (!step.done) throw new PdfError("E_PARSE", "PDF lexer requested bytes outside its buffer");
     return step.value;

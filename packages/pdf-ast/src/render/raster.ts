@@ -1058,10 +1058,8 @@ function* computeSubScanlineCountsSteps(edges: Iterable<Edge | undefined>, scanY
 function blendScanline(rgba: Uint8Array, width: number, height: number, py: number, startColumn: number,
   rowCounts: Uint8Array, color: PdfRgbColor, alpha: number, antialias: boolean,
   blendMode: string | undefined, clipMask: Uint8Array | undefined, groupAlpha: Float32Array | undefined,
-  solid: number[] | undefined, whiteCoverage: number[]): void {
+  solid: number[] | undefined, whiteCoverage: number[], normal: boolean): void {
   const endColumn = startColumn + rowCounts.length - 1;
-  const normal = !groupAlpha && Number.isFinite(alpha) &&
-    (!blendMode || blendMode === "Normal" || blendMode === "Compatible");
   const red = color.r;
   const green = color.g;
   const blue = color.b;
@@ -1249,6 +1247,9 @@ function *fillEdgesScanline4x4Steps(
     (!blendMode || blendMode === "Normal" || blendMode === "Compatible")
     ? [Math.round(color.r * 255), Math.round(color.g * 255), Math.round(color.b * 255)]
     : undefined;
+  // Opacity and blend mode are constant across every scanline of this paint.
+  const normal = !groupAlpha && Number.isFinite(alpha) &&
+    (!blendMode || blendMode === "Normal" || blendMode === "Compatible");
   if (!scratch.rowCounts || scratch.rowCounts.length < columns) scratch.rowCounts = new Uint8Array(columns);
   const rowCounts = scratch.rowCounts.length === columns ? scratch.rowCounts : scratch.rowCounts.subarray(0, columns);
   const whiteCoverage = scratch.whiteCoverage ??= [];
@@ -1322,7 +1323,7 @@ function *fillEdgesScanline4x4Steps(
         rowCounts[px - startColumn] = Math.max(rowCounts[px - startColumn]!, antialias ? 2 : 16);
       }
     }
-    blendScanline(rgba, width, height, py, startColumn, rowCounts, color, alpha, antialias, blendMode, clipMask, groupAlpha, solid, whiteCoverage);
+    blendScanline(rgba, width, height, py, startColumn, rowCounts, color, alpha, antialias, blendMode, clipMask, groupAlpha, solid, whiteCoverage, normal);
   }
 }
 

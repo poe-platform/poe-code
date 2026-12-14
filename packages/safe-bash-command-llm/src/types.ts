@@ -118,7 +118,8 @@ export type LlmPackageManager = (request: {readonly context: CommandContext; rea
 export interface LlmCommandsOptions {
   readonly loaderProvider?: import('./loader-provider.js').LlmLoaderProvider;
   readonly managePackages?: LlmPackageManager;
-  readonly collections?:LlmCollectionCommands;
+  /** Opt in to collections, embed-multi, similar, and stored embeddings. Disabled when omitted or false. */
+  readonly collections?: LlmCollectionCommands | false;
   readonly limits?: Partial<LlmLimits>;
   readonly service?: LlmService;
   readonly providers?: readonly LlmProvider[];

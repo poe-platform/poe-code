@@ -40,4 +40,19 @@ JSON result formatting and import staging share a SafeFS page cache plus bounded
 
 History is host-owned: the library does not silently persist conversations or migrate a history database. Tool execution, template loading, remote fragments, package management, and embedding collections require their respective explicit bindings. Set input, buffered-input, and output limits; cancellation reaches cooperative providers. A canceled provider request may already have performed remote work.
 
+`llm collections`, `llm embed-multi`, and `llm similar` are disabled and hidden from help by default. Omit `collections` or set `collections: false` to disable them. Prompts and single-text `llm embed` remain available. To enable collection commands and stored embeddings, supply the collection binding explicitly:
+
+```ts
+import { createLlmCollectionCommands } from "@poe-platform/safe-bash/commands/llm/collections";
+
+shell.use(llmCommands({
+  providers: [provider],
+  collections: createLlmCollectionCommands({
+    maxFileBytes: 1_048_576,
+    maxIndexBytes: 1_048_576,
+    maxOpenFiles: 8
+  })
+}));
+```
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

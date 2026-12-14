@@ -188,6 +188,8 @@ function commandError(error: unknown, fallback?: string): Error {
   return error instanceof LlmPluginExit ? error : new Error(`Error: ${error instanceof Error ? error.message : fallback ?? String(error)}`);
 }
 
+const collectionSubcommands = ['collections', 'similar', 'embed-multi'];
+
 async function execute(context: CommandContext, service: LlmService, limits: LlmCommandsOptions["limits"], templateLoaderOptions: TemplateLoaderOptions, collections:LlmCommandsOptions['collections'], fragmentLoaders: NonNullable<LlmCommandsOptions['fragmentLoaders']>, tools: NonNullable<LlmCommandsOptions['tools']>, loadTools: LlmCommandsOptions['loadTools'], managePackages: LlmCommandsOptions['managePackages']) {
   context.signal.throwIfAborted();
   const controller = new AbortController();
@@ -313,7 +315,8 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
       return { exitCode: 0 };
     }
     if (eager === "help") {
-      await emitText(await loadLlmHelp('root'));
+      const help = await loadLlmHelp('root');
+      await emitText(collections ? help : help.split('\n').filter(line => !collectionSubcommands.some(command => line.startsWith(`  ${command} `))).join('\n'));
       return { exitCode: 0 };
     }
     // A later separator belongs to the explicit or default subcommand.
@@ -384,9 +387,9 @@ async function execute(context: CommandContext, service: LlmService, limits: Llm
       await emitText(JSON.stringify(parseLlmSchemaDsl(inputs[0]!, multi), null, 2) + "\n");
       return { exitCode: 0 };
     }
-    if (argumentsValue.args[0] === 'collections'||argumentsValue.args[0]==='similar'||argumentsValue.args[0]==='embed-multi'||collections&&argumentsValue.args[0]==='embed') {
+    if (collectionSubcommands.includes(argumentsValue.args[0] ?? '')||collections&&argumentsValue.args[0]==='embed') {
+      if(!collections){await writeDiagnostic(context.stderr,`Error: llm ${argumentsValue.args[0]} is disabled; configure collections to enable it.\n`,signal);return {exitCode:2};}
       const tokens=Array.from({length:argumentsValue.args.length-1},(_,index)=>argumentText(index+1));
-      if(!collections){await writeDiagnostic(context.stderr,'Error: Collection storage is not configured\n',signal);return {exitCode:1};}
       return {exitCode:await collections.execute({context:{...context,signal},service,command:argumentsValue.args[0]!,tokens,write,diagnostic:text=>writeDiagnostic(context.stderr,text,signal),step,admit:admitInput,maxConfigurationBytes:limits?.maxConfigurationBytes??Infinity,maxInputBytes:limits?.maxInputBytes??Infinity})};
     }
     if (argumentsValue.args[0] === "embed") {

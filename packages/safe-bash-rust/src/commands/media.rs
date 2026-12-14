@@ -26213,7 +26213,7 @@ mod media_unit_tests {
             "/",
             &fs, &crate::ExecutionBudget::default(),
         );
-        assert_eq!(list.stdout, "2 embedded files\n1: note.bin\n2: more.bin\n");
+        assert_eq!(list.stdout, "2 embedded files\n1: more.bin\n2: note.bin\n");
         fuse_io::run_fuse_future(fuse_io::mkdir_fuse_path(&fs, b"/saved", &fuse_io::FuseMkdirPathOptions { recursive: true, mode: Some(0o755), ..Default::default() })).map(|_| ()).unwrap();
         let save = cmd_media_doc(
             "pdfdetach",

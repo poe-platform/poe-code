@@ -18,6 +18,8 @@ const capabilities = await client.capabilities();
 Credentials, transports, native tools, providers and filesystem authority are
 explicit host inputs. Imports do not launch processes or start services. Native
 tool definitions are injected; the generic server does not parse media argv.
+Filesystem inputs, retained handles and errors share the application's
+`@poe-platform/safe-fs` peer runtime and public types.
 
 ## Exports
 

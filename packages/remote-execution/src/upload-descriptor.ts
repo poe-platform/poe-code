@@ -1,4 +1,4 @@
-import type { FuseFileSystem, FuseInode, FuseFileHandle } from '@poe-code/safe-fs/core';
+import type { FuseFileSystem, FuseInode, FuseFileHandle } from '@poe-platform/safe-fs/core';
 import type { createUploadClient } from './uploads.js';
 import { UploadError, uploadInteger, uploadRouteId, validateUploadRequest, type BlobHandle, type UploadRequest } from './upload-protocol.js';
 

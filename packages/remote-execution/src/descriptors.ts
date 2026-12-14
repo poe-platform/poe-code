@@ -1,7 +1,7 @@
-import { FsError } from '@poe-code/safe-fs/contracts/errors';
-import { decodeFileOffset } from '@poe-code/safe-fs/contracts/object';
-import type { ExactFileSeekHandle } from '@poe-code/safe-fs/contracts/object';
-import type { FuseStat } from '@poe-code/safe-fs/contracts';
+import { FsError } from '@poe-platform/safe-fs/contracts/errors';
+import { decodeFileOffset } from '@poe-platform/safe-fs/contracts/object';
+import type { ExactFileSeekHandle } from '@poe-platform/safe-fs/contracts/object';
+import type { FuseStat } from '@poe-platform/safe-fs/contracts';
 import { admitCanonicalMetadata } from './canonical-metadata.js';
 
 export type MaterializedDescriptorRight = 'read' | 'write' | 'seek' | 'stat';

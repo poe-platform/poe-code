@@ -1,5 +1,5 @@
-import type { FuseStat } from '@poe-code/safe-fs/contracts';
-import { FsError } from '@poe-code/safe-fs/contracts/errors';
+import type { FuseStat } from '@poe-platform/safe-fs/contracts';
+import { FsError } from '@poe-platform/safe-fs/contracts/errors';
 import { encodeFileMetadata } from './files.js';
 
 /** Capture one native observation without reading private authority tokens or

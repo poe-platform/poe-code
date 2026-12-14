@@ -10,10 +10,10 @@ COPY packages/remote-execution/dist/native-driver.js /app/native-driver.js
 COPY packages/remote-execution/integration/process.native.mjs /app/process.native.mjs
 COPY packages/remote-execution/package.json /app/node_modules/@poe-code/remote-execution/package.json
 COPY packages/remote-execution/dist/*.js /app/node_modules/@poe-code/remote-execution/dist/
-COPY packages/safe-fs/package.json /app/node_modules/@poe-code/safe-fs/package.json
-COPY packages/safe-fs/dist/package.json /app/node_modules/@poe-code/safe-fs/dist/package.json
-COPY packages/safe-fs/dist/contracts/object.js packages/safe-fs/dist/contracts/errors.js /app/node_modules/@poe-code/safe-fs/dist/contracts/
-COPY packages/safe-fs/dist/platform/node.js /app/node_modules/@poe-code/safe-fs/dist/platform/node.js
+COPY packages/safe-fs/package.json /app/node_modules/@poe-platform/safe-fs/package.json
+COPY packages/safe-fs/dist/package.json /app/node_modules/@poe-platform/safe-fs/dist/package.json
+COPY packages/safe-fs/dist/contracts/object.js packages/safe-fs/dist/contracts/errors.js /app/node_modules/@poe-platform/safe-fs/dist/contracts/
+COPY packages/safe-fs/dist/platform/node.js /app/node_modules/@poe-platform/safe-fs/dist/platform/node.js
 COPY packages/remote-execution/integration/dependency-profile.native.mjs /app/integration/dependency-profile.native.mjs
 COPY packages/remote-execution/integration/byte-argv.native.mjs /app/integration/byte-argv.native.mjs
 COPY packages/remote-execution/integration/service.native.mjs /app/integration/service.native.mjs

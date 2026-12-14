@@ -1,4 +1,4 @@
-import type { WireObjectMetadata } from '@poe-code/safe-fs/core';
+import type { WireObjectMetadata } from '@poe-platform/safe-fs/core';
 import { createFileServer, type RetainedReadFile } from './files.js';
 import { inspectOutputTree, retrieveOutputs, type OutputDestination, type OutputTransferCursor, type OutputFreshness } from './output-retrieval.js';
 import type { EffectManifest } from './wire.generated.js';

@@ -1,6 +1,6 @@
-import { mkdirFusePath, writeFuseFile } from '@poe-code/safe-fs/core';
+import { mkdirFusePath, writeFuseFile } from '@poe-platform/safe-fs/core';
 import { expect, it } from 'vitest';
-import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs';
 import { createDescriptorMaterialization } from './descriptors.js';
 import { createJobBinding, type JobFileRequest } from './job-binding.js';
 import { admitCanonicalMetadata } from './canonical-metadata.js';

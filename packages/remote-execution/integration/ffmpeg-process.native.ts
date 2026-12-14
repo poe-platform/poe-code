@@ -7,7 +7,7 @@ import {createProcessConnection} from '../src/process-connection.js';
 import {createNativeLauncher} from '../src/native-process.js';
 import {executeRemoteProcess} from '../src/process.js';
 import {connectHttpProcess,createProcessHttpHandler} from '../src/process-http.js';
-import {toByteSource,type ByteSource} from '@poe-code/safe-fs/core';
+import {toByteSource,type ByteSource} from '@poe-platform/safe-fs/core';
 import {createBytePipe} from '../../safe-bash/src/contracts/io.js';
 import {getCommandArguments} from '../../safe-bash/src/contracts/command.js';
 import {createProcessSignalChannel} from '../../safe-bash/src/contracts/process.js';

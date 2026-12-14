@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { FsError } from '@poe-code/safe-fs/contracts/errors';
-import { removeFusePath, symlinkFusePath } from '@poe-code/safe-fs/runtime-core';
+import { FsError } from '@poe-platform/safe-fs/contracts/errors';
+import { removeFusePath, symlinkFusePath } from '@poe-platform/safe-fs/runtime-core';
 import { fileSystem } from '../testing/filesystem.js';
 import { createJobBinding, type JobFileRequest } from './job-binding.js';
 

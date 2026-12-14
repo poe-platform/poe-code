@@ -1,7 +1,7 @@
 import { expect, it, vi } from 'vitest';
 import { createJobBinding, type JobFileRequest } from './job-binding.js';
 import { fileSystem } from '../testing/filesystem.js';
-import { readFuseFile } from '@poe-code/safe-fs/runtime-core';
+import { readFuseFile } from '@poe-platform/safe-fs/runtime-core';
 
 const bytes = (text: string) => Array.from(new TextEncoder().encode(text));
 const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'binding', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [] };

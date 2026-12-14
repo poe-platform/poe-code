@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createJobBinding } from './job-binding.js';
-import { symlinkFusePath } from '@poe-code/safe-fs/runtime-core';
+import { symlinkFusePath } from '@poe-platform/safe-fs/runtime-core';
 import { fileSystem } from '../testing/filesystem.js';
 
 const bytes = (value: string) => Array.from(new TextEncoder().encode(value));

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { toByteSource } from '@poe-code/safe-fs/core';
+import { toByteSource } from '@poe-platform/safe-fs/core';
 import { encodeFrame } from './binary.js';
 import { executeRemoteProcess } from './process.js';
 

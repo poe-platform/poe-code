@@ -4,7 +4,7 @@ import {expect,it} from 'vitest';
 import {createNativeLauncher} from './native-process.js';
 import {createProcessConnection} from './process-connection.js';
 import {executeRemoteProcess} from './process.js';
-import {toByteSource} from '@poe-code/safe-fs/core';
+import {toByteSource} from '@poe-platform/safe-fs/core';
 import {vi} from 'vitest';
 import {encodeFrame} from './binary.js';
 import {connectHttpProcess,createProcessHttpHandler} from './process-http.js';

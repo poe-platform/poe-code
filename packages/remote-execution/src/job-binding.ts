@@ -1,8 +1,8 @@
 import { EndpointCapabilityGap, type EndpointLease, type NativeEndpointRequest } from './endpoint.js';
-import { BytePath, decodeFileOffset, decodeObjectMetadata } from '@poe-code/safe-fs/contracts/object';
-import { FsError, isFsError } from '@poe-code/safe-fs/contracts/errors';
-import type { FuseFileSystem, FuseInode, WireObjectMetadata } from '@poe-code/safe-fs/contracts';
-import { openFuseFile, resolveFusePath, resolveFuseParent, resolveFusePublicationTarget, iterateFuseDirectory, mkdirFusePath, rmdirFusePath, removeFusePath, renameFusePath } from '@poe-code/safe-fs/runtime-core';
+import { BytePath, decodeFileOffset, decodeObjectMetadata } from '@poe-platform/safe-fs/contracts/object';
+import { FsError, isFsError } from '@poe-platform/safe-fs/contracts/errors';
+import type { FuseFileSystem, FuseInode, WireObjectMetadata } from '@poe-platform/safe-fs/contracts';
+import { openFuseFile, resolveFusePath, resolveFuseParent, resolveFusePublicationTarget, iterateFuseDirectory, mkdirFusePath, rmdirFusePath, removeFusePath, renameFusePath } from '@poe-platform/safe-fs/runtime-core';
 import type { EffectStore, CanonicalEffectManifest, FileEffect } from './effects.js';
 import type { RetainedReadFile } from './files.js';
 import { admitCanonicalMetadata } from './canonical-metadata.js';

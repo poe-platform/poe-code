@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
 import { createJobBinding, type JobFileRequest } from './job-binding.js';
 import { fileSystem } from '../testing/filesystem.js';
-import { createReadOnlyFuseFileSystem } from '@poe-code/safe-fs/fs/readonly';
-import { FsError } from '@poe-code/safe-fs/contracts/errors';
+import { createReadOnlyFuseFileSystem } from '@poe-platform/safe-fs/fs/readonly';
+import { FsError } from '@poe-platform/safe-fs/contracts/errors';
 
 const bytes = (text: string) => Array.from(new TextEncoder().encode(text));
 const invocation = { sessionId: 's', epoch: 'e', buildId: 'build', sourceAuthorityId: 'source', bindingId: 'grant', materializationId: 'm', manifestId: 'manifest', manifestRevision: 'r', directoryRevision: 'd', cwd: bytes('/work'), originalArgv: [bytes('native')] };

@@ -1,5 +1,5 @@
-import { FsError } from '@poe-code/safe-fs/contracts/errors';
-import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseStat } from '@poe-code/safe-fs/runtime-core';
+import { FsError } from '@poe-platform/safe-fs/contracts/errors';
+import type { FuseFileSystem, FuseInode, FuseFileHandle, FuseStat } from '@poe-platform/safe-fs/runtime-core';
 import { createEndpointAccess } from './endpoint.js';
 import { expect, it, vi } from 'vitest';
 import { createEffectStore } from './effects.js';
@@ -1650,7 +1650,7 @@ function fixture(effects?: ReturnType<typeof createEffectStore>, retainOutput?: 
     open: vi.fn<NonNullable<FuseFileSystem['open']>>(async () => fh),
     read: vi.fn<NonNullable<FuseFileSystem['read']>>(async () => new Uint8Array()),
     release: vi.fn<NonNullable<FuseFileSystem['release']>>(async () => {}),
-    opendir: vi.fn<NonNullable<FuseFileSystem['opendir']>>(async () => ({} as import('@poe-code/safe-fs/runtime-core').FuseDirectoryHandle)),
+    opendir: vi.fn<NonNullable<FuseFileSystem['opendir']>>(async () => ({} as import('@poe-platform/safe-fs/runtime-core').FuseDirectoryHandle)),
     readdir: vi.fn<NonNullable<FuseFileSystem['readdir']>>(async () => ({ entries: [], eof: true })),
     releasedir: vi.fn<NonNullable<FuseFileSystem['releasedir']>>(async () => {}),
     write: vi.fn<NonNullable<FuseFileSystem['write']>>(async () => 0),

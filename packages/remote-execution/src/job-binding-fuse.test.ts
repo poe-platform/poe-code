@@ -1,6 +1,6 @@
-import { writeFuseFile, removeFusePath, readFuseFile } from '@poe-code/safe-fs/core';
+import { writeFuseFile, removeFusePath, readFuseFile } from '@poe-platform/safe-fs/core';
 import { expect, it, vi, onTestFinished } from 'vitest';
-import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
+import { createMemoryFuseFileSystem } from '@poe-platform/safe-fs';
 import { createJobBinding } from './job-binding.js';
 
 const bytes = (s: string) => Array.from(new TextEncoder().encode(s));

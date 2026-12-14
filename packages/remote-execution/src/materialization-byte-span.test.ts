@@ -1,4 +1,4 @@
-import { createMemoryFuseFileSystem, writeFuseFile, openFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, openFuseFile } from "@poe-platform/safe-fs/core";
 import { onTestFinished } from "vitest";
 import { expect, it, vi } from 'vitest';
 import { fileSystem } from '../testing/filesystem.js';

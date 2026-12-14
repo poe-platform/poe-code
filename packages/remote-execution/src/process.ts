@@ -1,8 +1,8 @@
-import type { FuseStat } from '@poe-code/safe-fs/contracts';
-import { readBytes, type ByteSource } from '@poe-code/safe-fs/core';
+import type { FuseStat } from '@poe-platform/safe-fs/contracts';
+import { readBytes, type ByteSource } from '@poe-platform/safe-fs/core';
 import { decodeFrames, encodeFrame } from './binary.js';
 import type { Outcome } from './wire.generated.js';
-import type { ExactFileSeekHandle } from '@poe-code/safe-fs/contracts/object';
+import type { ExactFileSeekHandle } from '@poe-platform/safe-fs/contracts/object';
 
 interface Sink {
   write(bytes: Uint8Array): Promise<void>;

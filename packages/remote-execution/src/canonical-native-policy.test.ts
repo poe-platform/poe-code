@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createReadOnlyFuseFileSystem } from '@poe-code/safe-fs/fs/readonly';
+import { createReadOnlyFuseFileSystem } from '@poe-platform/safe-fs/fs/readonly';
 import { fileSystem } from '../testing/filesystem.js';
 import { createJobBinding } from './job-binding.js';
 

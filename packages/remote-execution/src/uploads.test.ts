@@ -1,4 +1,4 @@
-import { createMemoryFuseFileSystem, writeFuseFile, openFuseFile } from "@poe-code/safe-fs/core";
+import { createMemoryFuseFileSystem, writeFuseFile, openFuseFile } from "@poe-platform/safe-fs/core";
 import { onTestFinished } from "vitest";
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';

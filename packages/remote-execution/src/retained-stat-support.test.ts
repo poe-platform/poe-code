@@ -1,4 +1,4 @@
-import { FsError, readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { FsError, readFuseFile } from "@poe-platform/safe-fs/runtime-core";
 import { fileSystem } from "../testing/filesystem.js";
 import { expect, it, vi } from 'vitest';
 import { createJobBinding } from './job-binding.js';

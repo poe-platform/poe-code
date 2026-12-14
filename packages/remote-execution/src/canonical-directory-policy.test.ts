@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
-import { createReadOnlyFuseFileSystem } from '@poe-code/safe-fs/fs/readonly';
-import { mkdirFusePath, statFusePath, symlinkFusePath } from '@poe-code/safe-fs/runtime-core';
+import { createReadOnlyFuseFileSystem } from '@poe-platform/safe-fs/fs/readonly';
+import { mkdirFusePath, statFusePath, symlinkFusePath } from '@poe-platform/safe-fs/runtime-core';
 import { fileSystem } from '../testing/filesystem.js';
 import { createJobBinding } from './job-binding.js';
 

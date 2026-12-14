@@ -1,4 +1,4 @@
-import type { ExactFileStat } from '@poe-code/safe-fs/core';
+import type { ExactFileStat } from '@poe-platform/safe-fs/core';
 import { UploadError } from './upload-protocol.js';
 import type { OutputFreshness } from './output-retrieval.js';
 import { admitOutputFreshness } from './output-freshness.js';

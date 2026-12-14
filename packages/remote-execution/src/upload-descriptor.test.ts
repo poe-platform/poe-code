@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, onTestFinished } from 'vitest';
-import { createMemoryFuseFileSystem, writeFuseFile, openFuseFile, renameFusePath, type FuseFileSystem } from '@poe-code/safe-fs/core';
+import { createMemoryFuseFileSystem, writeFuseFile, openFuseFile, renameFusePath, type FuseFileSystem } from '@poe-platform/safe-fs/core';
 import type { Upload } from './upload-protocol.js';
 import { uploadDescriptor } from './upload-descriptor.js';
 

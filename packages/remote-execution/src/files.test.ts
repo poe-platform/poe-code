@@ -9,7 +9,7 @@ it('preserves exact retained link counts in remote metadata', () => {
  expect(observations).toBe(1);
 });
 it.each([0, -1n, 9223372036854775808n])('refuses invalid exact remote link counts %s', nlink => {
- expect(() => encodeFileMetadata({ type: 'file', size: 0n, nlink } as import('@poe-code/safe-fs/contracts').ExactFileStat)).toThrow();
+ expect(() => encodeFileMetadata({ type: 'file', size: 0n, nlink } as import('@poe-platform/safe-fs/contracts').ExactFileStat)).toThrow();
 });
 it('closes new file acquisition synchronously when server disposal starts',async()=>{
  const scope={tenantId:'t',sessionId:'s',epoch:'e',invocationId:'i'};
@@ -298,7 +298,7 @@ it('serializes exact native stat values across JSON without losing sparse offset
 });
 it.each(['size', 'allocatedBytes', 'atimeNs', 'mtimeNs', 'ctimeNs'] as const)('rejects numeric native %s before wire serialization', async field => {
  const server=createFileServer({maxHandles:1,maxFrameBytes:8,async open(){return {
-  async stat(){return {type:'file' as const,size:0n,[field]:9007199254740992} as unknown as import('@poe-code/safe-fs/contracts').ExactFileStat;},
+  async stat(){return {type:'file' as const,size:0n,[field]:9007199254740992} as unknown as import('@poe-platform/safe-fs/contracts').ExactFileStat;},
   async read(){return new Uint8Array();},async close(){},
  };}});
  const scope={tenantId:'t',sessionId:'s',epoch:'e',invocationId:'i'};

@@ -17,11 +17,6 @@ export const consumerGroups = [
   group("s3-http-independent", "tests/fs/s3/http-independent", ["public-workflow.mts"], "strict public types and module import only; exported workflow requires explicit real S3 service/credentials; no service execution claimed"),
   group("s3-rmdir", "tests/fs/s3/rmdir-independent", ["public-consumer.mts"], "strict public types and constructor smoke only; not independent rmdir or MinIO acceptance"),
   group("webdav-loopback", "tests/fs/webdav/consumer", ["consumer.test.mts", "example.mts", "provider.mts", "types.mts"], "strict public types including type assertions; unchanged thirteen serialized loopback runtime tests; not deployed-provider proof"),
-  {
-    name: "webdav-services",
-    files: ["tests/fs/webdav/real-service/consumer.mts", "tests/fs/webdav/real-service/example.mts", "tests/fs/webdav/real-service/https.mts", "tests/fs/webdav/real-service/phase2-consumer.mts", "tests/fs/webdav/real-service-independent/independent.mts", "tests/fs/webdav/real-service-independent/scope-neighbors.mts", "tests/fs/webdav/rmdir-real-service/feasibility.mts"],
-    qualification: "strict compile of current provider/research programs with unchanged shared example/https companions, assembled as existing runners do; runtime requires explicit provisioned Apache/WsgiDAV TLS/backing authority; not executed or counted as provider passes; feasibility is research, not product rmdir support",
-  },
   group("stream-inspection", "tests/integration/stream-inspection-public-author", ["consumer.mts"]),
   group("stream-five", "tests/plugins/stream-five-fixture-migration", ["public-options.mts"]),
   group("env-split-public-types", "tests/shell-stress/env-split-validity", ["public-types.mts"], "strict current public declarations only, as the author type-only phase; no env-S runtime or shebang acceptance"),

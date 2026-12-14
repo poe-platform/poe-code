@@ -1,26 +1,33 @@
-# safe-bash-command-hostname
+# hostname
 
-Inspect or configure the virtual sandbox host identity.
+Read or set the hostname associated with the virtual filesystem. Provide predictable host identity to scripts without changing the operating system's hostname.
 
-Resource limits default to `Infinity`; configure finite quotas through command options when needed.
-
-Query short, FQDN, domain, or loopback IP address metadata for scripts expecting standard `hostname` flags.
-
-## Features
-
-- `-s` / `--short`, `-f` / `--fqdn`, `-d` / `--domain` — Format short host, fully-qualified domain, or DNS domain
-- `-i` / `--ip-address` and `-I` / `--all-ip-addresses` — Return sandbox loopback addresses
-
-## Quick Start
-
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
-const res = await shell.exec("hostname -f");
+```mermaid
+flowchart LR
+    Input["Virtual host identity"] --> Command["hostname"]
+    Command --> Output["Hostname, domain or address"]
 ```
 
-Resource limits are disabled (`Infinity`) by default. Pass `limits` to the command factory or plugin to enforce bounds; omitted limits remain disabled.
+| Task               | Use           |
+| ------------------ | ------------- |
+| Read the hostname  | `hostname`    |
+| Read a short name  | `hostname -s` |
+| Read the full name | `hostname -f` |
 
-Hostname changes are scoped to the filesystem, including when it is read-only, and take precedence over an inherited `HOSTNAME` or an older hostname file. Oversized hostname files fail with a diagnostic; cancellation and shell output budget errors propagate.
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { hostnameCommands } from "@poe-platform/safe-bash/commands/hostname";
+
+shell.use(hostnameCommands());
+const result = await shell.exec("hostname");
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Hostname state belongs to the supplied filesystem, including read-only filesystems, and takes precedence over inherited `HOSTNAME` or older hostname-file content. Address options report the virtual profile's loopback metadata. Oversized hostname files fail explicitly. Argument, file, and output limits are optional and unbounded when omitted.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

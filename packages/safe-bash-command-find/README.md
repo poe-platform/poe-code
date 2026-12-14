@@ -1,28 +1,35 @@
 # find
 
-Select files modified after a date with `find . -type f -newermt '2020-06-01'`.
-`-newerXY` compares access (`a`), change (`c`), modification (`m`), or birth (`B`)
-times; `-anewer` and `-cnewer` compare access and change times against a reference
-file’s modification time. `-atime`, `-ctime`, and `-mtime` select by age in days,
-with `+n` for older and `-n` for newer. `Y=t` accepts a date instead of a reference file. Dates use `TZ`, defaulting
-to UTC, and support explicit offsets, `@` epoch seconds, and relative dates such
-as `1 day ago`. Comparisons are strictly newer. Missing candidate birth times do
-not match; missing reference birth times report an error before any actions run.
-`-anewer FILE` and `-cnewer FILE` compare access or change time to FILE's modification
-time. `-atime`, `-ctime`, and `-mtime` select by age in days; use `-amin`, `-cmin`,
-and `-mmin` for minutes. Prefix the age with `+` for older or `-` for newer files.
+Select virtual files by path, name, or type and pass the results to another command. Use it to inspect a directory tree or apply a supported action to matching entries.
 
-Run `find` against an injected virtual filesystem with portable byte streams. `-executable`, `-readable`, and `-writable` test filesystem access, including symlink targets and read-only policies.
-
-```ts
-import { createFindCommand, findCommands } from "@poe-platform/safe-bash/commands/find";
-
-const command = createFindCommand();
-const plugin = findCommands();
+```mermaid
+flowchart LR
+    Input["Directory tree and predicates"] --> Command["find"]
+    Command --> Output["Matching paths or actions"]
 ```
 
-Use the command with a `CommandContext`, or install the plugin in a Safe Bash shell. `createFindCommands()` returns the command definitions without registering them. Limits are optional; omitted quotas are unbounded. Set finite limits for untrusted input.
+| Task                  | Use                       |
+| --------------------- | ------------------------- |
+| List a tree           | `find /work`              |
+| Find TypeScript files | `find /work -name '*.ts'` |
+| Select regular files  | `find /work -type f`      |
 
-`find -exec` and `-execdir` use the context’s `invoke` capability, or an explicit `execute` handler. They never start host processes. `-execdir` runs in each match’s directory with `./name` arguments; `+` batches stay within one directory. `limits.maxDirectoryEntries` bounds directory admission.
+## Use it in Safe Bash
 
-Use `find . -regextype posix-extended -regex '.*/(src|test)'` to match whole paths with alternation, or `-iregex` for case-insensitive matching. `posix-extended` is the supported explicit regex type; other type names are rejected.
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { findCommands } from "@poe-platform/safe-bash/commands/find";
+
+shell.use(findCommands());
+const result = await shell.exec("find /work");
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Predicates include name/type selection, access checks, and supported timestamp comparisons. Date expressions use the virtual `TZ`, defaulting to UTC. `-exec` and `-execdir` invoke registered virtual commands through the context; they never start host processes.
+
+The explicit regex type is `posix-extended`; unsupported names fail. `limits.maxDirectoryEntries` bounds directory admission and is unbounded when omitted.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -1,56 +1,34 @@
-# Safe Bash sort
+# sort
 
-Sort byte records in an injected virtual filesystem, with stable sorting, keys,
-numeric, random and locale modes, duplicate elimination, order checking and merging.
+Order text records, remove duplicate keys, or merge sorted inputs. Use numeric, version, locale, and keyed sorting in virtual shell pipelines.
+
+```mermaid
+flowchart LR
+    Input["Unsorted or sorted records"] --> Command["sort"]
+    Command --> Output["Ordered records"]
+```
+
+| Task                   | Command               |
+| ---------------------- | --------------------- |
+| Sort lines             | `sort names.txt`      |
+| Sort numbers           | `sort -n numbers.txt` |
+| Remove duplicate lines | `sort -u names.txt`   |
+| Check ordering         | `sort -c names.txt`   |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
 
 ```ts
-import { sortCommands } from "safe-bash-command-sort";
+import { sortCommands } from "@poe-platform/safe-bash/commands/sort";
+
 shell.use(sortCommands());
+const result = await shell.exec("sort names.txt");
+console.log(result.stdout);
 ```
 
-`createSortCommand`, `createSortCommands` and `sortCommands` expose the same
-command options used by `sort` in Safe Bash.
+## Behavior and limits
 
-Use `sort -c` / `-C` to check order with one preceding record, `sort -m`
-to merge ordered sources, and `sort -u` to suppress equal keys.
-Use `sort -R`, `--random-sort` or `--sort=random` to randomize key order while
-keeping equal keys together. General sorting
-spills sorted runs through the caller's injected safe-fs when its batch fills.
-Output preserves input bytes and supports retained output aliases with `-o`.
+General sorting spills runs through caller-authorized scratch storage. By default, live stores share SafeFS’s storage-cache allowance and the working budget is twice that allowance. Use `-S` / `--buffer-size` to set a budget of at least 1 MiB. Merge fan-in defaults to 16; input bytes and records are unlimited unless capped. Working budgets control batching and caches, not total process memory. Oversized locale comparisons still materialize complete strings.
 
-```ts
-shell.use(sortCommands({ limits: {
-  memoryBytes: 8 * 1024 * 1024,
-  mergeFanIn: 16,
-  maxInputBytes: Infinity,
-  maxRecords: Infinity,
-} }));
-```
-
-CLI equivalents are `-S` / `--buffer-size` (bytes, or K/M/G suffix),
-`--batch-size`, `--max-input-bytes`, and `--max-records`. CLI settings override
-plugin defaults. Without a memory setting, all live record, key and run stores
-share SafeFS's default storage cache; the working budget is twice that cache
-capacity. Explicit memory budgets have a minimum of 1 MiB and reserve one quarter
-for the shared cache, rounded down to whole 16 KiB pages. Fan-in defaults to 16
-(range 2–32); total input bytes and records are unlimited by default.
-Batching uses one quarter of the working budget, charging resident record bytes
-or a 16 KiB staging allowance per paged record, plus record bookkeeping. A batch
-can exceed this threshold by one record before spilling. Small-record buffers
-scale with the budget and fan-in; reads and transfers remain at most 16 KiB.
-The working-memory setting is independent of input admission and is not a
-whole-process heap limit. JavaScript objects, caller-owned input/output and the
-backing filesystem's retained data are additional memory.
-
-Records larger than the budget use paged storage, including byte, key, numeric,
-human numeric and version comparisons. Spill storage requires caller-authorized
-scratch storage and retained positioned I/O. Use an external backend for large
-Worker inputs: a memory filesystem still keeps its stored contents in RAM.
-`-T` / `--temporary-directory` and `--compress-program` accept their required
-arguments for script compatibility; they do not change scratch storage or run
-external compression programs.
-
-Locale ordering preserves the host `Intl.Collator` behavior. Oversized locale
-comparisons still materialize whole strings and therefore do **not** have bounded
-working memory. Worker memory/CPU qualification remains pending; see the
-[manual qualification plan](../../docs/plans/bounded-sort-worker-qa.md).
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

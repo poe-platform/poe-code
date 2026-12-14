@@ -1,7 +1,32 @@
-# Recursive grep for Safe Bash
+# rgrep
 
-`rgrep` searches virtual directories recursively, using the same bounded handler as `grep -r`. Use `rgrep -n -i pattern src` for numbered, case-insensitive matches or `rgrep --include='*.ts' pattern src` to select TypeScript files. Use `-` as an operand to read stdin.
+Search a virtual directory tree with grep syntax. Use recursive, case-insensitive, or filename-filtered searches to find relevant text across a workspace.
 
-The default Safe Bash agent commands include `rgrep`. For standalone registration, import `rgrepCommands` from `@poe-platform/safe-bash/commands/rgrep`. The module also exports `createRgrepCommand`, `createRgrepCommands`, `RgrepCommandsOptions`, and `RgrepLimits`.
+```mermaid
+flowchart LR
+    Input["Pattern and directory tree"] --> Command["rgrep"]
+    Command --> Output["Matching lines"]
+```
 
-This private package is bundled into Safe Bash; no separate installation is required.
+| Task                    | Command                           |
+| ----------------------- | --------------------------------- |
+| Search recursively      | `rgrep -n -i warning logs`        |
+| Search TypeScript files | `rgrep --include='*.ts' TODO src` |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { rgrepCommands } from "@poe-platform/safe-bash/commands/rgrep";
+
+shell.use(rgrepCommands());
+const result = await shell.exec("rgrep -n -i warning logs");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+`rgrep` uses the same handler as `grep -r` and is included in the default agent commands. A `-` operand selects stdin.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

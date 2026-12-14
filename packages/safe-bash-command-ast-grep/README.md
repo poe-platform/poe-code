@@ -1,65 +1,35 @@
-# Structural search with ast-grep
+# ast-grep
 
-Find code by syntax instead of text, then rewrite just the matched spans. `ast-grep` and its `sg` alias operate on your Safe Bash virtual filesystem without invoking a native executable.
+Find code by its syntax and rewrite matched expressions. Use structural patterns when ordinary text search cannot distinguish a call from a comment or string.
+
+```mermaid
+flowchart LR
+    Input["Code and structural pattern"] --> Command["ast-grep"]
+    Command --> Output["Matches or edited code"]
+```
+
+| Task          | Use                                                                        |
+| ------------- | -------------------------------------------------------------------------- |
+| Find calls    | `sg -p 'console.log($VALUE)' --json example.ts`                            |
+| Rewrite calls | `sg run -p 'console.log($$$ARGS)' -r 'logger.info($$$ARGS)' -U example.ts` |
+| Apply rules   | `sg scan -r rules.yml`                                                     |
+
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
 
 ```ts
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
-import { Shell } from 'poe-code/safe-bash';
-import { astGrepCommands } from 'poe-code/safe-bash/ast-grep';
+import { astGrepCommands } from "@poe-platform/safe-bash/commands/ast-grep";
 
-const fs = createMemoryFuseFileSystem();
-await writeFuseFile(fs, '/example.ts', new TextEncoder().encode('console.log(value);'));
-const shell = new Shell({ fs, cwd: '/' }).use(astGrepCommands());
-await shell.exec("sg -p 'console.log($VALUE)' --json example.ts");
-await shell.exec("sg run -p 'console.log($$$ARGS)' -r 'logger.info($$$ARGS)' -U example.ts");
+shell.use(astGrepCommands());
+const result = await shell.exec("sg -p 'console.log($VALUE)' --json example.ts");
+console.log(result.exitCode, result.stdout);
 ```
 
-| Option | Purpose |
-| --- | --- |
-| `-p`, `--pattern` | Structural pattern, including `$NAME`, `$_`, `$$$ARGS` |
-| `-r`, `--rewrite` | Replacement template in default / `run` mode; previews until `-U` |
-| `scan -r RULE.yml` / `scan --inline-rules YAML` | YAML rules, including multiple documents or a sequence |
-| `-l`, `--lang` | `ts`, `tsx`, `js`, `jsx`, `json`, `yaml`, `html`, `css`; otherwise inferred from filenames |
-| `--json[=pretty\|compact\|stream]` | Array output or one JSON match per line |
-| `-U`, `--update-all` | Write changed content back to virtual files |
-| `--stdin` | Read input from a pipeline; `run` requires `--lang` |
-| `--globs GLOB` | Repeatable inclusion glob; prefix with `!` to exclude |
-| `--heading[=always\|never\|auto]` | File headings; `auto` uses noninteractive output |
-| `-A N`, `-B N`, `-C N` | Context after, before, or around matches |
+## Behavior and limits
 
-Paths default to the current virtual directory. Directory traversal skips symlinks and files with unknown language extensions. Explicit `--lang` parses selected files in that language. Glob exclusions override inclusions. Exit codes are 0 for matches, 1 for no matches, and 2 for invalid input or execution errors. Cancellation propagates to the caller.
+Supported languages are TypeScript, TSX, JavaScript, JSX, JSON, YAML, HTML, and CSS. Files infer their language from the extension; stdin requires `--lang`. Patterns support named and variadic metavariables. YAML rules combine structural and relational matches.
 
-```yaml
-id: use-logger
-language: TypeScript
-rule:
-  all:
-    - pattern: console.log($VALUE)
-    - inside: { kind: FunctionDeclaration }
-fix: logger.info($VALUE)
-message: Use the application logger
-severity: warning
-```
+Rewrites are previews until `-U`; updates commit one file at a time. Earlier edits remain if a later file fails. Project-config discovery and interactive approval are unavailable. Defaults bound input to 8 MiB, output to 16 MiB, files and matches to 10,000 each, and directory entries to 50,000. Synchronous matching has byte/count limits, not a CPU deadline. Exit codes: 0 for matches, 1 for no matches, 2 for errors.
 
-Rules support the engine's `pattern`, `kind`, `regex`, `all`, `any`, `not`, `inside`, `has`, `follows`, and `precedes` fields. Kind names follow the [AST engine](../ts-ast/README.md). Unsupported rule fields fail explicitly. Supply rule files or inline rules explicitly; project configuration discovery and interactive rewrite approval are not implemented.
-
-Rewrites preserve UTF-8 source outside changed spans. Nested matches use the outermost replacement; conflicting edits from separate rules fail before writing that file. Updates commit one file at a time, so earlier files can remain updated if a later file fails. Stdin rewrites are previews; `-U` requires files.
-
-`createAstGrepCommand()`, `createAstGrepCommands()` and `astGrepCommands()` accept `AstGrepCommandsOptions`. Limits may be passed directly or under `limits`: `maxInputBytes` (8 MiB total), `maxOutputBytes` (16 MiB, including rewritten files), `maxFiles` (10,000), `maxMatches` (10,000), and `maxDirectoryEntries` (50,000). Positive finite integers are required. The AST matcher runs synchronously within each bounded file; these are byte/count limits, not a CPU deadline. Set `replace: true` to replace existing registrations.
-
-The plugin is also exported from `poe-code/safe-bash/commands/ast-grep`. The matching `@poe-platform/safe-bash` subpaths expose the same APIs. The parser, matcher and rewriter are available from `/ts-ast`. This private workspace bundles its parser, YAML reader and glob matcher; consumers do not install it separately.
-
-## Native compatibility checks
-
-JSON ranges retain UTF-8 byte offsets and use Unicode character columns, matching
-native ast-grep. Capture metadata includes full ranges, single/variadic maps and
-`transformed`; repeated metavariables report the last unified occurrence.
-
-The checked-in corpus records ast-grep 0.45.3 results for TS, TSX, JS, JSON and
-YAML. Unit tests compare both command aliases and the engine against these
-recorded matches and rewrites without requiring native tools.
-
-The engine deliberately supports populated middle variadics such as
-`fn($A, $$$MID, $Z)`, including nested calls. Native 0.45.3 only matches the
-empty-middle case for that pattern. The shared differential corpus covers the
-empty case; engine stress tests retain the populated-case behavior.
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

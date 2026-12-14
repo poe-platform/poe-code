@@ -1,15 +1,33 @@
 # sleep
 
-Run `sleep` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Pause a virtual shell script between operations. Use familiar duration suffixes for polling intervals and paced workflows.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { sleepCommands } from "@poe-platform/safe-bash/commands/sleep";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(sleepCommands());
-const result = await shell.exec("sleep --help");
+```mermaid
+flowchart LR
+    Input["Duration"] --> Command["sleep"]
+    Command --> Output["Delayed completion"]
 ```
 
-The module also exports `createSleepCommand`, its command-list factory, and typed options and limits.
+| Task               | Command     |
+| ------------------ | ----------- |
+| Wait one second    | `sleep 1`   |
+| Wait half a second | `sleep 0.5` |
+| Wait one minute    | `sleep 1m`  |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { sleepCommands } from "@poe-platform/safe-bash/commands/sleep";
+
+shell.use(sleepCommands());
+const result = await shell.exec("sleep 1");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Waiting participates in the command’s cancellation signal. It does not launch a host sleep process.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

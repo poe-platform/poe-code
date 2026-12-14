@@ -1,30 +1,38 @@
-# Structural Markdown parser
+# Structural Markdown parsing
 
-Shared CommonMark block and inline parsing for Markdown queries and document
-conversion. The parser handles headings, fenced code, nested lists and quotes,
-links, character references, emphasis, and optional GFM tables, autolinks,
-strikethrough, and footnotes.
+Turn Markdown into blocks and inline nodes for document conversion and queries. The parser preserves source positions and resolves inline references after collecting document-wide definitions.
+
+```mermaid
+flowchart LR
+    A["Markdown source"]
+    B["Blocks and reference definitions"]
+    C["Inline nodes for queries or conversion"]
+    A --> B --> C
+```
+
+- CommonMark headings, fenced code, lists, quotes, links, and emphasis.
+- Character references and source positions.
+- Optional GFM tables, autolinks, strikethrough, and footnotes.
+- Host-supplied work and allocation accounting.
+
+## Use it
+
+Internal consumers supply an `AdapterContext` named `accounting`:
 
 ```ts
-import {
-  parseCommonMarkBlocks,
-  parseCommonMarkInlines,
-} from "safe-bash-markdown-engine";
+import { parseCommonMarkBlocks, parseCommonMarkInlines } from "safe-bash-markdown-engine";
 
-const document = await parseCommonMarkBlocks(markdown, accounting);
-const paragraph = document.blocks.find(block => block.kind === "paragraph");
+const document = await parseCommonMarkBlocks("# Hello\n\nA **small** document.", accounting);
+const paragraph = document.blocks.find((block) => block.kind === "paragraph");
 if (paragraph?.kind === "paragraph") {
-  const inline = await parseCommonMarkInlines(
-    paragraph.inline, document.definitions, accounting,
-  );
+  const inline = await parseCommonMarkInlines(paragraph.inline, document.definitions, accounting);
 }
 ```
 
-The caller supplies allocation/work limits and cancellation checkpoints through
-`AdapterContext`. Blocks retain source positions and defer inline parsing until
-document-wide reference definitions are known. Optional sidecar callbacks retain
-link-reference and autolink spelling without changing the conversion AST.
+The context supplies checkpoints, allocation charges, bounds, cooperative yielding, and entity decoding.
 
-This private workspace is bundled by its public consumers and has no external
-runtime dependencies. It does not access a host filesystem, run a subprocess,
-or fetch URLs. Raw HTML stays source text; parsing it does not sanitize HTML.
+## Behavior and limits
+
+Raw HTML remains source text; parsing does not sanitize it. The engine performs no host-file reads, subprocess execution, or URL fetching. Callers own resource limits and cancellation through [AdapterContext](src/types.ts).
+
+See [mdq](../safe-bash-command-mdq/README.md) for Markdown queries and [pandoc](../safe-bash-command-pandoc/README.md) for conversion.

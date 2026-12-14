@@ -1,28 +1,34 @@
 # timeout
 
-Run `timeout` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Give a virtual command a deadline. Forward its output while requesting cancellation when the allotted duration expires.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { timeoutCommands } from "@poe-platform/safe-bash/commands/timeout";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(timeoutCommands());
-const result = await shell.exec("timeout --help");
+```mermaid
+flowchart LR
+    Input["Duration and child command"] --> Command["timeout"]
+    Command --> Output["Output with a deadline"]
 ```
 
-The module also exports `createTimeoutCommand`, its command-list factory, and typed options and limits.
+| Task                            | Command                                 |
+| ------------------------------- | --------------------------------------- |
+| Limit a command to five seconds | `timeout 5s sleep 10`                   |
+| Keep the child status           | `timeout --preserve-status 5s sleep 10` |
 
-Durations support seconds and the `s`, `m`, `h`, and `d` suffixes. A zero duration
-runs the child without a deadline. Child output and exit status are preserved;
-cooperative expiry returns 124 unless `--preserve-status` is selected. Parent
-cancellation retains its original reason.
+## Use in Safe Bash
 
-Configure `limits.maxArguments`, `limits.maxArgumentBytes`, and
-`limits.maxOutputBytes` through the factory or plugin options. These limits
-bound timeout's own work; children retain their own budgets. Defaults are
-unlimited. Hosts can inject a scheduler and a trusted `killAfterPolicy`;
-nonzero `--kill-after` requires that policy when a deadline is active. The
-portable command does not create native processes or provide hard termination
-on its own. Registration rejects collisions unless `replace: true` is supplied.
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { timeoutCommands } from "@poe-platform/safe-bash/commands/timeout";
+
+shell.use(timeoutCommands());
+const result = await shell.exec("timeout 5s sleep 10");
+console.log(result.stdout);
+```
+
+The example also needs the `sleep` command registered in the shell.
+
+## Behavior and limits
+
+Timeout is cooperative and does not itself provide native process termination. Expiry normally returns 124; a zero duration disables the deadline. Nonzero `--kill-after` requires a trusted host policy. Register the child command separately.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

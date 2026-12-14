@@ -1,10 +1,33 @@
 # stat
 
-Run stat against a supplied virtual filesystem, with optional metadata and output quotas.
+Inspect virtual file metadata in readable or script-friendly form. Report sizes, timestamps, permissions, identities, and available filesystem information.
 
-```ts
-import { statCommands } from "safe-bash-command-stat";
-shell.use(statCommands());
+```mermaid
+flowchart LR
+    Input["Files or filesystem paths"] --> Command["stat"]
+    Command --> Output["Metadata report"]
 ```
 
-Use `stat -f "%z %N" FILE` for BSD size/name formatting. BSD formats also include `%m`, `%a`, `%c`, `%B`, `%Lp`, `%Sp`, `%u`, `%Su`, `%g`, `%Sg`, `%i`, `%l`, `%HT`, and `%Y`. A `-f` argument containing `%` followed by a path selects BSD formatting; otherwise `-f` retains GNU filesystem behavior. GNU `-c`/`--printf` formats are unchanged.
+| Task                | Command                      |
+| ------------------- | ---------------------------- |
+| Inspect a file      | `stat report.txt`            |
+| Print size and name | `stat -c '%s %n' report.txt` |
+| Use BSD formatting  | `stat -f "%z %N" report.txt` |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { statCommands } from "@poe-platform/safe-bash/commands/stat";
+
+shell.use(statCommands());
+const result = await shell.exec("stat report.txt");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Metadata availability follows the filesystem provider. A `-f` format containing `%` followed by a path selects BSD formatting; other `-f` usage retains GNU filesystem behavior.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

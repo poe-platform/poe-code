@@ -1,26 +1,33 @@
-# safe-bash-command-df
+# df
 
-GNU-compatible disk and inode usage reporting for virtual filesystems.
+Report capacity and usage for the virtual filesystem's mounts. Give scripts a view of available blocks and inodes with human-readable or selected columns.
 
-Resource limits default to `Infinity`; configure finite quotas through command options when needed. `maxVisitedEntries` bounds the total entries counted across default mounts; exceeding it reports an error and exits with status 1 instead of printing partial usage. Files under `/tmp` contribute to the tmpfs mount, independently of root usage.
-
-Inspect filesystem capacity, used space, available blocks, and inode counts across mounted virtual filesystems with human-readable and custom column formatting.
-
-## Features
-
-- `-h` / `--human-readable` and `-H` / `--si` — Format sizes in binary (1024) or SI (1000) units
-- `-i` / `--inodes` — Report inode allocation and free inode percentages
-- `-T` / `--print-type`, `-t TYPE`, `-x TYPE` — Display or filter mounts by filesystem type
-- `-P` / `--portability`, `--total`, `--output=FIELD_LIST` — POSIX single-line layout, grand totals, and custom field selection
-
-## Quick Start
-
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
-const res = await shell.exec("df -h -T --total /");
+```mermaid
+flowchart LR
+    Input["Virtual mount metadata"] --> Command["df"]
+    Command --> Output["Space and inode report"]
 ```
 
-Resource limits are disabled (`Infinity`) by default. Pass `limits` to the command factory or plugin to enforce bounds; omitted limits remain disabled.
+| Task                  | Use       |
+| --------------------- | --------- |
+| Show readable sizes   | `df -h /` |
+| Show filesystem types | `df -T /` |
+| Inspect inode usage   | `df -i /` |
+
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { dfCommands } from "@poe-platform/safe-bash/commands/df";
+
+shell.use(dfCommands());
+const result = await shell.exec("df -h /");
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Capacity and inode values come from configured virtual mount data. File counts and usage do not describe the host machine's disks. `--output` selects columns, `--total` adds totals, and `-t` / `-x` filter filesystem types. `limits.maxVisitedEntries` bounds counted entries; a failure suppresses incomplete usage output. Omitted resource limits are unlimited.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

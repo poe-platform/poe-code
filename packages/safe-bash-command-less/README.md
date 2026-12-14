@@ -1,11 +1,35 @@
-# safe-bash-command-less
+# less
 
-Read virtual files or piped text with `less` inside `@poe-platform/safe-bash`.
-`maxInputBytes` defaults to `Infinity`; set a finite value to limit buffered
-input. Explicit `Infinity` disables the quota.
+Read virtual files and piped text with familiar less-style selection. Add line numbers, skip to a line, or start at a matching pattern in noninteractive output.
 
-Unformatted output preserves file and stdin bytes, including binary data; multiple
-files are concatenated without inserting newlines. Use `-N` for line numbers,
-`-s` to squeeze blank lines, `+LINE` to start at a line, and `-p PATTERN` or
-`+/PATTERN` for regular-expression search (`-i` ignores case). `-x` and `-z`
-require numeric values; invalid values fail rather than silently selecting stdin.
+```mermaid
+flowchart LR
+    Input["Files or piped bytes"] --> Command["less"]
+    Command --> Output["Selected text"]
+```
+
+| Task             | Use                      |
+| ---------------- | ------------------------ |
+| Number lines     | `less -N /input.txt`     |
+| Start at a line  | `less +10 /input.txt`    |
+| Start at a match | `less -p ERROR /log.txt` |
+
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { lessCommands } from "@poe-platform/safe-bash/commands/less";
+
+shell.use(lessCommands());
+const result = await shell.exec("less -N", {
+  stdin: "first\nsecond\n"
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+This is noninteractive text output, not a full terminal UI. Unformatted reads preserve arbitrary bytes and concatenate files without inserting newlines. `-N` numbers lines, `-s` squeezes blanks, and `-p` or `+/PATTERN` searches with the configured regex behavior. `maxInputBytes` defaults to `Infinity`; set a finite value to bound buffered input.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

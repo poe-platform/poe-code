@@ -1,21 +1,33 @@
-# safe-bash-command-printf
+# printf
 
-Format shell arguments with Bash-style `printf`: text, integers, decimal and hexadecimal floats, quoted shell values, and dates.
+Build predictable shell output from text, numbers, quoted values, and dates. Format reports and pipeline input with Bash-style conversion specifications.
 
-```sh
-printf '%.0f\n' 9007199254740993
-printf '%#.3a\n' 1.5
-printf '%10s: %.2f\n' total 12.375
+```mermaid
+flowchart LR
+    Input["Format and arguments"] --> Command["printf"]
+    Command --> Output["Formatted text or bytes"]
 ```
 
-Integer operands accept decimal, octal, hexadecimal, and binary prefixes, with signed or unsigned 64-bit bounds. Quoted numeric operands use the first byte in the C/POSIX locale and the first GNU multibyte character in UTF-8 locales.
+| Task                     | Command                              |
+| ------------------------ | ------------------------------------ |
+| Format a decimal value   | `printf '%10s: %.2f\n' total 12.375` |
+| Quote a shell value      | `printf '%q\n' 'a b'`                |
+| Print hexadecimal floats | `printf '%#.3a\n' 1.5`               |
 
-Shell quoting preserves raw bytes and uses Unicode 17 character categories in UTF-8 locales. `%Q` applies byte precision before quoting; `%q` applies it afterward. Shell parameter and declaration quoting use the same Rust implementation.
+## Use in Safe Bash
 
-Wide string and character formats (`%S`, `%C`, `%ls`, `%lc`) count characters in UTF-8 locales. Ordinary `%s` precision counts bytes.
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
 
-Floating-point operands retain Linux long-double precision and exponent range. Numeric prefixes, signed zero, rounding, alternate forms, and padding work consistently in native and WebAssembly execution.
+```ts
+import { printfCommands } from "@poe-platform/safe-bash/commands/printf";
 
-Format width is limited to 1,000,000 characters and floating-point precision to 100 digits; other precision fields are limited to 1,000. Output writes honor backpressure and cancellation.
+shell.use(printfCommands());
+const result = await shell.exec("printf '%10s: %.2f\\n' total 12.375");
+console.log(result.stdout);
+```
 
-Use `createPrintfCommand()` or `createPrintfCommands()` for a command registry, or `printfCommands()` as a shell plugin. The `limits.maxWidth` and `limits.maxPrecision` options can lower the default formatting limits; `replace: true` allows the plugin to replace an existing registration.
+## Behavior and limits
+
+Width defaults to at most 1,000,000 characters; floating precision is capped at 100 digits and other precision at 1,000. `limits.maxWidth` and `limits.maxPrecision` can lower these bounds. Ordinary string precision counts bytes; wide formats count characters in UTF-8 locales.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

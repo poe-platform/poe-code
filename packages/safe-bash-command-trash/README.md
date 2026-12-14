@@ -1,22 +1,33 @@
-# Trash commands
+# trash
 
-Recover deleted files with `trash-put PATH...`, inspect them with `trash-list`,
-and restore an item with `trash-restore ITEM`. Listings contain the item ID,
-deletion date and original path, separated by tabs.
+Remove files with an explicit recovery path. Move entries into the provider’s trash, list saved items, and restore them when needed.
 
-Import `trashCommands({ backend })` from `@poe-platform/safe-bash/commands/trash`.
-The host backend owns the atomic move into `/.trash/files`, freedesktop
-`.trashinfo` metadata in `/.trash/info`, access checks and no-replace restoration.
-Unsupported providers fail without deleting data. Limits bound operands and output.
+```mermaid
+flowchart LR
+    Input["Virtual file"] --> Command["trash"]
+    Command --> Output["Recoverable trash item"]
+```
 
-Trash is an explicit operation. `rm`, including `rm -rf`, removes entries
-normally and never invokes trash. Revision history is retained independently
-according to the provider's policy.
-No purge command or retention policy is installed by this package.
+| Task                  | Command               |
+| --------------------- | --------------------- |
+| Move a file to trash  | `trash-put draft.txt` |
+| List saved items      | `trash-list`          |
+| Restore a listed item | `trash-restore ITEM`  |
 
-Rust providers implement `FuseFileSystem::trash_put`, `trash_list`, and
-`trash_restore`. JavaScript and Wasm FUSE providers implement `trashPut(parent, name)`, `trashList(directory)` and
-`trashRestore(directory, item)` using retained directory inodes. Mount and device
-views forward these operations to the owning provider.
+## Use in Safe Bash
 
-The standard JavaScript command registry includes these commands. They use the filesystem methods by default; an explicit `backend` can still be supplied to `trashCommands`.
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { trashCommands } from "@poe-platform/safe-bash/commands/trash";
+
+shell.use(trashCommands());
+const result = await shell.exec("trash-put draft.txt");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Replace `ITEM` with an ID from `trash-list`. The filesystem must implement trash operations or the host must provide a backend. Unsupported providers fail without deleting data. Ordinary `rm` is unchanged; this package does not install a purge or retention policy.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

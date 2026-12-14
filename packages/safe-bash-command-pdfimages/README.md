@@ -1,63 +1,35 @@
-# `@poe-platform/safe-bash/commands/pdfimages`
+# pdfimages
 
-Zero-dependency Poppler `pdfimages` image extractor and inspector for `@poe-platform/safe-bash` powered by `@poe-code/pdf-ast`. List and extract embedded XObject, nested Form XObject, and inline PDF images to `.png`, `.tif`, `.jpg`, `.ppm`, or `.pbm`. Stencil bitmaps preserve stored-bit polarity (1 = black), regardless of `/Decode`. Soft masks and explicit stencil masks appear as separate numbered `smask` and `mask` images. Explicit masks export as 1-bit grayscale PNG or PBM files. The primary image retains its original colors without applying soft, stencil, or color-key masks.
+Extract the original images embedded in a PDF, or inspect their sizes and color spaces before exporting. Use it to recover figures without rasterizing whole pages.
 
-## Features
-
-| Option | Description |
-| --- | --- |
-| `-list` | Print Poppler metadata table with page, dimensions, color space, PPI, object ID, and size |
-| `-min-width <pixels>` / `-min-height <pixels>` | Skip smaller images when listing or extracting |
-| `-png` / `-tiff` | Extract PNG/TIFF at original dimensions, preserving grayscale and 1-bit black-and-white images; fractional `/Decode` shades use 8-bit grayscale, and TIFF also preserves CMYK ink channels |
-| `-j` / `-all` | Extract DCTDecode streams directly as `.jpg`; `-all` selects TIFF for CMYK and PNG for other decoded images |
-| `-p` | Include 3-digit zero-padded page numbers in output filenames (`root-001-000.png`) |
-| `-f <page>` / `-l <page>` | Filter extraction or listing to a specific page range |
-| `-upw <pw>` / `-opw <pw>` | Decrypt password-protected PDFs before listing or extracting images |
-
-## Quick Start
-
-```ts
-import { createShell } from "@poe-platform/safe-bash";
-import { pdfimagesPlugin } from "@poe-platform/safe-bash/commands/pdfimages";
-
-const shell = createShell({
-  plugins: [pdfimagesPlugin()]
-});
-
-await shell.exec("pdfimages -list paper.pdf");
-await shell.exec("pdfimages -png paper.pdf fig");
+```mermaid
+flowchart LR
+    Input["PDF document"] --> Command["pdfimages"]
+    Command --> Output["Image inventory or extracted images"]
 ```
 
-The workspace entrypoint exports `pdfimagesCommands()` for plugin registration,
-`createPdfimagesCommands()` for the command collection, and
-`createPdfimagesCommand()` for a single command. Each accepts an optional
-`PdfimagesCommandsOptions` object; existing factory names remain available.
+| Task                  | Command                           |
+| --------------------- | --------------------------------- |
+| List embedded images  | `pdfimages -list paper.pdf`       |
+| Export PNG images     | `pdfimages -png paper.pdf figure` |
+| Keep native JPEG data | `pdfimages -j paper.pdf figure`   |
 
-Configure `limits: { maxInputBytes: 16 * 1024 * 1024 }` to bound command input. `PdfimagesLimits` is exported for typed configuration; omitted limits default to `Infinity`. Long-running command loops and PDF page traversal and image decoding yield to timers and cancellation, including Workers with frozen clocks.
+## Use in Safe Bash
 
-`executePdfimages(context, options)` exposes the same retained handler used by
-the command. Input uses retained range reads; stdin, decoded samples and output
-use the caller's filesystem. Images are decoded one at a time and PNG/TIFF/PNM
-encoders consume rows. Native JPEG, JPX, JBIG2 and CCITT payloads stream with
-sidecars. The command shares `context.memoryBudget` across retained source and
-index storage, decoder allocations, encoder scratch and staged outputs, for both
-file and stdin inputs. Reservations precede allocation and are released as each
-image and invocation closes, including cancellation and failure. Decoder cache
-and codec allowances are conservative working-memory admissions, not a process
-RSS limit; omitting the budget preserves unlimited admission.
-Opaque sample, JPEG, JBIG2 and CCITT images stream into PNG compression
-without staging a full RGBA plane; JPX retains automatic alpha detection.
-JPX listing and native `.jp2` export validate image headers without
-decoding pixels, including when color and depth exist only in the JPX header.
-All results finish staging before publication; each destination is
-published atomically. The filesystem must support retained reads and atomic
-staging, with an existing `TMPDIR` (default `/tmp`). Use an external backend for
-large jobs; a memory filesystem still stores its files in RAM. Intrinsic native
-decoder state remains resident. The Map-based `runPdfimagesCli` and sync helper
-remain optional buffering conveniences.
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
 
-Output parent directories must already exist. Only input file operands count as file reads; existing output files and filenames matching option values are not preloaded.
+```ts
+import { pdfimagesCommands } from "@poe-platform/safe-bash/commands/pdfimages";
 
-Unknown options, missing option values, invalid numeric values, and extra operands return exit code `99`. Extraction requires an image root; `-list` accepts only the PDF filename. Use `-` as the PDF filename to read stdin. Empty PDF input returns exit code `1`. PDFs without usable pages return exit code `99`; valid pages without images succeed.
+shell.use(pdfimagesCommands());
+const result = await shell.exec("pdfimages -list paper.pdf");
+console.log(result.stdout);
+```
 
-Malformed page content makes commands return status 1 with a PDF diagnostic naming the command and input, before publishing staged output files. Cancellation and resource-limit failures remain separate errors. The buffered APIs (`runPdfimagesCli` and `runPdfimagesCliSync`) can throw `PdfError` while extracting page content; async calls reject with the same typed error as synchronous calls. Callers should handle `E_PARSE` and `E_CAPABILITY` without swallowing cancellation, resource limits or unrelated exceptions.
+## Behavior and limits
+
+Inputs use retained range reads and outputs use atomic staging on the supplied filesystem. Output directories and the scratch directory selected by `TMPDIR` must exist. Masks are exported separately; primary images do not have those masks composited onto them. Configure `limits.maxInputBytes` for bounded input. The shell’s `maxMemoryBytes` allowance is shared across retained inputs, decoder work, and staged outputs; it bounds cooperating allocations rather than total process memory.
+
+`-f` and `-l` select a page range; `-p` includes page numbers in output names. Native JPEG and JPX exports can retain encoded payloads. PNG/TIFF/PNM export decodes images one at a time. Invalid page content fails before staged outputs are published.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

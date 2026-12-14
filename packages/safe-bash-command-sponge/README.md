@@ -1,22 +1,32 @@
-# safe-bash-command-sponge
+# sponge
 
-Collect a pipeline before writing its output with `sponge` inside
-`@poe-platform/safe-bash`. `maxBufferedBytes` defaults to `Infinity`; set a finite
-value to limit retained input. Explicit `Infinity` disables the quota.
+Read a complete pipeline before opening its destination for output. Use sponge when a transformation needs to read and then replace the same virtual file.
 
-Regular file destinations are replaced while preserving permissions, so other
-hard links and open readers keep the original contents. Symlinks are followed
-without replacing the link. Like moreutils, `-a` appends only to regular file
-destinations: through a symlink, it overwrites the target with stdin instead of
-retaining the target’s old contents. Dangling symlinks create their target.
+```mermaid
+flowchart LR
+    Input["Pipeline output"] --> Command["sponge"]
+    Command --> Output["Replacement file"]
+```
 
-`sponge [FILE]` writes to the first file operand and ignores additional operands.
-Use `-a` to append to that file and `-h` to print usage. Options use moreutils
-short-option parsing: unknown letters print diagnostics and processing continues.
-Long options such as `--append` and `--version` are not recognized as aliases.
+| Task                      | Command               |
+| ------------------------- | --------------------- |
+| Replace a file from stdin | `sponge notes.txt`    |
+| Append collected input    | `sponge -a notes.txt` |
 
-When `POSIXLY_CORRECT` is set (even to an empty value), option parsing stops at
-the destination: `sponge f -a` overwrites `f`, while `sponge -a f` appends.
+## Use in Safe Bash
 
-Omit the file operand to write to stdout. A literal `-` operand names a file
-called `-`, including with `-a` or after `--`.
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { spongeCommands } from "@poe-platform/safe-bash/commands/sponge";
+
+shell.use(spongeCommands());
+const result = await shell.exec("sponge notes.txt", { stdin: "Updated notes\n" });
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+`maxBufferedBytes` defaults to `Infinity`; choose a finite value to bound retained input. Regular files are replaced while preserving permissions. Symlinks are followed; `-a` through a symlink overwrites its target rather than retaining old content. A literal `-` is a filename, not stdout.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

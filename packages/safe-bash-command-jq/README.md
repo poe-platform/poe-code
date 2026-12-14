@@ -1,45 +1,37 @@
-# safe-bash-command-jq
+# jq
 
-Portable Safe Bash command for virtual filesystems.
+Query and reshape JSON in virtual files or pipelines. Select fields, filter arrays, calculate values, and emit compact JSON or plain strings for downstream commands.
 
-Run jq filters against JSON in the virtual filesystem, including unary-minus
-filters such as `jq -c '-.a'` without an extra `--`. `env` and `$ENV` expose the
-Safe Bash command environment, never the host process environment.
-`strflocaltime` uses the command's `TZ` timezone, defaulting to UTC when unset;
-for example, `TZ=Asia/Tokyo jq -nc '1700000000 | strflocaltime("%H:%M %Z")'`
-prints `"07:13 JST"`. Use
-`jq -Rn '[inputs | split(",")]'` to collect raw input lines; `inputs` consumes
-the remaining values from the same input stream, including virtual files.
-`input` reads just the next value from that stream and raises `"break"` at end of input.
-`input_filename` returns the current file operand, `"<stdin>"` for standard input,
-or `null` before reading an input source. `input_line_number` returns the current
-input line count, or `0` before reading input.
-`debug` writes `["DEBUG:", value]` as compact JSON to stderr and passes the value through.
-Use `jq -cn 'builtins'` to list supported functions as `name/arity` strings.
-Numeric filters include `pow(2;10)`, logarithms (`log`, `log2`, `log10`, `log1p`),
-exponentials, trigonometric and hyperbolic functions, `cbrt`, `trunc`, `isnormal`,
-and two-argument `atan2`, `hypot`, `fmin`, `fmax`, and `fmod`.
-
-This private implementation ships inside Safe Bash; no separate installation is
-needed. Use the public command export to register jq explicitly:
-
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { jqCommands } from "@poe-platform/safe-bash/commands/jq";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(jqCommands({
-  limits: { maxSteps: 10000, maxOutputBytes: 4096 }
-}));
-try {
-  const result = await shell.exec("jq -c '.items[]'", { stdin: '{"items":[1,2]}' });
-  console.log(result.stdout); // 1\n2\n
-} finally {
-  await shell.dispose();
-}
+```mermaid
+flowchart LR
+    Input["JSON and filter"] --> Command["jq"]
+    Command --> Output["Transformed JSON or text"]
 ```
 
-Streaming JSON, raw/slurped input, variables, virtual filter/module files and
-compact, sorted or raw output use the existing bounded jq profile. This is a jq
-subset. The public facade also exports `createJqCommand`, `createJqCommands`,
-`JqCommandsOptions` and `JqLimits`; legacy structured-command imports remain valid.
+| Task                   | Use                            |
+| ---------------------- | ------------------------------ |
+| Select a field         | `jq '.name' /input.json`       |
+| Print unquoted strings | `jq -r '.name' /input.json`    |
+| Use compact output     | `jq -c '.items[]' /input.json` |
+
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { jqCommands } from "@poe-platform/safe-bash/commands/jq";
+
+shell.use(jqCommands());
+const result = await shell.exec("jq -r '.name'", {
+  stdin: '{"name":"Alice"}'
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+`env` and `$ENV` read the invocation environment, not the host process. Local time formatting uses virtual `TZ`, defaulting to UTC. `input` and `inputs` consume the same virtual input stream. Use `jq -cn 'builtins'` to discover supported functions.
+
+Set `limits.maxSteps`, `maxOutputBytes`, and other structured-query limits for untrusted filters or large JSON. This implementation supports a defined jq language profile; unsupported functions or syntax fail explicitly.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

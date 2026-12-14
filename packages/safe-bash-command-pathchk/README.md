@@ -1,25 +1,32 @@
-# safe-bash-command-pathchk
+# pathchk
 
-Validate file path validity and POSIX portability across systems.
+Catch unsuitable filenames before creating or moving files. Check path lengths, portable characters, empty names, and leading hyphens inside the shell filesystem.
 
-Resource limits default to `Infinity`; configure finite quotas through command options when needed.
-
-Existing path components must be directories before `/..` traversal or a trailing slash. Check paths for non-portable characters, leading hyphens, empty names, component length limits (`NAME_MAX`), and path length limits (`PATH_MAX`).
-
-## Features
-
-- `-p` — Check against the POSIX portable filename character set and 14-byte / 256-byte limits
-- `-P` — Reject empty path arguments and path components starting with `-`
-- `--portability` — Combine `-p` and `-P` checks in a single flag
-
-## Quick Start
-
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
-const res = await shell.exec("pathchk --portability src/index.ts");
+```mermaid
+flowchart LR
+    Input["Candidate paths"] --> Command["pathchk"]
+    Command --> Output["Validity and portability diagnostics"]
 ```
 
-Resource limits are disabled (`Infinity`) by default. Pass `limits` to the command factory or plugin to enforce bounds; omitted limits remain disabled.
+| Task                        | Command                              |
+| --------------------------- | ------------------------------------ |
+| Check a path                | `pathchk src/index.ts`               |
+| Check portable naming rules | `pathchk --portability src/index.ts` |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { pathchkCommands } from "@poe-platform/safe-bash/commands/pathchk";
+
+shell.use(pathchkCommands());
+const result = await shell.exec("pathchk src/index.ts");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+`-p` checks the portable filename character set and 14-byte component / 256-byte path limits; `-P` checks empty names and leading hyphens. Existing components must be directories before trailing-slash or parent traversal.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

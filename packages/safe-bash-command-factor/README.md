@@ -1,17 +1,35 @@
 # factor
 
-Run `factor` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Print the prime factors of integers in a shell pipeline. Inspect numeric inputs from arguments or standard input with explicit resource controls.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { factorCommands } from "@poe-platform/safe-bash/commands/factor";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(factorCommands());
-const result = await shell.exec("factor --help");
+```mermaid
+flowchart LR
+    Input["Integers"] --> Command["factor"]
+    Command --> Output["Prime factorization"]
 ```
 
-The module also exports `createFactorCommand`, its command-list factory, and typed options and limits.
+| Task                   | Use               |
+| ---------------------- | ----------------- |
+| Factor one number      | `factor 84`       |
+| Factor several numbers | `factor 12 45 97` |
+| Read standard input    | `factor`          |
 
-Factor unsigned 64-bit integers, including large primes and semiprimes, exactly. Use `factor -h 18446744073709551615` to print repeated factors as powers. Larger integers remain accepted, but may require slow trial division. Hosts can set `limits.maxWork`, `limits.maxBufferedBytes`, and a BigInt `limits.maxValue` to bound computation and memory; cancellation interrupts ongoing factorization.
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { factorCommands } from "@poe-platform/safe-bash/commands/factor";
+
+shell.use(factorCommands());
+const result = await shell.exec("factor", {
+  stdin: "84\n97\n"
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Unsigned 64-bit integers, including large primes and semiprimes, are factored exactly. Larger integers are accepted but can need slow trial division. `-h` prints repeated factors as powers. Set `limits.maxWork`, `limits.maxBufferedBytes`, and BigInt `limits.maxValue` to bound accepted work; cancellation interrupts ongoing factorization.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

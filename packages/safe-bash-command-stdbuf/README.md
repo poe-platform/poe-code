@@ -1,19 +1,34 @@
 # stdbuf
 
-Run commands using familiar buffering options in Safe Bash:
+Keep scripts that use stdbuf syntax working with Safe Bash command streams. Validate buffering options and forward arguments, streams, and exit status to another virtual command.
 
-```sh
-printf 'a\n' | stdbuf -oL cat
-stdbuf -o0 -e0 echo hi
+```mermaid
+flowchart LR
+    Input["Buffering flags and command"] --> Command["stdbuf"]
+    Command --> Output["Child command output and status"]
 ```
 
-`-i`/`--input`, `-o`/`--output`, and `-e`/`--error` accept `0` or a byte
-size with optional binary or decimal units. Output and error also accept `L`.
-Leading ASCII whitespace is accepted before numeric sizes and `L`.
-Buffering modes are validated and otherwise ignored: virtual streams retain
-their existing behavior. Arguments, streams, and the command's exit status are
-preserved. Invalid options return status 125.
+| Task                      | Command                           |
+| ------------------------- | --------------------------------- |
+| Request line buffering    | `stdbuf -oL printf "hello\n"`     |
+| Request unbuffered output | `stdbuf -o0 -e0 printf "hello\n"` |
 
-Included in `agentCommands()`. For individual registration, import
-`stdbufCommands` from `@poe-platform/safe-bash/commands/stdbuf`.
-`limits.maxArgumentBytes` optionally bounds argument processing.
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { stdbufCommands } from "@poe-platform/safe-bash/commands/stdbuf";
+
+shell.use(stdbufCommands());
+const result = await shell.exec('stdbuf -oL printf "hello\\n"');
+console.log(result.stdout);
+```
+
+The example also needs `printf` registered in the shell.
+
+## Behavior and limits
+
+Buffering settings are validated but do not change virtual stream buffering. Invalid options return status 125. Register the child command as well; `limits.maxArgumentBytes` bounds stdbuf’s own argument processing.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

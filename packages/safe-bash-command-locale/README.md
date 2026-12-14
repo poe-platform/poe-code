@@ -1,25 +1,33 @@
-# safe-bash-command-locale
+# locale
 
-Inspect active locale categories, available locales (`-a`), charmaps (`-m`), and keywords.
+Inspect the language and character-encoding settings of a virtual invocation. Show effective locale categories or query the keywords a text-processing script needs.
 
-Resource limits default to `Infinity`; configure finite quotas through command options when needed.
-
-Report POSIX and UTF-8 locale environment settings (`LANG`, `LC_ALL`, `LC_CTYPE`, `charmap`) for internationalization-aware shell scripts.
-
-## Features
-
-- `locale` — Print effective values for all `LC_*` categories
-- `-a` / `--all-locales` and `-m` / `--charmaps` — List available locales (`C`, `C.UTF-8`, `POSIX`, `en_US.UTF-8`) and character maps (`UTF-8`, `ANSI_X3.4-1968`, `ISO-8859-1`)
-- `-k` / `--keyword-name` and `-c` / `--category-name` — Query specific locale keywords such as `charmap`, `codeset`, `decimal_point`, `day`, and `mon`
-
-## Quick Start
-
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
-const res = await shell.exec("locale charmap"); // "UTF-8\n"
+```mermaid
+flowchart LR
+    Input["Virtual locale environment"] --> Command["locale"]
+    Command --> Output["Locale values and available names"]
 ```
 
-Resource limits are disabled (`Infinity`) by default. Pass `limits` to the command factory or plugin to enforce bounds; omitted limits remain disabled.
+| Task                    | Use              |
+| ----------------------- | ---------------- |
+| Show active categories  | `locale`         |
+| List available locales  | `locale -a`      |
+| Read character encoding | `locale charmap` |
+
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { localeCommands } from "@poe-platform/safe-bash/commands/locale";
+
+shell.use(localeCommands());
+const result = await shell.exec("locale");
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Values come from the virtual locale profile and invocation environment. `LC_ALL` overrides category settings, which override `LANG`. `-k` includes keyword names and `-c` includes category names. Available names and charmaps describe implemented support rather than the host operating system's installed locale database. Limits default to `Infinity`.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

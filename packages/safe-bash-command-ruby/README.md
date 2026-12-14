@@ -1,43 +1,49 @@
 # Ruby for Safe Bash
 
-Run Ruby scripts against your shell's virtual files, stdin and pipes. The package
-includes Ruby 4.0.0 compiled to WASI by [ruby.wasm](https://github.com/ruby/ruby.wasm),
-with no host Ruby installation or runtime download.
+Run Ruby scripts over your shell's virtual files, stdin, and pipes. The command includes Ruby 4.0.0 compiled to WASI by [ruby.wasm](https://github.com/ruby/ruby.wasm), so it needs no host Ruby installation or runtime download.
 
-```ts
-import { rubyCommands } from '@poe-platform/safe-bash-command-ruby';
-import { csv, chunkyPng } from '@poe-platform/safe-bash-ruby-libraries';
-
-shell.use(rubyCommands({ libraries: [csv, chunkyPng] }));
-await shell.exec(`ruby -e 'require "csv"; puts CSV.generate_line(["hello", 42])'`);
-await shell.exec('ruby /report.rb input.csv');
+```mermaid
+flowchart LR
+    Script["Ruby script and selected gems"] --> Runtime["Fresh Ruby WASI interpreter"]
+    Files["Virtual files and shell streams"] --> Runtime
+    Runtime --> Result["Output and virtual file changes"]
 ```
 
-| Command | Usage |
-| --- | --- |
-| `ruby` | Script files, `-e` expressions, `-` for stdin, normal Ruby arguments |
+| Task                   | Command                                                          |
+| ---------------------- | ---------------------------------------------------------------- |
+| Evaluate Ruby          | `ruby -e 'puts 6 * 7'`                                           |
+| Run a virtual script   | `ruby /report.rb input.csv`                                      |
+| Read source from stdin | `ruby -`                                                         |
+| Use a selected library | `ruby -e 'require "csv"; puts CSV.generate_line(["hello", 42])'` |
 
-Exports `createRubyCommand`, `createRubyCommands`, `rubyCommands`,
-`RubyCommandsOptions`, `RubyLibrary` and `RubyLimits`. Use `replace: true` to
-replace an existing registration. Each invocation gets a fresh interpreter and
-gem state; files belong to the caller's filesystem. Selected gems are added to
-Ruby's bundled standard and default libraries. No gem installer or guest network access is provided.
+## Add Ruby to a shell
+
+In a Node host with Safe Bash and the companion library bundle available:
 
 ```ts
-rubyCommands({ limits: { timeoutMs: 5000, memoryBytes: 256 * 1024 * 1024 } });
+import { rubyCommands } from "@poe-platform/safe-bash/commands/ruby";
+import { csv, chunkyPng } from "@poe-platform/safe-bash-ruby-libraries";
+
+// shell is your configured Safe Bash instance.
+shell.use(
+  rubyCommands({
+    libraries: [csv, chunkyPng],
+    limits: { timeoutMs: 5000, memoryBytes: 256 * 1024 * 1024 }
+  })
+);
+console.log(
+  (await shell.exec(`ruby -e 'require "csv"; puts CSV.generate_line(["hello", 42])'`)).stdout
+);
 ```
 
-Defaults bound WASM memory to 256 MiB, arguments plus gem payloads to 32 MiB,
-combined stdout/stderr to 1 MiB, input and file transfers to 64 MiB each, each file
-size to 64 MiB, WASI calls to 1,000,000, descriptors to 128 and directory entries
-to 10,000. `timeoutMs` is optional. Memory must be a multiple of 64 KiB; the limit
-covers guest linear memory, not all host/worker allocations. Shell cancellation
-interrupts CPU loops, including loops inside `rescue` or `ensure`, and closes
-the worker and cooperative filesystem and stream resources.
+Each invocation gets a fresh interpreter and gem state. Files persist in the caller's filesystem. The module also exports `createRubyCommand`, `createRubyCommands`, `RubyCommandsOptions`, `RubyLibrary`, and `RubyLimits`. Registration requires `replace: true` when replacing an existing command.
 
-This adapter runs on Node and Bun. WASI does not provide fork, native processes,
-sockets, or arbitrary native extensions. Bundled runtime and gem files are
-read-only. File and directory capabilities depend on the supplied filesystem;
-relative operations through a directory descriptor after its path is renamed
-are not supported. Ruby's WASI platform can differ from desktop Ruby, including
-temporary-directory permission checks. See the gem bundle for tested workflows.
+## Runtime boundaries
+
+The adapter runs on Node and Bun. Selected gems supplement Ruby's bundled standard/default libraries; there is no gem installer or guest network access. WASI does not supply fork, subprocesses, sockets, or arbitrary native extensions. Bundled runtime and gem files are read-only.
+
+Default limits include 256 MiB guest linear memory, 32 MiB arguments plus gem payloads, 1 MiB combined output, 64 MiB input/file transfers and per-file size, 1,000,000 WASI calls, 128 descriptors, and 10,000 directory entries. `timeoutMs` is optional. Memory must be a multiple of 64 KiB; it does not include all host/worker allocations. Cancellation interrupts CPU loops and closes the worker and cooperative resources.
+
+Filesystem capabilities depend on the supplied backend. Relative directory-descriptor operations after a rename are unsupported. Ruby's WASI behavior can differ from desktop Ruby, including temporary-directory permission checks.
+
+See [Ruby libraries](../safe-bash-ruby-libraries/README.md) for supported gems and [Safe Bash](../safe-bash/README.md) for shell setup.

@@ -1,5 +1,31 @@
 # alias
 
-Manage shell aliases with `alias`. Safe Bash enables expansion with `shopt -s expand_aliases`.
+Name the shell commands you repeat. Define shortcuts, inspect their expansion, and keep aliases local to a Safe Bash session.
 
-`createAliasCommand({ aliases, limits })` accepts a shell-owned alias map. Argument and retained alias bytes are bounded.
+```mermaid
+flowchart LR
+    Input["Alias definitions"] --> Command["alias"]
+    Command --> Output["Shell shortcuts"]
+```
+
+| Task               | Use                |
+| ------------------ | ------------------ |
+| Define a shortcut  | `alias ll='ls -l'` |
+| Inspect a shortcut | `alias ll`         |
+| List aliases       | `alias`            |
+
+## Use it in a shell
+
+```sh
+shopt -s expand_aliases
+alias ll='ls -l'
+ll /work
+```
+
+Run these lines in a Safe Bash session with `ls` registered. The shell's builtin uses its own alias map. For a custom command host, import `createAliasCommand`, `createAliasCommands`, or `aliasCommands` from `@poe-platform/safe-bash/commands/alias`.
+
+## Behavior and limits
+
+Safe Bash owns the active alias map and expands aliases when `shopt -s expand_aliases` is enabled. A standalone `createAliasCommand({ aliases })` can use an explicit map; it does not automatically share a shell's alias state. Argument bytes and retained alias bytes have independent limits.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

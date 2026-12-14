@@ -1,25 +1,34 @@
-# SafeJS command bridge
+# safejs
 
-Run JavaScript against a virtual filesystem through Safe Bash's existing Node
-command API. The bridge handles source selection, byte streams, output rendering,
-cooperative cancellation, and explicitly configured interpreter and I/O budgets.
+Connect an explicit JavaScript runtime to Safe Bash’s Node command. Run scripts over virtual files while keeping interpreter budgets, host operations, and byte streams under application control.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { nodeCommands } from "@poe-platform/safe-bash/commands/node";
-
-// runtime supplies run, createBudget, makeFsModule, and declareHostOperation.
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(nodeCommands({ runtime, limits: { maxSourceBytes: 1024 * 1024 } }));
-await shell.exec('node -e "console.log(42)"');
-await shell.dispose();
+```mermaid
+flowchart LR
+    Input["JavaScript and virtual files"] --> Command["SafeJS runtime bridge"]
+    Command --> Output["Runtime output and file changes"]
 ```
 
-The injected runtime remains independent of this bridge. Omitted bridge quotas
-remain unlimited. Source, stdin, and stdout budgets are separate; cancellation
-is cooperative and filesystem effects are not rolled back. Byte I/O preserves
-raw data, while source text requires valid UTF-8.
+| Task                | Command                     |
+| ------------------- | --------------------------- |
+| Evaluate JavaScript | `node -e "console.log(42)"` |
+| Run a script        | `node script.js`            |
 
-This private workspace is bundled into Safe Bash. Use its public exports; no
-separate package installation or new `safejs` command registration is required.
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { nodeCommands } from "@poe-platform/safe-bash/commands/node";
+
+shell.use(nodeCommands({ runtime, limits: { maxSourceBytes: 1024 * 1024 } }));
+const result = await shell.exec('node -e "console.log(42)"');
+console.log(result.stdout);
+```
+
+`runtime` supplies `run`, `createBudget`, `makeFsModule`, and `declareHostOperation`.
+
+## Behavior and limits
+
+This package is the bridge behind the Node command; it does not add a separate `safejs` command. Supply runtime hooks explicitly. Cancellation is cooperative, quotas are separate, and completed filesystem effects are not rolled back.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

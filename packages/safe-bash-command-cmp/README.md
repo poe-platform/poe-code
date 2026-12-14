@@ -1,27 +1,35 @@
 # cmp
 
-Run `cmp` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Check whether two byte streams are identical. Use the exit status for validation or print the offsets and byte values that differ.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { cmpCommands } from "@poe-platform/safe-bash/commands/cmp";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(cmpCommands());
-const result = await shell.exec("cmp --help");
+```mermaid
+flowchart LR
+    Input["Two files or streams"] --> Command["cmp"]
+    Command --> Output["Equality status or byte differences"]
 ```
 
-The module also exports `createCmpCommand`, its command-list factory, and typed options and limits.
+| Task               | Use                                  |
+| ------------------ | ------------------------------------ |
+| Compare files      | `cmp /before.bin /after.bin`         |
+| Return status only | `cmp -s /before.bin /after.bin`      |
+| Compare a prefix   | `cmp -n 1024 /before.bin /after.bin` |
 
-The opt-in factories preserve the GNU diffutils 3.12 comparison-block profile. The default shell registration retains its existing diagnostics and cumulative difference status. Both use the same input and comparison engine.
+## Use it in Safe Bash
 
-Use `-s` for status only, `-l` for octal differences, `-i SKIP[:SKIP2]` for
-initial offsets, and `-n COUNT` for a bounded comparison. Exit statuses are 0
-(equal), 1 (different), and 2 (error). A `-` operand reads stdin.
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
 
-`comparisonBlockBytes` selects the opt-in comparison block size; by default it
-uses the first input's preferred I/O block size, or 64 KiB when unavailable.
-`limits.maxChunkBytes` and `limits.maxFallbackBytes` accept positive safe integers
-or `Infinity` (the default). Host input budgets still apply. Use
-`cmpCommands({ replace: true })` to replace a default registration explicitly.
+```ts
+import { cmpCommands } from "@poe-platform/safe-bash/commands/cmp";
+
+shell.use(cmpCommands());
+const result = await shell.exec("cmp /before.bin /after.bin");
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Exit status is 0 for equal input, 1 for differences, and 2 for errors. `-l` prints octal byte differences; `-i SKIP[:SKIP2]` selects initial offsets. Either file can be `-` for stdin.
+
+Opt-in registration uses the GNU diffutils 3.12 comparison-block profile; default shell registration retains its existing diagnostics. `comparisonBlockBytes` controls comparison blocks, with a 64 KiB fallback. `maxChunkBytes` and `maxFallbackBytes` limits default to `Infinity`.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

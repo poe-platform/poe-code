@@ -1,47 +1,26 @@
-# pptx
+# PowerPoint engine compatibility entrypoint
 
-Private ESM workspace for PowerPoint package inspection, editing and
-publication. It is not included in the published `poe-code` package. It has no
-standalone binary and does not render presentations.
+Use the existing PPTX engine import path for presentation inspection, editing, and publication. This small workspace re-exports the engine from the PPTX command package.
 
-[Usage](../../docs/pptx/usage.md) covers creation, inspection, text, images,
-tables, SDK examples and explicit safe-bash registration. Generated `help`,
-`schema`, and `capabilities` describe operation arguments and supported behavior.
-Schema declarations alone do not establish complete PowerPoint compatibility.
+```mermaid
+flowchart LR
+    A["PPTX engine import"]
+    B["Presentation operations"]
+    C["Edited package or extracted content"]
+    A --> B --> C
+```
 
-## Configuration and environment
+- Presentation creation and editing APIs.
+- Explicit byte sources, sinks, filesystem access, and cancellation.
+- Shared length and color helpers.
+- Host-supplied resource and publication limits.
 
-No environment variables or configuration files are exposed. Filesystem,
-publication, time, author and font metrics are explicit caller capabilities.
-Length helpers (`Length`, `Inches`, `Pt`, `Cm`, `Mm`, `Emu`, `Centipoints`) and `RGBColor`
-accept both factory calls and `new`. Inputs accept bytes, shared async byte streams,
-or `{ path, fs }` with an explicit `@poe-code/safe-fs` filesystem.
-`Presentation.save()` accepts byte sinks with
-`write(bytes)`; `close()` is optional.
-Run fonts support `strike` (`"none"`, `"single"`, `"double"`, or `null`) and
-`baseline` (a percentage from −100 to 100, or `null` to inherit), alongside
-bold, italic, size, and underline.
-Table-cell runs expose live hyperlinks with the same relationship handling as
-text-box runs, including save/reopen and stale-handle checks.
-`PresentationContext` accepts `timestamp`, `author`, `fontMetrics`, `signal`,
-and four optional limit groups. Resources are unlimited by default; setting one
-limit leaves the others unlimited. Chunk sizes control output I/O and default to 65536:
+## Use it
 
-- `limits`: `maxBytes`, `maxReads`, `chunkBytes`. Omitted resource limits are disabled. `createShapeXml` and `createConnectorXml` accept optional XML limits (`maxBytes`, `maxNodes`, `maxDepth`) after the namespace argument.
-- `archiveLimits`: `maxArchiveBytes`, `maxEntryBytes`, `maxTotalBytes`,
-  `maxMembers`, `maxPathBytes`, `maxDepth`, `maxPaxBytes`, `maxTextBytes`, `chunkSize`.
-- `xmlLimits`: `maxBytes`, `maxNodes`, `maxDepth`.
-- `relationshipLimits`: `maxBytes`, `maxParts`, `maxRelationships`.
+For new shell integrations, use [pptxCommands](../safe-bash-command-pptx/README.md). For direct package operations, follow the [SDK usage guide](../../docs/pptx/usage.md) and [byte transport guide](../../docs/pptx/package-usage.md). This compatibility workspace is private and has no standalone executable.
 
-`createPptxCommandEngine` accepts optional `context`, `maxArgumentBytes`, and
-`maxOutputBytes`. Context optionally supplies individual `validationLimits`: `maxBytes`,
-`maxNodes`, `maxDepth`, `maxEntries`, `maxParts`, `maxRelationships`.
-Execution supplies encoded `args`, `signal`, `readInput` and optional
-`preflightOutput`, `publishOutput`, `publishOutputs` callbacks. Multi-output
-publication requires a real atomic host transaction.
+## Behavior and limits
 
-CLI `--limit NAME=VALUE` sets or overrides limits: `maxBytes`, `maxNodes`,
-`maxDepth`, `maxOutputBytes`, and `maxOutputs` for applicable extraction commands.
-[Configuration defaults](../../docs/pptx/usage.md#configuration-and-limits) and
-[byte transport options](../../docs/pptx/package-usage.md) document the complete
-host and per-operation configuration. External links are never fetched implicitly.
+Inputs can be bytes, async byte streams, or explicit filesystem paths. `Presentation.save()` accepts a sink with `write(bytes)` and optional `close()`. External links are not fetched. Resource limits are unlimited unless supplied; chunk size controls I/O granularity rather than total size. The engine does not render presentations or claim complete PowerPoint compatibility.
+
+See [presentation operations](../safe-bash-presentation-engine/README.md) for the shared implementation.

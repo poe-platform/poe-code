@@ -1,19 +1,37 @@
 # paste
 
-Run `paste` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs. GNU-style unique prefixes are accepted for `--serial`, `--delimiters`, `--zero-terminated`, `--help`, and `--version`, including attached delimiter values such as `--delim=:`. When delimiter options repeat, only the final list is used and validated; every option still requires an argument. Invalid options, missing delimiter arguments, and unexpected arguments to flags report GNU-style diagnostics with a `paste --help` hint and exit status 1. A final delimiter list ending in an unescaped backslash is rejected with the offending list in the diagnostic, without a help hint.
+Combine corresponding lines from several files into tabular rows. Join columns side by side or collapse a file into one delimited line.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { pasteCommands } from "@poe-platform/safe-bash/commands/paste";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(pasteCommands());
-const result = await shell.exec("paste --help");
+```mermaid
+flowchart LR
+    Input["Line-oriented files"] --> Command["paste"]
+    Command --> Output["Combined rows"]
 ```
 
-With `POSIXLY_CORRECT` set, options must precede the first filename or `-` operand. `--` explicitly ends option parsing in either mode. If an input read fails, paste preserves the records already read, including a final partial record and its terminator, and reports the error with exit status 1.
+| Task                | Use                                |
+| ------------------- | ---------------------------------- |
+| Combine two columns | `paste /names.txt /values.txt`     |
+| Choose a delimiter  | `paste -d, /names.txt /values.txt` |
+| Join lines serially | `paste -s -d, /names.txt`          |
 
-Delimiter lists cycle through UTF-8 Unicode code points regardless of locale. Invalid or incomplete UTF-8 bytes are preserved individually. Empty serial inputs emit one terminator per operand, including exhausted repeated stdin operands: a newline by default or NUL with `-z`. Filename diagnostics keep printable UTF-8 readable and escape control characters, Unicode line and paragraph separators, and unassigned characters as bytes; file lookup uses the original filename.
+## Use it in Safe Bash
 
-The module also exports `createPasteCommand`, its command-list factory, and typed options and limits.
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { pasteCommands } from "@poe-platform/safe-bash/commands/paste";
+
+shell.use(pasteCommands());
+const result = await shell.exec("paste -s -d,", {
+  stdin: "Alice\nBob\n"
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Default mode combines corresponding records; `-s` joins each input's records serially. Delimiters cycle through Unicode code points, and `-z` uses NUL records. Missing final newlines and empty serial inputs follow the supported command profile.
+
+With `POSIXLY_CORRECT`, options must precede operands. Read failures preserve already admitted output and return status 1. Byte and record limits are available through the table-text options.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

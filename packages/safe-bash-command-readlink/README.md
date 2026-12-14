@@ -1,19 +1,33 @@
 # readlink
 
-Run `readlink` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Read a symbolic link’s stored destination or resolve its canonical path. Use it to inspect virtual filesystem links before following them.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { readlinkCommands } from "@poe-platform/safe-bash/commands/readlink";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(readlinkCommands());
-const result = await shell.exec("readlink --help");
+```mermaid
+flowchart LR
+    Input["Symlink or path"] --> Command["readlink"]
+    Command --> Output["Stored target or canonical path"]
 ```
 
-GNU long options accept unambiguous abbreviations, such as `--canonicalize-e` and `--no-n`. Ambiguous prefixes such as `--can` and `--v` are rejected.
+| Task                     | Command               |
+| ------------------------ | --------------------- |
+| Read a link target       | `readlink current`    |
+| Resolve a canonical path | `readlink -f current` |
+| Report failed operands   | `readlink -v missing` |
 
-The module also exports `createReadlinkCommand`, its command-list factory, and typed options and limits. When `POSIXLY_CORRECT` is set, options must precede the first file operand; otherwise options may follow operands. Use `--` to end option parsing explicitly.
+## Use in Safe Bash
 
-Failed operands are silent by default. Use `-v` (`--verbose`) to report them; `-q` (`--quiet`) and `-s` (`--silent`) suppress them, with the last option taking precedence. Setting `POSIXLY_CORRECT` (even to an empty value) always reports operand errors, including with `-q` or `-s`, matching GNU coreutils 9.10. Failed operands return exit status 1 in either mode.
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { readlinkCommands } from "@poe-platform/safe-bash/commands/readlink";
+
+shell.use(readlinkCommands());
+const result = await shell.exec("readlink current");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Failed operands are silent by default and return status 1. `-v` reports them. `POSIXLY_CORRECT` changes option ordering and error reporting; resolution stays within the supplied filesystem.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

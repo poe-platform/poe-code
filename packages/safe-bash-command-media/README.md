@@ -1,26 +1,36 @@
 # Media commands
 
-Register explicit media bindings with `mediaCommands({ engine })` from
-`@poe-platform/safe-bash/commands/media`. The plugin preserves byte arguments,
-virtual filesystem context, streams, cancellation, and collision checks.
+Connect virtual media commands to an application-supplied execution engine. Keep shell arguments, files, streams, and cancellation attached to the invocation while a configured provider performs the media work.
 
-`createMediaCommands(options)` returns command definitions; `createMediaCommand(options,
-name)` selects one (default `ffmpeg`). `mediaCommands()` can register without a
-host binding, but execution then fails with a configuration diagnostic. It never
-starts a native process or connects implicitly. Existing remote service options
-and provider resource limits remain available through `createRemoteMediaCommands`.
+```mermaid
+flowchart LR
+    Input["Virtual media invocation"] --> Command["Media commands"]
+    Command --> Output["Explicit media engine and result"]
+```
 
-`runBash({ media })` from `@poe-platform/safe-bash/execution` replaces the default
-portable commands with your explicitly supplied media bindings. Pass
-`media.replace: false` to reject collisions. Without media configuration,
-`runBash` keeps the portable commands and never connects to a remote media service.
+| Task                | Use                                        |
+| ------------------- | ------------------------------------------ |
+| Bind commands       | `mediaCommands({ engine })`                |
+| Create definitions  | `createMediaCommands({ engine })`          |
+| Select one frontend | `createMediaCommand({ engine }, 'ffmpeg')` |
 
-The reusable media parser and native bridge remain in the media engine package.
+## Use it in Safe Bash
 
-ImageMagick list and script discovery pulls 64 KiB chunks from your injected
-safe-fs streaming or retained-range reader; it never buffers a media payload or
-creates a private spool. Streaming predictions retain at most 64 KiB of token
-bytes and 4,096 tokens per discovery input. Larger prediction sets are marked
-as deferred; the complete original list/script remains a remote input, and native
-execution still expands it without a new file-size limit. Filesystems without
-bounded reads leave discovery advisory and remote execution authoritative.
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { mediaCommands, type MediaCommandsOptions } from "@poe-platform/safe-bash/commands/media";
+
+// The application supplies and authorizes this engine.
+declare const engine: NonNullable<MediaCommandsOptions["engine"]>;
+shell.use(mediaCommands({ engine }));
+await shell.exec("ffmpeg -i /input.wav /output.wav");
+```
+
+## Behavior and limits
+
+The plugin does not connect or start a native process by itself. Registering without an engine is allowed, but execution reports a configuration error. The host engine is trusted code and owns its external execution policy.
+
+`runBash({ media })` explicitly replaces portable media commands with the supplied bindings; `replace: false` rejects collisions. Discovery of media inputs is advisory when the filesystem lacks bounded reads. Remote services and their resource limits remain explicit through `createRemoteMediaCommands`.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

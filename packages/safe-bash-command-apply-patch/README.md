@@ -1,41 +1,40 @@
 # apply_patch
 
-Use this command with virtual files and configurable resource limits. Patch envelopes may have surrounding whitespace. Context matching prefers exact lines, then retries with trailing whitespace removed, both ends trimmed, and Unicode punctuation normalized. Unchanged context retains its original bytes.
+Turn an agent's structured patch into edits to virtual files. Add, update, rename, and delete files while preserving unchanged context.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { applyPatchCommands } from "@poe-platform/safe-bash/commands/apply-patch";
-
-const fs = createMemoryFuseFileSystem();
-
-const shell = new Shell({ fs }).use(applyPatchCommands());
-const result = await shell.exec("apply_patch <<'PATCH'\n*** Begin Patch\n*** Add File: /hello.txt\n+hello\n*** End Patch\nPATCH");
-await shell.dispose();
+```mermaid
+flowchart LR
+    Input["Patch and virtual files"] --> Command["apply_patch"]
+    Command --> Output["Updated files"]
 ```
 
-Also available: `createApplyPatchCommand`, `createApplyPatchCommands`, and typed options and limits.
+| Task          | Patch directive               |
+| ------------- | ----------------------------- |
+| Add a file    | `*** Add File: /hello.txt`    |
+| Update a file | `*** Update File: /hello.txt` |
+| Delete a file | `*** Delete File: /hello.txt` |
 
-`limits.maxLines` counts patch input lines plus tokenized target lines; copying
-those records into the result does not count them again. `maxHunks` counts each
-update hunk once, including hunks with context anchors. Host
-`capabilities.commandLimits.applyPatch` limits can further restrict configured
-limits. Shell input limits include the patch and physical target reads, including
-the safety rechecks before publication.
+## Use it in Safe Bash
 
-Patch payloads, target snapshots, line indexes and replacements use bounded caches
-backed by your injected filesystem. Documents and the success summary share one
-SafeFS `defaultStorageCacheBytes` resident-page budget across all files. Metadata
-has one independent cache with the same default, so total resident page payload
-is bounded by twice that byte budget. Caches allocate pages lazily. Long patch and target lines are matched and copied in blocks, including
-whitespace and Unicode normalization. Publication uses retained staging writes and
-atomic conditional replacement, preserving existing file identity and hardlinks.
-Backends need retained reads and confined atomic mutations. Retained staging
-cleanup/writes and atomic staged file mutation enable streamed publication.
-Caller adapters exposing only atomic `writeFileConditional` remain supported;
-that compatibility path buffers one replacement within `maxFileBytes` before
-conditionally publishing it, preserving failure safety and file identity. Large workloads need external backing storage;
-a memory filesystem keeps spilled data in RAM. Line, anchor and hunk descriptors
-share a bounded page cache; matching replays them without collecting a pattern
-array. File paths and per-file planning metadata still buffer in memory, so this
-is not yet a complete bounded-memory guarantee for arbitrary file counts.
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { applyPatchCommands } from "@poe-platform/safe-bash/commands/apply-patch";
+
+shell.use(applyPatchCommands());
+const result = await shell.exec(`apply_patch <<'PATCH'
+*** Begin Patch
+*** Add File: /hello.txt
++hello
+*** End Patch
+PATCH`);
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Use the complete `*** Begin Patch` / `*** End Patch` envelope. Context matching tries exact lines before whitespace and Unicode-punctuation normalization; unchanged context keeps its bytes. Limits cover patch size, files, hunks, target reads, staged bytes, and work.
+
+Publication requires retained reads and confined atomic filesystem mutations. Documents and the success summary share one SafeFS page-cache budget; metadata has a second cache of the same size. Both inherit `defaultStorageCacheBytes` and allocate pages lazily. A memory filesystem still retains spilled data in RAM. File-count metadata and caller-buffered output are additional memory costs; this is not a whole-process memory bound.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -1,26 +1,31 @@
-# safe-bash-command-whoami
+# whoami
 
-Print the effective sandbox user name.
+Print the effective user name visible to a virtual command. Give scripts a small, predictable identity query without inspecting host account state.
 
-Resource limits default to `Infinity`; configure finite quotas through command options when needed.
-
-Return the active user name (`sandbox` or `USER`/`LOGNAME`) for scripts that branch on user identity.
-
-## Features
-
-- `whoami` — Print effective username
-- `--version` — Report Sandbox VFS-ish/GNU coreutils compatibility metadata
-
-## Quick Start
-
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
-const res = await shell.exec("whoami");
+```mermaid
+flowchart LR
+    Input["Virtual user identity"] --> Command["whoami"]
+    Command --> Output["Effective user name"]
 ```
 
-Resource limits are disabled (`Infinity`) by default. Pass `limits` to the command factory or plugin to enforce bounds; omitted limits remain disabled.
+| Task                  | Command  |
+| --------------------- | -------- |
+| Read the current user | `whoami` |
 
-The `maxPasswdBytes` quota applies when resolving an effective user ID from `/etc/passwd`. Oversized files fail with a diagnostic; missing files use fallback names and cancellation propagates.
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { whoamiCommands } from "@poe-platform/safe-bash/commands/whoami";
+
+shell.use(whoamiCommands());
+const result = await shell.exec("whoami");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Identity comes from the virtual user configuration and `/etc/passwd`, with `USER`, `LOGNAME`, or `sandbox` fallbacks. `maxPasswdBytes` bounds password-file reads; missing files use fallback names.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

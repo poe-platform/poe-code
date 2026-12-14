@@ -1,15 +1,35 @@
 # base32
 
-Run `base32` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Encode binary data as Base32 text and decode it back into bytes. Useful for moving virtual-file contents through text-only channels.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { base32Commands } from "@poe-platform/safe-bash/commands/base32";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(base32Commands());
-const result = await shell.exec("base32 --help");
+```mermaid
+flowchart LR
+    Input["Bytes or Base32 text"] --> Command["base32"]
+    Command --> Output["Base32 text or bytes"]
 ```
 
-The module also exports `createBase32Command`, its command-list factory, and typed options and limits.
+| Task             | Use                      |
+| ---------------- | ------------------------ |
+| Encode a file    | `base32 /input.bin`      |
+| Decode a file    | `base32 -d /encoded.txt` |
+| Disable wrapping | `base32 -w0 /input.bin`  |
+
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { base32Commands } from "@poe-platform/safe-bash/commands/base32";
+
+shell.use(base32Commands());
+const result = await shell.exec("base32", {
+  stdin: "hello"
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Use `-d` to decode, `-i` to ignore non-alphabet characters, and `-w0` to disable line wrapping. File operands and stdin are byte streams. `limits.maxInputBytes` bounds input consumption; encoding does not encrypt the data.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

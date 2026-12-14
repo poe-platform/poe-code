@@ -1,40 +1,37 @@
 # csplit
 
-Split virtual files at line numbers or basic regular-expression boundaries,
-with repeated sections, custom output names and optional resource limits.
+Split one document into several files at line numbers or regular-expression boundaries. Use it to break logs, reports, or generated text into named sections.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { csplitCommands } from "@poe-platform/safe-bash/commands/csplit";
-
-const fs = createMemoryFuseFileSystem();
-const shell = new Shell({ fs }).use(csplitCommands({ limits: { maxFiles: 16 } }));
-try {
-  await shell.exec("csplit -f part - 2", { stdin: "first\nsecond\nthird\n" });
-  // /part00 contains first\n; /part01 contains second\nthird\n.
-} finally {
-  await shell.dispose();
-}
+```mermaid
+flowchart LR
+    Input["Text and split boundaries"] --> Command["csplit"]
+    Command --> Output["Numbered output files"]
 ```
 
-Use `/REGEXP/[OFFSET]` to split at a match, `%REGEXP%[OFFSET]` to discard a
-section, and `{N}` or `{*}` to repeat a pattern. `--suppress-matched` omits
-boundary lines; `-z` elides empty outputs; `-s` suppresses byte counts.
-`-f`, `-n` and `-b` control prefixes, digits and suffix formats. `-k` keeps
-created outputs when splitting fails; otherwise the command cleans them up.
+| Task                 | Use                                    |
+| -------------------- | -------------------------------------- |
+| Split before line 2  | `csplit -f /part /input.txt 2`         |
+| Split at headings    | `csplit /input.txt '/^Chapter/' '{*}'` |
+| Suppress byte counts | `csplit -s /input.txt 2`               |
 
-The supplied FUSE filesystem must support guarded creation with owned cleanup,
-so failed runs remove only their own outputs. Node and portable
-browser/workerd exports use the same virtual filesystem contract; commands do
-not access host files. Regex execution uses the bounded engine or an explicitly
-injected `regexExecutor` provider.
+## Use it in Safe Bash
 
-`CsplitCommandsOptions.limits` accepts independent file, byte, line, pattern,
-path, work and regex budgets. Omitted limits remain unlimited; set limits for
-untrusted workloads. The public module also exports `createCsplitCommand`,
-`createCsplitCommands`, `CsplitCommandsOptions` and `CsplitLimits`. Registration
-rejects an existing `csplit` unless `replace: true` is supplied.
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
 
-This implementation is bundled into Safe Bash. Consumers use the public imports
-above; there is no separate command package to install.
+```ts
+import { csplitCommands } from "@poe-platform/safe-bash/commands/csplit";
+
+shell.use(csplitCommands());
+const result = await shell.exec("csplit -f part - 2", {
+  stdin: "first\nsecond\nthird\n"
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+`/REGEXP/[OFFSET]` splits at a match; `%REGEXP%[OFFSET]` discards a section. `{N}` and `{*}` repeat boundaries. `-f`, `-n`, and `-b` choose output names; `-k` keeps created files after failure. Otherwise owned outputs are cleaned up.
+
+The filesystem must support guarded creation and owned cleanup. File, byte, line, pattern, path, work, and regex budgets are independent and unlimited when omitted.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

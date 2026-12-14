@@ -1,15 +1,35 @@
 # expand
 
-Run `expand` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Replace tabs with spaces at predictable tab stops. Make indented text and fixed-width reports display consistently across tools.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { expandCommands } from "@poe-platform/safe-bash/commands/expand";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(expandCommands());
-const result = await shell.exec("expand --help");
+```mermaid
+flowchart LR
+    Input["Tab-separated text"] --> Command["expand"]
+    Command --> Output["Space-expanded text"]
 ```
 
-The module also exports `createExpandCommand`, its command-list factory, and typed options and limits.
+| Task                     | Use                      |
+| ------------------------ | ------------------------ |
+| Use eight-column stops   | `expand /input.txt`      |
+| Use four-column stops    | `expand -t 4 /input.txt` |
+| Expand leading tabs only | `expand -i /input.txt`   |
+
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { expandCommands } from "@poe-platform/safe-bash/commands/expand";
+
+shell.use(expandCommands());
+const result = await shell.exec("expand -t 4", {
+  stdin: "a\tb\n"
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Use `-t` for a regular tab width or an explicit tab-stop list. `-i` expands only leading tabs. The command handles virtual file operands and stdin; stream-inspection options provide configurable byte and work limits.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -1,23 +1,33 @@
-# Safe Bash contracts
+# Safe Bash command contracts
 
-Canonical byte values, commands, streams and plugin contracts shared by Safe Bash and private command workspaces. Consumers use the public Safe Bash contract exports; this private implementation is bundled into that artifact.
+Connect commands, plugins, filesystems, and byte streams through one shared contract. These interfaces let a custom command participate in Safe Bash’s registry, cancellation, cleanup, and filesystem capability checks.
 
-`getEnvironmentValue(context.env, name)` reads an exported `ShellValue` without losing raw bytes. Hosts can publish one with `setEnvironmentValue(env, name, value)`. The environment still exposes strings to ordinary readers; assigning a string or spreading the environment creates text bindings without the original bytes.
+```mermaid
+flowchart LR
+    A["Shell invocation"]
+    B["Command context and shared contracts"]
+    C["Filesystem operations and byte streams"]
+    A --> B --> C
+```
 
-A command definition may set `fallback: true` to supply a suite default. Dedicated definitions take precedence in either registration order; duplicates of the same kind still require `replace: true`.
+| Contract                  | What it carries                                     |
+| ------------------------- | --------------------------------------------------- |
+| `CommandDefinition`       | Command name and execution handler                  |
+| `CommandContext`          | Arguments, environment, filesystem, streams, signal |
+| `VirtualShellPlugin`      | Command registration                                |
+| `ByteSource` / `ByteSink` | Streaming binary input and output                   |
+| Filesystem requirements   | Required methods and alternative operation groups   |
 
-`CommandContext.fs` supplies the inode-based `FuseFileSystem`. Command filesystem requirements name its methods in `operations` (and optional `anyOf` groups). `evaluateCommandSupport(command, fs)` reports missing methods as unsupported and present methods as unknown: support and permissions can vary by retained inode, mount, attribute and handle. Modes that need no filesystem operations are supported. Admission rejects missing methods with `ENOTSUP`; actual operations preserve backend errors such as `EROFS` and `ENOTSUP`.
+## Use it
 
-Command handlers can read optional `context.argv0` for the zeroth argument identity. `context.command` still selects the command to execute. Pass `argv0` in `context.invoke` options to override this identity, including an empty string; `env -a` / `--argv0` uses this contract. For `sh -c`, it supplies `$0` unless an explicit command-name operand follows the script.
+Applications use the public contracts exposed by [Safe Bash](../safe-bash/README.md). Internal command packages share `safe-bash-contracts`. Read the [command definitions](src/index.ts) when implementing a handler.
 
-`createBytePipe({ maxObservationWaiters })` bounds pending endpoint observations across both ends of a pipe. It defaults to `Infinity`; use a non-negative safe integer for a finite ceiling. Zero permits immediate probes but disables pending observation waits. Settled or cancelled observations release capacity.
+`getEnvironmentValue(context.env, name)` preserves raw shell-value bytes. `setEnvironmentValue(env, name, value)` publishes a value without discarding its byte identity; spreading the environment or assigning a plain string creates text bindings.
 
-Shared file-output and descriptor helpers preserve shell output budgets and invocation cleanup when command packages write virtual files. Managed cancellation controls share the same waiter registry with the shell. `subscribeAbort(signal, callback)` shares a listener across pending operations and returns an unsubscribe function; it rejects already-aborted signals and releases the listener after the final unsubscribe or abort.
+## Behavior and limits
 
-`InputByteBudget` counts cumulative reads, retains failures caught by file probes, and yields while consuming streams. Its `run` method applies the budget to a command context while preserving host input budgets and cancellation.
+Writes must be awaited, and retained borrowed chunks must be copied. Missing filesystem methods are rejected with `ENOTSUP`; present methods do not guarantee permission for every inode or handle. Duplicate commands require explicit replacement, except that a dedicated command wins over a `fallback: true` definition. `context.argv0` can differ from the command used for lookup. Pending pipe observations can be capped with `createBytePipe({ maxObservationWaiters })`; its default is unlimited.
 
-`CommandContext.memoryBudget` optionally supplies shared live working-memory
-admission. Call `reserve(bytes)` before allocating; it throws when admission
-fails and otherwise returns a release callback. Retire reservations on success,
-failure and cancellation. Forward the same budget through nested invocations.
-This cooperative contract accounts participating allocations, not process RSS.
+`CommandContext.memoryBudget` optionally supplies shared live allocation admission. Call `reserve(bytes)` before allocating and retire its release callback on success, failure, or cancellation. Forward the same budget through nested commands; this accounts participating allocations, not process RSS.
+
+See [SafeFS](../safe-fs/README.md) and [command I/O](../safe-bash-io-engine/README.md).

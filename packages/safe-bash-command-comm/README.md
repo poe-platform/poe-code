@@ -1,21 +1,33 @@
 # comm
 
-Run `comm` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Find records shared by two sorted files, or records unique to either one. Use it for comparing inventories and producing additions or removals.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { commCommands } from "@poe-platform/safe-bash/commands/comm";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(commCommands());
-const result = await shell.exec("comm --help");
+```mermaid
+flowchart LR
+    Input["Two sorted line sets"] --> Command["comm"]
+    Command --> Output["Unique and shared records"]
 ```
 
-The module also exports `createCommCommand`, its command-list factory, and typed options and limits.
+| Task                      | Use                             |
+| ------------------------- | ------------------------------- |
+| Show all three columns    | `comm /left.txt /right.txt`     |
+| Show only common lines    | `comm -12 /left.txt /right.txt` |
+| Show only left-side lines | `comm -23 /left.txt /right.txt` |
 
-Merging and order checks use `LC_ALL`, then `LC_COLLATE`, then `LANG` (ignoring empty values). C/POSIX locales use byte order; supported language locales use runtime Unicode collation, comparing embedded NUL-separated portions in order for newline-delimited records, with byte order breaking ties between distinct records. Valid UTF-8 records enter the common column only when byte-identical. Malformed UTF-8 bytes have equal collation weights in language locales; common records retain the right input’s original bytes. If any effective locale category is unsupported, merging and order checks fall back to C byte order. Output delimiters always retain byte equality.
+## Use it in Safe Bash
 
-With `POSIXLY_CORRECT` set (including an empty value), options must precede the first file operand. Otherwise, options may follow operands. Use `--` to end option parsing explicitly.
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
 
-Default order checking includes the transition into the first unpaired row, even after matching rows. This detects some unsorted inputs that GNU coreutils accepts silently. Descending rows already matched in both files do not cause an error when one file ends first. The `--output-delimiter`, `--total`, `--zero-terminated`, `--check-order`, `--nocheck-order`, `--help`, and `--version` options accept unique prefixes, such as `--out=:`, `--tot`, `--he`, and `--ver`. Use `--check-order` to check fully paired inputs too, or `--nocheck-order` to disable checking.
+```ts
+import { commCommands } from "@poe-platform/safe-bash/commands/comm";
+
+shell.use(commCommands());
+const result = await shell.exec("comm /left.txt /right.txt");
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Inputs must already be sorted with the same collation. Columns 1, 2, and 3 contain left-only, right-only, and common records; `-1`, `-2`, and `-3` suppress those columns. Locale precedence is `LC_ALL`, `LC_COLLATE`, then `LANG`; unsupported locales fall back to byte order. Use `--check-order` for full validation or `--nocheck-order` to disable it. Default checking can reject some unsorted inputs that GNU comm accepts.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -1,24 +1,33 @@
-# safe-bash-command-uname
+# uname
 
-Platform and kernel metadata reporting for virtualized shell environments.
+Report predictable platform information inside a virtual shell. Let scripts inspect the virtual environment’s kernel name, architecture, and operating-system identifiers.
 
-Resource limits default to `Infinity`; configure finite quotas through command options when needed.
-
-Expose deterministic `Sandbox` kernel and `VFS-ish/GNU` operating system identifiers across all standard `uname` flags.
-
-## Features
-
-- `-a` / `--all` — Print complete system identification line
-- `-s`, `-n`, `-r`, `-v`, `-m`, `-p`, `-i`, `-o` — Query kernel name (`Sandbox`), nodename, release, machine architecture, and OS (`VFS-ish/GNU`)
-
-## Quick Start
-
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
-const res = await shell.exec("uname -a");
+```mermaid
+flowchart LR
+    Input["Virtual platform settings"] --> Command["uname"]
+    Command --> Output["System identification"]
 ```
 
-Resource limits are disabled (`Infinity`) by default. Pass `limits` to the command factory or plugin to enforce bounds; omitted limits remain disabled.
+| Task                 | Command    |
+| -------------------- | ---------- |
+| Print all fields     | `uname -a` |
+| Read the kernel name | `uname -s` |
+| Read architecture    | `uname -m` |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { unameCommands } from "@poe-platform/safe-bash/commands/uname";
+
+shell.use(unameCommands());
+const result = await shell.exec("uname -a");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+The command reports virtual identifiers such as `Sandbox` and `VFS-ish/GNU`; it is not a probe of the host kernel. Quotas are unlimited unless configured.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

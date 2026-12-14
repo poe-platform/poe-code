@@ -1,17 +1,33 @@
 # env
 
-Run `env` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Inspect or replace the environment passed to a virtual command. Keep configuration scoped to one invocation instead of changing the host process.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { envCommands } from "@poe-platform/safe-bash/commands/env";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(envCommands());
-const result = await shell.exec("env --help");
+```mermaid
+flowchart LR
+    Input["Environment and command"] --> Command["env"]
+    Command --> Output["Configured command invocation"]
 ```
 
-New variables are appended in assignment order, matching GNU/Linux `env`. Replacing an existing value keeps its position, including when the environment is passed to a child command.
+| Task                            | Use                 |
+| ------------------------------- | ------------------- |
+| Print variables                 | `env`               |
+| Start with an empty environment | `env -i NAME=value` |
+| Remove a variable               | `env -u NAME`       |
 
-The module also exports `createEnvCommand`, its command-list factory, and typed options and limits.
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { envCommands } from "@poe-platform/safe-bash/commands/env";
+
+shell.use(envCommands());
+const result = await shell.exec("env");
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Assignments replace existing values without changing their position; new names append in assignment order. `-i` starts from an empty environment and `-u` removes a name. Child execution uses the virtual invocation capability. Host process environment is not mutated. Argument and split-string limits are configurable.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

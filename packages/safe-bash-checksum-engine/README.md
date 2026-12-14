@@ -1,21 +1,39 @@
-# safe-bash-checksum-engine
+# Hashes and cryptographic byte primitives
 
-Portable Rust/WebAssembly digests shared with native Safe Bash: MD5, SHA-1, SHA-2 (including SHA-512/224 and SHA-512/256), SHA-3, BLAKE2b, SM3, RIPEMD-128/160/256/320, POSIX CRC, CRC32, BSD and SysV checksums. Inputs stream through a fixed 64 KiB buffer without filesystem or network access. Import `sha256` from `safe-bash-checksum-engine/sha256`, `sha1` from `safe-bash-checksum-engine/sha1`, or `md5` from `safe-bash-checksum-engine/md5` for hashing without command registration, or use `createHasher("sha512")` or `createHasher("ripemd160")` from `safe-bash-checksum-engine/hash` for another digest; call the function with bytes, or use `.create()` for incremental `update`, `clone`, `digest`, `digestInto` and `destroy`. Use `hmac("sha256", key, input)` from `safe-bash-checksum-engine/hash` for keyed MD5, SHA-1, SHA-256, SHA-384 or SHA-512 digests with the same Rust core as native Safe Bash. Use `createHmac("sha256", key)` for incremental keyed digests, or `RustHash.pbkdf2("sha256", password, salt, iterations, length)` to derive password-based keys with that same core. Use `await RustHash.pbkdf2Async("sha256", password, salt, iterations, length, signal)` when derivation must yield and support cancellation; it runs bounded batches of rounds in Rust and erases partial keys on cancellation. `await cryptPassword(mode, passwordBytes, saltBytes, rounds, signal)` from `safe-bash-checksum-engine/crypt` returns the encoded digest for MD5-crypt (`1`, `apr1`) or SHA-crypt (`5`, `6`). It shares the native Rust password-hashing core, yields between round batches and clears retained password state when finished or cancelled; callers supply normalized salt bytes and add the format prefix. `await formatCryptPassword(mode, passwordBytes, saltBytes, maxIterations, context)` returns the complete OpenSSL password hash as owned bytes, sharing salt truncation, explicit rounds and prefix formatting with native Rust. Pass a context with `signal` and, for command invocations, `registerCleanup`; hashing yields between batches and releases its state on cleanup or cancellation. Keep the result as bytes because truncating a salt can split UTF-8. Rust callers use `CryptPassword::from_salt`, `advance` and `formatted` for the same behavior.
+Compute digests over byte values or streams using the same Rust implementation in native and WebAssembly consumers. Safe Bash uses this engine for checksum commands, archive integrity, and cryptographic operations.
 
-Use `crc32(bytes, previous = 0)` from `safe-bash-checksum-engine/crc32` for ZIP and PNG checksums. Pass the previous result to continue over chunks; the unsigned result matches zlib and uses the same Rust core as native CRC32 checksums.
+```mermaid
+flowchart LR
+    A["Bytes or streamed chunks"]
+    B["Rust hash or cryptographic state"]
+    C["Digest, signature, or transformed bytes"]
+    A --> B --> C
+```
 
-Use `crc32Be(bytes, previous = 0)` from `safe-bash-checksum-engine/crc32-be` for non-reflected CRC32 without a final XOR. MPEG-2 starts at `0xffffffff`; Ogg and NUT start at zero. Pass the previous result to continue over chunks. POSIX checksums share this Rust calculation before their length suffix and final complement.
+| Need                            | API                                          |
+| ------------------------------- | -------------------------------------------- |
+| SHA-256, SHA-1, MD5             | Dedicated `/sha256`, `/sha1`, `/md5` imports |
+| Other digests                   | `createHasher` from `/hash`                  |
+| Keyed hashing                   | `hmac`, `createHmac`                         |
+| ZIP/PNG and container checksums | `/crc32`, `/crc32-be`, `/adler32`            |
+| Password derivation             | `RustHash.pbkdf2`, `RustHash.pbkdf2Async`    |
+| Encryption and signatures       | AES and Ed25519 subpaths                     |
 
-Use `adler32(bytes, previous = 1)` from `safe-bash-checksum-engine/adler32` for zlib and FFmpeg checksums. Pass zero initially for FFmpeg frame CRCs, or the previous result to continue over chunks. Native compression and WebAssembly share the same Rust implementation.
+## Use it
 
-Use `createHasher("murmur3")` for FFmpeg-compatible MurmurHash3 x64/128. It uses FFmpeg's fixed 64-bit seed and little-endian digest words, with the same incremental and clone APIs as the other hashes.
+Within a workspace that provides the engine:
 
-`RustAes` from `safe-bash-checksum-engine/aes` applies WinZip AES counters to byte chunks with `xorZipCtr(bytes, position)`. Use `encryptCbc(bytes, iv)` and `decryptCbc(bytes, iv)` for CBC with PKCS#7 padding, or pass `false` as the third argument for complete unpadded blocks. These methods preserve caller buffers and share the native Rust AES core used by OpenSSL and PDF encryption. Use `xorCtr(bytes, counter)` for big-endian AES-CTR: it preserves the input bytes, updates the 16-byte counter, and discards unused keystream bytes at the end of each call. Call `destroy()` when finished to erase its key schedule. `encryptGcm(bytes, nonce, signal)` and `decryptGcm(bytesWithTag, nonce, signal)` return cooperative generators: advance them with your scheduler between yielded steps and close them if abandoned. Their return value is the owned output buffer. Encryption appends a 16-byte authentication tag; decryption verifies it before decrypting. Both preserve caller buffers and bound each step. Shell callers use `drainCooperativeSteps` to retain cancellation and execution-budget checkpoints without coupling standalone AES imports to shell code. Use a fresh 12-byte nonce for every encryption under a key. The native Rust `Aes` API provides `encrypt_gcm` and `decrypt_gcm` for 12-byte nonces, 16-byte authentication tags and no additional data, sharing the same AES block cipher with RustCrypto GHASH. Decryption verifies the tag before modifying ciphertext.
+```ts
+import { sha256 } from "safe-bash-checksum-engine/sha256";
 
-`signEd25519(message, seed)` from `safe-bash-checksum-engine/ed25519` shares native Safe Bash's Rust signing core. It accepts a 32-byte seed, streams the message through a fixed 64 KiB transfer buffer in two passes, preserves both inputs, and returns a 64-byte signature. `verifyEd25519(signature, message, publicKey)` checks a 64-byte signature, a 32-byte public key, and message bytes streamed through a fixed 64 KiB transfer buffer using the same Rust verifier as native Safe Bash, including rejection of small-order points and noncanonical scalars. `deriveEd25519PublicKey(seed)` derives the matching 32-byte public key without changing the caller’s seed. The shared Rust core hashes message parts without allocating whole-message copies. Transfer memory is cleared after every operation.
+const digest = sha256(new TextEncoder().encode("hello"));
+console.log(Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join(""));
+```
 
-`RustZipCrypto` from `safe-bash-checksum-engine/zip-crypto` shares traditional PKZIP encryption with native Safe Bash. Feed password bytes to `updateKey`, then call `transform(bytes, false)` to encrypt or `transform(bytes, true)` to decrypt while preserving the input. Call `destroy()` to erase the key state; archive callers validate the encryption header and payload CRC.
+For large inputs, use the hash function’s `.create()` method, call `update` per chunk, and finish with `digest`. Incremental hash objects also support `clone`, `digestInto`, and `destroy`.
 
-For ODF Blowfish, use `new RustBlowfishCfb(key, iv, feedbackBytes = 1, decrypt = false)` from `safe-bash-checksum-engine/blowfish`. Set `feedbackBytes` to `8` for LibreOffice CFB64. `transform(bytes)` modifies owned bytes in place and continues across chunks; call `destroy()` to erase the key and feedback state. The primitive is adapted from egoroof-blowfish under the MIT license in `LICENSE.BLOWFISH`.
+## Behavior and limits
 
-For legacy PDF and XLS encryption, use `createRc4State(key)` and `xorRc4(bytes, state)` from `safe-bash-checksum-engine/rc4`. The Rust core transforms bytes in place and continues across chunks; native PDF reading shares this implementation. State stays in caller-owned memory: erase `state.s` and reset `state.x` and `state.y` when finished. RC4 provides no authentication.
+Input transfers use fixed 64 KiB buffers and do not access files or the network. Callers choose algorithms and own key material, quotas, and cancellation. CRC, MD5, and SHA-1 support compatibility workflows; they are not substitutes for a modern authentication scheme. AES-GCM requires a fresh 12-byte nonce for each encryption under a key. Close or destroy retained cryptographic state when finished.
+
+See [sha256sum](../safe-bash-command-sha256sum/README.md), [openssl](../safe-bash-command-openssl/README.md), and [the package exports](package.json).

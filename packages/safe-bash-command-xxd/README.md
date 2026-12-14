@@ -1,7 +1,33 @@
-# safe-bash-command-xxd
+# xxd
 
-Virtual `xxd` command implementation for `@poe-platform/safe-bash`, supporting hexadecimal, plain (`-p`), binary (`-b`), C include (`-i`), little-endian (`-e`), and reverse (`-r` / `-r -p`) dump modes with streaming bounded input. Supports output-file operands, EBCDIC character columns (`-E`), color control (`-R never|auto|always`), EOF-relative `-s` / `-seek` / `-skip` seeks, `-a` autoskip, sparse reverse addresses with `-r -s`, and capitalized C identifiers with `-i -C`.
+Inspect bytes as hexadecimal, binary, or C data, and turn hex dumps back into bytes. Use xxd for binary debugging and small payload transformations.
 
-Set `limits.maxInputBytes` (or `maxInputBytes`) to a nonnegative safe integer to bound input, or `Infinity` for unlimited input. Filesystems without streaming reads use `readFile`.
+```mermaid
+flowchart LR
+    Input["Bytes or hex dump"] --> Command["xxd"]
+    Command --> Output["Readable dump or reconstructed bytes"]
+```
 
-Reverse output files preserve existing bytes outside decoded ranges, including sparse gaps and trailing data. Seekable output files also accept out-of-order dump addresses. This uses the filesystem descriptor API; stdout fills forward gaps with zeros.
+| Task                    | Command                        |
+| ----------------------- | ------------------------------ |
+| Inspect bytes           | `xxd data.bin`                 |
+| Print plain hexadecimal | `xxd -p data.bin`              |
+| Reverse a hex dump      | `xxd -r dump.txt restored.bin` |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { xxdCommands } from "@poe-platform/safe-bash/commands/xxd";
+
+shell.use(xxdCommands());
+const result = await shell.exec("xxd data.bin");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Reverse writes preserve existing bytes outside decoded ranges. Seekable files support out-of-order addresses; stdout fills forward gaps with zeros. Set `limits.maxInputBytes` to bound admitted data.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

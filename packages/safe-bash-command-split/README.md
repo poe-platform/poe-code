@@ -1,42 +1,33 @@
 # split
 
-Split virtual files or streamed input into smaller files with Safe Bash. Choose
-line counts (`-l`), byte counts (`-b`), bounded line windows (`-C`), or chunk
-selection/distribution (`-n`). Alphabetic, decimal and hexadecimal suffixes,
-explicit suffix widths, custom record separators and empty-file elision (`-e`)
-are supported. Use `--filter=COMMAND` to send each piece to a virtual shell
-command instead of creating a file; `$FILE` contains its generated name, for
-example `split -l 5 --filter='gzip > "$FILE.gz"'`. A failed filter stops splitting.
-Byte and line counts may exceed JavaScript’s safe-integer range;
-large counts do not allocate buffers beyond the input actually read. Long options accept unique GNU-style abbreviations, such as
-`--by=2` and `--verb`; ambiguous prefixes such as `--ver` are rejected.
-Separators must be one byte (or `\0` for NUL). As in GNU split on signed-char
-targets, bytes `0x80`–`0xff` are accepted and use newline boundaries.
-If an output names the input or aliases an earlier piece, `split` stops before overwriting it. Completed pieces stay in place.
+Break large virtual files or streams into manageable pieces. Split by lines, bytes, or chunks and choose the output naming scheme.
 
-```ts
-import { createMemoryFuseFileSystem, readFuseFile } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { splitCommands } from "@poe-platform/safe-bash/commands/split";
-
-const fs = createMemoryFuseFileSystem();
-const shell = new Shell({ fs }).use(splitCommands({
-  limits: { maxFiles: 10, maxInputBytes: 65536, maxOutputBytes: 65536 },
-}));
-try {
-  await shell.exec("split -l 1 - /part", { stdin: "one\ntwo\n" });
-  console.log(new TextDecoder().decode(await readFuseFile(fs, "/partaa"))); // "one\n"
-} finally {
-  await shell.dispose();
-}
+```mermaid
+flowchart LR
+    Input["File or input stream"] --> Command["split"]
+    Command --> Output["Numbered file pieces"]
 ```
 
-Limits default to `Infinity`; filesystem streams use 64 KiB reads unless you
-configure a finite `maxChunkBytes`. Additional limits bound buffering, argument
-bytes, suffix length and processing steps. Invocation limits can tighten the
-registered limits. Use `split --help` for options.
+| Task                    | Command                           |
+| ----------------------- | --------------------------------- |
+| Split every 1,000 lines | `split -l 1000 data.txt part-`    |
+| Split by byte size      | `split -b 1M archive.bin part-`   |
+| Use numeric suffixes    | `split -d -l 1000 data.txt part-` |
 
-The public module exports `createSplitCommand`, `createSplitCommands`,
-`splitCommands`, `SplitCommandsOptions` and `SplitLimits`. Registration rejects
-collisions unless you pass `replace: true`. This internal workspace is bundled
-into Safe Bash; consumers use the public imports above.
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { splitCommands } from "@poe-platform/safe-bash/commands/split";
+
+shell.use(splitCommands());
+const result = await shell.exec("split -l 1000 data.txt part-");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Limits default to unlimited; configure file count, input/output bytes and buffering for bounded jobs. A destination that aliases the input or an earlier piece is rejected before overwriting it; already completed pieces remain.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

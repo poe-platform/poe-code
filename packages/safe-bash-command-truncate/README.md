@@ -1,27 +1,35 @@
 # truncate
 
-Run `truncate` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Resize virtual files without rewriting their entire contents. Empty a file, set an exact size, or adjust its length for binary-data workflows.
 
-```ts
-import { Shell, createMemoryFuseFileSystem } from "@poe-platform/safe-bash";
-import { truncateCommands } from "@poe-platform/safe-bash/commands/truncate";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(truncateCommands());
-const result = await shell.exec("truncate --help");
+```mermaid
+flowchart LR
+    Input["File and requested size"] --> Command["truncate"]
+    Command --> Output["Resized file"]
 ```
 
-The module also exports `createTruncateCommand`, its command-list factory, and typed options and limits. These portable factories support filesystems with `stat`, `truncate`, and append-style creation. The shell default uses `truncateCommand`, which requires retained resize handles or an atomic resize operation so changes keep the admitted file identity. Both paths share size arithmetic, cancellation, and resource accounting.
+| Task              | Command                     |
+| ----------------- | --------------------------- |
+| Empty a file      | `truncate -s 0 log.txt`     |
+| Set an exact size | `truncate -s 1M disk.bin`   |
+| Extend a file     | `truncate -s +128 disk.bin` |
 
-Supported options include `--size` (`-s`), `--reference` (`-r`), `--io-blocks`
-(`-o`) and `--no-create` (`-c`). Sizes support suffixes and relative, minimum,
-maximum and rounding modifiers, parsed with signed 64-bit precision by the shared
-Rust/WebAssembly engine. Existing permissions are retained; creation
-honors the configured or shell creation mask.
+## Use in Safe Bash
 
-`ioBlockSize` and `seekEnd` let applications supply missing filesystem metadata.
-Optional `maxArgumentBytes`, `maxArguments`, `maxOutputBytes` and `maxEntries`
-limits bound each invocation; omitted or `undefined` limits remain unlimited.
-Registration rejects an existing `truncate` command unless `replace: true` is
-explicitly supplied. This internal workspace is included in the parent bundle
-and is not installed separately.
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { truncateCommands } from "@poe-platform/safe-bash/commands/truncate";
+
+shell.use(truncateCommands());
+const result = await shell.exec("truncate -s 0 log.txt");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Growing a file adds zero-filled space; shrinking removes trailing bytes. The operation uses the supplied filesystem and its write permissions.
+
+The portable factories use filesystem resize and creation operations. The shell’s default command requires retained resize handles or atomic resize so the operation keeps the admitted file identity.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

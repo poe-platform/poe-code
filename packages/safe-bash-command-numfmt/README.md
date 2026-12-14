@@ -1,32 +1,35 @@
-# safe-bash-command-numfmt
+# numfmt
 
-Convert numbers between raw integers and human-readable IEC/SI scales.
-Resource limits are disabled by default; configure explicit limits for bounded inputs.
+Turn large numbers into readable SI or IEC sizes, or convert scaled values back to numbers. Apply formatting to arguments or selected columns in a stream.
 
-Reformat numbers from arguments or tabular streams using `--from`, `--to`, `--padding`, `--format`, `--round`, `--field`, and `--header`.
-Scale by exact 64-bit unit sizes with `--from-unit` and `--to-unit`, including SI and IEC suffixes such as `2K` and `2Ki`.
-
-## Features
-
-- `--from=UNIT` / `--to=UNIT` — Convert between `none`, `auto`, `si`, `iec`, and `iec-i` (`KiB`, `MiB`, `GiB`)
-- `--field=FIELDS` & `--delimiter=CHAR` — Transform selected columns and open-ended ranges, with exact 64-bit field numbers
-- `--round=up|down|from-zero|towards-zero|nearest` — Extended-precision rounding, including integers beyond JavaScript's safe integer range
-
-## Quick Start
-
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
-const res = await shell.exec("numfmt --to=iec-i 1048576"); // "1.0Mi\n"
+```mermaid
+flowchart LR
+    Input["Numbers or tabular records"] --> Command["numfmt"]
+    Command --> Output["Scaled and formatted values"]
 ```
 
-Resource limits are disabled by default (`Infinity`). Set `limits` on `createNumfmtCommand`, `createNumfmtCommands`, or `numfmtCommands` to bound `maxRecordBytes`, `maxWork`, `maxArguments`, `maxArgumentBytes` (total argument bytes), `maxFieldRanges`, `maxEmptyChunks` (total empty input chunks), `maxSingleChunkBytes`, `maxInputBytes`, or `maxOutputBytes` (each output stream). Finite limits must be positive safe integers. The legacy top-level `maxRecordBytes` option is also supported; `limits.maxRecordBytes` takes precedence.
+| Task                           | Use                           |
+| ------------------------------ | ----------------------------- |
+| Format binary units            | `numfmt --to=iec-i 1048576`   |
+| Read scaled input              | `numfmt --from=iec 1M`        |
+| Format the second input column | `numfmt --field=2 --to=iec-i` |
+
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
 
 ```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
 import { numfmtCommands } from "@poe-platform/safe-bash/commands/numfmt";
 
-const boundedShell = new Shell({ fs: createMemoryFuseFileSystem() }).use(numfmtCommands({ limits: { maxRecordBytes: 1024 * 1024, maxWork: 16 * 1024 * 1024 } }));
+shell.use(numfmtCommands());
+const result = await shell.exec("numfmt --to=iec-i 1048576");
+console.log(result.exitCode, result.stdout);
 ```
+
+## Behavior and limits
+
+Scale modes include SI, IEC, and IEC-with-i suffixes. `--from-unit` and `--to-unit` accept exact 64-bit unit sizes. `--field`, `--delimiter`, and `--header` select tabular values; rounding modes control conversion.
+
+Set limits for record bytes, input/output, field ranges, arguments, empty chunks, and work. They default to `Infinity`. Nested `limits.maxRecordBytes` takes precedence over the legacy top-level option.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

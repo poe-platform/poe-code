@@ -1,19 +1,35 @@
 # nl
 
-Run `nl` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Add configurable line numbers to text. Number every line, only nonempty lines, or lines matching a pattern, and choose the number format for readable excerpts.
 
-Numbering styles for `-b`, `-h`, and `-f` follow GNU `nl`: values beginning with `a`, `t`, or `n` select all lines, nonempty lines, or no lines (for example, `-b all`). A value beginning with `p` uses the remaining text as a basic regular expression.
-
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { nlCommands } from "@poe-platform/safe-bash/commands/nl";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(nlCommands());
-const result = await shell.exec("nl --help");
+```mermaid
+flowchart LR
+    Input["Text lines"] --> Command["nl"]
+    Command --> Output["Numbered text"]
 ```
 
-Numbering options accept unambiguous long-name prefixes, such as `--number-f=rz`, `--body a`, `--star 2`, and `--no-ren`.
+| Task                  | Use                   |
+| --------------------- | --------------------- |
+| Number every line     | `nl -ba /input.txt`   |
+| Number nonempty lines | `nl /input.txt`       |
+| Choose a start number | `nl -v 10 /input.txt` |
 
-The module also exports `createNlCommand`, its command-list factory, and typed options and limits.
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { nlCommands } from "@poe-platform/safe-bash/commands/nl";
+
+shell.use(nlCommands());
+const result = await shell.exec("nl -ba", {
+  stdin: "first\n\nthird\n"
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+`-b a`, `-b t`, and `-b n` number all, nonempty, or no body lines; `-b pPATTERN` selects a basic regular expression. Header/footer sections have separate styles. Width, separator, format, start, and increment are configurable. Numbering preserves the input content while stream-format limits bound accepted work.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

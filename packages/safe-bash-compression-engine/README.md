@@ -1,20 +1,35 @@
-# Streaming compression for Safe Bash
+# Streaming archive compression
 
-Safe Bash's compression commands and archive readers share streaming codec,
-decoded-byte accounting, virtual-file staging and cleanup infrastructure.
-The engine shares a Rust bzip2 codec between the native shell and WebAssembly,
-with XZ/LZMA and Zstandard codecs and shared Rust gzip streaming. The shell also
-shares the engine’s synchronous compression path, limited to 64 KiB input per operand and
-128 KiB total output. Gzip decoding stops at that output limit using Rust’s framing
-and checksum validation; larger streams continue through the asynchronous path.
+Compress and decompress byte streams for Safe Bash’s compression tools and archive readers. Shared Rust codecs keep gzip, bzip2, XZ/LZMA, and Zstandard behavior aligned across native and portable consumers.
 
-Use the public Safe Bash command collections, or select the XZ family with
-`createXzCommands` from `@poe-platform/safe-bash/commands/xz`. Existing byte-command
-options continue to configure the optional decoded-byte limit.
-Codec I/O uses 64 KiB windows; those windows do not limit total input or output.
-Caller cancellation, awaited writes, producer ownership and staged-file cleanup
-retain their existing contracts.
+```mermaid
+flowchart LR
+    A["Input bytes"]
+    B["Streaming codec and decoded-byte accounting"]
+    C["Compressed or decoded stream"]
+    A --> B --> C
+```
 
-This is an internal private workspace. Its code, codec assets and upstream notices
-are bundled into the existing shipping package, with no standalone installation,
-native process execution, runtime network access or additional external dependency.
+| Format    | Shell tools                 |
+| --------- | --------------------------- |
+| gzip      | `gzip`, `gunzip`, `zcat`    |
+| bzip2     | `bzip2`, `bunzip2`, `bzcat` |
+| XZ        | `xz`, `unxz`, `xzcat`       |
+| Zstandard | `zstd`                      |
+
+## Use it
+
+Use the command plugins from Safe Bash, then run:
+
+```sh
+gzip -c report.txt > report.txt.gz
+gzip -dc report.txt.gz
+```
+
+Applications do not need to import this internal engine separately. The command packages supply the codec assets and upstream notices.
+
+## Behavior and limits
+
+Codec I/O uses 64 KiB windows, which do not cap total input or decoded output. Set command limits for total work and decoded bytes. The synchronous shell path accepts at most 64 KiB input per operand and 128 KiB total output; larger work uses the asynchronous path. Cancellation, awaited writes, retained input ownership, and staged-file cleanup remain part of the transfer contract.
+
+See [gzip](../safe-bash-command-gzip/README.md), [xz](../safe-bash-command-xz/README.md), and [zstd](../safe-bash-command-zstd/README.md).

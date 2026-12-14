@@ -1,24 +1,33 @@
-# safe-bash-command-soxi
+# soxi
 
-Read audio properties with `soxiCommands()` from
-`@poe-platform/safe-bash/commands/soxi` or `poe-code/safe-bash/commands/soxi`.
+Inspect audio files before processing them. Read duration, sample rate, channel count, bit depth, bitrate, or comments as a summary or a single script-friendly value.
 
-```sh
-soxi -r recording.wav
-soxi -D recording.wav
+```mermaid
+flowchart LR
+    Input["Audio file"] --> Command["soxi"]
+    Command --> Output["Audio properties"]
 ```
 
-`-t` type, `-r` sample rate, `-c` channels, `-s` samples, `-d` clock duration,
-`-D` seconds, `-b` precision, `-B` bitrate and `-a` comments select one property.
-Without a flag, print a readable summary. Multiple files are supported.
-The same flags are available via `sox --i`.
+| Task                     | Command                 |
+| ------------------------ | ----------------------- |
+| Read a summary           | `soxi recording.wav`    |
+| Read sample rate         | `soxi -r recording.wav` |
+| Read duration in seconds | `soxi -D recording.wav` |
 
-Exports `createSoxiCommand`, `createSoxiCommands`, `SoxiCommandsOptions`, `SoxiLimits`.
+## Use in Safe Bash
 
-These commands run only against the supplied virtual filesystem. They do not spawn
-native tools. PCM effects decode and encode WAV; inspection also accepts MP3, FLAC,
-Vorbis/Opus Ogg and M4A containers. Compressed transcoding is not supported.
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
 
-The default limits are 32 MiB of input, 32 MiB of output, 4,194,304 interleaved
-samples, 134,217,728 cumulative DSP work units and 64 input files. Override positive integer limits through `limits`.
-Cancellation is checked during I/O; synchronous DSP is bounded by sample limits.
+```ts
+import { soxiCommands } from "@poe-platform/safe-bash/commands/soxi";
+
+shell.use(soxiCommands());
+const result = await shell.exec("soxi recording.wav");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Inspection supports WAV, MP3, FLAC, Vorbis/Opus Ogg and M4A containers. It does not transcode audio or launch native tools. The same inspection flags are available through `sox --i`.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

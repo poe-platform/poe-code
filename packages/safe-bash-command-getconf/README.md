@@ -1,25 +1,33 @@
-# safe-bash-command-getconf
+# getconf
 
-Query POSIX and system configuration limits (`PAGESIZE`, `ARG_MAX`, `PATH_MAX`).
+Query the system and path limits exposed by the virtual shell. Let scripts inspect supported configuration values without reading host machine settings.
 
-Resource limits default to `Infinity`; configure finite quotas through command options when needed.
-
-Inspect system-wide and path-specific configuration variables expected by build systems and shell scripts.
-
-## Features
-
-- `getconf SYSTEM_VAR` — Query `PAGESIZE`, `PAGE_SIZE`, `LONG_BIT`, `WORD_BIT`, `ARG_MAX`, `_NPROCESSORS_ONLN`, `GNU_LIBC_VERSION`, and more; `_SC_` aliases use the same configured values
-- `getconf PATH_VAR PATH` — Query `NAME_MAX`, `PATH_MAX`, `PIPE_BUF`, and `FILESIZEBITS`; path variables require a pathname except `NAME_MAX`, `PATH_MAX`, and `PIPE_BUF`, which also work without one. System variables reject pathnames
-- `-a` — Dump all known configuration variables and values
-
-## Quick Start
-
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
-const res = await shell.exec("getconf PAGESIZE"); // "4096\n"
+```mermaid
+flowchart LR
+    Input["Configuration name or path"] --> Command["getconf"]
+    Command --> Output["Configuration value"]
 ```
 
-Resource limits are disabled (`Infinity`) by default. Pass `limits` to the command factory or plugin to enforce bounds; omitted limits remain disabled.
+| Task                 | Use                  |
+| -------------------- | -------------------- |
+| List values          | `getconf -a`         |
+| Query a path limit   | `getconf NAME_MAX /` |
+| Query a system value | `getconf ARG_MAX`    |
+
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { getconfCommands } from "@poe-platform/safe-bash/commands/getconf";
+
+shell.use(getconfCommands());
+const result = await shell.exec("getconf -a");
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+System variables include `PAGESIZE`, `LONG_BIT`, `ARG_MAX`, and processor-count values; path variables include `NAME_MAX`, `PATH_MAX`, and `PIPE_BUF`. Values describe the virtual profile, not a live host probe. System variables reject a pathname. Omitted argument and output quotas are unbounded.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -1,21 +1,32 @@
-# Word comparison
+# wdiff
 
-Compare prose without treating every changed line as a replacement:
+See which words changed between two documents. Compare prose without turning every changed line into a full-line replacement.
+
+```mermaid
+flowchart LR
+    Input["Old and new text"] --> Command["wdiff"]
+    Command --> Output["Word-level changes"]
+```
+
+| Task                      | Command                 |
+| ------------------------- | ----------------------- |
+| Compare documents         | `wdiff old.txt new.txt` |
+| Compare stdin with a file | `wdiff - revised.txt`   |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
 
 ```ts
 import { wdiffCommands } from "@poe-platform/safe-bash/commands/wdiff";
+
 shell.use(wdiffCommands());
-await shell.exec("wdiff old.txt new.txt");
-// The [-old-] {+new+} contract.
+const result = await shell.exec("wdiff old.txt new.txt");
+console.log(result.stdout);
 ```
 
-`wdiff OLD NEW` accepts virtual filesystem paths and one `-` stdin operand.
-Words are separated by ASCII whitespace; bytes are preserved. Exit status is
-0 for equal words and 1 for differences. Whitespace alone is not a difference.
-Use `--` before filenames beginning with a dash.
+## Behavior and limits
 
-`createWdiffCommand`, `createWdiffCommands`, and `wdiffCommands` accept
-`WdiffCommandsOptions`: `replace` and `limits`. `WdiffLimits` defaults to
-8 MiB cumulative input and 4,000,000 comparison matrix cells. Processing yields
-for cancellation. This initial command supports the basic comparison syntax;
-GNU formatting and statistics flags are not implemented.
+Removed words appear as `[-old-]` and added words as `{+new+}`. Whitespace alone is not a difference. Status is 0 for equal words and 1 for differences. Defaults permit 8 MiB cumulative input and 4,000,000 comparison cells; GNU formatting and statistics flags are not implemented.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

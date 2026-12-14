@@ -1,43 +1,34 @@
-# Unix to DOS line endings in Safe Bash
+# unix2dos
 
-Convert virtual files and streams to CRLF with `unix2dos`. The implementation
-is private and bundled into Safe Bash; no separate package installation is needed.
+Convert Unix line endings into DOS/Windows CRLF endings. Prepare text files for consumers that require Windows-style records.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { unix2dosCommands } from "@poe-platform/safe-bash/commands/unix2dos";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(unix2dosCommands());
-try {
-  const result = await shell.exec("unix2dos", { stdin: "first\nsecond\n" });
-  console.log(result.stdout); // Both lines end in CRLF.
-} finally {
-  await shell.dispose();
-}
+```mermaid
+flowchart LR
+    Input["LF text"] --> Command["unix2dos"]
+    Command --> Output["CRLF text"]
 ```
 
-| Option | Purpose |
-| --- | --- |
-| `-c mac`, `--convmode mac` | Convert Unix LF to classic Mac CR, preserving CRLF |
-| `-n input output` | Convert to another virtual file |
-| `-O` | Send converted file contents to stdout |
-| `-b`, `-r`, `-m` | Keep, remove or add a BOM |
-| `-s`, `-f` | Skip binary files or force conversion |
-| `-l`, `-e` | Add newlines or a final line ending |
-| `-u`, `-ul`, `-ub` | Preserve or assume UTF-16 encoding |
-| `-k`, `-q`, `-i[FLAGS]` | Preserve timestamps, quiet diagnostics, inspect files |
+| Task             | Command                             |
+| ---------------- | ----------------------------------- |
+| Convert a file   | `unix2dos notes.txt`                |
+| Write a new file | `unix2dos -n notes.txt windows.txt` |
 
-`createUnix2dosCommand` and `createUnix2dosCommands` support direct registry
-composition. `agentCommands()` already includes unix2dos; use `replace: true`
-when deliberately replacing it. Existing `commands/line-endings` imports still work.
+## Use in Safe Bash
 
-Factories and the plugin accept `limits` for arguments, input/output, buffers,
-diagnostics, files, work, empty chunks, paths, depth.
-Limits are unbounded by default, and explicit values must be positive safe
-integers. The default chunk size is 16,384 bytes. Shell output budgets still
-cover file writes. Conversion uses only the supplied VFS and cancellation signal.
-Staged file publication requires anonymous files and guarded atomic publication
-through the supplied FUSE filesystem. The virtual byte/UTF-16 profile
-supports Node, browser and workerd through Safe Bash; unsupported native flags
-produce diagnostics.
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { unix2dosCommands } from "@poe-platform/safe-bash/commands/unix2dos";
+
+shell.use(unix2dosCommands());
+const result = await shell.exec("unix2dos notes.txt");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+The command uses the shared line-ending engine and supplied filesystem. Review encoding and binary-input behavior before converting mixed-content files.
+
+`-n` keeps the input and writes a separate file; `-k` preserves its date. The default safe mode skips binary-looking input. BOM and UTF-16 behavior can be selected explicitly; unsupported native flags fail rather than being silently accepted.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

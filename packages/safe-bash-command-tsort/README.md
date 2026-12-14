@@ -1,15 +1,32 @@
 # tsort
 
-Run `tsort` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs. Accepts GNU coreutils 9.10’s `-w` compatibility option as a no-op, including repeated `-ww`.
+Turn dependency pairs into an order that respects them. Use topological sorting to plan build steps, tasks, or other directed dependencies.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { tsortCommands } from "@poe-platform/safe-bash/commands/tsort";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(tsortCommands());
-const result = await shell.exec("tsort --help");
+```mermaid
+flowchart LR
+    Input["Pairs of dependent names"] --> Command["tsort"]
+    Command --> Output["Topological order or cycle diagnostic"]
 ```
 
-The module also exports `createTsortCommand`, its command-list factory, and typed options and limits.
+| Task                    | Command                  |
+| ----------------------- | ------------------------ |
+| Order pairs from a file | `tsort dependencies.txt` |
+| Read pairs from stdin   | `tsort`                  |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { tsortCommands } from "@poe-platform/safe-bash/commands/tsort";
+
+shell.use(tsortCommands());
+const result = await shell.exec("tsort dependencies.txt");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Input is a whitespace-separated sequence of pairs. Cycles are reported as errors; a graph can have multiple valid orders. Configure the command’s graph and output limits for large inputs.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

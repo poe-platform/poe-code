@@ -1,18 +1,33 @@
 # zip
 
-Run `zip` against an injected virtual filesystem with portable byte streams.
+Package virtual files into ZIP archives for storage or delivery. Create archives while retaining supported timestamps and Unix metadata.
 
-```ts
-import { createZipCommand, zipCommands } from "@poe-platform/safe-bash/commands/zip";
-
-const command = createZipCommand();
-const plugin = zipCommands();
+```mermaid
+flowchart LR
+    Input["Virtual files"] --> Command["zip"]
+    Command --> Output["ZIP archive"]
 ```
 
-Use the command with a `CommandContext`, or install the plugin in a Safe Bash shell. `createZipCommands()` returns the command definitions without registering them. Limits are optional; omitted quotas are unbounded. Set finite limits for untrusted input.
+| Task                     | Command                       |
+| ------------------------ | ----------------------------- |
+| Create an archive        | `zip bundle.zip notes.txt`    |
+| Include a directory tree | `zip -r bundle.zip docs`      |
+| Omit extra metadata      | `zip -X bundle.zip notes.txt` |
 
-ZIP metadata preserves source modification and access times and available Unix UID/GID values from the injected filesystem; `-X` omits these fields. DOS timestamps use the command environment’s `TZ` (UTC when unset), including when writing to stdout.
+## Use in Safe Bash
 
-Archive sources use the injected FUSE core directly. Reads retain inode identity and verify sizes, timestamps and revision receipts before and after consumption. Atomic publication keeps existing archives intact if generation or validation fails; updates preserve hardlink identity where the provider supports it.
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
 
-ZIP directories and existing members use bounded range reads. Compression candidates, split output and authenticated plaintext use anonymous retained files. AES encryption and payload serialization are incremental. External storage with anonymous files and atomic publication supports bounded metadata spilling; a memory filesystem retains stored archive bytes in RAM. Providers without anonymous scratch retain metadata in memory. Buffered codec helpers remain available for callers that already own complete byte arrays.
+```ts
+import { zipCommands } from "@poe-platform/safe-bash/commands/zip";
+
+shell.use(zipCommands());
+const result = await shell.exec("zip bundle.zip notes.txt");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Inputs use retained identity-checked reads and output uses atomic publication. Large jobs need backing storage with anonymous scratch and publication capabilities. A memory filesystem stores its archive contents in RAM; `-X` omits timestamp and ownership extra fields. DOS timestamps use the command environment’s `TZ`, defaulting to UTC.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

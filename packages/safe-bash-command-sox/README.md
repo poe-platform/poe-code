@@ -1,34 +1,33 @@
-# safe-bash-command-sox
+# sox
 
-Edit WAV audio with `soxCommands()` from
-`@poe-platform/safe-bash/commands/sox` or `poe-code/safe-bash/commands/sox`.
+Edit WAV audio and generate simple tones in your virtual workspace. Trim clips, resample, mix channels, adjust gain, or concatenate recordings.
 
-```sh
-sox input.wav -r 16000 -c 1 output.wav trim 1 2 norm -3
-sox first.wav second.wav joined.wav
-sox -r 8000 -n tone.wav synth 0.5 sine 440
-sox input.wav -n stats
+```mermaid
+flowchart LR
+    Input["WAV audio or tone settings"] --> Command["sox"]
+    Command --> Output["Edited WAV audio"]
 ```
 
-Effects: `trim START [DURATION]`, `pad LEAD [TRAIL]`, `norm [DB]`,
-`gain -n [DB]`, `rate HZ`, `channels COUNT`, `remix CHANNEL...`
-(one-based channels, comma-separated mixing, `0` for silence),
-`fade [q|h|t|l|p] IN [STOP [OUT]]`, `reverse`, `stat`, `stats`,
-`synth SECONDS sine|square|triangle|sawtooth HZ`. Times accept seconds,
-`HH:MM:SS`, or a sample count suffixed with `s`.
+| Task               | Command                                      |
+| ------------------ | -------------------------------------------- |
+| Trim and normalize | `sox input.wav output.wav trim 1 2 norm -3`  |
+| Join recordings    | `sox first.wav second.wav joined.wav`        |
+| Generate a tone    | `sox -r 8000 -n tone.wav synth 0.5 sine 440` |
 
-Format flags apply to the following file: `-r`, `-c`, `-b`, `-e`
-(`signed-integer`, `unsigned-integer`, `floating-point`), `-t wav`.
-Input rate may override WAV timing; channel and precision declarations must
-match the WAV header. Output supports unsigned 8-bit, signed 16/24/32-bit,
-and floating 32/64-bit WAV. Use `-` for stdin/stdout and `-n` for the null device.
+## Use in Safe Bash
 
-Exports `createSoxCommand`, `createSoxCommands`, `SoxCommandsOptions`, `SoxLimits`.
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
 
-These commands run only against the supplied virtual filesystem. They do not spawn
-native tools. PCM effects decode and encode WAV; inspection also accepts MP3, FLAC,
-Vorbis/Opus Ogg and M4A containers. Compressed transcoding is not supported.
+```ts
+import { soxCommands } from "@poe-platform/safe-bash/commands/sox";
 
-The default limits are 32 MiB of input, 32 MiB of output, 4,194,304 interleaved
-samples, 134,217,728 cumulative DSP work units and 64 input files. Override positive integer limits through `limits`.
-Cancellation is checked during I/O; synchronous DSP is bounded by sample limits.
+shell.use(soxCommands());
+const result = await shell.exec("sox input.wav output.wav trim 1 2 norm -3");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Audio effects operate on WAV PCM. Inspection also supports MP3, FLAC, Vorbis/Opus Ogg and M4A, but compressed transcoding is unsupported. Defaults bound input/output to 32 MiB each and interleaved samples to 4,194,304.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

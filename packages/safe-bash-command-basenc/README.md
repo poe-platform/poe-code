@@ -1,17 +1,35 @@
 # basenc
 
-Run `basenc` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Choose the binary-to-text encoding your protocol needs from one command. Encode and decode Base64, URL-safe Base64, Base32, hexadecimal, binary digits, and Z85.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { basencCommands } from "@poe-platform/safe-bash/commands/basenc";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(basencCommands());
-const result = await shell.exec("printf hello | basenc --base64url");
+```mermaid
+flowchart LR
+    Input["Bytes and encoding choice"] --> Command["basenc"]
+    Command --> Output["Encoded text or decoded bytes"]
 ```
 
-The module also exports `createBasencCommand`, its command-list factory, and typed options and limits. Wrap widths accept leading ASCII whitespace and an optional sign; zero (including `-0`) or values above the signed 64-bit maximum disable wrapping, matching GNU basenc.
+| Task                | Use                               |
+| ------------------- | --------------------------------- |
+| Use URL-safe Base64 | `basenc --base64url /input.bin`   |
+| Produce hexadecimal | `basenc --base16 /input.bin`      |
+| Decode hexadecimal  | `basenc --base16 -d /encoded.txt` |
 
-Select `--base64`, `--base64url`, `--base32`, `--base32hex`, `--base16`, `--base2msbf`, `--base2lsbf`, or `--z85`. Use `-d` to decode, `-i` to ignore non-alphabet characters, and `-w0` to disable the default 76-column wrapping. Base16 decoding accepts uppercase and lowercase hexadecimal digits. Decoding accepts line feeds; carriage returns require `-i`. Z85 encoding requires a multiple of four input bytes. Z85 decoding rejects NUL bytes even with `-i`, matching GNU basenc. Set `limits.maxInputBytes` to bound input consumption.
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { basencCommands } from "@poe-platform/safe-bash/commands/basenc";
+
+shell.use(basencCommands());
+const result = await shell.exec("basenc --base16", {
+  stdin: "hello"
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Choose an encoding explicitly: `--base64`, `--base64url`, `--base32`, `--base32hex`, `--base16`, `--base2msbf`, `--base2lsbf`, or `--z85`. `-d` decodes; `-w0` disables wrapping. Base16 accepts either letter case. Z85 encoding requires a multiple of four bytes. `limits.maxInputBytes` bounds consumption.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

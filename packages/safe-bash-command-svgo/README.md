@@ -1,13 +1,32 @@
 # svgo
 
-Optimize SVG files and streams inside Safe Bash.
+Reduce SVG size before storing or sharing it. Remove metadata, compact paths, simplify groups, and round geometry within the supported optimizer profile.
+
+```mermaid
+flowchart LR
+    Input["SVG source"] --> Command["svgo"]
+    Command --> Output["Optimized SVG"]
+```
+
+| Task                 | Command                                          |
+| -------------------- | ------------------------------------------------ |
+| Write a smaller file | `svgo diagram.svg -o small.svg --multipass -p 2` |
+| Pretty-print output  | `svgo diagram.svg -o readable.svg --pretty`      |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
 
 ```ts
 import { svgoCommands } from "@poe-platform/safe-bash/commands/svgo";
+
 shell.use(svgoCommands());
-await shell.exec("svgo diagram.svg -o small.svg --multipass -p 2");
+const result = await shell.exec("svgo diagram.svg -o small.svg --multipass -p 2");
+console.log(result.stdout);
 ```
 
-Accepts a positional input, `-i FILE`, `-s STRING`, or `-` for stdin. File input is optimized in place by default; strings and stdin write to stdout. `-o -` explicitly selects stdout. `--pretty` and `--indent 0..16` format element-only content without adding whitespace to labels; `-p 0..15` controls numeric precision. `--multipass` runs up to ten passes. `-q`/`--quiet` are accepted; output is quiet by default.
+## Behavior and limits
 
-The optimizer removes comments/metadata, rounds geometry, compacts paths and collapses redundant groups. It is not a sanitizer. Input and output byte limits are configurable through `svgoCommands({ limits })`.
+A file is optimized in place unless an output is selected; stdin and string inputs write to stdout. The optimizer is not a sanitizer. Precision accepts 0–15 and multipass runs at most ten passes.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

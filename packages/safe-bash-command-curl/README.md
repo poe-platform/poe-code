@@ -1,26 +1,42 @@
 # curl
 
-Run `curl` against an injected virtual filesystem with portable byte streams. Curl is bundled into Safe Bash; use the public exports below without installing a separate command package. It is also published independently as `@poe-platform/safe-bash-command-curl` on GitHub Packages.
+Fetch remote data into virtual files and send HTTP requests from shell pipelines. The application decides which destinations are authorized and which transport performs the requests.
 
-```ts
-import { createCurlCommand, curlCommands } from "@poe-platform/safe-bash/commands/curl";
-
-const command = createCurlCommand();
-const plugin = curlCommands();
+```mermaid
+flowchart LR
+    Input["Authorized HTTP request"] --> Command["curl"]
+    Command --> Output["Response stream or virtual file"]
 ```
 
-Use the command with a `CommandContext`, or install the plugin in a Safe Bash shell. `createCurlCommands()` returns the command definitions without registering them. Limits are optional; omitted quotas are unbounded. Set finite limits for untrusted input.
+| Task                       | Use                                       |
+| -------------------------- | ----------------------------------------- |
+| Fetch a response           | `curl https://example.com/`               |
+| Save to a virtual file     | `curl -o /page.html https://example.com/` |
+| Follow permitted redirects | `curl -L https://example.com/`            |
 
-Requests are denied by default. Supply an `authorize` callback and, when needed, an explicit HTTP `transport`. Authorization applies to every redirect. The default transport uses Fetch. With Fetch, `--connect-timeout` bounds the wait for response headers, including connection setup, upload, and server response delay. It stops before body streaming. Transports with exact connection timing keep native curl's DNS/TCP/TLS-only deadline.
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
 
 ```ts
-const authorized = createCurlCommand({
-  authorize: ({ url }) => new URL(url).origin === "https://example.com",
-  limits: { maxDownloadBytes: 1024 * 1024 },
-});
+import { curlCommands } from "@poe-platform/safe-bash/commands/curl";
+
+shell.use(
+  curlCommands({
+    authorize: ({ url }) => new URL(url).origin === "https://example.com",
+    limits: { maxDownloadBytes: 1024 * 1024 }
+  })
+);
+const result = await shell.exec("curl https://example.com/");
+console.log(result.stdout);
 ```
 
-Use `--create-dirs` to create output parent directories, including with `--output-dir`.
-`-b/--cookie` accepts cookie data or a VFS Netscape cookie file; file cookies honor domain, path, expiry, and HTTPS restrictions.
-`--retry-connrefused` includes refused connections, while `--retry-all-errors` retries transfer failures. Both require `--retry`; `--retry-max-time` bounds when another attempt can start. Retrying can repeat output or request side effects.
-`-k/--insecure` disables certificate verification only on transports advertising `supportsInsecureTls`, including `createNodeHttpTransport`. Fetch cannot disable TLS verification and reports an error for this option.
+## Behavior and limits
+
+Curl is bundled in Safe Bash and also published independently as `@poe-platform/safe-bash-command-curl` on GitHub Packages.
+
+Requests are denied by default. Supply `authorize`, which is checked at every redirect hop, and optionally a custom `transport`. The default transport uses Fetch. With Fetch, `--connect-timeout` bounds the wait for response headers rather than only DNS/TCP/TLS connection time.
+
+Cookies and output files use the virtual filesystem. Retries can repeat request side effects or output. `--insecure` requires a transport advertising that capability; unsupported TLS changes fail explicitly. Omitted quotas are unbounded; set download, upload, redirect, and other network limits for the intended workload.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

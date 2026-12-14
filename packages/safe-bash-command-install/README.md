@@ -1,39 +1,35 @@
 # install
 
-Copy files into a Safe Bash virtual filesystem with permissions, parent directory
-creation, timestamp preservation, comparison, and simple or numbered backups.
+Copy a file into place with the required permissions and parent directories. Useful for preparing virtual application layouts and script inputs in one operation.
 
-```ts
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { installCommands } from "@poe-platform/safe-bash/install";
-
-const fs = createMemoryFuseFileSystem();
-await writeFuseFile(fs, "/source", new TextEncoder().encode("hello\n"));
-const shell = new Shell({ fs }).use(installCommands({
-  limits: { maxFileBytes: 1024 * 1024 },
-}));
-try {
-  await shell.exec("install -D -m 640 /source /app/config");
-} finally {
-  await shell.dispose();
-}
+```mermaid
+flowchart LR
+    Input["Source file, destination and mode"] --> Command["install"]
+    Command --> Output["Installed virtual file"]
 ```
 
-The public module also exports `createInstallCommand`, `createInstallCommands`,
-`InstallCommandsOptions`, and `InstallLimits`. The `/commands/install` public
-subpath provides the same factories. Registration collisions require explicit
-`replace: true`.
+| Task                        | Use                                     |
+| --------------------------- | --------------------------------------- |
+| Create parents and set mode | `install -D -m 640 /source /app/config` |
+| Create directories          | `install -d /app/data`                  |
+| Preserve timestamps         | `install -p /source /copy`              |
 
-`limits.maxFileBytes` and the legacy `maxFileBytes` option constrain each file;
-when both are supplied, the smaller limit applies. Both default to `Infinity`.
-Shell output budgets also account for bytes written to destination files.
+## Use it in Safe Bash
 
-Ownership lookup, ownership changes, stripping, security contexts, mode policy,
-and exclusive rename can use explicit host hooks. Unsupported capabilities fail
-explicitly; the command never invokes a native install or strip executable.
-Filesystem permissions and cancellation remain enforced. This is a supported
-virtual-filesystem profile, not a claim of full GNU install parity.
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
 
-This implementation is bundled into Safe Bash. No separate command package
-installation is required.
+```ts
+import { installCommands } from "@poe-platform/safe-bash/commands/install";
+
+shell.use(installCommands());
+const result = await shell.exec("install -D -m 640 /source /app/config");
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+`-D` creates parents, `-m` sets permissions, and `-p` preserves timestamps. Backup and comparison options control replacement behavior. The destination remains inside the supplied virtual filesystem.
+
+Ownership changes, stripping, security contexts, and exclusive rename need supported filesystem or explicit host hooks. No native install/strip process is started automatically. `limits.maxFileBytes` and legacy `maxFileBytes` both apply; the smaller value wins and defaults to `Infinity`.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

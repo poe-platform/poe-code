@@ -1,74 +1,36 @@
 # xan
 
-Run `xan` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. It is included in `agentCommands()`; use the standalone plugin for a smaller command set.
+Explore and transform CSV data with concise shell commands. Select columns, filter rows, join tables, calculate summaries, and export JSON without writing a data-processing script.
+
+```mermaid
+flowchart LR
+    Input["CSV or JSON data"] --> Command["xan"]
+    Command --> Output["Selected, transformed or summarized rows"]
+```
+
+| Task                | Command                                                             |
+| ------------------- | ------------------------------------------------------------------- |
+| Select columns      | `xan select name,score data.csv`                                    |
+| Filter rows         | `xan filter 'score >= 80' data.csv`                                 |
+| Group and summarize | `xan groupby category 'sum(score) as total, count() as n' data.csv` |
+| Export JSON Lines   | `xan to jsonl data.csv -o data.jsonl`                               |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
 
 ```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
 import { xanCommands } from "@poe-platform/safe-bash/commands/xan";
 
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
 shell.use(xanCommands());
-const result = await shell.exec("xan --help");
+const result = await shell.exec("xan select name,score data.csv");
+console.log(result.stdout);
 ```
 
-The module also exports `createXanCommand`, its command-list factory, and typed options and limits.
+## Behavior and limits
 
-Available commands: `headers` (`h`), `count`, `select`, `slice`, `head`, `tail`,
-`sort`, `search`, `filter`, `reverse`, `rename`, `drop`, `stats`, `freq`
-(`frequency`), `join`, `dedup`, `enum`, `transpose`, `agg`, `groupby`,
-`to`, `from`, `cat`, `split`, `table` (`view`), `top`, and `map`. Use `xan --help` for supported options.
+Expressions support the documented column, arithmetic and comparison profile. Conversion requires valid UTF-8. Command limits bound data and expression processing; the agent command collection already includes xan.
 
-```sh
-xan sort -s score -N data.csv
-xan select -e 'name, score * 2 as double_score' data.csv
-xan map 'score * (2 + 1)' triple_score data.csv
-xan top -l 5 score data.csv
-xan table -s name,score data.csv
-xan search -s name alice data.csv
-xan filter 'score >= 80' data.csv
-xan rename -s score points data.csv
-xan drop private_notes data.csv
-xan stats -s score data.csv
-xan freq -s category data.csv
-xan join --left id people.csv id cities.csv
-xan dedup -s id data.csv
-xan groupby category 'sum(score) as total, count() as n' data.csv
-xan to jsonl data.csv -o data.jsonl
-xan from -f json data.json
-xan cat rows first.csv second.csv
-xan split -S 1000 -O chunks data.csv
-```
+Also available: row counts and slices, numeric sorting, frequency tables, deduplication, joins, transpose, aggregation, row/column concatenation, and split output. The expression language is a supported subset rather than arbitrary JavaScript; nesting is limited to 128.
 
-`head` and `tail` default to ten data rows. Search matches literal substrings,
-with exact and case-insensitive options. Filters accept named-column comparisons
-with string or numeric literals. Stats emits a CSV table of counts, numeric
-aggregates, lexical extrema and byte lengths. Joins support composite keys,
-duplicate matches, inner/outer/semi/anti/cross modes and explicit key projection.
-Matching column names are emitted once by default for inner, left and right joins.
-`agg` and `groupby` support `count`, `sum`, `mean`/`avg`, `min`, `max`,
-`first` and `last`, with optional `as` aliases. `enum` prepends a row index;
-`transpose` exchanges rows and columns. `dedup` supports selected keys and
-keeping the last or only repeated keys. `cat rows` stacks files and `cat cols`
-combines columns, optionally padding shorter files. `split` writes numbered
-CSV files by row count or number of chunks.
-
-`to` exports JSON, JSON Lines (`jsonl`/`ndjson`) or text; JSON numeric columns
-are inferred across all rows. `from` imports JSON objects, JSON Lines or UTF-8
-text (`txt`/`text`/`lines`, or `raw` for one cell). Use `-f` for stdin; file
-inputs infer their format from the extension. Conversions require valid UTF-8.
-Selection expressions support columns, numeric and string literals, arithmetic
-(`+ - * / %`), parentheses and `as` aliases. `map` appends one expression
-under the supplied column name. Arithmetic requires finite decimal numbers;
-division by zero returns a diagnostic. Expression nesting is limited to 128.
-`top` orders selected numeric columns descending and emits ten rows by default;
-`-l` changes the count and `-R` selects the smallest values.
-`table` renders aligned plain text and escapes control characters.
-Advanced expression syntax and unlisted upstream options return diagnostics.
-
-Row transforms stream input; sorting, reversal and the right side of joins retain
-rows, as do `top` and `table`. Transposition, conversion and splitting also retain input; deduplication
-retains distinct keys and rows. Statistics retain column summaries; frequencies
-retain distinct values; grouped aggregates retain one summary per distinct key.
-Configure `limits` to bound work, retained memory, input and output. Limits default
-to unbounded; `maxLastRows` applies to `tail` and `slice --last`.
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

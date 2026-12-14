@@ -1,28 +1,33 @@
-# safe-bash-command-id
+# id
 
-Deterministic user and group identity reporting for sandboxed shell scripts.
+Report the user and group identities available to virtual shell scripts. Inspect numeric IDs, account names, and supplementary groups from the configured virtual account data.
 
-Resource limits default to `Infinity`; configure finite quotas through command options when needed.
-
-Provide GNU coreutils-compatible `id` output (`uid`, `gid`, supplementary `groups`, and `Sandbox` security context) so build and setup scripts run unmodified.
-
-## Features
-
-- `-u` / `--user`, `-g` / `--group`, `-G` / `--groups` — Query effective or real numeric IDs
-- `-n` / `--name` — Resolve symbolic user and group names (`sandbox`)
-- `-Z` / `--context` — Report the `Sandbox` VFS-ish/GNU security context
-- `-z` / `--zero` — Delimit entries with NUL bytes for pipeline safety
-
-## Quick Start
-
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
-const res = await shell.exec("id -un"); // "sandbox\n"
+```mermaid
+flowchart LR
+    Input["Virtual account data"] --> Command["id"]
+    Command --> Output["User and group identity"]
 ```
 
-Resource limits are disabled (`Infinity`) by default. Pass `limits` to the command factory or plugin to enforce bounds; omitted limits remain disabled.
+| Task              | Use      |
+| ----------------- | -------- |
+| Read the username | `id -un` |
+| Read the user ID  | `id -u`  |
+| Read group IDs    | `id -G`  |
 
-The `maxPasswdBytes` quota applies to both `/etc/passwd` and `/etc/group`. Oversized files fail with a diagnostic; missing files use fallback accounts and cancellation propagates.
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { idCommands } from "@poe-platform/safe-bash/commands/id";
+
+shell.use(idCommands());
+const result = await shell.exec("id -un");
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+The virtual `/etc/passwd` and `/etc/group` data can supply accounts; missing files use fallback accounts such as `sandbox`. `-u`, `-g`, and `-G` select IDs, with `-n` selecting names. `-z` emits NUL delimiters for supported output modes. `maxPasswdBytes` bounds both account files; this is virtual identity information, not proof of host privileges.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -1,19 +1,32 @@
 # rev
 
-Use this command with virtual files and configurable resource limits.
+Reverse the characters in each line while keeping line order. Use it as a small text transformation in virtual shell pipelines.
 
-Lines are reversed by UTF-8 character by default. Locale overrides follow `LC_ALL`, `LC_CTYPE`, then `LANG`; `C` and `POSIX` reverse raw bytes.
-
-```ts
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { revCommands } from "@poe-platform/safe-bash/commands/rev";
-
-const fs = createMemoryFuseFileSystem();
-await writeFuseFile(fs, "/sample.txt", new TextEncoder().encode("hello\n"));
-const shell = new Shell({ fs }).use(revCommands());
-const result = await shell.exec("rev /sample.txt");
-await shell.dispose();
+```mermaid
+flowchart LR
+    Input["Lines of text"] --> Command["rev"]
+    Command --> Output["Each line reversed"]
 ```
 
-Also available: `createRevCommand`, `createRevCommands`, and typed options and limits.
+| Task           | Command         |
+| -------------- | --------------- |
+| Reverse a file | `rev notes.txt` |
+| Reverse stdin  | `rev`           |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { revCommands } from "@poe-platform/safe-bash/commands/rev";
+
+shell.use(revCommands());
+const result = await shell.exec("rev notes.txt");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+UTF-8 characters are reversed by default. Locale precedence is `LC_ALL`, `LC_CTYPE`, then `LANG`; C and POSIX locales reverse raw bytes.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

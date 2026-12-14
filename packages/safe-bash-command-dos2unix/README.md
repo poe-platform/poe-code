@@ -1,50 +1,35 @@
-# DOS and Unix line endings in Safe Bash
+# dos2unix
 
-Convert line endings in virtual files, streams and shell scripts with `dos2unix`
-and `unix2dos`. Both commands share encoding detection and staged file handling.
-This private implementation is included in Safe Bash; use its public exports.
+Normalize line endings in virtual files and streams. Convert Windows CRLF, Unix LF, or classic Mac CR while controlling encoding and byte-order marks.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { lineEndingCommands } from "@poe-platform/safe-bash/commands/line-endings";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(lineEndingCommands());
-try {
-  const result = await shell.exec("dos2unix | unix2dos", { stdin: "first\r\nsecond\n" });
-  console.log(result.stdout); // Both lines now end in CRLF.
-} finally {
-  await shell.dispose();
-}
+```mermaid
+flowchart LR
+    Input["Text in mixed line endings"] --> Command["dos2unix"]
+    Command --> Output["Normalized text"]
 ```
 
-| Command or option | Use |
-| --- | --- |
-| `dos2unix` / `unix2dos` | Convert stdin, or named VFS files in place |
-| `-c mac`, `--convmode mac` | Convert classic Mac CR to Unix LF, or Unix LF to Mac CR; preserve CRLF |
-| `-n input output` | Convert into another VFS file |
-| `-O` | Write converted file contents to stdout |
-| `-b`, `-r`, `-m` | Keep, remove or add a byte order mark |
-| `-u`, `-ul`, `-ub` | Preserve UTF-16, or assume little/big endian UTF-16 |
-| `-s`, `-f` | Skip binary files by default, or force conversion |
-| `-k`, `-q`, `-i[FLAGS]` | Preserve dates, suppress diagnostics, inspect files |
+| Task                 | Use                                  |
+| -------------------- | ------------------------------------ |
+| Convert in place     | `dos2unix /script.sh`                |
+| Write a new file     | `dos2unix -n /input.txt /output.txt` |
+| Inspect line endings | `dos2unix -i /input.txt`             |
 
-The public factories `createDos2unixCommand`, `createUnix2dosCommand` and
-`createDos2unixCommands` also support direct registry composition. The collection
-and plugin are available as `createLineEndingCommands` / `lineEndingCommands` and
-`createDos2unixCommands` / `dos2unixCommands`. These
-commands are already included by `agentCommands()`; explicit registration uses
-the same collision policy and requires `replace: true` to replace existing names.
+## Use it in Safe Bash
 
-Pass `limits` to the factories or plugin to bound arguments, input, output,
-buffers, diagnostics, files, work, empty chunks, path bytes, depth. Explicit limits must be positive safe integers. Limits remain
-unbounded by default; `chunkSize` defaults to 16,384 bytes. Shell budgets continue
-to apply to file writes as well as stdout.
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
 
-The existing virtual byte/UTF-16 profile preserves high input bytes, BOM handling,
-metadata checks, cancellation and staged publication. File mutation requires the
-FUSE filesystem's anonymous staging and guarded atomic publication. It accesses only the supplied VFS. Unsupported flags produce a
-diagnostic; this profile does not claim every native dos2unix option.
+```ts
+import { dos2unixCommands } from "@poe-platform/safe-bash/commands/dos2unix";
 
-For unix2dos-only registration, use `unix2dosCommands` from
-`@poe-platform/safe-bash/commands/unix2dos`.
+shell.use(dos2unixCommands());
+const result = await shell.exec("dos2unix /script.sh");
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+`-n input output` preserves the source; ordinary file operands convert in place. Binary inputs are skipped unless forced. Byte-order mark and UTF-16 options control encoding handling. `-c mac` handles classic Mac line endings.
+
+For both directions together, register `lineEndingCommands` from `@poe-platform/safe-bash/commands/line-endings`. File publication is staged. Optional limits cover bytes, buffers, files, paths, work, and diagnostics; omitted limits are unbounded.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

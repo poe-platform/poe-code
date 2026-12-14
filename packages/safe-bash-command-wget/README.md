@@ -1,30 +1,38 @@
 # wget
 
-Run `wget` against an injected virtual filesystem with portable byte streams.
+Download authorized URLs into a virtual workspace or pipeline. Control network access in the host application while scripts use familiar wget output and retry options.
 
-```ts
-import { createWgetCommand, wgetCommands } from "@poe-platform/safe-bash/commands/wget";
-
-const command = createWgetCommand();
-const plugin = wgetCommands();
+```mermaid
+flowchart LR
+    Input["Authorized URL"] --> Command["wget"]
+    Command --> Output["Virtual file or stdout bytes"]
 ```
 
-Use the command with a `CommandContext`, or install the plugin in a Safe Bash shell. `createWgetCommands()` returns the command definitions without registering them. Limits are optional; omitted quotas are unbounded. Set finite limits for untrusted input.
+| Task              | Command                                 |
+| ----------------- | --------------------------------------- |
+| Save a download   | `wget -O page.html https://example.com` |
+| Stream a response | `wget -O - https://example.com`         |
+| Check a URL       | `wget --spider https://example.com`     |
 
-Requests are denied by default. Supply an `authorize` callback and, when needed, an explicit HTTP `transport`. Authorization applies to every redirect. The default transport uses Fetch.
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
 
 ```ts
-const authorized = createWgetCommand({
-  authorize: ({ url }) => new URL(url).origin === "https://example.com",
-  limits: { maxDownloadBytes: 1024 * 1024 },
-});
+import { wgetCommands } from "@poe-platform/safe-bash/commands/wget";
+
+shell.use(
+  wgetCommands({
+    authorize: ({ url }) => new URL(url).origin === "https://example.com",
+    limits: { maxDownloadBytes: 1024 * 1024 }
+  })
+);
+const result = await shell.exec("wget -O page.html https://example.com");
+console.log(result.stdout);
 ```
 
-The supported download profile includes `-O` output documents, `-P` directories,
-`-i` URL lists (including stdin), redirects, retries, timeouts, `--spider`,
-`--continue`, `--no-clobber`, request headers and POST bodies. Downloads write to
-the injected filesystem; `-O -` streams to stdout. Recursive mirroring is
-unsupported. Cancellation waits for response cleanup before settling.
+## Behavior and limits
 
-This workspace is internal. Use the public Safe Bash exports shown above;
-consumers do not install the command or its shared network engine separately.
+Requests are denied until an `authorize` callback allows them, including every redirect. Fetch is the default transport; hosts may supply another. Recursive mirroring is unsupported. Downloads use virtual files and cancellation waits for response cleanup.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

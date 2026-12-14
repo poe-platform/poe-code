@@ -1,40 +1,35 @@
 # du
 
-Measure virtual filesystem usage with `du`: recursive totals, apparent bytes,
-provider-reported allocation, inode counts, exclusions, symlink traversal and
-file and directory deduplication scoped to filesystem identity.
+Measure the size of files and directory trees. Report apparent bytes, allocated space, or inode counts so agents can inspect the storage they have been given.
 
-```ts
-import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { duCommands } from "@poe-platform/safe-bash/commands/du";
-
-const fs = createMemoryFuseFileSystem();
-await writeFuseFile(fs, "/payload", new Uint8Array(1024));
-const shell = new Shell({ fs }).use(duCommands({
-  limits: { maxEntries: 10000, maxOutputBytes: 65536 },
-}));
-try {
-  const result = await shell.exec("du -b /payload");
-  console.log(result.stdout); // 1024\t/payload\n
-} finally {
-  await shell.dispose();
-}
+```mermaid
+flowchart LR
+    Input["Virtual filesystem tree"] --> Command["du"]
+    Command --> Output["Usage totals"]
 ```
 
-Use `-b` for apparent bytes, `-s` for a summary, `-a` for file rows, `-h` for
-human-readable sizes, `--exclude` to skip matches, and `-L` to follow symlinks.
-Repeated or overlapping directories with known identities are counted once per
-invocation, including aliases through mounts. Use `-l` (`--count-links`) to count
-each traversal independently. Entries with unknown identities count independently.
-Default allocation reporting requires the filesystem's `allocatedBytes` metadata;
-unknown allocation produces a diagnostic and suppresses incomplete totals.
+| Task                  | Use              |
+| --------------------- | ---------------- |
+| Count apparent bytes  | `du -b /payload` |
+| Summarize a directory | `du -s /work`    |
+| Show readable totals  | `du -h /work`    |
 
-`createDuCommand`, `createDuCommands`, `duCommands`, `DuCommandsOptions` and
-`DuLimits` are available through the public command export. Registration rejects
-collisions unless `replace: true` is supplied. Optional limits bound arguments,
-argument bytes, entries, directory entries, depth, path bytes, metadata bytes,
-output bytes and work steps. Omitted limits retain the existing unbounded defaults.
-Node, browser and workerd exports use the supplied filesystem and cancellation
-signal. This internal workspace is bundled into Safe Bash; no separate install
-is required.
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { duCommands } from "@poe-platform/safe-bash/commands/du";
+
+shell.use(duCommands());
+const result = await shell.exec("du -b /payload");
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+`-b` measures apparent bytes; allocation reports require provider `allocatedBytes` metadata. Unknown allocation produces a diagnostic and suppresses incomplete totals. `-L` follows symlinks. Known filesystem identities deduplicate repeated entries, including mount aliases; `-l` counts each traversal.
+
+Optional limits cover arguments, entries, depth, paths, metadata, output, and work steps. Omitted limits are unbounded.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -1,26 +1,34 @@
-# safe-bash-command-yes
+# yes
 
-Continuously emit affirmative or custom strings into downstream pipelines.
+Feed repeated lines to a virtual pipeline until its consumer stops. Use the default affirmative response or supply a custom space-joined string.
 
-Stream repeated lines until downstream consumers close the pipe or the configured byte budget is reached.
+```mermaid
+flowchart LR
+    Input["Repeated value"] --> Command["yes"]
+    Command --> Output["Continuous line stream"]
+```
 
-## Features
+| Task                        | Command     |
+| --------------------------- | ----------- |
+| Repeat the default response | `yes`       |
+| Repeat a custom word        | `yes ready` |
 
-- `yes [STRING]...` — Repeat `y` or custom space-joined arguments
-- **Pipe-Aware Termination** — Cleanly stops as soon as `head` or interactive prompts close stdin
+## Use in Safe Bash
 
-## Quick Start
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
 
 ```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, agentCommands, yesCommands } from "@poe-platform/safe-bash";
+import { yesCommands } from "@poe-platform/safe-bash/commands/yes";
 
-const shell = new Shell({ fs: createMemoryFuseFileSystem() })
-  .use(agentCommands()).use(yesCommands());
-try {
-  const res = await shell.exec("yes accept | head -n 3");
-  console.log(res.stdout);
-} finally {
-  await shell.dispose();
-}
+shell.use(yesCommands());
+const result = await shell.exec("yes ready | head -n 3");
+console.log(result.stdout);
 ```
+
+The example requires `head` to be registered. It collects three lines, then closes the producer’s output.
+
+## Behavior and limits
+
+The stream is intentionally unbounded until downstream closes, cancellation arrives, or a configured byte budget is reached. Use it with a consuming pipeline or finite limit instead of collecting unlimited output.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

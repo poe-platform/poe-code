@@ -1,21 +1,37 @@
 # iconv
 
-Run `iconv` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Convert text between supported character encodings. Normalize legacy files to UTF-8 or produce the encoding a downstream system expects.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { iconvCommands } from "@poe-platform/safe-bash/commands/iconv";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(iconvCommands());
-const result = await shell.exec("iconv --help");
+```mermaid
+flowchart LR
+    Input["Encoded text"] --> Command["iconv"]
+    Command --> Output["Text in a target encoding"]
 ```
 
-`-c` and `//IGNORE` on the target encoding discard invalid or unrepresentable input while preserving valid output. If any input is discarded, the command returns status 1 even when later output succeeds. Source encoding suffixes such as `-f latin1//IGNORE` and `-f utf-8//TRANSLIT` are accepted and ignored, matching GNU iconv.
+| Task                          | Use                                            |
+| ----------------------------- | ---------------------------------------------- |
+| Convert Windows text          | `iconv -f CP1252 -t UTF-8 /input.txt`          |
+| Produce ASCII transliteration | `iconv -f UTF-8 -t ASCII//TRANSLIT /input.txt` |
+| List encoding names           | `iconv --list`                                 |
 
-Supported encodings are ASCII, ISO-8859-1/2/15, Windows-1252 (CP1252), UTF-8, UTF-16/LE/BE, UTF-32/LE/BE, Shift_JIS, and EUC-JP. Use `iconv --list` for aliases. UTF-16 and UTF-32 consume an input byte-order mark and emit a little-endian byte-order mark; explicit LE/BE variants do not add or strip one.
+## Use it in Safe Bash
 
-`//TRANSLIT` transliterates unrepresentable characters. UTF-8 locales strip decomposable accents (for example, `café ü` becomes `cafe u` with `LC_ALL=C.UTF-8` and `-t ASCII//TRANSLIT`). `C`, `POSIX`, and an unset locale retain C-locale replacements. Locale selection follows `LC_ALL`, `LC_CTYPE`, then `LANG`.
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
 
-The module also exports `createIconvCommand`, its command-list factory, and typed options and limits.
+```ts
+import { iconvCommands } from "@poe-platform/safe-bash/commands/iconv";
+
+shell.use(iconvCommands());
+const result = await shell.exec("iconv -f UTF-8 -t UTF-8", {
+  stdin: "Hello!\n"
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Supported families include ASCII, ISO-8859-1/2/15, Windows-1252, UTF-8/16/32, Shift_JIS, and EUC-JP. Explicit LE/BE variants do not add or strip a BOM. `//TRANSLIT` handles supported substitutions under the selected locale.
+
+`-c` and target `//IGNORE` discard invalid or unrepresentable input, but discarded input still produces status 1. Limits bound byte consumption and conversion work.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

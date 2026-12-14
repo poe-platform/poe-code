@@ -1,23 +1,32 @@
 # zgrep
 
-Use `zgrep` to search gzip-compressed or plain files without unpacking them.
+Search gzip-compressed and plain logs through one interface. Print matching lines or counts without first extracting the files.
 
-```ts
-import { zgrepCommands } from "safe-bash-command-zgrep";
-shell.use(zgrepCommands());
+```mermaid
+flowchart LR
+    Input["Gzip or plain text plus pattern"] --> Command["zgrep"]
+    Command --> Output["Matching lines or counts"]
 ```
 
-Accepts grep search options and a cumulative `maxDecodedBytes` limit.
-Use `--help` for common options; recursive, directory and device traversal, include/exclude filters, and NUL delimiters (`-z`/`-Z`) are unsupported.
-Use `--version` or `-V` to identify the Safe Bash implementation without decoding input.
-Even with `-m0`, missing inputs and invalid gzip headers report errors. No match
-count is printed. File listings (`-l` and `-L`) identify standard input as `-`.
-Listing options take precedence over `-q`, and `-l` takes precedence over `-L`.
-At `-m0`, unused regular expressions are not compiled; pattern files are still read.
+| Task                 | Command                     |
+| -------------------- | --------------------------- |
+| Find matching lines  | `zgrep -n error app.log.gz` |
+| Count matching lines | `zgrep -c error app.log.gz` |
 
-The first `--help` or `--version` request takes effect before deferred grep
-option validation. Earlier missing or directory pattern sources still fail.
-Earlier `-f -` sources are read within input limits; as in GNU zgrep, information
-is then printed with exit status 2. Regular pattern files are deferred.
-Options that consume values and the `--` terminator keep
-help-like patterns from being interpreted as information requests.
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { zgrepCommands } from "@poe-platform/safe-bash/commands/zgrep";
+
+shell.use(zgrepCommands());
+const result = await shell.exec("zgrep -n error app.log.gz");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Set `maxDecodedBytes` for a cumulative decompression limit. Recursive traversal, include/exclude filters, directory/device traversal, and `-z`/`-Z` delimiters are unsupported.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -1,15 +1,36 @@
 # pdfunite
 
-Merge PDF documents in input order, retaining page dimensions, rotation, content, fonts, images, and annotations.
+Combine PDF documents in the order you choose. Keep page dimensions, rotation, text, images, fonts, and annotations when building a single deliverable.
 
-Available through `@poe-platform/safe-bash/commands/pdfunite`:
+```mermaid
+flowchart LR
+    Input["Ordered PDF files"] --> Command["pdfunite"]
+    Command --> Output["Combined PDF"]
+```
+
+| Task              | Command                                                  |
+| ----------------- | -------------------------------------------------------- |
+| Merge two PDFs    | `pdfunite first.pdf second.pdf combined.pdf`             |
+| Assemble a report | `pdfunite cover.pdf report.pdf appendix.pdf release.pdf` |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
 
 ```ts
 import { pdfuniteCommands } from "@poe-platform/safe-bash/commands/pdfunite";
+
 shell.use(pdfuniteCommands());
-await shell.exec("pdfunite first.pdf second.pdf combined.pdf");
+const result = await shell.exec("pdfunite first.pdf second.pdf combined.pdf");
+console.log(result.stdout);
 ```
 
-Supports `-v`, `-h`, `-help`, and `--help`. At least one input file and a destination are required; a single input copies all its pages. Encrypted inputs are rejected.
+## Behavior and limits
 
-Factories: `createPdfuniteCommand`, `createPdfuniteCommands`. Options accept `replace` and `limits`: `maxInputBytes`, `maxOutputBytes`, `maxPages`, and `maxObjects` (per input). Omitted limits inherit the PDF engine defaults, with no command-imposed file, page, or object quota; `Infinity` explicitly disables a quota. Explicit limits and the shell input budget still apply, independently of the bounded read caches and output chunks. Inputs open sequentially through retained range reads. Merge records and output staging use the shell filesystem, and output is published atomically in bounded chunks. Document information metadata is omitted, matching Poppler. Flattened outlines, page labels and embedded attachments are preserved (the first attachment of each name wins). Scratch storage uses `TMPDIR` or `/tmp`; provide external filesystem backing for large Worker jobs. The PDF engine is `@poe-code/pdf-ast`.
+All operands use the virtual filesystem. Copying uses retained input ranges and caller-backed scratch storage before atomic publication; large jobs need an external backend.
+
+Encrypted inputs are rejected. Document information metadata is omitted; outlines, page labels and embedded attachments are preserved, with the first attachment of each name winning.
+
+Configure `limits.maxInputBytes`, `maxOutputBytes`, `maxPages`, and `maxObjects` for explicit quotas. Omitted limits inherit the PDF engine defaults without imposing command-level file, page, or object quotas; the shell input budget still applies. Destination publication requires the filesystem’s retained staging and atomic publication capabilities.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

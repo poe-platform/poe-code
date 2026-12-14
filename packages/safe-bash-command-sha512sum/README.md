@@ -1,26 +1,33 @@
-# safe-bash-command-sha512sum
+# sha512sum
 
-Compute and verify FIPS 180-4 512-bit SHA-512 cryptographic digests.
+Create and verify SHA-512 checksums for virtual files. Produce standard manifests or BSD-style tagged output for artifact integrity workflows.
 
-Resource limits default to `Infinity`; configure finite quotas through command options when needed.
-
-Generate or check SHA-512 checksums in standard GNU or BSD `--tag` format with `--check`, `--strict`, `--status`, and `--ignore-missing` support.
-
-## Features
-
-- `sha512sum [FILE]...` — Compute 128-hex-character SHA-512 digests
-- `-c` / `--check` — Verify SHA-512 sums from a manifest file
-- `--tag`, `-b` / `--binary`, `-t` / `--text`, `-z` / `--zero` — Output format controls
-- `--quiet`, `--status`, `--strict`, `--warn`, `--ignore-missing` — Verification reporting options
-
-## Quick Start
-
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
-const res = await shell.exec("printf 'abc' | sha512sum");
+```mermaid
+flowchart LR
+    Input["Files or byte stream"] --> Command["sha512sum"]
+    Command --> Output["SHA-512 digest or verification result"]
 ```
 
-Resource limits are disabled (`Infinity`) by default. Pass `limits` to the command factory or plugin to enforce bounds; omitted limits remain disabled.
+| Task              | Command                       |
+| ----------------- | ----------------------------- |
+| Hash an artifact  | `sha512sum archive.bin`       |
+| Verify a manifest | `sha512sum -c SHA512SUMS`     |
+| Use tagged output | `sha512sum --tag archive.bin` |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { sha512sumCommands } from "@poe-platform/safe-bash/commands/sha512sum";
+
+shell.use(sha512sumCommands());
+const result = await shell.exec("sha512sum archive.bin");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Each digest has 128 hexadecimal characters. Verification supports quiet, status-only, strict, warning and ignore-missing options. Resource quotas are unlimited unless configured.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

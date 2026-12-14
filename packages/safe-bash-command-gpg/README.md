@@ -1,25 +1,35 @@
-# safe-bash-command-gpg
+# gpg
 
-OpenPGP encryption and signing command (`gpg`) for `@poe-platform/safe-bash`. Symmetric encryption (`-c`) and decryption (`-d`) use shared Rust PBKDF2 and AES-GCM through WebAssembly, support cancellation, and preserve the existing safe-bash `PGPSYM1` envelope and optional ASCII armor. This symmetric envelope is specific to safe-bash.
+Sign and verify data using the virtual shell's OpenPGP keyring. Generate Ed25519 signing keys, export public certificates, and use the separate Safe Bash symmetric-encryption profile.
 
-## Features
+```mermaid
+flowchart LR
+    Input["Data and virtual keyring"] --> Command["gpg"]
+    Command --> Output["Signatures, verification or encrypted data"]
+```
 
-- **Key generation & keyring management**: Generate Ed25519 OpenPGP keys (`--quick-generate-key`, `--batch --gen-key`), list keys (`--list-keys`, `--list-secret-keys`, `-K`), and export public certificates as binary OpenPGP packets (`--export`) or ASCII armor (`-a --export`). GnuPG can import these certificates and verify detached signatures made by safe-bash. Key derivation, signing, and certificate and detached-signature verification use the shared Rust Ed25519 engine. Certificate packets, fingerprints, signature encoding, and validation share the same Rust implementation in WebAssembly and native safe-bash. Message payloads are hashed through a fixed 64 KiB Wasm transfer buffer, without retaining another full copy. Key generation uses host cryptographic randomness and clears temporary seed bytes. Import supports this single-user-ID Ed25519 certificate format, including GnuPG signing certificates with SHA-256, SHA-384 or SHA-512 self-certifications and key expiration dates. Legacy safe-bash public-only records can verify old signatures but need a fresh certificate from the signer for OpenPGP export.
-- **Detached signatures**: Sign with an existing secret key, selected by user ID, key ID, or full fingerprint. `gpg --detach-sign report` writes binary packets to `report.sig`; add `--armor` for `report.asc`. Input from stdin writes to stdout, as does `-o -`. With multiple files, the signature covers their contents in order and is named after the last file. Use `--yes` to replace an existing signature.
-- **Verification & status protocol**: Verify armored or binary detached signatures (`gpg --verify <sig> <file>`) and emit `[GNUPG:] GOODSIG` / `VALIDSIG` machine-readable lines when `--status-fd` is requested. Use `gpg --verify report.sig -` to verify data from stdin. Outside batch mode, omitting the data operand looks for a sibling file by stripping `.sig`, `.asc`, or `.sign`; in batch mode the data operand is required. A valid signature from an expired key reports `EXPKEYSIG` instead of `GOODSIG`. Verification requires the signing public key to be generated or imported into the current keyring and checks that the signature key ID matches that key.
+| Task               | Use                                        |
+| ------------------ | ------------------------------------------ |
+| List public keys   | `gpg --list-keys`                          |
+| Sign a document    | `gpg --detach-sign /report.txt`            |
+| Verify a signature | `gpg --verify /report.txt.sig /report.txt` |
 
-Unknown options return an error before reading or writing files. Use `--` before
-filenames that start with a dash.
+## Use it in Safe Bash
 
-## Usage
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
 
 ```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, gpgCommands } from "@poe-platform/safe-bash";
+import { gpgCommands } from "@poe-platform/safe-bash/commands/gpg";
 
-const fs = createMemoryFuseFileSystem();
-const shell = new Shell({ fs }).use(gpgCommands());
-
-await shell.exec('gpg --quick-generate-key "Alice <alice@example.com>" ed25519 sign never');
-await shell.exec('printf "hello\\n" | gpg --detach-sign --armor -u "Alice <alice@example.com>" > /hello.sig');
+shell.use(gpgCommands());
+const result = await shell.exec("gpg --list-keys");
+console.log(result.exitCode, result.stdout);
 ```
+
+## Behavior and limits
+
+Generated Ed25519 certificates and detached signatures use OpenPGP packets; supported public certificates can be imported into GnuPG. Verification requires the signing public key in the current virtual keyring. `--armor` selects text armor and `--status-fd` provides machine-readable status.
+
+Symmetric `-c` / `-d` uses the Safe Bash-specific `PGPSYM1` envelope with PBKDF2 and AES-GCM. That envelope is not native GnuPG symmetric-message compatibility. Unsupported key formats and options fail explicitly. Keys, input, output, and work remain subject to command limits.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

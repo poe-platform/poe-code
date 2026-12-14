@@ -1,24 +1,35 @@
-# safe-bash-command-envsubst
+# envsubst
 
-Substitute environment variable placeholders in templates and configuration files.
+Fill text templates from shell environment variables. Replace every placeholder or allow only a selected set, leaving the rest of the template intact.
 
-Resource limits default to `Infinity`; configure finite quotas through command options when needed.
-
-Expand `$VAR` and `${VAR}` references from the shell environment with optional `SHELL-FORMAT` allowlisting and `-v` variable discovery. When `POSIXLY_CORRECT` is set, even to an empty value, option parsing stops at `SHELL-FORMAT`; otherwise options may follow it.
-
-## Features
-
-- `envsubst [SHELL-FORMAT]` — Replace all or only allowlisted `$VAR` / `${VAR}` placeholders
-- `-v` / `--variables` — List every environment variable referenced in `SHELL-FORMAT`; short options can be grouped, such as `-vv` or `-vh`; long options accept unique prefixes such as `--var`, `--ver`, and `--he` (`--v` is ambiguous)
-
-## Quick Start
-
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
-const res = await shell.exec("PORT=8080 envsubst <<< 'listen $PORT'");
+```mermaid
+flowchart LR
+    Input["Template and environment"] --> Command["envsubst"]
+    Command --> Output["Expanded text"]
 ```
 
-Resource limits are disabled (`Infinity`) by default. Pass `limits` to the command factory or plugin to enforce bounds; omitted limits remain disabled.
+| Task                      | Use                         |
+| ------------------------- | --------------------------- |
+| Expand placeholders       | `envsubst`                  |
+| Expand selected names     | `envsubst '$HOST $PORT'`    |
+| List referenced variables | `envsubst -v '$HOST $PORT'` |
+
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { envsubstCommands } from "@poe-platform/safe-bash/commands/envsubst";
+
+shell.use(envsubstCommands());
+const result = await shell.exec("PORT=8080 envsubst", {
+  stdin: "listen $PORT\n"
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Only `$VAR` and `${VAR}` references are expanded. A `SHELL-FORMAT` argument selects which variables may change; `-v` lists references instead of consuming a template. Values come from the shell invocation's environment. Limits default to `Infinity`; configure input, output, and work bounds for large templates.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

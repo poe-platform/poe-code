@@ -1,16 +1,35 @@
 # gzip
 
-Run `gzip` against an injected virtual filesystem with portable byte streams.
+Compress and decompress virtual files or streams with gzip, gunzip, and zcat. Inspect compressed sizes or verify integrity before extracting data.
 
-```ts
-import { createGzipCommand, gzipCommands } from "@poe-platform/safe-bash/commands/gzip";
-
-const command = createGzipCommand();
-const plugin = gzipCommands();
+```mermaid
+flowchart LR
+    Input["Files or compressed streams"] --> Command["gzip"]
+    Command --> Output["Gzip data or original bytes"]
 ```
 
-Use the command with a `CommandContext`, or install the plugin in a Safe Bash shell. `createGzipCommands()` returns the command definitions without registering them. Limits are optional; omitted quotas are unbounded. Set finite limits for untrusted input.
+| Task                    | Use                      |
+| ----------------------- | ------------------------ |
+| Compress to stdout      | `gzip -c /report.txt`    |
+| Read compressed content | `zcat /report.txt.gz`    |
+| Check integrity         | `gzip -t /report.txt.gz` |
 
-The plugin registers `gzip`, `gunzip`, and `zcat`; `maxDecodedBytes` bounds decompression. Decoding and integrity testing also accept Unix compress (`.Z`) streams and single-member deflated ZIP input. Named compression skips files that already have a compressed suffix, prints a warning, and succeeds; `-q` hides the warning and `-f` permits compressing them again.
+## Use it in Safe Bash
 
-Use `gzip -l file.gz` or `gzip --list file.gz` to show compressed and uncompressed sizes, compression ratio, and the uncompressed filename without extracting or changing files. Listing accepts stdin and multiple files; `-q` hides the heading and totals. Like GNU gzip, the uncompressed size comes from the last member's 32-bit trailer; use `gzip -t` to validate compressed data.
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { gzipCommands } from "@poe-platform/safe-bash/commands/gzip";
+
+shell.use(gzipCommands());
+const result = await shell.exec("gzip -c | gunzip -c", {
+  stdin: "hello\n"
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+The plugin registers `gzip`, `gunzip`, and `zcat`. `-l` reports stored sizes; use `-t` to verify integrity. Decoding also admits supported Unix compress and single-member deflated ZIP streams. `maxDecodedBytes` bounds decompression; omitted quotas are unbounded. Named compression's keep, force, and output options determine whether source files are retained.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

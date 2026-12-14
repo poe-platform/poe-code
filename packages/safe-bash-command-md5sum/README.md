@@ -1,15 +1,35 @@
 # md5sum
 
-Run `md5sum` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Create and check MD5 checksums for virtual files and byte streams. Use it for compatibility with existing checksum manifests and accidental-change detection.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { md5sumCommands } from "@poe-platform/safe-bash/commands/md5sum";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(md5sumCommands());
-const result = await shell.exec("md5sum --help");
+```mermaid
+flowchart LR
+    Input["File bytes or checksum manifest"] --> Command["md5sum"]
+    Command --> Output["MD5 digest or verification status"]
 ```
 
-The module also exports `createMd5sumCommand`, its command-list factory, and typed options and limits.
+| Task                | Use                        |
+| ------------------- | -------------------------- |
+| Hash a file         | `md5sum /input.bin`        |
+| Check a manifest    | `md5sum -c /checksums.txt` |
+| Read standard input | `md5sum`                   |
+
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { md5sumCommands } from "@poe-platform/safe-bash/commands/md5sum";
+
+shell.use(md5sumCommands());
+const result = await shell.exec("md5sum", {
+  stdin: "hello\n"
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+`-c` reads checksum manifests and reports whether files match. Data uses virtual files or stdin. Configure input limits through the command's byte-input options. MD5 is useful for legacy compatibility and accidental-change detection; use a stronger digest when collision resistance is required.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

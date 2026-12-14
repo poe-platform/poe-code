@@ -1,15 +1,33 @@
 # touch
 
-Run `touch` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Create empty virtual files or update their timestamps. Use touch to mark workflow completion, prepare output files, or align timestamps with a reference file.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { touchCommands } from "@poe-platform/safe-bash/commands/touch";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(touchCommands());
-const result = await shell.exec("touch --help");
+```mermaid
+flowchart LR
+    Input["File paths and timestamps"] --> Command["touch"]
+    Command --> Output["Created files or updated times"]
 ```
 
-The module also exports `createTouchCommand`, its command-list factory, and typed options and limits.
+| Task                       | Command                          |
+| -------------------------- | -------------------------------- |
+| Create or update a file    | `touch ready.txt`                |
+| Leave missing files absent | `touch -c ready.txt`             |
+| Copy reference timestamps  | `touch -r source.txt output.txt` |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { touchCommands } from "@poe-platform/safe-bash/commands/touch";
+
+shell.use(touchCommands());
+const result = await shell.exec("touch ready.txt");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+File creation and timestamp updates follow the supplied filesystem’s capabilities and permissions. Existing file contents are preserved.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

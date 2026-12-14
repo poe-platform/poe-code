@@ -1,36 +1,37 @@
-# Grep for Safe Bash
+# grep
 
-Search virtual files and pipelines with basic, extended, or fixed patterns,
-recursive include/exclude selection, context lines, and explicit resource limits.
-Searches skip input containing NUL or invalid UTF-8 bytes by default, so binary
-files do not abort recursive searches. Use `-a` or `--binary-files=text` to
-treat those bytes as text within the selected regex executor's limits.
-`grep -P` also supports `\K` match-start resets, `\xHH` hexadecimal characters,
-and `\Q...\E` literal quoting (for example, `grep -oP 'version: \K.*'`).
-`grep -P` supports positive and negative lookahead and fixed-length lookbehind,
-for example `grep -oP '(?<=id=")[^"]+'`. Variable-length lookbehind and
-backreferences are unsupported.
-Basic and extended patterns accept UTF-8 literals, including accents, CJK and emoji;
-matching preserves original output bytes. Case folding and word boundaries use ASCII rules.
-Regex searches skip files containing NUL or invalid UTF-8 subjects and continue searching
-the remaining files; use `-a` to explicitly search binary input as text.
-`egrep` and `fgrep` select extended and fixed matching; `rgrep` enables recursive search (`grep -r`).
-Use `--version` or `-V` to identify the Safe Bash implementation without searching input.
-With `-m0`, pattern files are still read, but matching and count output are skipped.
-Unused regex validation is skipped too, except with `-L` without `-q`.
+Find relevant lines in virtual files and pipelines. Use literal or regular-expression matching, context lines, and recursive selection to narrow large text inputs.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell, agentCommands } from "@poe-platform/safe-bash";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
-try {
-  const result = await shell.exec("printf 'alpha\\nbeta\\n' | grep -n alpha");
-  console.log(result.stdout); // 1:alpha
-} finally {
-  await shell.dispose();
-}
+```mermaid
+flowchart LR
+    Input["Text and search pattern"] --> Command["grep"]
+    Command --> Output["Matching lines"]
 ```
 
-This private workspace is bundled into Safe Bash. Consumers install and import
-only the public Safe Bash package; no separate grep package is required.
+| Task                  | Use                           |
+| --------------------- | ----------------------------- |
+| Show line numbers     | `grep -n error /log.txt`      |
+| Use a literal pattern | `grep -F 'a.b[0]' /input.txt` |
+| Include nearby lines  | `grep -C 2 error /log.txt`    |
+
+## Use it in Safe Bash
+
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
+
+```ts
+import { grepCommands } from "@poe-platform/safe-bash/commands/grep";
+
+shell.use(grepCommands());
+const result = await shell.exec("grep -n alpha", {
+  stdin: "alpha\nbeta\n"
+});
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+Default searches skip input containing NUL or invalid UTF-8; `-a` explicitly treats it as text. UTF-8 literals are supported, but case folding and word boundaries use ASCII rules. `-P` supports lookahead and fixed-length lookbehind, not variable-length lookbehind or backreferences.
+
+Use `-F` for literal matching, `-E` for extended patterns, and `-r` for recursion. Regex and stream limits are configurable. Aliases are available as separate [egrep](../safe-bash-command-egrep/README.md) and [fgrep](../safe-bash-command-fgrep/README.md) plugins.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

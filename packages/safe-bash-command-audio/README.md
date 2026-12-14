@@ -1,37 +1,36 @@
-# safe-bash-command-audio
+# Audio commands
 
-Inspect audio and edit WAV files without installing native audio tools.
+Inspect audio tracks and transform WAV audio from one Safe Bash plugin. Generate tones, apply effects, and read stream metadata without installing audio executables.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { audioCommands } from "@poe-platform/safe-bash/commands/audio";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(audioCommands());
-await shell.exec("sox -r 8000 -n /tone.wav synth 0.1 sine 440");
-const result = await shell.exec("ffprobe -of json -show_streams /tone.wav");
-await shell.dispose();
+```mermaid
+flowchart LR
+    Input["Audio files"] --> Command["Audio commands"]
+    Command --> Output["Metadata or WAV audio"]
 ```
 
-The same plugin is available from `poe-code/safe-bash/commands/audio`.
-The engine API is available from `/audio-ast` under either Safe Bash prefix.
-`createAudioCommands()` returns the three command definitions. The composition
-package contains no command implementations; each frontend has its own workspace.
+| Task                     | Use                                           |
+| ------------------------ | --------------------------------------------- |
+| Generate a tone          | `sox -r 8000 -n /tone.wav synth 0.1 sine 440` |
+| Inspect streams          | `ffprobe -of json -show_streams /tone.wav`    |
+| Inspect audio properties | `soxi /tone.wav`                              |
 
-| Command | Purpose |
-| --- | --- |
-| `ffprobe` | Container/stream metadata with five output writers |
-| `soxi`, `sox --i` | File type, rate, channels, samples, duration, precision, bitrate, tags |
-| `sox` | WAV effects, concatenation, synthesis and analysis |
+## Use it in Safe Bash
 
-Registration checks all collisions before changing the registry. Register the
-individual `soxCommands()` and `soxiCommands()` plugins if an existing media plugin
-already provides `ffprobe`. `replace: true` explicitly replaces existing commands.
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
 
-These commands run only against the supplied virtual filesystem. They do not spawn
-native tools. PCM effects decode and encode WAV; inspection also accepts MP3, FLAC,
-Vorbis/Opus Ogg and M4A containers. Compressed transcoding is not supported.
+```ts
+import { audioCommands } from "@poe-platform/safe-bash/commands/audio";
 
-The default limits are 32 MiB of input, 32 MiB of output, 4,194,304 interleaved
-samples, 134,217,728 cumulative DSP work units and 64 input files. Override positive integer limits through `limits`.
-Cancellation is checked during I/O; synchronous DSP is bounded by sample limits.
+shell.use(audioCommands());
+await shell.exec("sox -r 8000 -n /tone.wav synth 0.1 sine 440");
+const result = await shell.exec("ffprobe -of json -show_streams /tone.wav");
+console.log(result.exitCode, result.stdout);
+```
+
+## Behavior and limits
+
+The plugin composes `ffprobe`, `sox`, and `soxi`. WAV effects and synthesis use PCM audio; inspection also accepts supported MP3, FLAC, Ogg, and M4A containers. This composition does not add compressed transcoding.
+
+Pass frontend settings through `ffprobe` and `sox` options. Register the individual plugins if another media plugin already owns `ffprobe`, or use explicit replacement. Default audio limits include 32 MiB input/output, 4,194,304 interleaved samples, and 64 input files; synchronous DSP is bounded by samples and work units.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

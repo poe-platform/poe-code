@@ -1,15 +1,32 @@
 # sha256sum
 
-Run `sha256sum` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Compute SHA-256 digests of virtual files and streams. Create portable integrity manifests and verify downloaded or generated artifacts.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { sha256sumCommands } from "@poe-platform/safe-bash/commands/sha256sum";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(sha256sumCommands());
-const result = await shell.exec("sha256sum --help");
+```mermaid
+flowchart LR
+    Input["Files or byte stream"] --> Command["sha256sum"]
+    Command --> Output["SHA-256 digest or verification result"]
 ```
 
-The module also exports `createSha256sumCommand`, its command-list factory, and typed options and limits.
+| Task              | Command                   |
+| ----------------- | ------------------------- |
+| Hash an artifact  | `sha256sum archive.bin`   |
+| Verify a manifest | `sha256sum -c SHA256SUMS` |
+
+## Use in Safe Bash
+
+Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+
+```ts
+import { sha256sumCommands } from "@poe-platform/safe-bash/commands/sha256sum";
+
+shell.use(sha256sumCommands());
+const result = await shell.exec("sha256sum archive.bin");
+console.log(result.stdout);
+```
+
+## Behavior and limits
+
+Checksums use raw input bytes from the supplied filesystem or stdin. The command factory accepts an optional input-byte limit.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

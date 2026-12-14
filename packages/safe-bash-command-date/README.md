@@ -1,25 +1,33 @@
 # date
 
-Run `date` against your Safe Bash virtual filesystem, with streaming I/O and configurable resource limits. Enable only the commands your application needs.
+Parse, adjust, and format dates in shell scripts. Produce timestamps for reports or convert a known date using the virtual invocation's timezone.
 
-```ts
-import { createMemoryFuseFileSystem } from "@poe-platform/safe-fs/core";
-import { Shell } from "@poe-platform/safe-bash";
-import { dateCommands } from "@poe-platform/safe-bash/commands/date";
-
-const shell = new Shell({ fs: createMemoryFuseFileSystem() });
-shell.use(dateCommands());
-const result = await shell.exec("date --help");
+```mermaid
+flowchart LR
+    Input["Date, epoch or file timestamp"] --> Command["date"]
+    Command --> Output["Formatted date"]
 ```
 
-The module also exports `createDateCommand`, its command-list factory, and typed options and limits.
+| Task                     | Use                                |
+| ------------------------ | ---------------------------------- |
+| Format an epoch          | `date -u -d @1700000000 +%F`       |
+| Show an ISO date         | `date -u +%F`                      |
+| Inspect a file timestamp | `date --reference=/report.txt +%F` |
 
-`date -u -r 1700000000 +%F` accepts epoch seconds when the numeric reference file does not exist; existing files take priority and `--reference` remains file-only. Signed and fractional epochs are supported. Use ordered `-v[+|-]VALUE[ymwdHMS]` adjustments to add/subtract units or set calendar fields; month/year changes clamp to the last valid day. `-j` accepts BSD read-only invocations without setting a clock. GNU `-f` continues to read dates from a file. BSD calendar adjustments advance across skipped local times and choose the first occurrence of repeated local times; GNU date parsing retains its strict timezone validation.
+## Use it in Safe Bash
 
-`date -d` accepts `Jan 5`, `5 Jan`, and `Dec 25 10:30` using the current year in the virtual timezone. It also accepts English month names in `Jan 5 2024`, `5 Jan 2024`, `5-Jan-2024`, and `January 5, 2024 3pm`, as well as default UTC output such as `Fri Jan  5 10:20:30 UTC 2024`. An optional weekday prefix accepts full or abbreviated names, with or without a comma: `Fri, 5 Jan 2024`, `Friday January 5 2024`, or `fri 2024-01-05`. Month and weekday names are case-insensitive; dates without an explicit zone use the virtual `TZ`. Invalid calendar dates and nonexistent local times remain errors.
+With an existing Safe Bash `Shell`, register this plugin when the command is not already installed. File paths in the examples refer to that shell's virtual filesystem.
 
-`date -d '10:20'`, `date -d '10am'`, and `date -d 'today 00:00'` use today's date in the virtual timezone. Times accept `am`/`pm` and `a.m.`/`p.m.`, including after an explicit date.
+```ts
+import { dateCommands } from "@poe-platform/safe-bash/commands/date";
 
-Month-name dates accept `Jan 5 2024`, `5 Jan 2024`, `5-Jan-2024`, and `January 5, 2024 3pm`. You can also pass the default `date` output back to `date -d`.
+shell.use(dateCommands());
+const result = await shell.exec("date -u -d @1700000000 +%F");
+console.log(result.exitCode, result.stdout);
+```
 
-Relative dates accept multiple items, attached units, and case-insensitive units: `date -u -d '2024-01-05 +1day +2 hours' +%FT%T` prints `2024-01-06T02:00:00`. Use `sec`, `min`, `hr`, or `fortnight` (including plurals); `ago` negates the item immediately before it.
+## Behavior and limits
+
+The virtual `TZ` controls local dates; `-u` selects UTC. GNU `-d` accepts supported epochs, calendar dates, and relative expressions. BSD `-v` adjustments are applied in order and clamp month/year changes to the last valid day. Existing file operands take priority over the numeric `-r` epoch fallback; `--reference` is always file-only. This command formats and interprets dates without changing a host clock.
+
+See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

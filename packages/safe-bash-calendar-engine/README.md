@@ -1,24 +1,34 @@
-# safe-bash-calendar-engine
+# Dates and calendars for virtual shells
 
-Shared portable implementation used by Safe Bash command workspaces.
+Parse human date expressions and format calendar values in a chosen timezone. Safe Bash’s date and calendar commands share this engine so scripts can work with UTC, fixed offsets, IANA zones, and POSIX daylight-saving rules.
 
-Calendar formatting and parsing use virtual timezones: UTC, fixed offsets, IANA
-zones, and POSIX daylight-saving rules such as
-`EST5EDT,M3.2.0/2,M11.1.0/2`. A DST name without rules, such as `CET-1CEST`,
-uses `M3.2.0,M11.1.0` (02:00 on the second Sunday in March and first Sunday
-in November). POSIX rules support month/week/weekday, Julian-day,
-and zero-based day-of-year transitions, including southern-hemisphere seasons.
-Unknown timezone names fall back to UTC.
-Date parsing supports next/last/this units, fortnights, weekday names, and
-yesterday/tomorrow combined with an ISO date or a time, such as
-`2024-01-05 tomorrow 10:00`. Explicit dates accept weekday prefixes such as
-`Fri, 5 Jan 2024`, `Friday January 5 2024`, and `fri 2024-01-05`.
-Absolute date strings also accept fixed timezone abbreviations such as EST, PDT,
-CET, and JST, and east-positive corrections such as `UTC+2` or `GMT-5:30`.
-Abbreviations retain their fixed offset regardless of the date's season.
+```mermaid
+flowchart LR
+    A["Date expression and timezone"]
+    B["Parse calendar value"]
+    C["Formatted date or calendar"]
+    A --> B --> C
+```
 
-Month-name dates without a year, such as `Jan 5`, `5 Jan`, or `Dec 25 10:30`, use the current year in the virtual timezone.
+| Input                        | Meaning                                 |
+| ---------------------------- | --------------------------------------- |
+| `2024-01-05 tomorrow 10:00`  | Relative adjustment of an explicit date |
+| `Fri, 5 Jan 2024`            | Date with a weekday prefix              |
+| `Jan 5`                      | Date in the current virtual year        |
+| `EST5EDT,M3.2.0/2,M11.1.0/2` | POSIX timezone transitions              |
 
-Time-only inputs use the current day in the source timezone; explicit dates and time-only inputs accept AM/PM notation.
+## Use it
 
-`%Z` uses tzdb abbreviations, including historical and daylight-saving names, with the runtime Intl label as a fallback.
+Register [date](../safe-bash-command-date/README.md) in Safe Bash, then format an explicit UTC date:
+
+```sh
+TZ=UTC date -d "2024-01-05 tomorrow 10:00" "+%Y-%m-%d %H:%M"
+```
+
+Calendar rendering is available through [cal](../safe-bash-command-cal/README.md).
+
+## Behavior and limits
+
+Unknown timezone names fall back to UTC. Abbreviations such as EST and PDT are fixed offsets, regardless of season. A POSIX DST name without rules uses second-Sunday-in-March and first-Sunday-in-November transitions at 02:00. `%Z` uses timezone-data abbreviations with the runtime Intl label as fallback.
+
+See [Safe Bash](../safe-bash/README.md) for environment and shell setup.

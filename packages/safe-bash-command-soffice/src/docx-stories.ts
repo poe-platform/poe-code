@@ -27,6 +27,16 @@ import { PdfError } from "@poe-code/pdf-ast";
 
 export interface DocxStoryStyle { ruby?: DocxRuby | undefined; rotation?: boolean | undefined; noteLabel?: boolean; fontFamilyCs?: string | undefined; sizeCs?: number | undefined; boldCs?: boolean | undefined; italicCs?: boolean | undefined; turkishCase?: boolean; caps?: boolean; smallCaps?: boolean; border?: DocxRunBorder | undefined; emphasis?: number | undefined; imprint?: boolean; emboss?: boolean; shadow?: boolean; outline?: boolean; combineBrackets?: string | undefined; combine?: boolean | undefined; horizontalScale?: number | undefined; characterSpacing?: number | undefined; position?: number | undefined; escapementSize?: number | undefined; spaceExpansion?: number; baselineRise?: number | undefined; underlineTab?: boolean; autoKerning?: boolean; sourceFontFamily?: string | undefined; size?: number; layoutSize?: number; bold?: boolean; italic?: boolean; underline?: boolean | number; underlineColor?: string | undefined; strike?: boolean | "double"; color?: string | undefined; highlight?: boolean | string | undefined; fontFamily?: DocxFontFamily | undefined }
 
+/** Use the paint run boundary for both tracking and tab lookahead. */
+function sameStoryRunProperties(left: DocxStoryStyle, right: DocxStoryStyle): boolean {
+  return left === right || sameRunBorder(left.border, right.border) && left.emphasis === right.emphasis && left.emboss === right.emboss && left.imprint === right.imprint
+    && left.shadow === right.shadow && left.outline === right.outline && left.horizontalScale === right.horizontalScale && left.characterSpacing === right.characterSpacing
+    && left.position === right.position && left.escapementSize === right.escapementSize && left.sourceFontFamily === right.sourceFontFamily && left.spaceExpansion === right.spaceExpansion
+    && left.autoKerning === right.autoKerning && left.layoutSize === right.layoutSize && left.size === right.size && left.baselineRise === right.baselineRise
+    && left.bold === right.bold && left.italic === right.italic && left.underline === right.underline && left.underlineColor === right.underlineColor
+    && left.strike === right.strike && left.color === right.color && left.highlight === right.highlight && left.fontFamily === right.fontFamily;
+}
+
 export type StoryBidiStyle = Omit<DocxStoryStyle, "underline" | "bold" | "italic"> & {image?: never; math?: never; start: number; length: number; end: number; bold: boolean; italic: boolean; underline: number};
 export interface DocxStoryLine<Image> {
   /** Retain paragraph context once, then reshape its wrapped spans when painting. */
@@ -223,7 +233,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
         if (char === ".") decimal ??= advance;
         const tracking = docxCharacterSpacing(style.characterSpacing, style.size ?? 11);
         advance += measure(char, style.layoutSize ?? style.size ?? 11, !!style.bold, !!style.italic, style.fontFamily) * (style.horizontalScale ?? 100) / 100
-          + (tracking >= 0 || previous && previousStyle?.characterSpacing === style.characterSpacing ? docxPortionTracking(previous, char, tracking) : 0)
+          + (tracking >= 0 || previous && previousStyle && sameStoryRunProperties(previousStyle, style) ? docxPortionTracking(previous, char, tracking) : 0)
           + (char === " " ? style.spaceExpansion ?? 0 : 0);
         previous = char; previousStyle = style;
       }
@@ -432,7 +442,7 @@ export class DocxStoryLines<Image = never> {
       return;
     }
     let previousStyle = this.style;
-    if (!sameRunBorder(this.style.border, style.border) || this.style.emphasis !== style.emphasis || this.style.emboss !== style.emboss || this.style.imprint !== style.imprint || this.style.shadow !== style.shadow || this.style.outline !== style.outline || this.style.horizontalScale !== style.horizontalScale || this.style.characterSpacing !== style.characterSpacing || this.style.position !== style.position || this.style.escapementSize !== style.escapementSize || this.style.sourceFontFamily !== style.sourceFontFamily || this.style.spaceExpansion !== style.spaceExpansion || this.style.autoKerning !== style.autoKerning || this.style.layoutSize !== style.layoutSize || this.style.size !== style.size || this.style.baselineRise !== style.baselineRise || this.style.bold !== style.bold || this.style.italic !== style.italic || this.style.underline !== style.underline || this.style.underlineColor !== style.underlineColor || this.style.strike !== style.strike || this.style.color !== style.color || this.style.highlight !== style.highlight || this.style.fontFamily !== style.fontFamily) {
+    if (!sameStoryRunProperties(this.style, style)) {
       this.flushText(); this.textX = this.width; this.style = style;
     }
     const size = style.size ?? 11;
@@ -478,7 +488,7 @@ export class DocxStoryLines<Image = never> {
       if (clearance && width - Math.max(0, tracking) + 2 * clearance > this.maximum - this.left - this.right)
         throw new Error("DOCX header/footer has no usable text width");
       const kern = (continuesRunKerning(previousStyle, style) ? runKerning(this.previousCharacter, char, !!previousStyle.bold, !!previousStyle.italic, previousStyle.fontFamily) * (previousStyle.layoutSize ?? previousStyle.size ?? 11) * (previousStyle.horizontalScale ?? 100) / 100 : 0)
-        + (tracking < 0 && this.previousCharacter && previousStyle.characterSpacing === style.characterSpacing ? docxPortionTracking(this.previousCharacter, char, tracking) : 0);
+        + (tracking < 0 && this.previousCharacter && sameStoryRunProperties(previousStyle, style) ? docxPortionTracking(this.previousCharacter, char, tracking) : 0);
       if (this.width + width + kern + clearance - Math.max(0, tracking) > this.maximum - this.right && (this.line || this.runs.length || this.width > this.left)) {
         if (char === " ") {
           // A blank cannot displace a fitted word. Consume the boundary blank run,

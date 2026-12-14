@@ -153,7 +153,7 @@ export class DocxStoryContent<Image = never> {
     const parsed = docxPageInstruction(instruction);
     const name = parsed?.field;
     const numberFormat = words[2] === "ROMAN" || words[2] === "roman" ? words[2] : undefined;
-    if (!name || words.some(word => ["alphabetic", "Arabic", "ARABIC", "arabic"].includes(word)))
+    if (!name || words.some(word => ["alphabetic", "ALPHABETIC", "Arabic", "ARABIC", "arabic"].includes(word)))
       throw new Error("Unsupported DOCX header/footer field instruction");
     this.bounds.addField(numberFormat === "ROMAN" ? "I" : numberFormat === "roman" ? "i" : "1", style);
     this.parts.push({field: name, ...(numberFormat ? {numberFormat} : {}), ...style});

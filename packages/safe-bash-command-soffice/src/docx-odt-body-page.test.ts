@@ -168,7 +168,7 @@ function formattedPage(complex: boolean, instruction: string) {
   return createStoredZipArchive(Object.fromEntries(parts));
 }
 
-for (const [route, instruction, format, values] of [["file", "roman", "i", ["i", "ii"]], ["command", "ROMAN", "I", ["I", "II"]], ["command", "alphabetic", "a", ["a", "b"]]] as const) it(`recalculates explicit body PAGE ${instruction} through ${route}`, async () => {
+for (const [route, instruction, format, values] of [["file", "roman", "i", ["i", "ii"]], ["command", "ROMAN", "I", ["I", "II"]], ["command", "alphabetic", "a", ["a", "b"]], ["file", "ALPHABETIC", "A", ["A", "B"]]] as const) it(`recalculates explicit body PAGE ${instruction} through ${route}`, async () => {
   const fs = createMemoryFuseFileSystem(), input = formattedPage(true, `PAGE \\* ${instruction}`);
   try {
     await writeFuseFile(fs, "/source.docx", input);

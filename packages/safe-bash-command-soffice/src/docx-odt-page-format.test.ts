@@ -59,7 +59,7 @@ for (const complex of [false, true]) for (const [format, expected, start] of [
   assert.deepEqual(source, saved);
 });
 
-for (const [format, start, instruction, expected] of [["upperLetter", 26, "PAGE", "A"], ["upperRoman", 9, "PAGE \\* ARABIC", "I"], ["upperRoman", 9, "PAGE \\* arabic", "I"]] as const)
+for (const [format, start, instruction, expected, fieldFormat] of [["upperLetter", 26, "PAGE", "A"], ["upperRoman", 9, "PAGE \\* ARABIC", "I"], ["upperRoman", 9, "PAGE \\* arabic", "I"], ["upperRoman", 9, "PAGE \\* ALPHABETIC", "I", "A"]] as const)
 for (const mode of ["file", "command", "input limit", "output limit", "cancel"] as const) it(`preserves ${format} ${instruction} and atomic output through ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), source = input(format, true, start, instruction), saved = encode("previous");
   const controller = new AbortController(), failure = new Error(mode);
@@ -75,7 +75,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel"] 
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0);
-      inspect(await readFuseFile(fs, "/source.odt"), expected, start);
+      inspect(await readFuseFile(fs, "/source.odt"), expected, start, fieldFormat);
     } else {
       await assert.rejects(async () => await pending, error => mode === "cancel" ? error === failure : error instanceof RangeError);
       assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);
@@ -108,15 +108,20 @@ it("scopes numbered layouts to their sections and resets omitted formats to deci
 
 // Recorded LibreOffice WASM 2.7.2: Arabic forces decimal; ARABIC and arabic
 // retain live section-driven PAGE fields, just like bare PAGE (IX/X at start 9).
-for (const complex of [false, true]) for (const instruction of ["PAGE", "PAGE \\* Arabic", "PAGE \\* ARABIC", "PAGE \\* arabic", "PAGE \\* ROMAN"])
+// Explicit ALPHABETIC/alphabetic override upperRoman with I/J and i/j at start 9.
+for (const complex of [false, true]) for (const [instruction, fieldFormat, values] of [
+  ["PAGE", undefined, ["IX", "X"]], ["PAGE \\* Arabic", "1", ["9", "10"]],
+  ["PAGE \\* ARABIC", undefined, ["IX", "X"]], ["PAGE \\* arabic", undefined, ["IX", "X"]],
+  ["PAGE \\* ROMAN", "I", ["IX", "X"]], ["PAGE \\* ALPHABETIC", "A", ["I", "J"]],
+  ["PAGE \\* alphabetic", "a", ["i", "j"]]
+] as const)
 it(`retains case-sensitive numeric switches: ${instruction} (${complex})`, async () => {
   const source = input("upperRoman", complex, 9, instruction), original = source.slice();
   const files = new Map([["/source.docx", source]]);
   const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const odt = files.get("/source.odt")!;
-  const decimal = instruction === "PAGE \\* Arabic";
-  inspect(odt, "I", 9, decimal ? "1" : instruction === "PAGE \\* ROMAN" ? "I" : undefined);
+  inspect(odt, "I", 9, fieldFormat);
   const fs = createMemoryFuseFileSystem();
   try {
     await writeFuseFile(fs, "/source.docx", source);
@@ -126,7 +131,7 @@ it(`retains case-sensitive numeric switches: ${instruction} (${complex})`, async
     assert.equal(rendered.exitCode, 0);
     const pdf = PdfDocument.load(await readFuseFile(fs, "/source.pdf"));
     assert.equal(pdf.pageCount, 2);
-    assert.deepEqual(pdf.extractPages().map(page => page.blocks.flatMap(block => block.lines.map(line => line.text)).filter(Boolean).join("\n")), (decimal ? ["9", "10"] : ["IX", "X"]).map(value => `Page ${value} end`));
+    assert.deepEqual(pdf.extractPages().map(page => page.blocks.flatMap(block => block.lines.map(line => line.text)).filter(Boolean).join("\n")), values.map(value => `Page ${value} end`));
   } finally {await fs.destroy();}
   assert.deepEqual(files.get("/source.docx"), original);
 });

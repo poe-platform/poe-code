@@ -15,7 +15,7 @@ export function docxPageInstruction(instruction: string): {field: "PAGE" | "NUMP
   const words = docxFieldWords(instruction), field = words[0]?.toUpperCase();
   if (field !== "PAGE" && field !== "NUMPAGES") return;
   // Only Arabic explicitly selects decimal; its case aliases inherit the section format.
-  const formats: Record<string, string | undefined> = {roman: "lowerRoman", ROMAN: "upperRoman", alphabetic: "lowerLetter", Arabic: "decimal", ARABIC: undefined, arabic: undefined};
+  const formats: Record<string, string | undefined> = {roman: "lowerRoman", ROMAN: "upperRoman", alphabetic: "lowerLetter", ALPHABETIC: "upperLetter", Arabic: "decimal", ARABIC: undefined, arabic: undefined};
   const numericSwitch = field === "PAGE" && Object.hasOwn(formats, words[2]!);
   const numberFormat = numericSwitch ? formats[words[2]!] : undefined;
   if (!(words.length === 1 ||

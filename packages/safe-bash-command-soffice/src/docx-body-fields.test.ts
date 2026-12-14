@@ -99,3 +99,12 @@ it("bounds the Arabic case-alias grammar without losing live PAGE identity", asy
       assert.equal(docxPageInstruction(instruction), undefined, instruction);
   }
 });
+
+it("keeps uppercase alphabetic PAGE switches case-sensitive and bounded", async () => {
+  const {docxPageInstruction} = await import("./docx-body-fields.js");
+  for (const instruction of ["PAGE \\* ALPHABETIC", "page \\* ALPHABETIC \\* MERGEFORMAT"])
+    assert.deepEqual(docxPageInstruction(instruction), {field: "PAGE", numberFormat: "upperLetter"}, instruction);
+  assert.deepEqual(docxPageInstruction("PAGE \\* MERGEFORMAT \\* ALPHABETIC"), {field: "PAGE"});
+  for (const instruction of ["PAGE \\* Alphabetic", "NUMPAGES \\* ALPHABETIC", "PAGE \\* ALPHABETIC junk", "PAGE \\* ALPHABETIC \\* ROMAN", "PAGE \\* ALPHABETIC".padEnd(257)])
+    assert.equal(docxPageInstruction(instruction), undefined, instruction);
+});

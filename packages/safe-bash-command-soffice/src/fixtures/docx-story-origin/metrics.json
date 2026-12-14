@@ -1619,7 +1619,7 @@
     "name": "header-center",
     "story": "header",
     "mode": "center",
-    "exact": false,
+    "exact": true,
     "own": [
       [
         "A",
@@ -1797,7 +1797,7 @@
     "name": "header-right",
     "story": "header",
     "mode": "right",
-    "exact": false,
+    "exact": true,
     "own": [
       [
         "A",
@@ -3633,7 +3633,7 @@
     "name": "footer-size24",
     "story": "footer",
     "mode": "size24",
-    "exact": false,
+    "exact": true,
     "own": [
       [
         "A",
@@ -4003,7 +4003,7 @@
     "name": "footer-center",
     "story": "footer",
     "mode": "center",
-    "exact": false,
+    "exact": true,
     "own": [
       [
         "A",
@@ -4181,7 +4181,7 @@
     "name": "footer-right",
     "story": "footer",
     "mode": "right",
-    "exact": false,
+    "exact": true,
     "own": [
       [
         "A",

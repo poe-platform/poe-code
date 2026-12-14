@@ -198,9 +198,9 @@ function* storyDisplayText(text: string, style: DocxStoryStyle): Generator<{text
   } else yield {text, style};
 }
 
-export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth, paragraphSpacing = false, signal?: AbortSignal, addParaTableSpacing = false): DocxStoryLine<Image>[] {
+export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth, paragraphSpacing = false, signal?: AbortSignal, addParaTableSpacing = false, pageStory = false): DocxStoryLine<Image>[] {
   const result: DocxStoryLine<Image>[] = [];
-  let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics, measure), usedHeight = 0;
+  let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics, measure, pageStory && measure === docxRunWidth), usedHeight = 0;
   let paragraphStart = 0, before = 0, after = 0;
   const finishParagraph = () => {
     if (!paragraphSpacing || lines.lines.length <= paragraphStart) return;
@@ -289,7 +289,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       result.push(...row);
       usedHeight += row.reduce((sum, line) => sum + line.height, 0);
       if (usedHeight > height) throw new Error("DOCX header/footer does not fit on the page");
-      lines = new DocxStoryLines<Image>(width, height - usedHeight, 0, fontMetrics, measure);
+      lines = new DocxStoryLines<Image>(width, height - usedHeight, 0, fontMetrics, measure, pageStory && measure === docxRunWidth);
       paragraphStart = 0; before = 0; after = 0;
     }
   }
@@ -337,7 +337,7 @@ export class DocxStoryLines<Image = never> {
   private usedHeight = 0;
   private style: DocxStoryStyle = {};
   private border: DocxRunBorder | undefined;
-  constructor(private readonly maximum: number, private readonly height: number, firstLine = 0, private readonly fontMetrics = false, private readonly measure = docxRunWidth) {
+  constructor(private readonly maximum: number, private readonly height: number, firstLine = 0, private readonly fontMetrics = false, private readonly measure = docxRunWidth, private readonly twipAlignment = false) {
     if (maximum < 11) throw new Error("DOCX header/footer has no usable page width");
     if (firstLine >= maximum) throw new Error("Unsupported DOCX paragraph indent: no text width");
     this.width = firstLine; this.textX = firstLine;
@@ -653,7 +653,22 @@ export class DocxStoryLines<Image = never> {
         });
       }
     }
-    const offset = (this.maximum - this.right - this.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0);
+    let offset = (this.maximum - this.right - this.width) * (this.alignment === "center" ? 0.5 : this.alignment === "right" ? 1 : 0);
+    if (this.twipAlignment && !this.hasTab && (this.alignment === "center" || this.alignment === "right")) {
+      // Recover hmtx layout advances without losing kerning, tracking, borders
+      // or image widths already accumulated by the line builder. Painting and
+      // wrapping retain their existing advances, including across style runs.
+      const width = this.runs.reduce((width, run) => {
+        if (!("text" in run) || run.rotation) return width;
+        const size = run.layoutSize ?? run.size ?? 11;
+        return width + (docxFitWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily)
+          - this.measure(run.text, size, !!run.bold, !!run.italic, run.fontFamily)) * (run.horizontalScale ?? 100) / 100;
+      }, this.width);
+      // Writer's line interval includes its right endpoint. Right alignment
+      // consumes all integer glue; center alignment consumes integer half.
+      const glue = Math.max(0, Math.round((this.maximum - this.right) * 20) + 1 - Math.round(width * 20));
+      offset = (this.alignment === "center" ? Math.trunc(glue / 2) : glue) / 20;
+    }
     for (const run of this.runs) run.x += offset;
     // A removed wrap separator still paints inside its border when the full
     // portion, including right padding, fits. Underlines retain their own span.
@@ -721,15 +736,15 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
   const measure = stories.bodyFontMetrics ? docxFitWidth : docxRunWidth;
-  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing);
+  const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, true);
   const footerSpacing = stories.footerDescent === undefined && stories.footerMinHeight === undefined;
   const footerMetrics = stories.footerDescent !== undefined
     || stories.footerMinHeight === undefined && !selected.footer.some(part => "row" in part);
-  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing);
+  const footer = renderDocxStory(selected.footer, storyWidth, height, pageNumber, total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing, true);
   // Reserve the widest page number before placing body content.
-  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing);
+  const reservedHeader = renderDocxStory(selected.header, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, true);
   const headerHeight = reservedHeader.reduce((sum, line) => sum + line.height, 0);
-  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing).reduce((sum, line) => sum + line.height, 0);
+  const footerHeight = renderDocxStory(selected.footer, storyWidth, height, pageNumber + Math.max(0, total - page), total, pageNumberFormat, footerMetrics, measure, footerSpacing, signal, stories.addParaTableSpacing, true).reduce((sum, line) => sum + line.height, 0);
   // Anchor imported RTF headers using the resolved first line, including scripts,
   // images and line spacing. Runs that wrapped away cannot move its top.
   const headerAscent = header[0]?.ascent ?? 0;

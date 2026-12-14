@@ -88,7 +88,7 @@ it("recalculates Excel's FILTER comparison, union and intersection examples", as
 it.each([
   { updates: ["C3==1/0"], expected: { kind: "error", value: "#DIV/0!" } },
   { updates: ["C2=0", "C4=0"], expected: { kind: "number", value: 0 } }
-])("propagates include errors and empty fallbacks through saved array members: $updates", async ({ updates, expected }) => {
+])("shrinks dynamic FILTER errors and empty fallbacks to the anchor: $updates", async ({ updates, expected }) => {
   const fs = createMemoryFuseFileSystem(), cleanups: (() => void | Promise<void>)[] = [];
   await writeFuseFile(fs, "/input.xlsx", new Uint8Array(await readFile(new URL("./fixtures/filter-payments.xlsx", import.meta.url))));
   try {
@@ -102,8 +102,13 @@ it.each([
     });
     expect(result.exitCode, errors.join("")).toBe(0);
     const saved = await readXlsx(await readFuseFile(fs, "/saved.xlsx"), context);
-    expect(saved.sheets[0]!.cells.filter(cell => cell.column >= 4).map(cell => cell.value))
-      .toEqual([expected, expected, expected]);
+    for (const column of [4, 6])
+      expect(saved.sheets[0]!.cells.find(cell => cell.row === 1 && cell.column === column)?.value).toEqual(expected);
+    expect(saved.sheets[0]!.cells.find(cell => cell.row === 2 && cell.column === 4))
+      .toMatchObject({ value: { kind: "blank" } });
+    expect(saved.sheets[0]!.cells.find(cell => cell.row === 2 && cell.column === 4)?.formulaGroup).toBeUndefined();
+    expect(saved.sheets[0]!.formulaGroups?.[0]?.range)
+      .toEqual({ startRow: 1, endRow: 1, startColumn: 4, endColumn: 4 });
     expect(saved.sheets[0]!.formulaGroups?.[0]?.expression).toContain("EXCEL.FILTER(");
   } finally { for (const cleanup of cleanups.reverse()) await cleanup(); }
 });

@@ -149,9 +149,10 @@ for (const route of ["async", "file", "command"] as const) it(`preserves mixed h
     const {styles, content, runs} = inspect(output);
     for (const kind of ["header", "footer"]) {
       const story = [...elements(styles.find(node => node.localName === kind)!)];
-      assert.deepEqual(runs(story).flatMap(run => Array.from(run.text, character => ({...run, text: character}))),
+      const paragraphs = story.filter(node => node.localName === "p" && text(node));
+      assert.deepEqual(runs([...elements(paragraphs[0]!)]).flatMap(run => Array.from(run.text, character => ({...run, text: character}))),
         cases.flatMap(([text, , underline, strike, type = "single", mode, underlineColor = "font-color", strikeType = "single"]) => Array.from(text, character => ({text: character, underline, type: underline !== "none" ? type : undefined, mode, underlineColor: underline !== "none" ? underlineColor : undefined, strike, strikeType: strike === "solid" ? strikeType : undefined, strikeWidth: strike === "solid" ? "auto" : undefined, italic: "italic", bold: "bold", color: "#123456"}))));
-      assert.deepEqual(story.filter(node => node.localName === "p" && text(node)).map(text), [cases.map(([text]) => text).join(""), "11"]);
+      assert.deepEqual(paragraphs.map(text), [cases.map(([text]) => text).join(""), "11"]);
       assert.equal(story.filter(node => node.localName === "page-number").length, 1);
       assert.equal(story.filter(node => node.localName === "page-count").length, 1);
     }

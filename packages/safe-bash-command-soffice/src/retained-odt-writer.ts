@@ -478,6 +478,8 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           (part.bold ? ' fo:font-weight="bold"' : "") +
           (part.italic === undefined ? "" : ` fo:font-style="${part.italic ? "italic" : "normal"}"`) +
           (part.color ? ` fo:color="#${part.color}"` : "") +
+          (part.underline === true || part.underline === 1 ? ' style:text-underline-style="solid" style:text-underline-type="single" style:text-underline-width="auto" style:text-underline-color="font-color"' :
+            part.underline === false || part.underline === 0 ? ' style:text-underline-style="none"' : "") +
           (part.fontFamily && !part.inheritedFamily ? ` fo:font-family="${escape(part.sourceFontFamily ?? (part.fontFamily === "Courier" ? "Liberation Mono" : part.fontFamily === "Times-Roman" ? "Liberation Serif" : part.fontFamily === "Helvetica" ? "Liberation Sans" : part.fontFamily))}"` : "");
         const name = properties ? await style("text", `<style:text-properties${properties}/>`) : "";
         if (name) await append(masters, `<text:span text:style-name="${name}">`);

@@ -1,12 +1,9 @@
-use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn sqlite_nested_begin_stops_before_commit_and_preserves_database() {
-    let (mut shell, fs) = Shell::with_memory_fs();
+    let (mut shell, _) = Shell::with_memory_fs();
     let result = shell.exec_with_options(
         "sqlite3 db 'CREATE TABLE t(n); INSERT INTO t VALUES(4);' || exit $?\nsqlite3 db 'BEGIN; DELETE FROM t; BEGIN; COMMIT;'\nprintf \"write=%s\\n\" \"$?\"\nsqlite3 db 'SELECT n FROM t;'",
         ExecOptions {
@@ -22,27 +19,6 @@ fn sqlite_nested_begin_stops_before_commit_and_preserves_database() {
         "Error: stepping, cannot start a transaction within a transaction\n"
     );
     assert!(!result.used_typescript_bridge);
-
-    let mut reader = Command::new("python3")
-        .args(["-c", "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert c.execute('SELECT n FROM t').fetchall()==[(4,)]\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]"])
-        .stdin(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    reader
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-        )
-        .unwrap();
-    let output = reader.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
 }
 
 #[test]

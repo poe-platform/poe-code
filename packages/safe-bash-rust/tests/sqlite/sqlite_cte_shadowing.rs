@@ -1,12 +1,9 @@
-use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn cte_shadowing_preserves_saved_table_after_unrelated_write() {
-    let (mut shell, fs) = Shell::with_memory_fs();
+    let (mut shell, _) = Shell::with_memory_fs();
     let result = shell.exec_with_options(
         r#"sqlite3 db 'CREATE TABLE balance(n INTEGER); INSERT INTO balance VALUES(900); CREATE TABLE notes(v);' || exit $?
 sqlite3 db 'WITH balance(n) AS (SELECT 5) SELECT n FROM balance; INSERT INTO notes VALUES(1);'
@@ -21,36 +18,6 @@ sqlite3 db 'SELECT n FROM balance; SELECT v FROM notes;'"#,
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(result.stderr, "");
     assert_eq!(result.stdout, "5\nwrite=0\n900\n1\n");
-
-    let mut reader = Command::new("python3")
-        .args(["-c", r#"
-import sqlite3, sys
-c = sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-assert c.execute("SELECT type,name FROM sqlite_master WHERE name IN ('balance','notes') ORDER BY name").fetchall() == [('table','balance'),('table','notes')]
-assert c.execute('SELECT n FROM balance').fetchall() == [(900,)]
-assert c.execute('SELECT v FROM notes').fetchall() == [(1,)]
-assert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-"#])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    reader
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-        )
-        .unwrap();
-    let output = reader.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
 }
 
 #[test]

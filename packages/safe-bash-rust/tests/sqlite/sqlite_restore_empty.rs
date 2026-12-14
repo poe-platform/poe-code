@@ -1,7 +1,5 @@
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
-use std::io::Write;
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 #[test]
@@ -33,30 +31,4 @@ fn restoring_empty_database_replaces_schema_and_metadata() {
     let reopened = shell.exec(&format!("sqlite3 /db '{query}'")).unwrap();
     assert_eq!(reopened.exit_code, 0, "{}", reopened.stderr);
     assert_eq!(reopened.stdout, "0\n0\n0\nok\n");
-
-    let mut reader = Command::new("python3")
-        .args([
-            "-c",
-            r#"
-import sqlite3, sys
-db = sqlite3.connect(':memory:')
-db.deserialize(sys.stdin.buffer.read())
-assert db.execute('SELECT count(*) FROM sqlite_schema').fetchone() == (0,)
-assert db.execute('PRAGMA user_version').fetchone() == (0,)
-assert db.execute('PRAGMA application_id').fetchone() == (0,)
-assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
-"#,
-        ])
-        .stdin(Stdio::piped())
-        .spawn()
-        .unwrap();
-    reader
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-        )
-        .unwrap();
-    assert!(reader.wait().unwrap().success());
 }

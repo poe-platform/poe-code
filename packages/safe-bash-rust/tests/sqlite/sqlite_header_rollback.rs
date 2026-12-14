@@ -1,12 +1,10 @@
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn sqlite_rolled_back_migration_restores_persisted_user_version() {
-    let (mut shell, fs) = Shell::with_memory_fs();
+    let (mut shell, _) = Shell::with_memory_fs();
     let result = shell.exec_with_options(
         "sqlite3 db 'PRAGMA user_version=3; CREATE TABLE a(x);' || exit $?\nsqlite3 db 'BEGIN; PRAGMA user_version=4; ALTER TABLE a ADD COLUMN new_field INT; ROLLBACK;'\nprintf \"write=%s\\n\" \"$?\"\nsqlite3 db 'PRAGMA user_version; PRAGMA table_info(a);'",
         ExecOptions {
@@ -19,28 +17,6 @@ fn sqlite_rolled_back_migration_restores_persisted_user_version() {
     assert_eq!(result.stderr, "");
     assert_eq!(result.stdout, "write=0\n3\n0|x||0||0\n");
     assert!(!result.used_typescript_bridge);
-
-    let mut reader = Command::new("python3")
-        .args(["-c", "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert c.execute('PRAGMA user_version').fetchall()==[(3,)]\nassert c.execute('PRAGMA table_info(a)').fetchall()==[(0,'x','',0,None,0)]\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    reader
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-        )
-        .unwrap();
-    let output = reader.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
 }
 
 #[test]

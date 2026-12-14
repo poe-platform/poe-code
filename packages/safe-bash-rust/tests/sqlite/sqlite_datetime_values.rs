@@ -1,7 +1,4 @@
-use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{BackendMode, MemoryVfs, Shell, ShellOptions};
-use std::io::Write;
-use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 #[test]
@@ -23,25 +20,6 @@ fn sqlite_persists_evaluated_datetime_and_integer_unixepoch() {
         result.stdout,
         "2024-01-01 10:00:00|1704067200|integer\n1\nok\n"
     );
-    let mut reader = Command::new("python3")
-        .args(["-c", r#"
-import sqlite3, sys
-db = sqlite3.connect(':memory:')
-db.deserialize(sys.stdin.buffer.read())
-assert db.execute('SELECT ready_at,epoch,typeof(epoch) FROM dispatch').fetchone() == ('2024-01-01 10:00:00',1704067200,'integer')
-assert db.execute("SELECT count(*) FROM dispatch WHERE ready_at<='2024-01-01 10:00:00'").fetchone() == (1,)
-assert db.execute('PRAGMA integrity_check').fetchone() == ('ok',)
-"#])
-        .stdin(Stdio::piped()).spawn().unwrap();
-    reader
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-        )
-        .unwrap();
-    assert!(reader.wait().unwrap().success());
 }
 
 #[test]

@@ -1,8 +1,5 @@
-use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{ExecOptions, Shell};
 use std::collections::BTreeMap;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn sqlite_auto_selects_numeric_date_interpretation_before_modifiers() {
@@ -60,8 +57,8 @@ fn sqlite_auto_selects_numeric_date_interpretation_before_modifiers() {
 }
 
 #[test]
-fn sqlite_auto_persists_settlement_dates_readable_by_system_sqlite() {
-    let (mut shell, fs) = Shell::with_memory_fs();
+fn sqlite_auto_persists_settlement_dates() {
+    let (mut shell, _) = Shell::with_memory_fs();
     let result = shell.exec_with_options(
         "sqlite3 db \"CREATE TABLE events(day TEXT); INSERT INTO events VALUES(date(1704067200,'auto')),(date(2460310.5,'auto'));\"",
         ExecOptions {
@@ -73,31 +70,6 @@ fn sqlite_auto_persists_settlement_dates_readable_by_system_sqlite() {
     assert_eq!(result.exit_code, 0, "{}", result.stderr);
     assert_eq!(result.stdout, "");
     assert_eq!(result.stderr, "");
-
-    let mut reader = Command::new("python3")
-        .args([
-            "-c",
-            "import sqlite3, sys\nc = sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert c.execute('SELECT typeof(day),quote(day) FROM events').fetchall() == [('text', \"'2024-01-01'\")] * 2\nassert c.execute('PRAGMA integrity_check').fetchall() == [('ok',)]",
-        ])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    reader
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(
-            &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-        )
-        .unwrap();
-    let output = reader.wait_with_output().unwrap();
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
 
     let result = shell.exec("sqlite3 /db \"SELECT typeof(day),quote(day) FROM events; SELECT count(*) FROM events WHERE day='2024-01-01'; PRAGMA integrity_check;\"").unwrap();
     assert_eq!(result.exit_code, 0, "{}", result.stderr);

@@ -134,7 +134,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
     }
     if (start < note.text.size || !paragraph) await emit(note.text.size);
   };
-  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], skip = 0) => {
+  const styledText = async (output: RetainedSpans, source: AsyncIterable<Uint8Array>, runs: ReturnType<NonNullable<RetainedTextBlocks["styles"]>>, notes: FootnoteLine[] = [], skip = 0, pictures?: {iterator: AsyncIterator<RetainedImage & {textOffset: number}>; next: IteratorResult<RetainedImage & {textOffset: number}>; offset: number}) => {
     const iterator = runs[Symbol.asyncIterator](), decoder = new TextDecoder("utf-8", {ignoreBOM: true});
     const bodies = notes.flatMap(line => typeof line === "string" || !line.content ? [] : [line.content]);
     let noteIndex = 0, repeatedEndnote = false, currentProperties = "";
@@ -155,11 +155,19 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       if (current?.uri) await append(output, "</text:a>");
       opened = false;
     };
+    const insertPictures = async () => {
+      while (pictures && !pictures.next.done && pictures.next.value.textOffset <= pictures.offset + position) {
+        await close(); current = undefined; repeatedEndnote = false;
+        await picture(output, pictures.next.value);
+        pictures.next = await pictures.iterator.next();
+      }
+    };
     try {
       for await (const bytes of source) {
         let offset = Math.min(bytes.length, Math.max(0, skip - position));
         position += offset;
         while (offset < bytes.length) {
+          await insertPictures();
           while (!run.done && run.value.start + run.value.length <= position) run = await iterator.next();
           const active = !run.done && run.value.start <= position ? run.value : undefined;
           if (active !== current) {
@@ -221,13 +229,16 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             }
             if (active?.image) await picture(output, active.image);
           }
-          const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position);
+          const count = Math.min(bytes.length - offset, (active ? active.start + active.length : !run.done ? run.value.start : Infinity) - position,
+            pictures && !pictures.next.done ? pictures.next.value.textOffset - pictures.offset - position : Infinity);
           if (!active?.noteLabel && !active?.image) await append(output, text(decoder.decode(bytes.subarray(offset, offset + count), {stream: true})));
           position += count; offset += count;
         }
         await yieldTurn(signal);
       }
+      await insertPictures();
       await close();
+      if (pictures) pictures.offset += position;
     } finally { await iterator.return?.(); }
   };
   const story = async (parts: DocxStories<SofficeSnapshot>["header"]) => {
@@ -432,20 +443,23 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const padding = margins ? `fo:padding-top="${margins.paddingTop ?? margins.top}pt" fo:padding-right="${margins.right ?? 0}pt" fo:padding-bottom="${margins.bottom}pt" fo:padding-left="${margins.left ?? 0}pt"` : 'fo:padding="0pt"';
           const fill = await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties ${padding}${borders}${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
           await append(body, `<table:table-cell table:style-name="${name}" office:value-type="string"${colSpan > 1 ? ` table:number-columns-spanned="${colSpan}"` : ""}${rowSpan > 1 ? ` table:number-rows-spanned="${rowSpan}"` : ""}>`);
-          let firstParagraph = true;
-          for await (const paragraph of table.sourceParagraphs!(row, column)) {
-            if (!firstParagraph) await append(body, "</text:p>");
-            const alignment = paragraph.alignment === "both" ? "justify" : paragraph.alignment === "right" ? "end" : paragraph.alignment === "left" ? "start" : paragraph.alignment;
-            const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${alignment}"/>`);
-            await append(body, `<text:p text:style-name="${name}">`);
-            firstParagraph = false;
-            await styledText(body, paragraph.text, paragraph.styles, paragraph.notes);
-          }
-          if (firstParagraph) {
-            await append(body, "<text:p>");
-            await styledText(body, table.streamCell(row, column), table.styles!(row, column));
-          }
-          if (table.images) for await (const image of table.images(row, column)) await picture(body, image);
+          const iterator = table.images?.(row, column)[Symbol.asyncIterator]();
+          const pictures = iterator ? {iterator, next: await iterator.next(), offset: 0} : undefined;
+          try {
+            let firstParagraph = true;
+            for await (const paragraph of table.sourceParagraphs!(row, column)) {
+              if (!firstParagraph) await append(body, "</text:p>");
+              const alignment = paragraph.alignment === "both" ? "justify" : paragraph.alignment === "right" ? "end" : paragraph.alignment === "left" ? "start" : paragraph.alignment;
+              const name = await style("paragraph", `<style:paragraph-properties fo:text-align="${alignment}"/>`);
+              await append(body, `<text:p text:style-name="${name}">`);
+              firstParagraph = false;
+              await styledText(body, paragraph.text, paragraph.styles, paragraph.notes, 0, pictures);
+            }
+            if (firstParagraph) {
+              await append(body, "<text:p>");
+              await styledText(body, table.streamCell(row, column), table.styles!(row, column), [], 0, pictures);
+            }
+          } finally { await iterator?.return?.(); }
           await append(body, "</text:p></table:table-cell>");
           for (let covered = 1; covered < colSpan; covered++) await append(body, "<table:covered-table-cell/>");
         }

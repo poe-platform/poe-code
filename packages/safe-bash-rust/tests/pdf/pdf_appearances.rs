@@ -1,6 +1,6 @@
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
-const PDF: &[u8] = include_bytes!("fixtures/pdf-appearances.pdf");
+const PDF: &[u8] = include_bytes!("../fixtures/pdf-appearances.pdf");
 
 #[test]
 fn visible_appearance_streams_match_pdfium_and_hidden_appearances_stay_hidden() {
@@ -69,7 +69,7 @@ fn visible_appearance_streams_match_pdfium_and_hidden_appearances_stay_hidden() 
                     .to_vec(),
             );
         }
-        for row in include_str!("fixtures/pdf-appearances.samples").lines() {
+        for row in include_str!("../fixtures/pdf-appearances.samples").lines() {
             let n = row
                 .split_whitespace()
                 .map(|s| s.parse::<usize>().unwrap())

@@ -3,7 +3,7 @@ use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 
 #[test]
 fn filled_text_and_choice_widgets_render_without_supplied_appearances() {
-    let pdf = include_bytes!("fixtures/pdf-widgets.pdf");
+    let pdf = include_bytes!("../fixtures/pdf-widgets.pdf");
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
         run_fuse_future(write_fuse_file(
@@ -77,7 +77,7 @@ fn filled_text_and_choice_widgets_render_without_supplied_appearances() {
 #[test]
 fn widget_layout_and_field_settings() {
     let fs = MemoryVfs::new();
-    let pdf = include_bytes!("fixtures/pdf-widgets-extended.pdf");
+    let pdf = include_bytes!("../fixtures/pdf-widgets-extended.pdf");
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/input.pdf",

@@ -18,7 +18,7 @@ fn shell() -> (Shell, MemoryVfs) {
 #[test]
 fn portable_search_document_preserves_symbols_and_emoticons() {
     let (mut sh, fs) = shell();
-    let source = include_bytes!("../../safe-bash/docs/PORTABLE_SEARCH.md");
+    let source = include_bytes!("../../../safe-bash/docs/PORTABLE_SEARCH.md");
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/source.md",
@@ -186,7 +186,7 @@ fn composite_pdf(mapping: &str) -> Vec<u8> {
         b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /LiberationSans /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor 7 0 R /DW 600 /CIDToGIDMap /Identity >>".to_vec(),
         b"<< /Type /FontDescriptor /FontName /LiberationSans /Flags 32 /FontBBox [-100 -200 1000 1000] /ItalicAngle 0 /Ascent 800 /Descent -200 /CapHeight 700 /StemV 80 /FontFile2 9 0 R >>".to_vec(),
         stream(cmap.as_bytes()),
-        stream(include_bytes!("../../pdf-ast-rust/src/fonts/LiberationSans-Regular.ttf")),
+        stream(include_bytes!("../../../pdf-ast-rust/src/fonts/LiberationSans-Regular.ttf")),
     ];
     classic_pdf(&objects)
 }

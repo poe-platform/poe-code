@@ -1,7 +1,7 @@
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 
-const PDF: &[u8] = include_bytes!("fixtures/dashed.pdf");
+const PDF: &[u8] = include_bytes!("../fixtures/dashed.pdf");
 
 fn with_content(content: &str) -> Vec<u8> {
     let mut pdf = PDF.to_vec();
@@ -78,7 +78,7 @@ fn attached_pdf_has_four_dashes_and_white_gaps() {
 
 #[test]
 fn dash_semantics_match_the_shared_pixel_cases() {
-    for line in include_str!("fixtures/pdf-dashes.txt")
+    for line in include_str!("../fixtures/pdf-dashes.txt")
         .lines()
         .filter(|s| !s.starts_with('#'))
     {

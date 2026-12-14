@@ -358,7 +358,7 @@ fn qpdf_stamp_scales_relative_page_units_and_still_fits_the_destination() {
 fn pdftk_stamp_origins_match_native_pdftk() {
     use mcp_protocol_rust::json::{self, Value};
     let Value::Array(cases) = json::parse(
-        include_bytes!("../../../tests/fixtures/media/pdftk-stamp-origins.json"),
+        include_bytes!("../../../../tests/fixtures/media/pdftk-stamp-origins.json"),
         Default::default(),
     )
     .unwrap() else {

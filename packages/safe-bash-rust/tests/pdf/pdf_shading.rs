@@ -4,7 +4,7 @@ use safe_bash_rust::{
     MemoryVfs,
     commands::{archive::try_run_archive_command, codecs::inflate_raw},
 };
-const PDF: &[u8] = include_bytes!("../../safe-bash-command-pdftoppm/src/testing/axial-shading.pdf");
+const PDF: &[u8] = include_bytes!("../../../safe-bash-command-pdftoppm/src/testing/axial-shading.pdf");
 
 #[test]
 fn axial_gradient() {
@@ -96,7 +96,7 @@ fn axial_transforms_extend_and_clipping() {
     use safe_bash_rust::{BackendMode, Shell, ShellOptions};
     use std::sync::Arc;
     for line in
-        include_str!("../../safe-bash-command-pdftoppm/src/testing/axial-shading.txt").lines()
+        include_str!("../../../safe-bash-command-pdftoppm/src/testing/axial-shading.txt").lines()
     {
         let parts: Vec<_> = line.split('|').collect();
         for command in ["pdftoppm", "pdftocairo"] {
@@ -699,20 +699,20 @@ fn original_pdfium_radial_regressions() {
     for (name, pdf, png) in [
         (
             "border",
-            include_bytes!("fixtures/pdfium-radial/radial_shading_point_at_border.pdf").as_slice(),
-            include_bytes!("fixtures/pdfium-radial/radial_shading_point_at_border.png").as_slice(),
+            include_bytes!("../fixtures/pdfium-radial/radial_shading_point_at_border.pdf").as_slice(),
+            include_bytes!("../fixtures/pdfium-radial/radial_shading_point_at_border.png").as_slice(),
         ),
         (
             "border without extension",
-            include_bytes!("fixtures/pdfium-radial/radial_shading_point_at_border_no_extend.pdf")
+            include_bytes!("../fixtures/pdfium-radial/radial_shading_point_at_border_no_extend.pdf")
                 .as_slice(),
-            include_bytes!("fixtures/pdfium-radial/radial_shading_point_at_border_no_extend.png")
+            include_bytes!("../fixtures/pdfium-radial/radial_shading_point_at_border_no_extend.png")
                 .as_slice(),
         ),
         (
             "center",
-            include_bytes!("fixtures/pdfium-radial/radial_shading_point_at_center.pdf").as_slice(),
-            include_bytes!("fixtures/pdfium-radial/radial_shading_point_at_center.png").as_slice(),
+            include_bytes!("../fixtures/pdfium-radial/radial_shading_point_at_center.pdf").as_slice(),
+            include_bytes!("../fixtures/pdfium-radial/radial_shading_point_at_center.png").as_slice(),
         ),
     ] {
         let expected = terminal_png_rust::png::decode(png, 16 * 1024 * 1024).unwrap();

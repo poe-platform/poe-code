@@ -9,39 +9,39 @@ fn transparency_forms_composite_once() {
     for (name, pdf) in [
         (
             "group-backdrop-false",
-            include_bytes!("fixtures/group-backdrop-false.pdf").as_slice(),
+            include_bytes!("../fixtures/group-backdrop-false.pdf").as_slice(),
         ),
         (
             "group-backdrop-true",
-            include_bytes!("fixtures/group-backdrop-true.pdf").as_slice(),
+            include_bytes!("../fixtures/group-backdrop-true.pdf").as_slice(),
         ),
         (
             "group-blend-false",
-            include_bytes!("fixtures/group-blend-false.pdf").as_slice(),
+            include_bytes!("../fixtures/group-blend-false.pdf").as_slice(),
         ),
         (
             "group-blend-true",
-            include_bytes!("fixtures/group-blend-true.pdf").as_slice(),
+            include_bytes!("../fixtures/group-blend-true.pdf").as_slice(),
         ),
         (
             "group-false",
-            include_bytes!("fixtures/group-false.pdf").as_slice(),
+            include_bytes!("../fixtures/group-false.pdf").as_slice(),
         ),
         (
             "group-nested-false",
-            include_bytes!("fixtures/group-nested-false.pdf").as_slice(),
+            include_bytes!("../fixtures/group-nested-false.pdf").as_slice(),
         ),
         (
             "group-nested-true",
-            include_bytes!("fixtures/group-nested-true.pdf").as_slice(),
+            include_bytes!("../fixtures/group-nested-true.pdf").as_slice(),
         ),
         (
             "group-none",
-            include_bytes!("fixtures/group-none.pdf").as_slice(),
+            include_bytes!("../fixtures/group-none.pdf").as_slice(),
         ),
         (
             "group-true",
-            include_bytes!("fixtures/group-true.pdf").as_slice(),
+            include_bytes!("../fixtures/group-true.pdf").as_slice(),
         ),
     ] {
         for command in ["pdftoppm", "pdftocairo"] {
@@ -83,7 +83,7 @@ fn transparency_forms_composite_once() {
             }
             let (raw, _) = inflate_raw(&compressed[2..]).unwrap();
             let channels = if png[25] == 6 { 4 } else { 3 };
-            for line in include_str!("fixtures/pdf-groups.txt")
+            for line in include_str!("../fixtures/pdf-groups.txt")
                 .lines()
                 .filter(|l| l.starts_with(&format!("{name} ")))
             {
@@ -110,7 +110,7 @@ fn transparency_forms_composite_once() {
 
 #[test]
 fn unsupported_groups_and_intermediate_limits_preserve_output() {
-    let input = include_bytes!("fixtures/group-true.pdf");
+    let input = include_bytes!("../fixtures/group-true.pdf");
     let mut invalid = Vec::new();
     for (from, to) in [
         ("/K false", "/K true "),
@@ -131,7 +131,7 @@ fn unsupported_groups_and_intermediate_limits_preserve_output() {
     // 900px, exceed the 16 MiB aggregate surface budget.
     invalid.push((input.to_vec(), "1100"));
     invalid.push((
-        include_bytes!("fixtures/group-nested-true.pdf").to_vec(),
+        include_bytes!("../fixtures/group-nested-true.pdf").to_vec(),
         "900",
     ));
     for (pdf, scale) in invalid {

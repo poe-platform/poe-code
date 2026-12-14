@@ -2,8 +2,8 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 // PDFium controls except /CA null: MuPDF confirms default opacity one.
 // The supplied-appearance control uses explicit /CA 1 on that page.
-const PDF: &[u8] = include_bytes!("fixtures/pdf-markup.pdf");
-const CONTROL: &[u8] = include_bytes!("fixtures/pdf-markup-appearances.pdf");
+const PDF: &[u8] = include_bytes!("../fixtures/pdf-markup.pdf");
+const CONTROL: &[u8] = include_bytes!("../fixtures/pdf-markup-appearances.pdf");
 
 fn render(command: &str, pdf: &[u8], hide: bool) -> Vec<Vec<u8>> {
     let fs = MemoryVfs::new();
@@ -93,7 +93,7 @@ fn render(command: &str, pdf: &[u8], hide: bool) -> Vec<Vec<u8>> {
 fn missing_appearance_markup_matches_independent_renderer_controls() {
     for command in ["pdftoppm", "pdftocairo"] {
         let pages = render(command, PDF, false);
-        for row in include_str!("fixtures/pdf-markup.samples").lines() {
+        for row in include_str!("../fixtures/pdf-markup.samples").lines() {
             let n = row
                 .split_whitespace()
                 .map(|s| s.parse::<usize>().unwrap())
@@ -328,7 +328,7 @@ fn review_fixture_paints_line_text_glyphs_note_and_square() {
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/input.pdf",
-            include_bytes!("fixtures/pdf-review-annotations.pdf"),
+            include_bytes!("../fixtures/pdf-review-annotations.pdf"),
             &Default::default(),
         ))
         .unwrap();

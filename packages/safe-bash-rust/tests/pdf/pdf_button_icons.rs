@@ -2,7 +2,7 @@ use safe_bash_rust::vfs::dirname_posix_path;
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 fn check(controls: bool) {
-    let pdf = include_bytes!("fixtures/pdf-button-icons.pdf");
+    let pdf = include_bytes!("../fixtures/pdf-button-icons.pdf");
     let mut failures = Vec::new();
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
@@ -119,8 +119,8 @@ fn normal_icons_are_preserved() {
 #[test]
 fn invalid_later_icons_preserve_all_outputs() {
     for pdf in [
-        include_bytes!("fixtures/pdf-icons-bad-bbox.pdf").as_slice(),
-        include_bytes!("fixtures/pdf-icons-recursive.pdf").as_slice(),
+        include_bytes!("../fixtures/pdf-icons-bad-bbox.pdf").as_slice(),
+        include_bytes!("../fixtures/pdf-icons-recursive.pdf").as_slice(),
     ] {
         for command in ["pdftoppm", "pdftocairo"] {
             for existing in [false, true] {
@@ -323,7 +323,7 @@ fn icon_geometry_and_standard_alignment() {
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/input.pdf",
-            include_bytes!("fixtures/pdf-icon-forms.pdf"),
+            include_bytes!("../fixtures/pdf-icon-forms.pdf"),
             &Default::default(),
         ))
         .unwrap();
@@ -443,7 +443,7 @@ fn aggregate_raster_limit_preserves_all_outputs() {
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/input.pdf",
-            include_bytes!("fixtures/pdf-button-icons.pdf"),
+            include_bytes!("../fixtures/pdf-button-icons.pdf"),
             &Default::default(),
         ))
         .unwrap();
@@ -518,9 +518,9 @@ fn aggregate_raster_limit_preserves_all_outputs() {
 #[test]
 fn legacy_icons_inherit_page_resources_and_allow_form_overrides() {
     for pdf in [
-        include_bytes!("fixtures/pdf-icon-resources-page.pdf").as_slice(),
-        include_bytes!("fixtures/pdf-icon-resources-tree.pdf").as_slice(),
-        include_bytes!("fixtures/pdf-icon-resources-override.pdf").as_slice(),
+        include_bytes!("../fixtures/pdf-icon-resources-page.pdf").as_slice(),
+        include_bytes!("../fixtures/pdf-icon-resources-tree.pdf").as_slice(),
+        include_bytes!("../fixtures/pdf-icon-resources-override.pdf").as_slice(),
     ] {
         for command in ["pdftoppm", "pdftocairo"] {
             let fs = MemoryVfs::new();

@@ -4,7 +4,7 @@ use safe_bash_rust::{
     ExecutionBudget, MemoryVfs, ShellLimits, commands::archive::try_run_archive_command,
 };
 use std::collections::BTreeMap;
-const PDF: &[u8] = include_bytes!("fixtures/cid-truetype.pdf");
+const PDF: &[u8] = include_bytes!("../fixtures/cid-truetype.pdf");
 fn field(case: &Value, key: &str) -> String {
     let Some(Value::String(s)) = case.get(key) else {
         return String::new();
@@ -15,7 +15,7 @@ fn field(case: &Value, key: &str) -> String {
 #[test]
 fn identity_h_embedded_truetype_public_commands() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/cid-font-cases.json"),
+        include_bytes!("../fixtures/cid-font-cases.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -88,7 +88,7 @@ fn identity_h_embedded_truetype_public_commands() {
 #[test]
 fn raster_commands_honor_explicit_font_memory_and_release_reservations() {
     let Value::Array(cases) = json::parse(
-        include_bytes!("fixtures/cid-font-cases.json"),
+        include_bytes!("../fixtures/cid-font-cases.json"),
         Default::default(),
     )
     .unwrap() else {

@@ -103,7 +103,7 @@ fn mixed_baselines_do_not_panic() {
 
 #[test]
 fn math_control_preserves_content() {
-    let bytes = include_bytes!("../../pdf-ast/src/fixtures/word-summation.pdf");
+    let bytes = include_bytes!("../../../pdf-ast/src/fixtures/word-summation.pdf");
     for mode in ["", "-layout", "-raw"] {
         let text = extract(bytes, mode);
         assert!(

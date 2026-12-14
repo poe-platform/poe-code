@@ -2,7 +2,7 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 #[test]
 fn winansi_punctuation_has_visible_contours() {
-    let pdf = include_bytes!("fixtures/pdf-winansi.pdf");
+    let pdf = include_bytes!("../fixtures/pdf-winansi.pdf");
     let fs = MemoryVfs::new();
     run_fuse_future(write_fuse_file(
         &fs.fuse(),

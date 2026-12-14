@@ -224,7 +224,7 @@ fn predefined_cff_charset_and_standard_encoding() {
 #[test]
 fn existing_embedded_type1c_document_keeps_semantic_ligatures() {
     check(
-        include_bytes!("../../safe-bash-command-pdftotext/src/fixtures/type1c-ligature.pdf"),
+        include_bytes!("../../../safe-bash-command-pdftotext/src/fixtures/type1c-ligature.pdf"),
         "notification",
     );
 }
@@ -288,7 +288,7 @@ fn malformed_embedded_encoding_fails_before_replacing_output() {
 #[test]
 fn original_pdfbox_document_preserves_ligature_text_without_controls() {
     check(
-        include_bytes!("../../pdf-ast/src/fixtures/pdfbox-3044-ligatures.pdf"),
+        include_bytes!("../../../pdf-ast/src/fixtures/pdfbox-3044-ligatures.pdf"),
         "identification",
     );
 }

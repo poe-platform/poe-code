@@ -3,7 +3,7 @@ use safe_bash_rust::{
     MemoryVfs,
     commands::{archive::try_run_archive_command, codecs::inflate_raw},
 };
-const PDF: &[u8] = include_bytes!("fixtures/constant-opacity.pdf");
+const PDF: &[u8] = include_bytes!("../fixtures/constant-opacity.pdf");
 
 #[test]
 fn constant_fill_and_stroke_opacity_and_scopes() {

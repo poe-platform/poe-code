@@ -20,11 +20,11 @@ fn unsupported_jpx_fails_without_publishing_any_output() {
     for (path, data) in [
         (
             "/jpx.pdf",
-            include_bytes!("../../pdf-ast/src/fixtures/pdfjs-jp2-resetprob.pdf").as_slice(),
+            include_bytes!("../../../pdf-ast/src/fixtures/pdfjs-jp2-resetprob.pdf").as_slice(),
         ),
         (
             "/rgb.pdf",
-            include_bytes!("fixtures/indexed/rgb-control.pdf").as_slice(),
+            include_bytes!("../fixtures/indexed/rgb-control.pdf").as_slice(),
         ),
     ] {
         run_fuse_future(write_fuse_file(
@@ -116,8 +116,8 @@ fn unsupported_jpx_fails_without_publishing_any_output() {
 #[test]
 fn supported_jpeg_and_jbig2_still_render_list_and_extract() {
     for pdf in [
-        include_bytes!("../../pdf-ast/src/fixtures/pdfjs-cmykjpeg.pdf").as_slice(),
-        include_bytes!("../../pdf-ast/src/fixtures/pdfjs-jbig2-symbol-offset.pdf").as_slice(),
+        include_bytes!("../../../pdf-ast/src/fixtures/pdfjs-cmykjpeg.pdf").as_slice(),
+        include_bytes!("../../../pdf-ast/src/fixtures/pdfjs-jbig2-symbol-offset.pdf").as_slice(),
     ] {
         let fs = MemoryVfs::new();
         let fuse = fs.fuse();

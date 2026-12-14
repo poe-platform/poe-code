@@ -9,59 +9,59 @@ fn graphics_state_soft_masks() {
     for (name, pdf) in [
         (
             "mask-alpha",
-            include_bytes!("fixtures/mask-alpha.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-alpha.pdf").as_slice(),
         ),
         (
             "mask-luminosity",
-            include_bytes!("fixtures/mask-luminosity.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-luminosity.pdf").as_slice(),
         ),
         (
             "mask-reset",
-            include_bytes!("fixtures/mask-reset.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-reset.pdf").as_slice(),
         ),
         (
             "mask-none",
-            include_bytes!("fixtures/mask-none.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-none.pdf").as_slice(),
         ),
         (
             "mask-transform",
-            include_bytes!("fixtures/mask-transform.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-transform.pdf").as_slice(),
         ),
         (
             "mask-nested",
-            include_bytes!("fixtures/mask-nested.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-nested.pdf").as_slice(),
         ),
         (
             "mask-group",
-            include_bytes!("fixtures/mask-group.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-group.pdf").as_slice(),
         ),
         (
             "mask-form",
-            include_bytes!("fixtures/mask-form.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-form.pdf").as_slice(),
         ),
         (
             "mask-backdrop",
-            include_bytes!("fixtures/mask-backdrop.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-backdrop.pdf").as_slice(),
         ),
         (
             "mask-image",
-            include_bytes!("fixtures/mask-image.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-image.pdf").as_slice(),
         ),
         (
             "mask-paints",
-            include_bytes!("fixtures/mask-paints.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-paints.pdf").as_slice(),
         ),
         (
             "mask-text",
-            include_bytes!("fixtures/mask-text.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-text.pdf").as_slice(),
         ),
         (
             "mask-alpha-backdrop",
-            include_bytes!("fixtures/mask-alpha-backdrop.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-alpha-backdrop.pdf").as_slice(),
         ),
         (
             "mask-constant",
-            include_bytes!("fixtures/mask-constant.pdf").as_slice(),
+            include_bytes!("../fixtures/mask-constant.pdf").as_slice(),
         ),
     ] {
         for command in ["pdftoppm", "pdftocairo"] {
@@ -97,7 +97,7 @@ fn graphics_state_soft_masks() {
                 .map(|b| format!("{b:02x}"))
                 .collect::<String>();
             assert!(
-                include_str!("fixtures/pdf-soft-mask-png-sha256.txt")
+                include_str!("../fixtures/pdf-soft-mask-png-sha256.txt")
                     .lines()
                     .any(|line| line == format!("{name} {command} {digest}")),
                 "PNG parity: {name} {command} {digest}"
@@ -113,7 +113,7 @@ fn graphics_state_soft_masks() {
             }
             let (raw, _) = inflate_raw(&compressed[2..]).unwrap();
             let channels = if png[25] == 6 { 4 } else { 3 };
-            for line in include_str!("fixtures/pdf-soft-masks.txt")
+            for line in include_str!("../fixtures/pdf-soft-masks.txt")
                 .lines()
                 .filter(|l| l.starts_with(&format!("{name} ")))
             {
@@ -140,9 +140,9 @@ fn graphics_state_soft_masks() {
 
 #[test]
 fn invalid_masks_and_surface_limits_preserve_output() {
-    let alpha = include_bytes!("fixtures/mask-alpha.pdf");
-    let nested = include_bytes!("fixtures/mask-nested.pdf");
-    let backdrop = include_bytes!("fixtures/mask-backdrop.pdf");
+    let alpha = include_bytes!("../fixtures/mask-alpha.pdf");
+    let nested = include_bytes!("../fixtures/mask-nested.pdf");
+    let backdrop = include_bytes!("../fixtures/mask-backdrop.pdf");
     let mut invalid = Vec::new();
     for (input, from, to) in [
         (alpha.as_slice(), "/S /Alpha", "/S /Bogus"),
@@ -219,7 +219,7 @@ fn text_in_soft_masks_is_not_page_text() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/input.pdf",
-        include_bytes!("fixtures/mask-text.pdf"),
+        include_bytes!("../fixtures/mask-text.pdf"),
         &Default::default(),
     ))
     .unwrap();

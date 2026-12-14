@@ -3,7 +3,7 @@ use safe_bash_rust::{
     MemoryVfs,
     commands::{archive::try_run_archive_command, codecs::inflate_raw},
 };
-const PDF: &[u8] = include_bytes!("fixtures/blend-modes.pdf");
+const PDF: &[u8] = include_bytes!("../fixtures/blend-modes.pdf");
 
 #[test]
 fn blend_modes_cover_paints_alpha_and_scopes() {

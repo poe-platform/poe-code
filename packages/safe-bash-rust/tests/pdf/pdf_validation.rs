@@ -5,7 +5,7 @@ use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 fn rasterizers_accept_header_prefixes_and_ignore_unindexed_duplicates() {
     // qpdf 12.4.2 accepts both inputs cleanly; PDFium renders solid red.
     // An unindexed stream after EOF paints green and must not replace the page.
-    let prefixed = include_bytes!("fixtures/pdf-header-prefix.pdf");
+    let prefixed = include_bytes!("../fixtures/pdf-header-prefix.pdf");
     let plain = &prefixed[b"leading bytes\n".len()..];
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();

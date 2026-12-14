@@ -3,7 +3,7 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 // Existing radio contours and text sizing are intentionally preserved.
 use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 fn verify(style: usize, upper: [i32; 3], lower: [i32; 3]) {
-    let pdf = include_bytes!("fixtures/pdf-borders.pdf");
+    let pdf = include_bytes!("../fixtures/pdf-borders.pdf");
     let mut failures = Vec::new();
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
@@ -101,7 +101,7 @@ fn solid_control() {
 
 #[test]
 fn relief_defaults_rotation_clipping_and_appearance_precedence() {
-    let pdf = include_bytes!("fixtures/pdf-borders-extended.pdf");
+    let pdf = include_bytes!("../fixtures/pdf-borders-extended.pdf");
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
         run_fuse_future(write_fuse_file(

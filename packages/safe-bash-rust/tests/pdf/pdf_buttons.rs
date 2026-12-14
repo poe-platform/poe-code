@@ -2,7 +2,7 @@ use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 #[test]
 fn checked_unchecked_and_captioned_buttons_render_without_appearances() {
-    let pdf = include_bytes!("fixtures/pdf-buttons.pdf");
+    let pdf = include_bytes!("../fixtures/pdf-buttons.pdf");
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
         run_fuse_future(write_fuse_file(
@@ -87,7 +87,7 @@ fn checked_unchecked_and_captioned_buttons_render_without_appearances() {
 
 #[test]
 fn button_states_appearance_precedence_and_custom_marks() {
-    let pdf = include_bytes!("fixtures/pdf-buttons-extended.pdf");
+    let pdf = include_bytes!("../fixtures/pdf-buttons-extended.pdf");
     for command in ["pdftoppm", "pdftocairo"] {
         let fs = MemoryVfs::new();
         run_fuse_future(write_fuse_file(

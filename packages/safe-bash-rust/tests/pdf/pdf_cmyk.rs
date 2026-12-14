@@ -8,7 +8,7 @@ fn device_cmyk_fill_stroke_and_color_space_restore() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/input.pdf",
-        include_bytes!("../../pdf-ast/src/fixtures/device-cmyk.pdf"),
+        include_bytes!("../../../pdf-ast/src/fixtures/device-cmyk.pdf"),
         &Default::default(),
     ))
     .unwrap();

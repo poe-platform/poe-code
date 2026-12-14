@@ -1,7 +1,7 @@
 use safe_bash_rust::vfs::fuse_runtime::*;
 use safe_bash_rust::{MemoryVfs, commands::archive::try_run_archive_command};
 
-const PDF: &[u8] = include_bytes!("fixtures/embedded-font.pdf");
+const PDF: &[u8] = include_bytes!("../fixtures/embedded-font.pdf");
 
 #[test]
 fn embedded_simple_truetype_text_is_visible() {
@@ -301,7 +301,7 @@ fn symbolic_macintosh_truetype_subsets_render_their_actual_glyphs() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/input.pdf",
-        include_bytes!("fixtures/w3c-dummy.pdf"),
+        include_bytes!("../fixtures/w3c-dummy.pdf"),
         &Default::default(),
     ))
     .unwrap();

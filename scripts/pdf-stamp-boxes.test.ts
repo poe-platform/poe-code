@@ -236,3 +236,38 @@ for (const failure of ["budget", "cancel", "write", "none"]) it(`cleans grouped 
     expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
   } finally { await fs.destroy(); }
 });
+
+
+it("keeps retained stamp admission linear across a wide page parent", async () => {
+  async function stampPages(count: number) {
+    const base = PdfDocument.create(), stamp = PdfDocument.create();
+    const shared = base.cos.allocateObject(cosDict({}));
+    for (let i = 0; i < count; i++) {
+      const page = base.addPage([200, 200]);
+      dictSet(page.dict, "Resources", shared);
+      page.setRawContentStream(new TextEncoder().encode("0 0 1 rg 20 20 40 40 re f"));
+    }
+    const other = stamp.addPage([200, 200]);
+    dictSet(other.dict, "Group", cosDict({ S: cosName("Transparency"), I: cosBool(true) }));
+    other.setRawContentStream(new TextEncoder().encode("1 0 0 rg 30 30 40 40 re f"));
+    const fs = createMemoryFuseFileSystem(), memoryBudget = new PdfMemoryBudget(512 * 1024 * 1024);
+    const reserve = memoryBudget.reserve.bind(memoryBudget); let peak = 0;
+    memoryBudget.reserve = bytes => { const release = reserve(bytes); peak = Math.max(peak, memoryBudget.liveBytes); return release; };
+    try {
+      await mkdirFusePath(fs, "/scratch");
+      await writeFuseFile(fs, "/in.pdf", serializeCosDocument({ objects: [...base.cos.objects.values()], rootRef: base.cos.rootRef }));
+      await writeFuseFile(fs, "/stamp.pdf", stamp.save());
+      const result = await createQpdfCommand().execute({ command: "qpdf", args: ["in.pdf", "--overlay", "stamp.pdf", "--repeat=1", "--", "out.pdf"],
+        fs, memoryBudget, cwd: "/", env: { TMPDIR: "/scratch" }, signal: new AbortController().signal,
+        stdin: (async function* (): AsyncGenerator<Uint8Array> {})(), stdout: { async write() {} },
+        stderr: { async write(bytes) { throw new Error(new TextDecoder().decode(bytes)); } } });
+      expect(result.exitCode).toBe(0);
+      expect(PdfDocument.load(await readFuseFile(fs, "/out.pdf")).pageCount).toBe(count);
+      expect(memoryBudget.liveBytes).toBe(0);
+      expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+      return peak;
+    } finally { await fs.destroy(); }
+  }
+  const small = await stampPages(100), large = await stampPages(200);
+  expect(large).toBeLessThan(small * 2.2);
+});

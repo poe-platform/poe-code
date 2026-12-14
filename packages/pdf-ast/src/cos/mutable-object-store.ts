@@ -38,6 +38,9 @@ export function restoreStringFormats(value: PdfCosNode): PdfCosNode {
 export class PdfMutableObjectStore {
   private readonly memory: PdfMemoryArena;
   private scratchAdmitted = false;
+  // Only descriptors stay resident; projected syntax uses the same admitted,
+  // append-only backing as object snapshots. Never cache editable ASTs.
+  private readonly projections = new Map<number, { snapshot: number; keys: readonly string[]; position: number }>();
   private readonly receipts = new WeakMap<object, number>();
   private readonly backing: PagedStorage;
   private readonly index: IntegerTable;
@@ -165,10 +168,36 @@ export class PdfMutableObjectStore {
     await this.backing.write(recordAt, record); this.signal.throwIfAborted();
     await this.index.set(BigInt(number), BigInt(recordAt)); this.highest = Math.max(this.highest, number);
   }
-  get(number: number, arrays: ValueArrayStorage = {}): Promise<PdfRetainedOutputObject | undefined> {
+  /** Select top-level dictionary fields without repeatedly parsing unrelated
+   * children. A bounded LRU reuses serialized projections of current snapshots;
+   * each returned AST is still fresh and admitted for the store's lifetime. */
+  get(number: number, arrays: ValueArrayStorage = {}, dictionaryKeys?: readonly string[]): Promise<PdfRetainedOutputObject | undefined> {
     return this.operation(async () => {
       if (!Number.isSafeInteger(number) || number < 1) throw new RangeError("Invalid PDF object number");
-      const at = await this.index.get(BigInt(number)); return at === undefined || at === DELETED_OBJECT ? undefined : this.load(number, Number(at), arrays);
+      const at = await this.index.get(BigInt(number));
+      if (at === undefined || at === DELETED_OBJECT) return undefined;
+      if (!dictionaryKeys) return this.load(number, Number(at), arrays);
+      const cached = this.projections.get(number);
+      if (cached?.snapshot === Number(at) && cached.keys.length === dictionaryKeys.length && dictionaryKeys.every((key, i) => key === cached.keys[i])) {
+        this.projections.delete(number); this.projections.set(number, cached);
+        return this.load(number, cached.position, arrays);
+      }
+      const object = await this.load(number, Number(at));
+      if (object.value.kind !== "dict" || object.stream) return object;
+      this.memory.retain(256 + dictionaryKeys.reduce((bytes, key) => bytes + 8 + key.length * 2, 0) + object.value.entries.length * 8);
+      const value = { ...object.value, entries: object.value.entries.filter(entry => dictionaryKeys.includes(entry.key.decoded)) };
+      const position = this.reserve(64), valueAt = this.reserve(0); let length = 0;
+      for await (const bytes of serializeRetainedCosNodeChunks(value, { chunkBytes: 16384, maxOutputBytes: this.maxBytes - this.reserved,
+        maxRecursionDepth: this.options.maxRecursionDepth ?? Infinity, signal: this.signal })) {
+        await this.backing.write(this.reserve(bytes.length), bytes); length += bytes.length;
+      }
+      const record = new Uint8Array(64), view = new DataView(record.buffer);
+      [object.generationNumber, valueAt, length, 0, 0, 0, valueAt, length].forEach((value, i) => view.setFloat64(i * 8, value));
+      await this.backing.write(position, record); this.signal.throwIfAborted();
+      this.projections.delete(number);
+      if (this.projections.size === 16) this.projections.delete(this.projections.keys().next().value!);
+      this.projections.set(number, { snapshot: Number(at), keys: [...dictionaryKeys], position });
+      return this.load(number, position, arrays);
     });
   }
   private async load(number: number, at: number, arrays: ValueArrayStorage = {}): Promise<PdfRetainedOutputObject> {
@@ -267,6 +296,6 @@ export class PdfMutableObjectStore {
   }
   close(): Promise<void> {
     this.controller.abort(new PdfError("E_CANCELLED", "Mutable PDF store closed"));
-    return this.closing ??= (async () => { try { await this.pending; await this.backing.close(); } finally { this.memory.close(); } })();
+    return this.closing ??= (async () => { try { await this.pending; await this.backing.close(); } finally { this.projections.clear(); this.memory.close(); } })();
   }
 }

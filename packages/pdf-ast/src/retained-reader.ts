@@ -66,11 +66,13 @@ export class PdfRetainedReader {
   protected readonly walks = new Set<AsyncGenerator<unknown, void, void>>();
   private closing: Promise<void> | undefined;
   private readonly opened: PdfOpenedObjectReader;
+  private readonly store: PdfMutableObjectStore | undefined;
   protected readonly storage: PdfIndexStorage;
   protected readonly options: PdfRetainedDocumentOptions;
   private readonly controller: AbortController;
   private readonly pageReferences: PdfStoredDocumentOptions["pageReferences"];
   protected constructor(state: PdfRetainedReaderState) {
+    this.store = state.store;
     this.opened = state.opened; this.storage = state.storage; this.options = state.options;
     this.controller = state.controller; this.pageReferences = state.pageReferences;
     this.objects = state.opened.reader; this.crossReference = state.opened.crossReference; this.encryption = state.opened.encryption;
@@ -117,7 +119,7 @@ export class PdfRetainedReader {
   }
 
   /** Visit page dictionaries in inheritance order using caller-backed cycle state. */
-  pageAncestors(first: PdfCosDict): AsyncGenerator<PdfCosDict, void, void> {
+  pageAncestors(first: PdfCosDict, keys?: readonly string[]): AsyncGenerator<PdfCosDict, void, void> {
     async function* visit(doc: PdfRetainedReader): AsyncGenerator<PdfCosDict, void, void> {
       doc.assertOpen(); doc.walks.add(work);
       const visited = new PdfReferenceSet(doc.storage, doc.options.maxTraversalStagingBytes, doc.options.signal);
@@ -131,7 +133,11 @@ export class PdfRetainedReader {
           doc.assertOpen();
           const parent = dictGet(current, "Parent");
           if (parent?.kind === "ref" && !await visited.add(parent.objectNumber)) break;
-          const resolved = (await doc.lookup(parent))?.value;
+          let resolved: PdfCosNode | undefined;
+          if (keys && doc.store && parent?.kind === "ref" && parent.objectNumber > 0) {
+            const object = await doc.store.get(parent.objectNumber, undefined, ["Parent", ...keys]);
+            if (object?.generationNumber === parent.generationNumber) resolved = (await doc.lookup(object.value))?.value;
+          } else resolved = (await doc.lookup(parent))?.value;
           current = resolved?.kind === "dict" ? resolved : undefined;
         }
       } catch (error) { failed = true; throw error; }
@@ -406,7 +412,7 @@ export class PdfRetainedPage {
     const values = new Map<string, PdfCosNode | undefined>();
     const boxes = new Map<string, PdfRect>();
     const keys = ["MediaBox", "CropBox", "BleedBox", "TrimBox", "ArtBox", "Rotate", "Resources"];
-    for await (const current of this.document.pageAncestors(this.dict)) {
+    for await (const current of this.document.pageAncestors(this.dict, keys)) {
       for (const key of keys) {
         const entry = dictGet(current, key);
         if (values.has(key) || !entry) continue;
@@ -584,6 +590,7 @@ export class PdfRetainedPage {
 }
 
 interface PdfRetainedReaderState {
+  readonly store?: PdfMutableObjectStore;
   readonly opened: PdfOpenedObjectReader;
   readonly storage: PdfIndexStorage;
   readonly options: PdfRetainedDocumentOptions;
@@ -610,5 +617,5 @@ export async function openRetainedStore(store: PdfMutableObjectStore, storage: P
   const signal = options.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal;
   const configured = { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), ...options, signal, maxPages, maxPageTreeDepth, maxTraversalStagingBytes };
   const opened = await openStoredPdfObjectReader(store, storage, configured);
-  return { opened, storage, options: configured, controller, pageReferences: options.pageReferences };
+  return { opened, store, storage, options: configured, controller, pageReferences: options.pageReferences };
 }

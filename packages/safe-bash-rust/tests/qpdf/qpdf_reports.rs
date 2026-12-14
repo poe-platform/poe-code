@@ -7,7 +7,7 @@ fn inspection_reports_combine_in_qpdf_order() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in.pdf",
-        include_bytes!("fixtures/qpdf-report-widgets.pdf"),
+        include_bytes!("../fixtures/qpdf-report-widgets.pdf"),
         &Default::default(),
     ))
     .unwrap();
@@ -58,7 +58,7 @@ fn stream_reports_reserve_stdout_without_mixing_text_into_the_bytes() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in.pdf",
-        include_bytes!("fixtures/qpdf-report-widgets.pdf"),
+        include_bytes!("../fixtures/qpdf-report-widgets.pdf"),
         &Default::default(),
     ))
     .unwrap();

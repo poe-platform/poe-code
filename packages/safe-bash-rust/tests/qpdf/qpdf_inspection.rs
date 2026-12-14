@@ -176,7 +176,7 @@ fn inspection_matches_the_native_linearized_stream_fixture() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",
-        include_bytes!("../../safe-bash-command-qpdf/src/fixtures/linearized.pdf"),
+        include_bytes!("../../../safe-bash-command-qpdf/src/fixtures/linearized.pdf"),
         &Default::default(),
     ))
     .unwrap();
@@ -208,7 +208,7 @@ fn inspection_preserves_compressed_object_strings_and_xref_trailer_fields() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",
-        include_bytes!("../../safe-bash-command-qpdf/src/fixtures/compressed-pages.pdf"),
+        include_bytes!("../../../safe-bash-command-qpdf/src/fixtures/compressed-pages.pdf"),
         &Default::default(),
     ))
     .unwrap();

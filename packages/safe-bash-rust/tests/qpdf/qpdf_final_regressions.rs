@@ -228,7 +228,7 @@ fn qpdf_decryption_prunes_unreferenced_alias_streams() {
     let fs = Arc::new(MemoryVfs::new());
     // The incremental update contains an unreferenced stream with /F and /DP
     // aliases. A normal qpdf rewrite keeps the page and prunes that stream.
-    let input = include_bytes!("fixtures/qpdf-crypt-chain.pdf");
+    let input = include_bytes!("../fixtures/qpdf-crypt-chain.pdf");
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",
@@ -279,7 +279,7 @@ fn qpdf_argument_files_report_input_budget_exhaustion() {
 
 #[test]
 fn qpdf_flattens_copied_annotation_appearances() {
-    let fixture = mcp_protocol_rust::json::parse(include_bytes!("fixtures/qpdf-flatten-inspection.json"), Default::default()).unwrap();
+    let fixture = mcp_protocol_rust::json::parse(include_bytes!("../fixtures/qpdf-flatten-inspection.json"), Default::default()).unwrap();
     let mcp_protocol_rust::json::Value::String(pdf) = fixture.get("pdf").unwrap() else { panic!() };
     let input = safe_bash_rust::commands::archive::base64_decode(&String::from_utf16(pdf).unwrap()).unwrap();
     let (mut shell, fs) = Shell::with_memory_fs();
@@ -304,7 +304,7 @@ fn qpdf_does_not_decode_hidden_annotation_appearances() {
 #[test]
 fn qpdf_split_qdf_accepts_the_exact_final_output_budget() {
     let (mut shell, fs) = Shell::with_memory_fs();
-    run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", include_bytes!("fixtures/qdf-split-budget.pdf"), &Default::default())).unwrap();
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", include_bytes!("../fixtures/qdf-split-budget.pdf"), &Default::default())).unwrap();
     assert_eq!(shell.exec("qpdf /in --object-streams=generate /packed").unwrap().exit_code, 0);
     for input in ["/in", "/packed"] {
     shell.set_limits(Default::default());
@@ -324,7 +324,7 @@ fn qpdf_split_qdf_accepts_the_exact_final_output_budget() {
 #[test]
 fn qpdf_recovery_uses_the_reconstructed_trailer_for_page_selection() {
     use mcp_protocol_rust::json::{self, Value};
-    let fixture = json::parse(include_bytes!("fixtures/recovery-object-bodies.json"), Default::default()).unwrap();
+    let fixture = json::parse(include_bytes!("../fixtures/recovery-object-bodies.json"), Default::default()).unwrap();
     let Value::String(pdf) = fixture.get("cases").unwrap().get("partial.pdf").unwrap().get("pdf").unwrap() else { panic!() };
     let input = safe_bash_rust::commands::archive::base64_decode(&String::from_utf16(pdf).unwrap()).unwrap();
     let (mut shell, fs) = Shell::with_memory_fs();

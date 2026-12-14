@@ -117,7 +117,7 @@ fn rewrite_drops_stale_object_stream_containers_but_preserves_members() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",
-        include_bytes!("../../safe-bash-command-qpdf/src/fixtures/compressed-pages.pdf"),
+        include_bytes!("../../../safe-bash-command-qpdf/src/fixtures/compressed-pages.pdf"),
         &Default::default(),
     ))
     .unwrap();
@@ -152,7 +152,7 @@ fn split_completes_form_placeholders_before_writing_valid_pdf_objects() {
     let fs = Arc::new(MemoryVfs::new());
     // Input and reference outputs independently captured from the JavaScript qpdf
     // retained path: inherited resources, rotations, Unicode metadata and forms.
-    let input = include_bytes!("fixtures/qpdf-split-form.pdf");
+    let input = include_bytes!("../fixtures/qpdf-split-form.pdf");
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",
@@ -170,9 +170,9 @@ fn split_completes_form_placeholders_before_writing_valid_pdf_objects() {
     let result = shell.exec("qpdf in --split-pages part-%d.pdf").unwrap();
     assert_eq!((result.exit_code, result.stderr.as_str()), (0, ""));
     for (page, expected) in [
-        include_bytes!("fixtures/qpdf-split-form-page-1.pdf").as_slice(),
-        include_bytes!("fixtures/qpdf-split-form-page-2.pdf").as_slice(),
-        include_bytes!("fixtures/qpdf-split-form-page-3.pdf").as_slice(),
+        include_bytes!("../fixtures/qpdf-split-form-page-1.pdf").as_slice(),
+        include_bytes!("../fixtures/qpdf-split-form-page-2.pdf").as_slice(),
+        include_bytes!("../fixtures/qpdf-split-form-page-3.pdf").as_slice(),
     ]
     .into_iter()
     .enumerate()
@@ -327,7 +327,7 @@ fn pdfunite_omits_document_metadata_from_the_merged_output() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",
-        include_bytes!("fixtures/qpdf-split-form.pdf"),
+        include_bytes!("../fixtures/qpdf-split-form.pdf"),
         &Default::default(),
     ))
     .unwrap();

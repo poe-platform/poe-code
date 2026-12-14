@@ -21,11 +21,11 @@ fn selection_preserves_primary_catalog() {
     for (kind, input) in [
         (
             "array",
-            include_bytes!("fixtures/qpdf-catalog-array.pdf").as_slice(),
+            include_bytes!("../fixtures/qpdf-catalog-array.pdf").as_slice(),
         ),
         (
             "goto",
-            include_bytes!("fixtures/qpdf-catalog-goto.pdf").as_slice(),
+            include_bytes!("../fixtures/qpdf-catalog-goto.pdf").as_slice(),
         ),
     ] {
         for range in ["2,1", "2,2,1", "1"] {

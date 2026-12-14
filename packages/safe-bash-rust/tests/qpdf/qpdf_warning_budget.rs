@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 fn input(name: &str) -> Vec<u8> {
     let fixture = json::parse(
-        include_bytes!("fixtures/strict-catalogs.json"),
+        include_bytes!("../fixtures/strict-catalogs.json"),
         Default::default(),
     )
     .unwrap();

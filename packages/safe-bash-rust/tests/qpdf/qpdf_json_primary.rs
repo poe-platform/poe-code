@@ -13,11 +13,11 @@ fn selects_imported_primary_json_without_reopening_json_as_pdf() {
         for (path, bytes) in [
             (
                 b"/in.json".as_slice(),
-                include_bytes!("fixtures/qpdf-json-primary.json").as_slice(),
+                include_bytes!("../fixtures/qpdf-json-primary.json").as_slice(),
             ),
             (
                 b"/in.pdf",
-                include_bytes!("fixtures/qpdf-json-primary.pdf").as_slice(),
+                include_bytes!("../fixtures/qpdf-json-primary.pdf").as_slice(),
             ),
             (b"/out.pdf", b"KEEP".as_slice()),
         ] {
@@ -52,11 +52,11 @@ fn selects_imported_primary_json_without_reopening_json_as_pdf() {
         assert_eq!(text.stdout.matches("Round trip").count(), pages);
         assert_eq!(
             run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.json", &Default::default())).unwrap(),
-            include_bytes!("fixtures/qpdf-json-primary.json")
+            include_bytes!("../fixtures/qpdf-json-primary.json")
         );
         assert_eq!(
             run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
-            include_bytes!("fixtures/qpdf-json-primary.pdf")
+            include_bytes!("../fixtures/qpdf-json-primary.pdf")
         );
     }
 }

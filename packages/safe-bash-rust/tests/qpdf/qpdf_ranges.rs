@@ -9,22 +9,22 @@ use std::sync::Arc;
 #[test]
 fn page_range_diagnostics_match_qualified_expectations() {
     let strict = json::parse(
-        include_bytes!("fixtures/strict-catalogs.json"),
+        include_bytes!("../fixtures/strict-catalogs.json"),
         Default::default(),
     )
     .unwrap();
     let recovered = json::parse(
-        include_bytes!("fixtures/recovered-catalogs.json"),
+        include_bytes!("../fixtures/recovered-catalogs.json"),
         Default::default(),
     )
     .unwrap();
     let streams = json::parse(
-        include_bytes!("fixtures/stream-recovery.json"),
+        include_bytes!("../fixtures/stream-recovery.json"),
         Default::default(),
     )
     .unwrap();
     let Value::Array(fixtures) = json::parse(
-        include_bytes!("fixtures/qpdf-range-parity.json"),
+        include_bytes!("../fixtures/qpdf-range-parity.json"),
         Default::default(),
     )
     .unwrap() else {

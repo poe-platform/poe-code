@@ -65,27 +65,27 @@ fn verify(fixture: &[u8]) {
 
 #[test]
 fn repaired_attachment_name_trees_match_native_json() {
-    verify(include_bytes!("fixtures/repaired-name-trees.json"));
+    verify(include_bytes!("../fixtures/repaired-name-trees.json"));
 }
 
 #[test]
 fn attachment_warnings_match_native_json() {
-    verify(include_bytes!("fixtures/attachment-json.json"));
+    verify(include_bytes!("../fixtures/attachment-json.json"));
 }
 
 #[test]
 fn recovered_objects_match_native_json() {
-    verify(include_bytes!("fixtures/recovered-json.json"));
+    verify(include_bytes!("../fixtures/recovered-json.json"));
 }
 
 #[test]
 fn missing_rows_are_omitted_after_reconstructing_the_object_index() {
-    verify(include_bytes!("fixtures/json-null-references.json"));
+    verify(include_bytes!("../fixtures/json-null-references.json"));
 }
 
 #[test]
 fn attachment_stream_keys_preserve_pdf_name_bytes() {
-    let fixture = json::parse(include_bytes!("fixtures/attachment-json.json"), Default::default()).unwrap();
+    let fixture = json::parse(include_bytes!("../fixtures/attachment-json.json"), Default::default()).unwrap();
     let case = fixture.get("cases").unwrap().get("custom-stream").unwrap();
     let original = base64_decode(&text(case.get("pdf").unwrap())).unwrap();
     let at = original.windows(7).position(|bytes| bytes == b"/Custom").unwrap() + 1;
@@ -104,7 +104,7 @@ fn attachment_stream_keys_preserve_pdf_name_bytes() {
 
 #[test]
 fn incomplete_flate_json_retains_usable_decoded_output() {
-    let fixture = json::parse(include_bytes!("fixtures/qpdf-filter-inspection.json"), Default::default()).unwrap();
+    let fixture = json::parse(include_bytes!("../fixtures/qpdf-filter-inspection.json"), Default::default()).unwrap();
     let bytes = base64_decode(&text(fixture.get("documents").unwrap().get("edge").unwrap())).unwrap();
     let (mut shell, fs) = Shell::with_memory_fs();
     run_fuse_future(write_fuse_file(&fs.fuse(), b"/edge.pdf", &bytes, &Default::default())).unwrap();
@@ -120,7 +120,7 @@ fn incomplete_flate_json_retains_usable_decoded_output() {
 #[test]
 fn recovered_inspection_records_match_native_qpdf() {
     let mut failures = Vec::new();
-    for data in [include_bytes!("fixtures/recovery-object-bodies.json").as_slice(), include_bytes!("fixtures/catalog-direct-pages.json").as_slice()] {
+    for data in [include_bytes!("../fixtures/recovery-object-bodies.json").as_slice(), include_bytes!("../fixtures/catalog-direct-pages.json").as_slice()] {
         let fixture = json::parse(data, Default::default()).unwrap();
         let Value::Object(cases) = fixture.get("cases").unwrap() else { panic!() };
         for (name, case) in cases {

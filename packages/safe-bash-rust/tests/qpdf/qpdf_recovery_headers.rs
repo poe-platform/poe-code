@@ -7,7 +7,7 @@ use std::sync::Arc;
 #[test]
 fn qpdf_reconstruction_requires_object_headers_on_separate_lines() {
     let fixtures = json::parse(
-        include_bytes!("fixtures/recovered-catalogs.json"),
+        include_bytes!("../fixtures/recovered-catalogs.json"),
         Default::default(),
     )
     .unwrap();

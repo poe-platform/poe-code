@@ -22,11 +22,11 @@ fn split_preserves_effective_labels() {
     ];
     for (input, labels) in [
         (
-            include_bytes!("fixtures/qpdf-split-labels-tiny.pdf").as_slice(),
+            include_bytes!("../fixtures/qpdf-split-labels-tiny.pdf").as_slice(),
             tiny.as_slice(),
         ),
         (
-            include_bytes!("fixtures/qpdf-split-labels-nested.pdf").as_slice(),
+            include_bytes!("../fixtures/qpdf-split-labels-nested.pdf").as_slice(),
             nested.as_slice(),
         ),
     ] {

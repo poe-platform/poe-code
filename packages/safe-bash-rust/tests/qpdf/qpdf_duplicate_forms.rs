@@ -36,7 +36,7 @@ fn repeated_pages_have_distinct_field_names_and_preserve_values() {
         ("1,3", vec!["A_field"]),
         ("1,3,1,1", vec!["A_field", "A_field+1", "A_field+2"]),
     ] {
-        let mut shell = duplicate(include_bytes!("fixtures/qpdf-duplicate-form.pdf"), range);
+        let mut shell = duplicate(include_bytes!("../fixtures/qpdf-duplicate-form.pdf"), range);
         let report = shell
             .exec("qpdf result.pdf --json --json-key=acroform")
             .unwrap();
@@ -65,7 +65,7 @@ fn repeated_pages_have_distinct_field_names_and_preserve_values() {
 #[test]
 fn repeated_parented_widgets_preserve_the_field_hierarchy() {
     let mut shell = duplicate(
-        include_bytes!("fixtures/qpdf-duplicate-parent-form.pdf"),
+        include_bytes!("../fixtures/qpdf-duplicate-parent-form.pdf"),
         "1,1,3",
     );
     let report = shell

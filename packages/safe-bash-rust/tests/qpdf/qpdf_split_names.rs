@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 #[test]
 fn qpdf_empty_split_groups_default_to_one_page() {
-    let input = include_bytes!("fixtures/qpdf-rewrite.pdf");
+    let input = include_bytes!("../fixtures/qpdf-rewrite.pdf");
     for options in [
         "--split-pages=",
         "--split-pages --split-pages=",
@@ -105,7 +105,7 @@ fn qpdf_empty_split_groups_default_to_one_page() {
 
 #[test]
 fn qpdf_zero_and_nonnumeric_split_groups_preserve_existing_split_files() {
-    let input = include_bytes!("fixtures/qpdf-rewrite.pdf");
+    let input = include_bytes!("../fixtures/qpdf-rewrite.pdf");
     for group in ["0", "-0", "junk", "+", "\u{85}2", "0x10"] {
         let fs = Arc::new(MemoryVfs::new());
         run_fuse_future(write_fuse_file(
@@ -204,7 +204,7 @@ fn qpdf_zero_and_nonnumeric_split_groups_preserve_existing_split_files() {
 
 #[test]
 fn qpdf_negative_split_groups_fail_before_inspection_or_output() {
-    let input = include_bytes!("fixtures/qpdf-rewrite.pdf");
+    let input = include_bytes!("../fixtures/qpdf-rewrite.pdf");
     let overflow = format!("-{}", "9".repeat(400));
     for (group, number) in [
         ("-1", "-1"),

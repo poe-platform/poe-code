@@ -30,8 +30,8 @@ fn resolve<'a>(objects: &'a Value, value: &'a Value) -> &'a Value {
 fn selected_overlay_and_underlay_preserve_review_notes_and_map_their_rectangles() {
     for layer in ["overlay", "underlay"] {
         let fs = Arc::new(MemoryVfs::new());
-        let target = include_bytes!("fixtures/qpdf-stamp-target.pdf");
-        let source = include_bytes!("fixtures/qpdf-stamp-source.pdf");
+        let target = include_bytes!("../fixtures/qpdf-stamp-target.pdf");
+        let source = include_bytes!("../fixtures/qpdf-stamp-source.pdf");
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/a.pdf",
@@ -119,14 +119,14 @@ fn repeated_source_notes_have_independent_destination_geometry() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/a.pdf",
-        include_bytes!("fixtures/qpdf-stamp-target.pdf"),
+        include_bytes!("../fixtures/qpdf-stamp-target.pdf"),
         &Default::default(),
     ))
     .unwrap();
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/b.pdf",
-        include_bytes!("fixtures/qpdf-stamp-source.pdf"),
+        include_bytes!("../fixtures/qpdf-stamp-source.pdf"),
         &Default::default(),
     ))
     .unwrap();
@@ -173,7 +173,7 @@ fn copied_review_appearances_keep_stream_data_and_transform_both_appearance_form
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/a.pdf",
-        include_bytes!("fixtures/qpdf-stamp-target.pdf"),
+        include_bytes!("../fixtures/qpdf-stamp-target.pdf"),
         &Default::default(),
     ))
     .unwrap();
@@ -182,7 +182,7 @@ fn copied_review_appearances_keep_stream_data_and_transform_both_appearance_form
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/b.pdf",
-        include_bytes!("fixtures/qpdf-stamp-appearance.pdf"),
+        include_bytes!("../fixtures/qpdf-stamp-appearance.pdf"),
         &Default::default(),
     ))
     .unwrap();

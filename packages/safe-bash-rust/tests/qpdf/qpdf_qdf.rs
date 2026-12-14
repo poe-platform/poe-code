@@ -5,8 +5,8 @@ use std::sync::Arc;
 #[test]
 fn qdf_matches_javascript_with_sparse_ids_comments_and_binary_streams() {
     let fs = Arc::new(MemoryVfs::new());
-    let input = include_bytes!("fixtures/qdf-input.pdf");
-    let expected = include_bytes!("fixtures/qdf-output.pdf");
+    let input = include_bytes!("../fixtures/qdf-input.pdf");
+    let expected = include_bytes!("../fixtures/qdf-output.pdf");
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",
@@ -71,8 +71,8 @@ fn qdf_matches_javascript_with_sparse_ids_comments_and_binary_streams() {
 #[test]
 fn qdf_output_limit_admits_exact_size_and_preserves_destination_below_it() {
     let fs = Arc::new(MemoryVfs::new());
-    let input = include_bytes!("fixtures/qdf-input.pdf");
-    let expected = include_bytes!("fixtures/qdf-output.pdf");
+    let input = include_bytes!("../fixtures/qdf-input.pdf");
+    let expected = include_bytes!("../fixtures/qdf-output.pdf");
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in",

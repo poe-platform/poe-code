@@ -9,7 +9,7 @@ use std::sync::Arc;
 #[test]
 fn catalog_type_repairs_are_visible_in_inspection_and_rewrites() {
     let fixtures = json::parse(
-        include_bytes!("fixtures/strict-catalogs.json"),
+        include_bytes!("../fixtures/strict-catalogs.json"),
         Default::default(),
     )
     .unwrap();

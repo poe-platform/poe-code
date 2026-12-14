@@ -14,7 +14,7 @@ fn text(value: &Value) -> String {
 #[test]
 fn json_pages_recover_content_streams_without_changing_payloads_or_lazy_reports() {
     let fixture = json::parse(
-        include_bytes!("fixtures/qpdf-json-page-recovery.json"),
+        include_bytes!("../fixtures/qpdf-json-page-recovery.json"),
         Default::default(),
     )
     .unwrap();

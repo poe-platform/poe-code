@@ -70,7 +70,7 @@ fn rootless_recovered_trailers_do_not_supply_encryption_settings() {
 #[test]
 fn null_roots_recover_without_changing_other_root_selection() {
     let corpus = json::parse(
-        include_bytes!("fixtures/recovered-catalogs.json"),
+        include_bytes!("../fixtures/recovered-catalogs.json"),
         Default::default(),
     )
     .unwrap();
@@ -127,7 +127,7 @@ fn null_roots_recover_without_changing_other_root_selection() {
         ),
         (
             "strict-null",
-            include_str!("fixtures/qpdf-numeric-root-strict.pdf")
+            include_str!("../fixtures/qpdf-numeric-root-strict.pdf")
                 .replace("/Root 9 0 R", "/Root null"),
             None,
         ),

@@ -17,7 +17,7 @@ fn json_trailer_preserves_binary_and_decodes_unicode_document_identifiers() {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/in.pdf",
-        include_bytes!("fixtures/qpdf-report-widgets.pdf"),
+        include_bytes!("../fixtures/qpdf-report-widgets.pdf"),
         &Default::default(),
     ))
     .unwrap();
@@ -58,7 +58,7 @@ fn json_trailer_preserves_binary_and_decodes_unicode_document_identifiers() {
 #[test]
 fn encrypted_json_matches_native_qpdf_for_legacy_aes_and_mixed_methods() {
     let fixture = json::parse(
-        include_bytes!("../../safe-bash-command-qpdf/src/fixtures/encryption-reports.json"),
+        include_bytes!("../../../safe-bash-command-qpdf/src/fixtures/encryption-reports.json"),
         Default::default(),
     )
     .unwrap();
@@ -296,7 +296,7 @@ fn encrypted_json_matches_native_qpdf_for_legacy_aes_and_mixed_methods() {
 
 #[test]
 fn page_labels_and_widget_fields_match_both_json_schemas() {
-    let bytes = include_bytes!("fixtures/qpdf-report-widgets.pdf");
+    let bytes = include_bytes!("../fixtures/qpdf-report-widgets.pdf");
     for (mode, version, expected) in [
         (
             "widgets",
@@ -405,7 +405,7 @@ fn externalized_images_are_in_page_summaries_and_respect_object_selection() {
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/in",
-            include_bytes!("fixtures/qpdf-inline-images.pdf"),
+            include_bytes!("../fixtures/qpdf-inline-images.pdf"),
             &Default::default(),
         ))
         .unwrap();
@@ -450,7 +450,7 @@ fn externalized_images_are_in_page_summaries_and_respect_object_selection() {
 fn externalized_json_retains_physical_stream_lengths() {
     let fs = MemoryVfs::new();
     run_fuse_future(write_fuse_file(
-        &fs.fuse(), b"/in.pdf", include_bytes!("fixtures/qpdf-inline-images.pdf"),
+        &fs.fuse(), b"/in.pdf", include_bytes!("../fixtures/qpdf-inline-images.pdf"),
         &Default::default(),
     )).unwrap();
     let args = ["in.pdf", "--externalize-inline-images", "--ii-min-bytes=1", "--json=1"]

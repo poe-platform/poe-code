@@ -9,7 +9,7 @@ use std::sync::Arc;
 #[test]
 fn primary_trailer_selection_matches_qualified_expectations() {
     let Value::Array(fixtures) = json::parse(
-        include_bytes!("fixtures/qpdf-selection-parity.json"),
+        include_bytes!("../fixtures/qpdf-selection-parity.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -107,7 +107,7 @@ fn primary_trailer_selection_matches_qualified_expectations() {
 fn dangling_final_root_recovers_for_count_and_copy_like_native_qpdf() {
     // Native QPDF 11.9.0/12.4.2: exit 3 for recovery, exit 0 for the repaired copy.
     let Value::Array(fixtures) = json::parse(
-        include_bytes!("fixtures/qpdf-selection-parity.json"),
+        include_bytes!("../fixtures/qpdf-selection-parity.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -176,11 +176,11 @@ fn secondary_numeric_root_preserves_input_errors_and_valid_controls() {
     for (kind, original) in [
         (
             "strict",
-            include_bytes!("fixtures/qpdf-numeric-root-strict.pdf").as_slice(),
+            include_bytes!("../fixtures/qpdf-numeric-root-strict.pdf").as_slice(),
         ),
         (
             "recovered",
-            include_bytes!("fixtures/qpdf-numeric-root-recovered.pdf").as_slice(),
+            include_bytes!("../fixtures/qpdf-numeric-root-recovered.pdf").as_slice(),
         ),
     ] {
         for valid in [false, true] {

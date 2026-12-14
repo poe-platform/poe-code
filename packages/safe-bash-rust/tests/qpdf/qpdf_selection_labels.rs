@@ -8,14 +8,14 @@ fn merge(flags: &str) -> String {
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/a.pdf",
-        include_bytes!("fixtures/qpdf-labels-a.pdf"),
+        include_bytes!("../fixtures/qpdf-labels-a.pdf"),
         &Default::default(),
     ))
     .unwrap();
     run_fuse_future(write_fuse_file(
         &fs.fuse(),
         b"/b.pdf",
-        include_bytes!("fixtures/qpdf-labels-b.pdf"),
+        include_bytes!("../fixtures/qpdf-labels-b.pdf"),
         &Default::default(),
     ))
     .unwrap();

@@ -10,7 +10,7 @@ fn text(value: &Value) -> String {
 
 #[test]
 fn stream_filters_and_partial_predictor_rows_match_native_qpdf() {
-    let fixture = json::parse(include_bytes!("fixtures/qpdf-filter-inspection.json"), Default::default()).unwrap();
+    let fixture = json::parse(include_bytes!("../fixtures/qpdf-filter-inspection.json"), Default::default()).unwrap();
     for name in ["filters", "predict", "edge"] {
         let (mut shell, fs) = Shell::with_memory_fs();
         shell.exec("cd /").unwrap();
@@ -38,7 +38,7 @@ fn empty_page_inspection_has_no_output() {
 
 #[test]
 fn inline_page_rewrites_report_native_repair_warnings() {
-    let fixture = json::parse(include_bytes!("fixtures/qpdf-inspection-corrections.json"), Default::default()).unwrap();
+    let fixture = json::parse(include_bytes!("../fixtures/qpdf-inspection-corrections.json"), Default::default()).unwrap();
     for name in ["inline", "objects"] {
     let case = fixture.get("cases").unwrap().get(name).unwrap();
     let (mut shell, fs) = Shell::with_memory_fs();

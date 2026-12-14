@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 #[test]
 fn flattening_bounded_stamp_keeps_invoice_total_visible() {
-    let input = include_bytes!("fixtures/qpdf-flatten-bounded-stamp.pdf");
+    let input = include_bytes!("../fixtures/qpdf-flatten-bounded-stamp.pdf");
     for mode in ["all", "print", "screen"] {
         let fs = Arc::new(MemoryVfs::new());
         run_fuse_future(write_fuse_file(

@@ -8,7 +8,7 @@ use std::sync::Arc;
 #[test]
 fn trailer_size_mismatches_warn_without_preventing_publication() {
     let fixtures = json::parse(
-        include_bytes!("fixtures/strict-catalogs.json"),
+        include_bytes!("../fixtures/strict-catalogs.json"),
         Default::default(),
     )
     .unwrap();

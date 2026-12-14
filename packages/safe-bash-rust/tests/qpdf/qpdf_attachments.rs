@@ -9,12 +9,12 @@ use std::sync::Arc;
 #[test]
 fn attachment_listing_and_extraction_match_both_javascript_routes() {
     let sources = json::parse(
-        include_bytes!("fixtures/attachment-inspection.json"),
+        include_bytes!("../fixtures/attachment-inspection.json"),
         Default::default(),
     )
     .unwrap();
     let Value::Array(fixtures) = json::parse(
-        include_bytes!("fixtures/qpdf-attachment-parity.json"),
+        include_bytes!("../fixtures/qpdf-attachment-parity.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -77,7 +77,7 @@ fn attachment_listing_and_extraction_match_both_javascript_routes() {
 #[test]
 fn damaged_attachment_objects_warn_and_preserve_later_duplicate_keys() {
     let sources = json::parse(
-        include_bytes!("fixtures/attachment-inspection.json"),
+        include_bytes!("../fixtures/attachment-inspection.json"),
         Default::default(),
     )
     .unwrap();
@@ -146,7 +146,7 @@ fn damaged_attachment_objects_warn_and_preserve_later_duplicate_keys() {
 #[test]
 fn missing_or_nonstream_references_do_not_hide_later_duplicate_keys() {
     let sources = json::parse(
-        include_bytes!("fixtures/attachment-inspection.json"),
+        include_bytes!("../fixtures/attachment-inspection.json"),
         Default::default(),
     )
     .unwrap();

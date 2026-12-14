@@ -24,7 +24,7 @@ fn selection_preserves_primary_attachments_and_page_destinations() {
         "--collate --pages . 3,2 . 1 --",
     ] {
         let fs = Arc::new(MemoryVfs::new());
-        let input = include_bytes!("fixtures/qpdf-navigation.pdf");
+        let input = include_bytes!("../fixtures/qpdf-navigation.pdf");
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/a.pdf",

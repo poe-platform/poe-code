@@ -9,17 +9,17 @@ use std::sync::Arc;
 #[test]
 fn recovered_trailer_inspection_matches_backend_expectations() {
     let strict = json::parse(
-        include_bytes!("fixtures/strict-catalogs.json"),
+        include_bytes!("../fixtures/strict-catalogs.json"),
         Default::default(),
     )
     .unwrap();
     let recovered = json::parse(
-        include_bytes!("fixtures/recovered-catalogs.json"),
+        include_bytes!("../fixtures/recovered-catalogs.json"),
         Default::default(),
     )
     .unwrap();
     let Value::Array(fixtures) = json::parse(
-        include_bytes!("fixtures/qpdf-trailer-parity.json"),
+        include_bytes!("../fixtures/qpdf-trailer-parity.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -91,7 +91,7 @@ fn recovered_trailer_inspection_matches_backend_expectations() {
 #[test]
 fn catalog_type_references_and_repair_warnings() {
     let fixtures = json::parse(
-        include_bytes!("fixtures/strict-catalogs.json"),
+        include_bytes!("../fixtures/strict-catalogs.json"),
         Default::default(),
     )
     .unwrap();
@@ -184,7 +184,7 @@ fn catalog_type_references_and_repair_warnings() {
 #[test]
 fn trailerless_catalog_is_visible_without_synthesizing_size() {
     let corpus = json::parse(
-        include_bytes!("fixtures/recovered-catalogs.json"),
+        include_bytes!("../fixtures/recovered-catalogs.json"),
         Default::default(),
     )
     .unwrap();

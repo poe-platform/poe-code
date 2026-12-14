@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 #[test]
 fn resource_collisions_preserve_invoice_text_and_rendering() {
-    let original = include_bytes!("fixtures/qpdf-invoice-original.pdf");
-    let stamp = include_bytes!("fixtures/qpdf-invoice-stamp.pdf");
+    let original = include_bytes!("../fixtures/qpdf-invoice-original.pdf");
+    let stamp = include_bytes!("../fixtures/qpdf-invoice-stamp.pdf");
     let mut control = original.to_vec();
     for i in 0..control.len() - 2 {
         if &control[i..i + 3] == b"/F1" {

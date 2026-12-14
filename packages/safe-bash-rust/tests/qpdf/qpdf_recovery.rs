@@ -128,7 +128,7 @@ fn qpdf_reports_recovery_without_losing_output() {
 fn qpdf_recovers_the_first_stream_marker_without_truncating_declared_payloads() {
     use mcp_protocol_rust::json::{self, Value};
     use safe_bash_rust::{commands::archive::base64_decode, vfs::stream_string_to_bytes};
-    let fixtures = json::parse(include_bytes!("fixtures/stream-recovery.json"), Default::default()).unwrap();
+    let fixtures = json::parse(include_bytes!("../fixtures/stream-recovery.json"), Default::default()).unwrap();
     // Native QPDF 12.4.2 honors valid direct/indirect lengths, otherwise the first endstream.
     for (name, expected) in [
         ("embedded", b"A\0\xff ".as_slice()),
@@ -175,7 +175,7 @@ fn qpdf_recovers_the_first_stream_marker_without_truncating_declared_payloads() 
 fn qpdf_retains_declared_streams_without_endobj_and_warns_only_when_inspected() {
     use mcp_protocol_rust::json::{self, Value};
     use safe_bash_rust::{commands::archive::base64_decode, vfs::stream_string_to_bytes};
-    let fixtures = json::parse(include_bytes!("fixtures/stream-recovery.json"), Default::default()).unwrap();
+    let fixtures = json::parse(include_bytes!("../fixtures/stream-recovery.json"), Default::default()).unwrap();
     let Value::String(pdf) = fixtures.get("cases").unwrap().get("declared").unwrap().get("pdf").unwrap() else { panic!() };
     let source = base64_decode(&String::from_utf16(pdf).unwrap()).unwrap();
     // Native QPDF 12.4.2 retains this stream with or without a later physical stream.
@@ -256,7 +256,7 @@ fn qpdf_reconstruction_defers_unrelated_stream_length_warnings() {
         mode: BackendMode::NativeOnly,
         ..Default::default()
     });
-    let fixtures = json::parse(include_bytes!("fixtures/stream-recovery.json"), Default::default()).unwrap();
+    let fixtures = json::parse(include_bytes!("../fixtures/stream-recovery.json"), Default::default()).unwrap();
     let Value::String(pdf) = fixtures.get("cases").unwrap().get("reconstructed").unwrap().get("pdf").unwrap() else { panic!() };
     let bytes = base64_decode(&String::from_utf16(pdf).unwrap()).unwrap();
     run_fuse_future(write_fuse_file(&fs.fuse(), b"/in", &bytes, &Default::default())).unwrap();
@@ -448,7 +448,7 @@ fn qpdf_empty_recovery_is_fatal_and_preserves_existing_output() {
     use mcp_protocol_rust::json::{self, Value};
     use safe_bash_rust::commands::archive::base64_decode;
     let Value::Array(fixtures) = json::parse(
-        include_bytes!("fixtures/qpdf-selection-parity.json"),
+        include_bytes!("../fixtures/qpdf-selection-parity.json"),
         Default::default(),
     )
     .unwrap() else {
@@ -618,7 +618,7 @@ fn qpdf_validates_ranges_before_recovering_content_streams() {
     use safe_bash_rust::commands::archive::base64_decode;
     // Native QPDF 12.4.2 rejects these ranges without inspecting /Contents.
     let fixture = json::parse(
-        include_bytes!("fixtures/stream-recovery.json"),
+        include_bytes!("../fixtures/stream-recovery.json"),
         Default::default(),
     )
     .unwrap();

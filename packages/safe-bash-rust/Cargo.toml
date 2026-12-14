@@ -40,3 +40,6 @@ safe-bash-command-printf = { path = "../safe-bash-command-printf" }
 
 [target.'cfg(any(target_os = "linux", target_os = "macos", windows))'.dependencies]
 tzdb = { version = "=0.7.3", default-features = false }
+
+[profile.test]
+debug = "line-tables-only"

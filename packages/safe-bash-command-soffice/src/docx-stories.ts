@@ -12,7 +12,7 @@ import { docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxParagraphProperties } from "./docx-paragraph-properties.js";
 import { docxLineAdvance, docxLineSpacing, type DocxLineSpacing } from "./docx-line-spacing.js";
 import { formatCounter } from "./retained-docx-numbering.js";
-import { docxColumnFrames, docxColumnGap, docxExplicitColumn, validateDocxColumnElement, validateDocxColumnImageElement } from "./docx-columns.js";
+import { docxAutomaticColumnFrames, docxColumnFrames, docxColumnGap, docxExplicitColumn, validateDocxColumnElement, validateDocxColumnImageElement } from "./docx-columns.js";
 import { docxRunFont, DocxRunFonts, type DocxFontFamily } from "./docx-run-font.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
@@ -735,7 +735,8 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
     throw new Error("Invalid DOCX explicit columns: count or total width");
   if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
   if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
-  const columns = stories.columns ? docxColumnFrames(stories.columns, storyWidth) : undefined;
+  const columns = stories.columns ? docxColumnFrames(stories.columns, storyWidth)
+    : stories.columnGap === undefined ? undefined : docxAutomaticColumnFrames(stories.columnCount ?? 2, stories.columnGap, storyWidth);
   const measure = stories.bodyFontMetrics ? docxFitWidth : docxRunWidth;
   const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, stories.headerFontMetrics);
   const footerSpacing = stories.footerDescent === undefined && stories.footerMinHeight === undefined;

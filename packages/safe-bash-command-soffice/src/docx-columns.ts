@@ -23,6 +23,17 @@ export function docxExplicitColumn(width: string | undefined, space: string | un
   return {width: Number(width) / 20, gap: Number(space ?? 0) / 20};
 }
 
+/** Writer truncates automatic inner widths to whole twips; the final frame
+ * receives the remainder so wrapping and positioning share physical widths. */
+export function docxAutomaticColumnFrames(count: number, gap: number, availableWidth: number) {
+  const available = Math.round(availableWidth * 20), gutter = Math.round(gap * 20);
+  const inner = Math.floor((available - (count - 1) * gutter) / count);
+  return Array.from({length: count}, (_, index) => {
+    const left = index * (inner + gutter);
+    return {left: left / 20, width: (index + 1 === count ? available - left : inner) / 20, marginLeft: index ? gutter / 40 : 0};
+  });
+}
+
 /** Writer imports explicit widths in mm100, normalizes frames to 65535,
  * then allocates integer twips. The final frame owns both remainders. */
 export function docxColumnFrames(columns: {width: number; gap: number}[], availableWidth: number) {

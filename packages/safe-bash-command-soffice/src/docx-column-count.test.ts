@@ -63,6 +63,58 @@ it(`matches recorded column count geometry: ${name} (${route})`, async () => {
 const paragraph = (text: string) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="360" w:lineRule="exact"/><w:widowControl w:val="0"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
 const fixture = (count: string, gap = 0, body = paragraph("A"), height = 15840) => createStoredZipArchive({"word/document.xml": encoder.encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="${height}"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1800" w:right="1800"/><w:cols w:num="${count}" w:space="${gap}"/></w:sectPr></w:body></w:document>`)});
 
+// Origins recorded from Matbee LibreOffice WASM 2.7.2: four fractional-twip
+// regressions and six exact controls. Each tuple gives count, gap and frame
+// origins; Writer's text paint starts 0.1pt inside each frame.
+const automaticColumns = [
+  [3, 360, [90, 240, 390]],
+  [3, 362, [90, 240, 390]],
+  [4, 360, [90, 202.5, 315, 427.5]],
+  [5, 362, [90, 180, 270, 360, 450]],
+  [6, 360, [90, 165, 240, 315, 390, 465]],
+  [7, 360, [90, 154.25, 218.5, 282.75, 347, 411.25, 475.5]],
+  [7, 0, [90, 151.7, 213.4, 275.1, 336.8, 398.5, 460.2]],
+  [8, 360, [90, 146.25, 202.5, 258.75, 315, 371.25, 427.5, 483.75]],
+  [8, 0, [90, 144, 198, 252, 306, 360, 414, 468]],
+  [10, 360, [90, 135, 180, 225, 270, 315, 360, 405, 450, 495]]
+] as const;
+for (const route of ["sync", "bytes", "file", "soffice", "libreoffice"] as const)
+for (const [count, gap, origins] of automaticColumns) {
+  if (route !== "sync" && route !== "bytes" && (count !== 7 || gap !== 360)) continue;
+  it(`allocates automatic columns in whole twips (${count}, ${gap}, ${route})`, async () => {
+    const labels = Array.from({length: count}, (_, index) => `C${index + 1}`);
+    const body = labels.map((label, index) => paragraph(label).replace("<w:t>", `${index ? '<w:br w:type="column"/>' : ""}<w:t>`)).join("");
+    const pages = await convert(fixture(String(count), gap, body), route);
+    assert.equal(pages.length, 1);
+    const {glyphs} = pages[0]!;
+    assert.equal(glyphs.map(g => g.unicode).join(""), labels.join(""));
+    for (const [index, x] of origins.entries()) {
+      const glyph = glyphs[index * 2]!;
+      assert.ok(Math.abs(glyph.matrix[4] - (x + 0.1)) < 1e-8, `${glyph.matrix[4]} != ${x + 0.1}`);
+      assert.equal(glyph.baselineY, 705.6);
+    }
+    assert.ok(glyphs.every(g => g.fontSize === 12 && g.fontName === "LiberationSans"));
+  });
+}
+
+for (const route of ["sync", "bytes"] as const)
+it(`wraps within integer columns and uses the final column remainder (${route})`, async () => {
+  // A A needs between 19.25 and 19.5pt. The 27pt inset leaves 19.25pt in
+  // each ordinary column, and 19.5pt in the last column including its remainder.
+  const body = Array.from({length: 7}, (_, index) => paragraph("A A")
+    .replace("<w:pPr>", '<w:pPr><w:ind w:left="540"/>')
+    .replace("<w:t>", `${index ? '<w:br w:type="column"/>' : ""}<w:t>`)).join("");
+  const pages = await convert(fixture("7", 360, body), route);
+  assert.equal(pages.length, 1);
+  for (const [index, x] of automaticColumns[5][2].entries()) {
+    const glyphs = pages[0]!.glyphs.filter(g => g.unicode === "A" && g.matrix[4] >= x && g.matrix[4] < x + 46.5);
+    assert.equal(glyphs.length, 2);
+    assert.ok(Math.abs(glyphs[0]!.matrix[4] - (x + 27.1)) < 1e-8);
+    assert.equal(glyphs[0]!.baselineY, 705.6);
+    assert.equal(glyphs[1]!.baselineY, index === 6 ? 705.6 : 687.6);
+  }
+});
+
 for (const count of [3, 4, 5]) for (const gap of [0, 360])
 it(`flows through every column and the next page (${count}, ${gap}, sync)`, async () => {
   const labels = Array.from({length: count * 3 + 2}, (_, index) => `Row ${index + 1}.`);

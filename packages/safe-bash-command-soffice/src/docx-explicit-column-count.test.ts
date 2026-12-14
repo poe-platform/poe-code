@@ -21,8 +21,7 @@ function inspect(output: Uint8Array, format: "pdf" | "odt", expected: typeof ref
     assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expected.labels.join(""));
     for (const [index, x] of expected.x.entries()) {
       const glyph = glyphs[index * 2]!;
-      // Explicit frames must agree to sub-twip precision; automatic frames retain their existing tolerance.
-      assert.ok(Math.abs(glyph.matrix[4] - x) <= (expected.relativeWidths.length ? 1e-8 : 0.26), `${glyph.matrix[4]} != ${x}`);
+      assert.ok(Math.abs(glyph.matrix[4] - x) <= 1e-8, `${glyph.matrix[4]} != ${x}`);
       assert.ok(Math.abs(glyph.baselineY - 705.6) <= 0.11);
     }
     return;

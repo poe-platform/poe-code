@@ -1,3 +1,4 @@
+import type { XmlElement } from "./package-xml.js";
 import { relationshipXmlRows } from "./relationship-xml.js";
 import { retainedRelationshipTargets } from "./relationship-part.js";
 import { asciiKey } from "./part-uri.js";
@@ -51,15 +52,19 @@ export async function prepareObjectSanitization(staged: Uint8Array, context: Pub
   }
   let result = editor.snapshot();
   // Remove only unused object bindings; targets survive other incoming references.
-  const retired = new Set<string>();
+  // Shared-resource inventory repeats bindings across physical carriers.
+  const retired = new Set<string>(), retiredBindings = new Set<XmlElement>();
   for (const item of inventory.items) for (const reference of item.references.filter(edge => edge.owner === item.location.value.part && Object.values(documentDialects).some(dialect => edge.type === `${dialect.r}/oleObject` || edge.type === `${dialect.r}/package`))) {
     const split = reference.owner.lastIndexOf("/"), name = reference.owner.slice(1, split + 1) + "_rels/" + reference.owner.slice(split + 1) + ".rels";
+    const rels = editor.xml(name), edge = relationshipXmlRows(rels.root, budget).find(row => row.rId === reference.id);
+    if (!edge || retiredBindings.has(edge.element)) continue;
     const owner = editor.xml(reference.owner.slice(1));
     const used = (node: typeof owner.root): boolean => { budget.charge("work", 1); return node.attributes.some(a => Object.values(documentDialects).some(d => a.namespace === d.r) && a.value === reference.id) || node.children.some(used); };
     const current = new DocumentXmlEditor(owner.serialize(), {}, undefined, budget);
     if (!used(current.root)) {
-      const rels = editor.xml(name), edge = relationshipXmlRows(rels.root, budget).find(row => row.rId === reference.id);
-      if (edge) rels[editActiveRelationshipXml](edge.element, null);
+      rels[editActiveRelationshipXml](edge.element, null);
+      budget.charge("retainedBytes", 32);
+      retiredBindings.add(edge.element);
     }
   }
   result = editor.snapshot();

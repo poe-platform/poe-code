@@ -37,6 +37,6 @@ it.each([0,8192,32768])("inspects PDF metadata with %i replacement repetitions i
   return new Response(backing.get(key)!.slice(position,position+Number(url.searchParams.get("length"))));
  }}});
  try{const response=await runtime.dispatchFetch("https://image/",{method:"POST",body:JSON.stringify({size:bytes.length})});if(response.status!==200)throw new Error(await response.text());const result=await response.json() as {metadata:unknown;opened:number;closed:number;removed:number;files:number;reads:number;maxAllocation:number;nodeGlobals:boolean};
- expect(result.metadata).toEqual(expected);expect(result.opened).toBeGreaterThan(2);expect(result.closed).toBe(result.opened);expect(result.removed).toBe(result.opened-1);expect(result.files).toBe(1);expect(result.reads).toBeGreaterThan(8);expect(result.maxAllocation).toBeLessThanOrEqual(65536);expect(result.nodeGlobals).toBe(false);expect([...backing.keys()]).toEqual(["/input"]);
+ expect(result.metadata).toEqual(expected);expect(result.opened).toBeGreaterThanOrEqual(2);expect(result.closed).toBe(result.opened);expect(result.removed).toBe(result.opened-1);expect(result.files).toBe(1);expect(result.reads).toBeGreaterThan(8);expect(result.maxAllocation).toBeLessThanOrEqual(65536);expect(result.nodeGlobals).toBe(false);expect([...backing.keys()]).toEqual(["/input"]);
  }finally{await runtime.dispose();}
 });

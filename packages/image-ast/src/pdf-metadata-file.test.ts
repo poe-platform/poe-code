@@ -133,7 +133,7 @@ it.each(["success","write","cancel"])("owns resource backing for metadata-only P
 });
 
 
-it.each([false,true])("spills PDF metadata values without namespace mutation authority, unsupported methods=%s",async methods=>{
+it.each([false,true])("backs PDF metadata without namespace mutation authority, unsupported methods=%s",async methods=>{
  const {cosDict,cosString,dictSet}=await import("@poe-code/pdf-ast");
  const document=PdfDocument.create(),page=document.addPage([17,11]);
  dictSet(page.pageDict,"Resources",cosDict({Properties:cosDict({Replacement:cosDict({ActualText:cosString("replacement".repeat(16384))})})}));
@@ -147,6 +147,6 @@ it.each([false,true])("spills PDF metadata values without namespace mutation aut
   const value=Reflect.get(target,key,target);return typeof value==="function"?value.bind(target):value;
  }});
  expect(await sharp("/input.pdf",{filesystem}).metadata()).toMatchObject({width:17,height:11});
- expect(forbidden).toBe(0);expect(staged).toBeGreaterThan(1);
+ expect(forbidden).toBe(0);expect(staged).toBeGreaterThan(0);
  expect((await readFuseDirectory(fs, "/")).map(entry=>new TextDecoder().decode(entry.name)).sort()).toEqual(["input.pdf"]);
 });

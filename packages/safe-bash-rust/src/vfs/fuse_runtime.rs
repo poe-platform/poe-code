@@ -419,8 +419,7 @@ fn walk_with_prefix<'a>(
                 let start = boundary_index.unwrap_or(0);
                 let mut operand = absolute_components(names[start..].iter().chain([&name]).chain(pending.iter()));
                 if require_directory { operand.push(b'/'); }
-                let allow_missing = !options.follow_final && !require_directory
-                    && pending.back().is_some_and(|last| last != b"." && last != b"..");
+                let allow_missing = target && !require_directory;
                 follows.push((start, FuseFollowConfirmation {
                     root: chain[start].ino,
                     link: ancestors.last().unwrap().clone(),

@@ -5197,7 +5197,10 @@ fn cmd_sponge(
     }
     let f = &files[0];
     let path = absolute_operand(cwd, f);
-    let flag = if append {
+    let flag = if append
+        && super::operand_stat(fs, budget, &path, false)
+            .is_ok_and(|stat| stat.metadata.kind == crate::vfs::VfsEntryKind::File)
+    {
         crate::vfs::fuse::FuseCreateFlag::Append
     } else {
         crate::vfs::fuse::FuseCreateFlag::Write

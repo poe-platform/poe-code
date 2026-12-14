@@ -69,6 +69,8 @@ for (const route of ["async", "file", "command"] as const) it(`preserves the sup
   assert.equal(note.children[0]!.text, kind === "footnote" ? "1" : "i");
   const paragraph = note.children[1]!.children[0]!;
   assert.equal(paragraph.localName, "p");
+  const paragraphStyle = content.find(node => attr(node, "name") === attr(paragraph, "style-name"))!;
+  assert.equal(attr(paragraphStyle.children[0]!, "line-height"), "115%");
   assert.equal([...elements(paragraph)].map(node => node.text).join(""), `${kind.toUpperCase()}MARKER`);
   assert.equal([...elements(paragraph)].filter(node => node.localName === "s").length, 1);
   const body = content.find(node => node.localName === "text")!;
@@ -110,6 +112,52 @@ it(`keeps distinct notes, wrapped text, authored breaks and styled note paragrap
   assert.equal([...elements(notes[1]!.children[1]!)].map(node => node.text).join(""), "SECOND");
   assert.ok(content.some(node => attr(node, "font-weight") === "bold" && attr(node, "color") === "#123456"));
   assert.ok(content.some(node => attr(node, "font-style") === "italic"));
+});
+
+for (const spacing of [
+  {label: "auto 100%", line: 240, rule: "auto", property: "line-height", value: "100%"},
+  {label: "auto 115%", line: 276, rule: "auto", property: "line-height", value: "115%"},
+  {label: "auto 150%", line: 360, rule: "auto", property: "line-height", value: "150%"},
+  {label: "auto 200%", line: 480, rule: "auto", property: "line-height", value: "200%"},
+  {label: "exact 20pt", line: 400, rule: "exact", property: "line-height", value: "20pt"},
+  {label: "at least 20pt", line: 400, rule: "atLeast", property: "line-height-at-least", value: "20pt"},
+  {label: "Normal", property: "line-height", value: "150%"},
+  {label: "docDefaults", property: "line-height", value: "115%"},
+  {label: "unspecified", property: "line-height", value: "normal"}
+]) it(`preserves ${kind} paragraph line spacing (${spacing.label})`, async () => {
+  const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const defaults = spacing.label === "unspecified" ? "" : '<w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>';
+  const normal = spacing.label === "Normal" ? '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:style>' : "";
+  const source = createStoredZipArchive({
+    "word/document.xml": encode(`<w:document xmlns:w="${w}"><w:body><w:p><w:pPr><w:spacing w:line="300" w:lineRule="auto"/></w:pPr><w:r><w:t>Body</w:t><w:${kind}Reference w:id="7"/></w:r></w:p></w:body></w:document>`),
+    "word/styles.xml": encode(`<w:styles xmlns:w="${w}">${defaults}${normal}</w:styles>`),
+    "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/><Relationship Id="styles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
+    [`word/${kind}s.xml`]: encode(`<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="7"><w:p><w:pPr><w:spacing w:before="80" w:after="120"${spacing.line === undefined ? "" : ` w:line="${spacing.line}" w:lineRule="${spacing.rule}"`}/></w:pPr><w:r><w:${kind}Ref/><w:t>First</w:t><w:br/><w:t>Continuation</w:t></w:r></w:p><w:p><w:r><w:t>Second</w:t></w:r></w:p></w:${kind}></w:${kind}s>`)
+  });
+  const original = source.slice(), files = new Map([["/source.docx", source]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(files.get("/source.docx"), original);
+  const content = inspect(files.get("/source.odt")!);
+  const note = content.find(node => node.localName === "note")!;
+  assert.equal(attr(note, "note-class"), kind);
+  assert.ok(attr(note, "id"));
+  assert.equal(note.children[0]!.text, kind === "footnote" ? "1" : "i");
+  const paragraphs = note.children[1]!.children;
+  assert.equal(paragraphs.length, 2);
+  assert.deepEqual(paragraphs.map(paragraph => [...elements(paragraph)].map(node => node.text).join("")), ["FirstContinuation", "Second"]);
+  assert.equal([...elements(paragraphs[0]!)].filter(node => node.localName === "line-break").length, 1);
+  const properties = paragraphs.map(paragraph => content.find(node => attr(node, "name") === attr(paragraph, "style-name"))!.children[0]!);
+  assert.equal(attr(properties[0]!, spacing.property), spacing.value);
+  assert.equal(attr(properties[0]!, spacing.property === "line-height" ? "line-height-at-least" : "line-height"), undefined);
+  assert.equal(attr(properties[0]!, "margin-top"), "4pt");
+  assert.equal(attr(properties[0]!, "margin-bottom"), "6pt");
+  assert.equal(attr(properties[1]!, "line-height"), spacing.label === "Normal" ? "150%" : spacing.label === "unspecified" ? "normal" : "115%");
+  assert.equal(attr(properties[1]!, "margin-top"), "0pt");
+  assert.equal(attr(properties[1]!, "margin-bottom"), "0pt");
+  const body = content.find(node => node.localName === "text")!.children[0]!;
+  const bodyProperties = content.find(node => attr(node, "name") === attr(body, "style-name"))!.children[0]!;
+  assert.equal(attr(bodyProperties, "line-height"), "125%", "note spacing does not override body spacing");
 });
 
 for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds ${kind} ODT I/O and retires storage on ${mode}`, async () => {

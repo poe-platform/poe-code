@@ -39,7 +39,8 @@ function inspect(output: Uint8Array, expected: string[][]) {
     assert.deepEqual(paragraphs.map(node => node.children.map(text)), expected, kind);
     for (const node of paragraphs) {
       const style = styles.find(style => style.localName === "style" && attr(style, "name") === attr(node, "style-name"))!;
-      assert.equal(attr(style.children.find(child => child.localName === "text-properties")!, "font-size"), "12pt", "paragraph sizing stays independent of 11pt runs");
+      const parent = styles.find(node => node.localName === "style" && attr(node, "name") === attr(style, "parent-style-name"))!;
+      assert.equal(attr(parent.children.find(child => child.localName === "text-properties")!, "font-size"), "12pt", "paragraph sizing stays independent of 11pt runs");
     }
   }
   assert.equal(text(parseXml(decode(entries.get("content.xml")), {retainContent: true})).trim(), "BODY");

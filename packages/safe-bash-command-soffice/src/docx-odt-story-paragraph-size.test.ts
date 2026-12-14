@@ -37,7 +37,7 @@ for (const mode of ["file", "command", "storage", "cancel storage"] as const) it
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (new TextDecoder().decode(bytes).includes('</style:paragraph-properties><style:text-properties fo:font-size="18pt"')) {
+    if (new TextDecoder().decode(bytes).includes('fo:font-size="18pt"')) {
       reached = true;
       if (mode === "storage") throw failure;
       if (mode === "cancel storage") controller.abort(failure);
@@ -74,18 +74,36 @@ for (const mode of ["file", "command", "storage", "cancel storage"] as const) it
 function inspect(bytes: Uint8Array, kind: "header" | "footer", size: number, explicit: boolean) {
   const parts = readZipArchiveEntries(bytes);
   const styles = [...elements(parseXml(new TextDecoder().decode(parts.get("styles.xml"))))];
-  const fontSize = (node: XmlElement) => {
-    const style = styles.find(style => style.localName === "style" && attr(style, "name") === attr(node, "style-name"));
-    const properties = style?.children.find(child => child.localName === "text-properties");
-    return properties ? attr(properties, "font-size") : undefined;
+  const fontSize = (node: XmlElement): string | undefined => {
+    let name = attr(node, "style-name");
+    for (let depth = 0; name && depth < styles.length; depth++) {
+      const style = styles.find(style => style.localName === "style" && attr(style, "name") === name);
+      const properties = style?.children.find(child => child.localName === "text-properties");
+      const size = properties && attr(properties, "font-size");
+      if (size) return size;
+      name = style && attr(style, "parent-style-name");
+    }
+    return undefined;
   };
   const story = styles.find(node => node.localName === kind)!;
   const paragraphs = story.children.filter(node => node.localName === "p");
   assert.deepEqual(paragraphs.map(fontSize), [`${size}pt`, "11pt", "12pt", `${size}pt`, `${size}pt`]);
+  for (const paragraph of paragraphs) {
+    const style = styles.find(style => style.localName === "style" && attr(style, "name") === attr(paragraph, "style-name"))!;
+    assert.equal(style.children.find(child => child.localName === "text-properties")?.attributes.find(attribute => attribute.localName === "font-size"), undefined, "inherited paragraph size stays in a named parent");
+    const parent = styles.find(node => node.localName === "style" && attr(node, "name") === attr(style, "parent-style-name"))!;
+    assert.ok(styles.find(node => node.localName === "styles")!.children.includes(parent));
+  }
   const runs = [...elements(story)].filter(node => node.localName === "span" && node.text.trim());
   assert.deepEqual(runs.flatMap(node => [...node.text].map(character => [character, fontSize(node)])), [
-    ["Alpha", `${explicit ? 11 : size}pt`], ["Beta", "11pt"], ["Gamma", `${explicit ? 11 : size}pt`],
-    ["Override", "11pt"], ["Character", "11pt"], ["Trailing", "11pt"]
+    ["Alpha", explicit ? "11pt" : undefined], ["Beta", "11pt"], ["Gamma", explicit ? "11pt" : undefined],
+    ["Override", undefined], ["Character", "11pt"], ["Trailing", "11pt"]
+  ].flatMap(([text, size]) => [...text!].map(character => [character, size])));
+  // Editing only the paragraph size must affect inherited spans, including
+  // when their original resolved size equalled the explicit 11pt override.
+  const firstRuns = [...elements(paragraphs[0]!)].filter(node => node.localName === "span" && node.text.trim());
+  assert.deepEqual(firstRuns.flatMap(node => [...node.text].map(character => [character, fontSize(node) ?? "42pt"])), [
+    ["Alpha", explicit ? "11pt" : "42pt"], ["Beta", "11pt"], ["Gamma", explicit ? "11pt" : "42pt"]
   ].flatMap(([text, size]) => [...text!].map(character => [character, size])));
   assert.equal(paragraphs[3]!.text, "");
   assert.equal([...elements(story)].filter(node => node.localName === "line-break").length, 1);

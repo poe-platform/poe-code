@@ -1036,7 +1036,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const name = await story.name(token.range);
                 if (name === "r") {
                   fontFamily = docxFontFamilies[Number(await storyFonts?.runs.get(BigInt(index * 3))) - 1];
-                  style = {fontFamily};
+                  style = {fontFamily, inheritedSize: Boolean(await storyRuns?.storyInheritedSizes.get(BigInt(token.range.start)))};
                   const csPosition = Number(await storyFonts?.runsCs.get(BigInt(index * 2)) ?? 0n);
                   const csLength = Number(await storyFonts?.runsCs.get(BigInt(index * 2 + 1)) ?? 0n);
                   if (csLength) style.fontFamilyCs = new TextDecoder().decode(await storage.read(csPosition, csLength));
@@ -1057,7 +1057,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   const paragraphSize = Number((paragraphRun >> 5n) & 2047n) / 2;
                   content.parts.push({
                     ...(paragraphSize || fontLength || (paragraphRun & 6n) ? {paragraphFont: {
-                      ...(paragraphSize ? {size: paragraphSize} : {}),
+                      ...(paragraphSize ? {size: paragraphSize, inheritedSize: true} : {}),
                       ...(fontLength ? {sourceFontFamily: new TextDecoder().decode(await storage.read(fontPosition, fontLength))} : {}),
                       bold: Boolean(paragraphRun & 2n), italic: Boolean(paragraphRun & 4n)
                     }} : {}),

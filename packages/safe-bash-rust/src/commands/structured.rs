@@ -32043,10 +32043,13 @@ fn eval_sql_having(
                 && eval_sql_having(&trimmed[and_p + 5..], cols, metadata, grp, tables, source_row)?,
         );
     }
-    if upper.starts_with("NOT ") && !upper.starts_with("NOT EXISTS") && !upper.contains(" NOT IN (")
+    if upper.strip_prefix("NOT").is_some_and(|rest| {
+        rest.starts_with('(') || rest.starts_with(char::is_whitespace)
+    }) && !upper.starts_with("NOT EXISTS")
+        && !upper.contains(" NOT IN (")
     {
         return Ok(!eval_sql_having(
-            &trimmed[4..],
+            &trimmed[3..],
             cols,
             metadata,
             grp,
@@ -32722,8 +32725,10 @@ fn eval_sql_row_value(
                 .to_string());
             }
         }
-        if upper.starts_with("NOT ") {
-            let value = eval_sql_row_expr(&s[4..], cols, metadata, row, tables)?;
+        if upper.strip_prefix("NOT").is_some_and(|rest| {
+            rest.starts_with('(') || rest.starts_with(char::is_whitespace)
+        }) {
+            let value = eval_sql_row_expr(&s[3..], cols, metadata, row, tables)?;
             return Ok(if value == SQL_NULL {
                 SQL_NULL
             } else if value.trim().parse::<f64>().unwrap_or(0.0) == 0.0 {
@@ -34139,8 +34144,10 @@ fn eval_sql_group_expr(
                 .to_string());
             }
         }
-        if upper.starts_with("NOT ") {
-            let value = eval_sql_group_expr(&s[4..], cols, metadata, grp, tables, source_row)?;
+        if upper.strip_prefix("NOT").is_some_and(|rest| {
+            rest.starts_with('(') || rest.starts_with(char::is_whitespace)
+        }) {
+            let value = eval_sql_group_expr(&s[3..], cols, metadata, grp, tables, source_row)?;
             return Ok(if value == SQL_NULL {
                 SQL_NULL
             } else if sql_value_text(&value).trim().parse::<f64>().unwrap_or(0.0) == 0.0 {
@@ -35622,9 +35629,11 @@ fn eval_sql_predicate(
         }
     }
 
-    if upper.starts_with("NOT ") {
+    if upper.strip_prefix("NOT").is_some_and(|rest| {
+        rest.starts_with('(') || rest.starts_with(char::is_whitespace)
+    }) {
         return Ok(
-            eval_sql_predicate(&trimmed[4..], columns, metadata, row, tables)?.map(|value| !value),
+            eval_sql_predicate(&trimmed[3..], columns, metadata, row, tables)?.map(|value| !value),
         );
     }
 

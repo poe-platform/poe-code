@@ -1,6 +1,6 @@
-import { statFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
+import { statFuseChildren, statFusePath, realpathFusePath } from "@poe-code/safe-fs/runtime-core";
 import { compileFindExpression, type Entry } from "./expression.js";
-import { basename,FsError,type CommandDefinition,type CommandHandler } from "safe-bash-contracts";
+import { basename,FsError,type CommandDefinition,type CommandHandler,type FuseStat } from "safe-bash-contracts";
 import { isSyncResolved } from "safe-bash-contracts/runtime-control";
 import { writeEncodedBytes } from "safe-bash-io-engine/byte-encoding";
 import { createDirectoryReader } from "safe-bash-io-engine/commands/directory-admission";
@@ -48,12 +48,12 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
       printPos += writeUtf8(printBuf, printPos, escaped);
       printBuf[printPos++] = 10;
     };
-    const visit = async (display: string, depth: number, ancestors: ReadonlySet<string>, root: string, relative: string, knownName?: string): Promise<void> => {
+    const visit = async (display: string, depth: number, ancestors: ReadonlySet<string>, root: string, relative: string, knownName?: string, known?: FuseStat): Promise<void> => {
       if (status.quitRequested) return;
       context.signal.throwIfAborted();
       const path = pathOf(context, display);
       try {
-        let stat = await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
+        let stat = known ?? await statFusePath(context.fs, path, { signal: context.signal, followFinal: false });
         const symlink = stat.type === "symlink";
         if ((follow === "-L" || follow === "-H" && depth === 0) && symlink) {
           try { stat = await statFusePath(context.fs, path, { signal: context.signal }); }
@@ -73,12 +73,13 @@ export function createFindDefinitions(execute: CommandHandler, maxDirectoryEntri
           let parent = display;
           while (parent.endsWith("/")) parent = parent.slice(0, -1);
           const children = await readDirectory(context, path, true);
-          for (const child of children) {
+          const stats = await statFuseChildren(context.fs, path, children.map(child => child.name), { signal: context.signal });
+          for (const [index, child] of children.entries()) {
             if (status.quitRequested) return;
             next ??= new Set(ancestors).add(physical);
             const childDisplay = `${parent}/${child.name}`;
             const childRel = relative ? `${relative}/${child.name}` : child.name;
-            await visit(childDisplay, depth + 1, next, root, childRel, child.name);
+            await visit(childDisplay, depth + 1, next, root, childRel, child.name, stats[index]);
           }
         }
         if (depthFirst && depth >= minDepth) {

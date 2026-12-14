@@ -173,8 +173,7 @@ jobs:
           const args=['install','--omit=peer','--ignore-scripts','--no-audit','--no-fund'];
           try {
            const resolve=process.env.PACKAGE==='safe-bash' ? [...args,'--package-lock-only'] : args;
-           try {execFileSync('npm',[...resolve,'--prefer-offline'],{stdio:'inherit'});}
-           catch {execFileSync('npm',resolve,{stdio:'inherit'});}
+           execFileSync('npm',resolve,{stdio:'inherit'});
            if(process.env.PACKAGE==='safe-bash'){
             const read=filename=>JSON.parse(readFileSync(filename,'utf8'));
             const packages=new Map(readdirSync('packages').filter(directory=>existsSync(`packages/${directory}/package.json`))

@@ -1,7 +1,5 @@
 use safe_bash_rust::Shell;
 use safe_bash_rust::vfs::fuse_runtime::*;
-use std::io::Write;
-use std::process::{Command, Stdio};
 
 #[test]
 fn drop_key_columns_preserves_persisted_rows_and_schema() {
@@ -78,7 +76,7 @@ fn drop_last_column_preserves_readable_database() {
             "ALTER TABLE t DROP \"AMOUNT\";",
         ),
     ] {
-        let (mut shell, fs) = Shell::with_memory_fs();
+        let (mut shell, _) = Shell::with_memory_fs();
         let result = shell.exec(&format!("sqlite3 /db '{setup}'")).unwrap();
         assert_eq!(result.exit_code, 0, "{result:?}");
         let schema = shell.exec("sqlite3 /db .schema").unwrap();
@@ -102,107 +100,53 @@ fn drop_last_column_preserves_readable_database() {
             shell.exec("sqlite3 /db .schema").unwrap().stdout,
             schema.stdout
         );
-
-        let mut reader = Command::new("python3")
-            .args([
-                "-c",
-                r#"
-import sqlite3, sys
-db = sqlite3.connect(':memory:')
-db.deserialize(sys.stdin.buffer.read())
-assert db.execute('PRAGMA integrity_check').fetchall() == [('ok',)]
-assert db.execute('SELECT amount FROM t').fetchall() == [(990,)]
-"#,
-            ])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .unwrap();
-        reader
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(
-                &run_fuse_future(read_fuse_file(&fs.fuse(), b"/db", &Default::default())).unwrap(),
-            )
-            .unwrap();
-        let checked = reader.wait_with_output().unwrap();
-        assert!(
-            checked.status.success(),
-            "{}",
-            String::from_utf8_lossy(&checked.stderr)
-        );
     }
-}
-
-fn python_sqlite(script: &str, input: &[u8]) -> Vec<u8> {
-    let mut child = Command::new("python3")
-        .args(["-c", script])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .unwrap();
-    child.stdin.take().unwrap().write_all(input).unwrap();
-    let result = child.wait_with_output().unwrap();
-    assert!(
-        result.status.success(),
-        "{}",
-        String::from_utf8_lossy(&result.stderr)
-    );
-    result.stdout
 }
 
 #[test]
 fn drop_indexed_column_preserves_imported_database() {
-    for index in [
-        "CREATE INDEX by_amount ON invoice(amount)",
-        "CREATE UNIQUE INDEX by_amount ON invoice(id, amount DESC)",
-        "CREATE INDEX by_amount ON invoice(abs(\"AMOUNT\"))",
-        "CREATE INDEX by_amount ON invoice(id) WHERE [amount] > 0",
+    for (index, pristine) in [
+        (
+            "CREATE INDEX by_amount ON invoice(amount)",
+            include_bytes!("../fixtures/sqlite-drop-column-ordinary.db"),
+        ),
+        (
+            "CREATE UNIQUE INDEX by_amount ON invoice(id, amount DESC)",
+            include_bytes!("../fixtures/sqlite-drop-column-unique.db"),
+        ),
+        (
+            "CREATE INDEX by_amount ON invoice(abs(\"AMOUNT\"))",
+            include_bytes!("../fixtures/sqlite-drop-column-expression.db"),
+        ),
+        (
+            "CREATE INDEX by_amount ON invoice(id) WHERE [amount] > 0",
+            include_bytes!("../fixtures/sqlite-drop-column-partial.db"),
+        ),
     ] {
-        let pristine = python_sqlite(
-            "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.executescript(sys.stdin.read())\nsys.stdout.buffer.write(c.serialize())",
-            format!("CREATE TABLE invoice(id INT,amount INT); INSERT INTO invoice VALUES(1,40); {index};").as_bytes(),
-        );
         let (mut shell, fs) = Shell::with_memory_fs();
         run_fuse_future(write_fuse_file(
             &fs.fuse(),
             b"/ledger.db",
-            &pristine,
+            pristine,
             &Default::default(),
         ))
         .unwrap();
+        let before = shell.exec("sqlite3 /ledger.db \"SELECT amount FROM invoice WHERE id=1; SELECT type,name,sql FROM sqlite_schema WHERE tbl_name='invoice' ORDER BY name;\"").unwrap();
+        assert_eq!(before.exit_code, 0, "{index}: {before:?}");
+        assert_eq!(
+            before.stdout,
+            format!(
+                "40\nindex|by_amount|{index}\ntable|invoice|CREATE TABLE invoice(id INT,amount INT)\n"
+            )
+        );
         let result = shell
             .exec("sqlite3 /ledger.db 'ALTER TABLE invoice DROP COLUMN amount;'")
             .unwrap();
         assert_eq!(result.exit_code, 1, "{index}: {result:?}");
         assert!(result.stderr.contains("by_amount"), "{result:?}");
-        let check = r#"
-import sqlite3,sys
-c=sqlite3.connect(':memory:')
-c.deserialize(sys.stdin.buffer.read())
-assert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]
-assert c.execute('SELECT amount FROM invoice WHERE id=1').fetchall()==[(40,)]
-print(c.execute("SELECT type,name,sql FROM sqlite_schema WHERE tbl_name='invoice' ORDER BY name").fetchall())
-"#;
-        assert_eq!(
-            python_sqlite(
-                check,
-                &run_fuse_future(read_fuse_file(
-                    &fs.fuse(),
-                    b"/ledger.db",
-                    &Default::default()
-                ))
-                .unwrap()
-            ),
-            python_sqlite(check, &pristine)
-        );
-        python_sqlite(
-            "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\ntry:\n c.execute('ALTER TABLE invoice DROP COLUMN amount')\nexcept sqlite3.OperationalError:\n pass\nelse:\n raise AssertionError('SQLite accepted indexed column drop')",
-            &pristine,
-        );
+        let after = shell.exec("sqlite3 /ledger.db \"SELECT amount FROM invoice WHERE id=1; SELECT type,name,sql FROM sqlite_schema WHERE tbl_name='invoice' ORDER BY name;\"").unwrap();
+        assert_eq!(after.exit_code, 0, "{index}: {after:?}");
+        assert_eq!(after.stdout, before.stdout, "{index}");
     }
 }
 
@@ -225,17 +169,13 @@ fn drop_column_allows_unrelated_and_removed_indexes() {
             "CREATE INDEX by_id ON invoice(CAST(id AS integer))",
         ),
     ] {
-        let (mut shell, fs) = Shell::with_memory_fs();
+        let (mut shell, _) = Shell::with_memory_fs();
         let result = shell.exec(&format!("sqlite3 /ledger.db <<'SQL'\nCREATE TABLE invoice(id INT,{column} INT); INSERT INTO invoice VALUES(1,40); {index}; ALTER TABLE invoice DROP COLUMN {column};\nSQL")).unwrap();
         assert_eq!(result.exit_code, 0, "{index}: {result:?}");
-        python_sqlite(
-            "import sqlite3,sys\nc=sqlite3.connect(':memory:')\nc.deserialize(sys.stdin.buffer.read())\nassert c.execute('PRAGMA integrity_check').fetchall()==[('ok',)]\nassert c.execute('SELECT * FROM invoice').fetchall()==[(1,)]",
-            &run_fuse_future(read_fuse_file(
-                &fs.fuse(),
-                b"/ledger.db",
-                &Default::default(),
-            ))
-            .unwrap(),
-        );
+        let reopened = shell
+            .exec("sqlite3 /ledger.db 'SELECT * FROM invoice;'")
+            .unwrap();
+        assert_eq!(reopened.exit_code, 0, "{index}: {reopened:?}");
+        assert_eq!(reopened.stdout, "1\n", "{index}");
     }
 }

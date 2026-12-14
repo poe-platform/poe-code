@@ -6,7 +6,7 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext } from "./retained-input.js";
 
 /** Retain the rendering family and source-name span per run in caller storage. */
-export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering, tableFonts?: IntegerTable): Promise<{inheritedFamilies: IntegerTable; runs: IntegerTable; runsCs: IntegerTable; runsAsian: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
+export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering, tableFonts?: IntegerTable): Promise<{defaultFontFamily(): Promise<string | undefined>; inheritedFamilies: IntegerTable; runs: IntegerTable; runsCs: IntegerTable; runsAsian: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) if (source) {
     for await (const ignored of source.elements(0, source.count, ["rFonts", "lang"], true, true)) { found = true; break; }
@@ -194,5 +194,13 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       }
     }
   }
-  return {inheritedFamilies, runs: fonts, runsCs, runsAsian, paragraphStyles, markers};
+  return {inheritedFamilies, runs: fonts, runsCs, runsAsian, paragraphStyles, markers,
+    // Editable export needs the authored default even without notes. Resolve it
+    // on demand so unused defaults do not affect other conversion paths.
+    async defaultFontFamily() {
+      const selection = (await inherit(paragraphStyle)).western ?? defaults.western;
+      const font = selection ? await westernFont(selection) : undefined;
+      return font ? new TextDecoder().decode(await storage.read(font.source.position, font.source.size)) : undefined;
+    }
+  };
 }

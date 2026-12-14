@@ -154,7 +154,19 @@ export async function editDocumentFields(input: Uint8Array, request: FieldEditRe
         if (node.localName !== "t") {
           // Native controls carry no displayed inner text; keep their lexical
           // whitespace, comments and processing instructions beside the cache.
-          editor.replaceElement(node, textMarkup(node, value) + (node.content.length ? editor.sourceXml(node, new Map(), true) : ""));
+          // Keep an empty cache anchor when clearing a leading control so the
+          // next update cannot consume an authored empty node in a later run.
+          const markup = i === 0 && value === "" ? `<w:t xmlns:w="${node.namespace}"/>` : textMarkup(node, value);
+          editor.replaceElement(node, markup + (node.content.length ? editor.sourceXml(node, new Map(), true) : ""));
+          return;
+        }
+        // Structural replacements create nonempty text segments after controls.
+        // Remove those plain segments before clearing them into persistent empty
+        // nodes; retain authored empties, metadata and every enclosing run.
+        if (i > 0 && field.text[i - 1]!.localName !== "t" && node.text.length > 0 &&
+          node.attributes.every(a => a.namespace === "http://www.w3.org/2000/xmlns/" || a.namespace === "http://www.w3.org/XML/1998/namespace" && a.localName === "space") &&
+          node.content.every(part => part.kind === "text" || part.kind === "cdata")) {
+          editor.replaceElement(node, "");
           return;
         }
         if ([...value].some(c => "\t\r\n".includes(c))) { editor.replaceElement(node, textMarkup(node, value)); return; }

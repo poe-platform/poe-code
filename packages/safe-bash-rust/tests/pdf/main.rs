@@ -12,6 +12,7 @@ mod pdf_groups;
 mod pdf_indexed;
 mod pdf_jpx;
 mod pdf_markup;
+mod pdf_matte;
 mod pdf_opacity;
 mod pdf_path_clipping;
 mod pdf_shading;

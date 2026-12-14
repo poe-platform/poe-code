@@ -564,6 +564,24 @@ impl Image {
                 if matched { 0 } else { 255 }
             }).collect::<Vec<u8>>())
         } else { None };
+        let matte = if rendering && let Some(id) = soft_mask {
+            let (mask_dict, _) = objects.object(id)?;
+            match mask_dict.get(b"Matte") {
+                None => None,
+                Some(value) => match objects.filter_value(value.clone())? {
+                    Value::Word(word) if word.as_ref() == b"null" => None,
+                    Value::Array(values) if values.len() == components && palette.is_none() && !stencil => {
+                        let mut matte = [0.; 4];
+                        for (slot, value) in matte.iter_mut().zip(values) {
+                            *slot = objects.filter_value(value)?.number()?;
+                            if !slot.is_finite() { return None; }
+                        }
+                        Some((id, matte))
+                    }
+                    _ => return None,
+                },
+            }
+        } else { None };
         let mut ink_ranges = [(0., 1.); 4];
         let indexed = palette.is_some();
         if let Some(palette) = palette {
@@ -623,6 +641,24 @@ impl Image {
                     for p in &mut pixels {
                         *p = [p[0], p[0], p[0], 255];
                     }
+                }
+            }
+            if let Some((id, matte)) = matte {
+                // Matte is in the parent image's component space. Undo its
+                // preblend after Decode, before CMYK or ICC conversion.
+                let remaining = limit.checked_sub(pixels.len().checked_mul(4)?)?;
+                let alpha = Self::read(objects, ImageStream::Object(id), matrix, remaining,
+                    ImageRead::Extract { fax: false, jpeg: false, jbig2: false, png: true, tiff: false }, colors)??;
+                if alpha.width != width || alpha.height != height || alpha.components != 1 || alpha.stencil {
+                    return None;
+                }
+                for (p, mask) in pixels.iter_mut().zip(&alpha.pixels) {
+                    let a = f64::from(mask[0]) / 255.;
+                    if a == 0. { continue; } // Fully transparent samples have no recoverable color.
+                    for i in 0..components {
+                        p[i] = ((f64::from(p[i]) - 255. * matte[i] * (1. - a)) / a).round().clamp(0., 255.) as u8;
+                    }
+                    if components == 1 { p[1] = p[0]; p[2] = p[0]; }
                 }
             }
             if components == 4 && format != Some("TIFF") {

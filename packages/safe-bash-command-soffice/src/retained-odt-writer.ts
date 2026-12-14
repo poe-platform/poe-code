@@ -300,6 +300,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
         }
         // Keep adjacent text in one span when its formatting and retained link are identical.
         const coalesced = opened && properties === currentProperties && current?.characterStyle === active?.characterStyle &&
+          current?.tooltip?.position === active?.tooltip?.position && current?.tooltip?.size === active?.tooltip?.size &&
           current?.uri?.position === active?.uri?.position && current?.uri?.size === active?.uri?.size &&
           (!bodyRuby || current?.ruby?.id === active?.ruby?.id && current?.ruby?.annotation === active?.ruby?.annotation) &&
           current?.documentField?.id === active?.documentField?.id &&
@@ -339,7 +340,17 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
               await append(output, escape(uriDecoder.decode(bytes, {stream: true})));
               await yieldTurn(signal);
             }
-            await append(output, `${escape(uriDecoder.decode())}">`);
+            await append(output, `${escape(uriDecoder.decode())}"`);
+            if (active.tooltip) {
+              await append(output, ' office:name="');
+              const tipDecoder = new TextDecoder("utf-8", {ignoreBOM: true});
+              for await (const bytes of read(active.tooltip)) {
+                await append(output, escape(tipDecoder.decode(bytes, {stream: true})));
+                await yieldTurn(signal);
+              }
+              await append(output, `${escape(tipDecoder.decode())}"`);
+            }
+            await append(output, ">");
           }
           if (active && !active.noteLabel && !active.image?.pagePosition) {
             const name = await style("text", `<style:text-properties ${properties}/>`);

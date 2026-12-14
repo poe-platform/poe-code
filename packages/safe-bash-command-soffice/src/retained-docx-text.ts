@@ -65,7 +65,7 @@ import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.j
 
 /** DOCX text extraction retains archive names, relationships, tokens and output. */
 export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, paragraphPictures?: "inline" | "all", footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0): Promise<SofficeSnapshot> {
-  const { signal } = context, encoder = new TextEncoder(), names = new SpanMap(storage, signal), relationships = new SpanMap(storage, signal), hyperlinks = new SpanMap(storage, signal);
+  const { signal } = context, encoder = new TextEncoder(), names = new SpanMap(storage, signal), relationships = new SpanMap(storage, signal), hyperlinks = new SpanMap(storage, signal), linkTips = new SpanMap(storage, signal);
   const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
     const position = storage.allocate(0); let size = 0;
     for await (const bytes of source) { signal.throwIfAborted(); await storage.append(bytes); size += bytes.length; }
@@ -404,7 +404,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const runs = new RetainedSpans(storage, signal), styles = new RetainedSpans(storage, signal), points = new RetainedSpans(storage, signal);
     const marks = new RetainedSpans(storage, signal), bookmarkStarts = new SpanMap(storage, signal);
     const links = xml.elements(linkScope.open + 1, linkScope.end, ["hyperlink"])[Symbol.asyncIterator]();
-    let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined;
+    let link = preserveStyles ? await links.next() : undefined, linkedOwner = -1, uri: SofficeSnapshot | undefined, tooltip: SofficeSnapshot | undefined;
     const owners = docxRubyRuns(xml, linkScope)[Symbol.asyncIterator]();
     let fontFamily: DocxFontFamily | undefined, fontFamilyCs: string | undefined, fontFamilyAsian: string | undefined;
     let sourceFontPosition = 0, sourceFontSize = 0;
@@ -602,10 +602,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         while (link && !link.done && link.value.end < run.first) link = await links.next();
         const linked = link && !link.done && link.value.first < run.first ? link.value : undefined;
         if ((linked?.first ?? -1) !== linkedOwner) {
-          linkedOwner = linked?.first ?? -1; uri = undefined;
+          linkedOwner = linked?.first ?? -1; uri = undefined; tooltip = undefined;
           const id = linked && await xml.attribute(linked, "id");
           if (id) uri = await hyperlinks.get(await retain(xml.xml.value(id, true)));
           if (linked) {
+            const tip = await xml.attribute(linked, "tooltip");
+            if (tip?.length && documentBlocks?.preserveTextCase) {
+              const value = await retain(xml.xml.value(tip, true));
+              if (value.size) {
+                tooltip = await linkTips.get(value);
+                if (!tooltip) {tooltip = value; await linkTips.set(value, value);}
+              }
+            }
             const anchor = await xml.attribute(linked, "anchor"), target = uri;
             if (anchor && (target || anchor.length)) uri = await retain((async function* () {
               if (target) yield* read(target);
@@ -666,9 +674,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[87] = underline;
           bytes[88] = image ? 3 : 0;
           const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
-          if (!image && !math && (baselineReset || characterStyle || shadingNone || language || documentField || hidden !== undefined || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
+          if (!image && !math && (tooltip || baselineReset || characterStyle || shadingNone || language || documentField || hidden !== undefined || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({baselineReset, characterStyle, language, documentField, hidden, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({tooltip, baselineReset, characterStyle, language, documentField, hidden, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
           if (background && !image && !math && !(bytes[118] & 2)) {

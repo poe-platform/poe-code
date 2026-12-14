@@ -111,7 +111,7 @@ it("streams long UTF-8 targets and labels through table cells and final runs", a
 
 for (const mode of ["success", "input limit", "output limit", "storage", "publish", "cancel"] as const) it(`bounds hyperlink ODT I/O and cleans up on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode), saved = encode("previous");
-  const input = document('<w:p><w:hyperlink r:id="link" w:anchor=""><w:r><w:t>Open target</w:t></w:r></w:hyperlink></w:p>', "https://example.test/reference");
+  const input = document('<w:p><w:hyperlink r:id="link" w:anchor="" w:tooltip="Open the reference section"><w:r><w:t>Open target</w:t></w:r></w:hyperlink></w:p>', "https://example.test/reference");
   const source = mode === "storage" || mode === "success" ? createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(input)), "word/padding.bin": new Uint8Array(9 * 1024 * 1024)}) : input;
   await writeFuseFile(fs, "/source.docx", source); await writeFuseFile(fs, "/source.odt", saved);
   const handles = new Set<unknown>();
@@ -229,6 +229,39 @@ it(`preserves external relationship anchors and link boundaries: ${name} (${rout
   assert.deepEqual(content.filter(node => node.localName === "a").map(link => [text(link), attr(link, "href")]),
     anchors.map((anchor, index) => [labels[index], uri + (anchor === undefined ? "" : "#" + anchor)]));
   assert.deepEqual(content.filter(node => node.localName === "p").map(text), [labels.slice(0, anchors.length).join("")]);
+  assert.deepEqual(route === "async" ? files.get("/source.docx") : await readFuseFile(fs, "/source.docx"), original);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
+});
+
+// Screen-tip values recorded from @matbee/libreoffice-converter 2.7.2 WASM.
+for (const [name, tips] of [
+  ["ascii", ["Open the reference section"]],
+  ["unicode", ["Résumé 中文 αβ"]],
+  ["escaped", ['Quoted "text" & <details>\nnext']],
+  ["absent", [undefined]],
+  ["forward", ["First tip", "Second tip", undefined]],
+  ["reverse", [undefined, "Second tip", "First tip"]],
+  ["identical", ["Same tip", "Same tip"]],
+  ["long", ["目é".repeat(17000) + '&"<>']]
+] as const) for (const route of name === "forward" ? ["async", "file", "command"] as const : ["async"] as const)
+it(`retains hyperlink screen tips and their boundaries: ${name} (${route})`, async () => {
+  const input = document("<w:p>" + tips.map((tip, index) =>
+    `<w:hyperlink r:id="link"${tip === undefined ? "" : ` w:tooltip="${escape(tip)}"`}><w:r><w:t>Label${index}</w:t></w:r></w:hyperlink>`
+  ).join("") + "</w:p>");
+  const original = input.slice(), fs = createMemoryFuseFileSystem(), files = new Map([["/source.docx", input]]);
+  await writeFuseFile(fs, "/source.docx", input); await writeFuseFile(fs, "/source.odt", encode("previous"));
+  const args = ["--headless", "--convert-to", "odt", "/source.docx"];
+  const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) {assert.fail(decode(bytes));}};
+  const result = route === "async" ? await runSofficeCli(args, files) : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr}) : await createSofficeCommand().execute({
+    command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr
+  });
+  assert.equal(result.exitCode, 0);
+  const content = inspect(route === "async" ? files.get("/source.odt")! : await readFuseFile(fs, "/source.odt"));
+  const links = content.filter(node => node.localName === "a");
+  assert.deepEqual(links.map(link => [text(link), attr(link, "href"), attr(link, "name")]),
+    name === "identical" ? [["Label0Label1", target, "Same tip"]] : tips.map((tip, index) => [`Label${index}`, target, tip?.replaceAll("\n", " ")]));
+  for (const link of links) if (attr(link, "name") !== undefined)
+    assert.equal(link.attributes.find(attribute => attribute.localName === "name")?.namespace, "urn:oasis:names:tc:opendocument:xmlns:office:1.0");
   assert.deepEqual(route === "async" ? files.get("/source.docx") : await readFuseFile(fs, "/source.docx"), original);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
 });

@@ -128,6 +128,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       documentBlocks.documentLanguage = await retainDocumentProperty(storage, core, context, "language");
       documentBlocks.documentCreated = await retainDocumentProperty(storage, core, context, "created", "http://purl.org/dc/terms/");
       documentBlocks.documentSubject = await retainDocumentProperty(storage, core, context, "subject");
+      documentBlocks.documentDescription = await retainDocumentProperty(storage, core, context, "description");
       documentBlocks.documentAuthor = await retainDocumentProperty(storage, core, context, "creator");
     }
   }

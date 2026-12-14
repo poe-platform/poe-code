@@ -36,6 +36,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   bodyTextOriginOffset?: number;
   documentKeywords?: SofficeSnapshot | undefined;
   documentSubject?: SofficeSnapshot | undefined;
+  documentDescription?: SofficeSnapshot | undefined;
   documentAuthor?: SofficeSnapshot | undefined;
   documentTitle?: SofficeSnapshot | undefined;
   documentLanguage?: SofficeSnapshot | undefined;

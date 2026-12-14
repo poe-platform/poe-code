@@ -38,14 +38,27 @@ for (const name of ["ss-5.pdf", "clear-linear.pdf", "encrypted-flat.pdf", "decry
       expect(before?.kind).toBe("stream"); expect(after?.kind).toBe("stream");
       if (before?.kind === "stream" && after?.kind === "stream") expect(Buffer.from(after.rawBytes)).toEqual(Buffer.from(before.rawBytes));
     }
+    const xfaPackets = (doc: PdfDocument) => {
+      const form = doc.cos.resolveDict(dictGet(doc.cos.resolveDict(doc.cos.rootRef)!, "AcroForm"))!;
+      const xfa = doc.cos.resolve(dictGet(form, "XFA"));
+      if (xfa?.kind !== "array") throw new Error("Missing SS-5 XFA packets");
+      return xfa.items.map(item => {
+        const value = doc.cos.resolve(item);
+        if (value?.kind === "string") return decodePdfString(value);
+        if (value?.kind === "stream") return Buffer.from(doc.cos.decodeStream(value));
+        throw new Error("Invalid XFA packet");
+      });
+    };
+    expect(xfaPackets(output)).toEqual(xfaPackets(original));
     if (fill) {
-      let selected = 0;
+      let selected = 0, matched = 0;
       for (const object of output.cos.objects.values()) {
         if (object.value.kind !== "dict") continue;
         const field = object.value, title = dictGet(field, "T");
         if (title?.kind !== "string") continue;
         const expected = expectedValues[decodePdfString(title).replace(/\[0\]$/, "")];
         if (expected === undefined) continue;
+        matched++;
         const value = dictGet(field, "V");
         expect(value?.kind === "name" ? value.decoded : value?.kind === "string" ? decodePdfString(value) : undefined).toBe(expected);
         if (value?.kind === "name") {
@@ -63,9 +76,12 @@ for (const name of ["ss-5.pdf", "clear-linear.pdf", "encrypted-flat.pdf", "decry
               return [entry.key.decoded, Buffer.from(stream.rawBytes)];
             });
           };
-          expect(appearances(output)).toEqual(appearances(original)); selected++;
+          const states = appearances(output);
+          expect(states).toEqual(appearances(original));
+          expect(states.map(([name]) => name)).toContain(expected); selected++;
         }
       }
+      expect(matched).toBe(44);
       expect(selected).toBe(6);
       const fields = output.getFormFields();
       for (const [name, value] of Object.entries(expectedValues)) {

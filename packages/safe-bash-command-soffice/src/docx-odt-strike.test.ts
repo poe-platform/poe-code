@@ -106,3 +106,22 @@ for (const mode of ["input limit", "output limit", "cancel"] as const) it(`prese
   assert.deepEqual(await readFuseFile(fs, "/source.odt"), saved);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
 });
+
+for (const placement of ["direct", "character"] as const)
+for (const enabled of [0, 1])
+it(`replaces inherited double strike in editable ODT (${placement}, strike=${enabled})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-body-strike-reset/dstrike-strike${enabled}-${placement}.docx`, import.meta.url)));
+  const original = input.slice(), files = new Map([["/source.docx", input]]);
+  const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
+  assert.equal(result.exitCode, 0, result.stderr);
+  assert.deepEqual(input, original);
+  const runs = inspect(files.get("/source.odt")!);
+  assert.equal(runs.map(run => run.text).join(""), "Mix Ab12");
+  for (const run of runs) {
+    assert.equal(run.strike, enabled ? "single" : "none");
+    assert.equal(attr(run.properties, "text-line-through-style"), enabled ? "solid" : "none");
+    assert.equal(attr(run.properties, "text-line-through-type"), enabled ? "single" : "none");
+    assert.equal(attr(run.properties, "font-size"), "12pt");
+    assert.equal(attr(run.properties, "font-family"), "Arial");
+  }
+});

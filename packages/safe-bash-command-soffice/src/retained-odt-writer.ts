@@ -243,7 +243,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (active.highlight ? ` fo:background-color="#${typeof active.highlight === "string" ? active.highlight : "FFFF00"}"` : "") + (active.underline ? ` style:text-underline-style="${active.underline === 4 ? "wave" : active.underline === 5 ? "dotted" : active.underline === 6 ? "dash" : "solid"}" style:text-underline-type="${active.underline === 2 ? "double" : "single"}"` : "") +
             (active.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +
             (active.underline && active.underlineColor ? ` style:text-underline-color="#${active.underlineColor}"` : "") +
-            (active.strike ? ' style:text-line-through-style="solid"' + (active.strike === "double" ? ' style:text-line-through-type="double"' : "") : "") + (active.smallCaps ? ' fo:font-variant="small-caps"' : "") +
+            ` style:text-line-through-style="${active.strike ? "solid" : "none"}" style:text-line-through-type="${active.strike === "double" ? "double" : active.strike ? "single" : "none"}"` + (active.smallCaps ? ' fo:font-variant="small-caps"' : "") +
             (active.caps ? ' fo:text-transform="uppercase"' : "") +
             (locale?.length === 2 ? ` fo:language="${escape(locale[0]!)}" fo:country="${escape(locale[1]!)}"` : "") +
             (active.position ? ` style:text-position="${active.position * 50 / (size ?? 11)}% 100%"` :

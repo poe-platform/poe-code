@@ -108,7 +108,7 @@ for (const route of ["async", "file", "command"] as const) it(`preserves mixed h
       assert.equal(story.filter(node => node.localName === "page-number").length, 1);
       assert.equal(story.filter(node => node.localName === "page-count").length, 1);
     }
-    assert.deepEqual(runs(content), [{text: "Body", family: undefined, size: undefined, underline: undefined, strike: undefined, italic: "italic", bold: "bold", color: "#654321"}]);
+    assert.deepEqual(runs(content), [{text: "Body", family: undefined, size: undefined, underline: undefined, strike: "none", italic: "italic", bold: "bold", color: "#654321"}]);
   } finally {await fs.destroy();}
 });
 

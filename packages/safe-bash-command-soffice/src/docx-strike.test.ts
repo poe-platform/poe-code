@@ -326,7 +326,7 @@ it(`inherits body single strike with style precedence and resets (${mode})`, asy
 
 // Recorded LibreOffice WASM 24.8.8.0 (converter 2.7.2): each supplied
 // body-style case is pixel-identical to its plain/single/double control.
-for (const mode of ["sync", "file"] as const)
+for (const mode of ["sync", "file", "command", "async"] as const)
 it(`clears inherited body strike on an explicit stronger reset (${mode})`, async t => {
   const controls: ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]>[] = [];
   for (const name of ["plain", "strike", "dstrike"]) {
@@ -352,16 +352,23 @@ it(`clears inherited body strike on an explicit stronger reset (${mode})`, async
     ["strike-strike0-direct", 0], ["strike-strike0-character", 0],
     ["strike-strike1-direct", 1], ["strike-strike1-character", 0],
     ["strike-dstrike0-direct", 0], ["strike-dstrike0-character", 0],
-    ["strike-dstrike1-direct", 2]
-  ] as const) await t.test(name, async () => {
-    const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-body-strike-reset/${name}.docx`, import.meta.url)));
-    const original = input.slice(), result = await convert(input, mode);
-    assert.equal(result.exitCode, 0, result.stderr);
-    assert.deepEqual(input, original);
-    const pdf = PdfDocument.load(result.output);
-    assert.equal(pdf.pageCount, 1);
-    const display = pdf.getPage(0).evaluateDisplayList();
-    assert.deepEqual(display.glyphs, controls[strokes]!.glyphs, "reset preserves glyphs, sizes and placement");
-    assert.deepEqual(display.paths, controls[strokes]!.paths, "strike mode matches the recorded direct control");
-  });
+    ["strike-dstrike1-direct", 2], ["strike-dstrike1-character", 2],
+    ["dstrike-strike0-direct", 0], ["dstrike-strike0-character", 0],
+    ["dstrike-strike1-direct", 1], ["dstrike-strike1-character", 1],
+    ["dstrike-dstrike0-direct", 0], ["dstrike-dstrike0-character", 0],
+    ["dstrike-dstrike1-direct", 2], ["dstrike-dstrike1-character", 2]
+  ] as const) {
+    if ((mode === "command" || mode === "async") && !name.startsWith("dstrike-strike")) continue;
+    await t.test(name, async () => {
+      const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-body-strike-reset/${name}.docx`, import.meta.url)));
+      const original = input.slice(), result = await convert(input, mode);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.deepEqual(input, original);
+      const pdf = PdfDocument.load(result.output);
+      assert.equal(pdf.pageCount, 1);
+      const display = pdf.getPage(0).evaluateDisplayList();
+      assert.deepEqual(display.glyphs, controls[strokes]!.glyphs, "reset preserves glyphs, sizes and placement");
+      assert.deepEqual(display.paths, controls[strokes]!.paths, "strike mode matches the recorded direct control");
+    });
+  }
 });

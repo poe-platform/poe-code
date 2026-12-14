@@ -157,7 +157,10 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const shading = pdf ? child(properties, "shd") ?? inheritedProperty(characterStyle, "shd") ?? inheritedProperty(paragraphStyle, "shd") ?? tableShading ?? child(defaults, "shd") : undefined;
     const background = shading ? docxShading(attribute(shading, "val"), attribute(shading, "fill"), attribute(shading, "color"), false, "run") : undefined;
     const highlight = pdf ? child(properties, "highlight") ?? inheritedProperty(paragraphStyle, "highlight") ?? tableHighlight : undefined;
-    const doubleStrike = pdf ? child(properties, "dstrike") ?? inheritedProperty(characterStyle, "dstrike") ?? inheritedProperty(paragraphStyle, "dstrike") ?? (strongerStrike ? undefined : tableDoubleStrike) ?? child(defaults, "dstrike") : undefined;
+    // Either stronger strike tag replaces the body mode; numbering keeps independent flags.
+    const doubleStrike = pdf ? child(properties, "dstrike") ??
+      (!word(run, "lvl") && (child(properties, "strike") || characterStrike !== undefined && characterStrike !== "double") ? undefined :
+        inheritedProperty(characterStyle, "dstrike") ?? inheritedProperty(paragraphStyle, "dstrike") ?? (strongerStrike ? undefined : tableDoubleStrike) ?? child(defaults, "dstrike")) : undefined;
     const inheritedUnderline = (style: XmlElement | undefined) => {
       let result: XmlElement | undefined;
       for (let count = 0; style; count++) {

@@ -142,7 +142,7 @@ for (const route of ["async", "file", "command"] as const) it(`preserves mixed h
       assert.equal(story.filter(node => node.localName === "page-number").length, 1);
       assert.equal(story.filter(node => node.localName === "page-count").length, 1);
     }
-    assert.deepEqual(runs(content), [{text: "Body", underline: "solid", type: "single", mode: undefined, underlineColor: undefined, strike: undefined, strikeType: undefined, strikeWidth: undefined, italic: "normal", bold: "bold", color: "#654321"}]);
+    assert.deepEqual(runs(content), [{text: "Body", underline: "solid", type: "single", mode: undefined, underlineColor: undefined, strike: "none", strikeType: "none", strikeWidth: undefined, italic: "normal", bold: "bold", color: "#654321"}]);
   } finally {await fs.destroy();}
 });
 

@@ -379,8 +379,9 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (background) { active = await highlight(definitions, background, active); highlighted = true; }
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
-      // An explicit character reset clears inherited single strike after toggles.
+      // Character strike replaces the paragraph mode; retain positive single-strike toggles.
       if (characterStrike === false) active &= ~(1n << 42n);
+      if (characterStrike !== undefined) inheritedDoubleStrike = characterStrike === "double";
       // Character case replaces the paragraph mode; retain positive style toggles.
       if (inheritedCase !== undefined) active &= ~17n | inheritedCase;
       // Character relief replaces the paragraph mode; retain positive style toggles.
@@ -524,7 +525,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         activeLanguage = await language(document, properties) ?? activeLanguage;
         const directDoubleStrike = await doubleStrike(document, properties);
         if (directDoubleStrike === false) active &= ~(1n << 42n);
-        activeDoubleStrike = directDoubleStrike ?? activeDoubleStrike;
+        activeDoubleStrike = directDoubleStrike ?? (pdf && await child(document, properties, "strike") ? false : activeDoubleStrike);
         activeBorder = await runBorder(document, properties) ?? activeBorder;
         activeShading = await runShading(document, properties) ?? activeShading;
         const shadow = pdf && await child(document, properties, "shadow");

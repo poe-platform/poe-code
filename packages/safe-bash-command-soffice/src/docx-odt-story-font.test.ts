@@ -105,7 +105,7 @@ for (const route of ["async", "file", "command"] as const) it(`preserves mixed h
       const paragraphs = story.filter(node => node.localName === "p");
       assert.deepEqual(runs([...elements(paragraphs[0]!)]).flatMap(run => Array.from(run.text, character => ({...run, text: character}))),
         cases.flatMap(([text, , family, size]) => Array.from(text, character => ({text: character, family, size, underline: "solid", strike: "solid", italic: "italic", bold: "bold", color: "#123456"}))));
-      assert.deepEqual(runs([...elements(paragraphs[1]!)]), ["1", "1"].map(text => ({text, family: undefined, size: undefined, underline: undefined, strike: undefined, italic: "normal", bold: undefined, color: undefined})));
+      assert.deepEqual(runs([...elements(paragraphs[1]!)]), ["1", "1"].map(text => ({text, family: undefined, size: undefined, underline: "none", strike: "none", italic: "normal", bold: undefined, color: undefined})));
       assert.deepEqual(story.filter(node => node.localName === "p").map(text), [cases.map(([text]) => text).join(""), "11"]);
       assert.equal(story.filter(node => node.localName === "page-number").length, 1);
       assert.equal(story.filter(node => node.localName === "page-count").length, 1);

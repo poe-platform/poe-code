@@ -8805,7 +8805,7 @@ fn cmd_numfmt(
         if from_stdin && header_lines != 0 {
             header_lines -= 1;
             out.push_str(rest);
-            if has_term && !nul {
+            if has_term && !nul && !zero_terminated {
                 out.push(sep_char);
             }
             return true;

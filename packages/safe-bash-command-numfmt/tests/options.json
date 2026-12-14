@@ -1,6 +1,64 @@
 [
   {
     "args": [
+      "-z",
+      "--header=1"
+    ],
+    "stdin": "h\u00001000\u0000",
+    "stdout": "h1000\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--zero-terminated",
+      "--header=2"
+    ],
+    "stdin": "a\u0000b\u00001000\u0000",
+    "stdout": "ab1000\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-z",
+      "--header=1"
+    ],
+    "stdin": "\u00001000\u0000",
+    "stdout": "1000\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-z"
+    ],
+    "stdin": "1000\u0000",
+    "stdout": "1000\u0000",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "--header=1"
+    ],
+    "stdin": "h\n1000\n",
+    "stdout": "h\n1000\n",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
+      "-z",
+      "--header=1"
+    ],
+    "stdin": "h",
+    "stdout": "h",
+    "stderr": "",
+    "exitCode": 0
+  },
+  {
+    "args": [
       "--header=1",
       "--to=iec"
     ],

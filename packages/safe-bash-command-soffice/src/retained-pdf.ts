@@ -2065,6 +2065,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (range.space) {
               const {size: paintSize, baselineRise, layoutSize} = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const rise = active?.baselineRise ?? baselineRise;
+              if (layoutLoss && active?.smallCaps && paintedSize !== paintSize) {
+                x += layoutLoss; runLeft += layoutLoss; layoutLoss = 0;
+                await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+              }
               if (rise) await pdf.append(`${rise} Ts\n`);
               const kern = kernEnabled ? runKerning(paintedCharacter, " ", previousPaintedStyle?.bold ?? heading, !!previousPaintedStyle?.italic, previousPaintedStyle?.fontFamily) * paintedSize * (previousPaintedStyle?.horizontalScale ?? 100) / 100 : 0;
               if (kern) { x += kern; await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`); }
@@ -2208,6 +2212,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 hardBlank ||= value.includes("\u00a0");
                 for (const part of active?.smallCaps ? docxSmallCaps(value, paintSize, active.turkishCase) : [{text: value, size: paintSize}]) {
                   signal.throwIfAborted();
+                  // A small-caps size change starts a new layout portion.
+                  if (layoutLoss && active?.smallCaps && paintedSize !== part.size) {
+                    x += layoutLoss; layoutLoss = 0;
+                    await pdf.append(`${scale} 0 0 1 ${x} ${y} Tm\n`);
+                  }
                   let patternLeft = x, firstWaveCharacter = true;
                   const tracking = docxCharacterSpacing(active?.characterSpacing, part.size);
                   const layoutTracking = preciseTracking ? docxFitSpacing(active?.characterSpacing, part.size) : tracking;
@@ -2259,7 +2268,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         run = "";
                       }
                       if (active.emphasis) {
-                        const segments = docxEmphasisPath(character, active.emphasis, x + paintOffset, y + rise, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, scale);
+                        // Emphasis follows layout positions independently of integer PDF glyph widths.
+                        const segments = docxEmphasisPath(character, active.emphasis, x + layoutLoss, y + rise, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, scale);
                         if (segments.length) {
                           let path = "";
                           for (const segment of segments) {

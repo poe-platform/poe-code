@@ -904,7 +904,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
         else if (run.localName === "t" || run.localName === "tab") {
           const value = run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text) : run.text;
           // Preserve imported spaces independently of whether the run has explicit formatting.
-          if (pdf) styles.push({preserveSpace: true, start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset});
+          if (pdf) styles.push({preserveSpace: true, start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset});
           text += value;
         }
         else if (pdf && resolveNotes.has(run.localName)) {
@@ -2062,7 +2062,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           };
           // PDF glyph widths are truncated; the next styled portion and its
           // background still use the font's full layout advances.
-          let layoutLoss = 0, spacingLoss = 0, paintStyleIndex = styleIndex, afterTab = false;
+          let layoutLoss = 0, spacingLoss = 0, paintStyleIndex = styleIndex, afterTab = false, paintedSize = size;
           let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined;
           let previousStyle: typeof styles[number] | undefined;
           let background: {active: typeof styles[number]; rect: {kind: "rect"; x: number; y: number; width: number; height: number}} | undefined;
@@ -2186,6 +2186,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               changeRunBorder(active);
               const script = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const spaceSize = sized ? script.size : size, rise = active?.baselineRise ?? script.baselineRise;
+              if (layoutLoss && active?.smallCaps && paintedSize !== spaceSize) { x += layoutLoss; layoutLoss = 0; }
+              paintedSize = spaceSize;
               if (sized) font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic, "", bodyPaint);
               // Writer paints each styled portion at its layout origin. Within
               // a portion it uses whole-twip spacing and integer PDF adjustments.
@@ -2336,6 +2338,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const {size: paintSize, layoutSize} = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
                 const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
                 for (const segment of active?.smallCaps ? docxSmallCaps(part, paintSize, active.turkishCase) : [{text: part, size: paintSize}]) {
+                  // A small-caps size change starts a new layout portion.
+                  if (layoutLoss && active?.smallCaps && paintedSize !== segment.size) { x += layoutLoss; layoutLoss = 0; }
+                  paintedSize = segment.size;
                   font = runFont(active?.fontFamily, bold, italic, segment.text, bodyPaint);
                   const tracking = docxCharacterSpacing(active?.characterSpacing, segment.size);
                   const trackingLoss = preciseTracking ? docxFitSpacing(active?.characterSpacing, segment.size) - tracking : 0;
@@ -2385,7 +2390,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     ]});
                     page.setContentAst(content);
                   }
-                  if (active?.emphasis) page.drawPath(docxEmphasisPath(segment.text, active.emphasis, paintX, y + rise, segment.size, bold, italic, active.fontFamily, (active.horizontalScale ?? 100) / 100), {fill: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color, fillRule: "evenodd"});
+                  // Emphasis follows layout positions independently of integer PDF glyph widths.
+                  if (active?.emphasis) page.drawPath(docxEmphasisPath(segment.text, active.emphasis, x + layoutLoss, y + rise, segment.size, bold, italic, active.fontFamily, (active.horizontalScale ?? 100) / 100), {fill: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color, fillRule: "evenodd"});
                   const advance = (rotation ? docxRotationAdvance(segment.text, {...active, size: segment.size, horizontalScale: 100, characterSpacing: 0}) : !block.pagePosition && active?.verticalAlign ? docxFitWidth(segment.text, layoutSize * segment.size / paintSize, bold, !!italic, active.fontFamily) : font.widthOfTextAtSize(segment.text, segment.size)) * (active?.horizontalScale ?? 100) / 100 + Math.max(0, tracking);
                   const underline = (active?.underline === 1 || active?.underline === 3) && active.underlineOffset === undefined ? docxSingleUnderline(segment.size, active.bold, !!active.italic, active.fontFamily) : undefined;
                   const underlinePaint = active?.underlineColor ?? paint;

@@ -505,8 +505,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (!span) continue;
       if (plainText && name === "br" && await fieldValue(await xml.attribute(run, "type")) === "page") pageBreaks++;
       const inherited = (name === "t" || table && (name === "br" || name === "cr") || math || resolveNotes.has(name)) ? await runProperties?.runs.get(BigInt(run.name.start)) ?? 0n : 0n;
-      const caps = Boolean(inherited & 1n) && !resolveNotes.has(name) && !!documentBlocks?.preserveTextCase;
-      if (inherited & 1n && !resolveNotes.has(name) && !caps) {
+      const caps = Boolean(inherited & 1n) && !resolveNotes.has(name);
+      if (caps && !documentBlocks?.preserveTextCase) {
         const turkishCase = Boolean(await runProperties?.turkishCase.get(BigInt(run.name.start)));
         const source = span, decoder = new TextDecoder("utf-8", {ignoreBOM: true});
         span = await retain((async function* () {

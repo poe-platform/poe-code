@@ -83,12 +83,28 @@ for (const failure of ["output limit", "cancel publication"] as const) test(`Lat
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Its mark extraction
 // attaches text to the base and leaves the painted mark empty; compare the
 // whole logical string canonically and each painted glyph's geometry.
-for (const route of [runSofficeCli, runSofficeCliSync]) test(`Latin cluster controls match recorded WASM (${route.name})`, async () => {
+for (const route of ["async", "sync", "command", "file"] as const) test(`Latin cluster controls match recorded WASM (${route})`, async () => {
   for (const [name, expected] of Object.entries(reference)) {
+    if ((route === "command" || route === "file") && name !== "caps-acute-nfc") continue;
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-latin-clusters/${name}.docx`, import.meta.url)));
-    const original = input.slice(), files = new Map([["/input.docx", input]]);
-    const result = await route(args, files);
-    assert.equal(result.exitCode, 0, `${name}: ${result.stderr}`);
+    const original = input.slice(), files = new Map<string, Uint8Array>([["/input.docx", input]]);
+    if (route === "sync" || route === "async") {
+      const result = await (route === "sync" ? runSofficeCliSync(args, files) : runSofficeCli(args, files));
+      assert.equal(result.exitCode, 0, `${name}: ${result.stderr}`);
+    } else {
+      const fs = createMemoryFuseFileSystem();
+      let stderr = "";
+      const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
+      try {
+        await writeFuseFile(fs, "/input.docx", input);
+        const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+          : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs,
+            ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+        assert.equal(result.exitCode, 0, `${name}: ${stderr}`);
+        files.set("/input.pdf", await readFuseFile(fs, "/input.pdf"));
+        assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+      } finally {await fs.destroy();}
+    }
     const glyphs = PdfDocument.load(files.get("/input.pdf")!).getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join("").normalize("NFC"), expected.map(g => g[0]).join("").normalize("NFC"), name);
     assert.equal(glyphs.length, expected.length, name);

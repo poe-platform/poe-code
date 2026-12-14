@@ -48,24 +48,26 @@ for (const mode of ["command", "file", "async", "sync"] as const) {
     });
 
   for (const context of ["body", "table"])
-  for (const kind of ["clear", "solid"])
-    for (const variant of ["direct", "small", "inherited", "reset"])
-      it(`paints ${kind} run shading ${variant} in ${context} (${mode})`, async () => {
+  for (const small of [false, true])
+  it(`paints ${small ? "small" : "regular"} run shading in ${context} (${mode})`, async t => {
+    const font = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>';
+    const regular = font + '<w:sz w:val="24"/>';
+    const target = font + `<w:sz w:val="${small ? 24 : 48}"/><w:color w:val="CC0000"/>`;
+    const body = (paint: string) => {
+      const paragraph = `<w:p>${run("Before ", regular)}${run("HH HH", target + paint)}${run(" After", regular)}</w:p>`;
+      return (context === "table" ? `<w:tbl><w:tblGrid><w:gridCol w:w="7200"/></w:tblGrid><w:tr><w:tc>${paragraph}</w:tc></w:tr><w:tr><w:tc><w:p>${run("Next row", regular)}</w:p></w:tc></w:tr></w:tbl>` : paragraph) + `<w:p>${run("Second body paragraph.", regular)}</w:p>`;
+    };
+    const control = await convert(document(body("")));
+    for (const kind of ["clear", "solid"])
+    for (const variant of ["direct", "small", "inherited", "reset"].filter(variant => (variant === "small") === small))
+      await t.test(`paints ${kind} run shading ${variant} in ${context} (${mode})`, async () => {
         const shading = `<w:shd w:val="${kind}" w:fill="FFFF00" w:color="0000FF"/>`;
-        const font = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>';
-        const regular = font + '<w:sz w:val="24"/>';
         const properties = variant === "inherited" || variant === "reset"
           ? '<w:rStyle w:val="Shade"/>' + (variant === "reset" ? '<w:shd w:val="nil"/>' : "") : shading;
         const styles = `<w:style w:type="character" w:styleId="Base"><w:rPr>${shading}</w:rPr></w:style><w:style w:type="character" w:styleId="Shade"><w:basedOn w:val="Base"/></w:style>`;
-        const target = font + `<w:sz w:val="${variant === "small" ? 24 : 48}"/><w:color w:val="CC0000"/>`;
-        const body = (paint: string) => {
-          const paragraph = `<w:p>${run("Before ", regular)}${run("HH HH", target + paint)}${run(" After", regular)}</w:p>`;
-          return (context === "table" ? `<w:tbl><w:tblGrid><w:gridCol w:w="7200"/></w:tblGrid><w:tr><w:tc>${paragraph}</w:tc></w:tr><w:tr><w:tc><w:p>${run("Next row", regular)}</w:p></w:tc></w:tr></w:tbl>` : paragraph) + `<w:p>${run("Second body paragraph.", regular)}</w:p>`;
-        };
         const result = await convert(document(body(properties), styles));
         assert.equal(result.exitCode, 0, result.stderr);
         const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
-        const control = await convert(document(body("")));
         assert.equal(control.exitCode, 0, control.stderr);
         const plain = PdfDocument.load(control.output).getPage(0).evaluateDisplayList().glyphs;
         assert.equal(page.glyphs.length, plain.length);
@@ -92,6 +94,7 @@ for (const mode of ["command", "file", "async", "sync"] as const) {
         const covered = page.glyphs.filter(g => rects.some(r => g.matrix[4] + g.advanceWidth / 2 > r[0]! && g.matrix[4] + g.advanceWidth / 2 < r[2]! && g.baselineY > r[1]! && g.baselineY < r[3]!));
         assert.equal(covered.map(g => g.unicode).join(""), "HH HH", "includes spaces and excludes neighbors");
       });
+  });
 }
 
 for (const failure of ["input limit", "output limit", "cancel"] as const)

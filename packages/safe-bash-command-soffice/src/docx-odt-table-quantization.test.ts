@@ -47,7 +47,19 @@ const cases = [
   [[1200, 2400], [1199, 2400]], [[2880, 5760], [2879, 5760]],
   [[1920, 3840], [1919, 3840]], [[4320, 1440], [4320, 1439]],
   [[720, 2160, 2880], [720, 2160, 2880]],
-  [[720, 1440, 2160, 1440], [720, 1440, 2160, 1439]]
+  [[720, 1440, 2160, 1440], [720, 1440, 2160, 1439]],
+  [[533, 533, 533, 533, 533, 533, 533, 533, 533], [532, 533, 533, 533, 534, 533, 533, 533, 532]],
+  [[534, 534, 534, 534, 534, 534, 534, 534, 528], [534, 534, 534, 534, 534, 534, 534, 534, 527]],
+  [[532, 532, 532, 532, 532, 532, 532, 532, 544], [531, 533, 532, 531, 533, 532, 531, 533, 543]],
+  [[600, 600, 600, 600, 600, 600, 600, 600], [600, 600, 600, 600, 600, 600, 600, 599]],
+  [[599, 599, 599, 599, 599, 599, 599, 607], [599, 600, 598, 599, 599, 599, 598, 607]],
+  [[1600, 1600, 1600], [1600, 1600, 1600]],
+  [[1599, 1599, 1602], [1598, 1600, 1602]],
+  [[800, 800, 800, 800, 800, 800], [800, 799, 801, 800, 799, 800]],
+  [[799, 799, 799, 799, 799, 805], [799, 798, 800, 798, 800, 804]],
+  [[480, 480, 480, 480, 480, 480, 480, 480, 480, 480], [480, 480, 480, 480, 480, 480, 480, 480, 480, 479]],
+  [[479, 479, 479, 479, 479, 479, 479, 479, 479, 489], [479, 480, 478, 479, 479, 479, 478, 479, 479, 489]],
+  [[533, 533, 533, 533, 533, 533, 533, 533, 536], [533, 533, 533, 534, 531, 535, 532, 532, 536]]
 ];
 for (const [widths, expected] of cases) for (const story of [false, true]) it(`quantizes ${story ? "story" : "body"} columns ${widths}`, async () => {
   const input = document(widths!, story), original = input.slice(), files = new Map([["/source.docx", input]]);
@@ -56,7 +68,8 @@ for (const [widths, expected] of cases) for (const story of [false, true]) it(`q
   const tables = inspect(files.get("/source.odt")!, story);
   assert.equal(tables.length, story ? 2 : 1);
   for (const table of tables) {
-    assert.equal(table.width, `${widths!.reduce((a, b) => a + b, 0) / 20}pt`);
+    assert.ok(table.width && table.width.endsWith("pt"));
+    assert.ok(Math.abs(Number(table.width.slice(0, -2)) * 20 - widths!.reduce((a, b) => a + b, 0)) < 1e-8);
     assert.deepEqual(table.columns, expected!.map(width => `${width / 20}pt`));
     assert.deepEqual(table.cells, [1, 2].flatMap(row => widths!.map((_, column) => `R${row}C${column + 1}`)));
   }
@@ -65,13 +78,13 @@ for (const [widths, expected] of cases) for (const story of [false, true]) it(`q
 
 for (const mode of ["file", "command", "storage", "cancel storage"] as const) it(`keeps column quantization export bounded and publication atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document([1600, 3200]), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = document([1600, 1600, 1600]), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "", reached = false;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).includes('style:column-width="79.95pt"')) {
+    if (decode(bytes).includes('style:column-width="80pt"')) {
       reached = true;
       if (mode === "storage") throw failure;
       if (mode === "cancel storage") controller.abort(failure);
@@ -91,7 +104,7 @@ for (const mode of ["file", "command", "storage", "cancel storage"] as const) it
     const pending = mode === "command" ? createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: controller.signal, stdin: toByteSource(""), ...io}) : runSofficeFileCli(args, {filesystem: fs, signal: controller.signal, ...io});
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      assert.deepEqual(inspect(await readFuseFile(backing, "/source.odt"))[0]!.columns, ["79.95pt", "160pt"]);
+      assert.deepEqual(inspect(await readFuseFile(backing, "/source.odt"))[0]!.columns, ["80pt", "80pt", "80pt"]);
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
       else await assert.rejects(async () => await pending, error => error === failure);

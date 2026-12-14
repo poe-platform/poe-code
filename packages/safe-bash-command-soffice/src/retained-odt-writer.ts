@@ -20,9 +20,10 @@ const escape = (value: string) => value.replaceAll("&", "&amp;").replaceAll("<",
 const text = (value: string) => escape(value).replaceAll(" ", "<text:s/>").replaceAll("\t", "<text:tab/>").replaceAll("\n", "<text:line-break/>");
 
 // Writer starts TextToTable with 65535 twips and equal integer cell widths.
-// Resizing preserves their truncated sum; separators then move independently:
-// round cumulative grid / total to 10000 units, truncate back to table twips.
-// See ndtbl.cxx lcl_SetTableBoxWidth and swtable.cxx NewSetTabCols.
+// Resizing truncates cumulative boundaries. GetTabCols truncates them to 10000
+// units; NewSetTabCols truncates back to twips and moves only changed separators.
+// Unchanged separators retain their resized boundary, including its rounding
+// residual. See ndtbl.cxx lcl_SetTableBoxWidths2 and swtable.cxx lcl_ModifyBoxes.
 function odtColumnWidths(widths: number[]): number[] {
   const total = widths.reduce((sum, width) => sum + width, 0);
   if (!total) return widths;
@@ -30,9 +31,10 @@ function odtColumnWidths(widths: number[]): number[] {
   let cumulative = 0, previous = 0;
   return widths.map((width, index) => {
     cumulative += width;
-    const boundary = index + 1 === widths.length
-      ? Math.trunc(Math.trunc(65535 / widths.length) * widths.length * twips / 65535)
-      : Math.trunc(Math.round(cumulative * 10000 / total) * twips / 10000);
+    const resized = Math.trunc(Math.trunc(65535 / widths.length) * (index + 1) * twips / 65535);
+    const oldPosition = Math.trunc(Math.trunc(resized * 10000 / twips) * twips / 10000);
+    const newPosition = Math.trunc(Math.round(Math.round(cumulative * 20) * 10000 / twips) * twips / 10000);
+    const boundary = index + 1 === widths.length || oldPosition === newPosition ? resized : newPosition;
     const result = (boundary - previous) / 20;
     previous = boundary;
     return result;

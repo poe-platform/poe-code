@@ -592,14 +592,14 @@ interface Edge {
 }
 
 /** Suspend only at bounded path batches; the async raster driver supplies I/O. */
-function* pathSegments(segments: readonly PdfPathSegment[], stored: PdfStoredPath | undefined, input: RasterImageInput | undefined): Generator<PdfPathSegment | undefined> {
-  if (!stored) { yield* segments; return; }
+function* pathSegmentBlocks(segments: readonly PdfPathSegment[], stored: PdfStoredPath | undefined, input: RasterImageInput | undefined): Generator<Iterable<PdfPathSegment> | undefined> {
+  if (!stored) { yield segments; return; }
   if (!input) throw new Error("Stored PDF paths require the asynchronous raster driver");
   for (const request of readStoredPathBlockSteps(stored, input.signal)) {
     let block: Iterable<PdfPathSegment> | undefined;
     input.pathRequest = async () => { block = await request(); };
     yield;
-    yield* block!;
+    yield block!;
   }
 }
 
@@ -627,41 +627,43 @@ function *projectStrokeSubpaths(segments: readonly PdfPathSegment[], pageHeight:
     : [];
   let points = fresh();
   let current: StrokePoint = [0, 0];
-  for (const segment of pathSegments(segments, stored, input)) {
-    if (!segment) { yield null; continue; }
-    if (++work % 16384 === 0) yield null;
-    if (segment.kind === "move") {
-      if (points.length) yield { points, closed: false };
-      current = toScreen(segment.x, segment.y);
-      points = fresh(); yield* appendStrokePoint(points, current);
-    } else if (segment.kind === "line") {
-      if (!points.length) yield* appendStrokePoint(points, current);
-      current = toScreen(segment.x, segment.y);
-      yield* appendStrokePoint(points, current);
-    } else if (segment.kind === "cubic") {
-      if (!points.length) yield* appendStrokePoint(points, current);
-      const a = toScreen(segment.x1, segment.y1), b = toScreen(segment.x2, segment.y2);
-      const end = toScreen(segment.x, segment.y);
-      let first = true;
-      for (const point of flattenCubicPoints(current[0], current[1], a[0], a[1], b[0], b[1], end[0], end[1])) {
-        if (first) { first = false; continue; }
-        if (++work % 16384 === 0) yield null;
-        yield* appendStrokePoint(points, point);
-      }
-      current = end;
-    } else if (segment.kind === "close") {
-      if (points.length) {
-        yield { points, closed: true };
-        current = yield* strokePointAt(points, 0);
+  for (const block of pathSegmentBlocks(segments, stored, input)) {
+    if (!block) { yield null; continue; }
+    for (const segment of block) {
+      if (++work % 16384 === 0) yield null;
+      if (segment.kind === "move") {
+        if (points.length) yield { points, closed: false };
+        current = toScreen(segment.x, segment.y);
+        points = fresh(); yield* appendStrokePoint(points, current);
+      } else if (segment.kind === "line") {
+        if (!points.length) yield* appendStrokePoint(points, current);
+        current = toScreen(segment.x, segment.y);
+        yield* appendStrokePoint(points, current);
+      } else if (segment.kind === "cubic") {
+        if (!points.length) yield* appendStrokePoint(points, current);
+        const a = toScreen(segment.x1, segment.y1), b = toScreen(segment.x2, segment.y2);
+        const end = toScreen(segment.x, segment.y);
+        let first = true;
+        for (const point of flattenCubicPoints(current[0], current[1], a[0], a[1], b[0], b[1], end[0], end[1])) {
+          if (first) { first = false; continue; }
+          if (++work % 16384 === 0) yield null;
+          yield* appendStrokePoint(points, point);
+        }
+        current = end;
+      } else if (segment.kind === "close") {
+        if (points.length) {
+          yield { points, closed: true };
+          current = yield* strokePointAt(points, 0);
+          points = fresh();
+        }
+      } else if (segment.kind === "rect") {
+        if (points.length) yield { points, closed: false };
+        const first = toScreen(segment.x, segment.y);
+        yield { points: [first, toScreen(segment.x + segment.width, segment.y),
+          toScreen(segment.x + segment.width, segment.y + segment.height), toScreen(segment.x, segment.y + segment.height)], closed: true };
+        current = first;
         points = fresh();
       }
-    } else if (segment.kind === "rect") {
-      if (points.length) yield { points, closed: false };
-      const first = toScreen(segment.x, segment.y);
-      yield { points: [first, toScreen(segment.x + segment.width, segment.y),
-        toScreen(segment.x + segment.width, segment.y + segment.height), toScreen(segment.x, segment.y + segment.height)], closed: true };
-      current = first;
-      points = fresh();
     }
   }
   if (points.length) yield { points, closed: false };
@@ -700,56 +702,58 @@ function screenFillEdges(segments: readonly PdfPathSegment[], scale: number, ori
       minX = minY = Infinity; maxX = maxY = -Infinity;
       return result;
     }
-    for (const segment of pathSegments(segments, stored, input)) {
-      if (!segment) { yield; continue; }
-      if (++work % 16384 === 0) yield;
-      if (segment.kind === "move" || segment.kind === "rect") {
-        if (points > 1) { const closing = edge(currentX, currentY, firstX, firstY); if (closing) yield closing; }
-        { const collapsed = finish(); if (collapsed) yield collapsed; }
-        currentX = (segment.x - originX) * scale - offsetX;
-        currentY = (pageTop - segment.y) * scale - offsetY;
-        firstX = currentX; firstY = currentY; points = 1;
-        if (segment.kind === "rect") {
-          const right = (segment.x + segment.width - originX) * scale - offsetX;
-          const top = (pageTop - (segment.y + segment.height)) * scale - offsetY;
-          for (let side = 0; side < 4; side++) {
-            const next = edge(side === 0 || side === 3 ? currentX : right, side < 2 ? currentY : top,
-              side < 2 ? right : currentX, side === 0 || side === 3 ? currentY : top);
-            if (next) yield next;
-          }
+    for (const block of pathSegmentBlocks(segments, stored, input)) {
+      if (!block) { yield; continue; }
+      for (const segment of block) {
+        if (++work % 16384 === 0) yield;
+        if (segment.kind === "move" || segment.kind === "rect") {
+          if (points > 1) { const closing = edge(currentX, currentY, firstX, firstY); if (closing) yield closing; }
           { const collapsed = finish(); if (collapsed) yield collapsed; }
+          currentX = (segment.x - originX) * scale - offsetX;
+          currentY = (pageTop - segment.y) * scale - offsetY;
+          firstX = currentX; firstY = currentY; points = 1;
+          if (segment.kind === "rect") {
+            const right = (segment.x + segment.width - originX) * scale - offsetX;
+            const top = (pageTop - (segment.y + segment.height)) * scale - offsetY;
+            for (let side = 0; side < 4; side++) {
+              const next = edge(side === 0 || side === 3 ? currentX : right, side < 2 ? currentY : top,
+                side < 2 ? right : currentX, side === 0 || side === 3 ? currentY : top);
+              if (next) yield next;
+            }
+            { const collapsed = finish(); if (collapsed) yield collapsed; }
+            points = 0;
+          }
+        } else if (segment.kind === "line") {
+          if (!points) { firstX = currentX; firstY = currentY; points = 1; }
+          const x = (segment.x - originX) * scale - offsetX, y = (pageTop - segment.y) * scale - offsetY;
+          const side = edge(currentX, currentY, x, y);
+          if (side) yield side;
+          currentX = x; currentY = y; points++;
+        } else if (segment.kind === "cubic") {
+          if (!points) { firstX = currentX; firstY = currentY; points = 1; }
+          const x = (segment.x - originX) * scale - offsetX, y = (pageTop - segment.y) * scale - offsetY;
+          // Once flattened points span both axes, later curves cannot make this
+          // subpath collapsed. The ordinary fill still subdivides every curve.
+          if (degenerateOnly && minX < maxX && minY < maxY) {
+            currentX = x; currentY = y; points++; continue;
+          }
+          let initial = true;
+          for (const next of flattenCubicPoints(currentX, currentY,
+            (segment.x1 - originX) * scale - offsetX, (pageTop - segment.y1) * scale - offsetY,
+            (segment.x2 - originX) * scale - offsetX, (pageTop - segment.y2) * scale - offsetY, x, y)) {
+            if (initial) {initial = false; continue;}
+            if (++work % 16384 === 0) yield;
+            const side = edge(currentX, currentY, next[0], next[1]);
+            if (side) yield side;
+            currentX = next[0]; currentY = next[1]; points++;
+            if (degenerateOnly && minX < maxX && minY < maxY) { currentX = x; currentY = y; break; }
+          }
+        } else {
+          if (points > 1) { const closing = edge(currentX, currentY, firstX, firstY); if (closing) yield closing; }
+          { const collapsed = finish(); if (collapsed) yield collapsed; }
+          if (points) { currentX = firstX; currentY = firstY; }
           points = 0;
         }
-      } else if (segment.kind === "line") {
-        if (!points) { firstX = currentX; firstY = currentY; points = 1; }
-        const x = (segment.x - originX) * scale - offsetX, y = (pageTop - segment.y) * scale - offsetY;
-        const side = edge(currentX, currentY, x, y);
-        if (side) yield side;
-        currentX = x; currentY = y; points++;
-      } else if (segment.kind === "cubic") {
-        if (!points) { firstX = currentX; firstY = currentY; points = 1; }
-        const x = (segment.x - originX) * scale - offsetX, y = (pageTop - segment.y) * scale - offsetY;
-        // Once flattened points span both axes, later curves cannot make this
-        // subpath collapsed. The ordinary fill still subdivides every curve.
-        if (degenerateOnly && minX < maxX && minY < maxY) {
-          currentX = x; currentY = y; points++; continue;
-        }
-        let initial = true;
-        for (const next of flattenCubicPoints(currentX, currentY,
-          (segment.x1 - originX) * scale - offsetX, (pageTop - segment.y1) * scale - offsetY,
-          (segment.x2 - originX) * scale - offsetX, (pageTop - segment.y2) * scale - offsetY, x, y)) {
-          if (initial) {initial = false; continue;}
-          if (++work % 16384 === 0) yield;
-          const side = edge(currentX, currentY, next[0], next[1]);
-          if (side) yield side;
-          currentX = next[0]; currentY = next[1]; points++;
-          if (degenerateOnly && minX < maxX && minY < maxY) { currentX = x; currentY = y; break; }
-        }
-      } else {
-        if (points > 1) { const closing = edge(currentX, currentY, firstX, firstY); if (closing) yield closing; }
-        { const collapsed = finish(); if (collapsed) yield collapsed; }
-        if (points) { currentX = firstX; currentY = firstY; }
-        points = 0;
       }
     }
     if (points > 1) { const closing = edge(currentX, currentY, firstX, firstY); if (closing) yield closing; }

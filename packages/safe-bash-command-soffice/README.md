@@ -1,6 +1,6 @@
 # soffice
 
-DOCX-to-ODT conversion preserves editable unblurred outer shadows on unrotated inline pictures, including RGB color, opacity, offsets, and foreground paint order. Original image bytes, dimensions, and margins stay intact.
+DOCX-to-ODT conversion preserves editable outer shadows on unrotated inline pictures, including RGB color, opacity, offsets, blur radius, and foreground paint order. Original image bytes, dimensions, and margins stay intact.
 
 Convert office documents into shareable PDFs and other supported formats. Process text documents, spreadsheets, and presentations inside the virtual filesystem using built-in document engines.
 

@@ -10,7 +10,7 @@ import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, run
 const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
-// Shadow offsets and opacity recorded from Matbee LibreOffice WASM 2.7.2.
+// Shadow offsets, blur lengths and opacity recorded from Matbee LibreOffice WASM 2.7.2.
 const cases = [
   {name: "none"}, {name: "empty", effect: ""},
   {name: "right", direction: 0, x: "2.12mm", y: "0mm"},
@@ -21,12 +21,18 @@ const cases = [
   {name: "left", direction: 10800000, x: "-2.12mm", y: "0mm"},
   {name: "up", direction: 16200000, x: "0mm", y: "-2.12mm"},
   {name: "defaults", direction: 0, x: "0mm", y: "0mm", opacity: 100, effect: '<a:outerShdw><a:srgbClr val="000000"/></a:outerShdw>'},
+  {name: "blur-half", direction: 2700000, x: "1.48mm", y: "1.48mm", blur: 6350, radius: "0.18mm"},
+  {name: "blur-one", direction: 2700000, x: "1.48mm", y: "1.48mm", blur: 12700, radius: "0.35mm"},
+  {name: "blur-two", direction: 2700000, x: "1.48mm", y: "1.48mm", blur: 25400, radius: "0.71mm"},
+  {name: "blur-four", direction: 2700000, x: "1.48mm", y: "1.48mm", blur: 50800, radius: "1.41mm"},
+  {name: "blur-transparent", direction: 2700000, x: "1.48mm", y: "1.48mm", blur: 50800, radius: "1.41mm", opacity: 0},
+  {name: "blur-centered", direction: 2700000, x: "0mm", y: "0mm", blur: 50800, radius: "1.41mm", distance: 0},
   {name: "glow", effect: '<a:glow rad="25400"><a:srgbClr val="FF0000"/></a:glow>'}
 ];
 type Case = typeof cases[number];
 async function source(test: Case, mixed = false) {
   const entries = readZipArchiveEntries(new Uint8Array(await readFile(new URL("./fixtures/docx-image-transform-plain.docx", import.meta.url))));
-  const effect = test.effect ?? (test.direction === undefined ? undefined : `<a:outerShdw blurRad="0" dist="76200" dir="${test.direction}" algn="ctr" rotWithShape="0"><a:srgbClr val="${test.color ?? "000000"}"><a:alpha val="${(test.opacity ?? 50) * 1000}"/></a:srgbClr></a:outerShdw>`);
+  const effect = test.effect ?? (test.direction === undefined ? undefined : `<a:outerShdw blurRad="${test.blur ?? 0}" dist="${test.distance ?? 76200}" dir="${test.direction}" algn="ctr" rotWithShape="0"><a:srgbClr val="${test.color ?? "000000"}"><a:alpha val="${(test.opacity ?? 50) * 1000}"/></a:srgbClr></a:outerShdw>`);
   let xml = decode(entries.get("word/document.xml"));
   if (effect !== undefined) xml = xml.replace("</pic:spPr>", `<a:effectLst>${effect}</a:effectLst></pic:spPr>`);
   if (mixed) xml = xml.replace("<w:drawing>", "<w:t>Inline</w:t><w:drawing>");
@@ -49,6 +55,7 @@ function inspect(output: Uint8Array, input: Uint8Array, test: Case) {
   assert.equal(attr(properties, "shadow-offset-y"), test.y);
   assert.equal(attr(properties, "shadow-color"), shadow ? `#${test.color ?? "000000"}` : undefined);
   assert.equal(attr(properties, "shadow-opacity"), shadow ? `${test.opacity ?? 50}%` : undefined);
+  assert.equal(attr(properties, "shadow-blur"), shadow ? test.radius ?? "0mm" : undefined);
   // Transparent shadows still require Draw identity; glow/empty effects do not.
   assert.equal(attr(graphic, "parent-style-name"), shadow ? undefined : "Graphics");
   assert.equal(attr(properties, "run-through"), shadow ? "foreground" : undefined);
@@ -70,20 +77,20 @@ for (const test of cases) it(`preserves editable picture ${test.name} shadow and
   assert.deepEqual(input, original);
 });
 it("retains picture shadows in mixed text/image runs", async () => {
-  const test = cases[5]!, input = await source(test, true), files = new Map([["/source.docx", input]]);
+  const test = cases.find(test => test.name === "blur-two")!, input = await source(test, true), files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   inspect(files.get("/source.odt")!, input, test);
 });
 for (const mode of ["file", "command", "input limit", "output limit", "cancel", "storage", "cancel storage"] as const) it(`keeps shadow ODT IO bounded and publication atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = await source(cases[5]!), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
+  const input = await source(cases.find(test => test.name === "blur-two")!), saved = new TextEncoder().encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, injected = false, diagnostic = "";
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
     assert.ok(bytes.length <= 16384);
     await this.prepare();
-    if (decode(bytes).includes('draw:shadow=')) {
+    if (decode(bytes).includes('loext:shadow-blur=')) {
       if (mode === "storage") {injected = true; throw failure;}
       if (mode === "cancel storage") {injected = true; controller.abort(failure);}
     }
@@ -105,7 +112,7 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel", 
     });
     if (mode === "file" || mode === "command") {
       assert.equal((await pending).exitCode, 0, diagnostic);
-      inspect(await readFuseFile(backing, "/source.odt"), input, cases[5]!);
+      inspect(await readFuseFile(backing, "/source.odt"), input, cases.find(test => test.name === "blur-two")!);
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
       else await assert.rejects(async () => await pending, error => mode === "cancel" || mode === "cancel storage" ? error === failure : error instanceof RangeError);
@@ -120,6 +127,10 @@ for (const mode of ["file", "command", "input limit", "output limit", "cancel", 
 });
 
 for (const [attributes, color] of [
+  ['blurRad="-1"', '<a:srgbClr val="000000"/>'],
+  ['blurRad="27273042316901"', '<a:srgbClr val="000000"/>'],
+  ['blurRad="NaN"', '<a:srgbClr val="000000"/>'],
+  [`blurRad="${"9".repeat(65)}"`, '<a:srgbClr val="000000"/>'],
   ['dist="-1"', '<a:srgbClr val="000000"/>'],
   ['dir="NaN"', '<a:srgbClr val="000000"/>'],
   [`dist="${"9".repeat(65)}"`, '<a:srgbClr val="000000"/>'],

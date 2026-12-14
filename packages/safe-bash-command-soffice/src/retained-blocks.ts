@@ -130,8 +130,8 @@ export interface RetainedTable {
 }
 
 export interface RetainedImage {
-  /** Editable outer shadow offsets in millimeters, opacity in percent. */
-  readonly shadow?: {readonly x: number; readonly y: number; readonly color: number; readonly opacity: number} | undefined;
+  /** Editable outer shadow offsets and blur radius in millimeters, opacity in percent. */
+  readonly shadow?: {readonly x: number; readonly y: number; readonly color: number; readonly opacity: number; readonly blur: number} | undefined;
   readonly margins?: import("./odt-image.js").OdtImageMargins | undefined;
   readonly continues?: boolean | undefined;
   readonly alt?: {readonly position: number; readonly size: number} | undefined;

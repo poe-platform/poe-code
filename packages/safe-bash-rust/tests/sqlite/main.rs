@@ -107,6 +107,7 @@ mod sqlite_glob;
 mod sqlite_group_keys;
 mod sqlite_group_order;
 mod sqlite_grouped_window;
+mod sqlite_having_null;
 mod sqlite_header_rollback;
 mod sqlite_header_state;
 mod sqlite_hex_text;

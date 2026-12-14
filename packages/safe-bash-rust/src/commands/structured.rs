@@ -32019,52 +32019,9 @@ fn eval_sql_having(
     tables: &SqlDatabase,
     source_row: usize,
 ) -> Result<bool, String> {
-    let trimmed = hc.trim();
-    if trimmed.starts_with('(') && find_matching_paren(trimmed) == Some(trimmed.len() - 1) {
-        return eval_sql_having(
-            &trimmed[1..trimmed.len() - 1],
-            cols,
-            metadata,
-            grp,
-            tables,
-            source_row,
-        );
-    }
-    let upper = trimmed.to_ascii_uppercase();
-    if let Some(or_p) = find_top_sql_bool_kw(&upper, " OR ") {
-        return Ok(
-            eval_sql_having(&trimmed[..or_p], cols, metadata, grp, tables, source_row)?
-                || eval_sql_having(&trimmed[or_p + 4..], cols, metadata, grp, tables, source_row)?,
-        );
-    }
-    if let Some(and_p) = find_top_sql_bool_kw(&upper, " AND ") {
-        return Ok(
-            eval_sql_having(&trimmed[..and_p], cols, metadata, grp, tables, source_row)?
-                && eval_sql_having(&trimmed[and_p + 5..], cols, metadata, grp, tables, source_row)?,
-        );
-    }
-    if upper.strip_prefix("NOT").is_some_and(|rest| {
-        rest.starts_with('(') || rest.starts_with(char::is_whitespace)
-    }) && !upper.starts_with("NOT EXISTS")
-        && !upper.contains(" NOT IN (")
-    {
-        return Ok(!eval_sql_having(
-            &trimmed[3..],
-            cols,
-            metadata,
-            grp,
-            tables,
-            source_row,
-        )?);
-    }
-    if find_sql_binary_operator(trimmed)
-        .is_some_and(|(_, op)| matches!(op, "=" | "==" | "!=" | "<>" | "<" | "<=" | ">" | ">="))
-    {
-        let value = eval_sql_group_expr(trimmed, cols, metadata, grp, tables, source_row)?;
-        return Ok(value == "1");
-    }
-    let value = eval_sql_group_expr(trimmed, cols, metadata, grp, tables, source_row)?;
-    Ok(sqlite_printf::real(&value) != 0.0)
+    // Preserve SQL NULL through the whole expression before deciding whether to keep the group.
+    let value = eval_sql_group_expr(hc, cols, metadata, grp, tables, source_row)?;
+    Ok(value != SQL_NULL && sqlite_printf::real(&value) != 0.0)
 }
 
 fn parse_sql_json_path(
@@ -34126,9 +34083,7 @@ fn eval_sql_group_expr(
                     &s[position + keyword.len()..], cols, metadata, grp, tables, source_row,
                 )?;
                 let truth = |value: &str| {
-                    (value != SQL_NULL).then(|| {
-                        sql_value_text(value).trim().parse::<f64>().unwrap_or(0.0) != 0.0
-                    })
+                    (value != SQL_NULL).then(|| sqlite_printf::real(value) != 0.0)
                 };
                 let lhs = truth(&lhs);
                 let rhs = truth(&rhs);
@@ -34150,7 +34105,7 @@ fn eval_sql_group_expr(
             let value = eval_sql_group_expr(&s[3..], cols, metadata, grp, tables, source_row)?;
             return Ok(if value == SQL_NULL {
                 SQL_NULL
-            } else if sql_value_text(&value).trim().parse::<f64>().unwrap_or(0.0) == 0.0 {
+            } else if sqlite_printf::real(&value) == 0.0 {
                 "1"
             } else {
                 "0"

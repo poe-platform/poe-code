@@ -45,9 +45,9 @@ const stringTags = new Map(strings.map((value, index) => [value, index + Tag.Kno
 /** Encode a page-sized record without suspended container iterators. The byte
  * budget and depth bound keep this synchronous; larger/deeper values use the
  * streaming traversal below. Both paths use the same private wire format. */
-function encodeSmall(value: unknown, storage: PdfPixelStorage, bytes: Uint8Array): number {
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  let used = 0, work = 0;
+function encodeSmall(value: unknown, storage: PdfPixelStorage, bytes: Uint8Array, view: DataView): number {
+  // Reserve the record header in the same scratch used for its payload.
+  let used = 16, work = 0;
   function visit(value: unknown, depth: number, key = ""): boolean {
     if (++work > 4096 || depth > 32 || used + 9 > bytes.length) return false;
     if (key === "storage") {
@@ -104,7 +104,7 @@ function encodeSmall(value: unknown, storage: PdfPixelStorage, bytes: Uint8Array
     } else throw new TypeError("Unsupported capture value");
     return true;
   }
-  return visit(value, 0) ? used : 0;
+  return visit(value, 0) ? used - 16 : 0;
 }
 
 /** Walk containers iteratively and encode directly into one reusable page.
@@ -203,7 +203,8 @@ export async function writeStoredRecord(
   first = new Uint8Array(4096)
 ): Promise<number> {
   signal?.throwIfAborted();
-  let length = encodeSmall(value, storage, first.subarray(16)), work = 0;
+  const view = new DataView(first.buffer, first.byteOffset, first.byteLength);
+  let length = encodeSmall(value, storage, first, view), work = 0;
   // Streaming yields reuse their scratch; keep it separate from accumulated bytes.
   if (!length) for (const bytes of encode(value, storage)) {
     // Resolved capability promises alone do not let abort timers run.
@@ -222,15 +223,13 @@ export async function writeStoredRecord(
   )
     throw new RangeError("Invalid capture allocation");
   if (16 + length <= first.length) {
-    const view = new DataView(first.buffer);
     view.setFloat64(0, next, true);
     view.setFloat64(8, length, true);
     await storage.write(position, first.subarray(0, 16 + length), signal ? { signal } : undefined);
     signal?.throwIfAborted();
     return position;
   }
-  const bytes = first,
-    view = new DataView(bytes.buffer);
+  const bytes = first;
   view.setFloat64(0, next, true);
   view.setFloat64(8, length, true);
   let used = 16,

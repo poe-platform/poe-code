@@ -24,6 +24,25 @@ function backing(capacity: number) {
   return storage;
 }
 
+it.each([8, 5000])("keeps headers inside offset scratch for %i-byte values", async length => {
+  const storage = backing(16384), bytes = new Uint8Array(4128).fill(255);
+  const input = new Uint8Array(length).fill(42);
+  const position = await writeStoredRecord(storage, input, -1, undefined, bytes.subarray(16, 4112));
+  expect(await readStoredRecord(storage, position)).toEqual({ value: input, next: -1 });
+  expect(bytes.subarray(0, 16)).toEqual(new Uint8Array(16).fill(255));
+  expect(bytes.subarray(4112)).toEqual(new Uint8Array(16).fill(255));
+});
+
+it("encodes small records directly into scratch with only the output view", async () => {
+  const storage = backing(4096), scratch = new Uint8Array(4096);
+  const subarray = vi.spyOn(scratch, "subarray");
+  const input = { matrix: [1, 0, 0, 1, 12.5, -7], unicode: "a" };
+  const position = await writeStoredRecord(storage, input, -1, undefined, scratch);
+  expect((await readStoredRecord(storage, position)).value).toEqual(input);
+  expect(subarray).toHaveBeenCalledTimes(1);
+  expect(subarray.mock.calls[0]?.[0]).toBe(0);
+});
+
 it("captures resident geometry arrays without constructing array iterators", async () => {
   const matrix = [1, 0, -0, 1, 12.5, -7], bounds = [0, 0, 20, 30];
   const input = { matrix, bounds, nested: [matrix, bounds] };

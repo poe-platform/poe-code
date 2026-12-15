@@ -150,6 +150,7 @@ export class Budget {
     this.checkpoint = this.work;
     return yieldTurn(this.signal);
   }
+  canRetain(amount: number): boolean { return amount <= this.limits.maxBufferedBytes - this.retained; }
   retain(amount: number): void {
     this.check(this.retained + amount, this.limits.maxBufferedBytes, "buffered bytes");
     this.retained += amount;

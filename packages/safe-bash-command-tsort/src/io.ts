@@ -1,5 +1,6 @@
 import { readFuseFileStream, statFusePath, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { FsError, type ByteSource } from "safe-bash-contracts";
+import { filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
 import type { OutputOperation } from "safe-bash-contracts/output";
 import { Budget, TsortError, bytes, fileQuote, pathText } from "./internal.js";
 
@@ -41,6 +42,8 @@ export class Lifecycle {
   close(): Promise<void> {
     return this.closing ??= Promise.resolve().then(async () => {
       while (this.pending.size) await Promise.allSettled([...this.pending]);
+      this.budget.retain(-this.pendingStdout.length * 3);
+      this.pendingStdout = "";
       const failures: unknown[] = [];
       for (const cleanup of this.cleanups) {
         try { await cleanup(); } catch (error) { failures.push(error); }
@@ -51,12 +54,22 @@ export class Lifecycle {
   }
   write(value: string, diagnostic = false): void | Promise<void> {
     if (!diagnostic) {
+      this.assertOpen();
+      const cleanup = this.budget.context.registerCleanup;
+      const shellBudget = Number.isFinite(this.budget.limits.maxBufferedBytes) && cleanup
+        ? filesystemOutputBudgets.get(cleanup) : undefined;
+      // Older hosts cannot expose remaining output capacity; keep their per-node admission.
+      const capacity = Math.min(16384, !shellBudget ? Infinity
+        : "remainingBytes" in shellBudget && typeof shellBudget.remainingBytes === "function" ? shellBudget.remainingBytes() : 0);
+      if (this.pendingStdout.length && (this.pendingStdout.length + value.length > capacity || !this.budget.canRetain(value.length * 3))) {
+        return this.flush().then(() => this.write(value));
+      }
       this.budget.emitted(value.length, false);
       this.assertOpen();
       if (!value.length) return;
       this.budget.retain(value.length * 3);
       this.pendingStdout += value;
-      if (Number.isFinite(this.budget.limits.maxBufferedBytes) || this.pendingStdout.length >= 16384) return this.flush();
+      if (this.pendingStdout.length >= capacity) return this.flush();
       return;
     }
     return this.writeDiagnostic(value);

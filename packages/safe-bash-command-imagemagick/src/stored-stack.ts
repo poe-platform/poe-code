@@ -9,7 +9,6 @@ import type { MagickResizeKernel } from "./resize-kernel.js";
 
 export const magickInput = Symbol("magickInput");
 export interface MagickFormatContext {
-  pngPingTextKeys?: readonly string[];
     ping?: boolean;
     identifyDepths?: readonly number[];
     blackPointCompensation?: boolean | undefined;

@@ -7,7 +7,11 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 async function convert(body: string, route: "command" | "file" | "async" | "sync" = "command") {
-  const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
+  // Explicit run defaults select ordinary unkerned layout, as in the recorded documents.
+  const input = createStoredZipArchive({
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`),
+    "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults></w:styles>')
+  });
   const original = input.slice(), fs = createMemoryFuseFileSystem();
   await writeFuseFile(fs, "/input.docx", input);
   let stderr = "";
@@ -159,4 +163,51 @@ it(`retains integer underline spans for ${JSON.stringify(text)} ${size}pt (${rou
     const glyphs = (display: typeof actual) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e8) / 1e8)}));
     assert.deepEqual(glyphs(actual), glyphs(retained));
   }
+});
+
+// The remaining uniform underline kinds share the text paint origin in
+// recorded Matbee LibreOffice WASM 2.7.2 output, including both wave strokes.
+const remainingUnderlines = ["double", "words", "dash", "dashLong", "dotDash", "dotDotDash", "wave", "wavyDouble", "thick", "dottedHeavy", "dashedHeavy", "dashLongHeavy", "dashDotHeavy", "dashDotDotHeavy", "wavyHeavy"];
+for (const route of ["command", "sync"] as const)
+for (const family of ["Arial", "Times New Roman", "Courier New"])
+for (const margin of [72, 90])
+it(`aligns every uniform ${family} underline with its text paint frame at ${margin}pt (${route})`, async () => {
+  const properties = `<w:rFonts w:ascii="${family}"/><w:sz w:val="24"/>`;
+  const body = (kind: string) => `<w:p>${run("xxxx", properties + `<w:u w:val="${kind}"/>`)}</w:p><w:sectPr><w:pgMar w:left="${margin * 20}"/></w:sectPr>`;
+  const plain = await convert(body("none"), route);
+  assert.equal(plain.paths.length, 0);
+  for (const kind of remainingUnderlines) {
+    const actual = await convert(body(kind), route);
+    assert.deepEqual(actual.glyphs, plain.glyphs, kind);
+    assert.ok(actual.paths.length > 0, kind);
+    for (const path of actual.paths) {
+      const start = path.segments[0]!;
+      assert.ok(start.kind === "move");
+      assert.ok(actual.glyphs.some(glyph => Math.abs(glyph.matrix[4] - start.x) < 1e-6), `${kind} origin ${start.x}`);
+      assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, start.x, actual.glyphs[0]!.baselineY], `${kind} uses the text baseline, including curve coordinates`);
+    }
+  }
+});
+
+for (const route of ["file", "async"] as const)
+it(`aligns straight, patterned and wave underline origins through ${route}`, async () => {
+  for (const kind of ["double", "words", "dash", "wave"]) {
+    const body = `<w:p>${run("xxxx", `<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:u w:val="${kind}"/>`)}</w:p>`;
+    const actual = await convert(body, route);
+    assert.ok(actual.paths.length > 0, kind);
+    for (const path of actual.paths) {
+      const start = path.segments[0]!;
+      assert.ok(start.kind === "move");
+      assert.equal(start.x, actual.glyphs[0]!.matrix[4], kind);
+    }
+  }
+});
+
+for (const kind of ["double", "words", "dash", "wave"])
+it(`keeps the mixed ${kind} underline at the common layout origin`, async () => {
+  const properties = `<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:u w:val="${kind}"/>`;
+  const actual = await convert(`<w:p>${run("xxxx", properties)}${run("xx", properties + '<w:color w:val="FF0000"/>')}</w:p>`);
+  const start = actual.paths[0]!.segments[0]!;
+  assert.ok(start.kind === "move");
+  assert.equal(start.x, actual.glyphs[0]!.matrix[4] - 0.1);
 });

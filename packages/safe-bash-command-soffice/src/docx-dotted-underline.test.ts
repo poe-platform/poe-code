@@ -18,7 +18,7 @@ function fixture(kind: Story, content: string, definitions = "", paragraph = "",
     "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body>${kind === "body" ? body : `<w:p>${run("Body", '<w:u w:val="none"/>')}<w:r><w:rPr><w:u w:val="none"/></w:rPr><w:${kind}Reference w:id="1"/></w:r></w:p>`}<w:sectPr><w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships>${kind === "body" ? "" : `<Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/>`}</Relationships>`,
     ...(kind === "body" ? {} : {[`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1">${body}</w:${kind}></w:${kind}s>`}),
-    "word/styles.xml": `<w:styles xmlns:w="${namespace}">${definitions}</w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${namespace}">${definitions.includes("<w:docDefaults>") ? "" : "<w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults>"}${definitions}</w:styles>`
   }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
 }
 async function convert(input: Uint8Array, route: Route) {
@@ -63,7 +63,7 @@ it(`paints ${family} ${size}pt patterned portions in ${kind} (${route})`, async 
     for (const [index, path] of dots(actual).entries()) {
       const [start, end] = path.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
-      assert.ok(Math.abs(start.x + (kind === "body" ? 0.1 : 0) - glyphs[[0, 2, 3][index]!]!.matrix[4]) < 0.05);
+      assert.ok(Math.abs(start.x + 0.1 - glyphs[[0, 2, 3][index]!]!.matrix[4]) < 0.05);
       assert.ok(Math.abs(start.y - glyphs[0]!.baselineY + offset) < 0.001);
       assert.equal(path.strokeWidth, width);
       assert.deepEqual(path.dashArray, pattern === "dotDash" ? [4 * width, 2 * width, width, 2 * width].map(n => Math.round(n * 1e6) / 1e6) : [width]);

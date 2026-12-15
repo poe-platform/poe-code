@@ -20,7 +20,7 @@ function fixture(kind: Story, content: string, definitions = "", paragraph = "",
     "word/document.xml": `<w:document xmlns:w="${namespace}"><w:body>${kind === "body" ? body : `<w:p>${run("Body", '<w:u w:val="none"/>')}<w:r><w:rPr><w:u w:val="none"/></w:rPr><w:${kind}Reference w:id="1"/></w:r></w:p>`}<w:sectPr><w:pgSz w:w="${width}" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships>${kind === "body" ? "" : `<Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/>`}</Relationships>`,
     ...(kind === "body" ? {} : {[`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${namespace}"><w:${kind} w:id="1">${body}</w:${kind}></w:${kind}s>`}),
-    "word/styles.xml": `<w:styles xmlns:w="${namespace}">${definitions}</w:styles>`
+    "word/styles.xml": `<w:styles xmlns:w="${namespace}">${definitions.includes("<w:docDefaults>") ? "" : "<w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults>"}${definitions}</w:styles>`
   }).map(([name, text]) => [name, new TextEncoder().encode(text)])));
 }
 async function convert(input: Uint8Array, route: Route) {
@@ -95,7 +95,7 @@ it(`renders the recorded DOCX ${kind} wave patterns (${route})`, async t => {
     const path = waves(actual)[0]!, start = path.segments[0]!;
     assert.ok(start.kind === "move");
     const first = actual.glyphs.find(g => g.unicode === "H")!;
-    assert.ok(Math.abs(start.x - (first.matrix[4] - (kind === "body" ? 0.1 : 0))) < 0.01);
+    assert.ok(Math.abs(start.x - (first.matrix[4] - 0.1)) < 0.01);
     assert.ok(Math.abs(start.y - first.baselineY + 1.3) < 0.001);
     assert.equal(path.strokeWidth, pattern === "wave" ? 0.05 : 0.15);
     assert.equal(path.segments.length, 16);
@@ -146,7 +146,8 @@ for (const route of ["command", "sync"] as const) {
       const start = path.segments[0]!, firstCurve = path.segments[1]!;
       assert.ok(start.kind === "move" && firstCurve.kind === "cubic");
       const first = actual.glyphs.filter(g => g.fontSize === size)[[0, 2, 3][index]!]!;
-      assert.ok(Math.abs(start.x - (first.matrix[4] - (kind === "body" ? 0.1 : 0))) < 0.03);
+      // Hard-blank portions snap glyph layout to twips independently of decoration advances.
+      assert.ok(Math.abs(start.x - (first.matrix[4] - (kind === "body" ? 0 : 0.1))) < 0.05, `portion ${index}: underline ${start.x}, glyph ${first.matrix[4]}`);
       assert.ok(start.y < first.baselineY);
       assert.deepEqual(Object.values(path.strokeColor!).map(value => Math.round(value * 255)), [18, 171, 205]);
       assert.ok(firstCurve.y2 > start.y, "each portion restarts upwards");

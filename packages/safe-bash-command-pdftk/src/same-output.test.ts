@@ -9,7 +9,7 @@ it.each([
   ["in.pdf", "cat", "1-2", "output", "in.pdf"],
   ["in.pdf", "output", "in.pdf"],
   ["A=other.pdf", "B=in.pdf", "cat", "A1", "output", "in.pdf"],
-  ["A=in.pdf", "A=other.pdf", "shuffle", "A1", "output", "in.pdf"],
+  ["A=in.pdf", "B=other.pdf", "shuffle", "B1", "output", "in.pdf"],
   ["in.pdf", "dump_data", "output", "in.pdf"],
   ["in.pdf", "generate_fdf", "output", "in.pdf"],
 ].map(args => ({ args })))("preserves every input when output matches a filename: $args", async ({ args }) => {

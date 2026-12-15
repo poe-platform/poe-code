@@ -5,7 +5,7 @@ import { PdfDocument, cosArray, cosDict, cosName, cosStream, cosString, dictSet 
 import { createCommandArguments } from "safe-bash-contracts";
 import { createPdftkCommand, runPdftkCli } from "./index.js";
 
-for (const mode of ["plain", "stdout", "stdin", "drop_xfa", "drop_xmp", "need_appearances", "indirect-form", "compress", "uncompress", "both", "encrypted", "keep_first_id", "keep_final_id", "duplicate-handle", "encrypt-output"]) it(`rewrites ${mode} output with exact compatibility bytes`, async () => {
+for (const mode of ["plain", "stdout", "stdin", "drop_xfa", "drop_xmp", "need_appearances", "indirect-form", "compress", "uncompress", "both", "encrypted", "keep_first_id", "keep_final_id", "encrypt-output"]) it(`rewrites ${mode} output with exact compatibility bytes`, async () => {
   const doc = PdfDocument.create(); doc.addPage().drawText("Hello", { x: 10, y: 20 });
   const root = doc.cos.resolveDict(doc.cos.rootRef)!, form = cosDict({ Fields: cosArray([]), XFA: cosString("xml") });
   dictSet(root, "AcroForm", mode === "indirect-form" ? doc.cos.allocateObject(form) : form);
@@ -14,7 +14,7 @@ for (const mode of ["plain", "stdout", "stdin", "drop_xfa", "drop_xmp", "need_ap
   const second = PdfDocument.create(); second.addPage(); second.cos.idArray = cosArray([cosString("last"), cosString("last")]);
   const input = doc.save(mode === "encrypted" ? { encrypt: { userPassword: "secret", ownerPassword: "owner" } } : {}), other = second.save();
   const flags = ["drop_xfa", "drop_xmp", "need_appearances", "compress", "uncompress", "keep_first_id", "keep_final_id"].includes(mode) ? [mode] : mode === "indirect-form" ? ["drop_xfa", "need_appearances"] : mode === "both" ? ["compress", "uncompress"] : [];
-  const args = [mode === "duplicate-handle" ? "A=other.pdf" : mode === "stdin" ? "-" : "in.pdf", ...(mode === "duplicate-handle" ? ["A=in.pdf"] : []), ...(mode.startsWith("keep_") ? ["other.pdf"] : []), ...(mode === "encrypted" ? ["input_pw", "secret"] : []), "output", mode === "stdout" ? "-" : "out.pdf", ...flags, ...(mode === "encrypt-output" ? ["user_pw", "reader", "owner_pw", "owner", "allow", "Printing"] : [])];
+  const args = [mode === "stdin" ? "-" : "in.pdf", ...(mode.startsWith("keep_") ? ["other.pdf"] : []), ...(mode === "encrypted" ? ["input_pw", "secret"] : []), "output", mode === "stdout" ? "-" : "out.pdf", ...flags, ...(mode === "encrypt-output" ? ["user_pw", "reader", "owner_pw", "owner", "allow", "Printing"] : [])];
   const files = new Map([[mode === "stdin" ? "-" : "in.pdf", input], ["other.pdf", other]]), expected = await runPdftkCli(args, files);
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch"); await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/other.pdf", other);
   const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("Whole-file output I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });

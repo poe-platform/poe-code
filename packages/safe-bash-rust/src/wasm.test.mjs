@@ -12396,7 +12396,7 @@ test("qpdf flattens rotations into content and maps page boxes and annotation re
 
 
 test("qpdf overlays and underlays preserve the PDF and compose selected pages in argument order",async()=>{
-  const {PdfDocument,cosDict,cosString,cosArray,dictSet,dictGet}=await import("@poe-code/pdf-ast");
+  const {PdfDocument,cosDict,cosString,cosArray,dictSet,dictGet,parseContentOperators}=await import("@poe-code/pdf-ast");
   const {Shell, agentCommands}=await import("@poe-platform/safe-bash");
   const {qpdfCommands}=await import("@poe-platform/safe-bash/commands/qpdf");
   const d=PdfDocument.create(),s=PdfDocument.create();d.setTitle("Original");
@@ -12405,15 +12405,36 @@ test("qpdf overlays and underlays preserve the PDF and compose selected pages in
   for(let i=0;i<2;i++)s.addPage([110,115]).drawText("Layer "+i,{x:12,y:35});
   const files={"/bad":Buffer.from("broken PDF"),"/in":d.save(),"/src":s.save(),"/secret":s.save({encrypt:{userPassword:"pass",ownerPassword:"owner"}})};
   const fs=createMemoryFuseFileSystem(),js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true})),rs=new RustWasmBash({cwd:"/",files});
-  const graphWithoutClips=async bytes=>{
+  const stampGraph=async (bytes,removeClips=false)=>{
+    const graph=await qpdfDocumentGraph(bytes);
     let clips=0;
-    const graph=JSON.parse(JSON.stringify(await qpdfDocumentGraph(bytes),(key,value)=>{
-      if(key!=="data")return value;
-      const text=Buffer.from(value,"base64").toString("latin1"),clip=" cm\n0 0 110 115 re W n\n";
-      clips+=text.split(clip).length-1;
-      return Buffer.from(text.replaceAll(clip," cm\n"),"latin1").toString("base64");
-    }));
-    assert.ok(clips>0,"native qpdf clips every applied overlay to its source page");
+    for(const page of graph.root.Pages.Kids){
+      const aliases=new Map(),fonts=page.Resources.Font;
+      const alias=name=>{
+        assert.ok(Object.hasOwn(fonts,name),"content font must resolve: "+name);
+        if(!aliases.has(name))aliases.set(name,"Font"+aliases.size);
+        return aliases.get(name);
+      };
+      for(const stream of [page.Contents].flat()){
+        let text=Buffer.from(stream.data,"base64").toString("latin1");
+        const clip=" cm\n0 0 110 115 re W n\n";
+        if(removeClips){clips+=text.split(clip).length-1;text=text.replaceAll(clip," cm\n");}
+        // Stamp counters differ with destination traversal order. Rename only parsed
+        // font operands and their bound resources, retaining every other byte.
+        const replacements=[];
+        for(const op of parseContentOperators(Buffer.from(text,"latin1"))){
+          if(op.operator!=="Tf")continue;
+          const font=op.operands[0];
+          assert.equal(font.kind,"name");
+          replacements.push({span:font.span,name:alias(font.decoded)});
+        }
+        for(const {span,name} of replacements.reverse())text=text.slice(0,span.start)+"/"+name+text.slice(span.end);
+        stream.data=Buffer.from(text,"latin1").toString("base64");
+      }
+      for(const name of Object.keys(fonts).sort())alias(name);
+      page.Resources.Font=Object.fromEntries([...aliases].map(([name,canonical])=>[canonical,fonts[name]]));
+    }
+    if(removeClips)assert.ok(clips>0,"native qpdf clips every applied overlay to its source page");
     return graph;
   };
   try{
@@ -12423,7 +12444,7 @@ test("qpdf overlays and underlays preserve the PDF and compose selected pages in
       for(const sh of [js,rs]){const r=await sh.exec(cmd);assert.equal(r.exitCode,0,r.stderr);}
       const expected=await readFuseFile(fs, "/out"),actual=await readFuseFile(rs.fs, "/out");
       assert.ok(PdfDocument.load(actual).getPages().length>0);
-      assert.deepEqual(await graphWithoutClips(actual),await qpdfDocumentGraph(expected),cmd);
+      assert.deepEqual(await stampGraph(actual,true),await stampGraph(expected),cmd);
     }
     for(const cmd of [
       "qpdf --password=pass --decrypt secret --overlay src -- out",
@@ -12438,7 +12459,7 @@ test("qpdf overlays and underlays preserve the PDF and compose selected pages in
       const diagnostic = cmd === "qpdf in --underlay bad -- out"
         ? [2,"qpdf: bad: invalid PDF object graph\n"] : [expected.exitCode,expected.stderr];
       assert.deepEqual([actual.exitCode,actual.stderr],diagnostic,cmd);
-      assert.deepEqual(await graphWithoutClips(await readFuseFile(rs.fs, "/out")),await qpdfDocumentGraph(await readFuseFile(fs, "/out")),cmd);
+      assert.deepEqual(await stampGraph(await readFuseFile(rs.fs, "/out"),true),await stampGraph(await readFuseFile(fs, "/out")),cmd);
     }
   }finally{await rs.dispose();}
 });

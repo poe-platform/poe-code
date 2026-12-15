@@ -259,7 +259,7 @@ export class RetainedPdf {
         if (glyph.actualText !== undefined) await this.append("EMC\n");
       }
       if (style?.emphasis) {
-        const segments = docxEmphasisPath(glyph.unicode, style.emphasis, left, bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);
+        const segments = docxEmphasisPath(glyph.unicode, style.emphasis, left + paintOffset, bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);
         if (segments.length) {
           await this.append(`ET\nq\n${color} rg\n`);
           await this.append(serializeContentAst([{kind: "path-op", segments, paint: "f*"}]));

@@ -74,7 +74,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
       }
     }
     if (style?.emphasis) {
-      const segments = docxEmphasisPath(glyph.unicode, style.emphasis, x + glyph.x, y + glyph.y + rise, glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);
+      const segments = docxEmphasisPath(glyph.unicode, style.emphasis, x + glyph.x + paintOffset, y + glyph.y + rise, glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);
       if (segments.length) content.push({kind: "path-op", segments, paint: "f*"});
     }
     if (glyph.rotation) {

@@ -105,7 +105,8 @@ for (const runtime of ["TypeScript", "Rust"]) {
       assert.deepEqual(await readFuseFile(fs, `/out.${format}`), kept);
       const extension = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 -f 2 -l 2 /in.pdf /chosen`);
       assert.equal(extension.exitCode, 0, extension.stderr);
-      assert.equal(pages(new TextDecoder().decode(await readFuseFile(fs, `/chosen.${format}`))).length, 1);
+      // Native Cairo preserves explicit operands; the installed TypeScript reference still adds extensions.
+      assert.equal(pages(new TextDecoder().decode(await readFuseFile(fs, runtime === "Rust" ? "/chosen" : `/chosen.${format}`))).length, 1);
       if (runtime === "Rust") assert.equal(shell._companion, null);
     } finally {await shell.dispose();}
   });

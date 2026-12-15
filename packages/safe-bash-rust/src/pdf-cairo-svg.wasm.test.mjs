@@ -318,11 +318,12 @@ for (const runtime of ["TypeScript", "Rust"]) {
       try {
         await mkdirFusePath(fs, "/scratch", { recursive: true });
         await writeFuseFile(fs, "/in.pdf", document());
+        // Native Cairo preserves explicit operands, including case; the installed TypeScript reference adds extensions.
         for (const [command, path, width] of [
           ["pdftocairo -svg /in.pdf", "/in.svg", 80],
-          ["pdftocairo -svg -f 2 /in.pdf /custom", "/custom.svg", 200],
-          ["pdftocairo -svg -f 2 /in.pdf /UPPER.SVG", "/UPPER.svg", 200],
-          ["pdftocairo -svg -e /in.pdf /even", "/even.svg", 200],
+          ["pdftocairo -svg -f 2 /in.pdf /custom", runtime === "Rust" ? "/custom" : "/custom.svg", 200],
+          ["pdftocairo -svg -f 2 /in.pdf /UPPER.SVG", runtime === "Rust" ? "/UPPER.SVG" : "/UPPER.svg", 200],
+          ["pdftocairo -svg -e /in.pdf /even", runtime === "Rust" ? "/even" : "/even.svg", 200],
           ["pdftocairo -svg -f 2 /in.pdf -", null, 200],
           ["cat /in.pdf | pdftocairo -svg -f 2 -", null, 200]
         ]) {
@@ -335,11 +336,11 @@ for (const runtime of ["TypeScript", "Rust"]) {
           if (path) assert.equal(result.stdout, "");
         }
         await writeFuseFile(fs, "/out.svg", new TextEncoder().encode("keep"));
-        const empty = await shell.exec("TMPDIR=/scratch pdftocairo -svg -f 2 -o /in.pdf /out");
+        const empty = await shell.exec("TMPDIR=/scratch pdftocairo -svg -f 2 -o /in.pdf /out.svg");
         assert.equal(empty.exitCode, 0);
         assert.equal(empty.stdout, "");
         assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.svg")), "keep");
-        const invalid = await shell.exec("TMPDIR=/scratch pdftocairo -svg -f 3 /in.pdf /out");
+        const invalid = await shell.exec("TMPDIR=/scratch pdftocairo -svg -f 3 /in.pdf /out.svg");
         assert.equal(invalid.exitCode, 99);
         assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/out.svg")), "keep");
         if (runtime === "Rust") assert.equal(shell._companion, null);

@@ -4,6 +4,7 @@ import { transformBytes } from "@poe-code/compression";
 import type { MetadataTag, TagAssignment } from "./png.js";
 import { exiftoolRegistry } from "./registry.js";
 import type { Resources } from "./resources.js";
+import { editPdfKeywords } from "./pdf-keywords.js";
 
 const encoder = new TextEncoder();
 const latin1Decoder = new TextDecoder("latin1");
@@ -548,8 +549,15 @@ export function editPdf(
   }
 
   const changes = new Map<string, string>();
+  const keywords = assignments.filter(a => a.name.toLowerCase() === "keywords");
+  if (keywords.length) {
+    const current = info.get("Keywords") ?? "";
+    const nextValue = editPdfKeywords(current, keywords, resources);
+    if (nextValue !== current) changes.set("Keywords", nextValue);
+  }
   for (const a of assignments) {
     const canonical = exiftoolRegistry.tags.find((t) => t.toLowerCase() === a.name.toLowerCase()) ?? a.name;
+    if (canonical === "Keywords") continue;
     const stored = info.get(canonical) ?? "";
     const current = canonical === "CreateDate" || canonical === "ModifyDate" ? normalizePdfDate(stored) : stored;
     let nextValue: string | undefined;

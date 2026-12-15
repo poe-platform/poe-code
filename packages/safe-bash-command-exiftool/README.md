@@ -32,6 +32,8 @@ console.log(result.exitCode, result.stdout);
 
 Supported profiles include PNG/JPEG image metadata and admitted document/container tags. Readable tags are not necessarily writable in every format. `-n` requests numeric tag values; `-j` and `-csv` produce structured reports. `-tagsFromFile` copies selected tags and `-overwrite_original` controls backup behavior.
 
+PDF Keywords edits preserve list order: repeated `-Keywords=value` assignments collect values, `-Keywords+=value` appends, and `-Keywords-=value` removes matching stored members. Combining additions or removals with assignments keeps the remaining stored members before the new values. Scalar tags such as Title still use the last assignment.
+
 Writes publish conditionally per file, not as a transaction across an entire invocation. Earlier writes and backups remain after later failure. Input budgets include files, stdin, and argument files. Source, output, and work limits are configurable; unsupported edits fail explicitly.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

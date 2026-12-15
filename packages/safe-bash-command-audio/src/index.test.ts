@@ -203,3 +203,12 @@ it("restricts FFprobe frame inspection and counts to read intervals", async () =
   expect(result.stderr).toBe("");
   expect(JSON.parse(result.stdout)).toMatchObject({ frames: [], streams: [{}] });
 });
+
+it("exposes noise synthesis and full statistics through the audio plugin", async () => {
+  const result = await run("sox", ["-r", "8000", "-n", "out.wav", "synth", "0.01", "pinknoise", "stats"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stdout).toBe("");
+  expect(result.stderr).toContain("RMS Pk dB");
+  expect(result.stderr).toContain("Bit-depth");
+  expect(decodePcm(await readFuseFile(result.fs, "/out.wav")).channels[0]).toHaveLength(80);
+});

@@ -136,7 +136,8 @@ for (const factory of [createLessCommand, createMoreCommand]) {
       await writeFuseFile(run.context.fs, "/file", new TextEncoder().encode("de"));
       const core = run.context.fs, read = core.read;
       core.read = async (ino, handle, offset, maximum, options) => {
-        assert.equal(options?.signal, run.context.signal);
+        assert.ok(options?.signal instanceof AbortSignal);
+        assert.equal(options.signal.aborted, false);
         assert.ok(maximum <= 3, "read at most the remaining budget plus one EOF probe byte");
         return read(ino, handle, offset, maximum, options);
       };

@@ -14,7 +14,7 @@ flowchart LR
 
 - Shared `createPagerCommand("less" | "more", options)` factory.
 - Common `PagerOptions`, `PagerLimits`, and compatibility aliases.
-- Input comes from the shell’s filesystem and streams.
+- Unformatted file and stdin input streams byte for byte, so a downstream command such as `head` can stop large file reads early.
 
 ## Use it
 

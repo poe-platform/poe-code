@@ -1,4 +1,4 @@
-import { readFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFile, readFuseFileStream } from "@poe-code/safe-fs/runtime-core";
 import { Pattern } from "safe-bash-regex-engine";
 import { Budget } from "safe-bash-regex-engine/text/budget";
 import { FsError } from "safe-bash-contracts";
@@ -157,18 +157,31 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
         const passThrough = !lineNumbers && !squeezeBlank && startLine === 1 && !startSearch;
         const texts: string[] = [];
         let exitCode = 0;
+        const fileChunks = async function* (file: string): AsyncGenerator<Uint8Array> {
+          try {
+            yield* readFuseFileStream(context.fs, pathPosix.resolve(context.cwd, file), {
+              signal: context.signal, chunkSize: Math.min(65536, maxBytes - inputBytes + 1),
+            });
+          } catch (err) {
+            context.signal.throwIfAborted();
+            if (!(err instanceof FsError)) throw err;
+            await writeText(context.stderr, `${name}: ${file}: ${err.message}\n`);
+            exitCode = 1;
+          }
+        };
         for (const file of files) {
-          if (file === "-") {
-            if (passThrough) {
-              let quantum = 0;
-              let chunksRead = 0;
-              for await (const chunk of readBytes(context.stdin, context.signal)) {
-                admit(chunk.byteLength);
-                await writeBytes(context.stdout, chunk, context.signal);
-                quantum += Math.max(1, chunk.byteLength);
-                if (quantum >= 16384 || ++chunksRead >= 128) { quantum = 0; chunksRead = 0; await yieldTurn(context.signal); }
-              }
-            } else texts.push(await readSourceText(context.stdin, context.signal, admit));
+          if (passThrough) {
+            let quantum = 0;
+            let chunksRead = 0;
+            const source = file === "-" ? context.stdin : fileChunks(file);
+            for await (const chunk of readBytes(source, context.signal)) {
+              admit(chunk.byteLength);
+              await writeBytes(context.stdout, chunk, context.signal);
+              quantum += Math.max(1, chunk.byteLength);
+              if (quantum >= 16384 || ++chunksRead >= 128) { quantum = 0; chunksRead = 0; await yieldTurn(context.signal); }
+            }
+          } else if (file === "-") {
+            texts.push(await readSourceText(context.stdin, context.signal, admit));
           } else {
             try {
               const targetPath = pathPosix.resolve(context.cwd, file);
@@ -179,8 +192,7 @@ export function createPagerCommand(name: "less" | "more", options: LessCommandsO
               });
               context.signal.throwIfAborted();
               admit(raw.byteLength);
-              if (passThrough) await writeBytes(context.stdout, raw, context.signal);
-              else texts.push(new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(raw));
+              texts.push(new TextDecoder("utf-8", { fatal: false, ignoreBOM: true }).decode(raw));
             } catch (err) {
               context.signal.throwIfAborted();
               if (!(err instanceof FsError)) throw err;

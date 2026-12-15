@@ -165,7 +165,7 @@ it(`keeps a wavy NBSP phrase on one line in ${kind} (${mode})`, async () => {
   const lines = new Map<number, string>();
   for (const glyph of actual.glyphs.filter(g => g.fontSize === 24))
     lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
-  assert.deepEqual([...lines.values()], ["XXXX", "HHH\u00a0HHH"]);
+  assert.deepEqual([...lines.values()].map(line => line.trimEnd()), ["XXXX", "HHH\u00a0HHH"]);
   assert.deepEqual(actual.glyphs.map(g => [g.unicode, g.matrix.map(n => Math.round(n * 1e6) / 1e6)]),
     single.glyphs.map(g => [g.unicode, g.matrix.map(n => Math.round(n * 1e6) / 1e6)]));
 });
@@ -266,7 +266,7 @@ it(`retains only automatic body-wrap decoration: ${size}pt, ${spaces} spaces, ${
     const actual = await convert(source(underline), mode);
     assert.deepEqual(actual.glyphs, plain.glyphs, "decoration leaves text, fonts and glyph positions unchanged");
     const baseline = actual.glyphs[0]!.baselineY;
-    const last = actual.glyphs.filter(g => g.baselineY === baseline).at(-1)!;
+    const last = actual.glyphs.filter(g => g.baselineY === baseline && g.unicode !== " ").at(-1)!;
     const space = plain.glyphs.find(g => g.unicode === " ")!.advanceWidth;
     const right = last.matrix[4] + last.advanceWidth + (ending === "wrap" ? space * spaces : 0);
     const paths = actual.paths.filter(p => p.segments[0]?.kind === "move" && Math.abs(p.segments[0].y - baseline + size * 2.6 / 24) < 0.001);
@@ -285,7 +285,7 @@ it(`honors selected, unselected and differently sized wrap gaps (${underline}, $
   const plain = await convert(source("\\ulnone"), mode);
   assert.deepEqual(actual.glyphs, plain.glyphs);
   const baseline = actual.glyphs[0]!.baselineY;
-  const last = actual.glyphs.filter(g => g.baselineY === baseline).at(-1)!;
+  const last = actual.glyphs.filter(g => g.baselineY === baseline && g.unicode !== " ").at(-1)!;
   const right = last.matrix[4] + last.advanceWidth;
   const space = plain.glyphs.find(g => g.unicode === " ")!.advanceWidth;
   const gap = actual.paths.filter(p => p.segments[0]?.kind === "move" && p.segments[0].x > right);

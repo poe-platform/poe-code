@@ -72,7 +72,17 @@ for (const route of ["command", "async", "sync"]) for (const story of ["header",
       })}));
       const actual = strokes(selected[1]!.baselineY), expected = strokes(body[1]!.baselineY);
       assert.equal(actual.length, decoration === "" ? 0 : decoration === "\\uldb" || decoration === "\\striked" ? 2 : 1);
-      assert.deepEqual(actual, expected);
+      // Stories join the decorated run; body output may split it at glyphs.
+      // Check painted coverage and baseline metrics, not PDF stroke partitioning.
+      for (const stroke of actual) {
+        assert.ok(Math.abs(stroke.points[0]![0]! - selected[1]!.matrix[4]) < 0.001);
+        assert.ok(Math.abs(stroke.points.at(-1)![0]! - selected[6]!.matrix[4] - selected[6]!.advanceWidth) < 0.001);
+        const control = expected.find(path => path.points[0]![1] === stroke.points[0]![1]);
+        assert.ok(control);
+        assert.equal(stroke.width, control.width);
+        assert.deepEqual(stroke.color, control.color);
+        assert.equal(stroke.points.at(-1)![1], control.points.at(-1)![1]);
+      }
     });
   }
 }

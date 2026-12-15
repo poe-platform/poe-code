@@ -55,15 +55,15 @@ it(`preserves subscript and ${decoration || "plain"} at ${size}pt across stories
       assert.ok(Math.abs(glyph.advanceWidth - body.glyphs[index]!.advanceWidth) < 0.000001, "body and story glyph paint advances match");
     }
     // Compare each story's decoration geometry to the same body control,
-    // normalized to its glyph baseline and horizontal origin.
-    const geometry = (display: typeof page, first: typeof glyphs[number]) => display.paths.map(path => ({
+    // normalized to each decorated glyph: body origins use a twip grid.
+    const geometry = (display: typeof page, selected: typeof page.glyphs) => display.paths.map((path, index) => ({
       width: path.strokeWidth, color: path.strokeColor,
       points: path.segments.map(point => {
         assert.ok(point.kind === "move" || point.kind === "line");
-        return [Math.round((point.x - first.matrix[4]) * 1000), Math.round((point.y - first.baselineY) * 1000)];
+        return [Math.round((point.x - selected[1 + Math.floor(index / (decoration === "uldb" || decoration === "striked" ? 2 : 1))]!.matrix[4]) * 1000), Math.round((point.y - selected[0]!.baselineY) * 1000)];
       })
     }));
-    assert.deepEqual(geometry(page, glyphs[0]!), geometry(body, body.glyphs[0]!));
+    assert.deepEqual(geometry(page, glyphs), geometry(body, body.glyphs));
     assert.equal(page.paths.length, decoration ? (decoration === "uldb" || decoration === "striked" ? 6 : 3) : 0);
   });
 });

@@ -118,7 +118,7 @@ export function* fieldReportSteps(root: PdfCosNode, utf8: boolean, maxDepth: num
         let any = false;
         for (const item of value.items) { const selected = text(yield item); if (selected !== undefined) { any = true; yield* line("FieldValue: ", selected); } }
         if (!any && !branch) yield* line("FieldValue: ", "");
-      } else if (value !== undefined || !branch) yield* line("FieldValue: ", text(value) ?? "");
+      } else if (value !== undefined) yield* line("FieldValue: ", text(value) ?? "");
       const defaultValue = text(yield* inherited(dict, "DV")); if (defaultValue) yield* line("FieldValueDefault: ", defaultValue);
       yield* line("FieldJustification: ", q === 1 ? "Centered" : q === 2 ? "Right" : "Left");
       yield* options();

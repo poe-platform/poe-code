@@ -221,7 +221,7 @@ impl Report {
                 _ => "Off".into(),
             };
             vec![state]
-        } else if branch && v.is_none() {
+        } else if v.is_none() && (branch || self.fdf_values.is_none()) {
             Vec::new()
         } else if let Some(Value::Array(values)) = v {
             let mut selected = Vec::new();

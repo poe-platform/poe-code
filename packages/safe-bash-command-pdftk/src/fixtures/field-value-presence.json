@@ -1,0 +1,47 @@
+{
+  "reference": "PDFtk Java 3.3.3 recorded reports for missing-simple, empty-simple and simple-options; inherited variants exercise effective current values.",
+  "cases": [
+    {
+      "name": "missing-simple",
+      "pdf": "%PDF-1.3\n%\u00e2\u00e3\u00cf\u00d3\n1 0 obj\n<<\n/Type /Catalog\n/Pages 2 0 R\n/AcroForm 8 0 R\n>>\nendobj\n2 0 obj\n<<\n/Type /Pages\n/Count 1\n/Kids [ 3 0 R ]\n>>\nendobj\n3 0 obj\n<<\n/Type /Page\n/Resources <<\n>>\n/MediaBox [ 0.0 0.0 240 120 ]\n/Parent 2 0 R\n/Contents 4 0 R\n/Annots [ 5 0 R ]\n>>\nendobj\n4 0 obj\n<<\n/Length 36\n>>\nstream\n0.7 0.7 0.7 RG 1 w 20 40 180 30 re S\nendstream\nendobj\n5 0 obj\n<<\n/Type /Annot\n/Subtype /Widget\n/FT /Ch\n/T (choice)\n/DV (NY)\n/Rect [ 20 40 200 70 ]\n/F 4\n/P 3 0 R\n/DA (\\057Helv 12 Tf 0 g)\n/AP <<\n/N 6 0 R\n>>\n/Ff 0\n/Opt [ (CA) (NY) ]\n>>\nendobj\n6 0 obj\n<<\n/Type /XObject\n/Subtype /Form\n/BBox [ 0 0 180 30 ]\n/Resources <<\n/Font <<\n/Helv 7 0 R\n>>\n>>\n/Length 42\n>>\nstream\nq BT /Helv 12 Tf 0 g 3 10 Td (OLD) Tj ET Q\nendstream\nendobj\n7 0 obj\n<<\n/Type /Font\n/Subtype /Type1\n/BaseFont /Helvetica\n>>\nendobj\n8 0 obj\n<<\n/Fields [ 5 0 R ]\n/DA (\\057Helv 12 Tf 0 g)\n/DR <<\n/Font <<\n/Helv 7 0 R\n>>\n>>\n/NeedAppearances false\n>>\nendobj\n9 0 obj\n<<\n/Producer (pypdf)\n>>\nendobj\nxref\n0 10\n0000000000 65535 f \n0000000015 00000 n \n0000000080 00000 n \n0000000139 00000 n \n0000000267 00000 n \n0000000353 00000 n \n0000000539 00000 n \n0000000723 00000 n \n0000000793 00000 n \n0000000914 00000 n \ntrailer\n<<\n/Size 10\n/Root 1 0 R\n/Info 9 0 R\n>>\nstartxref\n953\n%%EOF\n",
+      "report": "---\nFieldType: Choice\nFieldName: choice\nFieldFlags: 0\nFieldValueDefault: NY\nFieldJustification: Left\nFieldStateOption: CA\nFieldStateOption: NY\n",
+      "fdfValue": ""
+    },
+    {
+      "name": "empty-simple",
+      "pdf": "%PDF-1.3\n%\u00e2\u00e3\u00cf\u00d3\n1 0 obj\n<<\n/Type /Catalog\n/Pages 2 0 R\n/AcroForm 8 0 R\n>>\nendobj\n2 0 obj\n<<\n/Type /Pages\n/Count 1\n/Kids [ 3 0 R ]\n>>\nendobj\n3 0 obj\n<<\n/Type /Page\n/Resources <<\n>>\n/MediaBox [ 0.0 0.0 240 120 ]\n/Parent 2 0 R\n/Contents 4 0 R\n/Annots [ 5 0 R ]\n>>\nendobj\n4 0 obj\n<<\n/Length 36\n>>\nstream\n0.7 0.7 0.7 RG 1 w 20 40 180 30 re S\nendstream\nendobj\n5 0 obj\n<<\n/Type /Annot\n/Subtype /Widget\n/FT /Ch\n/T (choice)\n/V ()\n/DV (NY)\n/Rect [ 20 40 200 70 ]\n/F 4\n/P 3 0 R\n/DA (\\057Helv 12 Tf 0 g)\n/AP <<\n/N 6 0 R\n>>\n/Ff 0\n/Opt [ (CA) (NY) ]\n>>\nendobj\n6 0 obj\n<<\n/Type /XObject\n/Subtype /Form\n/BBox [ 0 0 180 30 ]\n/Resources <<\n/Font <<\n/Helv 7 0 R\n>>\n>>\n/Length 42\n>>\nstream\nq BT /Helv 12 Tf 0 g 3 10 Td (OLD) Tj ET Q\nendstream\nendobj\n7 0 obj\n<<\n/Type /Font\n/Subtype /Type1\n/BaseFont /Helvetica\n>>\nendobj\n8 0 obj\n<<\n/Fields [ 5 0 R ]\n/DA (\\057Helv 12 Tf 0 g)\n/DR <<\n/Font <<\n/Helv 7 0 R\n>>\n>>\n/NeedAppearances false\n>>\nendobj\n9 0 obj\n<<\n/Producer (pypdf)\n>>\nendobj\nxref\n0 10\n0000000000 65535 f \n0000000015 00000 n \n0000000080 00000 n \n0000000139 00000 n \n0000000267 00000 n \n0000000353 00000 n \n0000000545 00000 n \n0000000729 00000 n \n0000000799 00000 n \n0000000920 00000 n \ntrailer\n<<\n/Size 10\n/Root 1 0 R\n/Info 9 0 R\n>>\nstartxref\n959\n%%EOF\n",
+      "report": "---\nFieldType: Choice\nFieldName: choice\nFieldFlags: 0\nFieldValue: \nFieldValueDefault: NY\nFieldJustification: Left\nFieldStateOption: CA\nFieldStateOption: NY\n",
+      "fdfValue": ""
+    },
+    {
+      "name": "simple-options",
+      "pdf": "%PDF-1.3\n%\u00e2\u00e3\u00cf\u00d3\n1 0 obj\n<<\n/Type /Catalog\n/Pages 2 0 R\n/AcroForm 8 0 R\n>>\nendobj\n2 0 obj\n<<\n/Type /Pages\n/Count 1\n/Kids [ 3 0 R ]\n>>\nendobj\n3 0 obj\n<<\n/Type /Page\n/Resources <<\n>>\n/MediaBox [ 0.0 0.0 240 120 ]\n/Parent 2 0 R\n/Contents 4 0 R\n/Annots [ 5 0 R ]\n>>\nendobj\n4 0 obj\n<<\n/Length 36\n>>\nstream\n0.7 0.7 0.7 RG 1 w 20 40 180 30 re S\nendstream\nendobj\n5 0 obj\n<<\n/Type /Annot\n/Subtype /Widget\n/FT /Ch\n/T (choice)\n/V (CA)\n/DV (NY)\n/Rect [ 20 40 200 70 ]\n/F 4\n/P 3 0 R\n/DA (\\057Helv 12 Tf 0 g)\n/AP <<\n/N 6 0 R\n>>\n/Ff 0\n/Opt [ (CA) (NY) ]\n>>\nendobj\n6 0 obj\n<<\n/Type /XObject\n/Subtype /Form\n/BBox [ 0 0 180 30 ]\n/Resources <<\n/Font <<\n/Helv 7 0 R\n>>\n>>\n/Length 42\n>>\nstream\nq BT /Helv 12 Tf 0 g 3 10 Td (OLD) Tj ET Q\nendstream\nendobj\n7 0 obj\n<<\n/Type /Font\n/Subtype /Type1\n/BaseFont /Helvetica\n>>\nendobj\n8 0 obj\n<<\n/Fields [ 5 0 R ]\n/DA (\\057Helv 12 Tf 0 g)\n/DR <<\n/Font <<\n/Helv 7 0 R\n>>\n>>\n/NeedAppearances false\n>>\nendobj\n9 0 obj\n<<\n/Producer (pypdf)\n>>\nendobj\nxref\n0 10\n0000000000 65535 f \n0000000015 00000 n \n0000000080 00000 n \n0000000139 00000 n \n0000000267 00000 n \n0000000353 00000 n \n0000000547 00000 n \n0000000731 00000 n \n0000000801 00000 n \n0000000922 00000 n \ntrailer\n<<\n/Size 10\n/Root 1 0 R\n/Info 9 0 R\n>>\nstartxref\n961\n%%EOF\n",
+      "report": "---\nFieldType: Choice\nFieldName: choice\nFieldFlags: 0\nFieldValue: CA\nFieldValueDefault: NY\nFieldJustification: Left\nFieldStateOption: CA\nFieldStateOption: NY\n",
+      "fdfValue": "CA"
+    },
+    {
+      "name": "inherited-absent",
+      "pdf": "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [5 0 R] >>\nendobj\n4 0 obj\n<< /FT /Ch /T (group) /DV (NY) /Opt [(CA) (NY)]  /Kids [5 0 R] >>\nendobj\n5 0 obj\n<< /Subtype /Widget /T (choice) /Parent 4 0 R /Rect [0 0 50 20]  >>\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000090 00000 n \n0000000147 00000 n \n0000000234 00000 n \n0000000315 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n398\n%%EOF\n",
+      "report": "---\nFieldType: Choice\nFieldName: group.choice\nFieldFlags: 0\nFieldValueDefault: NY\nFieldJustification: Left\nFieldStateOption: CA\nFieldStateOption: NY\n",
+      "fdfValue": ""
+    },
+    {
+      "name": "inherited-empty",
+      "pdf": "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [5 0 R] >>\nendobj\n4 0 obj\n<< /FT /Ch /T (group) /DV (NY) /Opt [(CA) (NY)] /V () /Kids [5 0 R] >>\nendobj\n5 0 obj\n<< /Subtype /Widget /T (choice) /Parent 4 0 R /Rect [0 0 50 20]  >>\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000090 00000 n \n0000000147 00000 n \n0000000234 00000 n \n0000000320 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n403\n%%EOF\n",
+      "report": "---\nFieldType: Choice\nFieldName: group.choice\nFieldFlags: 0\nFieldValue: \nFieldValueDefault: NY\nFieldJustification: Left\nFieldStateOption: CA\nFieldStateOption: NY\n",
+      "fdfValue": ""
+    },
+    {
+      "name": "inherited-value",
+      "pdf": "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [5 0 R] >>\nendobj\n4 0 obj\n<< /FT /Ch /T (group) /DV (NY) /Opt [(CA) (NY)] /V (CA) /Kids [5 0 R] >>\nendobj\n5 0 obj\n<< /Subtype /Widget /T (choice) /Parent 4 0 R /Rect [0 0 50 20]  >>\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000090 00000 n \n0000000147 00000 n \n0000000234 00000 n \n0000000322 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n405\n%%EOF\n",
+      "report": "---\nFieldType: Choice\nFieldName: group.choice\nFieldFlags: 0\nFieldValue: CA\nFieldValueDefault: NY\nFieldJustification: Left\nFieldStateOption: CA\nFieldStateOption: NY\n",
+      "fdfValue": "CA"
+    },
+    {
+      "name": "empty-overrides-parent",
+      "pdf": "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 1 /Kids [3 0 R] >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Annots [5 0 R] >>\nendobj\n4 0 obj\n<< /FT /Ch /T (group) /DV (NY) /Opt [(CA) (NY)] /V (CA) /Kids [5 0 R] >>\nendobj\n5 0 obj\n<< /Subtype /Widget /T (choice) /Parent 4 0 R /Rect [0 0 50 20] /V () >>\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000009 00000 n \n0000000090 00000 n \n0000000147 00000 n \n0000000234 00000 n \n0000000322 00000 n \ntrailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n410\n%%EOF\n",
+      "report": "---\nFieldType: Choice\nFieldName: group.choice\nFieldFlags: 0\nFieldValue: \nFieldValueDefault: NY\nFieldJustification: Left\nFieldStateOption: CA\nFieldStateOption: NY\n",
+      "fdfValue": ""
+    }
+  ]
+}

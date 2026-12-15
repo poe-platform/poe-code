@@ -823,7 +823,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
     const globals = new Map<string, DecimalValue>();
     const arrays = new Map<string, Map<string, DecimalValue>>();
     const funcs = new Map<string, { params: { name: string; array: boolean }[]; body: Stmt }>();
-    const callStack: { scalars: Map<string, DecimalValue>; arrays: Map<string, Map<string, DecimalValue>> }[] = [];
+    const callStack: { ibase: number; scalars: Map<string, DecimalValue>; arrays: Map<string, Map<string, DecimalValue>> }[] = [];
     let steps = 0;
     let outBuffer = new Uint8Array();
     let outputBytes = 0;
@@ -944,7 +944,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       { const p = tick(); if (p) await p; }
       switch (expr.kind) {
         case "num":
-          return parseLiteralInBase(expr.raw, ibase);
+          return parseLiteralInBase(expr.raw, callStack.at(-1)?.ibase ?? ibase);
         case "str":
           appendOutput(expr.value);
           return ZERO;
@@ -1031,7 +1031,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
           const fn = funcs.get(expr.name);
           if (!fn) throw new Error(`Function ${expr.name} not defined.`);
           if (callStack.length >= limits.maxRecursionDepth) throw new Error(`bc function recursion depth exceeded (${limits.maxRecursionDepth})`);
-          const frame = { scalars: new Map<string, DecimalValue>(), arrays: new Map<string, Map<string, DecimalValue>>() };
+          const frame = { ibase, scalars: new Map<string, DecimalValue>(), arrays: new Map<string, Map<string, DecimalValue>>() };
           if (args.length !== fn.params.length) throw new Error(`Function ${expr.name} argument count mismatch.`);
           for (let i = 0; i < fn.params.length; i++) {
             const param = fn.params[i]!;

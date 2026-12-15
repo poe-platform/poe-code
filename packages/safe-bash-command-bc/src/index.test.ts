@@ -71,6 +71,21 @@ async function evaluate(
   return { exitCode: result.exitCode, stdout: await read(stdout.readable), stderr: await read(stderr.readable) };
 }
 
+// GNU bc: function constants use ibase at call entry, after argument evaluation.
+for (const [program, stdout] of [
+  ["define f() { ibase=2; return 10; }; f(); ibase; 10; f()", "10\n2\n2\n2\n"],
+  ["define f() { return 10; }; ibase=16; f(); ibase; 10", "16\n16\n16\n"],
+  ["define f() { ibase=2; return 10.1; }; f(); 10.1", "10.1\n2.5\n"],
+  ["define g() { ibase=8; return 10; }; define f() { ibase=2; return g()+10; }; f(); ibase; 10", "12\n8\n8\n"],
+  ["define f(x) { return 10; }; f(ibase=2); ibase; 10", "2\n2\n2\n"],
+  ["define g(x) { return x+10; }; define f() { ibase=2; return g(10)+10; }; f(); 10", "22\n2\n"],
+  ["define f(n) { if(n==0) return 10; ibase=2; return f(n-1)+10; }; f(2); ibase; 10", "14\n2\n2\n"],
+] as const) {
+  test(`bc preserves the call-entry input base: ${program}`, async () => {
+    assert.deepEqual(await evaluate(program), { exitCode: 0, stdout, stderr: "" });
+  });
+}
+
 for (const [program, stdout, line] of [
   ["1+\n2+2\n3+3\n", "4\n6\n", 2],
   ["1 +* 2\n3\n", "3\n", 1],

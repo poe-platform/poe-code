@@ -1,8 +1,9 @@
-import type { CommandDefinition } from "safe-bash-contracts";
+import type { ByteSource, CommandDefinition } from "safe-bash-contracts";
 import { integer, UsageError, value } from "safe-bash-io-engine/internal";
-import { dataMode, stringRegions } from "safe-bash-text-stream-engine/stream-inspection/strings-object";
+import { dataMode } from "safe-bash-text-stream-engine/stream-inspection/strings-object";
 import { numericOptions } from "safe-bash-text-stream-engine/stream-inspection/numeric-options";
 import { command, RecordBuffer, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
+import { dataFiles } from "./data-files.js";
 
 export function createStringsWithSettings(limits: StreamInspectionLimits): CommandDefinition {
   return command("strings", limits, async session => {
@@ -39,85 +40,85 @@ export function createStringsWithSettings(limits: StreamInspectionLimits): Comma
     }
     const files = parsed.operands.filter(name => name !== "-");
     if (parsed.operands.length && !files.length) throw new UsageError("missing file operand after '-' (use no operands for stdin)");
-    await session.files(session.names(files), async (source, name) => {
-      const regions = data && name !== "-" ? await stringRegions(source, session, target) : [{ source, offset: 0 }];
-      for (const region of regions) {
-        const record = new RecordBuffer(session);
-        let offset = 0, start = 0, characters = 0;
-        const unit: number[] = [];
-        const utf8: number[] = [];
-        let utf8Width = 0;
-        const flush = async () => {
-          if (characters >= minimum) {
-            const label = parsed.flags.has("f") ? `${name === "-" ? "{standard input}" : name}: ` : "";
-            const location = radix === undefined ? "" : `${start.toString(radix === "x" ? 16 : radix === "o" ? 8 : 10).padStart(7, " ")} `;
-            await session.output(new TextEncoder().encode(label + location));
-            await session.output(record.view());
-            await session.output(separator);
-          }
-          record.clear();
-          characters = 0;
-        };
-        const append = (bytes: readonly number[], position: number) => {
-          if (!characters) start = region.offset + position;
-          for (const byte of bytes) record.push(byte);
-          characters++;
-        };
-        const single = async (byte: number, position: number) => {
-          if (unicode !== "default" && byte >= 128) {
-            if (!utf8.length) {
-              utf8Width = byte >= 0xc0 && byte < 0xe0 ? 2 : byte >= 0xe0 && byte < 0xf0 ? 3 : byte >= 0xf0 && byte < 0xf8 ? 4 : 0;
-              if (!utf8Width) { await flush(); return; }
-            } else if (byte < 0x80 || byte >= 0xc0) {
-              utf8.length = 0;
-              await flush();
-              await single(byte, position);
-              return;
-            }
-            utf8.push(byte);
-            if (utf8.length < utf8Width) return;
-            if (unicode === "invalid") await flush();
-            else if (unicode === "locale") append(utf8, position - utf8.length + 1);
-            else {
-              let text: string;
-              if (unicode === "hex") text = `<0x${utf8.map(value => value.toString(16).padStart(2, "0")).join("")}>`;
-              else {
-                // GNU strings 2.44 retains its historical four-byte escape calculation.
-                let code = utf8[0]! & (utf8Width === 2 ? 31 : 15);
-                for (const continuation of utf8.slice(1)) code = code * 64 + (continuation & 63);
-                if (utf8Width === 4) code = ((utf8[0]! & 7) << 18) | ((utf8[1]! & 63) << 14) | ((utf8[2]! & 63) << 6) | (utf8[3]! & 63);
-                text = `\\u${code.toString(16).padStart(utf8Width === 4 ? 6 : 4, "0")}`;
-              }
-              append([...new TextEncoder().encode(text)], position - utf8.length + 1);
-            }
+    const scan = async (source: ByteSource, name: string, regionOffset = 0) => {
+      const record = new RecordBuffer(session);
+      let offset = 0, start = 0, characters = 0;
+      const unit: number[] = [];
+      const utf8: number[] = [];
+      let utf8Width = 0;
+      const flush = async () => {
+        if (characters >= minimum) {
+          const label = parsed.flags.has("f") ? `${name === "-" ? "{standard input}" : name}: ` : "";
+          const location = radix === undefined ? "" : `${start.toString(radix === "x" ? 16 : radix === "o" ? 8 : 10).padStart(7, " ")} `;
+          await session.output(new TextEncoder().encode(label + location));
+          await session.output(record.view());
+          await session.output(separator);
+        }
+        record.clear();
+        characters = 0;
+      };
+      const append = (bytes: readonly number[], position: number) => {
+        if (!characters) start = regionOffset + position;
+        for (const byte of bytes) record.push(byte);
+        characters++;
+      };
+      const single = async (byte: number, position: number) => {
+        if (unicode !== "default" && byte >= 128) {
+          if (!utf8.length) {
+            utf8Width = byte >= 0xc0 && byte < 0xe0 ? 2 : byte >= 0xe0 && byte < 0xf0 ? 3 : byte >= 0xf0 && byte < 0xf8 ? 4 : 0;
+            if (!utf8Width) { await flush(); return; }
+          } else if (byte < 0x80 || byte >= 0xc0) {
             utf8.length = 0;
+            await flush();
+            await single(byte, position);
             return;
           }
-          if (utf8.length) { utf8.length = 0; await flush(); }
-          if (byte === 9 || byte >= 32 && (byte <= 126 || encoding === "S" && byte >= 128) || parsed.flags.has("w") && byte >= 10 && byte <= 13) append([byte], position);
-          else await flush();
-        };
-        for await (const chunk of region.source) {
-          for (const byte of chunk) {
-            const s = session.step();
-            if (s) await s;
-            if (width === 1) await single(byte, offset);
+          utf8.push(byte);
+          if (utf8.length < utf8Width) return;
+          if (unicode === "invalid") await flush();
+          else if (unicode === "locale") append(utf8, position - utf8.length + 1);
+          else {
+            let text: string;
+            if (unicode === "hex") text = `<0x${utf8.map(value => value.toString(16).padStart(2, "0")).join("")}>`;
             else {
-              unit.push(byte);
-              if (unit.length === width) {
-                const little = encoding === "l" || encoding === "L";
-                let code = 0;
-                for (let index = 0; index < width; index++) code = code * 256 + unit[little ? width - index - 1 : index]!;
-                if (code === 9 || code >= 32 && code <= 126 || parsed.flags.has("w") && code >= 10 && code <= 13) append([code], offset - width + 1);
-                else await flush();
-                unit.length = 0;
-              }
+              // GNU strings 2.44 retains its historical four-byte escape calculation.
+              let code = utf8[0]! & (utf8Width === 2 ? 31 : 15);
+              for (const continuation of utf8.slice(1)) code = code * 64 + (continuation & 63);
+              if (utf8Width === 4) code = ((utf8[0]! & 7) << 18) | ((utf8[1]! & 63) << 14) | ((utf8[2]! & 63) << 6) | (utf8[3]! & 63);
+              text = `\\u${code.toString(16).padStart(utf8Width === 4 ? 6 : 4, "0")}`;
             }
-            offset++;
+            append([...new TextEncoder().encode(text)], position - utf8.length + 1);
           }
+          utf8.length = 0;
+          return;
         }
-        await flush();
+        if (utf8.length) { utf8.length = 0; await flush(); }
+        if (byte === 9 || byte >= 32 && (byte <= 126 || encoding === "S" && byte >= 128) || parsed.flags.has("w") && byte >= 10 && byte <= 13) append([byte], position);
+        else await flush();
+      };
+      for await (const chunk of source) {
+        for (const byte of chunk) {
+          const s = session.step();
+          if (s) await s;
+          if (width === 1) await single(byte, offset);
+          else {
+            unit.push(byte);
+            if (unit.length === width) {
+              const little = encoding === "l" || encoding === "L";
+              let code = 0;
+              for (let index = 0; index < width; index++) code = code * 256 + unit[little ? width - index - 1 : index]!;
+              if (code === 9 || code >= 32 && code <= 126 || parsed.flags.has("w") && code >= 10 && code <= 13) append([code], offset - width + 1);
+              else await flush();
+              unit.length = 0;
+            }
+          }
+          offset++;
+        }
       }
-    });
+      await flush();
+    };
+    const names = session.names(files);
+    if (data && files.length) await dataFiles(session, names, target, scan);
+    else await session.files(names, scan);
   });
 }

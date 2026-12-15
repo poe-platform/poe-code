@@ -10,10 +10,11 @@ flowchart LR
     Action --> Result["Labels and messages that offer clues"]
 ```
 
-| Task                   | Command                 |
-| ---------------------- | ----------------------- |
-| Inspect a binary       | `strings data.bin`      |
-| Require longer strings | `strings -n 8 data.bin` |
+| Task                           | Command                  |
+| ------------------------------ | ------------------------ |
+| Inspect a binary               | `strings data.bin`       |
+| Inspect allocated ELF sections | `strings -d data.elf`     |
+| Require longer strings         | `strings -n 8 data.bin`   |
 
 ## Use in Safe Bash
 
@@ -29,6 +30,6 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Reads use the shell filesystem and byte streams. Minimum-length filtering selects printable runs; this is text inspection rather than file-format decoding.
+Reads use the shell filesystem and byte streams. Minimum-length filtering selects printable runs. With `-d`, seekable, revision-checked ELF files read only headers and allocated data sections; unallocated debug payload is skipped. Other named inputs retain sequential inspection, and unrecognized or malformed ELF files fall back to scanning all bytes. Input limits count bytes actually read, including metadata; offsets still refer to the original file.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

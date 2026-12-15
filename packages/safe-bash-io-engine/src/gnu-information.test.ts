@@ -110,3 +110,15 @@ for (const name of ["base64", "base32", "basenc"]) {
     }
   });
 }
+
+for (const name of ["base32", "base64", "basenc"]) {
+  test(`${name} information respects POSIX operand ordering`, () => {
+    for (const option of ["--help", "--version", "--he", "--ver"]) {
+      for (const operand of ["input", "-"]) {
+        assert.equal(gnuInformationSync(name, [operand, option], false, true), undefined);
+        assert.equal(gnuInformationSync(name, [operand, option]), gnuInformationSync(name, [option]));
+      }
+      assert.equal(gnuInformationSync(name, [option, "input"], false, true), gnuInformationSync(name, [option]));
+    }
+  });
+}

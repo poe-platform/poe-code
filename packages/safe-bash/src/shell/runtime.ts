@@ -11460,7 +11460,11 @@ export class Runtime {
             if (!ignored) found[writeIdx++] = cand;
           }
           found.length = writeIdx;
-        } finally { work.allocation = allocation; scratch.close(); }
+        } finally {
+          if (allocation === undefined) delete work.allocation;
+          else work.allocation = allocation;
+          scratch.close();
+        }
       }
     }
   }

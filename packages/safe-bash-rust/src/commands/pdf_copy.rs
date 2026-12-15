@@ -337,9 +337,10 @@ impl<'a> PageSource<'a> {
         })
     }
 
-    pub(in super::super) fn open(bytes: &'a [u8], password: &str, qpdf: bool, memory: super::Memory, limits: &crate::ShellLimits) -> Result<Self, &'static str> {
+    pub(in super::super) fn open(bytes: &'a [u8], password: &str, qpdf: bool, memory: super::Memory, limits: &crate::ShellLimits, flate_recovery: Option<&'a super::FlateRecovery<'a>>) -> Result<Self, &'static str> {
         const INVALID: &str = "invalid PDF object graph";
         let (mut objects, trailer) = index(bytes,password,qpdf, limits, memory)?;
+        if !qpdf { objects.flate_recovery = flate_recovery; }
         let root = trailer.get(b"Root").and_then(Value::reference).ok_or_else(|| objects.resource_error().unwrap_or(INVALID))?;
         let catalog = objects.repair_catalog(root).ok_or_else(|| objects.resource_error().unwrap_or(INVALID))?;
         objects.require_page_tree(root, &catalog).map_err(|error| objects.resource_error().unwrap_or(error))?;
@@ -809,7 +810,7 @@ impl PageOutput {
             }
         }
         let mut output = Self::new(limits.max_output_bytes);
-        let mut base_source = PageSource::open(base,edits.password, edits.qpdf, edits.memory.clone(), limits).map_err(|e|format!("{}: {}",primary.unwrap_or("empty"), if e == super::PASSWORD { "invalid password" } else { e }))?;
+        let mut base_source = PageSource::open(base,edits.password, edits.qpdf, edits.memory.clone(), limits, None).map_err(|e|format!("{}: {}",primary.unwrap_or("empty"), if e == super::PASSWORD { "invalid password" } else { e }))?;
         base_source.require_page_assembly().map_err(|error| base_source.objects.resource_error().unwrap_or(error))?;
         if edits.qpdf {
             output.version = super::effective_version(base, &base_source.catalog).ok_or("invalid PDF version")?;
@@ -841,7 +842,7 @@ impl PageOutput {
                     let bytes = inputs[key]
                         .as_deref()
                         .ok_or_else(|| format!("cannot open {key}"))?;
-                    entry.insert(PageSource::open(bytes, supplied, edits.qpdf, edits.memory.clone(), limits).map_err(|error| {
+                    entry.insert(PageSource::open(bytes, supplied, edits.qpdf, edits.memory.clone(), limits, None).map_err(|error| {
                         format!("{key}: {}", if error == super::PASSWORD { "invalid password" } else { error })
                     })?)
                 }
@@ -1000,7 +1001,7 @@ impl PageOutput {
         let mut output = Self::new(limit);
         let open = |handle: &str| {
             let (bytes, password) = inputs.get(handle).ok_or(INVALID)?;
-            let mut source = PageSource::open(bytes, password, false, memory.clone(), &Default::default())?;
+            let mut source = PageSource::open(bytes, password, false, memory.clone(), &Default::default(), None)?;
             source.require_page_assembly()?;
             Ok(source)
         };

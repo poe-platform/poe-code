@@ -96,7 +96,9 @@ impl<'a> Objects<'a> {
                                     return None;
                                 }
                             }
-                            flate(&bytes, limit, &self.tokens.memory).inspect_err(|error| {
+                            let recovery = self.flate_recovery.filter(|_| !self.qpdf);
+                            let memory = self.tokens.memory.clone().or_else(|| recovery.map(|r| r.memory.clone()));
+                            flate(&bytes, limit, &memory, recovery).inspect_err(|error| {
                                 self.decoded_byte_limit_exceeded |= error == "inflated data exceeds input limit";
                             }).ok()?
                         };
@@ -301,51 +303,66 @@ fn decode_lzw_budgeted(input: &[u8], early: f64, limit: usize, output: &mut Vec<
     }
 }
 
-fn flate(bytes: &[u8], limit: usize, memory: &Memory) -> Result<Vec<u8>, String> {
-    if let Some(memory) = memory {
-        memory.reserve(65536 + 4096 + std::mem::size_of::<zlib_rs::Inflate>())?;
-        let gzip = bytes.starts_with(&[31, 139]);
-        let wrapped = gzip || matches!(bytes, [cmf, flags, ..] if cmf & 15 == 8 && u16::from_be_bytes([*cmf, *flags]) % 31 == 0);
-        let mut decoder = zlib_rs::Inflate::new(wrapped, if gzip { 31 } else { 15 });
+fn flate(bytes: &[u8], limit: usize, memory: &Memory, recovery: Option<&super::FlateRecovery<'_>>) -> Result<Vec<u8>, String> {
+    let invalid = "invalid Flate stream";
+    let zlib = match bytes {
+        [cmf, flags, payload @ ..] if cmf & 15 == 8 && u16::from_be_bytes([*cmf, *flags]) % 31 == 0 => {
+            if cmf >> 4 > 7 || flags & 32 != 0 { return Err(invalid.into()); }
+            Some(payload)
+        }
+        _ => None,
+    };
+    let gzip = bytes.starts_with(&[31, 139]);
+    // Keep the established wrapped decoder for strict shared-memory callers.
+    let raw_zlib = zlib.is_some() && (recovery.is_some() || memory.is_none());
+    let payload = if raw_zlib { zlib.unwrap() } else { bytes };
+    let mut checksum = 1;
+    let (output, consumed) = if memory.is_some() || recovery.is_some() {
+        if let Some(owner) = memory { owner.reserve(65536 + 4096 + std::mem::size_of::<zlib_rs::Inflate>())?; }
+        // Decode zlib's raw payload once so StreamEnd proves the DEFLATE data is
+        // complete independently of its checksum. Gzip retains wrapper checks.
+        let wrapped = gzip || (zlib.is_some() && !raw_zlib);
+        let window = if gzip { 31 } else if raw_zlib { (bytes[0] >> 4) + 8 } else { 15 };
+        let mut decoder = zlib_rs::Inflate::new(wrapped, window);
         let mut output = Vec::new();
         let mut buffer = [0u8; 4096];
         let mut at = 0;
         loop {
             mcp_protocol_rust::cooperate::block_on(mcp_protocol_rust::cooperate::yield_now());
+            if let Some(recovery) = recovery { recovery.budget.check_cancelled()?; }
             let input = decoder.total_in();
             let produced = decoder.total_out();
             let maximum = buffer.len().min(limit.saturating_sub(output.len()).saturating_add(1));
-            let result = decoder.decompress(&bytes[at..bytes.len().min(at + 4096)], &mut buffer[..maximum], zlib_rs::InflateFlush::NoFlush);
+            let result = decoder.decompress(&payload[at..payload.len().min(at + 4096)], &mut buffer[..maximum], zlib_rs::InflateFlush::NoFlush);
             let read = (decoder.total_in() - input) as usize;
             let written = (decoder.total_out() - produced) as usize;
             at += read;
-            append_decoded(&mut output, &buffer[..written], limit, &Some(memory.clone()))?;
+            append_decoded(&mut output, &buffer[..written], limit, memory)?;
+            if raw_zlib { checksum = adler32(&buffer[..written], checksum); }
             match result {
-                Ok(zlib_rs::Status::StreamEnd) if gzip && at < bytes.len() => { drop(decoder); decoder = zlib_rs::Inflate::new(true, 31); }
-                Ok(zlib_rs::Status::StreamEnd) => return Ok(output),
-                Err(_) => return Err("invalid Flate stream".into()),
+                Ok(zlib_rs::Status::StreamEnd) if gzip && at < payload.len() => { drop(decoder); decoder = zlib_rs::Inflate::new(true, 31); }
+                Ok(zlib_rs::Status::StreamEnd) => break (output, at),
+                Err(_) => return Err(invalid.into()),
                 _ if read == 0 && written == 0 => return Err("unexpected end of file".into()),
                 _ => {}
             }
         }
-    }
-
-    let invalid = "invalid Flate stream";
-    if bytes.starts_with(&[31, 139]) {
+    } else if gzip {
         return gzip_decompress_bounded(bytes, limit);
-    }
-    if let [cmf, flags, payload @ ..] = bytes
-        && cmf & 15 == 8
-        && u16::from_be_bytes([*cmf, *flags]) % 31 == 0
-    {
-        if flags & 32 != 0 {
+    } else {
+        let decoded = inflate_raw_bounded(payload, limit)?;
+        if raw_zlib { checksum = adler32(&decoded.0, 1); }
+        decoded
+    };
+    if raw_zlib {
+        let trailer = &payload[consumed..];
+        if trailer.is_empty() && let Some(recovery) = recovery {
+            recovery.record()?;
+        } else if trailer.get(..4) != Some(checksum.to_be_bytes().as_slice()) {
             return Err(invalid.into());
         }
-        let (decoded, consumed) = inflate_raw_bounded(payload, limit)?;
-        return (payload.get(consumed..consumed + 4).ok_or(invalid)? == adler32(&decoded, 1).to_be_bytes())
-            .then_some(decoded).ok_or_else(|| invalid.into());
     }
-    Ok(inflate_raw_bounded(bytes, limit)?.0)
+    Ok(output)
 }
 
 fn byte_filter(bytes: &[u8], format: PdfFilterFormat, limit: usize, memory: &Memory) -> Result<Vec<u8>, (CodecStatus, usize)> {
@@ -382,13 +399,51 @@ mod tests {
             ([gzip.clone(), gzip].concat(), b"ABCABC"),
         ] {
             let guard = crate::budget::AllocationGuard::new(1048576);
-            assert_eq!(flate(&bytes, 32, &Some(guard.scope())).unwrap(), expected);
+            assert_eq!(flate(&bytes, 32, &Some(guard.scope()), None).unwrap(), expected);
             assert_eq!(guard.current_bytes(), 0);
-            assert!(flate(&bytes, expected.len() - 1, &Some(guard.scope())).is_err());
+            assert!(flate(&bytes, expected.len() - 1, &Some(guard.scope()), None).is_err());
             assert_eq!(guard.current_bytes(), 0);
         }
         let guard = crate::budget::AllocationGuard::new(2048);
-        assert!(flate(&zlib, 32, &Some(guard.scope())).is_err());
+        assert!(flate(&zlib, 32, &Some(guard.scope()), None).is_err());
+        assert_eq!(guard.current_bytes(), 0);
+    }
+
+    #[test]
+    fn flate_recovery_requires_a_complete_payload_and_an_absent_trailer() {
+        let data = vec![b'A'; 9000];
+        let zlib = crate::commands::codecs::zlib_compress(&data);
+        for shared in [false, true] {
+            let guard = crate::budget::AllocationGuard::new(1048576);
+            let missing = &zlib[..zlib.len() - 4];
+            let budget = crate::ExecutionBudget::default();
+            let recovered = super::super::FlateRecovery::new(&budget, false);
+            assert_eq!(flate(missing, data.len(), &shared.then(|| guard.scope()), Some(&recovered)).unwrap(), data);
+            assert!(recovered.recovered.get());
+            assert_eq!(guard.current_bytes(), 0);
+            let mut mismatch = zlib.clone();
+            *mismatch.last_mut().unwrap() ^= 1;
+            for bytes in [
+                &zlib[..zlib.len() / 2], &zlib[..zlib.len() - 3], &zlib[..zlib.len() - 2],
+                &zlib[..zlib.len() - 1], &mismatch, &[0x78, 0x9c, 0x07],
+            ] {
+                recovered.recovered.set(false);
+                assert!(flate(bytes, data.len(), &shared.then(|| guard.scope()), Some(&recovered)).is_err());
+                assert!(!recovered.recovered.get());
+                assert_eq!(guard.current_bytes(), 0);
+            }
+            recovered.recovered.set(false);
+            assert_eq!(flate(missing, data.len() - 1, &shared.then(|| guard.scope()), Some(&recovered)).unwrap_err(), "inflated data exceeds input limit");
+            assert!(!recovered.recovered.get());
+            assert_eq!(guard.current_bytes(), 0);
+            assert!(flate(missing, data.len(), &shared.then(|| guard.scope()), None).is_err());
+            assert_eq!(guard.current_bytes(), 0);
+        }
+        let guard = crate::budget::AllocationGuard::new(2048);
+        let budget = crate::ExecutionBudget::default();
+        let recovered = super::super::FlateRecovery::new(&budget, false);
+        assert!(flate(&zlib[..zlib.len() - 4], data.len(), &Some(guard.scope()), Some(&recovered)).is_err());
+        assert!(!recovered.recovered.get());
         assert_eq!(guard.current_bytes(), 0);
     }
 

@@ -62,7 +62,7 @@ fn optional_content_merge_commands_preserve_occurrence_states() {
             &Default::default(),
         ))
         .unwrap();
-        let mut source = PageSource::open(&bytes, "", false, None, &Default::default()).unwrap();
+        let mut source = PageSource::open(&bytes, "", false, None, &Default::default(), None).unwrap();
         let props = source
             .objects
             .resolve(&source.catalog.get(b"OCProperties").unwrap().clone())
@@ -198,7 +198,7 @@ fn optional_content_merge_visible_and_failure_controls() {
         .unwrap();
         if success {
             let mut source =
-                PageSource::open(&bytes, "", false, None, &Default::default()).unwrap();
+                PageSource::open(&bytes, "", false, None, &Default::default(), None).unwrap();
             let props = source
                 .objects
                 .resolve(&source.catalog.get(b"OCProperties").unwrap().clone())

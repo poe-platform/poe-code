@@ -607,6 +607,50 @@ enum OffsetRepair {
     Scanned,
 }
 
+// An explicit read-command capability. Strict readers never receive one.
+// Check a single diagnostic against the output budget before committing files,
+// even when several streams or reader passes recover.
+pub(super) struct FlateRecovery<'a> {
+    budget: &'a crate::ExecutionBudget,
+    memory: std::sync::Arc<crate::budget::alloc::AllocationScope>,
+    quiet: bool,
+    recovered: std::cell::Cell<bool>,
+}
+
+impl<'a> FlateRecovery<'a> {
+    pub(super) fn new(budget: &'a crate::ExecutionBudget, quiet: bool) -> Self {
+        Self { budget, memory: budget.alloc_guard.scope(), quiet, recovered: std::cell::Cell::new(false) }
+    }
+
+    fn record(&self) -> Result<(), String> {
+        self.budget.check_cancelled()?;
+        if !self.recovered.get() {
+            if !self.quiet && Self::WARNING.len() > self.budget.remaining_output_bytes() {
+                return Err("PDF output byte limit exceeded".into());
+            }
+            self.recovered.set(true);
+        }
+        Ok(())
+    }
+
+    const WARNING: &str = "Syntax Warning: Recovered complete Flate stream with missing zlib checksum\n";
+
+    pub(super) fn warning(&self) -> &'static str {
+        if self.recovered.get() && !self.quiet { Self::WARNING } else { "" }
+    }
+
+    pub(super) fn check_output(&self, bytes: usize) -> Result<(), &'static str> {
+        if bytes.saturating_add(self.warning().len()) > self.budget.remaining_output_bytes() {
+            Err("PDF output byte limit exceeded\n")
+        } else { Ok(()) }
+    }
+
+    pub(super) fn outcome(&self, stdout: &str) -> super::BuiltinOutcome {
+        if let Err(error) = self.check_output(crate::vfs::stream_byte_len(stdout)) { return super::err_out(if self.quiet { "" } else { error }, 1); }
+        super::BuiltinOutcome { stdout: stdout.into(), stderr: self.warning().into(), exit_code: 0 }
+    }
+}
+
 struct Objects<'a> {
     bytes: &'a [u8],
     qpdf: bool,
@@ -622,6 +666,7 @@ struct Objects<'a> {
     decoded_byte_limit_exceeded: bool,
     preserve_hex: bool,
     decode_error: Option<String>,
+    flate_recovery: Option<&'a FlateRecovery<'a>>,
     recovered_trailer: Option<Value<'a>>,
     recovered_objects: BTreeSet<usize>,
     recovery_diagnostics: Vec<(String, String)>,
@@ -631,7 +676,8 @@ struct Objects<'a> {
 
 impl<'a> Objects<'a> {
     fn resource_error(&self) -> Option<&'static str> {
-        if self.tokens.memory.as_ref().is_some_and(|memory| memory.failed()) {
+        if self.tokens.memory.as_ref().is_some_and(|memory| memory.failed())
+            || self.flate_recovery.is_some_and(|recovery| recovery.memory.failed()) {
             Some(WORKING_MEMORY_LIMIT)
         } else if self.tokens.exceeded {
             Some(TOKEN_LIMIT)
@@ -658,6 +704,7 @@ impl<'a> Objects<'a> {
             decoded_byte_limit_exceeded: false,
             preserve_hex: false,
             decode_error: None,
+            flate_recovery: None,
             recovered_trailer: None,
             recovered_objects: BTreeSet::new(),
             recovery_diagnostics: Vec::new(),
@@ -1413,8 +1460,10 @@ pub(super) fn read(
     password: &str,
     memory: Memory,
     limits: &crate::ShellLimits,
+    flate_recovery: Option<&FlateRecovery<'_>>,
 ) -> Result<(PdfDoc, Option<pdf_security::Security>), &'static str> {
     let (mut objects, trailer) = index(bytes, password, false, limits, memory)?;
+    objects.flate_recovery = flate_recovery;
     let doc = read_pages(bytes, &mut objects, trailer);
     if let Some(error) = objects.resource_error() { return Err(error); }
     Ok((doc.ok_or("Invalid PDF object graph")?, objects.security))
@@ -1675,7 +1724,7 @@ mod tests {
         ] {
             let mut objects = Objects::new(bytes, &Default::default());
             let trailer = strict_index(&mut objects, false).expect("header-relative xref");
-            let expected = read(&bytes[14..], "", None, &Default::default()).unwrap().0;
+            let expected = read(&bytes[14..], "", None, &Default::default(), None).unwrap().0;
             let actual = read_pages(bytes, &mut objects, trailer).unwrap();
             assert_eq!(actual.pages.len(), 1);
             assert_eq!(actual.page_w, expected.page_w);

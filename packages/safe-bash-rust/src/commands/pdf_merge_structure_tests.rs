@@ -114,13 +114,13 @@ fn pdfunite_merges_tagged_occurrences() {
         for input in &data {
             output
                 .append(
-                    &mut PageSource::open(input, "", false, None, &Default::default()).unwrap(),
+                    &mut PageSource::open(input, "", false, None, &Default::default(), None).unwrap(),
                     None,
                 )
                 .unwrap();
         }
         let bytes = output.finish().unwrap();
-        let mut source = PageSource::open(&bytes, "", false, None, &Default::default()).unwrap();
+        let mut source = PageSource::open(&bytes, "", false, None, &Default::default(), None).unwrap();
         let root_ref = source
             .catalog
             .get(b"StructTreeRoot")
@@ -370,7 +370,7 @@ fn pdfunite_dense_tags_fit_bounded_memory() {
     let guard = crate::AllocationGuard::new(16 * 1024 * 1024);
     {
         let mut source =
-            PageSource::open(&input, "", false, Some(guard.scope()), &Default::default()).unwrap();
+            PageSource::open(&input, "", false, Some(guard.scope()), &Default::default(), None).unwrap();
         let mut output = PageOutput::new(1024 * 1024);
         output.append(&mut source, None).unwrap();
         assert!(!output.finish().unwrap().is_empty());

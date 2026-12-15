@@ -244,7 +244,7 @@ mod tests {
         }
         let fixture = include_bytes!("../../../safe-bash-command-soffice/src/fixtures/docx-namespaces/landscape.docx");
         assert!(render_docx(fixture, "doc", None, 1 << 20).as_ref() == Some(&expected));
-        let mut pdf = PageSource::open(&expected, "", false, None, &Default::default()).unwrap();
+        let mut pdf = PageSource::open(&expected, "", false, None, &Default::default(), None).unwrap();
         assert_eq!(pdf.len(), 1);
         let lines = pdf.text_lines(1, None, false, true).unwrap();
         assert_eq!(lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>(), ["First page", "Second page"]);
@@ -270,7 +270,7 @@ mod tests {
                 ["Before table", "Name", "Count", "Alpha", "Seven", "After table"].map(paragraph).into(), 1),
         ] {
             let bytes = render_docx(input, "doc", None, 1 << 20).unwrap();
-            assert_eq!(PageSource::open(&bytes, "", false, None, &Default::default()).unwrap().len(), pages);
+            assert_eq!(PageSource::open(&bytes, "", false, None, &Default::default(), None).unwrap().len(), pages);
             // Compare the entire PDF, including borders, font selection and pagination.
             assert!(bytes == render_blocks(expected, "doc", None, 1 << 20, (612., 792.)).unwrap());
         }
@@ -298,7 +298,7 @@ mod tests {
                     render_docx(&input, "doc", None, 1 << 20).unwrap()
                 };
                 let bytes = convert(body);
-                let mut pdf = PageSource::open(&bytes, "", false, None, &Default::default()).unwrap();
+                let mut pdf = PageSource::open(&bytes, "", false, None, &Default::default(), None).unwrap();
                 let pages = if placement == "overflow" || placement == "trailing" { 2 } else { 1 };
                 assert_eq!(pdf.len(), pages, "{blank}, {placement}");
                 let lines = pdf.text_lines(pages, None, false, true).unwrap();
@@ -307,7 +307,7 @@ mod tests {
                 } else {
                     let second = lines.iter().find(|line| line.text.contains("SECOND")).unwrap();
                     let control = convert(paragraph("SECOND"));
-                    let mut control = PageSource::open(&control, "", false, None, &Default::default()).unwrap();
+                    let mut control = PageSource::open(&control, "", false, None, &Default::default(), None).unwrap();
                     let control = control.text_lines(1, None, false, true).unwrap();
                     let offset = match placement { "middle" => -20 * (count + 1), "leading" => -20 * count, _ => -20 * (count - 1) };
                     assert!((second.bounds[1] - control[0].bounds[1] - f64::from(offset)).abs() < 0.001, "{blank}, {placement}");

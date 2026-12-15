@@ -905,7 +905,7 @@ mod schema_tests {
             let version = if String::from_utf16_lossy(flags).contains("--json=1") { 1 } else { 2 };
             let J::String(encoded) = report.get("stdout").unwrap() else { panic!() };
             let expected = crate::commands::archive::base64_decode(&String::from_utf16_lossy(encoded)).unwrap();
-            let mut source = PageSource::open(&bytes, "", true, None, &Default::default()).unwrap();
+            let mut source = PageSource::open(&bytes, "", true, None, &Default::default(), None).unwrap();
             let keys = vec![if version == 1 { "objects".into() } else { "qpdf".into() }];
             let (actual, _, warnings) = source.qpdf_json(version, None, &keys, &[Some((4, 0))], ("none", "generalized"), ("", "", None), 65536).unwrap();
             assert!(warnings.is_empty());
@@ -957,7 +957,7 @@ mod schema_tests {
             let J::Array(keys) = case.get("keys").unwrap() else { panic!() };
             let keys: Vec<String> = keys.iter().map(|v| { let J::String(s) = v else { panic!() }; String::from_utf16_lossy(s) }).collect();
             let mode = match case.get("mode") { Some(J::String(s)) => String::from_utf16_lossy(s), _ => "none".into() };
-            let mut source = PageSource::open(bytes, "", false, None, &Default::default()).unwrap();
+            let mut source = PageSource::open(bytes, "", false, None, &Default::default(), None).unwrap();
             let (report, files, warnings) = source.qpdf_json(*version as u32, None, &keys, &[], (&mode, "generalized"), ("", "", None), 65536).unwrap();
             assert!(files.is_empty());
             assert!(warnings.is_empty());

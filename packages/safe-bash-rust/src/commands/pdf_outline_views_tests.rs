@@ -79,13 +79,13 @@ fn merge_outline_views() {
             let mut output = PageOutput::new(1024 * 1024);
             for _ in 0..inputs {
                 let mut source =
-                    PageSource::open(&input, "", false, Some(guard.scope()), &Default::default())
+                    PageSource::open(&input, "", false, Some(guard.scope()), &Default::default(), None)
                         .unwrap();
                 output.append(&mut source, None).unwrap();
             }
             let bytes = output.finish().unwrap();
             let mut result =
-                PageSource::open(&bytes, "", false, None, &Default::default()).unwrap();
+                PageSource::open(&bytes, "", false, None, &Default::default(), None).unwrap();
             let root = result
                 .objects
                 .resolve(result.catalog.get(b"Outlines").unwrap())
@@ -128,9 +128,9 @@ fn merge_outline_views() {
 fn merge_outline_views_rejects_low_budget() {
     let (input, _) = fixture();
     let guard = crate::AllocationGuard::new(1024);
-    assert!(PageSource::open(&input, "", false, Some(guard.scope()), &Default::default()).is_err());
+    assert!(PageSource::open(&input, "", false, Some(guard.scope()), &Default::default(), None).is_err());
     assert_eq!(guard.current_bytes(), 0);
-    let mut source = PageSource::open(&input, "", false, None, &Default::default()).unwrap();
+    let mut source = PageSource::open(&input, "", false, None, &Default::default(), None).unwrap();
     let mut output = PageOutput::new(32);
     assert!(output.append(&mut source, None).is_err());
 }

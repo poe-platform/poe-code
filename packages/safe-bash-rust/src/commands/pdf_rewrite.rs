@@ -230,7 +230,7 @@ pub(in super::super) fn validate_page_ranges(
     mut read: impl FnMut(&str) -> Option<Vec<u8>>,
     limits: &crate::budget::ShellLimits,
 ) -> Result<(), String> {
-    let count = super::PageSource::open(bytes, edits.password, true, edits.memory.clone(), limits)
+    let count = super::PageSource::open(bytes, edits.password, true, edits.memory.clone(), limits, None)
         .map_err(|error| format!("{}: {}", primary.unwrap_or("empty"), if error == super::PASSWORD { "invalid password" } else { error }))?
         .len();
     let mut counts = BTreeMap::new();
@@ -249,7 +249,7 @@ pub(in super::super) fn validate_page_ranges(
                 let bytes = read(name).ok_or_else(|| format!("cannot open {name}"))?;
                 remaining = remaining.checked_sub(bytes.len()).ok_or("input byte limit exceeded")?;
                 if super::super::is_legacy_pdf(&bytes) { return Ok(()); }
-                let source = super::PageSource::open(&bytes, password.unwrap_or(edits.password), true, edits.memory.clone(), limits)
+                let source = super::PageSource::open(&bytes, password.unwrap_or(edits.password), true, edits.memory.clone(), limits, None)
                     .map_err(|error| format!("{name}: {}", if error == super::PASSWORD { "invalid password" } else { error }))?;
                 *entry.insert(source.len())
             }
@@ -263,7 +263,7 @@ pub(in super::super) fn validate_page_ranges(
     let count = if edits.selections.is_empty() { count } else { selected };
     for layer in &edits.layers {
         let bytes = read(layer.path).ok_or_else(|| format!("cannot open {}", layer.path))?;
-        let source = super::PageSource::open(&bytes, layer.password.unwrap_or(edits.password), false, edits.memory.clone(), limits)
+        let source = super::PageSource::open(&bytes, layer.password.unwrap_or(edits.password), false, edits.memory.clone(), limits, None)
             .map_err(|error| format!("{}: {}", layer.path, if error == super::PASSWORD { "invalid password" } else { error }))?;
         let mut available = limits.max_output_bytes / 8;
         let mode = if layer.overlay { "overlay" } else { "underlay" };
@@ -340,7 +340,7 @@ pub(in super::super) fn rewrite(
         }
         for layer in &edits.layers {
             let bytes = read(layer.path).ok_or_else(|| format!("cannot open {}", layer.path))?;
-            let mut source = super::PageSource::open(&bytes, layer.password.unwrap_or(edits.password), false, edits.memory.clone(), limits)
+            let mut source = super::PageSource::open(&bytes, layer.password.unwrap_or(edits.password), false, edits.memory.clone(), limits, None)
                 .map_err(|error| format!("{}: {}", layer.path, if error == super::PASSWORD { "invalid password" } else { error }))?;
             let mut available = limit / 8;
             let mut list = |s: &str, count| -> Result<Vec<usize>, String> {
@@ -456,7 +456,7 @@ pub(in super::super) fn rewrite(
             .checked_add(1)
             .ok_or(TOO_LARGE)?
             .max(first_new);
-        let mut source = super::PageSource::open(stamp, "", false, edits.memory.clone(), limits)?;
+        let mut source = super::PageSource::open(stamp, "", false, edits.memory.clone(), limits, None)?;
         let last = source.len().saturating_sub(1);
         let mut state = super::pdf_copy::pdf_stamp::LayerState::default();
         let (_, remaining) = source.stamp(

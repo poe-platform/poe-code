@@ -42,6 +42,9 @@ struct Entropy {
     out: Vec<u8>,
     bits: u32,
     left: u8,
+    tables: [Table; 4],
+    frequencies: [[u64; 256]; 4],
+    collecting: bool,
 }
 impl Entropy {
     fn write(&mut self, (code, len): (u16, u8)) {
@@ -56,15 +59,37 @@ impl Entropy {
             }
         }
     }
-    fn value(&mut self, table: &Table, zeros: usize, v: i32) {
+    fn symbol(&mut self, table: usize, symbol: usize) {
+        if self.collecting {
+            self.frequencies[table][symbol] += 1;
+        } else {
+            self.write(self.tables[table][symbol]);
+        }
+    }
+    fn value(&mut self, table: usize, zeros: usize, v: i32) {
         let len = (32 - v.unsigned_abs().leading_zeros()) as u8;
-        self.write(table[(zeros << 4) + len as usize]);
+        self.symbol(table, (zeros << 4) + len as usize);
+        if self.collecting {
+            return;
+        }
         let bits = if v < 0 { (1 << len) - 1 + v } else { v };
         self.write((bits as u16, len));
     }
-    fn block(&mut self, values: [i32; 64], prev: &mut i32, dc: &Table, ac: &Table) {
-        self.value(dc, 0, values[0] - *prev);
-        *prev = values[0];
+    fn block(
+        &mut self,
+        values: [i32; 64],
+        prev: &mut i32,
+        dc: usize,
+        ac: usize,
+        spectral: (usize, usize),
+    ) {
+        if spectral.0 == 0 {
+            self.value(dc, 0, values[0] - *prev);
+            *prev = values[0];
+        }
+        if spectral.1 == 0 {
+            return;
+        }
         let mut zeros = 0;
         for v in &values[1..] {
             if *v == 0 {
@@ -72,16 +97,85 @@ impl Entropy {
                 continue;
             }
             while zeros >= 16 {
-                self.write(ac[0xf0]);
+                self.symbol(ac, 0xf0);
                 zeros -= 16;
             }
             self.value(ac, zeros, *v);
             zeros = 0;
         }
         if zeros != 0 {
-            self.write(ac[0]);
+            self.symbol(ac, 0);
         }
     }
+}
+
+// JPEG Annex K length limiting, including the unused all-ones pseudo-symbol.
+fn optimized_table(frequencies: &[u64; 256]) -> ([u8; 17], Vec<u8>) {
+    let mut weights = [0_u64; 257];
+    weights[..256].copy_from_slice(frequencies);
+    weights[256] = 1;
+    let mut lengths = [0_usize; 257];
+    let mut next = [None; 257];
+    loop {
+        let mut first = None;
+        let mut second = None;
+        for i in 0..257 {
+            if weights[i] == 0 {
+                continue;
+            }
+            if first.is_none_or(|j| weights[i] <= weights[j]) {
+                second = first;
+                first = Some(i);
+            } else if second.is_none_or(|j| weights[i] <= weights[j]) {
+                second = Some(i);
+            }
+        }
+        let (Some(mut first), Some(mut second)) = (first, second) else {
+            break;
+        };
+        weights[first] += weights[second];
+        weights[second] = 0;
+        lengths[first] += 1;
+        while let Some(i) = next[first] {
+            first = i;
+            lengths[first] += 1;
+        }
+        next[first] = Some(second);
+        lengths[second] += 1;
+        while let Some(i) = next[second] {
+            second = i;
+            lengths[second] += 1;
+        }
+    }
+    let mut bits = [0_u16; 257];
+    for length in lengths {
+        if length > 0 {
+            bits[length] += 1;
+        }
+    }
+    for i in (17..257).rev() {
+        while bits[i] > 0 {
+            let mut j = i - 2;
+            while bits[j] == 0 {
+                j -= 1;
+            }
+            bits[i] -= 2;
+            bits[i - 1] += 1;
+            bits[j + 1] += 2;
+            bits[j] -= 1;
+        }
+    }
+    let mut last = 16;
+    while bits[last] == 0 {
+        last -= 1;
+    }
+    bits[last] -= 1;
+    let mut values = (0..256)
+        .filter(|&i| lengths[i] > 0)
+        .map(|i| i as u8)
+        .collect::<Vec<_>>();
+    values.sort_by_key(|&i| (lengths[usize::from(i)], i));
+    (std::array::from_fn(|i| bits[i] as u8), values)
 }
 
 fn segment(out: &mut Vec<u8>, marker: u8, body: &[u8]) {
@@ -120,11 +214,18 @@ fn coefficients(
     })
 }
 
-
-
 pub(super) enum Input<'a> {
     Raster(&'a Raster, f64, u32),
-    Page { width: usize, height: usize, pixels: &'a [[u8; 4]], quality: u8, dpi: [u16; 2], color: &'a str },
+    Page {
+        width: usize,
+        height: usize,
+        pixels: &'a [[u8; 4]],
+        quality: u8,
+        dpi: [u16; 2],
+        optimize: bool,
+        color: &'a str,
+        progressive: bool,
+    },
     Pdf {
         width: usize,
         height: usize,
@@ -133,10 +234,24 @@ pub(super) enum Input<'a> {
 }
 
 pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static str> {
+    let optimize = matches!(input, Input::Page { optimize: true, .. });
     let pdf = matches!(input, Input::Pdf { .. });
+    let progressive = matches!(
+        input,
+        Input::Page {
+            progressive: true,
+            ..
+        }
+    );
     let gray = matches!(input, Input::Page { color: "gray", .. });
     let cmyk = matches!(input, Input::Page { color: "cmyk", .. });
-    let components = if gray { 1 } else if cmyk { 4 } else { 3 };
+    let components = if gray {
+        1
+    } else if cmyk {
+        4
+    } else {
+        3
+    };
     let (w, h, pixels, quality, density, orientation) = match input {
         Input::Raster(im, q, dpi) => (
             im.width,
@@ -146,7 +261,21 @@ pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static
             [dpi; 2],
             im.orientation,
         ),
-        Input::Page { width, height, pixels, quality, dpi, .. } => (width, height, pixels, f64::from(quality), dpi.map(u32::from), None),
+        Input::Page {
+            width,
+            height,
+            pixels,
+            quality,
+            dpi,
+            ..
+        } => (
+            width,
+            height,
+            pixels,
+            f64::from(quality),
+            dpi.map(u32::from),
+            None,
+        ),
         Input::Pdf {
             width,
             height,
@@ -186,7 +315,10 @@ pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static
         })
     });
     let mut dqt = Vec::new();
-    for (i, q) in quant[..if pdf || gray || cmyk { 1 } else { 2 }].iter().enumerate() {
+    for (i, q) in quant[..if pdf || gray || cmyk { 1 } else { 2 }]
+        .iter()
+        .enumerate()
+    {
         dqt.push(i as u8);
         dqt.extend_from_slice(q);
     }
@@ -213,86 +345,188 @@ pub(super) fn encode(input: Input<'_>, limit: usize) -> Result<Vec<u8>, &'static
         0,
     ];
     if !pdf {
-        segment(&mut out, 0xc0, &sof[..6 + components * 3]);
+        segment(
+            &mut out,
+            if progressive { 0xc2 } else { 0xc0 },
+            &sof[..6 + components * 3],
+        );
     }
-    let mut dht = Vec::new();
-    let tables = [
-        (0, &DC_LUMA_NRCODES, &DC_VALUES[..]),
-        (16, &AC_LUMA_NRCODES, &AC_LUMA_VALUES[..]),
-        (1, &DC_CHROMA_NRCODES, &DC_VALUES[..]),
-        (17, &AC_CHROMA_NRCODES, &AC_CHROMA_VALUES[..]),
-    ]
-    .map(|(id, counts, values)| {
-        if (!pdf && !gray && !cmyk) || id & 1 == 0 {
-            dht.push(id);
-            dht.extend_from_slice(&counts[1..]);
-            dht.extend_from_slice(values);
-        }
-        let mut table = [(0, 0); 256];
-        let mut code = 0u16;
-        let mut symbols = values.iter();
-        for (len, &count) in counts.iter().enumerate().skip(1) {
-            for sym in symbols.by_ref().take(count as usize) {
-                table[*sym as usize] = (code, len as u8);
-                code += 1;
-            }
-            code <<= 1;
-        }
-        table
-    });
-    segment(&mut out, 0xc4, &dht);
-    if pdf {
-        segment(&mut out, 0xc0, &sof[..15]);
-    }
-    let selector = chroma_table * 17;
-    let color_scan = [3, 1, 0, 2, selector, 3, selector, 0, 63, 0];
-    segment(&mut out, 0xda, if gray { &[1, 1, 0, 0, 63, 0] } else if cmyk { &[4, 1, 0, 2, 0, 3, 0, 4, 0, 0, 63, 0] } else { &color_scan });
     let mut writer = Entropy {
         out,
         bits: 0,
         left: 0,
+        tables: [[(0, 0); 256]; 4],
+        frequencies: [[0; 256]; 4],
+        collecting: optimize,
     };
-    let cos = cosines();
-    let mut prev = [0; 4];
-    for by in (0..h).step_by(8) {
-        for bx in (0..w).step_by(8) {
-            let mut channels = [[0.; 64]; 4];
-            for i in 0..64 {
-                let [r, g, b, a] = pixels[(by + i / 8).min(h - 1) * w + (bx + i % 8).min(w - 1)];
-                let a = if pdf { 1. } else { f64::from(a) / 255. };
-                let [r, g, b] = [r, g, b].map(|c| f64::from(c) * a + 255. * (1. - a));
-                if cmyk {
-                    // Remove the shared black component before inverting the ink samples.
-                    // Decode reconstructs RGB as (1 - ink) * (1 - black).
-                    let white = r.max(g).max(b);
-                    for (channel, value) in channels[..3].iter_mut().zip([r, g, b]) {
-                        channel[i] = if white == 0. { 127. } else { value * 255. / white - 128. };
-                    }
-                    channels[3][i] = white - 128.;
-                    continue;
+    for pass in usize::from(!optimize)..2 {
+        writer.collecting = pass == 0;
+        if !writer.collecting {
+            let mut dht = Vec::new();
+            writer.tables = [
+                (0, &DC_LUMA_NRCODES, &DC_VALUES[..]),
+                (16, &AC_LUMA_NRCODES, &AC_LUMA_VALUES[..]),
+                (1, &DC_CHROMA_NRCODES, &DC_VALUES[..]),
+                (17, &AC_CHROMA_NRCODES, &AC_CHROMA_VALUES[..]),
+            ]
+            .map(|(id, counts, values)| {
+                let optimized;
+                let (counts, values) = if optimize && ((!pdf && !gray && !cmyk) || id & 1 == 0) {
+                    optimized = optimized_table(
+                        &writer.frequencies[usize::from(id & 1) * 2 + usize::from(id >> 4)],
+                    );
+                    (&optimized.0, optimized.1.as_slice())
+                } else {
+                    (counts, values)
+                };
+                if (!pdf && !gray && !cmyk) || id & 1 == 0 {
+                    dht.push(id);
+                    dht.extend_from_slice(&counts[1..]);
+                    dht.extend_from_slice(values);
                 }
-                channels[0][i] = 0.299 * r + 0.587 * g + 0.114 * b - 128.;
-                channels[1][i] = -0.168736 * r - 0.331264 * g + 0.5 * b;
-                channels[2][i] = 0.5 * r - 0.418688 * g - 0.081312 * b;
+                let mut table = [(0, 0); 256];
+                let mut code = 0u16;
+                let mut symbols = values.iter();
+                for (len, &count) in counts.iter().enumerate().skip(1) {
+                    for sym in symbols.by_ref().take(count as usize) {
+                        table[*sym as usize] = (code, len as u8);
+                        code += 1;
+                    }
+                    code <<= 1;
+                }
+                table
+            });
+            segment(&mut writer.out, 0xc4, &dht);
+            if pdf {
+                segment(&mut writer.out, 0xc0, &sof[..15]);
             }
-            for (i, channel) in channels[..components].iter().enumerate() {
-                let chroma = usize::from(i != 0 && !pdf && !cmyk);
-                writer.block(
-                    coefficients(channel, &cos, &quant[chroma], &order),
-                    &mut prev[i],
-                    &tables[chroma * 2],
-                    &tables[chroma * 2 + 1],
-                );
+        }
+        let scans = if progressive && !writer.collecting {
+            components + 1
+        } else {
+            1
+        };
+        for scan in 0..scans {
+            let spectral = if scans == 1 {
+                (0, 63)
+            } else if scan == 0 {
+                (0, 0)
+            } else {
+                (1, 63)
+            };
+            let (first, end) = if scan == 0 {
+                (0, components)
+            } else {
+                (scan - 1, scan)
+            };
+            if !writer.collecting {
+                let mut sos = vec![(end - first) as u8];
+                for component in first..end {
+                    let chroma = u8::from(component != 0 && !pdf && !cmyk);
+                    sos.extend_from_slice(&[(component + 1) as u8, chroma * 17]);
+                }
+                sos.extend_from_slice(&[spectral.0 as u8, spectral.1 as u8, 0]);
+                segment(&mut writer.out, 0xda, &sos);
             }
-            if writer.out.len() > limit {
-                return Err("output byte limit exceeded");
+            let cos = cosines();
+            let mut prev = [0; 4];
+            for by in (0..h).step_by(8) {
+                for bx in (0..w).step_by(8) {
+                    let mut channels = [[0.; 64]; 4];
+                    for i in 0..64 {
+                        let [r, g, b, a] =
+                            pixels[(by + i / 8).min(h - 1) * w + (bx + i % 8).min(w - 1)];
+                        let a = if pdf { 1. } else { f64::from(a) / 255. };
+                        let [r, g, b] = [r, g, b].map(|c| f64::from(c) * a + 255. * (1. - a));
+                        if cmyk {
+                            // Remove the shared black component before inverting the ink samples.
+                            // Decode reconstructs RGB as (1 - ink) * (1 - black).
+                            let white = r.max(g).max(b);
+                            for (channel, value) in channels[..3].iter_mut().zip([r, g, b]) {
+                                channel[i] = if white == 0. {
+                                    127.
+                                } else {
+                                    value * 255. / white - 128.
+                                };
+                            }
+                            channels[3][i] = white - 128.;
+                            continue;
+                        }
+                        channels[0][i] = 0.299 * r + 0.587 * g + 0.114 * b - 128.;
+                        channels[1][i] = -0.168736 * r - 0.331264 * g + 0.5 * b;
+                        channels[2][i] = 0.5 * r - 0.418688 * g - 0.081312 * b;
+                    }
+                    for (i, channel) in channels.iter().enumerate().take(end).skip(first) {
+                        let chroma = usize::from(i != 0 && !pdf && !cmyk);
+                        writer.block(
+                            coefficients(channel, &cos, &quant[chroma], &order),
+                            &mut prev[i],
+                            chroma * 2,
+                            chroma * 2 + 1,
+                            spectral,
+                        );
+                    }
+                    if writer.out.len() > limit {
+                        return Err("output byte limit exceeded");
+                    }
+                }
+            }
+            if writer.left != 0 {
+                let pad = 8 - writer.left;
+                writer.write(((1 << pad) - 1, pad));
             }
         }
     }
-    if writer.left != 0 {
-        let pad = 8 - writer.left;
-        writer.write(((1 << pad) - 1, pad));
-    }
     writer.out.extend_from_slice(&[255, 217]);
+    if writer.out.len() > limit {
+        return Err("output byte limit exceeded");
+    }
     Ok(writer.out)
+}
+
+#[cfg(test)]
+mod huffman_tests {
+    use super::optimized_table;
+
+    #[test]
+    fn optimized_codes_are_bounded_and_reserve_all_ones() {
+        for kind in 0..3 {
+            let mut frequencies = [0; 256];
+            match kind {
+                0 => frequencies[0] = 100,
+                1 => frequencies.fill(1),
+                _ => {
+                    frequencies[0] = 1;
+                    frequencies[1] = 1;
+                    for i in 2..40 {
+                        frequencies[i] = frequencies[i - 1] + frequencies[i - 2];
+                    }
+                }
+            }
+            let (counts, values) = optimized_table(&frequencies);
+            let mut code = 0_u32;
+            let mut count = 0;
+            for (length, symbols) in counts.iter().enumerate().skip(1) {
+                for _ in 0..*symbols {
+                    assert!(code < (1 << length) - 1);
+                    code += 1;
+                    count += 1;
+                }
+                code <<= 1;
+            }
+            assert_eq!(count, values.len());
+            let mut actual = values;
+            actual.sort_unstable();
+            assert_eq!(
+                actual,
+                (0..256)
+                    .filter(|&i| frequencies[i] != 0)
+                    .map(|i| i as u8)
+                    .collect::<Vec<_>>()
+            );
+            if kind == 2 {
+                assert!(counts[16] > 0);
+            }
+        }
+    }
 }

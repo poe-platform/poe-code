@@ -11749,7 +11749,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             if let Some(source) = source.as_mut() {
                 if positioned && !xml_mode {
                     let bytes = source.raster(pno, &pdf_reader::RasterOptions {
-                        tiff: None, jpeg: (image_fmt == "jpg").then_some((75, "rgb")),
+                        tiff: None, jpeg: (image_fmt == "jpg").then_some((75, "rgb", false, false)),
                         backend: pdf_reader::RasterBackend::Splash,
                         format: if image_fmt == "jpg" { "JPEG" } else { "PNG" }, color: "rgb",
                         transparent: false, antialias: true, text_aa: true, hide_text: true,
@@ -12109,6 +12109,8 @@ pub fn cmd_pdftoppm(
 ) -> BuiltinOutcome {
     let is_cairo = cmd == "pdftocairo";
     let mut jpeg_quality = 75;
+    let mut jpeg_optimize = false;
+    let mut jpeg_progressive = false;
     let mut jpeg_cmyk = false;
     let mut tiff_compression = String::from("none");
     let mut ext = if is_cairo { "png" } else { "ppm" };
@@ -12444,6 +12446,12 @@ pub fn cmd_pdftoppm(
             }
             "-jpegopt" => {
                 for part in args[i + 1].split(',') {
+                    if let Some(value @ ("y" | "n")) = part.strip_prefix("optimize=") {
+                        jpeg_optimize = value == "y";
+                    }
+                    if let Some(value) = part.strip_prefix("progressive=") {
+                        jpeg_progressive = value == "y";
+                    }
                     if let Some(value) = part.strip_prefix("quality=")
                         && let Ok(n) = value.parse::<u8>()
                         && n <= 100
@@ -12762,7 +12770,7 @@ pub fn cmd_pdftoppm(
             pdf_reader::RasterBackend::Splash
         },
         tiff: (fmt == "TIFF").then_some((&tiff_compression, !is_cairo)),
-        jpeg: (fmt == "JPEG").then_some((jpeg_quality, if jpeg_cmyk { "cmyk" } else if is_cairo && color_mode == "gray" { "gray" } else { "rgb" })),
+        jpeg: (fmt == "JPEG").then_some((jpeg_quality, if jpeg_cmyk { "cmyk" } else if is_cairo && color_mode == "gray" { "gray" } else { "rgb" }, jpeg_progressive, jpeg_optimize)),
         format: fmt,
         color: color_mode,
         transparent,

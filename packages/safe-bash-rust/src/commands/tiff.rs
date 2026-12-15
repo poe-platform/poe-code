@@ -36,7 +36,7 @@ pub(super) fn encode(
     if matches!(codec, 2..=4) && !mono { return None; }
     let strip = if codec == 7 {
         if samples == 4 || mono { return None; }
-        super::jpeg::encode(super::jpeg::Input::Page { width, height, pixels, quality: 75,
+        super::jpeg::encode(super::jpeg::Input::Page { width, height, pixels, quality: 75, progressive: false, optimize: false,
             dpi: dpi.map(|v| v as u16), color: if samples == 1 { "gray" } else { "rgb" } }, limit).ok()?
     } else {
         let stride = if mono { width.div_ceil(8) } else { width.checked_mul(samples as usize)? };

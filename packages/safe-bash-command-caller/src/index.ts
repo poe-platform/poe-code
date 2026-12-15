@@ -73,15 +73,25 @@ export function createCallerCommand(options: CallerCommandsOptions = {}): Comman
       if (!terminated && operand.startsWith("-") && operand !== "-") {
         return invalid(operand.slice(0, 2), "invalid option");
       }
-      const text = operand.trim();
-      const negative = text.startsWith("-");
-      let offset = negative || text.startsWith("+") ? 1 : 0;
+      let offset = 0;
+      // strtoimax skips C-locale whitespace; legal_number only allows trailing blanks.
+      while (offset < operand.length && " \t\n\r\v\f".includes(operand[offset]!)) {
+        if (offset % 1024 === 0) context.signal.throwIfAborted();
+        offset++;
+      }
+      let end = operand.length;
+      while (end > offset && (operand[end - 1] === " " || operand[end - 1] === "\t")) {
+        if (end % 1024 === 0) context.signal.throwIfAborted();
+        end--;
+      }
+      const negative = operand[offset] === "-";
+      if (negative || operand[offset] === "+") offset++;
       let value = 0n;
       const maximum = negative ? 9223372036854775808n : 9223372036854775807n;
-      if (offset === text.length) return invalid(operand, "invalid number");
-      for (; offset < text.length; offset++) {
+      if (offset >= end) return invalid(operand, "invalid number");
+      for (; offset < end; offset++) {
         if (offset % 1024 === 0) context.signal.throwIfAborted();
-        const digit = text.charCodeAt(offset) - 48;
+        const digit = operand.charCodeAt(offset) - 48;
         if (digit < 0 || digit > 9) return invalid(operand, operand.startsWith("0x") ? "invalid hex number"
           : operand[0] === "0" && operand.length > 1 && operand.charCodeAt(1) >= 48 && operand.charCodeAt(1) <= 57 ? "invalid octal number" : "invalid number");
         value = value * 10n + BigInt(digit);

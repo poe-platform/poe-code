@@ -78,3 +78,18 @@ test("caller distinguishes invalid operands from unavailable frames", async () =
 test("caller admits diagnostics before writing", async () => {
   await assert.rejects(invoke(["bad"], 1), /output limit/);
 });
+
+// Recorded GNU Bash C-locale behavior: strtoimax accepts leading ASCII
+// whitespace, while legal_number permits only spaces and tabs after digits.
+test("caller rejects nonnumeric whitespace without looking up a frame", async () => {
+  for (const operand of ["0\n", "0\r", "0\v", "0\f", "0\u00a0", "\u00a00", "\u20030", "\ufeff0", " \t", "\n+\t"]) {
+    assert.deepEqual(await invoke([operand]), { stdout: "", exitCode: 2,
+      stderr: `caller: ${operand}: invalid number\ncaller: usage: caller [expr]\n` });
+  }
+});
+
+test("caller accepts C-locale leading whitespace and trailing spaces and tabs", async () => {
+  for (const operand of ["\t0", "\n0", "\r0", "\v0", "\f0", "0\t", " \t\n\r\v\f+0 \t", "\t-0 "]) {
+    assert.deepEqual(await invoke([operand]), { stdout: "12 outer /script\n", stderr: "", exitCode: 0 });
+  }
+});

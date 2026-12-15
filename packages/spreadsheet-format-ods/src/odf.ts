@@ -1101,17 +1101,22 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         maximumNodes: context.limits.workbookNodes ?? Infinity });
       if (!parsed.ok) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: invalid OpenDocument formula");
       const aliases: Record<string,string> = { ...odfGrammar.functionExportAliases, ...odfWriterFunctionNames };
-      function visit(node: FormulaNode) {
+      function visit(node: FormulaNode): FormulaNode {
         xml.charge();
         if (node.kind === "call") {
           if (!Object.hasOwn(aliases, node.name)) aliases[node.name] = node.name.startsWith("ODF.") ? node.name.slice(4) : "ORG.GNUMERIC." + node.name;
-          node.args.forEach(visit);
-        } else if (node.kind === "array") node.rows.forEach(row => row.forEach(visit));
-        else if (node.kind === "binary") { visit(node.left); visit(node.right); }
-        else if (node.kind === "unary" || node.kind === "parentheses") visit(node.child);
+          const args = node.args.map(visit);
+          // Excel's explicit empty style means R1C1; OpenFormula defaults to A1.
+          if (node.name === "EXCEL.INDIRECT" && args.length === 2 && args[1]!.kind === "omitted")
+            args[1] = { ...args[1]!, kind: "literal", value: { kind: "boolean", value: false } };
+          return { ...node, args };
+        } else if (node.kind === "array") return { ...node, rows: node.rows.map(row => row.map(visit)) };
+        else if (node.kind === "binary") return { ...node, left: visit(node.left), right: visit(node.right) };
+        else if (node.kind === "unary" || node.kind === "parentheses") return { ...node, child: visit(node.child) };
+        return node;
       }
-      visit(parsed.document.root);
-      return serializeExpression(parsed.document, { ...odfGrammar, functionExportAliases: aliases }, false, true, {
+      const document = { ...parsed.document, root: visit(parsed.document.root) };
+      return serializeExpression(document, { ...odfGrammar, functionExportAliases: aliases }, false, true, {
         quotedLabel(node) {
           const text = quotedLabelText(book, node, parsed.document.position, xml.charge);
           xml.charge(text.length); return text;

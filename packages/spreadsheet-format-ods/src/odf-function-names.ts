@@ -195,6 +195,7 @@ export const odfWriterFunctionNames: Readonly<Record<string, string>> = Object.f
   "IMSUM": "IMSUM",
   "IMTAN": "IMTAN",
   "INDEX": "INDEX",
+  "EXCEL.INDIRECT": "INDIRECT",
   "INDIRECT": "INDIRECT",
   "INFO": "INFO",
   "INT": "INT",

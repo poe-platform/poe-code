@@ -85,7 +85,16 @@ export async function editRetainedDocument(source: PdfRetainedDocument, storage:
       if (!Number.isSafeInteger(edit.degrees) || edit.degrees % 90 !== 0) throw new RangeError("Page rotation must be a multiple of 90 degrees");
       const ref = await reference(edit.pageIndex), object = (await store.get(ref.objectNumber))!;
       if (object.value.kind !== "dict") throw new PdfError("E_PARSE", "Expected a stored page dictionary");
-      const current = edit.relative ? (await new PdfRetainedPage(document, edit.pageIndex, object.value, ref).attributes()).rotation : 0;
+      let current = 0, depth = 0;
+      if (edit.relative) for await (const ancestor of document.pageAncestors(object.value, ["Rotate"])) {
+        if (++depth > (options.maxRecursionDepth ?? Infinity)) throw new PdfError("E_LIMIT", "PDF edit page inheritance depth limit exceeded");
+        const value = (await document.lookup(dictGet(ancestor, "Rotate")))?.value;
+        // QPDF inherits the first integer token, even if it is not a right angle.
+        if (value?.kind === "number" && value.isInteger && !value.raw.includes(".")) {
+          current = value.value % 90 === 0 ? value.value % 360 : 0;
+          break;
+        }
+      }
       dictSet(object.value, "Rotate", cosNumber(((current + edit.degrees) % 360 + 360) % 360)); await store.set(object);
     }
     if (options.stamps) { await stampRetainedPages(document, store, storage, getPage, options.stamps, signal); addedObjects = true; }

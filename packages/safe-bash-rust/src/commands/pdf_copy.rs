@@ -1862,6 +1862,9 @@ impl<'a> Copy<'_, 'a> {
         repeated: bool,
     ) -> Option<Value<'a>> {
         let page = self.objects.page_dict(id, self.tree)?;
+        let edit_angle = if self.objects.qpdf && matches!(rotation, Some(CopyRotation::Before(r)) if r.relative) {
+            Some(self.objects.qpdf_rotation(id).ok()?)
+        } else { None };
         let mut parent = page.get(b"Parent").and_then(Value::reference);
         let Value::Dict(mut entries) = page else {
             return None;
@@ -1891,7 +1894,7 @@ impl<'a> Copy<'_, 'a> {
             .and_then(|v| v.number())
             .unwrap_or(0.);
         if let Some(CopyRotation::Before(rotation)) = rotation {
-            set(&mut entries, b"Rotate", rotation.word(angle));
+            set(&mut entries, b"Rotate", rotation.word(edit_angle.unwrap_or(angle)));
         }
         let mut rectangle = |v: Option<&Value<'a>>| {
             let Value::Array(items) = self.objects.resolve(v?)? else {

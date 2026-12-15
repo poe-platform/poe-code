@@ -1,3 +1,46 @@
+use super::{ObjectId, Objects, Value};
+use std::collections::BTreeSet;
+
+impl<'a> Objects<'a> {
+    // QPDF rotatePage follows Parent until an integer token is found. A real
+    // token such as 90.0 is not an integer; an integer such as 45 stops lookup.
+    pub(super) fn qpdf_rotation(&mut self, page: ObjectId) -> Result<f64, String> {
+        let mut current = Value::Ref(page);
+        let mut seen = BTreeSet::new();
+        let mut angle = 0;
+        loop {
+            self.tokens.consume(1).ok_or("PDF rotation traversal limit exceeded")?;
+            if current.reference().is_some_and(|id| !seen.insert(id)) { break; }
+            // The display tree may contain attributes synthesized from Kids.
+            // Follow actual objects, borrowing cached dictionaries so a flat
+            // parent's large Kids array is never cloned once per page.
+            let owned;
+            let node = if let Some(node) = current.reference().and_then(|id| self.repaired.get(&id)) {
+                node
+            } else {
+                owned = self.resolve(&current);
+                let Some(node @ Value::Dict(_)) = owned.as_ref() else { break };
+                node
+            };
+            let rotation = node.get(b"Rotate").cloned();
+            let parent = node.get(b"Parent").cloned();
+            if let Some(value) = rotation.and_then(|v| self.resolve(&v))
+                && let Some(word) = value.word()
+            {
+                let digits = word.strip_prefix(b"+").or_else(|| word.strip_prefix(b"-")).unwrap_or(word);
+                if !digits.is_empty() && digits.iter().all(u8::is_ascii_digit) {
+                    angle = std::str::from_utf8(word).ok().and_then(|s| s.parse::<i32>().ok()).unwrap_or(0);
+                    break;
+                }
+            }
+            let Some(parent) = parent else { break };
+            current = parent;
+        }
+        if let Some(error) = self.resource_error() { return Err(error.into()); }
+        Ok(if angle % 90 == 0 { f64::from(angle.rem_euclid(360)) } else { 0. })
+    }
+}
+
 // A page may appear repeatedly in a qpdf range. Fold the edits in sorted range
 // key order without keeping a list of all the expanded page numbers.
 #[derive(Clone, Copy)]

@@ -1,0 +1,325 @@
+[
+  {
+    "name": "p0-v90-+90",
+    "parent": "0",
+    "leaf": "90",
+    "delta": "+90",
+    "expected": 180
+  },
+  {
+    "name": "p0-v90--90",
+    "parent": "0",
+    "leaf": "90",
+    "delta": "-90",
+    "expected": 0
+  },
+  {
+    "name": "p0-v90.5-+90",
+    "parent": "0",
+    "leaf": "90.5",
+    "delta": "+90",
+    "expected": 90
+  },
+  {
+    "name": "p0-v90.5--90",
+    "parent": "0",
+    "leaf": "90.5",
+    "delta": "-90",
+    "expected": 270
+  },
+  {
+    "name": "p0-v180.5-+90",
+    "parent": "0",
+    "leaf": "180.5",
+    "delta": "+90",
+    "expected": 90
+  },
+  {
+    "name": "p0-v180.5--90",
+    "parent": "0",
+    "leaf": "180.5",
+    "delta": "-90",
+    "expected": 270
+  },
+  {
+    "name": "p0-v45-+90",
+    "parent": "0",
+    "leaf": "45",
+    "delta": "+90",
+    "expected": 90
+  },
+  {
+    "name": "p0-v45--90",
+    "parent": "0",
+    "leaf": "45",
+    "delta": "-90",
+    "expected": 270
+  },
+  {
+    "name": "p0-v90.0-+90",
+    "parent": "0",
+    "leaf": "90.0",
+    "delta": "+90",
+    "expected": 90
+  },
+  {
+    "name": "p0-v90.0--90",
+    "parent": "0",
+    "leaf": "90.0",
+    "delta": "-90",
+    "expected": 270
+  },
+  {
+    "name": "p90-v90-+90",
+    "parent": "90",
+    "leaf": "90",
+    "delta": "+90",
+    "expected": 180
+  },
+  {
+    "name": "p90-v90--90",
+    "parent": "90",
+    "leaf": "90",
+    "delta": "-90",
+    "expected": 0
+  },
+  {
+    "name": "p90-v90.5-+90",
+    "parent": "90",
+    "leaf": "90.5",
+    "delta": "+90",
+    "expected": 180
+  },
+  {
+    "name": "p90-v90.5--90",
+    "parent": "90",
+    "leaf": "90.5",
+    "delta": "-90",
+    "expected": 0
+  },
+  {
+    "name": "p90-v180.5-+90",
+    "parent": "90",
+    "leaf": "180.5",
+    "delta": "+90",
+    "expected": 180
+  },
+  {
+    "name": "p90-v180.5--90",
+    "parent": "90",
+    "leaf": "180.5",
+    "delta": "-90",
+    "expected": 0
+  },
+  {
+    "name": "p90-v45-+90",
+    "parent": "90",
+    "leaf": "45",
+    "delta": "+90",
+    "expected": 90
+  },
+  {
+    "name": "p90-v45--90",
+    "parent": "90",
+    "leaf": "45",
+    "delta": "-90",
+    "expected": 270
+  },
+  {
+    "name": "p90-v90.0-+90",
+    "parent": "90",
+    "leaf": "90.0",
+    "delta": "+90",
+    "expected": 180
+  },
+  {
+    "name": "p90-v90.0--90",
+    "parent": "90",
+    "leaf": "90.0",
+    "delta": "-90",
+    "expected": 0
+  },
+  {
+    "name": "p270-v90-+90",
+    "parent": "270",
+    "leaf": "90",
+    "delta": "+90",
+    "expected": 180
+  },
+  {
+    "name": "p270-v90--90",
+    "parent": "270",
+    "leaf": "90",
+    "delta": "-90",
+    "expected": 0
+  },
+  {
+    "name": "p270-v90.5-+90",
+    "parent": "270",
+    "leaf": "90.5",
+    "delta": "+90",
+    "expected": 0
+  },
+  {
+    "name": "p270-v90.5--90",
+    "parent": "270",
+    "leaf": "90.5",
+    "delta": "-90",
+    "expected": 180
+  },
+  {
+    "name": "p270-v180.5-+90",
+    "parent": "270",
+    "leaf": "180.5",
+    "delta": "+90",
+    "expected": 0
+  },
+  {
+    "name": "p270-v180.5--90",
+    "parent": "270",
+    "leaf": "180.5",
+    "delta": "-90",
+    "expected": 180
+  },
+  {
+    "name": "p270-v45-+90",
+    "parent": "270",
+    "leaf": "45",
+    "delta": "+90",
+    "expected": 90
+  },
+  {
+    "name": "p270-v45--90",
+    "parent": "270",
+    "leaf": "45",
+    "delta": "-90",
+    "expected": 270
+  },
+  {
+    "name": "p270-v90.0-+90",
+    "parent": "270",
+    "leaf": "90.0",
+    "delta": "+90",
+    "expected": 0
+  },
+  {
+    "name": "p270-v90.0--90",
+    "parent": "270",
+    "leaf": "90.0",
+    "delta": "-90",
+    "expected": 180
+  },
+  {
+    "name": "missing",
+    "parent": "90",
+    "leaf": "",
+    "delta": "+90",
+    "expected": 180
+  },
+  {
+    "name": "null",
+    "parent": "90",
+    "leaf": "null",
+    "delta": "+90",
+    "expected": 180
+  },
+  {
+    "name": "indirect-integer",
+    "parent": "270",
+    "leaf": "5 0 R",
+    "delta": "+90",
+    "expected": 180
+  },
+  {
+    "name": "indirect-real",
+    "parent": "270",
+    "leaf": "6 0 R",
+    "delta": "+90",
+    "expected": 0
+  },
+  {
+    "name": "absolute",
+    "parent": "270",
+    "leaf": "90.0",
+    "delta": "90",
+    "expected": 90
+  },
+  {
+    "name": "absolute-fraction",
+    "parent": "270",
+    "leaf": "90.5",
+    "delta": "270",
+    "expected": 270
+  },
+  {
+    "name": "parent-real",
+    "parent": "180.0",
+    "leaf": "90.0",
+    "delta": "+90",
+    "expected": 90
+  },
+  {
+    "name": "signed-integer",
+    "parent": "270",
+    "leaf": "+90",
+    "delta": "-90",
+    "expected": 0
+  },
+  {
+    "name": "parent-cycle",
+    "parent": "180.0",
+    "leaf": "90.5",
+    "delta": "+90",
+    "expected": 90,
+    "cycle": true
+  },
+  {
+    "name": "real-parent-inherits",
+    "parent": "90.0",
+    "leaf": "90.5",
+    "delta": "+90",
+    "expected": 0,
+    "ancestor": "270"
+  },
+  {
+    "name": "indirect-parent-integer",
+    "parent": "5 0 R",
+    "leaf": "90.0",
+    "delta": "+90",
+    "expected": 180
+  },
+  {
+    "name": "indirect-parent-real",
+    "parent": "6 0 R",
+    "leaf": "90.5",
+    "delta": "+90",
+    "expected": 0,
+    "ancestor": "270"
+  },
+  {
+    "name": "actual-parent",
+    "parent": "90",
+    "leaf": "90.5",
+    "delta": "+90",
+    "expected": 0,
+    "ancestor": "270",
+    "pageParent": "7 0 R"
+  },
+  {
+    "name": "direct-parent",
+    "parent": "90",
+    "leaf": "90.5",
+    "delta": "+90",
+    "expected": 0,
+    "pageParent": "<< /Rotate 270 /Parent 2 0 R >>"
+  },
+  {
+    "name": "missing-with-actual-parent",
+    "parent": "90",
+    "leaf": "",
+    "delta": "+90",
+    "expected": 0,
+    "ancestor": "270",
+    "pageParent": "7 0 R"
+  }
+]

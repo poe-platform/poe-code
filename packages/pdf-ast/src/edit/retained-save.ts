@@ -88,12 +88,17 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
     signal.throwIfAborted(); if (depth > depthLimit) throw new PdfError("E_LIMIT", "PDF save page inheritance depth limit exceeded");
     if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted();
   }
-  async function inherited(page: PdfCosDict, ref: PdfCosRef, key: string): Promise<PdfCosNode | undefined> {
+  async function inherited(page: PdfCosDict, ref: PdfCosRef, key: string, integerOnly = false): Promise<PdfCosNode | undefined> {
     const seen = new PdfReferenceSet(storage, Infinity, signal); let current: PdfCosDict | undefined = page, depth = 0, failed = false;
     try {
       await seen.add(ref.objectNumber);
       while (current) {
-        await checkpoint(++depth); const node = dictGet(current, key); if (node) return resolve(node);
+        await checkpoint(++depth);
+        const node = dictGet(current, key);
+        if (node) {
+          const value = await resolve(node);
+          if (!integerOnly || (value?.kind === "number" && value.isInteger && !value.raw.includes("."))) return value;
+        }
         const parent = dictGet(current, "Parent"); if (parent?.kind === "ref" && !await seen.add(parent.objectNumber)) break;
         const next = await resolveParent(parent); current = next?.kind === "dict" ? next : undefined;
       }
@@ -114,7 +119,7 @@ export async function* saveRetainedDocumentChunks(document: PdfRetainedDocument,
       if (!Number.isSafeInteger(edit.degrees) || edit.degrees % 90 !== 0) throw new RangeError("Page rotation must be a multiple of 90 degrees");
       const bytes = await pages.read(pageBase + edit.pageIndex * 16, 16), view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
       const object = (await objects.get(view.getFloat64(0)))!, dict = object.value as PdfCosDict;
-      const original = await inherited(dict, cosRef(object.objectNumber, object.generationNumber), "Rotate"), normalized = original?.kind === "number" ? ((original.value % 360) + 360) % 360 : 0;
+      const original = edit.relative ? await inherited(dict, cosRef(object.objectNumber, object.generationNumber), "Rotate", true) : undefined, normalized = original?.kind === "number" ? ((original.value % 360) + 360) % 360 : 0;
       const current = edit.relative && (normalized === 90 || normalized === 180 || normalized === 270) ? normalized : 0;
       const degrees = (current + ((edit.degrees % 360) + 360) % 360) % 360;
       dictSet(dict, "Rotate", cosNumber(degrees)); await objects.set({ ...object, value: dict }); await parents.delete(object.objectNumber);

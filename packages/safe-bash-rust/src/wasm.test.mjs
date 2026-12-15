@@ -1,3 +1,4 @@
+import "./qpdf-rotation-inheritance.wasm.test.mjs";
 import "./wc-bytes.wasm.test.mjs";
 import "./tail-suffix.wasm.test.mjs";
 import "./tiff-ping.wasm.test.mjs";
@@ -10843,9 +10844,7 @@ test("qpdf removes selected catalog and information entries without rewriting un
 
 
 test("qpdf rotates selected real pages in order, retaining inherited geometry and content", async () => {
-  const {Shell, agentCommands} = await import("@poe-platform/safe-bash");
-  const { qpdfCommands } = await import("@poe-platform/safe-bash/commands/qpdf");
-  const { cosDict, cosRef, cosArray, cosNumber, cosName, cosStream, serializeCosDocument } = await import("@poe-code/pdf-ast");
+  const { PdfDocument, cosDict, cosRef, cosArray, cosNumber, cosName, cosStream, serializeCosDocument } = await import("@poe-code/pdf-ast");
   const nodes = [
     cosDict({Type:cosName("Catalog"),Pages:cosRef(2)}),
     cosDict({Type:cosName("Pages"),Count:cosNumber(4),Kids:cosArray([3,4,5,6].map(n=>cosRef(n))),Rotate:cosRef(7),Resources:cosDict({}),MediaBox:cosArray([0,0,48,62].map(n=>cosNumber(n)))}),
@@ -10854,26 +10853,32 @@ test("qpdf rotates selected real pages in order, retaining inherited geometry an
     cosNumber(90),cosStream(Uint8Array.of(0,128,255,1),{compress:true}),
   ];
   const input=serializeCosDocument({objects:nodes.map((value,i)=>({objectNumber:i+1,generationNumber:0,value})),rootRef:cosRef(1)});
-  const fs=createMemoryFuseFileSystem(), wasm=new RustWasmBash({cwd:"/",files:{"/in.pdf":input}});
-  await writeFuseFile(fs, "/in.pdf",input);
-  const js=new Shell({fs,cwd:"/"}).use(agentCommands()).use(qpdfCommands({replace:true}));
-  await writeFuseFile(fs, "/out.pdf", input);
-  await writeFuseFile(wasm.fs, "/out.pdf", input);
+  const wasm=new RustWasmBash({cwd:"/",forceNative:true,files:{"/in.pdf":input,"/out.pdf":input}});
+  const original=PdfDocument.load(input);
   try {
-    for(const [args,code] of [
-      ["--rotate=+90",0],["--rotate=-90:1,1 --rotate=180:r2-z --rotate=+90:z-1:even",0],
-      ["--rotate=+90:z-1,x3,3,1:odd",0],["--rotate=450: --rotate=+90:1,2,2,3:even",0],
-      ["--rotate=90:1,2-4:even",0],["--rotate=bogus",0],["--rotate=45:1",2],
+    // Recorded from QPDF 12.4.3; the TypeScript implementation is not an oracle.
+    for(const [args,code,rotations] of [
+      ["--rotate=+90",0,[180, 0, 180, 0]],["--rotate=-90:1,1 --rotate=180:r2-z --rotate=+90:z-1:even",0,[0, 270, 270, 180]],
+      ["--rotate=+90:z-1,x3,3,1:odd",0,[270, 270, 0, 0]],["--rotate=450: --rotate=+90:1,2,2,3:even",0,[90, 90, 90, 90]],
+      ["--rotate=90:1,2-4:even",0,[90, 90, 0, 90]],["--rotate=bogus",0,[0, 0, 0, 0]],["--rotate=45:1",2],
       ["--rotate=90:5",2],["--rotate=90:r0",2],["--rotate=45:1,x1",2],
     ]) {
-      const before = await readFuseFile(fs, "/out.pdf"), nativeBefore=await readFuseFile(wasm.fs, "/out.pdf");
-      const script="qpdf in.pdf "+args+" out.pdf", want=await js.exec(script), got=await wasm.exec(script);
-      assert.equal(want.exitCode,code,args);
-      assert.deepEqual([got.exitCode,got.stderr,got.stdout],[want.exitCode,want.stderr,want.stdout],args);
-      const written = await readFuseFile(fs, "/out.pdf");
+      const before=await readFuseFile(wasm.fs, "/out.pdf");
+      const got=await wasm.exec("qpdf in.pdf "+args+" out.pdf");
+      assert.equal(got.exitCode,code,args);
+      assert.equal(got.stdout, "");
+      const written=await readFuseFile(wasm.fs, "/out.pdf");
+      assert.deepEqual(await readFuseFile(wasm.fs, "/in.pdf"), input);
       if (code) assert.deepEqual(written, before);
-      if (code) assert.deepEqual(await readFuseFile(wasm.fs, "/out.pdf"),nativeBefore);
-      else assert.deepEqual(await qpdfDocumentGraph(await readFuseFile(wasm.fs, "/out.pdf")),await qpdfDocumentGraph(written));
+      else {
+        assert.equal(got.stderr, "");
+        const output=PdfDocument.load(written);
+        assert.deepEqual(output.getPages().map(page=>page.getRotation()),rotations,args);
+        for (const [i,page] of output.getPages().entries()) {
+          assert.deepEqual(page.getMediaBox(),original.getPage(i).getMediaBox());
+          assert.deepEqual(page.getRawContentStream(),original.getPage(i).getRawContentStream());
+        }
+      }
     }
   } finally {await wasm.dispose();}
 });

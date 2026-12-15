@@ -138,11 +138,10 @@ impl<'a> Objects<'a> {
         for (i, &id) in pages.iter().enumerate() {
             let old = self.page_dict(id, tree).ok_or(BAD)?;
             let (_, _, old_rotation) = geometry(self, tree, &old);
-            let rotation = rotations
-                .get(i)
-                .copied()
-                .flatten()
-                .map_or(old_rotation, |r| f64::from(r.apply(old_rotation)));
+            let rotation = if let Some(r) = rotations.get(i).copied().flatten() {
+                let base = if r.relative && self.qpdf { self.qpdf_rotation(id)? } else { old_rotation };
+                f64::from(r.apply(base))
+            } else { old_rotation };
             let Value::Dict(mut fields) = old.clone() else {
                 return Err(BAD.into());
             };

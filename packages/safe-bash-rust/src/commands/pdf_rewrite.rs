@@ -332,7 +332,8 @@ pub(in super::super) fn rewrite(
                 if let Some(r) = r {
                     let id = pages[i];
                     let mut page = objects.page_dict(id, tree).ok_or(INVALID)?;
-                    let (_, _, angle) = super::pdf_copy::geometry(&mut objects, tree, &page);
+                    let angle = if !r.relative { 0. } else if edits.qpdf { objects.qpdf_rotation(id)? }
+                        else { super::pdf_copy::geometry(&mut objects, tree, &page).2 };
                     let Value::Dict(d) = &mut page else {
                         return Err(INVALID.into());
                     };
@@ -614,10 +615,11 @@ pub(in super::super) fn rewrite(
         }
         if let Some(update)=edits.update {update.edit_page(i+1,&mut fields);}
         if let Some(rotation) = rotation {
-            let original = inherited(b"Rotate")
-                .and_then(|v| objects.resolve(v))
-                .and_then(|v| v.number())
-                .unwrap_or(0.);
+            let original = if !rotation.relative { 0. } else if edits.qpdf {
+                objects.qpdf_rotation(id)?
+            } else {
+                inherited(b"Rotate").and_then(|v| objects.resolve(v)).and_then(|v| v.number()).unwrap_or(0.)
+            };
             set(&mut fields, b"Rotate", rotation.word(original));
         }
         if flatten_tree {

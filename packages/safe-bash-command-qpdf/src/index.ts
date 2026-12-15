@@ -1995,7 +1995,18 @@ function* executeQpdfCli(
       yield;
       const page = workingDoc.getPage(pNum - 1);
       if (rot.relative) {
-        const current = page.getRotation();
+        // QPDF skips real tokens while searching the actual Parent chain.
+        let current = 0, node: PdfCosNode | undefined = page.dict;
+        const visited = new Set<PdfCosNode>();
+        while (node?.kind === "dict" && !visited.has(node)) {
+          visited.add(node);
+          const value = page.cosDoc.resolve(dictGet(node, "Rotate"), visited.size);
+          if (value?.kind === "number" && value.isInteger && !value.raw.includes(".")) {
+            current = value.value % 90 === 0 ? value.value % 360 : 0;
+            break;
+          }
+          node = page.cosDoc.resolve(dictGet(node, "Parent"), visited.size);
+        }
         const next = (((current + rot.sign * rot.angle) % 360) + 360) % 360;
         if (next === 0 || next === 90 || next === 180 || next === 270) {
           page.setRotation(next);

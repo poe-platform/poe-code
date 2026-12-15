@@ -204,7 +204,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const paragraphHidden = pdf && inherit(paragraphStyle, "vanish", defaultHidden ? enabled(defaultHidden) : false);
     const spacing = pdf ? child(properties, "spacing") ?? inheritedProperty(characterStyle, "spacing") ?? inheritedProperty(paragraphStyle, "spacing") ?? tableSpacing ?? child(defaults, "spacing") : undefined;
     const kern = pdf ? child(properties, "kern") ?? inheritedProperty(characterStyle, "kern") ?? inheritedProperty(paragraphStyle, "kern") ?? child(defaults, "kern") : undefined;
-    const threshold = kern ? Number(attribute(kern, "val") ?? "") : 0;
+    // Writer resets automatic kerning only when document run defaults are present.
+    const threshold = kern ? Number(attribute(kern, "val") ?? "") : pdf && !runDefaults ? 1 : 0;
     if (kern && (!attribute(kern, "val")?.trim() || !Number.isInteger(threshold) || threshold < 0)) throw new Error("Invalid DOCX kerning threshold");
     const emphasis = pdf ? child(properties, "em") ?? inheritedProperty(characterStyle, "em") ?? inheritedProperty(paragraphStyle, "em") ?? tableEmphasis ?? child(defaults, "em") : undefined;
     const scale = pdf ? child(properties, "w") ?? inheritedProperty(characterStyle, "w") ?? inheritedProperty(paragraphStyle, "w") ?? tableScale ?? child(defaults, "w") : undefined;

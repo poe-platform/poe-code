@@ -6,17 +6,17 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
+const run = (text: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
 const style = (id: string, properties: string, base = "", type = "character") => `<w:style w:type="${type}" w:styleId="${id}">${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${properties}</w:rPr></w:style>`;
 const cases = [
-  ["character bold", style("Target", "<w:b/>"), "", '<w:rStyle w:val="Target"/>', "Helvetica", "Helvetica-Bold"],
-  ["character italic", style("Target", "<w:i/>"), "", '<w:rStyle w:val="Target"/>', "Helvetica", "Helvetica-Oblique"],
-  ["based on", style("Base", "<w:b/>") + style("Target", "<w:i/>", "Base"), "", '<w:rStyle w:val="Target"/>', "Helvetica", "Helvetica-BoldOblique"],
-  ["paragraph", style("Para", "<w:i/>", "", "paragraph"), '<w:pStyle w:val="Para"/>', "", "Helvetica-Oblique", "Helvetica-Oblique"],
-  ["reset", style("Para", "<w:b/><w:i/>", "", "paragraph"), '<w:pStyle w:val="Para"/>', '<w:b w:val="off"/><w:i w:val="0"/>', "Helvetica-BoldOblique", "Helvetica"],
-  ["nearest bold", style("Base", "<w:b/>") + style("Target", '<w:b/><w:i w:val="false"/>', "Base"), "", '<w:rStyle w:val="Target"/>', "Helvetica", "Helvetica-Bold"],
-  ["defaults", '<w:docDefaults><w:rPrDefault><w:rPr><w:i/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:i w:val="false"/><w:b/>', "Helvetica-Oblique", "Helvetica-Bold"],
-  ["default paragraph", '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:i/></w:rPr></w:style>', "", "", "Helvetica-Oblique", "Helvetica-Oblique"]
+  ["character bold", style("Target", "<w:b/>"), "", '<w:rStyle w:val="Target"/>', "LiberationSans", "LiberationSans-Bold"],
+  ["character italic", style("Target", "<w:i/>"), "", '<w:rStyle w:val="Target"/>', "LiberationSans", "LiberationSans-Italic"],
+  ["based on", style("Base", "<w:b/>") + style("Target", "<w:i/>", "Base"), "", '<w:rStyle w:val="Target"/>', "LiberationSans", "LiberationSans-BoldItalic"],
+  ["paragraph", style("Para", "<w:i/>", "", "paragraph"), '<w:pStyle w:val="Para"/>', "", "LiberationSans-Italic", "LiberationSans-Italic"],
+  ["reset", style("Para", "<w:b/><w:i/>", "", "paragraph"), '<w:pStyle w:val="Para"/>', '<w:b w:val="off"/><w:i w:val="0"/>', "LiberationSans-BoldItalic", "LiberationSans"],
+  ["nearest bold", style("Base", "<w:b/>") + style("Target", '<w:b/><w:i w:val="false"/>', "Base"), "", '<w:rStyle w:val="Target"/>', "LiberationSans", "LiberationSans-Bold"],
+  ["defaults", '<w:docDefaults><w:rPrDefault><w:rPr><w:i/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:i w:val="false"/><w:b/>', "LiberationSans-Italic", "LiberationSans-Bold"],
+  ["default paragraph", '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:i/></w:rPr></w:style>', "", "", "LiberationSans-Italic", "LiberationSans-Italic"]
 ];
 for (const mode of ["command", "async", "sync"] as const)
 for (const [label, definitions, paragraph, properties, surrounding, target] of cases)

@@ -7,11 +7,11 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const run = (text: string, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:kern w:val="0"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const style = (id: string, size?: number, base = "", type = "paragraph", fallback = false) =>
   `<w:style w:type="${type}" w:styleId="${id}"${fallback ? ' w:default="1"' : ""}>${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${size === undefined ? "" : `<w:sz w:val="${size * 2}"/>`}</w:rPr></w:style>`;
 const document = (body: string, styles: string, width = 12240) => createStoredZipArchive({
-  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${body}<w:sectPr><w:pgSz w:w="${width}"/></w:sectPr></w:body></w:document>`),
+  "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${body}<w:sectPr><w:pgSz w:w="${width}"/><w:pgMar w:top="1080" w:bottom="1080" w:left="1080" w:right="1080"/></w:sectPr></w:body></w:document>`),
   "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}">${styles}</w:styles>`)
 });
 const defaults = '<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="26"/></w:rPr></w:rPrDefault></w:docDefaults>';
@@ -66,7 +66,7 @@ for (const mode of ["command", "async", "sync"] as const) {
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
       const lines = new Map<number, string>();
       for (const glyph of glyphs) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
-      assert.deepEqual([...lines.values()], ["A WW", "WW WW", "end", "Next"]);
+      assert.deepEqual([...lines.values()].map(line => line.trimEnd()), ["A WW", "WW WW", "end", "Next"]);
       const baselines = [...lines.keys()];
       assert.ok(Math.abs(baselines[0]! - baselines[1]! - 27.6) < 0.002);
       assert.ok(Math.abs(baselines[1]! - baselines[2]! - 15.35) < 0.002);

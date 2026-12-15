@@ -16,7 +16,7 @@ const styles = {
 };
 type Margins = "no-section" | "omitted" | "empty" | 54 | 72;
 function document(margins: Margins, style: keyof typeof styles = "missing", flow = false) {
-  const paragraph = (text: string, right = false) => `<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto" w:before="0" w:after="0"/>${right ? '<w:jc w:val="right"/>' : ""}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+  const paragraph = (text: string, right = false) => `<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto" w:before="0" w:after="0"/>${right ? '<w:jc w:val="right"/>' : ""}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:kern w:val="0"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
   const section = margins === "no-section" ? "" : `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>${typeof margins === "number" ? `<w:pgMar w:top="${margins * 20}" w:bottom="${margins * 20}" w:left="${margins * 20}" w:right="${margins * 20}"/>` : margins === "empty" ? "<w:pgMar/>" : ""}</w:sectPr>`;
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${namespace}><w:body>${flow ? paragraph("Right edge", true) + Array.from({length: 70}, (_, i) => paragraph(`Line ${String(i + 1).padStart(2, "0")}`)).join("") : paragraph("Sample text")}${section}</w:body></w:document>`),

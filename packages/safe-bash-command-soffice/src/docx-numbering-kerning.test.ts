@@ -118,8 +118,9 @@ for (const size of [12, 24]) it(`uses the label face and size without kerning in
   const [off, on] = layouts;
   assert.equal(on!.map(g => g.unicode).join(""), "AVTa");
   assert.ok(Math.abs(on![1]!.matrix[4] - off![1]!.matrix[4] - pair * size / 24) < 0.03);
-  // T/a would kern across the boundary; its advance must equal the unkerned T width.
-  assert.ok(Math.abs((on![3]!.matrix[4] - on![2]!.matrix[4]) - (off![3]!.matrix[4] - off![2]!.matrix[4])) < 0.03);
+  // T/a would kern across the boundary. Allow one 1/20pt paint step
+  // between the enabled and disabled glyph-quantization paths.
+  assert.ok(Math.abs((on![3]!.matrix[4] - on![2]!.matrix[4]) - (off![3]!.matrix[4] - off![2]!.matrix[4])) <= 0.05);
   assert.ok(on!.slice(0, 3).every(g => g.fontSize === size));
 });
 for (const route of ["sync", "file"] as const)

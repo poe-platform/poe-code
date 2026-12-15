@@ -17,6 +17,8 @@ export class RetainedRtfText {
   private readonly spacing: IntegerTable;
   private readonly lineSpacings: IntegerTable;
   private readonly keptLines: IntegerTable;
+  private readonly keptNext: IntegerTable;
+  hasKeepNext = false;
   hasKeepLines = false;
   private readonly groups: IntegerTable;
   private readonly pages: IntegerTable;
@@ -40,6 +42,7 @@ export class RetainedRtfText {
     this.spacing = new IntegerTable(storage);
     this.lineSpacings = new IntegerTable(storage);
     this.keptLines = new IntegerTable(storage);
+    this.keptNext = new IntegerTable(storage);
     this.indents = new IntegerTable(storage);
     this.pageSizes = new IntegerTable(storage);
     this.cells = new IntegerTable(storage); this.cellWidths = new IntegerTable(storage);
@@ -66,7 +69,7 @@ export class RetainedRtfText {
     let sourcePage = -1, sourceBytes = new Uint8Array(), used = 0, length = 0;
     let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
     let start: number | undefined, end = 0, work = 0, firstRun = this.runCount;
-    let before = 0, after = 0, keepLines = false;
+    let before = 0, after = 0, keepLines = false, keepNext = false;
     let lineSpacing: DocxLineSpacing | undefined;
     let alignment: "center" | "right" | "both" | undefined;
     let runExpandedSpace = false, runAutoKerning = true, runStart = 0, runSize = 12, runRise = 0, runBold = false, runItalic = false, runStrike: boolean | "double" = false, runUnderline = 0, runFont = 0, runColor = 0, runHighlight = 0;
@@ -100,6 +103,7 @@ export class RetainedRtfText {
       if (start === undefined) return;
       await finishRun();
       if (!inRow && !pageBreak) {
+        if (keepNext) { await this.keptNext.set(BigInt(this.count), 1n); this.hasKeepNext = true; }
         if (keepLines) { await this.keptLines.set(BigInt(this.count), 1n); this.hasKeepLines = true; }
         await this.indents.set(BigInt(this.count * 3), BigInt(Math.abs(leftIndent) * 2 + (leftIndent < 0 ? 1 : 0)));
         await this.indents.set(BigInt(this.count * 3 + 1), BigInt(Math.abs(firstLineIndent) * 2 + (firstLineIndent < 0 ? 1 : 0)));
@@ -263,7 +267,7 @@ export class RetainedRtfText {
         next = steps.next();
       }
       else if (step.kind === "text") {
-        lineSpacing = step.lineSpacing; keepLines = step.keepLines;
+        lineSpacing = step.lineSpacing; keepLines = step.keepLines; keepNext = step.keepNext;
         alignment = step.alignment; before = step.before; after = step.after; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent;
         if (!inRow) tableBlock = undefined;
         if (step.value === "\n" && !inRow && (!(pdf || html) || step.paragraphEnd)) await paragraph();
@@ -318,6 +322,9 @@ export class RetainedRtfText {
   }
   async pageBreak(snapshot: RetainedTextSnapshot, index: number): Promise<"always" | undefined> {
     return await this.blocks.get(BigInt((snapshot.firstBlock + index) * 6 + 4)) === 1n ? "always" : undefined;
+  }
+  async keepNext(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
+    return await this.keptNext.get(BigInt(snapshot.firstBlock + index)) === 1n;
   }
   async keepLines(snapshot: RetainedTextSnapshot, index: number): Promise<boolean> {
     return await this.keptLines.get(BigInt(snapshot.firstBlock + index)) === 1n;

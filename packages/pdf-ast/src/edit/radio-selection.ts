@@ -31,3 +31,12 @@ export function* radioSelectionSteps(field: PdfCosDict, value: string, filling: 
   }
   return first;
 }
+
+/** Preserve the widget state for painting, but export its corresponding Opt string. */
+export function* radioExportValueSteps(field: PdfCosDict, state: string, options: PdfCosNode | undefined): Generator<PdfCosNode | undefined, string | undefined, PdfCosNode | undefined> {
+  if (options?.kind !== "array" || state === "Off") return;
+  const selected = yield* radioSelectionSteps(field, state, false);
+  if (!selected) return;
+  const value = yield options.items[selected.index];
+  if (value?.kind === "string") return decodePdfString(value);
+}

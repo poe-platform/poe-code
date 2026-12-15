@@ -1,3 +1,4 @@
+import { radioExportValueSteps } from "../edit/radio-selection.js";
 import { decodePdfString, dictGet, type PdfCosDict, type PdfCosNode } from "../ast.js";
 import { PdfNameIndex } from "../cos/name-index.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
@@ -17,6 +18,7 @@ export interface PdfRetainedFormFieldDetails {
   readonly altName: string | undefined;
   readonly defaultValue: string | undefined;
   readonly stateValue: string | undefined;
+  readonly exportValue: string | undefined;
   readonly checked: boolean | undefined;
   values(): AsyncGenerator<string, void, void>;
   options(): AsyncGenerator<string, void, void>;
@@ -41,6 +43,8 @@ export async function* walkRetainedFormFieldDetails(document: PdfRetainedDocumen
       const reader = visit();
       return reader;
     }
+    const choices = await inheritedRetainedFieldEntry(document, storage, dict, "Opt", options);
+    const radioOptions = ft === "Btn" && (entry.flags & 32768) !== 0 && choices?.kind === "array";
     async function* stateOptions(): AsyncGenerator<string, void, void> {
       const seen = new PdfNameIndex(storage, options.maxStagingBytes, options.signal);
       let count = 0, failed = false;
@@ -51,13 +55,13 @@ export async function* walkRetainedFormFieldDetails(document: PdfRetainedDocumen
         if (normal?.kind === "dict") for (const pair of normal.entries) { await checkpoint(); yield* unique(pair.key.decoded); }
       }
       try {
-        if (ft === "Btn") {
-          yield* unique("Off"); yield* appearances(dict);
+        if (ft === "Btn") yield* unique("Off");
+        if (ft === "Btn" && !radioOptions) {
+          yield* appearances(dict);
           const kids = await resolve(dictGet(dict, "Kids"));
           if (kids?.kind === "array") for (const kid of kids.items) { const field = await resolve(kid); if (field?.kind === "dict") yield* appearances(field); }
           if (count === 1) yield* unique("Yes");
         }
-        const choices = await inheritedRetainedFieldEntry(document, storage, dict, "Opt", options);
         if (choices?.kind === "array") for (const item of choices.items) {
           let value = await resolve(item);
           if (value?.kind === "array" && value.items.length) value = await resolve(value.items[value.items.length - 1]);
@@ -75,7 +79,15 @@ export async function* walkRetainedFormFieldDetails(document: PdfRetainedDocumen
       stateValue = value?.kind === "name" ? value.decoded : checked ? "Yes" : "Off";
       if (checked && value?.kind !== "name") for await (const option of stateOptions()) if (option !== "Off") { stateValue = option; break; }
     }
+    let exportValue: string | undefined;
+    if (radioOptions && stateValue !== undefined) {
+      const steps = radioExportValueSteps(dict, stateValue, choices);
+      let step = steps.next();
+      while (!step.done) step = steps.next(await resolve(step.value));
+      exportValue = step.value;
+    }
     async function* values() {
+      if (exportValue !== undefined) { yield exportValue; return; }
       if (stateValue !== undefined) { yield stateValue; return; }
       if (value?.kind !== "array") { yield text(value) ?? ""; return; }
       let any = false;
@@ -86,7 +98,7 @@ export async function* walkRetainedFormFieldDetails(document: PdfRetainedDocumen
     try {
       yield { name: entry.name, type: ft === "Btn" ? "checkbox" : ft === "Ch" ? "choice" : ft === "Tx" ? "text" : "unknown", flags: entry.flags,
         justification: entry.justification === 1 ? "Centered" : entry.justification === 2 ? "Right" : "Left", maxLength: entry.maxLength,
-        altName, defaultValue, checked, stateValue, values: () => owned(values), options: () => owned(stateOptions) };
+        altName, defaultValue, checked, stateValue, exportValue, values: () => owned(values), options: () => owned(stateOptions) };
     } catch (error) { failed = true; throw error; }
     finally {
       active = false;

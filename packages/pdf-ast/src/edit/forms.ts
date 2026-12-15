@@ -1,6 +1,6 @@
 import { formDataDecoder, checkFormXmlDeclaration } from "./form-data-encoding.js";
 import { validateFormWidgetLinksSteps } from "./form-widget-links.js";
-import { radioSelectionSteps } from "./radio-selection.js";
+import { radioExportValueSteps, radioSelectionSteps } from "./radio-selection.js";
 import { formAppearanceFontSteps } from "./form-appearance-font.js";
 import { serializeFormAppearanceChunks } from "./form-appearance-chunks.js";
 import { listAppearanceSteps } from "./list-appearance.js";
@@ -35,6 +35,7 @@ export interface PdfFormFieldInfo {
   readonly selectedValues?: readonly string[] | undefined;
   readonly flags?: number | undefined;
   readonly stateValue?: string | undefined;
+  readonly exportValue?: string | undefined;
   readonly altName?: string | undefined;
   readonly defaultValue?: string | undefined;
   readonly justification?: "Left" | "Centered" | "Right" | undefined;
@@ -165,14 +166,15 @@ function resolveCheckboxOnValue(doc: ParsedCosDocument, fieldDict: PdfCosDict): 
   return "Yes";
 }
 
-function collectFieldOptions(doc: ParsedCosDocument, fieldDict: PdfCosDict, ft: string): string[] {
+function collectFieldOptions(doc: ParsedCosDocument, fieldDict: PdfCosDict, ft: string, flags: number): string[] {
   const options: string[] = [];
   const addUnique = (val: string) => {
     if (val && !options.includes(val)) options.push(val);
   };
 
-  if (ft === "Btn") {
-    addUnique("Off");
+  const optArr = doc.resolveArray(resolveInheritedFieldEntry(doc, fieldDict, "Opt"));
+  if (ft === "Btn") addUnique("Off");
+  if (ft === "Btn" && !((flags & 32768) && optArr)) {
     const inspectAp = (d: PdfCosDict) => {
       const ap = doc.resolveDict(dictGet(d, "AP"));
       const nDict = ap ? doc.resolveDict(dictGet(ap, "N")) : undefined;
@@ -194,7 +196,6 @@ function collectFieldOptions(doc: ParsedCosDocument, fieldDict: PdfCosDict, ft: 
     }
   }
 
-  const optArr = doc.resolveArray(resolveInheritedFieldEntry(doc, fieldDict, "Opt"));
   if (optArr) {
     for (const item of optArr.items) {
       const r = doc.resolve(item);
@@ -229,7 +230,7 @@ export function getDocumentFormFields(doc: ParsedCosDocument): PdfFormFieldInfo[
   return all.map(({ fullName, dict, inheritedFt, inheritedFf, inheritedQ, inheritedMaxLen }) => {
     const ft = inheritedFt;
     const flags = inheritedFf;
-    const options = collectFieldOptions(doc, dict, ft);
+    const options = collectFieldOptions(doc, dict, ft, flags);
     const vNode = doc.resolve(resolveInheritedFieldEntry(doc, dict, "V"));
     const dvNode = doc.resolve(resolveInheritedFieldEntry(doc, dict, "DV"));
     const defaultValue =
@@ -257,11 +258,19 @@ export function getDocumentFormFields(doc: ParsedCosDocument): PdfFormFieldInfo[
           : checked
             ? onState
             : "Off";
+      let exportValue: string | undefined;
+      if (flags & 32768) {
+        const steps = radioExportValueSteps(dict, stateValue, doc.resolve(resolveInheritedFieldEntry(doc, dict, "Opt")));
+        let step = steps.next();
+        while (!step.done) step = steps.next(doc.resolve(step.value));
+        exportValue = step.value;
+      }
       const info: PdfFormFieldInfo = { name: fullName, type: "checkbox", value: checked };
       Object.defineProperties(info, {
         options: { value: options, enumerable: false, configurable: true },
         flags: { value: flags, enumerable: false, configurable: true },
         stateValue: { value: stateValue, enumerable: false, configurable: true },
+        exportValue: { value: exportValue, enumerable: false, configurable: true },
         altName: { value: altName, enumerable: false, configurable: true },
         defaultValue: { value: defaultValue, enumerable: false, configurable: true },
         justification: { value: justification, enumerable: false, configurable: true },

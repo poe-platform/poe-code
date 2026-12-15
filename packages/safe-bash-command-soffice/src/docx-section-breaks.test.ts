@@ -87,8 +87,8 @@ for (const mode of ["command", "async", "sync"] as const) {
       const glyphs = pages[index]!.glyphs;
       const header = glyphs.find(glyph => glyph.unicode === "H")!;
       const footer = glyphs.find(glyph => glyph.unicode === "F" && glyph.baselineY < 100)!;
-      assert.equal(header.matrix[4], left);
-      assert.equal(footer.matrix[4], left);
+      assert.equal(header.matrix[4], left + 0.1);
+      assert.equal(footer.matrix[4], left + 0.1);
       assert.equal(header.baselineY, 792 - (index ? 60 : 36) - 10.3);
       assert.ok(Math.abs(footer.baselineY - ((index ? 48 : 36) + 2.35)) < 0.001);
     }

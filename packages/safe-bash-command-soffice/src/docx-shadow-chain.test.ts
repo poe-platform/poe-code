@@ -62,7 +62,10 @@ async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "
 for (const route of ["command", "sync"] as const) for (const test of cases) it(`resolves shadow ${test.name} (${route})`, async () => {
   const actual = await convert(fixture(test), route);
   assert.equal(actual.glyphs.filter(g => g.actualText !== "").map(glyph => glyph.unicode).join(""), "Mix Ab12");
-  assert.equal(actual.glyphs.filter(g => g.actualText === "").length, test.expected ? 7 : 0, "one decorative shadow per visible glyph");
+  const shadows = route === "sync"
+    ? actual.paths.filter(path => path.segments.length > 0 && path.fillColor && Object.values(path.fillColor).every(value => Math.round(value * 255) === 192))
+    : actual.glyphs.filter(glyph => glyph.actualText === "");
+  assert.equal(shadows.length, test.expected ? 7 : 0, "one decorative shadow per visible glyph");
   assert.deepEqual(actual, await convert(fixture(test, true), route), "matches direct formatting glyphs, origins and geometry");
 });
 for (const route of ["file", "async"] as const) it(`preserves resolved shadow chains through ${route}`, async () => {

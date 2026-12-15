@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { parseXml } from "@poe-code/safe-fs/xml";
+import { docxStyleFonts } from "./docx-style-fonts.js";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -27,11 +29,26 @@ for (const direct of [null, 0, 1]) cases.push({
   paragraph: "Paragraph", character: "Character", direct, expected: direct ?? 0
 });
 for (const direct of [0, 1]) cases.push({name: `direct control=${direct}`, styles: "", paragraph: "", character: "", direct, expected: direct});
+// Recorded LibreOffice WASM 2.7.2 controls across Arial, Times New Roman and
+// Courier New: authored paragraph outline replaces the document default.
+for (const font of ["Arial", "Times New Roman", "Courier New"])
+for (const [fallback, paragraph, character, direct, expected] of [
+  [0, null, null, null, 0], [0, 0, null, null, 0], [0, 1, null, null, 1],
+  [1, null, null, null, 1], [1, 0, null, null, 0], [1, 1, null, null, 1],
+  [0, 1, 1, null, 0], [1, 1, 1, null, 0],
+  [0, null, null, 0, 0], [0, null, null, 1, 1],
+  [1, 0, 1, 0, 0], [1, 0, 1, 1, 1], [1, 1, 1, 0, 0], [1, 1, 1, 1, 1]
+] as const) cases.push({
+  name: `${font} default=${fallback} paragraph=${paragraph} character=${character} direct=${direct}`,
+  styles: `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}"/>${outline(fallback)}</w:rPr></w:rPrDefault></w:docDefaults>`
+    + style("paragraph", "Parent", "", paragraph) + style("paragraph", "Paragraph", "Parent", null) + style("character", "Character", "", character),
+  paragraph: "Paragraph", character: "Character", direct, expected
+});
 function fixture(test: typeof cases[number], control = false) {
   const encode = (text: string) => new TextEncoder().encode(text);
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${!control && test.paragraph ? `<w:pStyle w:val="${test.paragraph}"/>` : ""}</w:pPr><w:r><w:rPr>${!control && test.character ? `<w:rStyle w:val="${test.character}"/>` : ""}${outline(control ? test.expected : test.direct)}</w:rPr><w:t>Mix Ab12</w:t></w:r></w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${control ? "" : test.styles}</w:styles>`)
+    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${test.styles}</w:styles>`)
   });
 }
 async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "async") {
@@ -65,7 +82,14 @@ for (const route of ["command", "sync"] as const) for (const test of cases) it(`
   assert.ok(actual.glyphs.every(glyph => (glyph.renderMode ?? 0) === (test.expected ? 2 : 0)));
   assert.deepEqual(actual, await convert(fixture(test, true), route), "matches direct formatting glyphs, origins and geometry");
 });
-for (const route of ["file", "async"] as const) it(`preserves resolved outline chains through ${route}`, async () => {
-  const input = fixture(cases[7]!);
+for (const route of ["file", "async"] as const)
+for (const test of [cases[7]!, ...cases.filter(test => test.name.startsWith("Arial default=1") && test.direct === null)]) it(`preserves resolved outline ${test.name} through ${route}`, async () => {
+  const input = fixture(test);
   assert.deepEqual(await convert(input, route), await convert(input, "command"));
+});
+
+for (const test of cases) it(`resolves outline ${test.name} (style API)`, () => {
+  const resolve = docxStyleFonts(new TextEncoder().encode(`<w:styles xmlns:w="${namespace}">${test.styles}</w:styles>`), true);
+  const paragraph = parseXml(`<w:p xmlns:w="${namespace}"><w:pPr><w:pStyle w:val="${test.paragraph}"/></w:pPr><w:r><w:rPr><w:rStyle w:val="${test.character}"/>${outline(test.direct)}</w:rPr></w:r></w:p>`);
+  assert.equal(resolve(paragraph, paragraph.children[1]!).outline, !!test.expected);
 });

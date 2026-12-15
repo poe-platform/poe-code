@@ -762,11 +762,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const inlineHtml = async (element: OfficeElement): Promise<SofficeSnapshot> => {
     const runs = new RetainedSpans(storage, signal);
     for await (const run of xml.elements(element.open + 1, element.end, ["r"])) {
-      const direct = await runStyle(run), italic = direct.italic;
-      let bold = direct.bold;
+      let {bold, italic} = await runStyle(run);
       if (runProperties) for await (const content of xml.elements(run.open + 1, run.end, ["t", "tab", "br", "cr", "noBreakHyphen", "softHyphen"])) {
         const inherited = await runProperties.runs.get(BigInt(content.name.start));
-        if (inherited !== undefined) bold = Boolean(inherited & 2n);
+        if (inherited !== undefined) {
+          bold = Boolean(inherited & 2n);
+          italic = Boolean(inherited & 4n);
+        }
         break;
       }
       await runs.add(await literal((bold ? "<b>" : "") + (italic ? "<i>" : "")));

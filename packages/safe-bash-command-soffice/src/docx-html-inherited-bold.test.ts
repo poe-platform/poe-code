@@ -44,7 +44,7 @@ for (const route of ["sync", "async", "file", "command"] as const) it(`exports i
   const html = new TextDecoder().decode(output);
   const paragraphs = html.split("<p>").slice(1).map(part => part.split("</p>")[0]);
   assert.equal(paragraphs.length, cases.length);
-  for (const [index, test] of cases.entries()) assert.equal(paragraphs[index], `Before ${test.bold ? "<b>" : ""}Target&lt;&amp;&gt;${test.bold ? "</b>" : ""} After${route === "sync" ? " italic" : "<i> italic</i>"}`, test.name);
+  for (const [index, test] of cases.entries()) assert.equal(paragraphs[index], `Before ${test.bold ? "<b>" : ""}Target&lt;&amp;&gt;${test.bold ? "</b>" : ""} After<i> italic</i>`, test.name);
 });
 
 for (const mode of ["cancel", "budget"] as const) it(`preserves the HTML destination and cleans storage on ${mode}`, async () => {

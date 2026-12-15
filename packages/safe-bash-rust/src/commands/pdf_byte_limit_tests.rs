@@ -450,14 +450,18 @@ fn compressed_indexes_and_recovered_object_streams_keep_the_byte_limit_cause() {
 
 #[test]
 fn editing_commands_share_memory_and_retire_success_failure_and_cancel() {
-    let input = super::pdf_copy::write_objects("1.7", &[
+    let mut input = super::pdf_copy::write_objects("1.7", &[
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>".to_vec(),
         b"<< /Type /Page /Parent 2 0 R /Resources << >> /MediaBox [0 0 10 10] >>".to_vec(),
     ], 4096).unwrap();
+    // Native PDFtk can preserve identity only when the input already has one.
+    let root = input.windows(b"/Root".len()).rposition(|bytes| bytes == b"/Root").unwrap();
+    input.splice(root..root, b"/ID [<00112233445566778899aabbccddeeff> <00112233445566778899aabbccddeeff>] ".iter().copied());
     for (command, args) in [
         ("qpdf", vec!["in.pdf", "--rotate=90", "out.pdf"]),
-        ("pdftk", vec!["in.pdf", "cat", "1east", "output", "out.pdf"]),
+        // Retain identity so repeated output compares memory retirement, not random IDs.
+        ("pdftk", vec!["in.pdf", "cat", "1east", "output", "out.pdf", "keep_first_id"]),
     ] {
         let (shell, _) = crate::Shell::with_memory_fs();
         let fs = shell.fs().as_ref();
@@ -510,7 +514,8 @@ fn split_and_burst_preserve_all_destinations_when_later_admission_fails() {
         let args: Vec<String> = args.into_iter().map(String::from).collect();
         let mut failures = 0;
         let mut successes = 0;
-        for maximum in (16384..=262144).step_by(8192) {
+        // Keep the failure sweep and an independently generous success control.
+        for maximum in (16384..=262144).step_by(8192).chain([8 * 1024 * 1024]) {
             let (shell, _) = crate::Shell::with_memory_fs();
             let fs = shell.fs().as_ref();
             run_fuse_future(write_fuse_file(fs, b"/in.pdf", &input, &Default::default())).unwrap();

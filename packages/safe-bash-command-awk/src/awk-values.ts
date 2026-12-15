@@ -1,3 +1,4 @@
+import { decodeBytes, latin1Bytes } from "safe-bash-io-engine/byte-encoding";
 import { parseNumber, formatNumber, formatFields } from "./float.js";
 import { ProgramError,type Budget } from "safe-bash-io-engine/commands/text-programs/shared";
 
@@ -152,11 +153,16 @@ export function text(value: Scalar, format = "%.6g", budget?: Budget): string {
   return formatted(Number.isFinite(value.number) ? format : "%.6g", [value], argument => String(number(argument)), budget);
 }
 
-export function compare(left: Scalar, right: Scalar, format: string, budget?: Budget): number {
+export function compare(left: Scalar, right: Scalar, format: string, budget?: Budget, ignoreCase = false): number {
   if (left.kind !== "string" && right.kind !== "string") {
     const first = number(left); const second = number(right);
     return first < second ? -1 : first > second ? 1 : first === second ? 0 : NaN;
   }
-  const first = text(left, format, budget); const second = text(right, format, budget);
+  let first = text(left, format, budget), second = text(right, format, budget);
+  if (ignoreCase) {
+    budget?.step(first.length + second.length);
+    first = decodeBytes(latin1Bytes(first), "utf8").toLowerCase();
+    second = decodeBytes(latin1Bytes(second), "utf8").toLowerCase();
+  }
   return first < second ? -1 : first > second ? 1 : 0;
 }

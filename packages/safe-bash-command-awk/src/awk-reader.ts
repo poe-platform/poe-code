@@ -32,7 +32,7 @@ export class Reader {
   ended = false;
   private closed = false;
   private closing?: Promise<void> | undefined;
-  private recordPattern?: { source: string; pattern: BytePattern } | undefined;
+  private recordPattern?: { source: string; ignoreCase: boolean; pattern: BytePattern } | undefined;
 
   constructor(source: ByteSource | undefined, private budget: Budget, private retention: Pick<AwkRetention, "admit" | "replace" | "release">, private beforeRead?: (() => void | Promise<void>) | undefined) {
     this.iterator = source === undefined
@@ -197,10 +197,10 @@ export class Reader {
     return undefined;
   }
 
-  readSync(separator: string): string | undefined | Promise<string | undefined> {
+  readSync(separator: string, ignoreCase = false): string | undefined | Promise<string | undefined> {
     if (this.closed) return undefined;
     if (this.budget.context.signal.aborted) this.budget.context.signal.throwIfAborted();
-    if (separator.length > 1) return this.readRegex(separator);
+    if (separator.length > 1) return this.readRegex(separator, ignoreCase);
     if (separator.length === 1 && !this.closed && this.head < this.blocksLen) {
       const headBlock = this.blocks[this.head]!;
       const idx = headBlock.indexOf(separator.charCodeAt(0), this.offset);
@@ -212,7 +212,7 @@ export class Reader {
         return record;
       }
     }
-    return this.read(separator);
+    return this.read(separator, ignoreCase);
   }
 
   readSliceSync(separator: string, out: { source: string; start: number; end: number }): boolean {
@@ -263,11 +263,11 @@ export class Reader {
     }
     return false;
   }
-  async read(separator: string): Promise<string | undefined> {
+  async read(separator: string, ignoreCase = false): Promise<string | undefined> {
     if (this.closed) return undefined;
     const budget = this.budget;
     budget.context.signal.throwIfAborted();
-    if (separator.length > 1) return this.readRegex(separator);
+    if (separator.length > 1) return this.readRegex(separator, ignoreCase);
     if (separator.length === 1 && !this.closed && this.head < this.blocksLen) {
       const headBlock = this.blocks[this.head]!;
       const idx = headBlock.indexOf(separator.charCodeAt(0), this.offset);
@@ -312,10 +312,10 @@ export class Reader {
     }
   }
 
-  private async readRegex(separator: string): Promise<string | undefined> {
+  private async readRegex(separator: string, ignoreCase: boolean): Promise<string | undefined> {
     const budget = this.budget;
-    if (this.recordPattern?.source !== separator) {
-      this.recordPattern = { source: separator, pattern: new BytePattern(separator, true, false, "awk") };
+    if (this.recordPattern?.source !== separator || this.recordPattern.ignoreCase !== ignoreCase) {
+      this.recordPattern = { source: separator, ignoreCase, pattern: new BytePattern(separator, true, ignoreCase, "awk") };
     }
     const pattern = this.recordPattern.pattern;
     // An arbitrary ERE can extend a match across any number of chunks, or use

@@ -116,6 +116,7 @@ export class AwkRuntime {
   private readonly frames: Map<string, Value>[] = [];
   private readonly arrays = new Map<AwkArray, { bytes: number; references: number }>();
   private regexes: Map<string, Pattern> | undefined;
+  private ignoreCase = false;
   private outputs: Map<string, AwkOutput> | undefined;
   private pendingOutput: { target: AwkOutput; chunks: Uint8Array[]; length: number; retained: number } | undefined;
   private inputs: Map<string, Reader> | undefined;
@@ -266,6 +267,7 @@ export class AwkRuntime {
       if (name === "FS") { this.fsText = this.asText(owned); this.fpatActive = false; }
       else if (name === "FIELDWIDTHS") this.fpatActive = false;
       else if (name === "FPAT") this.fpatActive = true;
+      else if (name === "IGNORECASE") this.ignoreCase = truth(owned);
       else if (name === "RS") this.rsText = this.asText(owned);
       else if (name === "CONVFMT") this.convfmtText = this.asText(owned);
       else if (name === "NR") { this.nrCount = count!; this.nrDirty = false; }
@@ -307,7 +309,7 @@ export class AwkRuntime {
   private setNumber(name: string, n: number): Scalar {
     const valNum = (n | 0) === n && (n !== 0 || 1 / n > 0) ? (n | 0) : n;
     const store = this.store(name);
-    if ((name === "NF" || name === "NR" || name === "FNR" || name === "FS" || name === "FIELDWIDTHS" || name === "FPAT") && store === this.variables) {
+    if ((name === "NF" || name === "NR" || name === "FNR" || name === "FS" || name === "FIELDWIDTHS" || name === "FPAT" || name === "IGNORECASE") && store === this.variables) {
       const val = numeric(valNum);
       this.set(name, val);
       return val;
@@ -347,17 +349,20 @@ export class AwkRuntime {
     if (next !== previous) this.arrays.get(array)!.bytes += next - previous;
     if (!existing) this.entries++;
   }
-  private pattern(source: string): Pattern {
+  private pattern(expression: string | Extract<Expression, { kind: "regex" }>): Pattern {
+    if (typeof expression !== "string" && !this.ignoreCase) return expression.pattern;
+    const source = typeof expression === "string" ? expression : expression.source ?? "";
+    const key = (this.ignoreCase ? "i" : "s") + source;
     const map = this.regexes ??= new Map<string, Pattern>();
-    let pattern = map.get(source);
+    let pattern = map.get(key);
     if (!pattern) {
-      pattern = new Pattern(source, true, false, "awk");
+      pattern = new Pattern(source, true, this.ignoreCase, "awk");
       if (map.size >= 256) map.delete(map.keys().next().value!);
-      map.set(source, pattern);
+      map.set(key, pattern);
     }
     return pattern;
   }
-  private async regex(expression: Expression): Promise<Pattern> { return expression.kind === "regex" ? expression.pattern : this.pattern(this.asText(await this.scalarExpression(expression))); }
+  private async regex(expression: Expression): Promise<Pattern> { return expression.kind === "regex" ? this.pattern(expression) : this.pattern(this.asText(await this.scalarExpression(expression))); }
   private setFieldWidths(specification: string | undefined): void {
     if (specification === undefined) {
       this.retention.release((this.fieldWidths?.length ?? 0) * 8);
@@ -796,7 +801,7 @@ export class AwkRuntime {
     switch (expression.kind) {
       case "number": return numeric(expression.value);
       case "string": return string(expression.value);
-      case "regex": return this.evaluateRegexMatch(expression.pattern);
+      case "regex": return this.evaluateRegexMatch(this.pattern(expression));
       case "variable": return this.get(expression.name);
       case "field": {
         if (expression.index.kind === "number") {
@@ -919,13 +924,15 @@ export class AwkRuntime {
         }
         if (operator === "~" || operator === "!~") {
           if (expression.right.kind === "regex") {
+            const right = expression.right;
+            const match = (left: Scalar): Scalar | Promise<Scalar> => {
+              const matched = this.pattern(right).tryTestSync(this.asText(left), this.budget);
+              return matched instanceof Promise
+                ? matched.then(value => numeric((operator === "~" ? value : !value) ? 1 : 0))
+                : numeric((operator === "~" ? matched : !matched) ? 1 : 0);
+            };
             const left = this.scalarExpression(expression.left);
-            if (!(left instanceof Promise)) {
-              const matched = expression.right.pattern.tryTestSync(this.asText(left), this.budget);
-              if (!(matched instanceof Promise)) {
-                return numeric((operator === "~" ? matched : !matched) ? 1 : 0);
-              }
-            }
+            return left instanceof Promise ? left.then(match) : match(left);
           }
           return this.evaluateBinarySlow(expression);
         }
@@ -1048,7 +1055,7 @@ export class AwkRuntime {
     }
     if (operator === "==" || operator === "!=" || operator === "<" || operator === "<=" || operator === ">" || operator === ">=") {
       const format = left.kind === "string" || right.kind === "string" ? this.varText("CONVFMT") : "";
-      const order = compare(left, right, format, this.budget);
+      const order = compare(left, right, format, this.budget, this.ignoreCase);
       return numeric((operator === "==" ? order === 0 : operator === "!=" ? order !== 0 : operator === "<" ? order < 0 : operator === "<=" ? order <= 0 : operator === ">" ? order > 0 : order >= 0) ? 1 : 0);
     }
     return numeric(arithmetic(operator, number(left), number(right)));
@@ -1101,7 +1108,7 @@ export class AwkRuntime {
     if (expression.pipe) {
       const command = textDecoder.decode(latin1Bytes(this.asText(await this.scalarExpression(expression.pipe))));
       await this.flushNamedOutput();
-      const record = await (this.pipes ??= new AwkPipes(this.context, this.budget, this.retention, this.flushStdout)).read(command, this.varText("RS"));
+      const record = await (this.pipes ??= new AwkPipes(this.context, this.budget, this.retention, this.flushStdout)).read(command, this.varText("RS"), this.ignoreCase);
       if (record === undefined) return numeric(0);
       if (expression.target) await (await this.reference(expression.target)).set(inputValue(record));
       else await this.setRecord(record);
@@ -1152,7 +1159,7 @@ export class AwkRuntime {
       } catch (error) { this.retention.release(shellValueByteLength(name)); throw error; }
     }
     let record: string | undefined;
-    try { record = await reader.read(this.varText("RS")); }
+    try { record = await reader.read(this.varText("RS"), this.ignoreCase); }
     catch (error) {
       this.context.signal.throwIfAborted();
       if (!(error instanceof FsError)) throw error;
@@ -1231,7 +1238,7 @@ export class AwkRuntime {
         this.budget.step();
         if (left.kind === "string" && right.kind !== "string") return 1;
         if (right.kind === "string" && left.kind !== "string") return -1;
-        return compare(left, right, this.varText("CONVFMT"), this.budget);
+        return compare(left, right, this.varText("CONVFMT"), this.budget, this.ignoreCase);
       }).map(ownScalar));
       this.entries += sorted.length - target.entries.size;
       target.entries.clear();
@@ -1250,7 +1257,7 @@ export class AwkRuntime {
     if (name === "split") {
       const value = this.asText(await this.scalarExpression(args[0]!));
       const target = this.array((args[1] as Extract<Expression, { kind: "variable" }>).name);
-      const separator = args[2]?.kind === "regex" ? args[2].pattern : args[2] ? this.asText(await this.scalarExpression(args[2])) : this.varText("FS");
+      const separator = args[2]?.kind === "regex" ? this.pattern(args[2]) : args[2] ? this.asText(await this.scalarExpression(args[2])) : this.varText("FS");
       const seps: Scalar[] | undefined = args[3] ? [] : undefined;
       const parts = await this.split(value, separator, false, seps);
       if (this.entries - target.entries.size + parts.length > (this.budget.options.maxArrayEntries ?? Infinity)) throw new ProgramError("array entry limit exceeded");
@@ -1362,7 +1369,15 @@ export class AwkRuntime {
     }
     if (name === "index") {
       const source = this.asText(first);
-      return numeric(source.length === 0 ? 0 : source.indexOf(this.asText(values[1]!)) + 1);
+      const needle = this.asText(values[1]!);
+      if (this.ignoreCase && source.length > 0 && needle.length > 0) {
+        this.budget.step(needle.length);
+        let escaped = "";
+        for (const character of needle) escaped += "\\.^$*+?()[]{}|".includes(character) ? "\\" + character : character;
+        const matched = await this.pattern(escaped).find(source, this.budget);
+        return numeric(matched ? matched.start + 1 : 0);
+      }
+      return numeric(source.length === 0 ? 0 : source.indexOf(needle) + 1);
     }
     if (name === "tolower") return string(this.asText(first).replace(/[A-Z]/gu, character => character.toLowerCase()));
     if (name === "toupper") return string(this.asText(first).replace(/[a-z]/gu, character => character.toUpperCase()));
@@ -2220,7 +2235,7 @@ export class AwkRuntime {
   private readMainRecordSync(): string | undefined | Promise<string | undefined> {
     if (this.mainReader) {
       this.budget.step();
-      const record = this.mainReader.readSync(this.varText("RS"));
+      const record = this.mainReader.readSync(this.varText("RS"), this.ignoreCase);
       if (typeof record === "string") {
         this.incrementCounter("NR");
         this.incrementCounter("FNR");
@@ -2272,7 +2287,7 @@ export class AwkRuntime {
         if (this.sawFile) this.set("FNR", numeric(0));
         this.mainReader = new Reader(input(this.context, decodeBytes(encodeBytes(file, "latin1"), "utf8")), this.budget, this.retention, this.flushStdout);
       }
-      const record = await this.mainReader.read(this.varText("RS"));
+      const record = await this.mainReader.read(this.varText("RS"), this.ignoreCase);
       if (record === undefined) { await this.mainReader.close(); this.mainReader = undefined; continue; }
       this.incrementCounter("NR");
       this.incrementCounter("FNR");

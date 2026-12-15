@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished } from "vitest";
 import { createMemoryFuseFileSystem, writeFuseFile, readFuseFile, resolveFusePath } from "@poe-code/safe-fs/core";
-import { encodeWav, decodePcm } from "@poe-code/audio-ast";
+import { encodeWav, decodePcm, probeAudio } from "@poe-code/audio-ast";
 import type { CommandContext } from "safe-bash-contracts";
 import { createAudioCommand, createAudioCommands, audioCommands } from "./index.js";
 const wav = encodeWav(
@@ -172,4 +172,18 @@ it("creates individual audio commands by name", () => {
   expect(createAudioCommand().name).toBe("sox");
   expect(createAudioCommand({}, "ffprobe").name).toBe("ffprobe");
   expect(createAudioCommand({}, "soxi").name).toBe("soxi");
+});
+
+it("preserves tagged 24-bit WAV input through the audio plugin", async () => {
+  const input = encodeWav(
+    { sampleRate: 8000, channels: [new Float64Array([0, 0.25, -0.5])] },
+    { bitsPerSample: 24, tags: { title: "Recording" } }
+  );
+  const result = await run("sox", ["-", "out.wav"], {}, input);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(probeAudio(await readFuseFile(result.fs, "/out.wav"))).toMatchObject({
+    tags: { title: "Recording" },
+    streams: [{ bitsPerSample: 24 }]
+  });
 });

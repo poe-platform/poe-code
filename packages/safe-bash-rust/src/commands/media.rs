@@ -10354,9 +10354,9 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
     }
     let fp = fp as usize;
     if show_meta {
-        return match pdf_reader::xml_metadata(&b, supplied) {
-            Some(text) => recovery.outcome(&text),
-            None => err_out("shell: line 1: internal error\n", 1),
+        return match pdf_reader::xml_metadata(&b, supplied, &recovery) {
+            Ok(text) => recovery.outcome(&text),
+            Err(error) => err_out(&format!("{error}\n"), 1),
         };
     }
     if show_dests {

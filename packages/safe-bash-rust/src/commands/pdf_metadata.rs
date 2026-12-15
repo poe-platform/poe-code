@@ -1,31 +1,47 @@
 use super::{Value, strict_index, last_xref, pdf_copy::literal, pdf_string::decode, uint};
 use std::io::Write;
 
-pub(in super::super) fn xml_metadata(bytes: &[u8], password: &str) -> Option<String> {
-    let (mut objects, trailer) = super::index(bytes, password, false, &Default::default(), None).ok()?;
-    let catalog = objects.object(trailer.get(b"Root")?.reference()?)?.0;
-    let Some((Some(id), mut dict, Some(cursor))) = catalog
-        .get(b"Metadata")
-        .and_then(|node| objects.lookup_object(node))
-    else {
-        return Some(String::new());
-    };
-    let raw = objects.raw_stream(id, &mut dict, cursor)?;
-    let data = objects.decode(&dict, raw)?;
-    let end = data.iter().position(|&byte| byte == 0).unwrap_or(data.len());
-    let text = String::from_utf8_lossy(&data[..end]);
-    let mut out: String = text
-        .strip_prefix('\u{feff}')
-        .unwrap_or(&text)
-        .chars()
-        .map(|ch| match ch {
+pub(in super::super) fn xml_metadata(
+    bytes: &[u8],
+    password: &str,
+    recovery: &super::FlateRecovery<'_>,
+) -> Result<String, String> {
+    recovery.budget.check_cancelled()?;
+    let (mut objects, trailer) = super::index(
+        bytes, password, false, &recovery.budget.limits, Some(recovery.memory.clone()),
+    )?;
+    objects.flate_recovery = Some(recovery);
+    let result = (|| {
+        let catalog = objects.object(trailer.get(b"Root")?.reference()?)?.0;
+        let Some((Some(id), mut dict, Some(cursor))) = catalog
+            .get(b"Metadata")
+            .and_then(|node| objects.lookup_object(node))
+        else {
+            return Some(String::new());
+        };
+        let raw = objects.raw_stream(id, &mut dict, cursor)?;
+        let data = objects.decode(&dict, raw)?;
+        let end = data.iter().position(|&byte| byte == 0).unwrap_or(data.len());
+        // Invalid UTF-8 can expand to three bytes per replacement character.
+        let _lossy = if std::str::from_utf8(&data[..end]).is_err() {
+            Some(recovery.memory.reserve_temporary(end.saturating_mul(3)).ok()?)
+        } else { None };
+        let text = String::from_utf8_lossy(&data[..end]);
+        let chars = text.strip_prefix('\u{feff}').unwrap_or(&text).chars().map(|ch| match ch {
             '\u{7}' | '\u{8}' | '\u{b}' | '\u{c}' | '\r' | '\u{e}' | '\u{f}'
             | '\u{1b}' | '\u{7f}' => '?',
             _ => ch,
-        })
-        .collect();
-    out.push('\n');
-    Some(out)
+        }).chain(std::iter::once('\n'));
+        let len = chars.clone().map(char::len_utf8).sum::<usize>();
+        // Keep both the returned text and the command outcome's copy admitted.
+        recovery.memory.reserve(len.saturating_mul(2)).ok()?;
+        let mut out = String::with_capacity(len);
+        out.extend(chars);
+        Some(out)
+    })();
+    if let Some(error) = objects.resource_error() { return Err(error.into()); }
+    recovery.budget.check_cancelled()?;
+    result.ok_or_else(|| "shell: line 1: internal error".into())
 }
 
 pub(in super::super) const INFO_TAGS: &[&str] = &[

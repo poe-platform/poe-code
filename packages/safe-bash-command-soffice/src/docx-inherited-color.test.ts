@@ -59,7 +59,15 @@ for (const mode of ["command", "async", "sync"] as const) {
     const expected = [["Inherited Words", [54, 95, 145]], ["BlackAuto", [0, 0, 0]], ["Direct", [17, 34, 51]], ["After", [54, 95, 145]]] as const;
     assert.deepEqual(display.glyphs.map(g => [g.unicode, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))]),
       expected.flatMap(([text, color]) => Array.from(text).map(c => [c, color])));
-    assert.equal(display.paths.length, 6);
+    for (const glyph of display.glyphs.slice(0, 15)) {
+      const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+      const strokes = display.paths.filter(path => {
+        const [start, end] = path.segments;
+        assert.ok(start?.kind === "move" && end?.kind === "line");
+        return start.x < middle && end.x > middle;
+      });
+      assert.equal(strokes.length, 2, `underline and strike cover ${JSON.stringify(glyph.unicode)}`);
+    }
     assert.ok(display.paths.every(path => [path.strokeColor?.r, path.strokeColor?.g, path.strokeColor?.b].map(c => Math.round(c! * 255)).join(",") === "54,95,145"));
   });
 
@@ -84,7 +92,15 @@ for (const mode of ["command", "async", "sync"] as const) {
       expected.flatMap(([text, color]) => Array.from(text).map(c => [c, color])));
     assert.ok(display.glyphs.slice(0, 9).every(g => g.fontSize === 18));
     assert.ok(display.glyphs.slice(9, 36).every(g => g.fontSize === 10));
-    assert.equal(display.paths.length, 6, "underline and strike cover both words and the space");
+    for (const glyph of display.glyphs.slice(0, 9)) {
+      const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+      const strokes = display.paths.filter(path => {
+        const [start, end] = path.segments;
+        assert.ok(start?.kind === "move" && end?.kind === "line");
+        return start.x < middle && end.x > middle;
+      });
+      assert.equal(strokes.length, 2, `underline and strike cover ${JSON.stringify(glyph.unicode)}`);
+    }
     assert.ok(display.paths.every(path => path.strokeColor?.r === 1 && path.strokeColor.g === 0 && path.strokeColor.b === 0));
   });
 

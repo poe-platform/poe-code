@@ -33,6 +33,8 @@ console.log(encodeBase64(new TextEncoder().encode("hello"))); // aGVsbG8=
 
 For streaming, `RustByteCodec.push(input, output, final?)` returns the consumed byte count, written byte count, and a `CodecStatus`. Keep unread input for the next call. `RustLzwEncoder.push(input, final?)` instead yields owned output chunks. Always close codec instances when finished or abandoned.
 
+`RustInflater.push(input, output)` reports zlib status `2` when a preset dictionary is required, with its unsigned Adler-32 in `dictionaryId`. Call `setDictionary(dictionary)` and resume with the unread input. The setter accepts at most 64 KiB and returns `0` on success, `-3` for a mismatched dictionary (which can be retried), or `-2` for an invalid stream state. Raw DEFLATE callers can supply dictionary history before decoding. Reset clears the history.
+
 ## Behavior and limits
 
 Codec transfers are capped at 64 KiB per call; this is a transfer bound, not a total-output quota. Each format has explicit validation and recovery rules. Base decoders can emit a decoded prefix before reporting invalid input, so stage output when a failed decode must not publish partial data. Z85 requires complete groups. LZW callers choose whether missing end codes are recoverable. Exhaust one encoder push before starting another.

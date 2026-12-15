@@ -25,7 +25,7 @@ export class RustInflater {
 
   get gzip(): boolean { return this.#gzip; }
 
-  push(input: Uint8Array, output: Uint8Array): {read: number; written: number; status: number; message: string} {
+  push(input: Uint8Array, output: Uint8Array): {read: number; written: number; status: number; message: string; dictionaryId?: number} {
     if (!this.#pointer) throw new Error("Inflater is closed");
     for (const bytes of [input, output]) {
       if (!ArrayBuffer.isView(bytes) || Object.prototype.toString.call(bytes) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
@@ -37,7 +37,17 @@ export class RustInflater {
     if (!this.#started && read) { this.#gzip = bytes[0] === 31; this.#started = true; }
     output.set(new Uint8Array(this.#wasm.memory.buffer, this.#wasm.codec_decode_output(), written));
     const message = text.decode(new Uint8Array(this.#wasm.memory.buffer, this.#wasm.codec_inflate_message(this.#pointer), this.#wasm.codec_inflate_message_length(this.#pointer)));
+    if (status === 2) return {read, written, status, message, dictionaryId: this.#wasm.codec_inflate_dictionary_id(this.#pointer) >>> 0};
     return {read, written, status, message};
+  }
+
+  /** Supply at most 64 KiB of preset history. Returns zlib status: 0 accepted, -3 mismatch, -2 invalid state. */
+  setDictionary(dictionary: Uint8Array): number {
+    if (!this.#pointer) throw new Error("Inflater is closed");
+    if (!ArrayBuffer.isView(dictionary) || Object.prototype.toString.call(dictionary) !== "[object Uint8Array]") throw new TypeError("Expected Uint8Array");
+    if (dictionary.length > 65536) throw new RangeError("Inflate dictionary exceeds 64 KiB");
+    new Uint8Array(this.#wasm.memory.buffer, this.#wasm.lzw_input(), dictionary.length).set(dictionary);
+    return this.#wasm.codec_inflate_set_dictionary(this.#pointer, dictionary.length);
   }
 
   reset(): void {

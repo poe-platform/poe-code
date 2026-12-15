@@ -63,6 +63,8 @@ export interface Exports {
   codec_inflate_written(pointer: number): number;
   codec_inflate_message(pointer: number): number;
   codec_inflate_message_length(pointer: number): number;
+  codec_inflate_dictionary_id(pointer: number): number;
+  codec_inflate_set_dictionary(pointer: number, length: number): number;
   codec_inflate_reset(pointer: number): void;
   codec_inflate_destroy(pointer: number): void;
   codec_deflate_create(level: number, bits: number): number;

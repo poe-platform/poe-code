@@ -348,6 +348,7 @@ pub unsafe extern "C" fn codec_deflate_destroy(session: *mut DeflateSession) {
 pub struct InflateSession {
     decoder: zlib_rs::Inflate,
     bits: i32,
+    dictionary_id: u32,
     read: usize,
     written: usize,
 }
@@ -366,6 +367,7 @@ pub extern "C" fn codec_inflate_create(bits: i32) -> *mut InflateSession {
     Box::into_raw(Box::new(InflateSession {
         decoder: zlib_rs::Inflate::new(bits > 0, bits.unsigned_abs() as u8),
         bits,
+        dictionary_id: 0,
         read: 0,
         written: 0,
     }))
@@ -392,6 +394,10 @@ pub unsafe extern "C" fn codec_inflate_push(
         Ok(zlib_rs::Status::Ok) => 0,
         Ok(zlib_rs::Status::StreamEnd) => 1,
         Ok(zlib_rs::Status::BufError) => -5,
+        Err(zlib_rs::InflateError::NeedDict { dict_id }) => {
+            session.dictionary_id = dict_id;
+            2
+        }
         Err(error) => zlib_rs::ReturnCode::from(error) as i32,
     }
 }
@@ -417,9 +423,29 @@ pub unsafe extern "C" fn codec_inflate_message_length(session: *const InflateSes
 }
 
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_inflate_dictionary_id(session: *const InflateSession) -> u32 {
+    unsafe { (*session).dictionary_id }
+}
+
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn codec_inflate_set_dictionary(
+    session: *mut InflateSession,
+    length: usize,
+) -> i32 {
+    assert!(length <= 65536);
+    let session = unsafe { &mut *session };
+    let dictionary = unsafe { std::slice::from_raw_parts(lzw_input(), length) };
+    match session.decoder.set_dictionary(dictionary) {
+        Ok(_) => 0,
+        Err(error) => zlib_rs::ReturnCode::from(error) as i32,
+    }
+}
+
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn codec_inflate_reset(session: *mut InflateSession) {
     let session = unsafe { &mut *session };
     session.decoder = zlib_rs::Inflate::new(session.bits > 0, session.bits.unsigned_abs() as u8);
+    session.dictionary_id = 0;
     session.read = 0;
     session.written = 0;
 }

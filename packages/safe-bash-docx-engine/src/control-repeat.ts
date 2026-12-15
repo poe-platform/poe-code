@@ -18,6 +18,7 @@ import { DocumentXmlEditor, UnsupportedEditError } from "./xml-write.js";
 import { activeXmlChildren } from "./xml-active-children.js";
 
 export const templateRepeatAdmission = Symbol("template-repeat-admission");
+const w14 = "http://schemas.microsoft.com/office/word/2010/wordml";
 const w15 = "http://schemas.microsoft.com/office/word/2012/wordml";
 function elements(root: XmlElement, budget: DocumentBudget): XmlElement[] {
   budget.charge("retainedBytes", 8); const pending = [root], result: XmlElement[] = [];
@@ -47,17 +48,17 @@ function fields(item: XmlElement, budget: DocumentBudget): XmlElement[] {
 }
 function shape(item: XmlElement, budget: DocumentBudget): string {
   const tagged = new Set(fields(item, budget));
-  type ShapeNode = { readonly node: XmlElement; readonly item: XmlElement; readonly tagged: ReadonlySet<XmlElement> };
+  type ShapeNode = { readonly node: XmlElement; readonly item: XmlElement; readonly tagged: ReadonlySet<XmlElement>; readonly stateFonts?: XmlElement | undefined };
   const pending: (ShapeNode | string)[] = [{ node: item, item, tagged }], chunks: string[] = [];
-  budget.charge("retainedBytes", 32);
+  budget.charge("retainedBytes", 40);
   while (pending.length) {
     const task = pending.pop()!;
     if (typeof task === "string") { chunks.push(task); continue; }
-    const { node, item, tagged } = task;
+    const { node, item, tagged, stateFonts } = task;
     budget.charge("work", node.attributes.length + node.children.length + 1);
-    budget.charge("retainedBytes", 64 + node.children.length * 40);
+    budget.charge("retainedBytes", 64 + node.children.length * 48);
     if (node.namespace === item.namespace && ["id", "showingPlcHdr"].includes(node.localName)) { chunks.push("null"); continue; }
-    const names = node.attributes.filter(attribute => attribute.namespace !== "http://www.w3.org/2000/xmlns/" && !(["id", "embed"].includes(attribute.localName) && ["bookmarkStart", "bookmarkEnd", "commentRangeStart", "commentRangeEnd", "commentReference", "docPr", "cNvPr", "blip"].includes(node.localName) || node.localName === "bookmarkStart" && attribute.localName === "name" || node.localName === "hyperlink" && ["anchor", "id"].includes(attribute.localName) || ["date", "dropDownList", "comboBox"].includes(node.localName) && ["fullDate", "lastValue"].includes(attribute.localName) || node.namespace !== item.namespace && node.localName === "checked" && attribute.localName === "val")).map(attribute => [attribute.namespace, attribute.localName, attribute.value]);
+    const names = node.attributes.filter(attribute => attribute.namespace !== "http://www.w3.org/2000/xmlns/" && !(["id", "embed"].includes(attribute.localName) && ["bookmarkStart", "bookmarkEnd", "commentRangeStart", "commentRangeEnd", "commentReference", "docPr", "cNvPr", "blip"].includes(node.localName) || node.localName === "bookmarkStart" && attribute.localName === "name" || node.localName === "hyperlink" && ["anchor", "id"].includes(attribute.localName) || ["date", "dropDownList", "comboBox"].includes(node.localName) && ["fullDate", "lastValue"].includes(attribute.localName) || node.namespace !== item.namespace && node.localName === "checked" && attribute.localName === "val")).map(attribute => [attribute.namespace, attribute.localName, node === stateFonts && attribute.namespace === item.namespace && ["ascii", "hAnsi", "eastAsia", "cs"].includes(attribute.localName) ? null : attribute.value]);
     const head = JSON.stringify([node.namespace, node.localName, names]);
     chunks.push(head.slice(0, -1) + ",");
     if (node.localName === "sdt" && node.namespace === item.namespace && child(node, "sdtPr") && child(child(node, "sdtPr")!, "repeatingSection", w15)) {
@@ -65,13 +66,23 @@ function shape(item: XmlElement, budget: DocumentBudget): string {
       pending.push("]", first ? { node: first, item: first, tagged: new Set(fields(first, budget)) } : "null", ",", { node: child(node, "sdtPr")!, item, tagged });
     } else if (tagged.has(node)) {
       const content = child(node, "sdtContent")!, run = elements(content, budget).find(node => node.namespace === item.namespace && node.localName === "r"), properties = run && child(run, "rPr");
-      pending.push("]", properties ? { node: properties, item, tagged } : "null", "," + JSON.stringify(content.children[0]?.localName === "p" ? "paragraph" : "inline") + ",", { node: child(node, "sdtPr")!, item, tagged });
+      const declaration = child(node, "sdtPr")!, checkbox = child(declaration, "checkbox", w14), fonts = properties && child(properties, "rFonts");
+      budget.charge("work", declaration.children.length + (properties?.children.length ?? 0) + (checkbox?.children.length ?? 0) * 2 + (fonts?.attributes.length ?? 0) * 4 + 1);
+      const checked = checkbox && child(checkbox, "checked", w14), value = attr(checked, "val");
+      const state = checkbox && ["0", "1", "false", "true"].includes(value ?? "") ? child(checkbox, value === "1" || value === "true" ? "checkedState" : "uncheckedState", w14) : undefined;
+      budget.charge("work", (checked?.attributes.length ?? 0) + (state?.attributes.length ?? 0));
+      const font = attr(state, "font");
+      // Scalar filling writes all four slots from the current declared state.
+      // Normalize only that exact output; retain every other font/style attribute
+      // and the complete checked/unchecked declarations in the comparison.
+      const stateFonts = font && fonts && ["ascii", "hAnsi", "eastAsia", "cs"].every(slot => attr(fonts, slot) === font) ? fonts : undefined;
+      pending.push("]", properties ? { node: properties, item, tagged, stateFonts } : "null", "," + JSON.stringify(content.children[0]?.localName === "p" ? "paragraph" : "inline") + ",", { node: declaration, item, tagged });
     } else {
       chunks.push("[");
       pending.push("]," + JSON.stringify(node.children.length ? "" : node.text) + "]");
       const children = node.children.filter(node => node.namespace !== item.namespace || !["id", "showingPlcHdr"].includes(node.localName));
       for (let index = children.length - 1; index >= 0; index--) {
-        pending.push({ node: children[index]!, item, tagged });
+        pending.push({ node: children[index]!, item, tagged, stateFonts });
         if (index > 0) pending.push(",");
       }
     }

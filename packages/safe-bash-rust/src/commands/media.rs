@@ -442,21 +442,14 @@ fn inspect_raster(
         let h = webp::header(bytes)?;
         (8, if h.alpha { 4 } else { 3 }, h.density)
     } else if tiff::signature(bytes) {
-        let (width, height) = tiff::dimensions(bytes, limit)?;
-        if width == 0 || height == 0 {
-            return Err("Invalid TIFF dimensions");
-        }
-        let im = tiff::Tiff::parse(bytes, limit)?;
-        if im.width == 0 || im.height == 0 {
-            return Err("Invalid TIFF dimensions");
-        }
-        meta.w = im.width as u32;
-        meta.h = im.height as u32;
+        let im = tiff::header(bytes)?;
+        meta.w = im.width;
+        meta.h = im.height;
         meta.fmt = "TIFF".into();
         meta.cs = if im.samples < 3 { "Gray" } else { "sRGB" }.into();
         (
             im.depth,
-            if im.samples == 2 { 3 } else { im.samples as u8 },
+            if im.samples == 2 { 3 } else { im.samples },
             im.density,
         )
     } else if bmp::signature(bytes)

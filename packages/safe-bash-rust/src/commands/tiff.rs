@@ -2,6 +2,67 @@ use super::fax;
 
 pub(super) use terminal_png_rust::tiff::{signature, Tiff};
 
+pub(super) struct Header {
+    pub width: u32,
+    pub height: u32,
+    pub depth: u8,
+    pub samples: u8,
+    pub density: u32,
+}
+
+// Metadata inspection borrows directory fields without admitting a pixel buffer
+// or requiring the pixel decoder to support the file's compression/profile.
+pub(super) fn header(bytes: &[u8]) -> Result<Header, &'static str> {
+    mcp_protocol_rust::cooperate::block_on(async {
+        let invalid = "Invalid or truncated TIFF image";
+        if !signature(bytes) { return Err(invalid); }
+        let little = bytes.starts_with(b"II");
+        let directory = word(bytes.get(4..8).ok_or(invalid)?, little) as usize;
+        if directory < 8 { return Err(invalid); }
+        let dir = bytes.get(directory..).ok_or(invalid)?;
+        let count = word(dir.get(..2).ok_or(invalid)?, little) as usize;
+        let entries = dir.get(2..2 + count * 12).ok_or(invalid)?;
+        let mut values = [None; 6];
+        for entry in entries.as_chunks::<12>().0 {
+            mcp_protocol_rust::cooperate::yield_now().await;
+            let tag = word(&entry[..2], little);
+            let kind = word(&entry[2..4], little);
+            let stride = match kind {
+                1 | 2 | 6 | 7 => 1,
+                3 | 8 => 2,
+                4 | 9 | 11 => 4,
+                5 | 10 | 12 => 8,
+                _ => return Err(invalid),
+            };
+            let count = word(&entry[4..8], little) as usize;
+            let size = count.checked_mul(stride).filter(|&n| n > 0).ok_or(invalid)?;
+            let field = if size <= 4 {
+                &entry[8..8 + size]
+            } else {
+                let offset = word(&entry[8..], little) as usize;
+                if offset < 8 { return Err(invalid); }
+                bytes.get(offset..offset.checked_add(size).ok_or(invalid)?).ok_or(invalid)?
+            };
+            if let Some(index) = [256, 257, 258, 262, 277, 259].iter().position(|&t| t == tag) {
+                if !matches!(kind, 3 | 4) || tag != 258 && count != 1 || values[index].is_some() {
+                    return Err(invalid);
+                }
+                values[index] = Some(word(&field[..stride], little));
+            }
+        }
+        let [width, height, depth, photo, samples, compression] = values;
+        let (width, height) = (width.unwrap_or(0), height.unwrap_or(0));
+        if width == 0 || height == 0 { return Err("Invalid TIFF dimensions"); }
+        dir.get(2 + count * 12..6 + count * 12).ok_or(invalid)?;
+        let depth = u8::try_from(depth.unwrap_or(if matches!(compression, Some(6 | 7)) { 8 } else { 1 })).ok().filter(|&n| n > 0).ok_or(invalid)?;
+        let samples = u8::try_from(samples.unwrap_or(if photo.unwrap_or(2) <= 1 { 1 } else { 3 }))
+            .ok().filter(|&n| n > 0).ok_or(invalid)?;
+        let density = terminal_png_rust::image_header::exif(bytes)
+            .and_then(|(density, _)| density).unwrap_or(72).max(1);
+        Ok(Header { width, height, depth, samples, density })
+    })
+}
+
 // The image2 command intentionally probes incomplete TIFF metadata and supplies
 // an empty/default frame. Pixel decoders and document exports remain strict.
 pub(super) fn dimensions(bytes: &[u8], limit: usize) -> Result<(usize, usize), &'static str> {

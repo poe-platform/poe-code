@@ -293,7 +293,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (active.shadow ? ' fo:text-shadow="1pt 1pt"' : "") +
             (active.imprint ? ' style:font-relief="engraved"' : active.emboss ? ' style:font-relief="embossed"' : "") +
             (active.highlight ? ` fo:background-color="#${typeof active.highlight === "string" ? active.highlight : "FFFF00"}"` : active.shadingNone ? ' fo:background-color="transparent"' : "") + (active.characterStyleUnderline ? "" : active.underline ? ` style:text-underline-style="${active.underline === 4 ? "wave" : active.underline === 5 ? "dotted" : active.underline === 6 ? "dash" : "solid"}" style:text-underline-type="${active.underline === 2 ? "double" : "single"}"` : active.characterStyleUnderline === false ? ' style:text-underline-style="none"' : "") +
-            (active.underline === 3 ? ' style:text-underline-mode="skip-white-space"' : "") +
+            ((active.underlineWordMode ?? active.underline === 3) ? ' style:text-underline-mode="skip-white-space" style:text-overline-mode="skip-white-space" style:text-line-through-mode="skip-white-space"' : "") +
             (active.underline && active.underlineColor && !active.characterStyleUnderlineColor ? ` style:text-underline-color="#${active.underlineColor}"` : "") +
             ` style:text-line-through-style="${active.strike ? "solid" : "none"}" style:text-line-through-type="${active.strike === "double" ? "double" : active.strike ? "single" : "none"}"` + (active.smallCaps ? ' fo:font-variant="small-caps"' : "") +
             (active.caps ? ' fo:text-transform="uppercase"' : "") +
@@ -915,6 +915,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const font = view.getFloat64(56) ? new TextDecoder().decode(await storage.read(view.getFloat64(48), view.getFloat64(56))) : "";
       const properties = (italic ? ` fo:font-style="${italic === 2 ? "italic" : "normal"}" style:font-style-asian="${italic === 2 ? "italic" : "normal"}"` : "") + (bold ? ` fo:font-weight="${bold === 2 ? "bold" : "normal"}" style:font-weight-asian="${bold === 2 ? "bold" : "normal"}"` : "") + (font ? ` fo:font-family="${escape(font)}"` : "") + (color ? ` fo:color="#${((color - 1) & 0xffffff).toString(16).padStart(6, "0")}"${color === 0x1000001 ? ' style:use-window-font-color="true"' : ""}` : "") +
         (size ? ` fo:font-size="${size}pt" style:font-size-asian="${size}pt"` : "") +
+        (underline === 3 ? ' style:text-underline-mode="skip-white-space" style:text-overline-mode="skip-white-space" style:text-line-through-mode="skip-white-space"' : "") +
         (underlineColor ? ` style:text-underline-color="#${(underlineColor - 1).toString(16).padStart(6, "0")}"` : "") +
         (underline > 0 ? ` style:text-underline-style="${underline === 4 ? "wave" : underline === 5 ? "dotted" : underline === 6 ? "dash" : "solid"}" style:text-underline-type="${underline === 2 ? "double" : "single"}"` : underline === 0 ? ' style:text-underline-style="none"' : "");
       yield encoder.encode(`${escape(decoder.decode())}"${properties ? `><style:text-properties${properties}/></style:style>` : "/>"}`);

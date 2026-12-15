@@ -221,7 +221,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const paint = await attribute(owner, property, "color");
       const themed = !!(await attribute(owner, property, "themeColor") || await attribute(owner, property, "themeTint") || await attribute(owner, property, "themeShade"));
       const color = docxRunUnderlineColor(paint ? await small(owner.text(paint)) : undefined, themed);
-      return BigInt(kind) << 25n | (!paint && !themed ? 1n << 30n : color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
+      return (kind === 3 ? 1n << 31n : 0n) | BigInt(kind) << 25n | (!paint && !themed ? 1n << 30n : color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
     };
     const verticalAlign = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = await child(owner, properties, "vertAlign");
@@ -416,7 +416,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         inheritedAlignment ??= await verticalAlign(definitions, properties);
         inheritedSize ??= await size(definitions, properties);
         const parentUnderline = await underline(definitions, properties);
-        if (parentUnderline !== undefined) inheritedUnderline = paragraph ? inheritRetainedDocxUnderline(inheritedUnderline, parentUnderline) : inheritedUnderline ?? parentUnderline;
+        if (parentUnderline !== undefined) inheritedUnderline = paragraph ? inheritRetainedDocxUnderline(inheritedUnderline, parentUnderline) : (inheritedUnderline ?? parentUnderline) | (parentUnderline & (1n << 31n));
         inheritedKerning ??= await kerning(definitions, properties);
         // Word run properties in styles toggle the inherited value; direct
         // formatting below assigns it, including an explicit false reset.
@@ -474,7 +474,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (inheritedScale !== undefined) active = (active & ~(1023n << 52n)) | (inheritedScale << 52n);
       if (inheritedAlignment !== undefined) active = (active & ~(3n << 48n)) | (inheritedAlignment << 48n);
       // Only paragraph/table properties merge paint; character items replace it.
-      if (inheritedUnderline !== undefined) activeUnderline = inheritRetainedDocxUnderline(inheritedUnderline, paragraph ? activeUnderline : 0n);
+      if (inheritedUnderline !== undefined) activeUnderline = inheritRetainedDocxUnderline(inheritedUnderline, paragraph ? activeUnderline : activeUnderline & (1n << 31n));
       if (inheritedKerning !== undefined) active = inheritedKerning ? active | 65536n : active & ~65536n;
       return {colored, inheritedFont, inheritedPosition, activeLanguage: inheritedLanguage ?? activeLanguage, activeRotation, inheritedEmphasis, inheritedShading, inheritedDoubleStrike, inheritedUnderline, inheritedSize, boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets: inheritedBrackets ?? activeBrackets, activeUnderline, activeBoldCs, activeItalicCs, activeSizeCs: inheritedSizeCs ?? activeSizeCs, activeTurkish: inheritedTurkish ?? activeTurkish, active: inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n), activeSpacing: inheritedSpacing ?? activeSpacing, activeShadow, activeImprint, activeEmphasis: inheritedEmphasis ?? activeEmphasis, activeShading: inheritedShading ?? activeShading, activeBorder: inheritedBorder ?? activeBorder, activeDoubleStrike: inheritedDoubleStrike ?? activeDoubleStrike};
     };
@@ -652,7 +652,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const directKerning = await kerning(document, properties);
         if (directKerning !== undefined) active = directKerning ? active | 65536n : active & ~65536n;
         const directUnderline = await underline(document, properties);
-        if (directUnderline !== undefined) activeUnderline = inheritRetainedDocxUnderline(directUnderline, 0n);
+        if (directUnderline !== undefined) activeUnderline = inheritRetainedDocxUnderline(directUnderline, activeUnderline & (1n << 31n));
         const directSize = await size(document, properties);
         if (story && directSize === undefined && inheritedSize === undefined) await storyInheritedSizes.set(BigInt(node.name.start), 1n);
         if (directSize !== undefined) active = (active & ~(2047n << 5n)) | (directSize << 5n);
@@ -684,8 +684,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
           if (colored && !color) await characterStyleColors.set(BigInt(content.name.start), 1n);
           if (inheritedSize !== undefined && directSize === undefined) await characterStyleSizes.set(BigInt(content.name.start), 1n);
           // 1 keeps the named value editable; 2 retains a direct override, including none.
-          // Bits 0/1 retain kind ownership; bit 2 independently retains inherited paint.
-          if (directUnderline !== undefined || inheritedUnderline !== undefined) await characterStyleUnderlines.set(BigInt(content.name.start), (directUnderline === undefined ? 1n : 2n) | (inheritedUnderline !== undefined && !(inheritedUnderline & (1n << 30n)) && (directUnderline === undefined || !!(directUnderline & (1n << 30n))) ? 4n : 0n));
+          // Bits 0/1 retain kind ownership; bits 2/3 retain inherited paint/word mode.
+          if (directUnderline !== undefined || inheritedUnderline !== undefined) await characterStyleUnderlines.set(BigInt(content.name.start), (directUnderline === undefined ? 1n : 2n) | (inheritedUnderline !== undefined && !(inheritedUnderline & (1n << 30n)) && (directUnderline === undefined || !!(directUnderline & (1n << 30n))) ? 4n : 0n) | (inheritedUnderline !== undefined && !!(inheritedUnderline & (1n << 31n)) && !(directUnderline !== undefined && (directUnderline & (1n << 31n))) ? 8n : 0n));
         }
         const background = pdf && await child(document, properties, "highlight");
         if (background) active = await highlight(document, background, active);

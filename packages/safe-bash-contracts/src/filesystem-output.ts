@@ -14,6 +14,7 @@ export interface FileOutput {
   readonly sink: ByteSink;
   readonly signal: AbortSignal;
   readonly descriptor: CommandFileDescriptor;
+  writeRecords(chunks: readonly Uint8Array[]): Promise<void>;
   finish(): Promise<void>;
   abort(reason: unknown): Promise<void>;
 }
@@ -128,7 +129,7 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
       ...(retained.probeRead ? { probeRead: (options: FsOptions = {}) => forward(options, retained.probeRead!) } : {}),
       seekEnd: (options = {}) => forward(options, retained.seekEnd),
       read: (offset, size, options = {}) => forward(options, controls => retained.read(offset, size, controls)),
-      write: (offset, bytes, options = {}) => forward(options, controls => retained.write(offset, bytes, controls)),
+      write: (offset, bytes, options = {}) => forward(options, controls => retained.write(offset, bytes, { ...controls, ...(options.recordEnds === undefined ? {} : { recordEnds: options.recordEnds }) })),
       append: (bytes, options = {}) => forward(options, controls => retained.append(bytes, controls)),
       setattr: (changes, options = {}) => forward(options, controls => retained.setattr(changes, controls)),
       flush: (options = {}) => forward(options, retained.flush),
@@ -140,7 +141,7 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
         return acknowledged;
       },
     };
-    const writer = (preserveReceipt: boolean) => (chunk: Uint8Array): Promise<void> => {
+    const writer = (preserveReceipt: boolean) => (chunk: Uint8Array, recordEnds?: readonly number[]): Promise<void> => {
       try {
         check();
         if (!accepting) throw new FsError("EBADF", { path, syscall: "write" });
@@ -156,8 +157,9 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
               await yieldTurn(signal);
               bytesSinceYield = 0;
             }
+            const boundaries = recordEnds?.filter(boundary => boundary > offset && boundary <= end).map(boundary => boundary - offset);
             const count = flag === "a" ? (await descriptor!.append(bytes)).count
-              : await descriptor!.write(position, bytes);
+              : await descriptor!.write(position, bytes, boundaries?.length ? { recordEnds: boundaries } : {});
             bytesSinceYield += count;
             if (flag !== "a") position += BigInt(count);
             if (!count) throw new FsError("EIO", { path, syscall: "write", message: "descriptor write made no progress" });
@@ -182,6 +184,20 @@ export async function openFileOutput(context: FileOutputContext, path: string, o
     };
     return {
       descriptor: exposed, signal,
+      async writeRecords(chunks) {
+        // Append retains provider atomicity and its existing record admissions.
+        if (flag === "a") {
+          for (const chunk of chunks) await writer(false)(chunk);
+          return;
+        }
+        const recordEnds: number[] = [];
+        let length = 0;
+        for (const chunk of chunks) { length += chunk.byteLength; recordEnds.push(length); }
+        const bytes = new Uint8Array(length);
+        let offset = 0;
+        for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+        await writer(false)(bytes, recordEnds);
+      },
       sink: { write: writer(false), [outputFailure]: abort, ownedOutput: { consumerClosed: controller.signal, write: writer(true) } },
       finish() {
         accepting = false;

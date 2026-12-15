@@ -32,4 +32,6 @@ Writes must be awaited, and retained borrowed chunks must be copied. Missing fil
 
 `CommandContext.memoryBudget` optionally supplies shared live allocation admission. Call `reserve(bytes)` before allocating and retire its release callback on success, failure, or cancellation. Forward the same budget through nested commands; this accounts participating allocations, not process RSS.
 
+The output returned by `await openFileOutput(context, path, { flag: "w" })` offers `writeRecords(chunks)` to coalesce an already-buffered group while keeping record boundaries for shell quota admission. Await each group before observing the file; `finish()` drains and closes the retained handle.
+
 See [SafeFS](../safe-fs/README.md) and [command I/O](../safe-bash-io-engine/README.md).

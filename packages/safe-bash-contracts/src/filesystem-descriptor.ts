@@ -1,6 +1,6 @@
 import { FsError, openFuseFile } from "@poe-code/safe-fs/runtime-core";
 import type { FuseInode, FuseAppendResult, FuseAttributes, FuseStat, FuseFileInfo, FuseReadiness, FuseTreeCleanup, FuseGetattrOptions, FsOptions, OpenFuseFileOptions, FuseReleaseOptions } from "@poe-code/safe-fs/runtime-core";
-import { assertCountedFileOutput, budgetedFileOutput, writeFileOutputCounted, type FileOutputContext } from "./filesystem-output-budget.js";
+import { assertCountedFileOutput, budgetedFileOutput, filesystemOutputBudgets, writeFileOutputCounted, type FileOutputContext } from "./filesystem-output-budget.js";
 import { addAbortSignalWaiter, isManagedAbortSignal, removeAbortSignalWaiter } from "./runtime-control.js";
 
 export interface CommandFileDescriptor {
@@ -13,7 +13,7 @@ export interface CommandFileDescriptor {
   probeRead?(options?: FsOptions): Promise<FuseReadiness>;
   seekEnd(options?: FsOptions): Promise<bigint>;
   read(offset: bigint, size: number, options?: FsOptions): Promise<Uint8Array>;
-  write(offset: bigint, bytes: Uint8Array, options?: FsOptions): Promise<number>;
+  write(offset: bigint, bytes: Uint8Array, options?: FsOptions & { readonly recordEnds?: readonly number[] }): Promise<number>;
   append(bytes: Uint8Array, options?: FsOptions): Promise<FuseAppendResult>;
   setattr(changes: FuseAttributes, options?: FsOptions): Promise<FuseStat>;
   flush(options?: FsOptions): Promise<void>;
@@ -162,6 +162,18 @@ export async function openCommandFile(
       write: (offset, bytes, forwarded = {}) => run(forwarded, (held, controls) => {
         if (access === "read") throw new FsError("EBADF", { syscall: "write", path });
         if (!fs.write) throw new FsError("ENOTSUP", { syscall: "write", path });
+        if (forwarded.recordEnds?.length) {
+          const budget = registerCleanup && filesystemOutputBudgets.get(registerCleanup);
+          // Choose and reserve in the same turn. A legacy or already-budgeted
+          // destination keeps record writes because its allowance is opaque.
+          const available = alreadyBudgeted ? 0 : budget ? budget.remainingBytes?.() ?? 0 : Infinity;
+          let end = forwarded.recordEnds[0]!;
+          for (const boundary of forwarded.recordEnds) {
+            if (boundary > available) break;
+            end = boundary;
+          }
+          bytes = bytes.subarray(0, end);
+        }
         return writeFileOutputCounted(alreadyBudgeted ? { signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true } : { ...(registerCleanup === undefined ? {} : { registerCleanup }), signal: controls.signal!, preserveWriteReceipt: context.preserveWriteReceipt === true }, bytes,
           () => fs.write!(held.ino, held.fh, offset, bytes, controls));
       }, true),

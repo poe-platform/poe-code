@@ -10,6 +10,7 @@ export type CountedFileWrite = (chunk: Uint8Array, write: () => Promise<number>,
 type FileOutputBudget = {
   readonly sinkBudget: (sink: ByteSink) => ByteSink;
   readonly countedWrite?: CountedFileWrite;
+  readonly remainingBytes?: () => number;
 };
 
 // SDK bundles and the shell must address the same invocation-owned budget.
@@ -40,9 +41,9 @@ export type FileOutputContext = Pick<CommandContext, "fs" | "signal" | "register
   readonly preserveWriteReceipt?: boolean;
 };
 
-export function bindFileOutputBudget(context: Pick<CommandContext, "registerCleanup">, budget: (sink: ByteSink) => ByteSink, countedWrite?: CountedFileWrite): void {
+export function bindFileOutputBudget(context: Pick<CommandContext, "registerCleanup">, budget: (sink: ByteSink) => ByteSink, countedWrite?: CountedFileWrite, remainingBytes?: () => number): void {
   if (!context.registerCleanup) throw new TypeError("Shell output budgets require invocation cleanup ownership");
-  filesystemOutputBudgets.set(context.registerCleanup, { sinkBudget: budget, ...(countedWrite === undefined ? {} : { countedWrite }) });
+  filesystemOutputBudgets.set(context.registerCleanup, { sinkBudget: budget, ...(countedWrite === undefined ? {} : { countedWrite }), ...(remainingBytes === undefined ? {} : { remainingBytes }) });
 }
 
 export function assertCountedFileOutput(context: Pick<CommandContext, "registerCleanup" | "signal">): void {

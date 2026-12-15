@@ -2,6 +2,9 @@
 
 Exchange OpenDocument spreadsheets with the rest of your workbook workflow. The ODS module reads and writes supported cells, formulas, formatting, and metadata through Spreadsheet Engine.
 
+Scalar Excel powers export as standard OpenFormula, including live cell references,
+negative odd roots, and Excel’s zero-base and overflow errors.
+
 Use it when one user supplies an ODS file and another needs a different spreadsheet format, or when edits must be saved back to ODS. The shared model lets the same transformation work on either side of that exchange.
 
 ```mermaid

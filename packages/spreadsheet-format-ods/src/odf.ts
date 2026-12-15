@@ -1,3 +1,4 @@
+import { odfExcelPower } from "./odf-power.js";
 import { xlsxConditionalRegions } from "@poe-code/xlsx-ast/xlsx-conditional";
 import { xlsxValidationRegions } from "@poe-code/xlsx-ast/xlsx-validations";
 import { readOdfStyleDefinitions } from "@poe-code/spreadsheet-engine/codecs/odf-read-styles";
@@ -1106,8 +1107,8 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         maximumNodes: context.limits.workbookNodes ?? Infinity });
       if (!parsed.ok) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: invalid OpenDocument formula");
       const aliases: Record<string,string> = { ...odfGrammar.functionExportAliases, ...odfWriterFunctionNames };
-      // Only rewrite conditionals whose operands are provably scalar. Excel
-      // broadcasts mismatched arrays; native OpenFormula IF/IFERROR do not.
+      // Only rewrite powers and conditionals whose operands are provably scalar.
+      // Excel array broadcasting must retain its existing evaluation path.
       const scalarNodes = new WeakMap<FormulaNode, boolean>();
       function scalar(node: FormulaNode): boolean {
         const known = scalarNodes.get(node);
@@ -1123,8 +1124,14 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         else if (node.kind === "call") result =
           (["TRUE", "FALSE", "NA"].includes(node.name) && node.args.length === 0) ||
           (["IF", "EXCEL.IF"].includes(node.name) && node.args.length >= 2 && node.args.length <= 3 ||
-            ["IFERROR", "EXCEL.IFERROR"].includes(node.name) && node.args.length === 2) && node.args.every(scalar);
+            ["IFERROR", "EXCEL.IFERROR", "EXCEL.POWER"].includes(node.name) && node.args.length === 2) && node.args.every(scalar);
         scalarNodes.set(node, result);
+        return result;
+      }
+      function power(node: FormulaNode, base: FormulaNode, exponent: FormulaNode): FormulaNode {
+        const result = odfExcelPower(node, base, exponent);
+        // Charge repeated operands, including already expanded nested powers.
+        visitFormula(result, child => xml.charge(Math.max(1, child.end - child.start)));
         return result;
       }
       function visit(node: FormulaNode): FormulaNode {
@@ -1132,6 +1139,8 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         if (node.kind === "call") {
           if (!Object.hasOwn(aliases, node.name)) aliases[node.name] = node.name.startsWith("ODF.") ? node.name.slice(4) : "ORG.GNUMERIC." + node.name;
           const args = node.args.map(visit);
+          if (node.name === "EXCEL.POWER" && node.args.length === 2 && scalar(node))
+            return power(node, args[0]!, args[1]!);
           if (node.name === "EXCEL.IF" && node.args.length === 3) {
             const [condition, yes, no] = node.args;
             // XLSX roundtrips rename our Boolean guards to EXCEL.IF. Their
@@ -1234,7 +1243,10 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
             args[1] = { ...args[1]!, kind: "literal", value: { kind: "boolean", value: node.name === "INDIRECT" } };
           return { ...node, args };
         } else if (node.kind === "array") return { ...node, rows: node.rows.map(row => row.map(visit)) };
-        else if (node.kind === "binary") return { ...node, left: visit(node.left), right: visit(node.right) };
+        else if (node.kind === "binary") {
+          const left = visit(node.left), right = visit(node.right);
+          return node.op === "EXCEL.^" && scalar(node) ? power(node, left, right) : { ...node, left, right };
+        }
         else if (node.kind === "unary" || node.kind === "parentheses") return { ...node, child: visit(node.child) };
         return node;
       }

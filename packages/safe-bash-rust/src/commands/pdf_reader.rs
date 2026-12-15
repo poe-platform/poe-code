@@ -1024,6 +1024,31 @@ impl<'a> Objects<'a> {
         self.decode(&dict, stream)
     }
 
+    // Contents arrays form one byte sequence, including tokens and inline data.
+    // Keep the single-stream borrow and bound multi-stream staging to one page.
+    fn decoded_contents<'m>(
+        &mut self,
+        streams: &[ObjectId],
+        memory: &'m Memory,
+    ) -> Option<(std::borrow::Cow<'a, [u8]>, Option<crate::budget::alloc::AllocationReservation<'m>>)> {
+        if let [id] = streams { return Some((self.decoded_stream(*id)?, None)); }
+        let limit = self.remaining_bytes;
+        let mut joined = Vec::new();
+        let mut admission = None;
+        for &id in streams {
+            let part = self.decoded_stream(id)?;
+            let size = joined.len().checked_add(part.len())?;
+            if size > joined.capacity() {
+                let capacity = size.max(joined.capacity().saturating_mul(2)).min(limit);
+                let next = memory.as_ref().map(|m| m.reserve_temporary(capacity)).transpose().ok()?;
+                joined.try_reserve_exact(capacity.checked_sub(joined.len())?).ok()?;
+                admission = next;
+            }
+            joined.extend_from_slice(&part);
+        }
+        Some((std::borrow::Cow::Owned(joined), admission))
+    }
+
     fn xref_revision(
         &mut self,
         offset: usize,
@@ -1115,9 +1140,6 @@ impl<'a> Objects<'a> {
         Some(dict)
     }
 
-    fn stream_text(&mut self, id: ObjectId) -> Option<String> {
-        content_text(&self.decoded_stream(id)?, &mut self.tokens)
-    }
 }
 
 pub(super) fn header_version(bytes: &[u8]) -> Option<String> {
@@ -1589,18 +1611,14 @@ fn read_pages<'a>(bytes: &[u8], objects: &mut Objects<'a>, trailer: Value<'a>) -
                     ..Default::default()
                 };
                 if let Some(contents) = node.get(b"Contents") {
-                    match objects.resolve(contents)? {
-                        Value::Array(streams) => {
-                            for s in streams {
-                                if !page.text.is_empty() {
-                                    page.text.push('\n');
-                                }
-                                page.text.push_str(&objects.stream_text(s.reference()?)?);
-                            }
-                        }
-                        Value::Dict(_) => page.text = objects.stream_text(contents.reference()?)?,
+                    let streams = match objects.resolve(contents)? {
+                        Value::Array(streams) => streams.iter().map(Value::reference).collect::<Option<Vec<_>>>()?,
+                        Value::Dict(_) => vec![contents.reference()?],
                         _ => return None,
-                    }
+                    };
+                    let memory = objects.tokens.memory.clone();
+                    let (bytes, _admission) = objects.decoded_contents(&streams, &memory)?;
+                    page.text = content_text(&bytes, &mut objects.tokens)?;
                 }
                 let (w, h) = (media[2] - media[0], media[3] - media[1]);
                 if doc.pages.is_empty() {
@@ -1898,3 +1916,7 @@ mod tests {
 #[cfg(test)]
 #[path = "pdf_byte_limit_tests.rs"]
 mod byte_limit_tests;
+
+#[cfg(test)]
+#[path = "pdf_contents_sequence_tests.rs"]
+mod contents_sequence_tests;

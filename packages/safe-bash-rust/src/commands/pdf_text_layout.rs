@@ -600,8 +600,9 @@ impl<'a> PageSource<'a> {
         let (mut tm, mut lm) = (ID, ID);
         let mut stack = Vec::new();
         let mut in_text = false;
-        for &id in streams {
-            let bytes = self.objects.decoded_stream(id)?;
+        let memory = self.objects.tokens.memory.clone();
+        let (bytes, _admission) = self.objects.decoded_contents(streams, &memory)?;
+        {
             let mut c = Cursor(&bytes);
             let mut args = Vec::new();
             let mut glyph_metrics = !scopes.last()?.charproc;

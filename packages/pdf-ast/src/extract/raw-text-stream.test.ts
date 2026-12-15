@@ -1,10 +1,11 @@
 import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
 import { mkdirFusePath, readFuseDirectory } from "@poe-code/safe-fs/runtime-core";
-import {anonymousFileSystem} from "../../testing/fuse.js";
+import {anonymousFileSystem, trackAnonymousFiles} from "../../testing/fuse.js";
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { PdfDisplayList, PdfPlacedGlyph } from "../ast.js";
 import { extractPageFromDisplayList, formatExtractedPageText, type ExtractTextOptions } from "./text.js";
+import { PdfMemoryBudget } from "../memory-budget.js";
 import { streamRawTextChunks } from "./raw-text-stream.js";
 function glyph(unicode: string, x: number, y: number, extra: Partial<PdfPlacedGlyph> = {}): PdfPlacedGlyph {
   return { unicode, charCode: 65, bbox: [x, y, x + 5, y + 10], baselineY: y, advanceWidth: 5, matrix: [1, 0, 0, 1, x, y], fontSize: 10, fontName: "Helvetica", color: { r: 0, g: 0, b: 0 }, ...extra };
@@ -184,4 +185,89 @@ it.each(["failure", "cancel", "budget"])("retires the producer and staging on st
   if (mode === "budget") { await expect(work).rejects.toThrow("working byte limit"); expect(reads).toBe(0); }
   else await expect(work).rejects.toBe(reason);
   expect(closed).toBe(true); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+
+it.each([false, true].flatMap(crop => ["", "ABC", "אב 123"].map(text => ({ crop, text }))))("accounts shared raw scratch independently of storage (crop=$crop, text=$text)", async ({ crop, text }) => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const handles = trackAnonymousFiles(fs), memoryBudget = new PdfMemoryBudget(8 * 1024 * 1024);
+  const pageMemory = new PdfMemoryBudget(undefined, memoryBudget), allocations: number[] = [];
+  const scratch = (4096 * 8 + 4096) * (crop ? 2 : 1);
+  const input = text ? [glyph(text, 0, 80)] : [];
+  const chunks: Uint8Array[] = []; let observedStorage = false;
+  try {
+    for await (const bytes of streamRawTextChunks(input, { fs, directory: "/scratch", memoryBudget }, {
+      ...(crop ? { crop: [0, 0, 200, 200] as const } : {}),
+      onAllocation(bytes) { allocations.push(bytes); pageMemory.reserve(bytes); },
+    })) {
+      expect(memoryBudget.liveBytes).toBeGreaterThanOrEqual(scratch);
+      observedStorage ||= memoryBudget.liveBytes > scratch;
+      chunks.push(bytes.slice());
+    }
+    expect(new TextDecoder().decode(Buffer.concat(chunks))).toBe(expected(input, {}));
+    expect(allocations).toEqual([scratch]);
+    expect(observedStorage).toBe(text.length > 0);
+    expect(handles.size).toBe(0);
+    expect(memoryBudget.liveBytes).toBe(scratch);
+    pageMemory.close(); expect(memoryBudget.liveBytes).toBe(0);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  } finally { pageMemory.close(); await fs.destroy(); }
+});
+
+it.each([false, true].flatMap(shared => [false, true].map(crop => ({ shared, crop }))))("enforces raw maxWorkingBytes before input with shared=$shared, crop=$crop", async ({ shared, crop }) => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const memoryBudget = shared ? new PdfMemoryBudget(8 * 1024 * 1024) : undefined;
+  const scratch = ((shared ? 0 : 2 * defaultStorageCacheBytes) + 4096 * 8 + 4096) * (crop ? 2 : 1);
+  let pulled = false;
+  function* input() { pulled = true; yield glyph("ABC", 0, 80); }
+  const options = { ...(crop ? { crop: [0, 0, 200, 200] as const } : {}) };
+  try {
+    await expect(streamRawTextChunks(input(), { fs, directory: "/scratch", memoryBudget }, { ...options, maxWorkingBytes: scratch - 1 }).next()).rejects.toThrow("working byte limit");
+    expect(pulled).toBe(false);
+    let text = "";
+    for await (const bytes of streamRawTextChunks(input(), { fs, directory: "/scratch", memoryBudget }, { ...options, maxWorkingBytes: scratch })) text += new TextDecoder().decode(bytes);
+    expect(text).toBe("ABC"); expect(memoryBudget?.liveBytes ?? 0).toBe(0);
+    expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  } finally { await fs.destroy(); }
+});
+
+it.each([false, true])("retains stored ActualText scratch admission under a shared budget (crop=%s)", async crop => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const handles = trackAnonymousFiles(fs), memoryBudget = new PdfMemoryBudget(8 * 1024 * 1024);
+  const pageMemory = new PdfMemoryBudget(undefined, memoryBudget), scratch = (4096 * 8 + 4096) * (crop ? 2 : 1);
+  const actualText = "אב 123", bytes = new TextEncoder().encode("\ufeff" + actualText); let reads = 0;
+  const input = [glyph("x", 0, 80, { storedActualText: { position: 0, byteLength: bytes.length, storage: {
+    allocate() { throw new Error("read-only"); }, async write() { throw new Error("read-only"); },
+    async read(at, count) { reads++; return bytes.slice(at, at + count); },
+  } } })];
+  const storage = { fs, directory: "/scratch", memoryBudget };
+  const options = { ...(crop ? { crop: [0, 0, 200, 200] as const } : {}), onAllocation(bytes: number) { pageMemory.reserve(bytes); } };
+  try {
+    await expect(streamRawTextChunks(input, storage, { ...options, maxWorkingBytes: scratch + 49151 }).next()).rejects.toThrow("working byte limit");
+    expect(reads).toBe(0); expect(memoryBudget.liveBytes).toBe(scratch);
+    // Each invocation's scratch remains owned by the caller until page close.
+    let text = ""; const decoder = new TextDecoder();
+    for await (const chunk of streamRawTextChunks(input, storage, options)) text += decoder.decode(chunk, { stream: true });
+    text += decoder.decode();
+    expect(text).toBe(expected([glyph("x", 0, 80, { actualText })], {}));
+    expect(reads).toBeGreaterThan(0); expect(handles.size).toBe(0);
+    expect(memoryBudget.liveBytes).toBe(2 * scratch + 49152);
+    pageMemory.close(); expect(memoryBudget.liveBytes).toBe(0);
+  } finally { pageMemory.close(); await fs.destroy(); }
+});
+
+it("rejects actual storage allocation after admitting shared raw scratch", async () => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const handles = trackAnonymousFiles(fs), scratch = 4096 * 8 + 4096;
+  const memoryBudget = new PdfMemoryBudget(scratch + 8191), pageMemory = new PdfMemoryBudget(undefined, memoryBudget);
+  let pulled = false;
+  function* input() { pulled = true; yield glyph("ABC", 0, 80); }
+  try {
+    await expect(streamRawTextChunks(input(), { fs, directory: "/scratch", memoryBudget }, {
+      onAllocation(bytes) { pageMemory.reserve(bytes); },
+    }).next()).rejects.toThrow("working-memory byte limit");
+    expect(pulled).toBe(true); expect(handles.size).toBe(0);
+    expect(memoryBudget.liveBytes).toBe(scratch);
+    pageMemory.close(); expect(memoryBudget.liveBytes).toBe(0);
+  } finally { pageMemory.close(); await fs.destroy(); }
 });

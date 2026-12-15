@@ -3,9 +3,10 @@ import { test, vi } from "vitest";
 import { findPackageJSON } from "node:module";
 import { dirname, join } from "node:path";
 import { readFile } from "node:fs/promises";
-import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictSet } from "../packages/pdf-ast/src/index.js";
+import { PdfDocument, PdfMemoryBudget, cosArray, cosDict, cosName, cosNumber, cosStream, cosString, dictSet } from "../packages/pdf-ast/src/index.js";
+import { FsError, type FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { readFuseDirectory, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 // Exercise this producer revision without advancing the consumer's published pin.
 const dependency = findPackageJSON("@poe-code/pdf-ast", new URL("../packages/safe-bash-command-pdftotext/src/index.ts", import.meta.url))!;
 vi.doMock(join(dirname(dependency), "dist/index.js"), () => import("../packages/pdf-ast/src/index.js"));
@@ -76,5 +77,56 @@ for (const [mode, poppler] of [[[], "ONE\n\nONE\n\n\f"], [["-raw"], "ONE\nONE\n\
     const count = result.output.split("ONE").length - 1;
     assert.equal(count, poppler.split("ONE").length - 1);
     assert.equal(count, "ONEONE".split("ONE").length - 1);
+  });
+}
+
+
+const rawBudgetCases = [false, true].flatMap(stdin => [false, true].flatMap(crop => ["", "ABC"].map(text => ({ stdin, crop, text, outcome: "success" }))));
+rawBudgetCases.push(...[false, true].flatMap(stdin => ["quota", "cancel", "publish"].map(outcome => ({ stdin, crop: true, text: "ABC", outcome }))));
+for (const { stdin, crop, text, outcome } of rawBudgetCases) {
+  test(`raw shared budget: stdin=${stdin}, crop=${crop}, text=${text}, outcome=${outcome}`, async () => {
+    const doc = PdfDocument.create(), page = doc.addPage([200, 200]);
+    if (text) page.drawText(text, { x: 20, y: 100, size: 12 });
+    doc.addPage([200, 200]); doc.addPage([200, 200]);
+    const input = doc.save(), sentinel = new TextEncoder().encode("KEEP THIS EXACT OUTPUT");
+    const fs = createMemoryFuseFileSystem(), memoryBudget = new PdfMemoryBudget(outcome === "quota" ? 128 * 1024 : 8 * 1024 * 1024);
+    await writeFuseFile(fs, "/input.pdf", input); await writeFuseFile(fs, "/output.txt", sentinel);
+    const controller = new AbortController(), reason = new FsError("EIO"); let handles = 0, injected = false;
+    const guarded = new Proxy(fs, { get(target, key) {
+      if (key === "open") return async (...args: Parameters<FuseFileSystem["open"]>) => { const file = await target.open(...args); handles++; return file; };
+      if (key === "createAnonymous") return async (...args: Parameters<NonNullable<FuseFileSystem["createAnonymous"]>>) => { const file = await target.createAnonymous!(...args); handles++; return file; };
+      if (key === "release") return async (...args: Parameters<FuseFileSystem["release"]>) => { await target.release(...args); handles--; };
+      if (key === "publish" && (outcome === "cancel" || outcome === "publish")) return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
+        const source = args[2];
+        args[2] = (async function* () {
+          for await (const bytes of source) {
+            yield bytes;
+            assert.ok(memoryBudget.liveBytes > 0); injected = true;
+            if (outcome === "cancel") controller.abort(reason);
+            throw reason;
+          }
+        })();
+        return target.publish!(...args);
+      };
+      const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
+    } });
+    const args = ["-raw", ...(crop ? ["-x", "0", "-y", "0", "-W", "200", "-H", "200"] : []), stdin ? "-" : "/input.pdf", "/output.txt"];
+    const context = { command: "pdftotext", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, memoryBudget,
+      stdin: (async function* () { if (stdin) for (let at = 0; at < input.length; at += 37) yield input.subarray(at, at + 37); })(),
+      signal: controller.signal, stdout: { async write() { assert.fail("unexpected stdout"); } }, stderr: { async write() {} },
+    };
+    try {
+      const work = createPdftotextCommand().execute(context);
+      if (outcome === "quota") await assert.rejects(async () => work, /working-memory byte limit/);
+      else if (outcome === "cancel") await assert.rejects(async () => work, error => error === reason);
+      else assert.equal((await work).exitCode, outcome === "publish" ? 2 : 0);
+      assert.equal(injected, outcome === "cancel" || outcome === "publish");
+      // Three empty pages match the recorded native Poppler bytes 0c0c0c.
+      const expected = outcome === "success" ? new TextEncoder().encode(text + "\f\f\f") : sentinel;
+      assert.deepEqual(await readFuseFile(fs, "/output.txt"), expected);
+      assert.deepEqual(await readFuseFile(fs, "/input.pdf"), input);
+      assert.equal(memoryBudget.liveBytes, 0); assert.equal(handles, 0);
+      assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+    } finally { await fs.destroy(); }
   });
 }

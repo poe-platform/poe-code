@@ -14,7 +14,8 @@ export interface PdfRawTextOptions extends Omit<ExtractTextOptions, "mode"> {
   readonly crop?: readonly [number, number, number, number];
   readonly chunkBytes?: number;
   readonly maxStagingBytes?: number;
-  /** Fixed streaming scratch; input glyphs remain owned by their producer. */
+  /** Fixed formatter scratch, including default caches only without shared storage
+   * accounting; input glyphs remain owned by their producer. */
   readonly maxWorkingBytes?: number;
   readonly onAllocation?: (bytes: number) => void;
   readonly signal?: AbortSignal;
@@ -34,7 +35,8 @@ export async function* streamRawTextChunks(glyphs: AsyncIterable<PdfPlacedGlyph>
   const chunkBytes = options.chunkBytes ?? 4096, maximum = options.maxWorkingBytes ?? Infinity;
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 8) throw new RangeError("chunkBytes must be at least 8");
   if (maximum !== Infinity && (!Number.isSafeInteger(maximum) || maximum < 0)) throw new RangeError("Invalid maxWorkingBytes");
-  const scratch = (2 * defaultStorageCacheBytes + chunkBytes * 8 + 4096) * (options.crop ? 2 : 1);
+  // Shared storage admits its buffers and cache pages separately.
+  const scratch = ((storage.memoryBudget ? 0 : 2 * defaultStorageCacheBytes) + chunkBytes * 8 + 4096) * (options.crop ? 2 : 1);
   if (!Number.isSafeInteger(scratch) || scratch > maximum) throw new PdfError("E_LIMIT", "PDF raw text working byte limit exceeded");
   options.signal?.throwIfAborted(); options.onAllocation?.(scratch);
   const shared = new PdfStagingStorage(storage, options.maxStagingBytes);

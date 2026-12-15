@@ -33,6 +33,36 @@ async function run(args: ShellValue[], files: Record<string, string>, env: Recor
  return { ...result, stdout, stdoutBytes, stderr, combined };
 }
 
+// Recorded with GNU coreutils comm 9.4 in LC_ALL=C.
+for (const [args, message] of [
+ [[], "missing operand"],
+ [["-1"], "missing operand"],
+ [["left"], "missing operand after 'left'"],
+ [["left", "-1"], "missing operand after 'left'"],
+ [["left", "--"], "missing operand after 'left'"],
+ [["a'b"], "missing operand after 'a\\'b'"],
+ [["left", "right", "extra", "another"], "extra operand 'extra'"],
+ [["left", "right", "a'b"], 'extra operand "a\'b"'],
+ [["-x"], "invalid option -- 'x'"],
+ [["-12x"], "invalid option -- 'x'"],
+ [["--unknown"], "unrecognized option '--unknown'"],
+ [["--unknown=value"], "unrecognized option '--unknown=value'"],
+ [["--total=value"], "option '--total' doesn't allow an argument"],
+ [["--t=value"], "option '--total' doesn't allow an argument"],
+ [["--check-order=value"], "option '--check-order' doesn't allow an argument"],
+ [["--nocheck-order=value"], "option '--nocheck-order' doesn't allow an argument"],
+ [["--zero-terminated=value"], "option '--zero-terminated' doesn't allow an argument"],
+ [["--output-delimiter"], "option '--output-delimiter' requires an argument"],
+ [["--out"], "option '--output-delimiter' requires an argument"],
+] as const) {
+ test(`comm GNU usage diagnostic: ${JSON.stringify(args)}`, async () => {
+  const result = await run([...args], {}, { LC_ALL: "C" });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout, "");
+  assert.equal(result.stderr, `comm: ${message}\nTry 'comm --help' for more information.\n`);
+ });
+}
+
 for (const directory of [".", "./", "/", "/./"]) {
  for (const args of [[directory, "x"], ["x", directory], [directory, "missing"]]) {
   test(`comm preserves directory operand spelling: ${JSON.stringify(args)}`, async () => {
@@ -88,7 +118,7 @@ for (const value of [undefined, "", "1"]) {
    const result = await run(args, files, env);
    assert.equal(result.exitCode, success ? 0 : 1, result.stderr);
    assert.equal(result.stdout, success ? value === undefined ? "x\n" : "a\n\tx\n" : "");
-   assert.equal(result.stderr, success ? "" : "comm: EINVAL: comm requires exactly two files\n");
+   assert.equal(result.stderr, success ? "" : `comm: ${value === undefined ? "missing operand after 'one'" : "extra operand '-1'"}\nTry 'comm --help' for more information.\n`);
   }
   for (const [args, expected] of [
    [["--", "one", "-1"], "a\n\tx\n"],
@@ -210,7 +240,7 @@ for (const second of [Uint8Array.of(0xff), new TextEncoder().encode("�")]) {
    "/a", "/a",
   ], { "/a": "x\n" });
   assert.equal(result.exitCode, 1);
-  assert.match(result.stderr, /multiple conflicting output delimiters/u);
+  assert.equal(result.stderr, "comm: multiple output delimiters specified\n");
   assert.deepEqual(result.stdoutBytes, []);
  });
 }
@@ -254,7 +284,8 @@ for (const option of ["--unknown", "--output-delimiters=:", "--totals", "--check
   const result = await run([option, "/a", "/a"], { "/a": "a\n" });
   assert.equal(result.exitCode, 1);
   assert.equal(result.stdout, "");
-  assert.ok(result.stderr.includes("unsupported option"), result.stderr);
+  assert.ok(result.stderr.startsWith("comm: unrecognized option ") || result.stderr.startsWith("comm: option "), result.stderr);
+  assert.ok(result.stderr.endsWith("\nTry 'comm --help' for more information.\n"), result.stderr);
  });
 }
 
@@ -269,7 +300,7 @@ test("comm preserves delimiter conflicts with abbreviated options", async () => 
  const result = await run(["--out=:", "--o=|", "/a", "/a"], { "/a": "a\n" });
  assert.equal(result.exitCode, 1);
  assert.equal(result.stdout, "");
- assert.ok(result.stderr.includes("multiple conflicting output delimiters"), result.stderr);
+ assert.equal(result.stderr, "comm: multiple output delimiters specified\n");
 });
 
 test("comm treats option prefixes after -- as filenames", async () => {
@@ -352,7 +383,7 @@ for (const locale of ["C.UTF8", "C.utf-8"]) {
 test("comm keeps delimiter equality byte based under locale collation", async () => {
  const result = await run(["--out=é", "--out=e\u0301", "/a", "/a"], { "/a": "x\n" }, { LC_ALL: "en_US.utf8" });
  assert.equal(result.exitCode, 1);
- assert.match(result.stderr, /multiple conflicting output delimiters/u);
+ assert.equal(result.stderr, "comm: multiple output delimiters specified\n");
 });
 
 test("comm distinguishes collation-equivalent text in NUL records", async () => {

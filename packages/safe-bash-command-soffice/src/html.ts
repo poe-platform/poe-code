@@ -45,6 +45,7 @@ export interface DocBlock {
   suppressLineNumbers?: boolean;
   keepLines?: boolean;
   keepNext?: boolean;
+  widowControl?: boolean;
   kind: "heading" | "paragraph" | "table" | "image" | "pageBreak" | "pageBreakBefore" | "columnBreak";
   text?: string;
   alignment?: "center" | "right" | "both" | "distribute" | undefined;

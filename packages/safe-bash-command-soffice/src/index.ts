@@ -2030,11 +2030,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const preceding = blocks[blockIndex - 1];
       const balanceBefore = Math.max(0, (spacing.before ?? 0) - (!addParaTableSpacing && preceding?.pageSize?.sectionIndex === sectionIndex ? paragraphSpacing(blockIndex - 1).after ?? (preceding.kind === "heading" ? 4 : 5) : 0));
       let offset = 0, styleIndex = 0, measuredHeight = 0, measuredNeed = 0;
-      for (let lineIndex = 0; ; lineIndex++) {
-        const next = flowingColumns ? wrapped.next() : {value: lines[lineIndex], done: lineIndex === lines.length};
-        if (next.done) break;
-        const line = next.value!;
-        const lastLine = flowingColumns ? wrappedComplete : lineIndex === lines.length - 1;
+      const measureLine = (line: string, lineIndex: number, offset: number, lastLine: boolean) => {
         const start = text.indexOf(line.split(" ")[0] ?? "", offset);
         // Whitespace normalization does not change the ordering of equation placeholders.
         let end = start;
@@ -2167,7 +2163,6 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           ? (graphicOnly ? natural : docxLineAdvance(natural, undefined)) + leading
           : docxLineAdvance(natural, spacingRule);
         if (spacingRule && advance > layout.top - layout.bottom) throw new Error("Unsupported DOCX line spacing: taller than the text column");
-        const leadingChange = lineIndex === 0 ? 0 : leading - previousLeading;
         const border = lastLine ? block.bottomBorder : undefined;
         const borderHeight = border ? border.space + border.width : 0;
         const baselineOffset = spacingRule?.rule === "atLeast" ? advance - docxLineAdvance(natural, undefined)
@@ -2175,12 +2170,33 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Exact spacing reserves the authored box as well as the painted descent.
         const lineNeeded = Math.max(block.pageSize || spacingRule ? extraAbove + baselineOffset + descent : advance + (heading ? 2 : 1), spacingRule?.rule === "exact" ? advance - (twipSpacing && heading ? layout.baselineInset : size) : 0, border ? advance + (heading ? 2 : 1) : 0) + borderHeight;
         if (border && lineNeeded > layout.top - layout.bottom) throw new Error("Unsupported DOCX paragraph border: does not fit on page with its final line");
+        return {start, end, shaped, equations, ascent, descent, natural, fontHeight, justificationWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded};
+      };
+      for (let lineIndex = 0; ; lineIndex++) {
+        const next = flowingColumns ? wrapped.next() : {value: lines[lineIndex], done: lineIndex === lines.length};
+        if (next.done) break;
+        const line = next.value!;
+        const lastLine = flowingColumns ? wrappedComplete : lineIndex === lines.length - 1;
+        const {start, end, shaped, equations, ascent, descent, natural, fontHeight, justificationWidth, extraAbove, leading, advance, border, borderHeight, baselineOffset, lineNeeded} = measureLine(line, lineIndex, offset, lastLine);
+        const leadingChange = lineIndex === 0 ? 0 : leading - previousLeading;
+        // Measure at most two following lines: pairs may split 2+2, but a
+        // three-line paragraph cannot split without a widow or an orphan.
+        let protectedNeed = lineNeeded;
+        if (block.widowControl && !lastLine && (lineIndex === 0 || lineIndex === lines.length - 2)) {
+          const following = measureLine(lines[lineIndex + 1]!, lineIndex + 1, end, lineIndex + 2 === lines.length);
+          protectedNeed = Math.max(lineNeeded, advance + borderHeight + following.lineNeeded);
+          if (lineIndex === 0 && lines.length === 3) {
+            const third = measureLine(lines[2]!, 2, following.end, true);
+            protectedNeed = Math.max(protectedNeed, advance + borderHeight + following.advance + following.borderHeight + third.lineNeeded);
+          }
+          if (protectedNeed > layout.top - layout.bottom) protectedNeed = lineNeeded;
+        }
         if (measuring) {
           if (stories?.balanceColumns) balanceLines.push({
             height: advance + leadingChange + borderHeight + (lineIndex === 0 ? balanceBefore : 0) + (lastLine ? spacing.after ?? (heading ? 4 : 5) : 0),
             next: balanceLines.length + 1
           });
-          if (block.keepLines || block.keepNext && keeps.has(blockIndex + 1) || lineIndex === 0) measuredNeed = Math.max(measuredNeed, measuredHeight + leadingChange + lineNeeded);
+          if (block.keepLines || block.keepNext && keeps.has(blockIndex + 1) || lineIndex === 0) measuredNeed = Math.max(measuredNeed, measuredHeight + leadingChange + protectedNeed);
           measuredHeight += advance + leadingChange + borderHeight;
           previousLeading = leading;
           offset = end;
@@ -2198,7 +2214,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         y -= leadingChange;
         const previousWidth = contentWidth();
-        ensureSpace(lineNeeded);
+        ensureSpace(protectedNeed);
         if (flowingColumns && previousWidth !== contentWidth()) {
           // This line has not been painted; fit it again in the destination column.
           wrappedComplete = false;
@@ -4018,7 +4034,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
   let storyLineSpacing: DocxLineSpacing | undefined;
   let storyAlignment: "left" | "center" | "right" = "left";
   let leftIndent = 0, firstLineIndent = 0, rightIndent = 0;
-  let keepLines = false, keepNext = false;
+  let keepLines = false, keepNext = false, widowControl = false;
   let lineSpacing: DocBlock["lineSpacing"];
   let text = "", styles: NonNullable<DocBlock["styles"]> = [];
   let spaceBefore = 0, spaceAfter = 0;
@@ -4034,14 +4050,14 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
-    } else if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, keepLines, keepNext, indent: pdf || html ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
+    } else if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, keepLines, keepNext, widowControl, indent: pdf || html ? {left: leftIndent / 20, firstLine: firstLineIndent / 20, right: rightIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
       styles: styles.filter(style => style.start < value.length).map(style => ({...style, end: Math.min(style.end, value.length)}))});
     text = ""; styles = [];
   };
   let next = steps.next();
   while (!next.done) {
     const step = next.value;
-    if (step.kind === "text" && !story) { keepLines = step.keepLines; keepNext = step.keepNext; lineSpacing = step.lineSpacing; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
+    if (step.kind === "text" && !story) { keepLines = step.keepLines; keepNext = step.keepNext; widowControl = step.widowControl; lineSpacing = step.lineSpacing; alignment = step.alignment; spaceBefore = step.before / 20; spaceAfter = step.after / 20; leftIndent = step.leftIndent; firstLineIndent = step.firstLineIndent; rightIndent = step.rightIndent; }
     if (step.kind === "read") next = steps.next(rtfBytes[step.position]);
     else if (step.kind === "group-read") next = steps.next(groups[step.index]);
     else if (step.kind === "color-read") next = steps.next(colors.get(step.index));

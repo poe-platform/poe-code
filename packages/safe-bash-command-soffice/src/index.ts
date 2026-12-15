@@ -1761,6 +1761,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const mathDescent = bidi?.textAscent ? bidi.mathDescent : textDescent;
       const bodyFit = block.endnoteSeparator === undefined && !block.pagePosition;
       const bodyPaint = bodyFit && !bidi;
+      const endnotePaint = block.endnoteSeparator !== undefined && !bidi;
       // Writer's 720dpi PDF device moves LTR glyph paint by one pixel.
       // Layout and backgrounds retain their authored positions.
       const textOriginOffset = !block.pagePosition && block.direction !== "rtl" ? bodyTextOriginOffset : 0;
@@ -2573,6 +2574,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (singleUnderline && !sameDocxRunProperties(singleUnderline.style, active)) finishSingleUnderline();
               const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
               const preciseLayout = preciseTracking && !active?.verticalAlign && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+              const endnoteLayout = endnotePaint && !wordSpacing && !active?.noteLabel && !active?.verticalAlign && !active?.rotation
+                && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
+                && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
               const gridSpaces = bodyFit && wordSpacing > 0 && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
@@ -2593,7 +2597,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const previous = styles[paintStyleIndex];
                 const sameProperties = sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
-                if (!sameProperties && bodyPaint && !wordSpacing && previous
+                if (!sameProperties && (bodyPaint || endnotePaint && !previous?.noteLabel && !previous?.verticalAlign) && !wordSpacing && previous
                   && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
                   && !previous.rotation && !previous.image && !previous.math && !previous.pageField
@@ -2665,6 +2669,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 ]});
                 page.setContentAst(content);
               }
+              if (endnoteLayout) layoutLoss += docxFitWidth(" ", spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily) - font.widthOfTextAtSize(" ", spaceSize);
               layoutLoss += spaceLayoutLoss + Math.max(0, trackingLoss) + (active?.spaceExpansion ?? 0) - spaceExpansion;
               spacingLoss += (justifiedSpaces ? spacingTwips / 20 : wordSpacing) - beforeSpace - afterSpace;
               const underline = active?.underline === 1 && active.underlineOffset === undefined ? docxSingleUnderline(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
@@ -2707,6 +2712,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (singleUnderline && !sameDocxRunProperties(singleUnderline.style, active)) finishSingleUnderline();
               const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
               const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+              const endnoteLayout = endnotePaint && !wordSpacing && !active?.noteLabel && !active?.verticalAlign && !active?.rotation
+                && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
+                && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
               const gridSpaces = bodyFit && wordSpacing > 0 && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
@@ -2720,7 +2728,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const previous = styles[paintStyleIndex];
                 const sameProperties = sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
-                if (!sameProperties && bodyPaint && !wordSpacing && previous
+                if (!sameProperties && (bodyPaint || endnotePaint && !previous?.noteLabel && !previous?.verticalAlign) && !wordSpacing && previous
                   && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
                   && !previous.rotation && !previous.image && !previous.math && !previous.pageField
@@ -2955,6 +2963,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   }
                   x += advance;
                   layoutLoss += segmentLayoutLoss;
+                  if (endnoteLayout) layoutLoss += docxFitWidth(segment.text, segment.size, bold, !!italic, active.fontFamily) - font.widthOfTextAtSize(segment.text, segment.size);
                   // Positive tracking advances the next glyph, but stays outside the border.
                   if (runBox) runBox.right = x + layoutLoss - Math.max(0, tracking);
                 }

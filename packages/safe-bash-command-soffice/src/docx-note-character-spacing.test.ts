@@ -51,7 +51,7 @@ function note(kind: "footnote" | "endnote", spacing: string) {
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
-    [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:r><w:${kind}Ref/><w:t>AA</w:t></w:r>${`<w:r><w:rPr><w:spacing w:val="${spacing}"/></w:rPr><w:t>H</w:t></w:r>`.repeat(2)}<w:r><w:t>ZZ</w:t></w:r></w:p></w:${kind}></w:${kind}s>`,
+    [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:r><w:${kind}Ref/><w:t>AA</w:t></w:r>${`<w:r><w:rPr><w:spacing w:val="${spacing}"/><w:color w:val="0000FF"/></w:rPr><w:t>H</w:t></w:r>`.repeat(2)}<w:r><w:t>ZZ</w:t></w:r></w:p></w:${kind}></w:${kind}s>`,
     "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
 }
@@ -66,7 +66,8 @@ it(`${kind} tracking keeps labels, neighboring advances and glyph size (${route}
     assert.equal(glyph.fontName, original.fontName);
     assert.equal(glyph.fontSize, original.fontSize);
     assert.equal(glyph.baselineY, original.baselineY);
-    const shift = index <= start ? 0 : spacing < 0 ? -0.996 : index === start + 1 ? 1.992 : 3.984;
+    // Untracked HH advances 17.35pt; tracked text retains its 17.328pt layout.
+    const shift = (index <= start ? 0 : spacing < 0 ? -0.996 : index === start + 1 ? 1.992 : 3.984) - (index > start + 1 ? 0.022 : 0);
     assert.ok(Math.abs(glyph.matrix[4] - original.matrix[4] - shift) < 0.001);
   }
 });

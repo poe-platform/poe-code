@@ -6,7 +6,7 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
 import samples from "./fixtures/docx-footnote-portions.json" with {type: "json"};
 
-function fixture(sample: typeof samples[number], split = false, paragraph = "", prefix = "", kind = "footnote") {
+function fixture(kind: "footnote" | "endnote", sample: typeof samples[number], split = false, paragraph = "", prefix = "") {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const normal = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/>';
   const font = `<w:rFonts w:ascii="${sample.family}" w:hAnsi="${sample.family}"/><w:sz w:val="${sample.size * 2}"/>`;
@@ -44,9 +44,10 @@ async function convert(input: Uint8Array, route: "command" | "file" | "async" | 
 
 // Recorded Matbee LibreOffice WASM 2.7.2. Relative origins isolate portion
 // rounding from the separate whole-note origin; glyph paint remains unchanged.
+for (const kind of ["footnote", "endnote"] as const) {
 for (const route of ["sync", "command"] as const) for (const sample of samples)
-it(`rounds footnote ${sample.family} ${sample.size} ${sample.count} ${sample.text} ${sample.mode} (${route})`, async () => {
-  const glyphs = (await convert(fixture(sample), route)).slice(6);
+it(`rounds ${kind} ${sample.family} ${sample.size} ${sample.count} ${sample.text} ${sample.mode} (${route})`, async () => {
+  const glyphs = (await convert(fixture(kind, sample), route)).slice(6);
   assert.equal(glyphs.length, sample.glyphs.length);
   for (const [index, glyph] of glyphs.entries()) {
     const [text, font, size, color, x] = sample.glyphs[index]!;
@@ -61,29 +62,29 @@ it(`rounds footnote ${sample.family} ${sample.size} ${sample.count} ${sample.tex
 });
 
 for (const route of ["sync", "async", "file", "command"] as const)
-it(`keeps equivalent splits and conversion routes identical (${route})`, async () => {
+it(`keeps ${kind} equivalent splits and conversion routes identical (${route})`, async () => {
   const sample = samples[1]!;
-  const joined = await convert(fixture(sample), route);
-  assert.deepEqual(await convert(fixture(sample, true), route), joined);
+  const joined = await convert(fixture(kind, sample), route);
+  assert.deepEqual(await convert(fixture(kind, sample, true), route), joined);
   const glyphs = joined.slice(6);
   assert.ok(Math.abs(glyphs[4]!.matrix[4] - glyphs[0]!.matrix[4] - 12.2) < 0.0001);
 });
 
 for (const alignment of ["left", "center", "right", "both"] as const)
 for (const prefix of ["", '<w:r><w:tab/></w:r>', '<w:r><w:rPr><w:b/></w:rPr><w:t>prefix prefix prefix </w:t></w:r>'])
-it(`preserves footnote portions through ${alignment} alignment and ${prefix ? "tab/wrap" : "plain"} layout`, async () => {
+it(`preserves ${kind} portions through ${alignment} alignment and ${prefix ? "tab/wrap" : "plain"} layout`, async () => {
   const sample = samples[1]!;
   const paragraph = `<w:jc w:val="${alignment}"/><w:ind w:right="6500"/>`;
-  const joined = await convert(fixture(sample, false, paragraph, prefix), "command");
-  assert.deepEqual(await convert(fixture(sample, true, paragraph, prefix), "command"), joined);
+  const joined = await convert(fixture(kind, sample, false, paragraph, prefix), "command");
+  assert.deepEqual(await convert(fixture(kind, sample, true, paragraph, prefix), "command"), joined);
   const first = joined.find(g => g.unicode === "t")!, blue = joined.find(g => g.color.b === 1)!;
   assert.equal(first.baselineY, blue.baselineY);
   assert.ok(Math.abs(blue.matrix[4] - first.matrix[4] - 12.2) < 0.0001);
 });
 
 for (const failure of ["output limit", "cancellation"] as const)
-it(`keeps source and prior output intact on footnote ${failure}`, async () => {
-  const input = fixture(samples[1]!), fs = createMemoryFuseFileSystem(), previous = Uint8Array.of(1, 2, 3);
+it(`keeps source and prior output intact on ${kind} ${failure}`, async () => {
+  const input = fixture(kind, samples[1]!), fs = createMemoryFuseFileSystem(), previous = Uint8Array.of(1, 2, 3);
   const controller = new AbortController();
   try {
     await writeFuseFile(fs, "/input.docx", input);
@@ -98,9 +99,4 @@ it(`keeps source and prior output intact on footnote ${failure}`, async () => {
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally {await fs.destroy();}
 });
-
-for (const route of ["sync", "command"] as const)
-it(`preserves the endnote boundary control (${route})`, async () => {
-  const glyphs = (await convert(fixture(samples[1]!, false, "", "", "endnote"), route)).slice(6);
-  assert.ok(Math.abs(glyphs[4]!.matrix[4] - glyphs[0]!.matrix[4] - 12.232) < 0.0001);
-});
+}

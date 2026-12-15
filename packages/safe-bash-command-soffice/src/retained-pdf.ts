@@ -1184,6 +1184,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const outline = await text.outline?.(snapshot, block);
     const bodyFit = !frame && endnoteSeparator === undefined;
     const bodyPaint = bodyFit && !bidi;
+    const endnotePaint = endnoteSeparator !== undefined && !bidi;
     const discretionaryHyphens = bodyPaint && !(text instanceof RetainedPlainText);
     const retainLeadingGap = bodyFit && retainGaps;
     const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
@@ -2347,6 +2348,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (singleUnderline && !sameDocxRunProperties(singleUnderline.active, active)) await finishSingleUnderline();
             const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
             const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+            const endnoteLayout = endnotePaint && !wordSpacing && !active?.noteLabel && !active?.verticalAlign && !active?.rotation
+              && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps && !active?.image && !active?.math && !active?.pageField
+              && (active?.horizontalScale ?? 100) === 100 && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
             const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
             const quantizedKerning = preciseTracking && !!bodyTextOriginOffset && active?.autoKerning && !active.characterSpacing && !active.spaceExpansion
               && !active.verticalAlign && !active.smallCaps && (active.horizontalScale ?? 100) === 100
@@ -2362,7 +2366,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const sameProperties = sameDocxRunProperties(paintedStyle, active);
               // Round the completed layout width, including automatic scripts whose
               // glyph paint and fit sizes stay distinct. Equivalent XML runs share a portion.
-              if (!sameProperties && bodyPaint && !wordSpacing && paintedStyle
+              if (!sameProperties && (bodyPaint || endnotePaint && !paintedStyle?.noteLabel && !paintedStyle?.verticalAlign) && !wordSpacing && paintedStyle
                 && (paintedStyle.verticalAlign || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman")
                 && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
                 && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && !paintedStyle.pageField
@@ -2512,6 +2516,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (active?.highlight) await highlight(wordSpacing, active, paintSize, rise);
                 x += wordSpacing;
               }
+              if (endnoteLayout) layoutLoss += (docxFitWidth(" ", paintSize, active.bold ?? heading, !!active.italic, active.fontFamily)
+                - docxRunWidth(" ", paintSize, active.bold ?? heading, !!active.italic, active.fontFamily)) * (end - offset);
               if (runBox) runBox.right = x + layoutLoss - Math.max(0, tracking);
               if (wordSpacing) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
               if (rise) await pdf.append("0 Ts\n");
@@ -2554,7 +2560,6 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (rise) await pdf.append(`${rise} Ts\n`);
               const scriptShadow = quantizedTracking && active?.verticalAlign && active.shadow && !active.emboss && !active.imprint;
               const paintText = async (value: string, fontSize: number, paintOffset = 0) => {
-                const endnotePaint = endnoteSeparator !== undefined && !bidi;
                 const paintX = x + paintOffset + textOriginOffset;
                 if (quantizedTracking || quantizedKerning) await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n`);
                 if (active?.shadow && !active.emboss && !active.imprint && !scriptShadow && value && offset >= shadowEnd) {
@@ -2604,7 +2609,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   if (painted !== width) await pdf.append(`[${formatPdfNumber((painted - width) * 1000 / fontSize)}] TJ\n`);
                   painted = width;
                 }
-                if (preciseLayout)
+                if (preciseLayout || endnoteLayout)
                   layoutLoss += (docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - painted) * scale;
                 return rotation ? docxRotationAdvance(value, {...active, size: fontSize, horizontalScale: 100, characterSpacing: 0}) : painted;
               };

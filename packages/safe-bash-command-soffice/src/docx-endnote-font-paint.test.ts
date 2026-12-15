@@ -93,12 +93,12 @@ it(`preserves mixed endnote run layout and decorations (${route}, kerning=${kern
   const page = (await convert(mixedNote(kerning), route)).getPage(0), display = page.evaluateDisplayList();
   const note = display.glyphs.slice(-13);
   assert.equal(note.map(g => g.unicode).join(""), "ittAAffttAAAV");
-  // Preserve pre-fix run placement, tracking, kerning and script layout. Only
-  // adjacent glyphs inside an unpositioned run adopt embedded paint widths.
+  // Completed Arial tt and Times AA portions advance by 6.1pt and 21.35pt.
+  // Internal glyph paint, shaping, tracking, scripts and decoration widths stay unchanged.
   const shaped = route === "sync" && kerning;
   const origins = shaped
-    ? [90, 92.666016, 95.722168, 98.77832, 109.450195, 120.12207, 125.522949, 130.923828, 132.868652, 134.813477, 141.683008, 148.552539, 155.073047]
-    : [90, 92.664, 95.711, 98.78, 109.436, 120.124, 125.524, 130.924, 132.854933, 134.785865, 141.645465, 148.505065, kerning ? 155.025659 : 155.831065];
+    ? [90, 92.666016, 95.713016, 98.77832, 109.43432, 120.12207, 125.52207, 130.923828, 132.862828, 134.813477, 141.683008, 148.552539, 155.073047]
+    : [90, 92.664, 95.711, 98.764, 109.42, 120.114, 125.514, 130.914, 132.844933, 134.775865, 141.635465, 148.495065, kerning ? 155.015659 : 155.821065];
   const fonts = ["LiberationSans", "LiberationSans", "LiberationSans", "LiberationSerif-BoldItalic", "LiberationSerif-BoldItalic", "LiberationMono", "LiberationMono", ...Array<string>(6).fill("LiberationSans")];
   const sizes = [12, 11, 11, 16, 16, 9, 9, 7, 7, 8.8, 8.8, 11, 11];
   for (const [index, glyph] of note.entries()) {

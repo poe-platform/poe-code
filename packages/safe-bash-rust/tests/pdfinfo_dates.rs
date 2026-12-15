@@ -41,6 +41,11 @@ fn metadata_dates_convert_source_offsets_to_utc_and_preserve_iso_and_raw() {
     );
     for (raw, normal, iso) in [
         (
+            "D:20261214093000+05'30'",
+            "Mon Dec 14 04:00:00 2026 UTC",
+            "2026-12-14T09:30:00+05:30",
+        ),
+        (
             "D:20261214101530+05'45'",
             "Mon Dec 14 04:30:30 2026 UTC",
             "2026-12-14T10:15:30+05:45",
@@ -105,7 +110,13 @@ fn metadata_dates_convert_source_offsets_to_utc_and_preserve_iso_and_raw() {
         ))
         .unwrap();
         for report in ["", "-custom"] {
-            for (flag, expected) in [("", normal), ("-isodates", iso), ("-rawdates", raw)] {
+            for (flag, expected) in [
+                ("", normal),
+                ("-isodates", iso),
+                ("-rawdates", raw),
+                ("-isodates -rawdates", iso),
+                ("-rawdates -isodates", iso),
+            ] {
                 let result = shell
                     .exec(&format!("pdfinfo {report} {flag} /in.pdf"))
                     .unwrap();

@@ -10244,7 +10244,11 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
             "-dests" => show_dests = true,
             "-custom" => show_custom = true,
             "-isodates" => date_mode = "iso",
-            "-rawdates" => date_mode = "raw",
+            "-rawdates" => {
+                if date_mode != "iso" {
+                    date_mode = "raw";
+                }
+            }
             "-f" => {
                 let Some(v) = args
                     .get(i + 1)

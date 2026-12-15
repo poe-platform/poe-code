@@ -96,7 +96,7 @@ export function formatted(format: string, values: readonly Scalar[], text: (valu
     budget?.step(value.kind === "string" ? value.text.length : 0);
     return number(value);
   };
-  const take = () => { const value = values[argument++]; if (value === undefined) throw new ProgramError("not enough arguments for format"); return value; };
+  const take = (position?: number) => { const value = values[position ? position - 1 : argument++]; if (value === undefined) throw new ProgramError("not enough arguments for format"); return value; };
   let offset = 0;
   for (const match of formatFields(format)) {
     const literal = format.slice(offset, match.start);
@@ -105,13 +105,13 @@ export function formatted(format: string, values: readonly Scalar[], text: (valu
     offset = match.end;
     if (match.conversion === "%") { admit(1); result += "%"; continue; }
     let flags = match.flags;
-    let width = match.width === "*" ? Math.trunc(amountOf(take())) : match.width;
-    let precision = match.precision === "*" ? Math.trunc(amountOf(take())) : match.precision;
+    let width = match.width === "*" ? Math.trunc(amountOf(take(match.widthPosition))) : match.width;
+    let precision = match.precision === "*" ? Math.trunc(amountOf(take(match.precisionPosition))) : match.precision;
     if (width < 0) { flags += "-"; width = -width; }
     if (precision !== undefined && precision < 0) precision = undefined;
     const conversion = match.conversion;
     if (!Number.isSafeInteger(width) || precision !== undefined && (!Number.isSafeInteger(precision))) throw new ProgramError("excessive format width or precision");
-    const value = take();
+    const value = take(match.position);
     let part: string;
     if (conversion === "s") {
       const source = text(value);
@@ -122,7 +122,7 @@ export function formatted(format: string, values: readonly Scalar[], text: (valu
       part = value.kind === "string" ? value.text[0] ?? "\0" : String.fromCharCode(Math.trunc(amountOf(value)) & 255);
     } else {
       const amount = amountOf(value);
-      budget?.step(1 + (Number.isFinite(amount) && "fFeEgG".includes(conversion) ? precision ?? 6 : 0));
+      budget?.step(1 + (Number.isFinite(amount) && "fFeEgGaA".includes(conversion) ? precision ?? 6 : 0));
       part = formatNumber(amount, precision, conversion, flags, width, admit);
       result += part;
       continue;

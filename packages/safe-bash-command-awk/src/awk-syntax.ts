@@ -1,4 +1,4 @@
-import { decodeString } from "./float.js";
+import { decodeString, strtonum } from "./float.js";
 export { decodeString };
 import { validateFormat } from "./awk-values.js";
 import { ProgramError } from "safe-bash-io-engine/commands/text-programs/shared";
@@ -60,6 +60,11 @@ class Lexer {
         return { kind: "name", text: name + "::" + suffix.text, offset };
       }
       return { kind: "name", text: name, offset };
+    }
+    if (rest.startsWith("0x") || rest.startsWith("0X")) {
+      let length = 2;
+      while (length < rest.length && "0123456789abcdefABCDEF".includes(rest[length]!)) length++;
+      if (length > 2) { this.offset += length; return { kind: "number", text: rest.slice(0, length), offset }; }
     }
     const number = /^(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?/u.exec(rest)?.[0];
     if (number) {
@@ -396,7 +401,7 @@ export class AwkParser {
       }
       return { kind: "getline", ...(target ? { target } : {}), ...(this.accept("<") ? { file: this.expression(8) } : {}) };
     }
-    if (token.kind === "number") { this.advance(); return { kind: "number", value: Number(token.text) }; }
+    if (token.kind === "number") { this.advance(); return { kind: "number", value: token.text.startsWith("0") ? strtonum(token.text) : Number(token.text) }; }
     if (token.kind === "string") { this.advance(); return { kind: "string", value: token.text }; }
     if (token.text === "/" || token.text === "/=") {
       const pattern = this.lexer.regex(token.text === "/=" ? "=" : ""); const source = this.lexer.regexSource; this.token = this.lexer.next(); return { kind: "regex", pattern, source };

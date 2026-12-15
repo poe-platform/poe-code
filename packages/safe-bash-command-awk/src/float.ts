@@ -175,12 +175,13 @@ export function* formatFields(source: string) {
   const input = wasm.awk_input(source.length);
   let output = 0;
   try {
-    output = wasm.awk_operands(4);
+    output = wasm.awk_operands(8);
     const bytes = new Uint8Array(wasm.memory.buffer, wasm.awk_data(input), source.length);
     for (let index = 0; index < source.length; index++) {
       const byte = source.charCodeAt(index);
       bytes[index] = byte < 128 ? byte : 255;
     }
+    let positional: boolean | undefined;
     while (offset >= 0) {
       if (source[offset + 1] === "%") {
         yield {start: offset, end: offset + 2, flags: "", width: 0, precision: undefined, conversion: "%"};
@@ -190,15 +191,20 @@ export function* formatFields(source: string) {
       const status = wasm.awk_scan_format(input, offset, output);
       if (status === 1) throw new ProgramError(`unsupported format near '${source.slice(offset)}'`);
       if (status === 2) throw new ProgramError("excessive format width or precision");
-      const [end, flagsEnd, width, precision] = new Float64Array(wasm.memory.buffer, output, 4);
-      yield {start: offset, end: end!, flags: source.slice(offset + 1, flagsEnd),
+      const [end, flagsStart, flagsEnd, widthPosition, precisionPosition, position, width, precision] = new Float64Array(wasm.memory.buffer, output, 8);
+      const indexed = position !== 0;
+      if (positional !== undefined && positional !== indexed || indexed && (width === -1 && !widthPosition || precision === -1 && !precisionPosition)) {
+        throw new ProgramError("must use positional arguments on all formats or none");
+      }
+      positional = indexed;
+      yield {start: offset, end: end!, flags: source.slice(flagsStart, flagsEnd), position, widthPosition, precisionPosition,
         width: width === -1 ? "*" as const : width!,
         precision: precision === -2 ? undefined : precision === -1 ? "*" as const : precision!,
         conversion: source[end! - 1]!};
       offset = source.indexOf("%", end);
     }
   } finally {
-    if (output) wasm.awk_operands_destroy(output, 4);
+    if (output) wasm.awk_operands_destroy(output, 8);
     wasm.awk_destroy(input);
   }
 }

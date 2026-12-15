@@ -32,3 +32,13 @@ test("format scans survive memory growth during nested text formatting", () => {
     formatted(`${prefix}%s`, [value], text));
   assert.equal(result, `${prefix}nested:123`);
 });
+
+test("positional formats reject missing and mixed arguments", () => {
+  for (const format of ["%2$d", "%1$*2$d", "%1$.*2$f"]) {
+    assert.throws(() => formatted(format, [numeric(1)], text), /not enough arguments for format/);
+  }
+  for (const format of ["%2$s %s", "%s %2$s", "%2$*s", "%2$.*f"]) {
+    assert.throws(() => validateFormat(format), /must use positional arguments/);
+  }
+  assert.equal(formatted("%*2$s", [string("x"), numeric(3)], text), "  x");
+});

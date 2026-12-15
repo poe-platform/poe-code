@@ -121,9 +121,12 @@ pub unsafe extern "C" fn awk_scan_format(value: *const Vec<u8>, offset: usize, o
         Err(FormatError::Unsupported) => return 1,
         Err(FormatError::Excessive) => return 2,
     };
-    let amount = |value| match value { FormatAmount::Argument => -1.0, FormatAmount::Literal(value) => value as f64 };
-    unsafe { std::slice::from_raw_parts_mut(output, 4) }.copy_from_slice(&[
-        field.end as f64, (offset + 1 + field.flags.len()) as f64,
+    let amount = |value| match value { FormatAmount::Argument | FormatAmount::Positioned(_) => -1.0, FormatAmount::Literal(value) => value as f64 };
+    let position = |value: &FormatAmount| match value { FormatAmount::Positioned(value) => *value as f64, _ => 0.0 };
+    let flags_start = field.flags.as_ptr() as usize - unsafe { &*value }.as_ptr() as usize;
+    unsafe { std::slice::from_raw_parts_mut(output, 8) }.copy_from_slice(&[
+        field.end as f64, flags_start as f64, (flags_start + field.flags.len()) as f64,
+        position(&field.width), field.precision.as_ref().map(position).unwrap_or(0.0), field.position.unwrap_or(0) as f64,
         amount(field.width), field.precision.map(amount).unwrap_or(-2.0),
     ]);
     0

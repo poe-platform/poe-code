@@ -6,7 +6,8 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createCommandArguments, toByteSource, type CommandDefinition, type ByteSource } from "safe-bash-contracts";
 import { createAwkCommand, createAwkCommands, awkCommands } from "./index.js";
 
-for (const fixture of ["strtonum", "comparisons", "numbers", "arithmetic", "nonfinite", "bitwise", "integer", "formats"]) for (const entry of JSON.parse(readFileSync(new URL(`../tests/${fixture}.json`, import.meta.url), "utf8")) as {name: string; program: string; stdin: string; stdout: string}[]) {
+// gnu-numeric records GNU awk 5.2.1 with LC_ALL=C. No native tool runs in tests.
+for (const fixture of ["strtonum", "comparisons", "numbers", "arithmetic", "nonfinite", "bitwise", "integer", "formats", "gnu-numeric"]) for (const entry of JSON.parse(readFileSync(new URL(`../tests/${fixture}.json`, import.meta.url), "utf8")) as {name: string; program: string; stdin: string; stdout: string}[]) {
   test(`${fixture} follows GNU awk: ${entry.name}`, async () => {
     const result = await run(createAwkCommand(), [entry.program], entry.stdin);
     assert.deepEqual(result, {exitCode: 0, stdout: entry.stdout, stderr: ""});
@@ -375,4 +376,13 @@ for (const name of ["and", "or", "xor", "compl", "lshift", "rshift"]) {
       assert.deepEqual(result, {exitCode: 2, stdout: "before\n", stderr: `awk: invalid argument in '${name}'\n`});
     });
   }
+}
+
+for (const format of ["%1$1000000a", "%1$.1000000A", "%1$.*2$a"]) {
+  test(`GNU numeric formats retain buffer limits: ${format}`, async () => {
+    const result = await run(createAwkCommand({maxBufferBytes: 128}), [`BEGIN { printf "${format}", 1.5, 1000000 }`]);
+    assert.equal(result.exitCode, 2);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /text buffer limit exceeded/);
+  });
 }

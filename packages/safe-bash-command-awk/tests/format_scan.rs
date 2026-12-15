@@ -29,3 +29,20 @@ fn scanner_rejects_unsupported_and_excessive_fields_without_wrapping() {
         assert_eq!(scan_format(source.as_bytes(), 0), Err(FormatError::Excessive), "{source}");
     }
 }
+
+#[test]
+fn gnu_fields_scan_positions_hexadecimal_and_grouping() {
+    let field = scan_format(b"%3$'0*1$.*2$A", 0).unwrap();
+    assert_eq!(field.position, Some(3));
+    assert_eq!(field.flags, "'0");
+    assert_eq!(field.width, FormatAmount::Positioned(1));
+    assert_eq!(field.precision, Some(FormatAmount::Positioned(2)));
+    assert_eq!(field.conversion, b'A');
+    assert_eq!(field.end, 13);
+    for source in ["%0$d", "%1$*0$d", "%$d", "%1$.*0$f"] {
+        assert_eq!(scan_format(source.as_bytes(), 0), Err(FormatError::Unsupported), "{source}");
+    }
+    for source in ["%9007199254740992$d", "%1$*9007199254740992$d"] {
+        assert_eq!(scan_format(source.as_bytes(), 0), Err(FormatError::Excessive), "{source}");
+    }
+}

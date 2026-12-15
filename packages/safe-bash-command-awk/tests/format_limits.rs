@@ -2,7 +2,7 @@ use safe_bash_command_awk::format_number;
 
 #[test]
 fn numeric_fields_admit_signs_prefixes_and_padding_before_allocation() {
-    for conversion in ['d', 'i', 'u', 'o', 'x', 'X', 'f', 'F', 'e', 'E', 'g', 'G'] {
+    for conversion in ['d', 'i', 'u', 'o', 'x', 'X', 'f', 'F', 'e', 'E', 'g', 'G', 'a', 'A'] {
         for flags in ["", "+0", " #", "-#"] {
             for number in [0.0, -0.5, 1.0, -1.0, 1e20, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
                 let expected = format_number(number, conversion, Some(10), flags, 24, |_| true).unwrap();

@@ -3,11 +3,13 @@ mod wasm;
 
 pub mod power;
 pub mod fields;
+mod hex;
 
 #[derive(Debug, PartialEq)]
 pub enum FormatAmount {
     Literal(u64),
     Argument,
+    Positioned(u64),
 }
 
 #[derive(Debug, PartialEq)]
@@ -19,6 +21,7 @@ pub enum FormatError {
 #[derive(Debug, PartialEq)]
 pub struct FormatField<'a> {
     pub end: usize,
+    pub position: Option<u64>,
     pub flags: &'a str,
     pub width: FormatAmount,
     pub precision: Option<FormatAmount>,
@@ -28,7 +31,7 @@ pub struct FormatField<'a> {
 fn format_amount(source: &[u8], cursor: &mut usize) -> Result<FormatAmount, FormatError> {
     if source.get(*cursor) == Some(&b'*') {
         *cursor += 1;
-        return Ok(FormatAmount::Argument);
+        return Ok(format_position(source, cursor)?.map_or(FormatAmount::Argument, FormatAmount::Positioned));
     }
     let mut value = 0u64;
     while let Some(byte @ b'0'..=b'9') = source.get(*cursor) {
@@ -39,11 +42,24 @@ fn format_amount(source: &[u8], cursor: &mut usize) -> Result<FormatAmount, Form
     Ok(FormatAmount::Literal(value))
 }
 
+fn format_position(source: &[u8], cursor: &mut usize) -> Result<Option<u64>, FormatError> {
+    let start = *cursor;
+    while source.get(*cursor).is_some_and(u8::is_ascii_digit) { *cursor += 1; }
+    let end = *cursor;
+    *cursor = start;
+    if source.get(end) != Some(&b'$') { return Ok(None); }
+    let FormatAmount::Literal(value) = format_amount(source, cursor)? else { unreachable!() };
+    if value == 0 { return Err(FormatError::Unsupported); }
+    *cursor += 1;
+    Ok(Some(value))
+}
+
 pub fn scan_format(source: &[u8], offset: usize) -> Result<FormatField<'_>, FormatError> {
     if source.get(offset) != Some(&b'%') { return Err(FormatError::Unsupported); }
-    let start = offset + 1;
-    let mut cursor = start;
-    while source.get(cursor).is_some_and(|byte| b"-+ #0".contains(byte)) { cursor += 1; }
+    let mut cursor = offset + 1;
+    let position = format_position(source, &mut cursor)?;
+    let start = cursor;
+    while source.get(cursor).is_some_and(|byte| b"-+ #0'".contains(byte)) { cursor += 1; }
     let flags = std::str::from_utf8(&source[start..cursor]).unwrap();
     let width = format_amount(source, &mut cursor)?;
     let precision = if source.get(cursor) == Some(&b'.') {
@@ -51,8 +67,8 @@ pub fn scan_format(source: &[u8], offset: usize) -> Result<FormatField<'_>, Form
         Some(format_amount(source, &mut cursor)?)
     } else { None };
     if source.get(cursor).is_some_and(|byte| b"lhL".contains(byte)) { cursor += 1; }
-    let conversion = *source.get(cursor).filter(|byte| b"csdiuoxXfFeEgG".contains(byte)).ok_or(FormatError::Unsupported)?;
-    Ok(FormatField {end: cursor + 1, flags, width, precision, conversion})
+    let conversion = *source.get(cursor).filter(|byte| b"csdiuoxXfFeEgGaA".contains(byte)).ok_or(FormatError::Unsupported)?;
+    Ok(FormatField {end: cursor + 1, position, flags, width, precision, conversion})
 }
 
 pub fn decode_string(source: &[u8]) -> Vec<u8> {
@@ -178,6 +194,8 @@ pub fn format_number(
     let alternate = flags.contains('#') && !matches!(conversion, 'd' | 'i' | 'u');
     let digits = if !n.is_finite() {
         format(n, conversion, 0, false, &mut admit)?
+    } else if matches!(conversion, 'a' | 'A') {
+        hex::format(n, conversion, precision, alternate, &mut admit)?
     } else if integer && !fallback {
         if unsigned {
             let value = if truncated < 0.0 { truncated as i64 as u64 } else { truncated as u64 };
@@ -211,15 +229,21 @@ pub fn format_number(
     if prefix.is_empty() && !digits.is_empty() && (!unsigned || fallback) && n.is_finite() {
         prefix = if flags.contains('+') { "+" } else if flags.contains(' ') { " " } else { "" };
     }
-    let length = prefix.len().checked_add(zeroes).and_then(|n| n.checked_add(digits.len())).ok_or(denied)?;
+    let radix = if n.is_finite() && matches!(conversion, 'a' | 'A') {
+        let radix = &digits[..2];
+        digits = &digits[2..];
+        radix
+    } else { "" };
+    let length = (prefix.len() + radix.len()).checked_add(zeroes).and_then(|n| n.checked_add(digits.len())).ok_or(denied)?;
     let length = length.max(width);
     if !admit(length) { return Err(denied); }
-    let padding = length - prefix.len() - zeroes - digits.len();
+    let padding = length - prefix.len() - radix.len() - zeroes - digits.len();
     let left = flags.contains('-');
     let zero_pad = flags.contains('0') && !left && n.is_finite() && (!integer || precision.is_none());
     let mut result = String::with_capacity(length);
     if !left && !zero_pad { result.extend(std::iter::repeat_n(' ', padding)); }
     result.push_str(prefix);
+    result.push_str(radix);
     result.extend(std::iter::repeat_n('0', zeroes + if zero_pad { padding } else { 0 }));
     result.push_str(digits);
     if left { result.extend(std::iter::repeat_n(' ', padding)); }

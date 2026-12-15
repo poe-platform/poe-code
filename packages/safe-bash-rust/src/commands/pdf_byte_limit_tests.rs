@@ -398,7 +398,10 @@ fn editing_commands_share_memory_and_retire_success_failure_and_cancel() {
         assert!(output.windows(10).any(|s| s == b"/Rotate 90"));
         let repeated = super::super::cmd_media_doc(command, &args, "", "/", fs, &budget);
         assert_eq!(repeated.exit_code, 0, "{}", repeated.stderr);
-        assert_eq!(run_fuse_future(read_fuse_file(fs, b"/out.pdf", &Default::default())).unwrap(), output);
+        // A successful rewrite may generate fresh document IDs. Cancellation
+        // must preserve the most recently published bytes, including those IDs.
+        let output = run_fuse_future(read_fuse_file(fs, b"/out.pdf", &Default::default())).unwrap();
+        assert!(output.windows(10).any(|s| s == b"/Rotate 90"));
         assert_eq!(budget.alloc_guard.current_bytes(), 0);
         budget.cancel_token.cancel();
         assert_ne!(super::super::cmd_media_doc(command, &args, "", "/", fs, &budget).exit_code, 0);

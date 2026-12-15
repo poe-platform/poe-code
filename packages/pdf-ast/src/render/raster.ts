@@ -188,14 +188,16 @@ export function *encodeTiffSteps(
   dpiY = typeof dpi === "number" ? dpi : dpi[1],
   grayscale = false,
   monochrome = false,
-  cmyk = false
+  cmyk = false,
+  alpha = false
 ): Generator<void, Uint8Array, void> {
+  if (alpha && (cmyk || grayscale || monochrome || compression === "jpeg")) throw new RangeError("Alpha TIFF requires RGB samples and lossless compression");
   if (cmyk && (grayscale || monochrome || compression === "jpeg")) throw new RangeError("CMYK TIFF requires color samples and lossless compression");
   let work = 0;
   const { width, height, data } = bitmap;
   if (monochrome && compression === "jpeg") throw new RangeError("JPEG compression does not support monochrome TIFF");
   grayscale ||= monochrome;
-  const samples = cmyk ? 4 : grayscale ? 1 : 3;
+  const samples = cmyk || alpha ? 4 : grayscale ? 1 : 3;
   const rowStride = monochrome ? Math.ceil(width / 8) : width * samples;
   const rawRgb = new Uint8Array(rowStride * height);
   for (let i = 0, j = 0; i < data.length; i += 4, j += samples) {
@@ -212,7 +214,7 @@ export function *encodeTiffSteps(
     rawRgb[j] = data[i]!;
     rawRgb[j + 1] = data[i + 1]!;
     rawRgb[j + 2] = data[i + 2]!;
-    if (cmyk) rawRgb[j + 3] = data[i + 3]!;
+    if (cmyk || alpha) rawRgb[j + 3] = data[i + 3]!;
   }
 
   let stripBytes: Uint8Array = rawRgb;
@@ -237,7 +239,7 @@ export function *encodeTiffSteps(
     stripBytes = yield* encodeJpegSteps(bitmap, 90, grayscale ? "gray" : "rgb");
   }
 
-  const header = createTiffHeader(width, height, dpi, compressionTag, stripBytes.length, dpiY, grayscale, monochrome, cmyk);
+  const header = createTiffHeader(width, height, dpi, compressionTag, stripBytes.length, dpiY, grayscale, monochrome, cmyk, alpha);
   const output = new Uint8Array(header.length + stripBytes.length); output.set(header); output.set(stripBytes, header.length);
   return output;
 }
@@ -2532,9 +2534,10 @@ export function encodeTiff(
   dpiY = typeof dpi === "number" ? dpi : dpi[1],
   grayscale = false,
   monochrome = false,
-  cmyk = false
+  cmyk = false,
+  alpha = false
 ): Uint8Array {
-  const steps = encodeTiffSteps(bitmap, dpi, compression, dpiY, grayscale, monochrome, cmyk);
+  const steps = encodeTiffSteps(bitmap, dpi, compression, dpiY, grayscale, monochrome, cmyk, alpha);
   let next = steps.next();
   while (!next.done) next = steps.next();
   return next.value;

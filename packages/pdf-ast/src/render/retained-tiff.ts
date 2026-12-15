@@ -5,6 +5,8 @@ import type { TiffCompressionMode } from "./raster.js";
 import { createTiffHeader, encodeTiffStripChunks } from "./tiff-stream.js";
 
 export interface PdfRetainedTiffOptions {
+  /** Preserve straight RGBA samples; requires RGB and lossless compression. */
+  readonly alpha?: boolean;
   /** Input rows contain CMYK ink samples, not RGBA. */
   readonly cmyk?: boolean;
   readonly compression?: TiffCompressionMode;
@@ -29,7 +31,9 @@ function maximum(value: number | undefined) {
  * its length before publishing the TIFF header. No full bitmap is collected. */
 export async function* encodeRetainedTiff(width: number, height: number, input: AsyncIterable<Uint8Array>, storage: PdfIndexStorage,
   options: PdfRetainedTiffOptions = {}): AsyncGenerator<Uint8Array, void, void> {
+  const alpha = options.alpha ?? false;
   const cmyk = options.cmyk ?? false;
+  if (alpha && (cmyk || options.grayscale || options.monochrome || options.compression === "jpeg")) throw new RangeError("Alpha TIFF requires RGB samples and lossless compression");
   if (cmyk && (options.grayscale || options.monochrome || options.compression === "jpeg")) throw new RangeError("CMYK TIFF requires color samples and lossless compression");
   const compression = options.compression ?? "none";
   if (options.monochrome && compression === "jpeg") throw new RangeError("JPEG compression does not support monochrome TIFF");
@@ -42,20 +46,21 @@ export async function* encodeRetainedTiff(width: number, height: number, input: 
   const stagingLimit = maximum(options.maxStagingBytes), outputLimit = maximum(options.maxOutputBytes), workingLimit = maximum(options.maxWorkingBytes);
   const monochrome = options.monochrome ?? false;
   const grayscale = monochrome || (options.grayscale ?? false);
-  const headerLength = cmyk ? 182 : grayscale ? 174 : compression === "jpeg" ? 192 : 180;
+  const headerLength = alpha ? 194 : cmyk ? 182 : grayscale ? 174 : compression === "jpeg" ? 192 : 180;
   if (outputLimit < headerLength) throw new PdfError("E_LIMIT", "TIFF output byte limit exceeded");
   const scratch = compression === "jpeg" ? width * Math.min(8, height) * 4 + chunkBytes + 65536
-    : compression === "packbits" ? width * 64 + chunkBytes * 2 + 1024
-    : width * (cmyk ? 8 : 6) + chunkBytes * 2 + (compression === "deflate" ? 1048576 : compression === "lzw" ? 524288 : 1024);
+    : compression === "packbits" ? width * (alpha ? 88 : 64) + chunkBytes * 2 + 1024
+    : width * (cmyk || alpha ? 8 : 6) + chunkBytes * 2 + (compression === "deflate" ? 1048576 : compression === "lzw" ? 524288 : 1024);
   if (!Number.isSafeInteger(scratch) || scratch + 256 > workingLimit) throw new PdfError("E_LIMIT", "TIFF working byte limit exceeded");
   const { signal } = options; signal?.throwIfAborted(); let strip: PdfFileSource | undefined; let failed = false;
+  const release = storage.memoryBudget?.reserve(scratch + 256);
   try {
     strip = await PdfFileSource.fromStream(storage.fs, storage.directory,
-      encodeTiffStripChunks(width, height, input, compression, chunkBytes, signal, grayscale, monochrome, cmyk),
+      encodeTiffStripChunks(width, height, input, compression, chunkBytes, signal, grayscale, monochrome, cmyk, alpha),
       { ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), chunkBytes, maxInputBytes: Math.min(stagingLimit, outputLimit - headerLength, 0xffffffff - headerLength), ...(signal ? { signal } : {}) });
-    const header = createTiffHeader(width, height, dpi, tags[compression], strip.size, dpiY, grayscale, monochrome, cmyk);
+    const header = createTiffHeader(width, height, dpi, tags[compression], strip.size, dpiY, grayscale, monochrome, cmyk, alpha);
     for (let at = 0; at < header.length; at += chunkBytes) { signal?.throwIfAborted(); yield header.slice(at, at + chunkBytes); }
     yield* strip.stream(0, strip.size, signal);
   } catch (error) { failed = true; throw error; }
-  finally { try { await strip?.close(); } catch (error) { if (!failed) await Promise.reject(error); } }
+  finally { try { await strip?.close(); } catch (error) { if (!failed) await Promise.reject(error); } finally { release?.(); } }
 }

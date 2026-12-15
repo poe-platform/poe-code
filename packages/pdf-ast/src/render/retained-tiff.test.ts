@@ -61,7 +61,7 @@ it("cleans sealed TIFF staging when cancelled during output", async () => {
   expect((await output.next()).value).toEqual(new Uint8Array([73])); controller.abort(new Error("cancel tiff"));
   await expect(output.next()).rejects.toThrow("cancel tiff"); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
-it.each([32, 4096])("encodes %i generated rows using external storage without retaining payloads", async height => {
+it.each([32, 4096])("encodes %i generated RGBA rows using external storage without retaining payloads", async height => {
   const width = 256, chunkBytes = 1024; let size = 0, live = false, pending = 0, peak = 0;
   const fs = anonymousFileSystem({
     create() { live = true; return null; }, size: () => size,
@@ -71,8 +71,8 @@ it.each([32, 4096])("encodes %i generated rows using external storage without re
   });
   async function* input() { const row = new Uint8Array(width * 4); for (let y = 0; y < height; y++) { expect(pending).toBe(0); yield row; } }
   let bytes = 0;
-  for await (const chunk of encodeRetainedTiff(width, height, input(), { fs, directory: "/external" }, { chunkBytes, maxWorkingBytes: 8192 })) { expect(chunk.buffer.byteLength).toBeLessThanOrEqual(chunkBytes); bytes += chunk.length; }
-  expect(bytes).toBe(width * height * 3 + 180); expect(peak).toBeLessThanOrEqual(chunkBytes); expect(live).toBe(false);
+  for await (const chunk of encodeRetainedTiff(width, height, input(), { fs, directory: "/external" }, { alpha: true, chunkBytes, maxWorkingBytes: 8192 })) { expect(chunk.buffer.byteLength).toBeLessThanOrEqual(chunkBytes); bytes += chunk.length; }
+  expect(bytes).toBe(width * height * 4 + 194); expect(peak).toBeLessThanOrEqual(chunkBytes); expect(live).toBe(false);
 });
 it("matches LZW resets and code-width transitions on varied samples", async () => {
   let seed = 17; const data = Uint8Array.from({ length: 128 * 128 * 4 }, () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed >>> 24; });
@@ -123,4 +123,70 @@ it.each(["none", "packbits", "deflate", "lzw"] as const)("preserves all four CMY
     : compression === "packbits" ? decodeRunLength(packed) : packed;
   expect(decoded).toEqual(data);
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+it.each(["none", "packbits", "deflate", "lzw"] as const)("preserves straight RGBA samples and admits %s TIFF scratch", async compression => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const budget = new PdfMemoryBudget(2 * 1024 * 1024);
+  async function* input() { for (let at = 0; at < data.length; at += 7) yield data.subarray(at, at + 7); }
+  const actual: number[] = [];
+  for await (const bytes of encodeRetainedTiff(17, 13, input(), { fs, directory: "/scratch", memoryBudget: budget }, { alpha: true, compression, chunkBytes: 3 })) {
+    expect(bytes.buffer.byteLength).toBeLessThanOrEqual(3); actual.push(...bytes);
+    expect(budget.liveBytes).toBeGreaterThan(0);
+  }
+  const expected = encodeTiff({ width: 17, height: 13, data }, 72, compression, 72, false, false, false, true);
+  expect(Uint8Array.from(actual)).toEqual(expected);
+  const packed = strip(expected);
+  const decoded = compression === "deflate" ? decodeFlate(packed) : compression === "lzw" ? decodeLzw(packed)
+    : compression === "packbits" ? decodeRunLength(packed) : packed;
+  expect(decoded).toEqual(data);
+  const view = new DataView(expected.buffer), tags = new Map<number, number>();
+  for (let i = 0; i < view.getUint16(8, true); i++) tags.set(view.getUint16(10 + i * 12, true), view.getUint32(18 + i * 12, true));
+  expect([tags.get(277), tags.get(338), tags.get(273)]).toEqual([4, 2, 194]);
+  expect(budget.liveBytes).toBe(0);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+import { PdfMemoryBudget } from "../memory-budget.js";
+it("admits RGBA rows and headers before input, and releases scratch on failure", async () => {
+  const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
+  const read = vi.fn();
+  async function* input() { read(); yield data; }
+  // 17 * 8 row bytes + two 3-byte chunks + 1024 codec bytes + 256 header bytes.
+  for (const options of [{ maxOutputBytes: 193 }, { maxWorkingBytes: 1421 }]) {
+    await expect(async () => {
+      for await (const ignored of encodeRetainedTiff(17, 13, input(), { fs, directory: "/scratch" }, { ...options, alpha: true, chunkBytes: 3 })) { void ignored; }
+    }).rejects.toThrow("limit");
+  }
+  const denied = new PdfMemoryBudget(1421);
+  await expect(async () => {
+    for await (const ignored of encodeRetainedTiff(17, 13, input(), { fs, directory: "/scratch", memoryBudget: denied }, { alpha: true, chunkBytes: 3 })) { void ignored; }
+  }).rejects.toThrow("limit");
+  expect(read).not.toHaveBeenCalled();
+  expect(denied.liveBytes).toBe(0);
+  const budget = new PdfMemoryBudget(2 * 1024 * 1024);
+  for (const options of [{ maxOutputBytes: 194 + data.length - 1 }, { maxStagingBytes: 1 }]) {
+    await expect(async () => {
+      for await (const ignored of encodeRetainedTiff(17, 13, input(), { fs, directory: "/scratch", memoryBudget: budget }, { ...options, alpha: true, chunkBytes: 3 })) { void ignored; }
+    }).rejects.toThrow("limit");
+    expect(budget.liveBytes).toBe(0);
+  }
+  const controller = new AbortController();
+  const output = encodeRetainedTiff(17, 13, input(), { fs, directory: "/scratch", memoryBudget: budget }, { alpha: true, chunkBytes: 3, signal: controller.signal });
+  expect((await output.next()).done).toBe(false);
+  controller.abort(new Error("cancel alpha"));
+  await expect(output.next()).rejects.toThrow("cancel alpha");
+  expect(budget.liveBytes).toBe(0);
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+});
+
+it.each([{ cmyk: true }, { grayscale: true }, { monochrome: true }, { compression: "jpeg" as const }])("rejects incompatible alpha TIFF options before input: %j", async options => {
+  const fs = createMemoryFuseFileSystem(), read = vi.fn();
+  async function* input() { read(); yield data; }
+  expect(() => encodeTiff({ width: 17, height: 13, data }, 72, options.compression ?? "none", 72,
+    "grayscale" in options, "monochrome" in options, "cmyk" in options, true)).toThrow("Alpha TIFF requires RGB samples and lossless compression");
+  await expect(async () => {
+    for await (const ignored of encodeRetainedTiff(17, 13, input(), { fs, directory: "/scratch" }, { ...options, alpha: true })) { void ignored; }
+  }).rejects.toThrow("Alpha TIFF requires RGB samples and lossless compression");
+  expect(read).not.toHaveBeenCalled();
 });

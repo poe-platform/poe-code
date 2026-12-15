@@ -1193,7 +1193,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const tabLayout = !!tabStops.length || text.defaultTabStop !== undefined;
     const rotations = new IntegerTable(storage);
     let hasInlineImages = false, hasEscapement = false, hasRunBorders = false;
-    let underlineStyle: typeof paragraphStyle, uniformUnderline = true, underlineEnd = 0;
+    let underlineStyle: typeof paragraphStyle, uniformUnderline = true, colorOnlyUnderline = true, underlineEnd = 0;
     const isolatedUnderlines = new IntegerTable(storage);
     let isolatedCount = 0, selectionStyle: typeof paragraphStyle, selectionEnd = 0, selectionUniform = true;
     const finishUnderlineSelection = async () => {
@@ -1209,6 +1209,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let sized = text.defaultFont !== undefined || !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
       if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties(underlineStyle, style)) uniformUnderline = false;
+      if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties({...underlineStyle, color: style.color, underlineColor: style.underlineColor}, style)) colorOnlyUnderline = false;
       underlineEnd = style.start + style.length;
       underlineStyle ??= style;
       // An off portion ends Writer's underline selection. Only equivalent
@@ -2086,6 +2087,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const localUnderline = bodyPaint && !!textOriginOffset && !hasTab && uniformUnderline && underlineEnd === position
         && !hasInlineImages && !hasEscapement && !hasRunBorders && !underlineStyle?.rotation
         && !underlineStyle?.outline && !underlineStyle?.shadow && !underlineStyle?.emboss && !underlineStyle?.imprint;
+      const commonUnderline = !localUnderline && bodyPaint && !!textOriginOffset && !hasTab
+        && colorOnlyUnderline && underlineEnd === position && !hasInlineImages && !hasEscapement && !hasRunBorders;
       // Ordinary untracked body decorations use the PDF1 integer device span,
       // independently of glyph paint and line-fitting advances.
       const deviceUnderline = localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2 || underlineStyle?.underline === 3 || underlineStyle?.underline === 5 || underlineStyle?.underline === 6)
@@ -2110,7 +2113,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           // Common underlines use the logical origin; uniform and isolated ones
           // use the text paint origin. Both serialize relative to the baseline.
           await pdf.append(`1 0 0 1 ${left + (local ? textOriginOffset : 0)} ${y + rise} cm\n`);
-          await pdf.append(`${paint} RG\n${thickness} w\n0 ${offset} m\n${local && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : right - left} ${offset} l\nS\n`);
+          // Writer stretches a common portion to its rounded twip width before
+          // truncating to the PDF device span; glyph paint keeps its own advances.
+          const common = !local && commonUnderline
+            && !active.shadow && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.position
+            && !active.smallCaps && !active.emphasis && !wordSpacing && (active.horizontalScale ?? 100) === 100;
+          const span = common ? Math.trunc(Math.round(width * 20) / 2) / 10
+            : local && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : right - left;
+          await pdf.append(`${paint} RG\n${thickness} w\n0 ${offset} m\n${span} ${offset} l\nS\n`);
         }
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         singleUnderline = undefined;

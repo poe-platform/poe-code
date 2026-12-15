@@ -291,50 +291,78 @@ it(`keeps common and isolated underline origins independent across ${color} (${r
   }
 });
 
-// Common portions recorded from Matbee LibreOffice WASM 2.7.2. Their spans
-// already agree; a baseline-relative path preserves the reference's raster rounding.
+// Common and uniform portion spans recorded from Matbee LibreOffice WASM 2.7.2.
+// Common spans round the complete formatting portion before device conversion.
 for (const route of ["command", "sync"] as const)
-for (const [family, segments, widths, offset, thickness] of [
-  ["Times New Roman", ["xxxx ", "xxxx"], [27, 24], 1.4, 0.7],
-  ["Courier New", ["iiii ", "nnnnn"], [36, 36], 1.9, 0.8],
-  ["Courier New", ["mmmmmmm ", "iiii"], [57.6, 28.8], 1.9, 0.8],
-  ["Courier New", ["Visible ", "text"], [57.6, 28.8], 1.9, 0.8],
-  ["Courier New", ["xxxx ", "xxxx"], [36, 28.8], 1.9, 0.8]
-] as const) for (const boundary of ["text", "underline"] as const)
+for (const [family, segments, widths, offset, thickness, uniformWidth] of [
+  ["Arial", ["iiii ", "nnnnn"], [14, 33.3], 1.3, 0.6, 47.3],
+  ["Arial", ["mmmmmmm ", "iiii"], [73.3, 10.6], 1.3, 0.6, 83.9],
+  ["Arial", ["Visible ", "text"], [38.7, 19.3], 1.3, 0.6, 58],
+  ["Arial", ["xxxx ", "xxxx"], [27.3, 24], 1.3, 0.6, 51.3],
+  ["Times New Roman", ["iiii ", "nnnnn"], [16.3, 30], 1.4, 0.7, 46.3],
+  ["Times New Roman", ["mmmmmmm ", "iiii"], [68.3, 13.3], 1.4, 0.7, 81.6],
+  ["Times New Roman", ["Visible ", "text"], [37.6, 18], 1.4, 0.7, 55.6],
+  ["Times New Roman", ["xxxx ", "xxxx"], [27, 24], 1.4, 0.7, 51],
+  ["Courier New", ["iiii ", "nnnnn"], [36, 36], 1.9, 0.8, 72],
+  ["Courier New", ["mmmmmmm ", "iiii"], [57.6, 28.8], 1.9, 0.8, 86.4],
+  ["Courier New", ["Visible ", "text"], [57.6, 28.8], 1.9, 0.8, 86.4],
+  ["Courier New", ["xxxx ", "xxxx"], [36, 28.8], 1.9, 0.8, 64.8]
+] as const) for (const boundary of ["text", "underline", "uniform"] as const)
 it(`frames common ${family} ${JSON.stringify(segments)} underlines across ${boundary} color (${route})`, async () => {
   const properties = `<w:rFonts w:ascii="${family}"/><w:sz w:val="24"/>`;
-  const body = (underlined: boolean) => `<w:p>${segments.map((text, index) => run(text, properties
-    + `<w:u w:val="${underlined ? "single" : "none"}"${index && boundary === "underline" ? ' w:color="CC0000"' : ""}/>`
-    + (index && boundary === "text" ? '<w:color w:val="CC0000"/>' : ""))).join("")}</w:p>`;
-  const actual = await convert(body(true), route), plain = await convert(body(false), route);
-  assert.deepEqual(actual.glyphs, plain.glyphs, "the path frame leaves every selectable glyph unchanged");
+  const body = (underlined: boolean, colorBoundary: string = boundary) => `<w:p>${segments.map((text, index) => run(text, properties
+    + `<w:u w:val="${underlined ? "single" : "none"}"${index && colorBoundary === "underline" ? ' w:color="CC0000"' : ""}/>`
+    + (index && colorBoundary === "text" ? '<w:color w:val="CC0000"/>' : ""))).join("")}</w:p>`;
+  // Removing underline color also removes that formatting boundary. Retain it
+  // with text color in the plain control and compare the glyph paint separately.
+  const actual = await convert(body(true), route), plain = await convert(body(false, boundary === "underline" ? "text" : boundary), route);
+  for (const [index, glyph] of actual.glyphs.entries()) {
+    const control = plain.glyphs[index]!;
+    assert.ok(glyph.outline);
+    assert.deepEqual(glyph, {...control, color: glyph.color, outline: glyph.outline.fillColor ? {...control.outline, fillColor: glyph.outline.fillColor} : control.outline}, "decoration leaves every selectable glyph unchanged");
+    assert.deepEqual(glyph.color, {r: boundary === "text" && index >= segments[0].length ? 0.8 : 0, g: 0, b: 0});
+  }
   assert.equal(actual.glyphs.map(glyph => glyph.unicode).join(""), segments.join(""));
   assert.equal(plain.paths.length, 0);
-  assert.equal(actual.paths.length, 2, "each color keeps its own stroke");
-  let left = 72;
+  assert.equal(actual.paths.length, boundary === "uniform" ? 1 : 2, "each color keeps its own stroke");
   for (const [index, path] of actual.paths.entries()) {
     const [start, end] = path.segments;
     assert.ok(start?.kind === "move" && end?.kind === "line");
     const baseline = actual.glyphs[0]!.baselineY;
-    assert.ok(Math.abs(start.x - left) < 1e-9, "common underlines keep the logical origin without a text-paint shift");
-    assert.ok(Math.abs(end.x - start.x - widths[index]!) < 1e-9, "preserve the existing span");
+    const glyph = actual.glyphs[index ? segments[0].length : 0]!;
+    assert.ok(Math.abs(start.x - glyph.matrix[4] + (boundary === "uniform" ? 0 : 0.1)) < 1e-6, "preserve the logical common origin and uniform text-paint origin");
+    const width = boundary === "uniform" ? uniformWidth : widths[index]!;
+    assert.ok(Math.abs(end.x - start.x - width) < 1e-9, `span ${end.x - start.x}, expected ${width}`);
     assert.equal(start.y, baseline - offset);
     assert.equal(end.y, start.y);
     assert.equal(path.strokeWidth, thickness);
     assert.deepEqual(path.strokeColor, {r: index ? 0.8 : 0, g: 0, b: 0});
     assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, start.x, baseline]);
-    left += widths[index]!;
   }
 });
 
 for (const route of ["file", "async"] as const)
-it(`frames a common underline through ${route}`, async () => {
-  const properties = '<w:rFonts w:ascii="Courier New"/><w:sz w:val="24"/><w:u w:val="single"/>';
-  const actual = await convert(`<w:p>${run("xxxx ", properties)}${run("xxxx", properties + '<w:color w:val="CC0000"/>')}</w:p>`, route);
+it(`measures a common underline through ${route}`, async () => {
+  const properties = '<w:rFonts w:ascii="Times New Roman"/><w:sz w:val="24"/><w:u w:val="single"/>';
+  const actual = await convert(`<w:p>${run("Visible ", properties)}${run("text", properties + '<w:color w:val="CC0000"/>')}</w:p>`, route);
   assert.equal(actual.paths.length, 2);
-  for (const path of actual.paths) {
-    const start = path.segments[0]!;
-    assert.ok(start.kind === "move");
+  for (const [index, path] of actual.paths.entries()) {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.ok(Math.abs(end.x - start.x - [37.6, 18][index]!) < 1e-9);
     assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, start.x, actual.glyphs[0]!.baselineY]);
   }
+});
+
+for (const route of ["command", "sync"] as const)
+it(`measures a whole common portion across equivalent XML splits (${route})`, async () => {
+  const properties = '<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:u w:val="single"/>';
+  const suffix = run("text", properties + '<w:color w:val="CC0000"/>');
+  const whole = await convert(`<w:p>${run("Visible ", properties)}${suffix}</w:p>`, route);
+  const split = await convert(`<w:p>${["Vis", "ible", " "].map(text => run(text, properties)).join("")}${suffix}</w:p>`, route);
+  assert.deepEqual(split.paths, whole.paths);
+  assert.deepEqual(split.glyphs, whole.glyphs);
+  const [start, end] = split.paths[0]!.segments;
+  assert.ok(start?.kind === "move" && end?.kind === "line");
+  assert.ok(Math.abs(end.x - start.x - 38.7) < 1e-9);
 });

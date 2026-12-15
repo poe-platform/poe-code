@@ -1759,6 +1759,11 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         && !underlineStyle.image && !underlineStyle.escapementSize && !underlineStyle.border && !underlineStyle.rotation
         && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint;
       const isolatedUnderlines = new Set<typeof styles[number]>();
+      const commonUnderline = !localUnderline && bodyPaint && !!textOriginOffset && !!underlineStyle && !text.includes("\t")
+        && underlineStyle.start === 0 && styles.at(-1)!.end === text.length
+        && styles.every((style, index) => (!index || style.start === styles[index - 1]!.end)
+          && sameDocxRunProperties({...underlineStyle, color: style.color, underlineColor: style.underlineColor}, style))
+        && !underlineStyle.image && underlineStyle.escapementSize === undefined && !underlineStyle.border;
       if (!localUnderline && bodyPaint && textOriginOffset && !text.includes("\t")
         && !styles.some(style => style.image || style.escapementSize !== undefined || style.border)) {
         for (let first = 0; first < styles.length;) {
@@ -2284,7 +2289,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             // Keep common underlines at their logical origin while serializing
             // the same geometry relative to the existing text baseline.
-            page.drawLine({...options, x1: 0, x2: local && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : options.x2 - left, y1: options.y1 - baseline, y2: options.y2 - baseline});
+            // Round the complete common portion in twips before device conversion.
+            const common = !local && commonUnderline
+              && !style.shadow && !style.characterSpacing && !style.autoKerning && !style.verticalAlign && !style.position
+              && !style.smallCaps && !style.emphasis && !wordSpacing && (style.horizontalScale ?? 100) === 100;
+            const span = common ? Math.trunc(Math.round(width * 20) / 2) / 10
+              : local && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : options.x2 - left;
+            page.drawLine({...options, x1: 0, x2: span, y1: options.y1 - baseline, y2: options.y2 - baseline});
             const content = page.getContentAst(), drawing = content.pop()!;
             content.push({kind: "graphics-group", ops: [
               {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, left + (local ? textOriginOffset : 0), baseline].map(value => cosNumber(value))}, drawing

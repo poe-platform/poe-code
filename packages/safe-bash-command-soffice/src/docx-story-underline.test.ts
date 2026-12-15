@@ -6,6 +6,7 @@ import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import commonWidthReference from "./fixtures/docx-story-common-width/metrics.json" with {type: "json"};
 import spaceReference from "./fixtures/docx-story-space-underline/metrics.json" with {type: "json"};
 import commonReference from "./fixtures/docx-story-common-underline/metrics.json" with {type: "json"};
 import widthReference from "./fixtures/docx-story-underline-width/metrics.json" with {type: "json"};
@@ -159,7 +160,7 @@ for (const decoration of ["double", "words", "common", "spaces"] as const)
 for (const route of ["command", "file"] as const)
 for (const failure of ["input limit", "output limit", "storage failure", "cancel conversion", "cancel publication"] as const)
 it(`keeps ${decoration} story underlines bounded and output atomic on ${failure} (${route})`, async t => {
-  const input = decoration === "spaces" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-space-underline/story-origin-spaces-header-single-internal.docx", import.meta.url))) : decoration === "common" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-common-underline/header-mixed-color.docx", import.meta.url))) : styled("header", decoration, true), saved = new TextEncoder().encode("existing PDF"), fs = createMemoryFuseFileSystem();
+  const input = decoration === "spaces" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-space-underline/story-origin-spaces-header-single-internal.docx", import.meta.url))) : decoration === "common" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-common-width/story-common-width-rounded-header-arial-single.docx", import.meta.url))) : styled("header", decoration, true), saved = new TextEncoder().encode("existing PDF"), fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), stopped = new Error(failure), scratch = new Set<unknown>();
   let created = 0, closed = 0;
   const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), publish = fs.publish!.bind(fs);
@@ -232,9 +233,11 @@ it(`aligns ${control.story} underline geometry for ${control.id} (${route})`, as
 // common underline origin; uniform runs retain the text-device correction.
 // Space controls retain leading/internal spaces and trim trailing spaces, with
 // both single and dotted endpoints measured independently of glyph placement.
-for (const [directory, measurements] of [["docx-story-common-underline", commonReference], ["docx-story-space-underline", spaceReference]] as const)
+// Common widths cover three fonts and rounding-up portions (Arial "Visible "
+// and Times "text"); the independently measured gaps must remain separate.
+for (const [directory, measurements] of [["docx-story-common-underline", commonReference], ["docx-story-space-underline", spaceReference], ["docx-story-common-width", commonWidthReference]] as const)
 for (const route of ["sync", "file", "async", "command"] as const)
-for (const sample of measurements.filter(row => route === "sync" || route === "file" || (row.mode === "mixed-color" || row.mode === "internal")))
+for (const sample of measurements.filter(row => route === "sync" || route === "file" || (row.mode === "mixed-color" || row.mode === "internal" || row.id.includes("rounded") && row.id.endsWith("arial-single"))))
 it(`keeps ${sample.id} story underline origins and glyphs (${route})`, async () => {
   const input = new Uint8Array(readFileSync(new URL(`./fixtures/${directory}/${sample.id}.docx`, import.meta.url)));
   const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();

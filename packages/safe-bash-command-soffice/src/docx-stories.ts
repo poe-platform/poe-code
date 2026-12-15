@@ -57,7 +57,7 @@ export interface DocxStoryLine<Image> {
   spaceAfter?: number;
   /** Baseline below the line top; height also includes descent and spacing. */
   ascent?: number;
-  runs: ({text: string; x: number; tabWidth?: number; breakSpace?: number; borderSpace?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number})[];
+  runs: ({text: string; x: number; commonUnderlineWidth?: number; tabWidth?: number; breakSpace?: number; borderSpace?: number} & DocxStoryStyle | {image: Image; x: number; width: number; height: number})[];
 }
 
 export interface DocxStories<Image = Uint8Array> {
@@ -762,6 +762,17 @@ export class DocxStoryLines<Image = never> {
       && !first.outline && !first.shadow && !first.emboss && !first.imprint
       && this.runs.every(run => "text" in run && sameStoryRunProperties({...first, color: run.color, underlineColor: run.underlineColor}, run))
       && this.runs.some(run => "text" in run && (run.color !== first.color || run.underlineColor !== first.underlineColor));
+    if (this.twipAlignment && commonUnderline && (first.underline === true || first.underline === 1)
+      && !first.characterSpacing && !first.autoKerning && !first.layoutSize && !first.smallCaps && !first.emphasis
+      && (first.horizontalScale ?? 100) === 100) {
+      for (const run of this.runs) if ("text" in run && !run.breakSpace
+        && [...run.text].every(character => character >= " " && character <= "~")) {
+        // Common portions stretch to a whole-twip font width before the PDF
+        // device truncates to tenths of a point. Isolated underlines do not.
+        const width = docxFitWidth(run.text, run.size ?? 11, !!run.bold, !!run.italic, run.fontFamily);
+        run.commonUnderlineWidth = Math.floor(Math.round(width * 20) / 2) / 10;
+      }
+    }
     this.lines.push({height, direction: this.direction, ...(ascent === undefined ? {} : {ascent}), ...(commonUnderline ? {commonUnderline: true} : {}), runs: this.runs});
     this.usedHeight += height;
     this.hasTab = false;

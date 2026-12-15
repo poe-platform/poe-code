@@ -3122,7 +3122,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               && !run.outline && !run.shadow && !run.emboss && !run.imprint && !run.breakSpace
               && [...run.text].every(character => character >= " " && character <= "~")
               ? Math.trunc(docxFitWidth(run.text, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily) * scale * 10 + 1e-9) / 10 : undefined;
-            const underlineAdvance = deviceUnderlineWidth ?? advance + (run.breakSpace ?? 0)
+            const underlineAdvance = run.commonUnderlineWidth ?? deviceUnderlineWidth ?? advance + (run.breakSpace ?? 0)
               + ((run.underline === 2 || (run.underline === 1 || run.underline === true) && !run.outline) && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);
             // Keep arithmetic local; common underlines start at layout, not glyph paint.
             const localUnderline = !!run.underline && !!textOriginOffset;

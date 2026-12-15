@@ -46,6 +46,7 @@ export function enterCellText(book: Workbook, range: CellRange, text: string, co
     maximumNodes: context.limits.workbookWork ?? context.limits.inputBytes + context.limits.cells * 32
   }) : undefined;
   const cells = [...sheet.cells], positions = new Map(cells.map((cell, index) => [`${cell.row}:${cell.column}`, index]));
+  const blankFormulaEntries = new Set<Cell>();
   for (let row = range.startRow; row <= range.endRow; row++) {
     context.signal.throwIfAborted();
     for (let column = range.startColumn; column <= range.endColumn; column++) {
@@ -56,15 +57,17 @@ export function enterCellText(book: Workbook, range: CellRange, text: string, co
         ...(previous?.format === undefined ? {} : { format: previous.format }),
         ...(node ? { value: { kind: "blank" }, formula: relocateFormula(formulaText!, node, row - range.startRow, column - range.startColumn), formulaDirty: true }
           : inferred!) };
+      if (node && (!previous || (previous.cachedResult ?? previous.value).kind === "blank")) blankFormulaEntries.add(cell);
       if (index === undefined) { positions.set(key, cells.length); cells.push(cell); }
       else cells[index] = cell;
     }
   }
-  // A range entry clears non-corner cells of every overlapping merge.
+  // Native merge cleanup precedes recalculation and skips formulas entered over blank values.
   for (const merge of sheet.merges ?? []) {
     if (merge.startRow > range.endRow || merge.endRow < range.startRow || merge.startColumn > range.endColumn || merge.endColumn < range.startColumn) continue;
     for (let index = 0; index < cells.length; index++) {
       const cell = cells[index]!;
+      if (blankFormulaEntries.has(cell)) continue;
       if (cell.row >= merge.startRow && cell.row <= merge.endRow && cell.column >= merge.startColumn && cell.column <= merge.endColumn &&
         (cell.row !== merge.startRow || cell.column !== merge.startColumn)) {
         const { formula: ignoredFormula, cachedResult: ignoredCachedResult, formulaDirty: ignoredFormulaDirty,

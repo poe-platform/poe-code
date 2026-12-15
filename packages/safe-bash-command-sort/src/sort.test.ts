@@ -819,7 +819,9 @@ for (const [label, flags, count, width] of [
   assert.deepEqual(Buffer.from(await readFuseFile(ctx.fs, "/work/input")), input);
   assert.equal((await statFusePath(ctx.fs, "/work/output")).ino, initial.ino);
   assert.deepEqual(writes, snapshots);
-  assert.equal(writes.length, Math.ceil(expected.length / 16384));
+  // Whole fragments may leave space at the end of a batch.
+  assert.ok(writes.length <= 2 * Math.ceil(expected.length / 16384));
+  if (expected.length <= 16384) assert.equal(writes.length, expected.length ? 1 : 0);
   assert.ok(writes.every(bytes => bytes.length <= 16384));
 });
 

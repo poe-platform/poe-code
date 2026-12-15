@@ -435,14 +435,33 @@ async function emitRecords(context: CommandContext, records: ByteSource, destina
   }
   assertCommandRequirements(context, textOutputRequirements, ["output"]);
   const destinationOutput = await openFileOutput(context, pathOf(context, destination), { flag: "w" });
-  const buffered = incremental ? undefined : createBufferedOutput(destinationOutput.sink, destinationOutput.signal);
+  let pending: Uint8Array[] = [];
+  let size = 0;
+  const flush = async (): Promise<void> => {
+    destinationOutput.signal.throwIfAborted();
+    if (!pending.length) return;
+    const batch = pending;
+    pending = [];
+    size = 0;
+    await destinationOutput.writeRecords(batch);
+  };
   try {
-    for await (const bytes of records) await (buffered ?? destinationOutput.sink).write(bytes);
-    await buffered?.flush();
+    for await (const bytes of records) {
+      destinationOutput.signal.throwIfAborted();
+      if (incremental) await destinationOutput.sink.write(bytes);
+      else {
+        // Keep each record fragment and delimiter intact for quota admission.
+        if (size + bytes.length > 16_384) await flush();
+        pending.push(bytes.slice());
+        size += bytes.length;
+        if (size === 16_384) await flush();
+      }
+    }
+    await flush();
     await destinationOutput.finish();
   } catch (error) {
     // Preserve the emitted prefix on a producer failure; failed or cancelled sinks cannot flush again.
-    await buffered?.flush().catch(() => {});
+    await flush().catch(() => {});
     await destinationOutput.abort(error);
     throw error;
   }

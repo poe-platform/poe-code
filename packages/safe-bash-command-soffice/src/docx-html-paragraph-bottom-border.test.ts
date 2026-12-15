@@ -6,7 +6,7 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeFileCli } from "./index.js";
 
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-for (const edge of ["bottom", "top"] as const) {
+for (const edge of ["bottom", "top", "left"] as const) {
   const border = (color = "FF0000", size = 8) => `<w:pBdr><w:${edge} w:val="single" w:sz="${size}" w:color="${color}" w:space="0"/></w:pBdr>`;
   const none = `<w:pBdr><w:${edge} w:val="none"/></w:pBdr>`;
   const paragraph = (text: string, properties = "", run = "") => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr>${run}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
@@ -24,7 +24,7 @@ for (const edge of ["bottom", "top"] as const) {
     ...["double", "dashed"].map(style => ({name: style, properties: `<w:pStyle w:val="Red"/><w:pBdr><w:${edge} w:val="${style}" w:sz="8" w:color="FF0000"/></w:pBdr>`, fill: undefined})),
     {name: "spaced", properties: '<w:pStyle w:val="Red"/>' + border().replace('w:space="0"', 'w:space="2"'), fill: undefined},
     {name: "theme", properties: '<w:pStyle w:val="Red"/>' + border().replace('w:color="FF0000"', 'w:color="FF0000" w:themeColor="accent1"'), fill: undefined},
-    {name: "other edge", properties: border().replaceAll(`w:${edge}`, "w:left"), fill: undefined},
+    {name: "other edge", properties: border().replaceAll(`w:${edge}`, "w:right"), fill: undefined},
     {name: "inherited reset", properties: '<w:pStyle w:val="Reset"/>', fill: "none"}
   ];
   const inputFor = (properties: string, defaults = "", run = "") => createStoredZipArchive({
@@ -62,9 +62,8 @@ for (const edge of ["bottom", "top"] as const) {
         assert.ok(target.trim().startsWith(opening), test.name + ": " + html);
         assert.ok(target.includes("Target"));
         for (const text of ["Before", "After"]) assert.ok(html.includes(`<p style="margin-bottom:0pt;line-height:100%;border-${edge}:none">${text}</p>`));
-        assert.equal(html.includes(`border-${edge === "top" ? "bottom" : "top"}:`), false);
-        assert.equal(html.includes("border-left:"), false);
-        assert.equal(html.includes("border-right:"), false);
+        for (const other of ["top", "bottom", "left", "right"])
+          if (other !== edge) assert.equal(html.includes(`border-${other}:`), false);
 
       }
     });

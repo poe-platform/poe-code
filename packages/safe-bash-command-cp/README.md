@@ -30,6 +30,8 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
+Interactive overwrites (`-i`) accept responses starting with `y` or `Y` in the C/POSIX profile, including C UTF-8. The supported `en_US.UTF-8` and `en_US.utf8` profiles also accept `+` and `1`. The first nonempty value of `LC_ALL`, `LC_MESSAGES`, then `LANG` selects the profile; other names use C/POSIX. Prompts and diagnostics remain in English. Declined overwrites and invalid arguments return status 1; invalid arguments include a `cp --help` hint.
+
 New entries respect the shell umask. `-p` or `--preserve=mode` retains source permissions; recursive copies continue after per-entry errors and return status 1 if any entry failed. `--parents` retains source directories beneath an existing destination, preserving newly created ancestors with `-p` or `-a` while leaving existing ancestor metadata alone.
 
 Source reads and destination publication require the filesystem's supported capabilities. `-a` and `--preserve=all` preserve mode, matching ownership, timestamps (including symbolic links), and hard-link relationships. The sandbox has no ACL or security-context/extended-attribute write capability; these are omitted by archive/all, and explicit `--preserve=context` or `--preserve=xattr` requests fail before copying. Ownership changes remain unsupported; differing owners fail explicitly. `maxDirectoryEntries` and `maxRecursiveDirectoryDepth` default to `Infinity`.

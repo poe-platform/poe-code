@@ -437,7 +437,12 @@ export function createCpCommand(configuration: CpCommandsOptions = {}): CommandD
       const mask: unknown = Reflect.get(originalContext.fs, creationUmask);
       const parsed = { ...copyOptions(context), maxRecursiveDirectoryDepth, umask: typeof mask === "number" ? mask : 0o022 };
       if ((parsed.values.get("t")?.length ?? 0) > 1) throw new UsageError("multiple target directories specified");
-      const destination = await destinations(context, parsed.operands, value(parsed, "t"), parsed.flags.has("T"));
+      const targetDirectory = value(parsed, "t");
+      if (parsed.operands.length === 0) throw new UsageError("missing file operand");
+      if (parsed.operands.length === 1 && targetDirectory === undefined) {
+        throw new UsageError(`missing destination file operand after ${quoteShellOperand(parsed.operands[0]!)}`);
+      }
+      const destination = await destinations(context, parsed.operands, targetDirectory, parsed.flags.has("T"));
       const parents = parsed.flags.has("parents");
       if (parents && !destination.directory) throw new PublicDiagnostic("with --parents, the destination must be a directory");
       await preflightOperands(context, destination.sources, async operand => {
@@ -451,6 +456,8 @@ export function createCpCommand(configuration: CpCommandsOptions = {}): CommandD
       parsed.copiedLinks.clear();
       parsed.copiedTargets.clear();
       const answers = lines(readBytes(context.stdin, context.signal));
+      const messagesLocale = context.env.LC_ALL || context.env.LC_MESSAGES || context.env.LANG || "C";
+      const englishLocale = messagesLocale === "en_US.UTF-8" || messagesLocale === "en_US.utf8";
       let declined = false;
       const settings: CopyOptions = {
         ...parsed,
@@ -458,7 +465,7 @@ export function createCpCommand(configuration: CpCommandsOptions = {}): CommandD
           await writeBytes(context.stderr, new TextEncoder().encode(`cp: overwrite ${quoteShellOperand(operand)}? `), context.signal);
           const answer = await answers.next();
           const first = answer.done ? undefined : answer.value.bytes[0];
-          const accepted = first === 0x79 || first === 0x59;
+          const accepted = first === 0x79 || first === 0x59 || englishLocale && (first === 0x2b || first === 0x31);
           if (!accepted) declined = true;
           return accepted;
         } } : {},
@@ -475,6 +482,9 @@ export function createCpCommand(configuration: CpCommandsOptions = {}): CommandD
         });
         return { exitCode: declined || copyExitCode !== 0 ? 1 : result.exitCode };
       } finally { await answers.return(undefined); }
+      } catch (error) {
+        if (error instanceof UsageError) throw new PublicDiagnostic(`${error.message}\nTry 'cp --help' for more information.`);
+        throw error;
       } finally { await fs.destroy(); }
     }), runtimeIdentity: commandRuntimeIdentity, filesystemRequirements: filesystemCommandRequirements.cp };
 }

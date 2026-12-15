@@ -115,7 +115,7 @@ for (const option of ["--update=invalid", "--update=", "--no-preserve=invalid", 
     const fs = await fixture();
     await writeFuseFile(fs, "/work/target", new TextEncoder().encode("keep"));
     const result = await run(fs, [option, "source", "target"]);
-    assert.equal(result.exitCode, 2);
+    assert.equal(result.exitCode, 1);
     assert.ok(result.stderr.includes("invalid argument"), result.stderr);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/target")), "keep");
   });
@@ -198,3 +198,26 @@ test("cp --preserve=all keeps regular-file metadata and hard links", async () =>
   assert.equal(source.gid, 0);
   assert.equal(source.ino, alias.ino);
 });
+
+// Recorded GNU coreutils 9.4 diagnostics in LC_ALL=C.
+for (const [args, message] of [
+  [[], "missing file operand"],
+  [["source"], "missing destination file operand after 'source'"],
+  [["-t", "."], "missing file operand"],
+  [["--bad", "source", "target"], "unrecognized option '--bad'"],
+  [["-Z"], "invalid option -- 'Z'"],
+  [["-t"], "option requires an argument -- 't'"],
+  [["--target-directory"], "option '--target-directory' requires an argument"],
+  [["-ls", "source", "target"], "cannot make both hard and symbolic links"],
+] as const) {
+  test(`cp reports a usage error for ${args.join(" ")}`, async () => {
+    const fs = await fixture();
+    try {
+      await writeFuseFile(fs, "/work/target", new TextEncoder().encode("keep"));
+      assert.deepEqual(await run(fs, [...args]), {
+        exitCode: 1, stdout: "", stderr: `cp: ${message}\nTry 'cp --help' for more information.\n`,
+      });
+      assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/target")), "keep");
+    } finally { await fs.destroy(); }
+  });
+}

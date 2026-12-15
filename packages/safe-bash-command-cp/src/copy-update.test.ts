@@ -61,7 +61,7 @@ for (const args of [["-p", "--no-preserve=mode"], ["-p", "--no-preserve", "mode"
 test("cp rejects invalid update and no-preserve values before writing", async () => {
   for (const option of ["--update=invalid", "--no-preserve=invalid"]) {
     const fs = await fixture();
-    assert.equal((await run(fs, [option, "a", "b"])).exitCode, 2);
+    assert.equal((await run(fs, [option, "a", "b"])).exitCode, 1);
     assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/b")), "y\n");
   }
 });

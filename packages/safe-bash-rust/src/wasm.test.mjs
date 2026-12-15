@@ -12073,10 +12073,14 @@ test("pdftk reads inherited form values, widget states and choice options from e
     }
     for (const target of ["-","fields.fdf"]){
       const cmd="pdftk in input_pw reader generate_fdf output "+target;
-      const jr=await js.exec(cmd),rr=await rust.exec(cmd);assert.equal(rr.exitCode,0,rr.stderr);
-      const fdf=async (f,r)=>target==="-"?r.stdout:Buffer.from(await readFuseFile(f, "/fields.fdf")).toString();
-      const actual=await fdf(rust.fs,rr),expected=await fdf(fs,jr);
-      assert.match(expected,/\/Kids \[ << \/T \(name\)/);assert.equal(actual,expected);
+      const rr=await rust.exec(cmd);assert.equal(rr.exitCode,0,rr.stderr);
+      const actual=target==="-"?rr.stdout:Buffer.from(await readFuseFile(rust.fs, "/fields.fdf")).toString();
+      // Non-ASCII PDF text strings use UTF-16BE, including the parent name.
+      const expected="%FDF-1.2\n1 0 obj\n<< /FDF << /Fields [\n" +
+        "  << /T <FEFF005200E90076006900650077> /Kids [ << /T (name) /V <FEFF004C00E90061> >> ] >>\n" +
+        "  << /T (colors) /V [ (rouge) (Blue) ] >>\n  << /T (ok) /V /Approved >>\n" +
+        "] >> >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+      assert.equal(actual,expected);
     }
   } finally{await rust.dispose();}
 });

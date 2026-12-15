@@ -223,11 +223,27 @@ export async function writeFileOperand(context: CommandContext, plan: Operand, o
         yield* output;
         await unchangedSource({ ...context, signal }, plan);
       };
+      const source = plan.sourceStat;
+      const mode = parent.attr.permissions !== true || source?.mode === undefined ? {} : { mode: source.mode & 0o7777 };
       const entry = await plan.fs.publish!(parent.ino, parent.name, checked(), {
         expected: plan.destinationEntry?.attr.revision ?? null, ancestors: parent.ancestors, maxBytes: stagingLimit,
-        ...(parent.attr.permissions !== true || plan.sourceStat?.mode === undefined ? {} : { mode: plan.sourceStat.mode & 0o777 }), signal,
+        ...mode,
+        ...(source?.atimeNs === undefined ? {} : { atimeNs: source.atimeNs }),
+        ...(source?.mtimeNs === undefined ? {} : { mtimeNs: source.mtimeNs }), signal,
       });
-      await plan.fs.forget(entry.ino, 1);
+      try {
+        if (plan.fs.setattr && entry.attr.revision !== undefined && source?.uid !== undefined && source.gid !== undefined
+          && (entry.attr.uid !== source.uid || entry.attr.gid !== source.gid)) {
+          try {
+            await plan.fs.setattr(entry.ino, { uid: source.uid, gid: source.gid, ...mode }, undefined, {
+              expected: entry.attr.revision, ancestors: parent.ancestors, signal,
+            });
+          } catch (error) {
+            signal.throwIfAborted();
+            if (!["EPERM", "EACCES", "ENOTSUP"].includes(codeOf(error) ?? "")) throw error;
+          }
+        }
+      } finally { await plan.fs.forget(entry.ino, 1); }
     }, { ...options, force: options.format === "bzip2" && options.force }, operation.signal, stagingLimit, decodedBudget));
     if (!options.keep && plan.sourceParent) {
       await operation.run(() => plan.fs.unlink!(plan.sourceParent!.ino, plan.sourceParent!.name, { expected: plan.sourceEntry!.attr.revision!, ancestors: plan.sourceParent!.ancestors, signal: operation.signal }));

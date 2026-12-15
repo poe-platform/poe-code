@@ -34,4 +34,6 @@ Applications do not need to import this internal engine separately. The command 
 
 Codec I/O uses 64 KiB windows, which do not cap total input or decoded output. Set command limits for total work and decoded bytes. The synchronous shell path accepts at most 64 KiB input per operand and 128 KiB total output; larger work uses the asynchronous path. Cancellation, awaited writes, retained input ownership, and staged-file cleanup remain part of the transfer contract.
 
+File output preserves source access and modification timestamps and all permission bits where the filesystem supports them. Ownership is restored through the retained output inode when permitted; unsupported or denied ownership changes leave the filesystem-assigned owner intact. Other metadata failures retain the source.
+
 See [gzip](../safe-bash-command-gzip/README.md), [xz](../safe-bash-command-xz/README.md), and [zstd](../safe-bash-command-zstd/README.md).

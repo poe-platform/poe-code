@@ -21,25 +21,29 @@ export function resolveInputLimit(options: ByteInputOptions): number {
 
 export class ByteInputBudget {
   #bytes = 0;
-  #failure: FsError | undefined;
+  #failure: { error: unknown } | undefined;
 
   constructor(readonly maxInputBytes: number, readonly inputBudget?: CommandContext["inputBudget"]) {}
 
   assertOpen(signal: AbortSignal): void {
     signal.throwIfAborted();
-    if (this.#failure) throw this.#failure;
+    if (this.#failure) throw this.#failure.error;
   }
 
   async *read(source: ByteSource, signal: AbortSignal): ByteSource {
     this.assertOpen(signal);
     for await (const chunk of readBytes(source, signal)) {
       this.assertOpen(signal);
-      if (chunk.byteLength > this.maxInputBytes - this.#bytes) {
-        this.#failure = new FsError("EFBIG", { message: "byte command input limit exceeded" });
-        throw this.#failure;
+      try {
+        if (chunk.byteLength > this.maxInputBytes - this.#bytes) {
+          throw new FsError("EFBIG", { message: "byte command input limit exceeded" });
+        }
+        this.#bytes += chunk.byteLength;
+        this.inputBudget?.check(this.#bytes);
+      } catch (error) {
+        this.#failure = { error };
+        throw error;
       }
-      this.#bytes += chunk.byteLength;
-      this.inputBudget?.check(this.#bytes);
       yield chunk;
       this.assertOpen(signal);
     }

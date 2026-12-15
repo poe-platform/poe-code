@@ -85,7 +85,7 @@ fn cid_font_types_page_selection_and_substitution_remain_distinct() {
             "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 5 0 R >> >> >>".into(),
             "<< /Type /Page /Parent 2 0 R /Resources << /Font << /F2 6 0 R >> >> >>".into(),
             "<< /Type /Font /Subtype /Type0 /BaseFont /ABCDEF+Example /Encoding /Identity-H /DescendantFonts [7 0 R] >>".into(),
-            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>".into(),
+            "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>".into(),
             format!("<< /Type /Font /Subtype /{descendant} /FontDescriptor 8 0 R >>"),
             "<< /Type /FontDescriptor /FontFile3 9 0 R >>".into(),
             program.into(),
@@ -114,7 +114,7 @@ fn cid_font_types_page_selection_and_substitution_remain_distinct() {
         );
         let helvetica = format!(
             "{:<36} {:<17} {:<16} no  no  no       6  0",
-            "Helvetica", "Type 1", "Builtin"
+            "Helvetica", "Type 1", "WinAnsi"
         );
         assert_eq!(rows(pdf, &[]), [cid.clone(), helvetica.clone()]);
         assert_eq!(rows(pdf, &["-l", "1"]), [cid]);

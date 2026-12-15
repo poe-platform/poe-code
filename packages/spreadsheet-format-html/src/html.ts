@@ -192,7 +192,7 @@ export function probeHtml(bytes: Uint8Array, context: CapabilityContext): boolea
   context.signal.throwIfAborted();
   if (bytes.length > context.limits.inputBytes) limit("input bytes");
   const prefix = bytes.subarray(0, Math.min(bytes.length, 200));
-  const encoding = prefix[1] === 0 ? "utf-16le" : prefix[0] === 0 || prefix[0] === 0xfe && prefix[1] === 0xff ? "utf-16be" : "utf-8";
+  const encoding = prefix[0] === 0xff && prefix[1] === 0xfe || prefix[1] === 0 ? "utf-16le" : prefix[0] === 0 || prefix[0] === 0xfe && prefix[1] === 0xff ? "utf-16be" : "utf-8";
   const text = new TextDecoder(encoding).decode(prefix).toLowerCase();
   return text.includes("<table") || text.includes("<html") || text.includes("<!doctype html");
 }

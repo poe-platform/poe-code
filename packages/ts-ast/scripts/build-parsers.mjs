@@ -41,6 +41,7 @@ export function parse(source, language) {
 await writeFile(root + 'dist/parsers.d.ts', `export interface SyntaxNode {
   type: string; startIndex: number; endIndex: number; isError: boolean; isMissing: boolean; isNamed: boolean;
   firstChild: SyntaxNode | null; nextSibling: SyntaxNode | null;
+  fieldNameForChild(index: number): string | null;
 }
 export declare function parse(source: string, language: string): { rootNode: SyntaxNode; delete(): void };
 `);

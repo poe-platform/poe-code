@@ -1,12 +1,18 @@
 import { patternNode, variable } from './pattern.js';
-import { walk, type CodeNode, type CodeTree, type Language } from './tree.js';
+import { walk, type CodeNode, type CodeTree, type Language, type Position } from './tree.js';
 
 /** many distinguishes a variadic capture even when it contains zero or one node. */
 export interface Capture { many?: boolean; nodes: CodeNode[]; text: string; range: [number, number] }
 export interface Match { node: CodeNode; captures: Record<string, Capture> }
 export type Pattern = string | Rule;
+export type Strictness = 'cst' | 'smart' | 'ast' | 'relaxed' | 'signature' | 'template';
+export interface ContextualPattern { context: string; selector?: string; strictness?: Strictness }
+export interface Relation extends Rule { stopBy?: 'neighbor' | 'end' | Rule; field?: string }
 export interface Rule {
-  pattern?: string;
+  pattern?: string | ContextualPattern;
+  nthChild?: number | string | {position: number | string; reverse?: boolean; ofRule?: Pattern};
+  range?: {start: Partial<Position> & {line: number}; end: Partial<Position> & {line: number}};
+  matches?: string;
   kind?: string;
   regex?: string;
   all?: Pattern[];
@@ -17,7 +23,6 @@ export interface Rule {
   follows?: string | Relation;
   precedes?: string | Relation;
 }
-export interface Relation extends Rule { stopBy?: 'neighbor' | 'end' | Rule }
 type Captures = Record<string, Capture>;
 type Predicate = (node: CodeNode, captures: Captures) => Captures | undefined;
 // Only aliases with matching spans in the JavaScript/TypeScript grammar belong here.
@@ -62,16 +67,22 @@ function capture(name: string, nodes: CodeNode[], owner: CodeNode, captures: Cap
   const text = new TextDecoder('utf-8', { ignoreBOM: true }).decode(new TextEncoder().encode(owner.text).slice(start - owner.range[0], end - owner.range[0]));
   return { ...captures, [name]: { many, nodes, range: [start, end], text } };
 }
-function structural(pattern: CodeNode, node: CodeNode, captures: Captures): Captures | undefined {
+function structural(pattern: CodeNode, node: CodeNode, captures: Captures, strictness: Strictness = 'smart'): Captures | undefined {
   const meta = variable(pattern);
   if (meta) {
     // Single captures match named syntax nodes, never punctuation or keywords.
     if (node.trivia || node.kind === 'ERROR' || !node.named) return undefined;
     return capture(meta.name, [node], node, captures, meta.many);
   }
-  if (pattern.kind !== node.kind) return undefined;
-  const ps = children(pattern), ns = children(node);
-  if (!ps.length && !ns.length) return pattern.text === node.text ? captures : undefined;
+  if (strictness !== 'template' && pattern.kind !== node.kind) return undefined;
+  const selected = (n: CodeNode) => {
+    if (strictness === 'cst') return n.children.filter(c => c.kind !== 'Trivia');
+    if (strictness === 'ast') return n.children.filter(named);
+    if (strictness === 'relaxed' || strictness === 'signature') return n.children.filter(c => named(c) && !c.trivia);
+    return children(n);
+  };
+  const ps = selected(pattern), ns = selected(node);
+  if (!ps.length && !ns.length) return strictness === 'signature' || pattern.text === node.text ? captures : undefined;
   function sequence(pi: number, ni: number, state: Captures): Captures | undefined {
     if (pi === ps.length) return ni === ns.length ? state : undefined;
     const p = ps[pi]!;
@@ -86,7 +97,7 @@ function structural(pattern: CodeNode, node: CodeNode, captures: Captures): Capt
       return undefined;
     }
     if (ni === ns.length) return undefined;
-    const next = structural(p, ns[ni]!, state);
+    const next = structural(p, ns[ni]!, state, strictness);
     return next && sequence(pi + 1, ni + 1, next);
   }
   return sequence(0, 0, captures);
@@ -99,24 +110,84 @@ function* siblings(node: CodeNode, direction: 'previousSibling' | 'nextSibling')
     if (sibling.kind !== 'Trivia') yield sibling;
   }
 }
-function* descendants(node: CodeNode, neighbor: boolean, stop: Predicate | undefined): IterableIterator<CodeNode> {
-  const stack = [...node.children].reverse();
-  while (stack.length) {
-    const current = stack.pop()!;
-    if (current.kind === 'Trivia') continue;
-    yield current;
-    // A stopping node is still a candidate; only its descendants are pruned.
-    if (neighbor || stop?.(current, {})) continue;
-    for (let i = current.children.length - 1; i >= 0; i--) stack.push(current.children[i]!);
+function fieldNode(node: CodeNode, field: string): CodeNode | undefined {
+  const native = node.children.find(child => child.field === field);
+  if (native) return native;
+  const nodes = node.children.filter(named);
+  switch (field) {
+    case 'function': return node.kind === 'CallExpression' ? nodes[0] : undefined;
+    case 'arguments': return nodes.find(n => n.kind === 'ArgList');
+    case 'parameters': return nodes.find(n => n.kind === 'ParamList');
+    case 'body': return nodes.find(n => n.kind === 'Block' || n.kind === 'ClassBody');
+    case 'name': return nodes.find(n => n.kind === 'VariableDefinition' || n.kind === 'PropertyDefinition');
+    case 'object': return node.kind === 'MemberExpression' ? nodes[0] : undefined;
+    case 'property': return node.kind === 'MemberExpression' ? nodes.at(-1) : undefined;
+    case 'key': return node.kind === 'Property' ? nodes[0] : undefined;
+    case 'value': return node.kind === 'Property' || node.kind === 'VariableDeclaration' ? nodes.at(-1) : undefined;
+    case 'left': return nodes[0];
+    case 'right': return nodes.at(-1);
+    case 'condition': return nodes.find(n => n.kind === 'ParenthesizedExpression');
+    case 'consequence': return nodes[1];
+    case 'alternative': return nodes[2];
+    default: throw new Error(`invalid field: ${field}`);
   }
 }
-function compile(pattern: Pattern, language: Language): Predicate {
+function named(node: CodeNode): boolean {
+  return node.named && node.kind !== 'ERROR';
+}
+function compile(pattern: Pattern, language: Language, utils: Record<string, Pattern> = {}, stack: string[] = [], depth = 0): Predicate {
+  if (depth > 64) throw new Error('rule nesting limit exceeded');
+  const sub = (rule: Pattern) => compile(rule, language, utils, stack, depth + 1);
   if (typeof pattern === 'string') {
     const parsed = patternNode(pattern, language);
     return (node, captures) => structural(parsed, node, captures);
   }
   const tests: Predicate[] = [];
-  if (pattern.pattern !== undefined) tests.push(compile(pattern.pattern, language));
+  if (pattern.pattern !== undefined) {
+    if (typeof pattern.pattern === 'string') tests.push(sub(pattern.pattern));
+    else {
+      const {context, selector, strictness = 'smart'} = pattern.pattern;
+      const select = selector ? sub({kind: selector}) : undefined;
+      const parsed = patternNode(context, language, select ? node => select(node, {}) !== undefined : undefined);
+      tests.push((node, captures) => structural(parsed, node, captures, strictness));
+    }
+  }
+  if (pattern.matches !== undefined) {
+    const id = pattern.matches;
+    if (!Object.hasOwn(utils, id)) throw new Error(`Undefined utility: ${id}`);
+    if (stack.includes(id)) throw new Error(`Cyclic utility: ${id}`);
+    tests.push(compile(utils[id]!, language, utils, [...stack, id], depth + 1));
+  }
+  if (pattern.nthChild !== undefined) {
+    const nth = typeof pattern.nthChild === 'object' ? pattern.nthChild : {position: pattern.nthChild};
+    const source = String(nth.position).replaceAll(/\s/g, '').toLowerCase();
+    const expression = source === 'odd' ? '2n+1' : source === 'even' ? '2n' : source;
+    const parts = /^([+-]?\d*)n(?:([+-]\d+))?$/.exec(expression);
+    const step = parts ? Number(parts[1] === '' || parts[1] === '+' ? 1 : parts[1] === '-' ? -1 : parts[1]) : 0;
+    const offset = parts ? Number(parts[2] ?? 0) : Number(expression);
+    if (!parts && !/^[+]?\d+$/.test(expression)) throw new Error('invalid nthChild');
+    const of = nth.ofRule && sub(nth.ofRule);
+    tests.push((node, captures) => {
+      const siblings = (node.parent?.children ?? []).filter(n => named(n) && (!of || of(n, {})));
+      if (nth.reverse) siblings.reverse();
+      const index = siblings.indexOf(node) + 1;
+      if (!index) return undefined;
+      const delta = index - offset;
+      return (step ? delta / step >= 0 && delta % step === 0 : delta === 0) ? captures : undefined;
+    });
+  }
+  if (pattern.range !== undefined) {
+    const range = pattern.range;
+    tests.push((node, captures) => {
+      if (node.start.line !== range.start.line || node.end.line !== range.end.line) return undefined;
+      let root = node;
+      while (root.parent) root = root.parent;
+      const lines = root.text.split('\n');
+      const column = (position: Position) => Array.from(new TextDecoder().decode(new TextEncoder().encode(lines[position.line] ?? '').slice(0, position.column))).length;
+      return (range.start.column === undefined || range.start.column === column(node.start)) &&
+        (range.end.column === undefined || range.end.column === column(node.end)) ? captures : undefined;
+    });
+  }
   if (pattern.kind !== undefined) {
     const kind = pattern.kind;
     const alias = ['typescript', 'tsx', 'javascript', 'jsx'].includes(language) ? kindAliases.get(kind) : undefined;
@@ -139,32 +210,45 @@ function compile(pattern: Pattern, language: Language): Predicate {
     const regex = new RegExp(pattern.regex, 'u');
     tests.push((node, captures) => regex.test(node.text) ? captures : undefined);
   }
-  for (const rule of pattern.all ?? []) tests.push(compile(rule, language));
+  for (const rule of pattern.all ?? []) tests.push(sub(rule));
   if (pattern.any !== undefined) {
-    const alternatives = pattern.any.map(rule => compile(rule, language));
+    const alternatives = pattern.any.map(rule => sub(rule));
     tests.push((node, captures) => {
       for (const test of alternatives) { const result = test(node, captures); if (result) return result; }
       return undefined;
     });
   }
   if (pattern.not !== undefined) {
-    const negative = compile(pattern.not, language);
+    const negative = sub(pattern.not);
     tests.push((node, captures) => negative(node, captures) ? undefined : captures);
   }
   for (const relation of ['inside', 'has', 'follows', 'precedes'] as const) {
     const rule = pattern[relation];
     if (rule === undefined) continue;
-    const test = compile(rule, language);
-    const stopBy = typeof rule === 'string' ? 'neighbor' : rule.stopBy ?? 'neighbor';
-    const stop = typeof stopBy === 'object' ? compile(stopBy, language) : undefined;
+    const test = sub(rule);
+    const stop = typeof rule === 'string' ? 'neighbor' : rule.stopBy ?? 'neighbor';
+    const boundary = typeof stop === 'object' ? sub(stop) : undefined;
+    const field = typeof rule === 'string' ? undefined : rule.field;
     tests.push((node, captures) => {
-      const relatives = relation === 'has' ? descendants(node, stopBy === 'neighbor', stop) :
-        relation === 'inside' ? ancestors(node) :
-        siblings(node, relation === 'follows' ? 'previousSibling' : 'nextSibling');
-      for (const relative of relatives) {
-        const result = test(relative, captures);
-        if (result) return result;
-        if (relation !== 'has' && (stopBy === 'neighbor' || stop?.(relative, {}))) break;
+      if (relation === 'has') {
+        const fieldChild = field ? fieldNode(node, field) : undefined;
+        const pending = field ? (fieldChild ? [fieldChild] : []) : [...node.children].reverse();
+        while (pending.length) {
+          const relative = pending.pop()!;
+          if (relative.kind === 'Trivia') continue;
+          const result = test(relative, captures);
+          if (result) return result;
+          if (stop !== 'neighbor' && !boundary?.(relative, {})) pending.push(...[...relative.children].reverse());
+        }
+      } else {
+        const relatives = relation === 'inside' ? ancestors(node) : siblings(node, relation === 'follows' ? 'previousSibling' : 'nextSibling');
+        let child = node;
+        for (const relative of relatives) {
+          const result = (!field || fieldNode(relative, field) === child) && test(relative, captures);
+          if (result) return result;
+          if (stop === 'neighbor' || boundary?.(relative, {})) break;
+          child = relative;
+        }
       }
       return undefined;
     });
@@ -176,14 +260,14 @@ function compile(pattern: Pattern, language: Language): Predicate {
   };
 }
 /** Match one node. Captures use names without dollar prefixes. */
-export function matchPattern(node: CodeNode, pattern: Pattern): Match | undefined {
-  const captures = compile(pattern, node.language)(node, {});
+export function matchPattern(node: CodeNode, pattern: Pattern, utils: Record<string, Pattern> = {}): Match | undefined {
+  const captures = compile(pattern, node.language, utils)(node, {});
   return captures ? { node, captures } : undefined;
 }
 /** Search in source order, compiling the pattern once per search. */
-export function findMatches(tree: CodeTree | CodeNode, pattern: Pattern): Match[] {
+export function findMatches(tree: CodeTree | CodeNode, pattern: Pattern, utils: Record<string, Pattern> = {}): Match[] {
   const root = 'root' in tree ? tree.root : tree;
-  const test = compile(pattern, root.language);
+  const test = compile(pattern, root.language, utils);
   const result: Match[] = [];
   for (const node of walk(root)) {
     if (node.trivia || node.kind === 'ERROR') continue;

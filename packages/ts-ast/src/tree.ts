@@ -25,6 +25,7 @@ export interface CodeNode {
   nextSibling?: CodeNode;
   trivia: boolean;
   named: boolean;
+  field?: string;
   language: Language;
 }
 export interface CodeTree {
@@ -100,11 +101,15 @@ export function parseCode(source: string, filenameOrLanguage = 'typescript'): Co
     const result = node(error ? 'ERROR' : kind, from, to, kind.toLowerCase().includes('comment'));
     result.named = lezer ? kind[0]! >= 'A' && kind[0]! <= 'Z' : raw.isNamed;
     if (error) errors.push(result);
-    let end = from;
+    let end = from, childIndex = 0;
     for (let child = raw.firstChild; child; child = child.nextSibling) {
       const start = 'from' in child ? child.from : child.startIndex;
       if (start > end) result.children.push(node('Trivia', end, start, true));
-      result.children.push(convert(child));
+      const converted = convert(child);
+      const field = !lezer ? raw.fieldNameForChild(childIndex) : null;
+      if (field) converted.field = field;
+      childIndex++;
+      result.children.push(converted);
       end = 'to' in child ? child.to : child.endIndex;
     }
     if (result.children.length && end < to) result.children.push(node('Trivia', end, to, true));

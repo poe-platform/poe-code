@@ -49,7 +49,7 @@ for (const [name, definitions, paragraph, properties, surrounding, target] of [
   assert.deepEqual(glyphs.slice(first).map(glyph => [glyph.unicode, glyph.fontName]),
     [["Before", surrounding], ["MARKER", target], ["After", surrounding]].flatMap(([word, bold]) =>
       Array.from(word as string, char => [char, bold ? "Helvetica-Bold" : "Helvetica"])));
-  assert.equal(glyphs[first - 1]!.fontName, surrounding ? "Helvetica-Bold" : "Helvetica", "the note label keeps its own inherited face");
+  assert.equal(glyphs[first - 1]!.fontName, "Helvetica", "the note label stays regular without a dedicated bold note character style");
   // Standard Helvetica AFM advances for MARKER, at the default 11pt note size.
   const widths = target ? [833, 722, 722, 722, 667, 722] : [833, 667, 722, 667, 667, 722];
   for (let index = 0; index < widths.length; index++)

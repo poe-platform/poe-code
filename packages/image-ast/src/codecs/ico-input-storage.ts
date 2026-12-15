@@ -1,7 +1,7 @@
 import type { SharpInputOptions } from "../ast.js";
 import { icoEntrySteps, decodeIcoDib } from "./ico-input.js";
 import { isPngBytes } from "./png.js";
-import { decodePngToStorage, readPngMetadataFromSource, type ImageByteSource, type ImageByteStorage, type StoredRgbaImage } from "./png-storage.js";
+import { decodePngToStorage, type ImageByteSource, type ImageByteStorage, type StoredRgbaImage } from "./png-storage.js";
 
 export async function readIcoEntryFromSource(source: ImageByteSource, signal: AbortSignal, options?: SharpInputOptions) {
   const steps = icoEntrySteps(source.size, options);
@@ -27,8 +27,6 @@ export async function decodeIcoToStorage(source: ImageByteSource, storage: Image
     return bytes;
   } };
   if (isPngBytes(await payload.read(0, 8))) {
-    const png = await readPngMetadataFromSource(payload, signal);
-    if (png.width !== metadata.width || png.height !== metadata.height) throw new Error("ICO PNG dimensions disagree with directory");
     return { ...await decodePngToStorage(payload, storage, signal, options), ...metadata };
   }
   // Bound encoded allocation by the validated DIB dimensions:

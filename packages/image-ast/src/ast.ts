@@ -102,6 +102,8 @@ export interface RgbaImage {
   /** Normalized, unclamped RGBA float samples. */
   readonly dataFloat?: Float32Array;
   readonly format: ImageFormat;
+  /** ICO/CUR container identity when the selected payload has its own format. */
+  readonly containerFormat?: "ico" | "cur";
   readonly space: ColorSpace;
   readonly channels: 1 | 2 | 3 | 4 | 5;
   readonly depth: "uchar" | "char" | "ushort" | "short" | "uint" | "int" | "float" | "double" | "bit";
@@ -163,6 +165,8 @@ export interface ImageMetadata {
   readonly paletteSize?: number;
   readonly backgroundColor?: RgbaColor;
   readonly format: ImageFormat;
+  /** ICO/CUR container identity when the selected payload has its own format. */
+  readonly containerFormat?: "ico" | "cur";
   /** Primary HEIF clean aperture before rotation; width/height retain coded geometry. */
   readonly heifCleanAperture?: { readonly width: number; readonly height: number };
   readonly width: number;

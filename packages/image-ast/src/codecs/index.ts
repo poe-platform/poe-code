@@ -472,7 +472,7 @@ export function decodeImage(
   }
   const meta = readImageMetadata(bytes, options);
   let decoded: RgbaImage;
-  switch (meta.format) {
+  switch (meta.containerFormat ?? meta.format) {
     case "otb": decoded = decodeOtbImage(bytes, options); break;
     case "sixel": decoded = decodeSixelImage(bytes, options); break;
     case "sgi": decoded = decodeSgiImage(bytes, options); break;

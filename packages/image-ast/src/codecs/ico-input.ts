@@ -1,6 +1,7 @@
 import type { ImageMetadata, RgbaImage, SharpInputOptions } from "../ast.js";
 import { checkLimitInputPixels } from "../limits.js";
-import { decodePngImage, isPngBytes, readPngMetadata } from "./png.js";
+import { decodePngImage, isPngBytes } from "./png.js";
+import { pngMetadataSteps } from "./png-metadata.js";
 
 export function isIcoBytes(bytes: Uint8Array): boolean {
   return bytes.length >= 6 && bytes[0] === 0 && bytes[1] === 0 && (bytes[2] === 1 || bytes[2] === 2) && bytes[3] === 0;
@@ -19,15 +20,24 @@ export function* icoEntrySteps(size: number, options?: SharpInputOptions): Gener
   const length = view.getUint32(8, true), position = view.getUint32(12, true);
   if (length < 8 || position < 6 + pages * 16 || position + length > size) throw new Error("Invalid ICO image range");
   const payload = yield { position, length: Math.min(length, 40) };
-  if (!isPngBytes(payload)) {
-    if (payload.length < 40) throw new Error("Truncated ICO DIB");
-    const dib = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
-    if (dib.getUint32(0, true) < 40 || dib.getUint32(0, true) > length) throw new Error("Unsupported ICO DIB layout");
-    // Native DIB entries wrap directory dimensions at 256; the bitmap stores
-    // the full width and twice the height (XOR bitmap plus AND mask).
-    width = dib.getInt32(4, true); height = dib.getInt32(8, true) / 2;
-    if (width < 1 || height < 1 || !Number.isInteger(height) || width % 256 !== entry[0] || height % 256 !== entry[1]) throw new Error("Unsupported ICO DIB dimensions");
+  if (isPngBytes(payload)) {
+    checkLimitInputPixels(width, height, options);
+    const steps = pngMetadataSteps(length);
+    let next = steps.next();
+    while (!next.done) {
+      next = steps.next(yield { position: position + next.value.position, length: next.value.length });
+    }
+    const png = next.value;
+    if (png.width !== width || png.height !== height) throw new Error("ICO PNG dimensions disagree with directory");
+    return { position, length, metadata: { ...png, containerFormat: format, pages, size } };
   }
+  if (payload.length < 40) throw new Error("Truncated ICO DIB");
+  const dib = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+  if (dib.getUint32(0, true) < 40 || dib.getUint32(0, true) > length) throw new Error("Unsupported ICO DIB layout");
+  // Native DIB entries wrap directory dimensions at 256; the bitmap stores
+  // the full width and twice the height (XOR bitmap plus AND mask).
+  width = dib.getInt32(4, true); height = dib.getInt32(8, true) / 2;
+  if (width < 1 || height < 1 || !Number.isInteger(height) || width % 256 !== entry[0] || height % 256 !== entry[1]) throw new Error("Unsupported ICO DIB dimensions");
   checkLimitInputPixels(width, height, options);
   return { position, length, metadata: { format, width, height, pages, space: "srgb", channels: 4, depth: "uchar", density: 72, hasAlpha: true, size } };
 }
@@ -78,7 +88,5 @@ export function decodeIcoDib(bytes: Uint8Array, metadata: ImageMetadata): RgbaIm
 export function decodeIcoImage(bytes: Uint8Array, options?: SharpInputOptions): RgbaImage {
   const { metadata, position, length } = readIcoEntry(bytes, options), payload = bytes.subarray(position, position + length);
   if (!isPngBytes(payload)) return decodeIcoDib(payload, metadata);
-  const png = readPngMetadata(payload);
-  if (png.width !== metadata.width || png.height !== metadata.height) throw new Error("ICO PNG dimensions disagree with directory");
   return { ...decodePngImage(payload), ...metadata };
 }

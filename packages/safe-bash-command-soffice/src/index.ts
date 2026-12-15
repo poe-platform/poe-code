@@ -3928,8 +3928,8 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
   return new TextEncoder().encode(lines.join(separator) + "\n");
 }
 
-function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", manualBreaks = false): Uint8Array {
-  const escapeText = (value: string) => escapeHtmlText(value).replaceAll("\n", manualBreaks ? "<br>" : "\n");
+function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", rtf = false): Uint8Array {
+  const escapeText = (value: string) => escapeHtmlText(value).replaceAll("\n", rtf ? "<br>" : "\n");
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
   const styledText = (value: string, styles: DocBlock["styles"]) => {
     let text = "", offset = 0, uri: string | undefined;
@@ -3965,6 +3965,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", man
       b.indent?.firstLine ? `text-indent:${b.indent.firstLine}pt` : "",
       b.spaceBefore === undefined ? "" : `margin-top:${b.spaceBefore}pt`,
       b.spaceAfter === undefined ? "" : `margin-bottom:${b.spaceAfter}pt`,
+      rtf && (!b.lineSpacing || b.lineSpacing.rule === "auto") ? `line-height:${(b.lineSpacing?.line ?? 240) / 240 * 100}%` : "",
       b.keepLines === undefined ? "" : `page-break-inside:${b.keepLines ? "avoid" : "auto"}`,
       b.keepNext === undefined ? "" : `page-break-after:${b.keepNext ? "avoid" : "auto"}`,
       b.widowControl === undefined ? "" : `widows:${b.widowControl ? 2 : 1};orphans:${b.widowControl ? 2 : 1}`

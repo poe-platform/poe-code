@@ -72,7 +72,9 @@ async function check(input: Uint8Array, route: Route, height: number, top: numbe
     close(rect.height, height, "full portion height", 0.001);
     right = rect.x + rect.width;
   }
-  close(right + 0.1, page.glyphs[page.glyphs.indexOf(target.at(-1)!) + 1]!.matrix[4], "background stops before the unshaded neighbor");
+  // Ordinary untracked portions advance to twips; automatic scripts retain
+  // their fractional layout size and advance.
+  close((target[0]!.fontSize === 7 ? right : Math.round(right * 20) / 20) + 0.1, page.glyphs[page.glyphs.indexOf(target.at(-1)!) + 1]!.matrix[4], "background stops before the unshaded neighbor");
   // Automatic 12pt scripts lay out at 139 twips (6.95pt), then paint at 7pt.
   const layoutSize = target[0]!.fontSize === 7 ? 6.95 : target[0]!.fontSize;
   close(right - rects[0]!.x, 37.992 * layoutSize / 12, "background width");

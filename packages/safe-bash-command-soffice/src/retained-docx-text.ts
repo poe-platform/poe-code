@@ -256,7 +256,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const background = element ? await paragraphProperties?.backgrounds.get(BigInt(element.first)) : undefined;
     if (background !== undefined)
       styles.push(`background-color:${background === 0n ? "transparent" : `#${Number(background - 1n).toString(16).padStart(6, "0").toUpperCase()}`}`);
-    for (const [edge, borders] of [["bottom", paragraphProperties?.bottomBorders], ["top", paragraphProperties?.topBorders], ["left", paragraphProperties?.leftBorders]] as const) {
+    for (const [edge, borders] of [["bottom", paragraphProperties?.bottomBorders], ["top", paragraphProperties?.topBorders], ["left", paragraphProperties?.leftBorders], ["right", paragraphProperties?.rightBorders]] as const) {
       const value = element ? await borders?.get(BigInt(element.first)) : undefined;
       if (value === 0n) styles.push(`border-${edge}:none`);
       else if (value !== undefined && value > 1n) {

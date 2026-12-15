@@ -7,6 +7,9 @@ import { createSofficeCommand, runSofficeCli, runSofficeCliSync } from "./index.
 
 const fixture = String.raw`{\rtf1\ansi\deff0{\fonttbl{\f0 Arial;}}\margl1440\margr1440\margt1440\margb1440\f0\fs24 \qc Centered marker\par}`;
 
+// Writer uses an inclusive twip boundary and rounds widths to twips: the
+// painted right edge can differ by 0.075 pt, and the center by half that.
+
 for (const mode of ["sync", "async", "command"] as const) {
   async function convert(...sources: string[]) {
     const inputs = sources.map(source => new TextEncoder().encode(source));
@@ -52,7 +55,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     const line = (await convert(fixture))[0]![0]!;
     assert.equal(line.map(g => g.unicode).join(""), "Centered marker");
     assert.ok(line.every(g => g.fontSize === 12 && g.fontName === "LiberationSans"));
-    assert.ok(Math.abs((line[0]!.bbox[0] + line.at(-1)!.bbox[2]) / 2 - 306) < 0.02);
+    assert.ok(Math.abs((line[0]!.bbox[0] + line.at(-1)!.bbox[2]) / 2 - 306) < 0.04);
     // The supplied LibreOffice WASM PDF starts at 261.1 pt (Arial 12).
     assert.ok(Math.abs(line[0]!.bbox[0] - 261.1) < 0.2);
   });
@@ -64,7 +67,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     for (const [index, line] of lines!.entries()) {
       const centered = [1, 2, 4, 6, 9].includes(index);
       const actual = centered ? (line[0]!.bbox[0] + line.at(-1)!.bbox[2]) / 2 : line[0]!.bbox[0];
-      assert.ok(Math.abs(actual - (centered ? 306 : 72)) < 0.02, `${expected[index]}: ${actual}`);
+      assert.ok(Math.abs(actual - (centered ? 306 : 72)) < (centered ? 0.04 : 0.02), `${expected[index]}: ${actual}`);
     }
     assert.ok(lines![6]!.slice(0, 4).every(g => g.fontName === "Helvetica-Bold"));
     assert.ok(lines![6]!.slice(4).every(g => g.fontName === "Helvetica"));
@@ -74,10 +77,10 @@ for (const mode of ["sync", "async", "command"] as const) {
     const [lines] = await convert(String.raw`{\rtf1\qr Target\par\ql Target\par\qc Target\par\qr Right\par Inherited\par{\ql Group\par}Restored\par\pard Reset}`);
     assert.deepEqual(lines!.map(line => line.map(g => g.unicode).join("")),
       ["Target", "Target", "Target", "Right", "Inherited", "Group", "Restored", "Reset"]);
-    for (const index of [0, 3, 4, 6]) assert.ok(Math.abs(lines![index]!.at(-1)!.bbox[2] - 540) < 0.02);
+    for (const index of [0, 3, 4, 6]) assert.ok(Math.abs(lines![index]!.at(-1)!.bbox[2] - 540) < 0.08);
     for (const index of [1, 5, 7]) assert.equal(lines![index]![0]!.bbox[0], 72);
     const center = lines![2]!;
-    assert.ok(Math.abs((center[0]!.bbox[0] + center.at(-1)!.bbox[2]) / 2 - 306) < 0.02);
+    assert.ok(Math.abs((center[0]!.bbox[0] + center.at(-1)!.bbox[2]) / 2 - 306) < 0.04);
     assert.deepEqual(lines![0]!.map(g => [g.unicode, g.fontName, g.fontSize]),
       lines![1]!.map(g => [g.unicode, g.fontName, g.fontSize]));
   });
@@ -87,7 +90,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     const [lines, ordinary] = await convert(String.raw`{\rtf1\margl1800\margr600\qr {\b Bold} ${text}}`, String.raw`{\rtf1 Ordinary}`);
     assert.ok(lines!.length > 1);
     assert.equal(lines!.map(line => line.map(g => g.unicode).join("")).join(" "), `Bold ${text}`);
-    for (const line of lines!) assert.ok(Math.abs(line.at(-1)!.bbox[2] - 582) < 0.02);
+    for (const line of lines!) assert.ok(Math.abs(line.at(-1)!.bbox[2] - 582) < 0.08);
     assert.equal(ordinary![0]![0]!.bbox[0], 72);
   });
 
@@ -96,7 +99,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     const [lines, ordinary] = await convert(String.raw`{\rtf1\margl1800\margr600\qc {\b Bold} ${text}}`, String.raw`{\rtf1 Ordinary}`);
     assert.ok(lines!.length > 1);
     assert.equal(lines!.map(line => line.map(g => g.unicode).join("")).join(" "), `Bold ${text}`);
-    for (const line of lines!) assert.ok(Math.abs((line[0]!.bbox[0] + line.at(-1)!.bbox[2]) / 2 - 336) < 0.02);
+    for (const line of lines!) assert.ok(Math.abs((line[0]!.bbox[0] + line.at(-1)!.bbox[2]) / 2 - 336) < 0.04);
     assert.equal(ordinary![0]![0]!.bbox[0], 72);
   });
 }

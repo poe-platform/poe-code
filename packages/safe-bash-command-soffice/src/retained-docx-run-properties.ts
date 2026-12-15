@@ -455,7 +455,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (paragraph && inheritedBold !== undefined) active = inheritedBold ? active | 2n : active & ~2n;
       else if (inheritedBold) active ^= 2n;
       else if (inheritedBold === false) active &= ~2n;
-      if (inheritedItalic) active ^= 4n;
+      if (paragraph && inheritedItalic !== undefined) active = inheritedItalic ? active | 4n : active & ~4n;
+      else if (inheritedItalic) active ^= 4n;
       if (inheritedOutline) active ^= 1n << 62n;
       if (inheritedShadow) activeShadow = !activeShadow;
       if (inheritedHidden) active ^= 1n << 50n;

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
+import { parseXml } from "@poe-code/safe-fs/xml";
+import { docxStyleFonts } from "./docx-style-fonts.js";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
@@ -27,11 +29,23 @@ for (const direct of [null, 0, 1]) cases.push({
   paragraph: "Paragraph", character: "Character", direct, expected: direct ?? 0
 });
 for (const direct of [0, 1]) cases.push({name: `direct control=${direct}`, styles: "", paragraph: "", character: "", direct, expected: direct});
+// Recorded WASM controls: paragraph italic assigns over document defaults;
+// a separately applied character italic still toggles that paragraph value.
+for (const fallback of [0, 1]) for (const paragraph of [null, 0, 1]) {
+  for (const character of [null, 1]) for (const direct of [null, 0, 1]) cases.push({
+    name: `default=${fallback} paragraph=${paragraph} character=${character} direct=${direct}`,
+    styles: `<w:docDefaults><w:rPrDefault><w:rPr>${italic(fallback)}</w:rPr></w:rPrDefault></w:docDefaults>`
+      + style("paragraph", "Parent", "", paragraph) + style("paragraph", "Paragraph", "Parent", null)
+      + style("character", "Character", "", character),
+    paragraph: "Paragraph", character: "Character", direct,
+    expected: direct ?? ((paragraph ?? fallback) ^ (character ?? 0))
+  });
+}
 function fixture(test: typeof cases[number], control = false) {
   const encode = (text: string) => new TextEncoder().encode(text);
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${!control && test.paragraph ? `<w:pStyle w:val="${test.paragraph}"/>` : ""}</w:pPr><w:r><w:rPr>${!control && test.character ? `<w:rStyle w:val="${test.character}"/>` : ""}${italic(control ? test.expected : test.direct)}</w:rPr><w:t>Mix Ab12</w:t></w:r></w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${control ? "" : test.styles}</w:styles>`)
+    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${test.styles}</w:styles>`)
   });
 }
 async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "async") {
@@ -62,10 +76,15 @@ async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "
 for (const route of ["command", "sync"] as const) for (const test of cases) it(`resolves italic ${test.name} (${route})`, async () => {
   const actual = await convert(fixture(test), route);
   assert.equal(actual.glyphs.map(glyph => glyph.unicode).join(""), "Mix Ab12");
-  assert.ok(actual.glyphs.every(glyph => glyph.fontName === (test.expected ? "Helvetica-Oblique" : "Helvetica")));
   assert.deepEqual(actual, await convert(fixture(test, true), route), "matches direct formatting glyphs, origins and geometry");
 });
+
+for (const test of cases) it(`resolves italic ${test.name} (style API)`, () => {
+  const resolve = docxStyleFonts(new TextEncoder().encode(`<w:styles xmlns:w="${namespace}">${test.styles}</w:styles>`), true);
+  const paragraph = parseXml(`<w:p xmlns:w="${namespace}"><w:pPr><w:pStyle w:val="${test.paragraph}"/></w:pPr><w:r><w:rPr><w:rStyle w:val="${test.character}"/>${italic(test.direct)}</w:rPr></w:r></w:p>`);
+  assert.equal(resolve(paragraph, paragraph.children[1]!).italic, !!test.expected);
+});
 for (const route of ["file", "async"] as const) it(`preserves resolved italic chains through ${route}`, async () => {
-  const input = fixture(cases[7]!);
+  const input = fixture(cases.find(test => test.name === "default=1 paragraph=1 character=null direct=null")!);
   assert.deepEqual(await convert(input, route), await convert(input, "command"));
 });

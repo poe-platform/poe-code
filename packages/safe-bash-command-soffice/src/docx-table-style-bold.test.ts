@@ -69,7 +69,7 @@ it(`resolves table-style bold for ${name} (${route})`, async () => {
 });
 
 function authored({base = '<w:rPr><w:b/></w:rPr>', derived = '', look = 'w:val="0620"', paragraph = '', run = '', definitions = '', defaults = '', text = 'Target', header = false, columns = 1, secondTable = false} = {}) {
-  const p = (text: string, properties = '', runProperties = '') => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr>${runProperties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+  const p = (text: string, properties = '', runProperties = '') => `<w:p><w:pPr>${properties}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/>${runProperties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
   return createStoredZipArchive({
     'word/document.xml': encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${p('Before')}<w:tbl><w:tblPr><w:tblStyle w:val="Derived"/><w:tblLook ${look}/></w:tblPr><w:tblGrid>${Array.from({length: columns}, () => '<w:gridCol w:w="1800"/>').join('')}</w:tblGrid>${[0,1,2].map(() => `<w:tr>${header ? '<w:trPr><w:tblHeader/></w:trPr>' : ''}${Array.from({length: columns}, () => `<w:tc>${p(text, paragraph, run)}</w:tc>`).join('')}</w:tr>`).join('')}</w:tbl>${secondTable ? `<w:tbl><w:tr><w:tc>${p('Other')}</w:tc></w:tr></w:tbl>` : ''}${p('After')}</w:body></w:document>`),
     'word/styles.xml': encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${defaults}<w:style w:type="table" w:styleId="Base">${base}</w:style><w:style w:type="table" w:styleId="Derived"><w:basedOn w:val="Base"/>${derived}</w:style>${definitions}</w:styles>`)
@@ -109,7 +109,7 @@ for (const route of ['command', 'sync'] as const) {
     for (const [value, b] of expected) {
       for (const char of value as string) {
         if (char === ' ' && glyphs[offset]?.unicode !== ' ') continue;
-        assert.equal(glyphs[offset++]?.fontName, b ? 'Helvetica-Bold' : 'Helvetica', label);
+        assert.equal(glyphs[offset++]?.fontName, b ? 'LiberationSans-Bold' : 'LiberationSans', label);
       }
     }
   });
@@ -144,8 +144,8 @@ it(`resolves ${label} per cell (${route})`, async () => {
   assert.equal(glyphs.map(g => g.unicode).join(''), `Before${text.repeat(6)}OtherAfter`);
   const expected = [['Before', false], ...Array.from({length: 6}, (_, cell) => [text, (selected as readonly number[]).includes(cell)] as const), ['OtherAfter', false]] as const;
   let offset = 0;
-  for (const [value, bold] of expected) for (const _ of value) {
-    assert.equal(glyphs[offset++]?.fontName, bold ? 'Helvetica-Bold' : 'Helvetica', label);
+  for (const [value, bold] of expected) for (const ignored of value) {
+    assert.equal(glyphs[offset++]?.fontName, bold ? 'LiberationSans-Bold' : 'LiberationSans', label);
   }
 });
 

@@ -15,6 +15,7 @@ reference.cases.push(...JSON.parse(readFileSync(new URL("default-start.json", fi
 reference.cases.push(...JSON.parse(readFileSync(new URL("suppression.json", fixtures), "utf8")).cases);
 reference.cases.push(...JSON.parse(readFileSync(new URL("section-restart.json", fixtures), "utf8")).cases);
 reference.cases.push(...JSON.parse(readFileSync(new URL("paint-origin.json", fixtures), "utf8")).cases);
+reference.cases.push(...JSON.parse(readFileSync(new URL("section-hard-break.json", fixtures), "utf8")).cases);
 // Recorded WASM glyphs are identical with an explicit newPage restart or none.
 for (const interval of [1, 2]) reference.cases.push({
   ...reference.cases.find(fixture => fixture.input === `line-number-boundary-c${interval}-plain.docx`)!,
@@ -183,7 +184,7 @@ for (const route of ["command", "sync"] as const) it(`composes line-number suppr
   assert.deepEqual(lines.map(y => glyphs.filter(glyph => glyph.matrix[4] < 89 && glyph.baselineY === y).map(glyph => glyph.unicode).join("")),
     ["", "", "1", "2", "3", "4", "", "", "", "5"]);
 });
-for (const route of ["file", "async"] as const) for (const input of ["line-number-options-next-count2-start0-newPage.docx", "line-number-options-next-count1-start9-continuous.docx", "line-number-returned-twelve-distanceNone.docx", "line-number-boundary-c2-start-omitted.docx", "line-number-boundary-c2-restart-omitted.docx", "line-number-composition-c2-suppressed-hardbreak.docx", "line-number-boundary-c1-style-reset.docx", "line-number-boundary-c2-restart-newSection.docx", "line-number-section-clean-c2-newSection.docx"]) it(`paints authored line numbers through ${route}: ${input}`, async () => {
+for (const route of ["file", "async"] as const) for (const input of ["line-number-options-next-count2-start0-newPage.docx", "line-number-options-next-count1-start9-continuous.docx", "line-number-returned-twelve-distanceNone.docx", "line-number-boundary-c2-start-omitted.docx", "line-number-boundary-c2-restart-omitted.docx", "line-number-composition-c2-suppressed-hardbreak.docx", "line-number-boundary-c1-style-reset.docx", "line-number-boundary-c2-restart-newSection.docx", "line-number-section-clean-c2-newSection.docx", "line-number-break-c1-continuous-continuous-hardbreak.docx", "line-number-break-c2-newSection-continuous-hardbreak.docx"]) it(`paints authored line numbers through ${route}: ${input}`, async () => {
   const pdf = await convert(readFileSync(new URL(input, fixtures)), route);
   const expected = reference.cases.find(fixture => fixture.input === input)!;
   assert.equal(pdf.pageCount, expected.pages.length);
@@ -192,7 +193,7 @@ for (const route of ["file", "async"] as const) for (const input of ["line-numbe
 
 for (const [route, failure] of [["command", "none"], ["command", "input limit"], ["command", "storage failure"], ["command", "output limit"], ["command", "cancel publication"], ["file", "output limit"]] as const)
 it(`retains bounded I/O and atomic line-number publication (${route}, ${failure})`, async () => {
-  const source = readFileSync(new URL("line-number-section-clean-c1-newSection.docx", fixtures));
+  const source = readFileSync(new URL("line-number-break-c1-newSection-continuous-hardbreak.docx", fixtures));
   // Spill enough pages to reach the injected eighth-write failure; reject small inputs before spilling.
   const input = createStoredZipArchive({...Object.fromEntries(readZipArchiveEntries(source)), "padding.bin": new Uint8Array(failure === "input limit" ? 0 : defaultStorageCacheBytes + 256 * 1024)});
   const fs = createMemoryFuseFileSystem(), saved = new TextEncoder().encode("previous PDF"), controller = new AbortController(), stopped = new Error(failure);
@@ -234,7 +235,7 @@ it(`retains bounded I/O and atomic line-number publication (${route}, ${failure}
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/output/input.pdf"), saved);
     else {
       const pdf = PdfDocument.load(await readFuseFile(fs, "/output/input.pdf")), page = pdf.getPage(0);
-      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-section-clean-c1-newSection.docx")!.pages[0]!.numbers, page.height, 0.001);
+      checkGlyphs(page.evaluateDisplayList().glyphs.filter(glyph => glyph.matrix[4] < 89), reference.cases.find(fixture => fixture.input === "line-number-break-c1-newSection-continuous-hardbreak.docx")!.pages[0]!.numbers, page.height, 0.001);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "output"]);

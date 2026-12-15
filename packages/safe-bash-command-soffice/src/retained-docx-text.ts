@@ -1985,11 +1985,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
       }
     };
+    let firstInSection = true;
     async function* blocks() {
       for await (const block of xml.elements(0, xml.count, ["p", "tbl"], !!documentBlocks || plainText)) {
         if (documentBlocks) while (!currentSection.done && block.first > currentSection.value.end) {
           await emitEndnotes(true);
           sectionIndex++;
+          firstInSection = true;
           documentBlocks.stories = await documentBlocks.sectionStories(sectionIndex);
           currentSection = await sections.next();
           documentBlocks.pageSize = await sectionSize(currentSection.value);
@@ -1998,6 +2000,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         if (documentBlocks && await xml.name(block.name) === "tbl" && await paragraphProperties?.breaks.get(BigInt(block.first)))
           await documentBlocks.addPageBreak(true);
         yield block;
+        firstInSection = false;
       }
     }
     for await (const block of blocks()) {
@@ -2461,7 +2464,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         }
         let firstSegment = true;
         for await (const segment of segments()) {
-          if (segment.pageBreak) { await documentBlocks!.addParagraphBreak(firstBlock!, segment.pageBreak === "column"); continue; }
+          if (segment.pageBreak) {
+            // Writer finishes the empty first section paragraph before a deferred page break.
+            if (segment.pageBreak === "page" && firstInSection && documentBlocks!.snapshot().count === firstBlock)
+              await documentBlocks!.paragraph({position: 0, size: 0}, paragraphHeading, undefined, 0, alignment, indent, tabStops);
+            await documentBlocks!.addParagraphBreak(firstBlock!, segment.pageBreak === "column");
+            continue;
+          }
           const element = segment.element;
           segmentNotes = [];
           let mixedPictures = false, hasText = false, floatingPicture = false;

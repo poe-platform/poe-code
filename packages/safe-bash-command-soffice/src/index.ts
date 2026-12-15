@@ -524,6 +524,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   while (pending.length) {
     const element = pending.pop()!;
     const pageSize = pageSizes.get(element);
+    const firstInSection = pageSize !== undefined && pageSize !== previousPageSize;
     if (pageSize && (pageSize.sectionIndex ?? 0) !== sectionIndex) {
       appendEndnotes(sectionEndnotes);
       sectionIndex = pageSize.sectionIndex ?? 0;
@@ -825,9 +826,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
       const markSize = mark.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
       const paragraphFont = {size: markSize ? docxRunSize(attribute(markSize, "val") ?? "") : markFont.size,
         bold: markFont.bold, italic: markFont.italic, fontFamily: fonts?.resolve(element, mark)};
-      const flush = () => {
+      const flush = (empty = false) => {
         const value = text.split("\n").map(line => line.trim()).join("\n");
-        if (value || pdf && text === " ") {
+        if (empty || value || pdf && text === " ") {
           // Resolve the legacy DOCX heading face before sharing the run renderer.
           if (kind === "heading") for (const style of styles) style.bold = true;
           blocks.push({... (pdf && (styles.length || tabStops.length || text.includes("\t")) ? {kind, text, styles} : {kind, text: value}), alignment, direction: properties?.direction, doNotExpandShiftReturn, justifyLinesWithShrinking, indent, tabStops, defaultTabStop, paragraphFont, paragraphFill, ...(pendingFootnotes.length ? {footnotes: pendingFootnotes} : {}), lineSpacing, keepLines});
@@ -947,7 +948,9 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           const kind = attribute(run, "type") === "column" ? "columnBreak" : "pageBreak";
           // Repeated content-free column breaks within a paragraph advance once.
           if (pdf && kind === "columnBreak" && !text && blocks.length > firstBlock && blocks.at(-1)?.kind === "columnBreak") continue;
-          flush(); blocks.push({kind});
+          // Writer finishes the empty first section paragraph before a hard page break.
+          flush(pdf && kind === "pageBreak" && firstInSection && blocks.length === firstBlock);
+          blocks.push({kind});
         }
         else if (run.localName === "br" || run.localName === "cr") text += "\n";
         else if (run.localName === "drawing" || run.localName === "pict") {

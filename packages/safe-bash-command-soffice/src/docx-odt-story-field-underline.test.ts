@@ -12,6 +12,9 @@ const decode = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes
 const attr = (node: XmlElement, name: string) => node.attributes.find(attribute => attribute.localName === name)?.value;
 function* elements(root: XmlElement): Generator<XmlElement> {yield root; for (const child of root.children) yield* elements(child);}
 const cases = [
+  ["thick", '<w:u w:val="thick"/>', "thick"],
+  ["inherited thick", '<w:rStyle w:val="ThickEmphasis"/>', "thick"],
+  ["reset thick", '<w:rStyle w:val="ThickEmphasis"/><w:u w:val="none"/>', "none"],
   ["single", '<w:u w:val="single"/>', "single"],
   ["double", '<w:u w:val="double"/>', "double"],
   ["plain", "", "none"],
@@ -23,7 +26,7 @@ const cases = [
 ] as const;
 function source(kind: "header" | "footer", field: "PAGE" | "NUMPAGES", complex: boolean, size = 11, format = "ROMAN") {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const run = (content: string, properties = "", points = size) => `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="${points * 2}"/>${properties}</w:rPr>${content}</w:r>`;
+  const run = (content: string, properties = "", points = size) => `<w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="${points * 2}"/><w:color w:val="123456"/>${properties}</w:rPr>${content}</w:r>`;
   const instruction = field === "PAGE" && format ? `PAGE \\* ${format}` : field;
   const paragraphs = cases.map(([, properties]) => {
     // Uniform field runs isolate writer formatting from closing-run selection.
@@ -33,7 +36,7 @@ function source(kind: "header" | "footer", field: "PAGE" | "NUMPAGES", complex: 
   }).join("");
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p>${run("<w:t>First page</w:t>", "", 11)}</w:p><w:p><w:r><w:br w:type="page"/></w:r></w:p><w:p>${run("<w:t>Second page</w:t>", "", 11)}</w:p><w:sectPr><w:${kind}Reference w:type="default" r:id="story"/></w:sectPr></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Emphasis"><w:rPr><w:u w:val="single"/></w:rPr></w:style><w:style w:type="character" w:styleId="DoubleEmphasis"><w:rPr><w:u w:val="double"/></w:rPr></w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="ThickEmphasis"><w:rPr><w:u w:val="thick"/></w:rPr></w:style><w:style w:type="character" w:styleId="Emphasis"><w:rPr><w:u w:val="single"/></w:rPr></w:style><w:style w:type="character" w:styleId="DoubleEmphasis"><w:rPr><w:u w:val="double"/></w:rPr></w:style></w:styles>`),
     "word/_rels/document.xml.rels": encode(`<Relationships><Relationship Id="story" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="story.xml"/></Relationships>`),
     "word/story.xml": encode(`<w:${kind === "header" ? "hdr" : "ftr"} ${ns}>${paragraphs}</w:${kind === "header" ? "hdr" : "ftr"}>`)
   });
@@ -60,11 +63,12 @@ function inspect(output: Uint8Array, kind: "header" | "footer", field: "PAGE" | 
     assert.equal(attr(properties(parent)!, "font-size"), `${size}pt`);
     const decoration = properties(parent)!;
     assert.equal(attr(decoration, "font-family"), "Arial");
+    assert.equal(attr(decoration, "color"), "#123456");
     const expected = cases[index]![2];
     assert.equal(attr(decoration, "text-underline-style") ?? "none", expected === "none" ? "none" : "solid", cases[index]![0]);
     if (expected !== "none") {
-      assert.equal(attr(decoration, "text-underline-type"), expected, cases[index]![0]);
-      assert.equal(attr(decoration, "text-underline-width"), "auto");
+      assert.equal(attr(decoration, "text-underline-type"), expected === "thick" ? "single" : expected, cases[index]![0]);
+      assert.equal(attr(decoration, "text-underline-width"), expected === "thick" ? "bold" : "auto");
       assert.equal(attr(decoration, "text-underline-color"), "font-color");
     } else if (cases[index]![0] !== "plain") assert.equal(attr(decoration, "text-underline-style"), "none");
     const adjacent = [...elements(paragraph)].filter(node => node.localName === "span" && (node.text.includes("Sheet") || node.text.includes("done")));
@@ -77,11 +81,11 @@ function inspect(output: Uint8Array, kind: "header" | "footer", field: "PAGE" | 
   }
 }
 
-// Recorded LibreOffice WASM 2.7.2: single/double underline is solid with
-// the matching type, auto width and font-color on the live field only.
+// Recorded LibreOffice WASM 2.7.2: thick underline is solid/single/bold;
+// single/double use the matching type and auto width. Each uses font-color.
 // Neighboring Arial 11pt runs stay plain.
 for (const kind of ["header", "footer"] as const) for (const complex of [false, true]) for (const field of ["PAGE", "NUMPAGES"] as const) {
-  it(`retains ${kind} ${complex ? "complex" : "simple"} ${field} single/double underline through the buffered async API`, async () => {
+  it(`retains ${kind} ${complex ? "complex" : "simple"} ${field} thick/single/double underline through the buffered async API`, async () => {
     const input = source(kind, field, complex), saved = input.slice(), files = new Map([["/source.docx", input]]);
     const result = await runSofficeCli(["--headless", "--convert-to", "odt", "/source.docx"], files);
     assert.equal(result.exitCode, 0, result.stderr);

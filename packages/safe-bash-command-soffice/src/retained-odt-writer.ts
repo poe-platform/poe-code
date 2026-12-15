@@ -552,7 +552,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           (part.bold ? ' fo:font-weight="bold"' : "") +
           (part.italic === undefined ? "" : ` fo:font-style="${part.italic ? "italic" : "normal"}"`) +
           (part.color ? ` fo:color="#${part.color}"` : "") +
-          (part.underline === true || part.underline === 1 || part.underline === 2 ? ` style:text-underline-style="solid" style:text-underline-type="${part.underline === 2 ? "double" : "single"}" style:text-underline-width="auto" style:text-underline-color="font-color"` :
+          (part.underline === true || part.underline === 1 || part.underline === 2 || part.underline === 10 ? ` style:text-underline-style="solid" style:text-underline-type="${part.underline === 2 ? "double" : "single"}" style:text-underline-width="${part.underline === 10 ? "bold" : "auto"}" style:text-underline-color="font-color"` :
             part.underline === false || part.underline === 0 ? ' style:text-underline-style="none"' : "") +
           (part.strike ? ` style:text-line-through-style="solid" style:text-line-through-type="${part.strike === "double" ? "double" : "single"}" style:text-line-through-width="auto"` :
             part.strike === false ? ' style:text-line-through-style="none"' : "") +

@@ -7688,14 +7688,16 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                     i += 1;
                     continue;
                 }
-                let src_f = args[i].clone();
+                let src_f = args[i].strip_prefix("--file=").unwrap_or(&args[i]).to_string();
                 let mut rng = "1-z".to_string();
                 let mut j = i + 1;
                 let source_password = args.get(j).and_then(|s| s.strip_prefix("--password="));
                 if source_password.is_some() {
                     j += 1;
                 }
-                let mut next_is_range = j < args.len() && args[j] != "--" && args[j] != ".";
+                let named_range = args.get(j).and_then(|s| s.strip_prefix("--range="));
+                let mut next_is_range = named_range.is_none() && j < args.len()
+                    && args[j] != "--" && args[j] != "." && !args[j].starts_with("--file=");
                 if next_is_range && pdf_reader::visit_range(&args[j], None, |_| Ok(())).is_err() {
                     use crate::vfs::fuse::{FuseAccess, FuseOpenOptions};
                     use crate::vfs::fuse_runtime::{open_fuse_file, run_fuse_future};
@@ -7719,7 +7721,10 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                         }
                     }
                 }
-                if next_is_range {
+                if let Some(range) = named_range {
+                    rng = range.to_string();
+                    i = j + 1;
+                } else if next_is_range {
                     rng = args[j].clone();
                     i = j + 1;
                 } else {

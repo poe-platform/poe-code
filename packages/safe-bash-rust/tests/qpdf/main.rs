@@ -15,6 +15,7 @@ mod qpdf_json_recovery;
 mod qpdf_json_reports;
 mod qpdf_layer_streams;
 mod qpdf_linearization;
+mod qpdf_named_sources;
 mod qpdf_navigation;
 mod qpdf_null_root;
 mod qpdf_page_labels;

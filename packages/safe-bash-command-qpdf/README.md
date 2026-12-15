@@ -16,6 +16,7 @@ flowchart LR
 | Join page streams | `qpdf input.pdf --coalesce-contents output.pdf`             |
 | Recompress Flate streams | `qpdf input.pdf --recompress-flate output.pdf`      |
 | Count pages        | `qpdf --show-npages report.pdf`                             |
+| Select pages       | `qpdf report.pdf --pages --file=. --range=5,1 --file=appendix.pdf --range=3-1 -- selected.pdf` |
 | Decrypt a document | `qpdf --password=example --decrypt encrypted.pdf plain.pdf` |
 
 ## Use in Safe Bash

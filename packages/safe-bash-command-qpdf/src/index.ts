@@ -964,13 +964,15 @@ function* parseQpdfArguments(argv: readonly string[]) {
     } else if (arg === "--pages") {
       i++;
       while (i < argv.length && argv[i] !== "--") {
-        const fileToken = argv[i]!;
+        const fileToken = argv[i]!.startsWith("--file=") ? argv[i]!.slice("--file=".length) : argv[i]!;
         let filePw: string | undefined;
         let rangeToken = "1-z";
         if (i + 1 < argv.length && argv[i + 1]!.startsWith("--password=")) {
           filePw = argv[++i]!.slice("--password=".length);
         }
-        if (i + 1 < argv.length && argv[i + 1] !== "--" && argv[i + 1] !== ".") {
+        if (argv[i + 1]?.startsWith("--range=")) {
+          rangeToken = argv[++i]!.slice("--range=".length);
+        } else if (i + 1 < argv.length && argv[i + 1] !== "--" && argv[i + 1] !== "." && !argv[i + 1]!.startsWith("--file=")) {
           const candidate = argv[i + 1]!;
           let isFile = false;
           try {

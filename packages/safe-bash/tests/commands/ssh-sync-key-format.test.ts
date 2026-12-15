@@ -29,3 +29,17 @@ test("synchronous signing falls back without output for mismatched key material"
     assert.equal(writes, 0);
   }
 });
+
+test("synchronous SSH operations reject corrupt private-key padding without writes", () => {
+  const raw = Buffer.from(fixture);
+  raw[raw.length - 1] = 0;
+  const pem = Buffer.from(`-----BEGIN OPENSSH PRIVATE KEY-----\n${raw.toString("base64")}\n-----END OPENSSH PRIVATE KEY-----\n`);
+  const message = Buffer.from("message");
+  for (const args of [["-y"], ["-l"], ["-Y", "sign", "/message"]]) {
+    let writes = 0;
+    assert.equal(evalSyncSshKeygen(undefined, [...args, "-f", "/key"],
+      path => path === "/key" ? pem : message,
+      () => { writes++; return true; }), undefined);
+    assert.equal(writes, 0);
+  }
+});

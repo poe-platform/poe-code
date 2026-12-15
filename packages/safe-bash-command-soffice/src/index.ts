@@ -1543,7 +1543,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         const underlineStroke = underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : color;
         if ("underline" in run && (typeof run.underline === "number" && run.underline >= 4 || (run.underline === true || run.underline === 1) && run.outline)) {
           for (const [left, right] of patternUnderlineRanges(run.text, value => docxRunWidth(value, layoutSize ?? size, !!run.bold, !!run.italic, family, run.autoKerning) * scale, spacing)) {
-            const pattern = docxPatternUnderline(run.underline === true ? 1 : run.underline!, x + left, x + right, baseline, size, !!run.bold, !!run.italic, family);
+            const pattern = docxPatternUnderline(run.underline === true ? 1 : run.underline!, x + left, x + (run.noteLabel ? Math.trunc(right * 10 + 1e-9) / 10 : right), baseline, size, !!run.bold, !!run.italic, family);
             drawDocxPatternUnderline(page, pattern, underlineStroke);
           }
         } else if ("underline" in run && run.underline) {
@@ -1552,7 +1552,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const ranges = run.underline === 3 ? wordUnderlineRanges(run.text, value => docxRunWidth(value, layoutSize ?? size, !!run.bold, !!run.italic, family, run.autoKerning) * scale + value.length * spacing) : [[0, ("tabWidth" in run ? run.tabWidth : undefined) ?? width + (run.text.includes("\u00a0") ? 0 : Math.min(0, spacing))]];
           for (const [left, right] of ranges) for (const offset of metrics.offsets) {
             if ((run.emboss || run.imprint) && (run.underline === 1 || run.underline === true)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x + left!, x + right!, baseline + offset, metrics.width, run.color, run.underlineColor, run.imprint ? -0.3 : 0.3)]);
-            else page.drawLine({x1: x + left!, x2: x + right!, y1: baseline + offset, y2: baseline + offset, stroke: underlineStroke, strokeWidth: metrics.width});
+            else page.drawLine({x1: x + left!, x2: x + (run.noteLabel ? Math.trunc(right! * 10 + 1e-9) / 10 : right!), y1: baseline + offset, y2: baseline + offset, stroke: underlineStroke, strokeWidth: metrics.width});
           }
         }
         if (rotation) {
@@ -2311,7 +2311,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               && !style.smallCaps && !style.emphasis && !wordSpacing && (style.horizontalScale ?? 100) === 100;
             // Round the cumulative layout on the 8640dpi grid before truncating
             // to 720dpi. A local nonuniform span is an isolated portion.
-            const span = common ? Math.trunc(Math.round(width * 20) / 2) / 10
+            const span = style.noteLabel ? Math.trunc(width * 10 + 1e-9) / 10 : common ? Math.trunc(Math.round(width * 20) / 2) / 10
               : local && (deviceUnderline || !localUnderline) ? Math.trunc(Math.round(width * 120) / 12) / 10 : options.x2 - left;
             page.drawLine({...options, x1: 0, x2: span, y1: options.y1 - baseline, y2: options.y2 - baseline});
             const content = page.getContentAst(), drawing = content.pop()!;
@@ -2322,6 +2322,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             singleUnderline = undefined;
           };
           const drawUnderline = (options: Parameters<typeof page.drawLine>[0], baseline: number, style: typeof styles[number], size: number, local: boolean, width = options.x2 - options.x1) => {
+            if (style.noteLabel) options = {...options, x2: options.x1 + Math.trunc(width * 10 + 1e-9) / 10};
             local ||= isolatedUnderlines.has(style) && !wordSpacing;
             if (!bodyPaint || style.underline !== 1 || style.outline || style.rotation) {
               finishSingleUnderline();
@@ -2376,7 +2377,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const {style, left, right, width, size, rise, paint} = patternUnderline;
             const color = style.underlineColor;
             const local = localUnderline;
-            const pattern = docxPatternUnderline(style.underline!, local ? 0 : left, local ? deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : right - left : right, local ? 0 : y + rise, size, style.bold, !!style.italic, style.fontFamily);
+            const pattern = docxPatternUnderline(style.underline!, local ? 0 : left, style.noteLabel ? (local ? 0 : left) + Math.trunc(width * 10 + 1e-9) / 10 : local ? deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : right - left : right, local ? 0 : y + rise, size, style.bold, !!style.italic, style.fontFamily);
             drawDocxPatternUnderline(page, pattern, color ? rgb(parseInt(color.slice(0, 2), 16) / 255, parseInt(color.slice(2, 4), 16) / 255, parseInt(color.slice(4, 6), 16) / 255) : paint);
             if (local) {
               const content = page.getContentAst(), drawing = content.pop()!;

@@ -59,9 +59,25 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     if ((name === "b" || name === "i" || name === "outline" || name === "shadow" || name === "vanish") && inherited === false) return false;
     return inherited ? !active : active;
   };
+  const inheritedProperty = (style: XmlElement | undefined, name: string, field?: string): XmlElement | undefined => {
+    for (let count = 0; style; count++) {
+      if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
+      const property = child(child(style, "rPr"), name);
+      if (property && (!field || attribute(property, field) !== undefined)
+        && (name !== "highlight" || attribute(style, "type") === "paragraph")
+        && (name !== "shd" || attribute(property, "val") !== "nil" || attribute(property, "fill") !== undefined)) return property;
+      style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
+    }
+    return undefined;
+  };
+  const footnoteUnderline = inheritedProperty(footnoteStyle, "u"), endnoteUnderline = inheritedProperty(endnoteStyle, "u");
   const noteLabelFonts = {
-    footnote: {bold: inherit(footnoteStyle, "b", false), italic: inherit(footnoteStyle, "i", false)},
-    endnote: {bold: inherit(endnoteStyle, "b", false), italic: inherit(endnoteStyle, "i", false)}
+    footnote: {bold: inherit(footnoteStyle, "b", false), italic: inherit(footnoteStyle, "i", false),
+      underline: footnoteUnderline ? docxRunUnderline(attribute(footnoteUnderline, "val")) : 0,
+      underlineColor: footnoteUnderline ? docxRunUnderlineColor(attribute(footnoteUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(footnoteUnderline, name) !== undefined)) : undefined},
+    endnote: {bold: inherit(endnoteStyle, "b", false), italic: inherit(endnoteStyle, "i", false),
+      underline: endnoteUnderline ? docxRunUnderline(attribute(endnoteUnderline, "val")) : 0,
+      underlineColor: endnoteUnderline ? docxRunUnderlineColor(attribute(endnoteUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(endnoteUnderline, name) !== undefined)) : undefined}
   };
   const inheritCase = (style: XmlElement | undefined): "caps" | "smallCaps" | "none" | undefined => {
     for (let count = 0; style; count++) {
@@ -156,17 +172,6 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     // unless overrideTableStyleFontSizeAndJustification disables that exception.
     const useTableSize = pdf && tableSize !== undefined && (paragraphSize === undefined || paragraphStyle === defaultStyle && !overrideTableStyleFontSize && (paragraphSize === 11 || paragraphSize === 12));
     const size = inheritSize(characterStyle) ?? (useTableSize ? docxRunSize(tableSize) : paragraphSize) ?? (fallbackSize ? docxRunSize(attribute(fallbackSize, "val") ?? "") : pdf && runDefaults ? 10 : undefined);
-    const inheritedProperty = (style: XmlElement | undefined, name: string, field?: string): XmlElement | undefined => {
-      for (let count = 0; style; count++) {
-        if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
-        const property = child(child(style, "rPr"), name);
-        if (property && (!field || attribute(property, field) !== undefined)
-          && (name !== "highlight" || attribute(style, "type") === "paragraph")
-          && (name !== "shd" || attribute(property, "val") !== "nil" || attribute(property, "fill") !== undefined)) return property;
-        style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
-      }
-      return undefined;
-    };
     // Both tags select one case mode; either stronger tag replaces table formatting, including false.
     const caseDefined = ["caps", "smallCaps"].some(name => child(properties, name) || inheritedProperty(characterStyle, name) || inheritedProperty(paragraphStyle, name));
     // Either stronger relief tag replaces both table modes, including false.

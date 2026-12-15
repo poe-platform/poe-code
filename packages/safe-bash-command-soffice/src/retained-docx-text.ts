@@ -1796,7 +1796,11 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const labelComplexSpan = (await labelComplexStyles.get(key))!;
           const labelComplex = JSON.parse(new TextDecoder().decode(await storage.read(labelComplexSpan.position, labelComplexSpan.size)));
           const labelStrike = await labelDoubleStrikes.get(BigInt(note.position)) ? "double" : Boolean(labelRun & (1n << 42n));
-          const labelFont = noteRuns?.noteLabelFonts[kind] ?? 0n;
+          const labelFont = noteRuns?.noteLabelFonts[kind].active ?? 0n;
+          const labelUnderline = noteRuns?.noteLabelFonts[kind].inheritedUnderline ?? 0n;
+          const labelUnderlineKind = Number((labelUnderline >> 25n) & 31n);
+          const labelUnderlineRgb = Number(labelUnderline & 33554431n);
+          const labelUnderlineColor = labelUnderlineRgb ? (labelUnderlineRgb - 1).toString(16).padStart(6, "0") : undefined;
           const labelSize = Number((labelRun >> 5n) & 2047n) / 2, labelBold = Boolean(labelFont & 2n), labelItalic = Boolean(labelFont & 4n);
           const labelFamily = customMark?.fontFamily ? docxFontFamilies.indexOf(customMark.fontFamily) + 1 : Number(await labelFamilies.get(BigInt(note.position)));
           const labelRgb = (labelRun >> 17n) & 33554431n;
@@ -1820,7 +1824,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const key = await literal(`${sectionEnd ? sectionIndex : "document"}:${sectionEnd ? sectionEndnoteCount++ : endnoteCount++}`), source = (await noteStyles.get(await literal(id)))!;
             const shifted = new RetainedSpans(storage, signal), label = new Uint8Array(120), labelView = new DataView(label.buffer);
             labelView.setFloat64(0, markerOffset); labelView.setFloat64(8, markerSpan.size); labelView.setFloat64(16, Number(labelBold)); labelView.setFloat64(24, Number(labelItalic)); labelView.setFloat64(72, labelSize); label[89] = labelFamily; label[86] = (labelStrike === "double" ? 2 : Number(labelStrike)) | Number(Boolean(labelRun & 65536n)) << 7;
-            label[119] = 8; label[118] = 2;
+            label[119] = 8; label[118] = 2; label[87] = labelUnderlineKind; labelView.setUint32(92, labelUnderlineRgb);
             const payload = await literal(JSON.stringify({...labelComplex, shading: labelHighlight}));
             labelView.setFloat64(48, payload.position); labelView.setFloat64(56, payload.size);
             if (labelColor) label.set(encoder.encode(labelColor), 80);
@@ -1855,7 +1859,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             lines.setIndent({left: indentView.getFloat64(8), firstLine: indentView.getFloat64(16), right: indentView.getFloat64(24)});
             const alignment = indentView.getFloat64(0);
             lines.alignment = alignment === 1 ? "center" : alignment === 2 ? "right" : alignment === 3 ? "both" : "left";
-            lines.addParagraphText(marker, {...labelComplex, noteLabel: true, autoKerning: Boolean(labelRun & 65536n), color: labelColor, highlight: labelHighlight, bold: labelBold, italic: labelItalic, strike: labelStrike, fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
+            lines.addParagraphText(marker, {...labelComplex, noteLabel: true, underline: labelUnderlineKind, underlineColor: labelUnderlineColor, autoKerning: Boolean(labelRun & 65536n), color: labelColor, highlight: labelHighlight, bold: labelBold, italic: labelItalic, strike: labelStrike, fontFamily: docxFontFamilies[labelFamily - 1], ...(labelSize ? {size: labelSize} : {})});
             const styles = (await noteStyles.get(key))!;
             let cursor = 0, paragraph = 0, firstLine = 0;
             const finishParagraph = async () => {

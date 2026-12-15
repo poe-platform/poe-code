@@ -164,7 +164,7 @@ impl Report {
         let mut seen = BTreeSet::new();
         let mut option = |value: String| {
             if !value.is_empty() && seen.insert(value.clone()) {
-                options.push(value);
+                options.push((value, None));
             }
         };
         if button {
@@ -186,26 +186,37 @@ impl Report {
             }
         }
         if button && options.len() == 1 {
-            options.push("Yes".into());
+            options.push(("Yes".into(), None));
             seen.insert("Yes".to_owned());
         }
         if let Some(Value::Array(items)) = obj.inherited(&d, b"Opt") {
             for item in items {
                 let v = match obj.resolve(&item) {
+                    Some(Value::Array(items)) if field.kind == "Ch" && items.len() == 2 => {
+                        let exported = obj.resolve(&items[0]).as_ref().and_then(text);
+                        let display = obj.resolve(&items[1]).as_ref().and_then(text);
+                        if let (Some(exported), Some(display)) = (exported, display) {
+                            options.push((exported, Some(display)));
+                        }
+                        continue;
+                    }
                     Some(Value::Array(items)) => items.last().and_then(|last| obj.resolve(last)),
                     other => other,
                 };
                 if let Some(s) = v.as_ref().and_then(text).filter(|v| !v.is_empty())
                     && seen.insert(s.clone())
                 {
-                    options.push(s);
+                    options.push((s, None));
                 }
             }
         }
         let v = obj.inherited(&d, b"V");
         let values = if button {
             let state = match v.as_ref().and_then(Value::word) {
-                Some(b"true") => options.get(1).cloned().unwrap_or_else(|| "Yes".into()),
+                Some(b"true") => options
+                    .get(1)
+                    .map(|(value, _)| value.clone())
+                    .unwrap_or_else(|| "Yes".into()),
                 Some(w) if w.starts_with(b"/") => pdf_string::name(&w[1..]),
                 _ => "Off".into(),
             };
@@ -292,8 +303,11 @@ impl Report {
                 _ => "Left",
             },
         )?;
-        for opt in options {
+        for (opt, display) in options {
             self.line("FieldStateOption: ", &opt)?;
+            if let Some(display) = display {
+                self.line("FieldStateOptionDisplay: ", &display)?;
+            }
         }
         if let Some(n) = field.max_length {
             self.line("FieldMaxLength: ", &n.to_string())?;

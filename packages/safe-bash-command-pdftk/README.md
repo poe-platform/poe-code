@@ -2,7 +2,7 @@
 
 Build a finished PDF from documents and form data you already have. `pdftk` can assemble selected pages, fill a form, and add a stamp or background, so a document workflow does not need a separate manual editing step for each deliverable.
 
-Use it for completed application forms, combined review packets, or stamped copies. Inspection and extraction commands also expose fields, attachments, and document information for the next step. `dump_data_fields` and `dump_data_fields_utf8` list child fields before their named parent groups, with one record per field regardless of its widget appearances.
+Use it for completed application forms, combined review packets, or stamped copies. Inspection and extraction commands also expose fields, attachments, and document information for the next step. `dump_data_fields` and `dump_data_fields_utf8` list child fields before their named parent groups, with one record per field regardless of its widget appearances. Choice options retain their export values as `FieldStateOption` and paired labels as `FieldStateOptionDisplay`, including empty labels.
 
 ```mermaid
 flowchart LR

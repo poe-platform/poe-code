@@ -86,6 +86,14 @@ export function* fieldReportSteps(root: PdfCosNode, utf8: boolean, maxDepth: num
         const choices = yield* inherited(dict, "Opt");
         if (choices?.kind === "array") for (const item of choices.items) {
           let value = yield item;
+          if (ft === "Ch" && value?.kind === "array" && value.items.length === 2) {
+            const exported = text(yield value.items[0]), display = text(yield value.items[1]);
+            if (exported !== undefined && display !== undefined) {
+              yield* line("FieldStateOption: ", exported);
+              yield* line("FieldStateOptionDisplay: ", display);
+            }
+            continue;
+          }
           if (value?.kind === "array" && value.items.length) value = yield value.items[value.items.length - 1];
           yield* option(text(value));
         }

@@ -1,0 +1,21 @@
+[
+  { "formula": "SUM(EXCEL.LINEST({3,5,7}))", "odf": "SUM(LINEST({3;5;7}))", "expected": 3 },
+  { "formula": "SUM(EXCEL.LINEST({3;5;7},,FALSE))", "odf": "SUM(LINEST({3|5|7};;FALSE()))", "expected": 2.4285714285714284 },
+  { "formula": "SUM(EXCEL.LINEST({3;5;7},,,))", "odf": "SUM(LINEST({3|5|7};;;))", "expected": 3 },
+  { "formula": "ROWS(EXCEL.LINEST({3;5;7},,TRUE,TRUE))", "odf": "ROWS(LINEST({3|5|7};;TRUE();TRUE()))", "expected": 5 },
+  { "formula": "COLUMNS(EXCEL.LINEST({3;5;7},,TRUE,TRUE))", "odf": "COLUMNS(LINEST({3|5|7};;TRUE();TRUE()))", "expected": 2 },
+  { "formula": "ROWS(EXCEL.TREND({2,4,6}))", "odf": "ROWS(TREND({2;4;6}))", "expected": 1 },
+  { "formula": "COLUMNS(EXCEL.TREND({2,4,6}))", "odf": "COLUMNS(TREND({2;4;6}))", "expected": 3 },
+  { "formula": "ROWS(EXCEL.TREND({2;4;6}))", "odf": "ROWS(TREND({2|4|6}))", "expected": 3 },
+  { "formula": "SUM(EXCEL.TREND({2,4,6},,{4,5}))", "odf": "SUM(TREND({2;4;6};;{4;5}))", "expected": 18 },
+  { "formula": "SUM(EXCEL.TREND({3;5;7},,{4;5},FALSE))", "odf": "SUM(TREND({3|5|7};;{4|5};FALSE()))", "expected": 21.857142857142858 },
+  { "formula": "SUM(EXCEL.TREND({10;12;13;15},{0,0;1,0;0,1;1,1},{2,1;1,2}))", "odf": "SUM(TREND({10|12|13|15};{0;0|1;0|0;1|1;1};{2;1|1;2}))", "expected": 35 },
+  { "formula": "ROWS(EXCEL.GROWTH({2,4,8}))", "odf": "ROWS(GROWTH({2;4;8}))", "expected": 1 },
+  { "formula": "COLUMNS(EXCEL.GROWTH({2,4,8}))", "odf": "COLUMNS(GROWTH({2;4;8}))", "expected": 3 },
+  { "formula": "ROWS(EXCEL.GROWTH({2;4;8}))", "odf": "ROWS(GROWTH({2|4|8}))", "expected": 3 },
+  { "formula": "SUM(EXCEL.GROWTH({2;4;8},,{4,5}))", "odf": "SUM(GROWTH({2|4|8};;{4;5}))", "expected": 48 },
+  { "formula": "SUM(EXCEL.GROWTH({2,4,8},,{4;5},FALSE))", "odf": "SUM(GROWTH({2;4;8};;{4|5};FALSE()))", "expected": 48 },
+  { "formula": "SUM(EXCEL.GROWTH({1,2,3,6},{0,1,0,1;0,0,1,1},{2,1;1,2},FALSE))", "odf": "SUM(GROWTH({1;2;3;6};{0;1;0;1|0;0;1;1};{2;1|1;2};FALSE()))", "expected": 30 },
+  { "formula": "EXCEL.STEYX({1;2},{1;2})", "odf": "STEYX({1|2};{1|2})", "expected": "#VALUE!" },
+  { "formula": "EXCEL.STEYX({1;2;4},{1;2;3})", "odf": "STEYX({1|2|4};{1|2|3})", "expected": 0.408248290463863 }
+]

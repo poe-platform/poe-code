@@ -8,7 +8,8 @@ import {createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeC
 import measurements from "./fixtures/docx-cell-origin/metrics.json" with {type: "json"};
 
 // Recorded Matbee LibreOffice WASM 2.7.2 origins for LTR controls;
-// RTL controls retain the original renderer coordinates pending separate reduction.
+// Cell RTL controls retain their original coordinates; opposite-direction body
+// glyphs now apply the independently validated one-pixel run paint adjustment.
 const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-cell-origin/${name}`, import.meta.url)));
 for (const route of ["sync", "file", "async", "command"] as const)
 for (const sample of measurements)
@@ -32,13 +33,14 @@ it(`paints the DOCX cell paint origin: ${sample.name} (${route})`, async () => {
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0), {glyphs} = page.evaluateDisplayList();
     const expected = sample.glyph;
+    const x = expected.xy[0]! - (sample.name.includes("body-rtl") ? 0.1 : 0);
     assert.equal(page.width, 612); assert.equal(page.height, 792);
     assert.equal(glyphs.length, 1);
     const glyph = glyphs[0]!;
     assert.equal(glyph.unicode, expected.char);
     assert.equal(glyph.fontName.replaceAll("-", ""), expected.font.replaceAll("-", ""));
     assert.equal(glyph.fontSize, expected.size);
-    assert.ok(Math.abs(glyph.matrix[4] - expected.xy[0]!) < 0.0001, `x=${glyph.matrix[4]}, expected ${expected.xy[0]}`);
+    assert.ok(Math.abs(glyph.matrix[4] - x) < 0.0001, `x=${glyph.matrix[4]}, expected ${x}`);
     assert.ok(Math.abs(page.height - glyph.baselineY - expected.xy[1]!) < 0.0001, "baseline stays unchanged");
   } finally { await fs.destroy(); }
 });

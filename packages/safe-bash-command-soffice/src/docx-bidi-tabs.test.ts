@@ -70,8 +70,9 @@ for (const alignment of ["left", "right"]) {
     const secondLine = glyphs.filter(g => g.baselineY !== glyphs[0]!.baselineY).slice(3);
     for (const [span, stop] of [[after, 120], [end, 240], [secondLine, 120]] as const) {
       const left = Math.min(...span.map(g => g.matrix[4])), right = Math.max(...span.map(g => g.matrix[4] + g.advanceWidth));
+      // These Latin glyphs paint one device pixel left of their RTL layout anchor.
       const anchor = direction === "rtl" ? alignment === "left" ? right : left : alignment === "left" ? left : right;
-      assert.ok(Math.abs(anchor - (direction === "rtl" ? 540 - stop : 72.1 + stop)) < 0.02, `anchor ${anchor} at ${stop}`);
+      assert.ok(Math.abs(anchor - (direction === "rtl" ? 539.9 - stop : 72.1 + stop)) < 0.02, `anchor ${anchor} at ${stop}`);
     }
     assert.equal(new Set(glyphs.map(g => g.baselineY)).size, 2);
   });
@@ -85,11 +86,11 @@ for (const alignment of ["left", "right"]) {
     const first = glyphs.filter(g => g.baselineY === baselines[0]).slice(3);
     if (alignment === "left") {
       const anchor = direction === "rtl" ? Math.max(...first.map(g => g.matrix[4] + g.advanceWidth)) : Math.min(...first.map(g => g.matrix[4]));
-      assert.ok(Math.abs(anchor - (direction === "rtl" ? 252 : 360.1)) < 0.02, `wrapped tab anchor ${anchor}`);
+      assert.ok(Math.abs(anchor - (direction === "rtl" ? 251.9 : 360.1)) < 0.02, `wrapped tab anchor ${anchor}`);
     }
     const continuation = glyphs.filter(g => g.baselineY === baselines[1]);
     const edge = direction === "rtl" ? Math.max(...continuation.map(g => g.matrix[4] + g.advanceWidth)) : Math.min(...continuation.map(g => g.matrix[4]));
-    assert.ok(Math.abs(edge - (direction === "rtl" ? 504 : 108.1)) < 0.02, `continuation edge ${edge}`);
+    assert.ok(Math.abs(edge - (direction === "rtl" ? 503.9 : 108.1)) < 0.02, `continuation edge ${edge}`);
     assert.ok(glyphs.every(g => g.matrix[4] >= 72 && g.matrix[4] + g.advanceWidth <= 540.01));
   });
 }

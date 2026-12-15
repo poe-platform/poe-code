@@ -2088,7 +2088,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
       };
       if (shaped) {
-        await pdf.shapedLine(shaped, lineLeft, y, textOriginOffset);
+        await pdf.shapedLine(shaped, lineLeft, y, textOriginOffset, bodyFit && !!text.bodyTextOriginOffset);
         if (shaped.images.length) {
           await pdf.append("ET\n");
           for (const {image, x} of shaped.images) {

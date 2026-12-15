@@ -38,7 +38,7 @@ test(`retains bidi inline picture and semantic text: ${name} (${route})`, async 
   assert.equal(images.length, reference[name].images.length);
   const expectedText = name.startsWith("latin") ? "Before  After" : name.startsWith("arabic-after") ? "Before  سلام" : "سلام  After";
   assert.equal(glyphs.map(g => g.unicode).join(""), expectedText);
-  const extracted = pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity}).flatMap(p => p.blocks.flatMap(b => b.lines.map(l => l.text))).join(" ");
+  const extracted = pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity, preserveSpaces: true}).flatMap(p => p.blocks.flatMap(b => b.lines.map(l => l.text))).join("");
   assert.equal(extracted.split(" ").filter(Boolean).join(" "), expectedText.split(" ").filter(Boolean).join(" "));
   assert.ok(glyphs.filter(g => g.unicode.trim()).every(g => g.outline), "text remains font glyphs");
   for (const image of images) {

@@ -8,7 +8,7 @@ import type {DocBlock} from "./html.js";
 
 /** Keep each shaped line in a form, as in the retained writer, so extraction
  * follows authored text rather than guessing columns from individual glyphs. */
-export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]}, x: number, y: number, size: number, textOriginOffset = 0): void {
+export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]}, x: number, y: number, size: number, textOriginOffset = 0, bodyBidiOrigin = false): void {
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y)];
   let reliefStart = 0, reliefStyle: (typeof line.glyphs)[number]["style"];
@@ -20,6 +20,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
     const style = glyph.style, color = style?.color, scale = (style?.horizontalScale ?? 100) / 100;
     const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(style?.size ?? size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
     const left = x + glyph.x, bottom = y + glyph.y + rise;
+    const paintOffset = glyph.rotation ? 0 : textOriginOffset + (bodyBidiOrigin ? glyph.bidiOriginOffset ?? 0 : 0);
     const rgb = color ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255) : [0, 0, 0];
     if (style?.highlight) {
       const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
@@ -29,7 +30,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
         {kind: "path-op", segments: [{kind: "rect", x: left, y: bottom - descent, width: glyph.advance, height: ascent + descent}], paint: "f"}
       ]});
     }
-    if (style?.shadow && !style.emboss && !style.imprint) content.push(docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left + (glyph.rotation ? 0 : textOriginOffset), bottom, glyph.size,
+    if (style?.shadow && !style.emboss && !style.imprint) content.push(docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left + paintOffset, bottom, glyph.size,
       docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), color ?? "000000"));
     const outlined = style?.outline && !style.emboss && !style.imprint;
     const text: PdfContentNode = {kind: "text-object", commands: [
@@ -40,7 +41,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
         {kind: "state-op" as const, operator: "w", operands: [cosNumber(0.25)]}
       ] : []),
       {kind: "font", fontName: font.name, size: glyph.size},
-      {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x + (glyph.rotation ? 0 : textOriginOffset), y + glyph.y + rise]},
+      {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x + paintOffset, y + glyph.y + rise]},
       {kind: "show-text", token: cosHexString(glyph.id.toString(16).padStart(4, "0"))}
     ]};
     if (style?.emboss || style?.imprint) {

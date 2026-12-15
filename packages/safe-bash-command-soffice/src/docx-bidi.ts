@@ -25,7 +25,7 @@ const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 &&
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
   font: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont | undefined; id: number; unicode: string; x: number; y: number; advance: number; size: number;
-  style: T | undefined; skew: number; index: number; actualText?: string; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
+  bidiOriginOffset?: number; style: T | undefined; skew: number; index: number; actualText?: string; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
 }
 
 export interface DocxShapedBorder {
@@ -250,6 +250,11 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
       const separatePaint = selected.slice(start, stop).some(item => item.style?.color !== style?.color);
       const shaped = (engine.layout as (text: string, features: {kern?: false; ccmp?: false} | undefined, script: undefined, language: undefined, direction: "ltr" | "rtl") => GlyphRun)(latinMarks && !separatePaint ? value.normalize("NFC") : value, {...(style?.autoKerning ? {} : {kern: false as const}), ...(separatePaint ? {ccmp: false as const} : {})}, undefined, undefined, level % 2 ? "rtl" : "ltr");
       const scale = size / engine.unitsPerEm, widthScale = scale * (style?.horizontalScale ?? 100) / 100;
+      // Writer's frame/run direction XOR (fntcache.cxx) and right-aligned
+      // DrawOffset (vcl text.cxx) change the origin by one 720dpi device pixel.
+      // Keep this out of advances, anchors and fitting; only horizontal DOCX
+      // body painters consume it.
+      const bidiOriginOffset = ((level % 2) - (direction === "rtl" ? 1 : 0)) * 0.1;
       let x = 0;
       const glyphs = shaped.glyphs.map((glyph, index): DocxShapedGlyph<T> => {
         const position = shaped.positions[index]!;
@@ -257,7 +262,7 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
         // attached to the reduced capital's advance. Composed glyphs stay reduced.
         const markScale = style?.smallCaps && isLatinMark(glyph.codePoints[0]!) && !position.xAdvance
           && size === docxScript(style.size ?? (heading ? 18 : 11), style.verticalAlign, style.bold ?? heading, !!style.italic, style.fontFamily).size * 0.8 ? 1.25 : 1;
-        const item = {font, id: glyph.id, unicode: String.fromCodePoint(...glyph.codePoints), index: start,
+        const item = {font, bidiOriginOffset, id: glyph.id, unicode: String.fromCodePoint(...glyph.codePoints), index: start,
           x: x + position.xOffset * widthScale * markScale, y: position.yOffset * scale * markScale, advance: position.xAdvance * widthScale, size: size * markScale, style, skew, ...(baselineRise === undefined ? {} : {baselineRise, citationSize})};
         x += item.advance;
         return item;

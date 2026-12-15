@@ -42,7 +42,10 @@ it(`paints the LTR body origin: ${sample.name} (${route})`, async () => {
       assert.equal(glyph.unicode, expected[0]);
       assert.equal(glyph.fontName.replaceAll("-", ""), String(expected[1]).replaceAll("-", ""));
       assert.equal(glyph.fontSize, expected[2]);
-      assert.ok(Math.abs(glyph.matrix[4] - Number(expected[3])) < 0.0001, `${index}: x=${glyph.matrix[4]}, expected ${expected[3]}`);
+      // Recorded RTL controls retain their separate alignment residual; Latin
+      // portions now paint one device pixel left of that layout origin.
+      const x = Number(expected[3]) - (sample.name.startsWith("context-rtl-") ? 0.1 : 0);
+      assert.ok(Math.abs(glyph.matrix[4] - x) < 0.0001, `${index}: x=${glyph.matrix[4]}, expected ${x}`);
       assert.ok(Math.abs(page.height - glyph.baselineY - Number(expected[4])) < 0.0001, "baseline stays unchanged");
     }
     if (sample.name === "context-highlight") {

@@ -1,0 +1,1310 @@
+[
+  {
+    "name": "bidi-run-origin-ltr-latin-arial-9",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          95.1500015258789,
+          80.45001220703125
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          95.1500015258789,
+          80.45001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-latin-arial-12",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-latin-arial-18",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          95.1500015258789,
+          88.9000244140625
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          95.1500015258789,
+          88.9000244140625
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-latin-times-9",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSerif",
+        "size": 9.0,
+        "xy": [
+          95.1500015258789,
+          80.4000244140625
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSerif",
+        "size": 9.0,
+        "xy": [
+          95.1500015258789,
+          80.4000244140625
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-latin-times-12",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSerif",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.20001220703125
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSerif",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.20001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-latin-times-18",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSerif",
+        "size": 18.0,
+        "xy": [
+          95.1500015258789,
+          88.79998779296875
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSerif",
+        "size": 18.0,
+        "xy": [
+          95.1500015258789,
+          88.79998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-latin-courier-9",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationMono",
+        "size": 9.0,
+        "xy": [
+          95.1500015258789,
+          79.5
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationMono",
+        "size": 9.0,
+        "xy": [
+          95.1500015258789,
+          79.5
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-latin-courier-12",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationMono",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          82.0
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationMono",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          82.0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-latin-courier-18",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationMono",
+        "size": 18.0,
+        "xy": [
+          95.1500015258789,
+          87.0
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationMono",
+        "size": 18.0,
+        "xy": [
+          95.1500015258789,
+          87.0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-hebrew-arial-9",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          95.1500015258789,
+          80.3499755859375
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          95.25,
+          80.3499755859375
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-hebrew-arial-12",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.1500244140625
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.25,
+          83.1500244140625
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-hebrew-arial-18",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.1500015258789,
+          88.70001220703125
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.30000305175781,
+          88.70001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-hebrew-times-9",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          95.1500015258789,
+          80.3499755859375
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          95.25,
+          80.3499755859375
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-hebrew-times-12",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.1500244140625
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.25,
+          83.1500244140625
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-ltr-hebrew-times-18",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.1500015258789,
+          88.70001220703125
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.30000305175781,
+          88.70001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-latin-arial-9",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          95.05000305175781,
+          80.45001220703125
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          94.94999694824219,
+          80.45001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-latin-arial-12",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          94.94999694824219,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-latin-arial-18",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          95.05000305175781,
+          88.9000244140625
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          94.94999694824219,
+          88.9000244140625
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-latin-times-9",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSerif",
+        "size": 9.0,
+        "xy": [
+          95.05000305175781,
+          80.4000244140625
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSerif",
+        "size": 9.0,
+        "xy": [
+          94.94999694824219,
+          80.4000244140625
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-latin-times-12",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSerif",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.20001220703125
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSerif",
+        "size": 12.0,
+        "xy": [
+          94.94999694824219,
+          83.20001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-latin-times-18",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSerif",
+        "size": 18.0,
+        "xy": [
+          95.05000305175781,
+          88.79998779296875
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSerif",
+        "size": 18.0,
+        "xy": [
+          94.94999694824219,
+          88.79998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-latin-courier-9",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationMono",
+        "size": 9.0,
+        "xy": [
+          95.05000305175781,
+          79.5
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationMono",
+        "size": 9.0,
+        "xy": [
+          94.94999694824219,
+          79.5
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-latin-courier-12",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationMono",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          82.0
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationMono",
+        "size": 12.0,
+        "xy": [
+          94.94999694824219,
+          82.0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-latin-courier-18",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationMono",
+        "size": 18.0,
+        "xy": [
+          95.05000305175781,
+          87.0
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationMono",
+        "size": 18.0,
+        "xy": [
+          94.94999694824219,
+          87.0
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-hebrew-arial-9",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          95.05000305175781,
+          80.3499755859375
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          95.05000305175781,
+          80.3499755859375
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-hebrew-arial-12",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.1500244140625
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.1500244140625
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-hebrew-arial-18",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.05000305175781,
+          88.70001220703125
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.0999984741211,
+          88.70001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-hebrew-times-9",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          95.05000305175781,
+          80.3499755859375
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          95.05000305175781,
+          80.3499755859375
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-hebrew-times-12",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.1500244140625
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.1500244140625
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-run-origin-rtl-hebrew-times-18",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.05000305175781,
+          88.70001220703125
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.0999984741211,
+          88.70001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-mixed-origin-ltr-latin-first-single",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          103.1539077758789,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          103.25,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-mixed-origin-ltr-latin-first-split",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          103.1539077758789,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          103.25,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-mixed-origin-ltr-latin-first-tab",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          162.10000610351562,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          162.1999969482422,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-mixed-origin-ltr-hebrew-first-single",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          103.1714859008789,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.25,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          103.1500015258789,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-mixed-origin-ltr-hebrew-first-split",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          103.1714859008789,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.25,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          103.1500015258789,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-mixed-origin-ltr-hebrew-first-tab",
+    "direction": "ltr",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          162.10000610351562,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.25,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          162.10000610351562,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-mixed-origin-rtl-latin-first-single",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          103.07148742675781,
+          83.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          102.94999694824219,
+          83.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-mixed-origin-rtl-latin-first-split",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          103.07148742675781,
+          83.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          102.94999694824219,
+          83.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-mixed-origin-rtl-latin-first-tab",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          162.017578125,
+          83.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          161.89999389648438,
+          83.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-mixed-origin-rtl-hebrew-first-single",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          103.05390930175781,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          103.05000305175781,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          94.94999694824219,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-mixed-origin-rtl-hebrew-first-split",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          103.05390930175781,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          103.05000305175781,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          94.94999694824219,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "bidi-mixed-origin-rtl-hebrew-first-tab",
+    "direction": "rtl",
+    "before": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          161.982421875,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          95.05000305175781,
+          83.25
+        ]
+      }
+    ],
+    "reference": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          162.0,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          94.94999694824219,
+          83.25
+        ]
+      }
+    ]
+  }
+]

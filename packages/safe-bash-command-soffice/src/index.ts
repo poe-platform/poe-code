@@ -2117,7 +2117,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const bar of math.bars) page.drawLine({x1: x + bar.x * docxMathSize, x2: x + (bar.x + bar.width) * docxMathSize, y1: mathY + bar.y * docxMathSize, y2: mathY + (bar.y + (bar.rise ?? 0)) * docxMathSize, stroke: color, strokeWidth: docxMathSize * (bar.thickness ?? 0.045)});
         };
         if (shaped) {
-          drawDocxBidiLine(doc, page, shaped, lineLeft, y, size, textOriginOffset);
+          drawDocxBidiLine(doc, page, shaped, lineLeft, y, size, textOriginOffset, bodyFit && !!bodyTextOriginOffset);
           for (const object of shaped.equations) paintMath(object.math, lineLeft + object.x);
           offset = end;
         }

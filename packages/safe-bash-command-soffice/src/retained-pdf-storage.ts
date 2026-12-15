@@ -208,7 +208,7 @@ export class RetainedPdf {
     await this.fillOpacity(opacity);
     await this.append(`/Form${this.formCount++} Do\nQ\n`);
   }
-  async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]}, x: number, y: number, textOriginOffset = 0): Promise<void> {
+  async shapedLine(line: {text: string; glyphs: DocxShapedGlyph[]; borders: DocxShapedBorder[]}, x: number, y: number, textOriginOffset = 0, bodyBidiOrigin = false): Promise<void> {
     // A line form keeps PDFium from guessing vertical page flow from repeated
     // columns of individually positioned glyphs. Coordinates and fonts stay put.
     const page = this.page;
@@ -227,6 +227,7 @@ export class RetainedPdf {
       const style = glyph.style, size = style?.size ?? glyph.size;
       const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
       const left = x + glyph.x, bottom = y + glyph.y + rise, scale = (style?.horizontalScale ?? 100) / 100;
+      const paintOffset = glyph.rotation ? 0 : textOriginOffset + (bodyBidiOrigin ? glyph.bidiOriginOffset ?? 0 : 0);
       if (glyph.rotation || !(style?.emboss || style?.imprint)) await this.flushReliefText();
       if (glyph.rotation) await this.append(`ET\nq\n0 ${glyph.rotation} ${-glyph.rotation} 0 ${left + glyph.rotation * bottom} ${bottom - glyph.rotation * left} cm\nBT\n`);
       if (style?.highlight) {
@@ -235,10 +236,10 @@ export class RetainedPdf {
         await this.append(`ET\nq\n${typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${left} ${bottom - descent} ${glyph.advance} ${ascent + descent} re f\nQ\nBT\n`);
       }
       const color = style?.color ? [0, 2, 4].map(i => parseInt(style.color!.slice(i, i + 2), 16) / 255).join(" ") : "0 0 0";
-      const glyphText = `/${resource.name} ${glyph.size} Tf\n${scale} 0 ${glyph.skew * scale} 1 ${left + (glyph.rotation ? 0 : textOriginOffset)} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`;
+      const glyphText = `/${resource.name} ${glyph.size} Tf\n${scale} 0 ${glyph.skew * scale} 1 ${left + paintOffset} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`;
       if (style?.shadow && !style.emboss && !style.imprint) {
         await this.append("ET\n");
-        await this.append(serializeContentAst([docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left + (glyph.rotation ? 0 : textOriginOffset), bottom, glyph.size,
+        await this.append(serializeContentAst([docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left + paintOffset, bottom, glyph.size,
           docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), style.color ?? "000000")]));
         await this.append("\nBT\n");
       }

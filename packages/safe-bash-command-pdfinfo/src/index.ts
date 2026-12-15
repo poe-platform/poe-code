@@ -1606,6 +1606,7 @@ function* runPdffontsCliSteps(argv: readonly string[], files: Map<string, Uint8A
             stderr: `Command Line Error: Wrong page range given: the first page (${firstPage}) can not be after the last page (${endPage}).\n`
         };
     }
+    let fontError = "";
     const seenFontKeys = new Set<string>();
     const rows = fontTableHeader({ showSubst, showLoc });
     const collectFontsFromResources = (resDict: PdfCosDict | undefined, visitedForms = new Set<number>()) => {
@@ -1622,8 +1623,10 @@ function* runPdffontsCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     continue;
                 seenFontKeys.add(objKey);
                 const fontDict = cos.resolveDict(rawVal);
-                if (!fontDict)
+                if (!fontDict) {
+                    fontError ||= `PDF Error: PDF font resource /${entry.key.decoded} (${objKey}) is not a dictionary\n`;
                     continue;
+                }
                 const baseFontNode = cos.resolve(dictGet(fontDict, "BaseFont") ?? dictGet(fontDict, "Name"));
                 const fontName = baseFontNode?.kind === "name"
                     ? baseFontNode.decoded
@@ -1775,6 +1778,7 @@ function* runPdffontsCliSteps(argv: readonly string[], files: Map<string, Uint8A
             }
         }
     }
+    if (fontError) return { exitCode: 1, stdout: "", stderr: fontError };
     return { exitCode: 0, stdout: rows.join("\n") + "\n", stderr: "" };
 }
 export async function runPdffontsCli(argv: readonly string[], files: Map<string, Uint8Array>, signal?: AbortSignal): Promise<{
@@ -2246,10 +2250,16 @@ export async function executePdffonts(context: CommandContext, options: PdfinfoC
       return error(`Command Line Error: Wrong page range given: the first page (${plan.firstPage}) can not be after the last page (${endPage}).\n`, 99);
     }
     await emit(fontTableHeader(plan).join("\n") + "\n");
-    for await (const font of doc.fonts({ firstPage: plan.firstPage, lastPage: endPage })) {
-      await yieldTurn(signal);
-      const row = formatPdfFont(font, plan);
-      if (row !== undefined) await emit(row + "\n");
+    try {
+      for await (const font of doc.fonts({ firstPage: plan.firstPage, lastPage: endPage })) {
+        await yieldTurn(signal);
+        const row = formatPdfFont(font, plan);
+        if (row !== undefined) await emit(row + "\n");
+      }
+    } catch (failure) {
+      signal.throwIfAborted();
+      if (failure instanceof Error && "code" in failure && failure.code === "E_PARSE") return error(`PDF Error: ${failure.message}\n`, 1);
+      throw failure;
     }
     return { exitCode: 0 };
   });

@@ -67,6 +67,8 @@ on:
       - scripts/pdf-blend-arrays.test.ts
       - scripts/pdf-negative-raster-crop.test.ts
       - scripts/pdf-xfdf-attributes.test.ts
+      - scripts/pdf-dangling-fonts.test.ts
+      - packages/safe-bash-command-pdfinfo/src/**
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -133,6 +135,8 @@ on:
       - scripts/pdf-blend-arrays.test.ts
       - scripts/pdf-negative-raster-crop.test.ts
       - scripts/pdf-xfdf-attributes.test.ts
+      - scripts/pdf-dangling-fonts.test.ts
+      - packages/safe-bash-command-pdfinfo/src/**
   workflow_dispatch: {}
 permissions:
   contents: read

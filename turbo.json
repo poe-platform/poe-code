@@ -1958,7 +1958,9 @@
         "$TURBO_ROOT$/scripts/qpdf-xref-cycles.test.ts",
         "$TURBO_ROOT$/scripts/pdf-blend-arrays.test.ts",
         "$TURBO_ROOT$/scripts/pdf-xfdf-attributes.test.ts",
-        "$TURBO_ROOT$/scripts/pdf-negative-raster-crop.test.ts"
+        "$TURBO_ROOT$/scripts/pdf-negative-raster-crop.test.ts",
+        "$TURBO_ROOT$/scripts/pdf-dangling-fonts.test.ts",
+        "$TURBO_ROOT$/packages/safe-bash-command-pdfinfo/src/**"
       ]
     },
     "@poe-code/safe-fs#test:unit": {

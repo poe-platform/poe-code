@@ -51,7 +51,7 @@ impl<'a> FontTable<'_, 'a> {
             return Some(());
         }
         let Some(dict @ Value::Dict(_)) = self.objects.resolve(node) else {
-            return Some(());
+            return None;
         };
         let base = dict
             .get(b"BaseFont")

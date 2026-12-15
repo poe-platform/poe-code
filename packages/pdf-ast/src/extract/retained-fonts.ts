@@ -33,7 +33,8 @@ export async function* walkRetainedFonts(document: PdfRetainedDocument, storage:
   async function* font(node: PdfCosNode, key: string, depth: number): AsyncGenerator<PdfRetainedFont> {
     const identity = node.kind === "ref" ? `${node.objectNumber}:${node.generationNumber}` : `inline:${key}`;
     if (!(await names.intern(identity)).added) return;
-    const value = await dictionary(node); if (!value) return;
+    const value = await dictionary(node);
+    if (!value) throw new PdfError("E_PARSE", `PDF font resource /${key} (${identity}) is not a dictionary`);
     const base = (await document.lookup(dictGet(value, "BaseFont") ?? dictGet(value, "Name")))?.value;
     const name = base?.kind === "name" ? base.decoded : base?.kind === "string" ? decodePdfString(base) : "[none]";
     const subtype = (await document.lookup(dictGet(value, "Subtype")))?.value;

@@ -2,7 +2,7 @@ import { mkdirFusePath, readFuseDirectory, writeFuseFile } from "@poe-code/safe-
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { cosArray, cosDict, cosName, cosStream, dictSet, dictDelete, dictGet } from "../ast.js";
+import { cosArray, cosDict, cosName, cosStream, cosRef, dictSet, dictDelete, dictGet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
@@ -84,8 +84,8 @@ it("does not mistake stream dictionaries for font dictionaries", async () => {
     const invalid = doc.cos.allocateObject(cosStream(cosDict({ BaseFont: cosName("Invalid") }), new Uint8Array()));
     dictSet(doc.getPage(0).pageDict, "Resources", cosDict({ Font: cosDict({ Invalid: invalid }) }));
   });
-  const names = []; for await (const font of f.document.fonts()) names.push(font.name);
-  expect(names).not.toContain("Invalid"); await f.close();
+  try { await expect(f.document.fonts().next()).rejects.toThrow("Invalid"); }
+  finally { await f.close(); }
 });
 
 it.each([
@@ -104,5 +104,13 @@ it.each([
     dictSet(doc.getPage(0).pageDict, "Resources", cosDict({ Font: cosDict({ Test: font }) }));
   });
   try { expect((await f.document.fonts().next()).value?.encoding).toBe(expected); }
+  finally { await f.close(); }
+});
+
+it.each([false, true])("rejects a dangling font reference and releases traversal state (backed=%s)", async backed => {
+  const f = await fixture(3, doc => {
+    dictSet(doc.getPage(0).pageDict, "Resources", cosDict({ Font: cosDict({ F1: cosRef(98, 0) }) }));
+  }, backed);
+  try { await expect(f.document.fonts().next()).rejects.toThrow("PDF font resource /F1 (98:0) is not a dictionary"); }
   finally { await f.close(); }
 });

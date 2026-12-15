@@ -399,8 +399,8 @@ export interface PdfStreamDecryptOptions extends PdfStreamDecodeOptions {
 }
 
 /** Decrypt with the authenticated stream cipher, independent of the string
- * cipher. A bounded aligned block and one input chunk are retained. Output
- * chunks are owned copies; final AES padding is processed exactly once. */
+ * cipher. Retain one aligned cipher block, input chunk and admitted output
+ * batch. Output chunks are owned; final AES padding is processed exactly once. */
 export async function* decryptPdfStreamChunks(
   state: PdfEncryptionState, objectNumber: number, generationNumber: number,
   input: AsyncIterable<Uint8Array>, options: PdfStreamDecryptOptions = {},
@@ -423,28 +423,51 @@ export async function* decryptPdfStreamChunks(
   // Match DecryptStream block scheduling, including its damaged-final-block
   // recovery. This fixed intrinsic state is independent of output chunkBytes.
   const block = new Uint8Array(512);
-  let used = 0;
-  let total = 0;
+  const capacity = Math.min(chunkBytes, 65536, maximum);
+  let used = 0, total = 0, written = 0, work = 0;
+  let batch: Uint8Array | undefined, release: (() => void) | undefined;
   function* output(final: boolean): Generator<Uint8Array, void, void> {
     options.signal?.throwIfAborted();
     const plain = decrypt(block.subarray(0, used), final);
     if (plain.length > Math.min(maximum, Number.MAX_SAFE_INTEGER) - total) throw new PdfError("E_LIMIT", "PDF decrypted byte limit exceeded");
     total += plain.length;
-    for (let at = 0; at < plain.length; at += chunkBytes) {
+    for (let at = 0; at < plain.length;) {
       options.signal?.throwIfAborted();
-      yield plain.slice(at, at + chunkBytes);
+      if (!batch) {
+        release ??= options.memoryBudget?.reserve(capacity);
+        batch = new Uint8Array(capacity);
+      }
+      const length = Math.min(capacity - written, plain.length - at);
+      batch.set(plain.subarray(at, at + length), written);
+      written += length; at += length;
+      if (written === capacity) {
+        yield batch;
+        batch = undefined; written = 0;
+      }
     }
     used = 0;
   }
-  for await (const bytes of readBytes(input, options.signal)) {
-    for (let at = 0; at < bytes.length;) {
-      if (used === block.length) yield* output(false);
-      const length = Math.min(block.length - used, bytes.length - at);
-      block.set(bytes.subarray(at, at + length), used);
-      used += length; at += length;
+  try {
+    for await (const bytes of readBytes(input, options.signal)) {
+      let at = 0;
+      do {
+        if (used === block.length && at < bytes.length) for (const chunk of output(false)) yield chunk;
+        const length = Math.min(block.length - used, bytes.length - at);
+        block.set(bytes.subarray(at, at + length), used);
+        used += length; at += length;
+        // Bound cipher work independently of output size and clocks, including
+        // empty input turns. Preserve the last block until finality is known.
+        work += Math.max(1, length);
+        if (work >= 262144) {
+          await new Promise<void>(resolve => setTimeout(resolve, 0));
+          options.signal?.throwIfAborted(); work = 0;
+        }
+      } while (at < bytes.length);
     }
-  }
-  if (used) yield* output(true);
+    if (used) for (const chunk of output(true)) yield chunk;
+    options.signal?.throwIfAborted();
+    if (written) yield batch!.subarray(0, written);
+  } finally { release?.(); }
 }
 
 /** Decode resolved direct filter parameters, decrypting at each explicit Crypt

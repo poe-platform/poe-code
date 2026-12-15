@@ -1,8 +1,9 @@
 import { createCipheriv } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { cosArray, cosDict, cosHexString, cosName, cosNumber, cosRef, cosStream, type PdfCosNode } from "../ast.js";
 import { derivePdfEncryptionKey, encryptPdfBuffer, decryptPdfStreamChunks, decodePdfEncryptedStreamChunks } from "./security.js";
+import { PdfMemoryBudget } from "../memory-budget.js";
 import { ParsedCosDocument } from "./parser.js";
 import { decryptCosDocument } from "./security.js";
 import { encodeAsciiHex, encodeFlate } from "./filters.js";
@@ -60,6 +61,50 @@ describe("bounded PDF stream security", () => {
     }
   });
 
+  it("batches AES output and bounds deterministic scheduling with a frozen clock", async () => {
+    const security = state("AESV3"), plain = Uint8Array.from({ length: 1024 * 1024 + 17 }, (_, i) => i % 251);
+    const cipher = encrypted(plain, security.fileKey), output: Uint8Array[] = [];
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    const timers = vi.spyOn(globalThis, "setTimeout");
+    try {
+      for await (const chunk of decryptPdfStreamChunks(security, 1, 0, chunks(cipher, 65536))) output.push(chunk);
+      expect(Buffer.concat(output)).toEqual(Buffer.from(plain));
+      expect(output.map(chunk => chunk.length)).toEqual([...Array<number>(16).fill(65536), 17]);
+      expect(timers.mock.calls.length).toBeGreaterThan(0);
+      expect(timers.mock.calls.length).toBeLessThanOrEqual(8);
+    } finally { timers.mockRestore(); clock.mockRestore(); }
+  });
+
+  it.each([31, 65536, Number.MAX_SAFE_INTEGER])("yields to timer cancellation with output bound %i and a frozen clock", async chunkBytes => {
+    const security = state("AESV3"), cipher = encrypted(new Uint8Array(1024 * 1024), security.fileKey);
+    const controller = new AbortController(), reason = new Error("cancel cipher work"), memoryBudget = new PdfMemoryBudget(65536);
+    let closed = false, produced = 0;
+    async function* input() { try { yield cipher; } finally { closed = true; } }
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    const timer = setTimeout(() => controller.abort(reason), 0);
+    try {
+      await expect((async () => {
+        for await (const chunk of decryptPdfStreamChunks(security, 1, 0, input(), { chunkBytes, signal: controller.signal, memoryBudget })) produced += chunk.length;
+      })()).rejects.toBe(reason);
+      expect(produced).toBeLessThanOrEqual(262144);
+      expect(closed).toBe(true);
+      expect(memoryBudget.liveBytes).toBe(0);
+    } finally { clearTimeout(timer); clock.mockRestore(); }
+  });
+
+  it.each(["complete", "return", "limit", "read", "budget"])("retires admitted output after %s", async mode => {
+    const security = state("AESV3"), plain = new Uint8Array(1031).fill(23), cipher = encrypted(plain, security.fileKey);
+    const memoryBudget = new PdfMemoryBudget(mode === "budget" ? 30 : 31);
+    const reason = new Error("cipher source failure"); let closed = false;
+    async function* input() { try { yield cipher.subarray(0, 1024); if (mode === "read") throw reason; yield cipher.subarray(1024); } finally { closed = true; } }
+    const stream = decryptPdfStreamChunks(security, 1, 0, input(), { chunkBytes: 31, memoryBudget, ...(mode === "limit" ? { maxDecodedBytes: 1000 } : {}) });
+    if (mode === "return") { await stream.next(); expect(memoryBudget.liveBytes).toBe(31); await stream.return(); }
+    else if (mode === "read") await expect(collect(stream)).rejects.toBe(reason);
+    else if (mode === "limit" || mode === "budget") await expect(collect(stream)).rejects.toMatchObject({ code: "E_LIMIT" });
+    else expect(await collect(stream)).toEqual(plain);
+    expect(closed).toBe(true); expect(memoryBudget.liveBytes).toBe(0);
+  });
+
   it("uses StmF independently of StrF and EFF for attachments", async () => {
     const security = state("AESV3", { StrF: cosName("Identity"), StmF: cosName("Identity"), EFF: cosName("StdCF") });
     const plain = new TextEncoder().encode("separate string and stream ciphers");
@@ -111,7 +156,7 @@ describe("bounded PDF stream security", () => {
     expect(first.value?.length).toBeGreaterThan(0); expect(pulls).toBeLessThanOrEqual(33);
     await stream.return();
   });
-  it("preserves buffered recovery for truncated AES blocks", async () => {
+  it.each([31, 65536])("preserves buffered recovery for truncated AES blocks with %i-byte batches", async chunkBytes => {
     const security = state("AESV3");
     const cipher = encrypted(new Uint8Array(1100).fill(1), security.fileKey);
     for (const length of [1, 15, 17, 31, 511, 513, 529, 1023, 1030]) {
@@ -120,7 +165,7 @@ describe("bounded PDF stream security", () => {
       doc.setObject(1, cosStream(raw)); decryptCosDocument(doc, security);
       const object = doc.getObject(1);
       if (object?.kind !== "stream") throw new Error("Expected stream");
-      expect(await collect(decryptPdfStreamChunks(security, 1, 0, chunks(raw), { chunkBytes: 31 }))).toEqual(object.rawBytes);
+      expect(await collect(decryptPdfStreamChunks(security, 1, 0, chunks(raw), { chunkBytes }), chunkBytes)).toEqual(object.rawBytes);
     }
   });
 

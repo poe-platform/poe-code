@@ -1,4 +1,4 @@
-import { FsError, resolveFusePublicationTarget, scopeFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { FsError, resolveFusePath, resolveFusePublicationTarget, scopeFuseFileSystem, type FuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { SsconvertError, type ByteSource, type CapabilityContext, type FileOutput } from "../contracts.js";
 import { ioFailure, FileWriteError } from "../io-errors.js";
 import { resourceUri } from "../resource-uri.js";
@@ -10,7 +10,8 @@ export function createVfsOutput(filesystem: FuseFileSystem,
   writeBytes: (bytes: Uint8Array, write: (bytes: Uint8Array) => Promise<void>, signal: AbortSignal) => Promise<void> = (bytes, write) => write(bytes)) {
   return async (filename: string, context: CapabilityContext): Promise<FileOutput> => {
     const { signal } = context;
-    const uri = resourceUri(filename, context.environment.cwd ?? context.environment.env.PWD ?? "/");
+    const cwd = context.environment.cwd ?? context.environment.env.PWD ?? "/";
+    const uri = resourceUri(filename, cwd);
     let links = 0;
     const fs = scopeFuseFileSystem(new Proxy(Object.create(filesystem) as FuseFileSystem, {
       get(_target, key) {
@@ -56,7 +57,13 @@ export function createVfsOutput(filesystem: FuseFileSystem,
       }
       check();
       const mode = existing ? (existing.attr.mode ?? 0o666) & 0o7777 : 0o666 & ~(context.environment.umask ?? 0o022);
-      const scratch = await fs.createAnonymous(target.parent, 0o600, { signal });
+      const selected = context.environment.env.TMPDIR || cwd;
+      const directory = selected.startsWith("/") ? selected : `${cwd}/${selected}`;
+      const parent = await resolveFusePath(fs, directory, { signal });
+      check();
+      if (parent.attr.type !== "directory") throw new FsError("ENOTDIR", { path: directory });
+      const scratch = await fs.createAnonymous(parent.ino, 0o600, { signal });
+      await parent.forget();
       check();
       let size = 0n;
       const consume = async (source: ByteSource) => {

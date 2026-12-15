@@ -72,6 +72,12 @@ The shared page cache inherits SafeFS’s `defaultStorageCacheBytes`; explicit
 capacities use 16 KiB multiples. Integer-table caches and resident workbook data
 are additional. A memory filesystem still retains spilled bytes in RAM.
 
+File output stages anonymously in `environment.env.TMPDIR`, resolving relative
+paths against the working directory and defaulting to that directory when unset.
+The destination only needs atomic publication; it can use a different filesystem
+from scratch storage. Publication preserves destination revision and ancestry
+checks, and scratch is released on success, failure, and cancellation.
+
 Pass `operation.memoryBudget` to charge working pages and index caches to a shared
 allowance. With a budget, an omitted page capacity becomes one page; explicit
 capacities must fit the allowance. Cleanup releases credits on success, failure,

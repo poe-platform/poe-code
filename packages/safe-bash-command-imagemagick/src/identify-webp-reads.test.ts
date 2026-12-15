@@ -168,8 +168,8 @@ it("retires the WebP metadata when switching inputs within an invocation", async
 });
 
 // Exceed the input's 4 KiB cache so a complete metadata rescan costs real I/O.
-it("reuses WebP metadata while decoding 100 frames for channel means", async () => {
-    const count = 100, bytes = animation(count), fs = createMemoryFuseFileSystem();
+it.each([100, 500])("reuses WebP frame positions while decoding %i frames for channel means", async count => {
+    const bytes = animation(count), fs = createMemoryFuseFileSystem();
     onTestFinished(() => fs.destroy());
     await writeFuseFile(fs, "/in.webp", bytes);
     const read = vi.spyOn(fs, "read"), open = vi.spyOn(fs, "open"), release = vi.spyOn(fs, "release"), write = vi.spyOn(fs, "write");
@@ -179,8 +179,9 @@ it("reuses WebP metadata while decoding 100 frames for channel means", async () 
     });
     expect(result).toEqual({ exitCode: 0, stderr: "", stdout: Array.from({ length: count }, (_, i) =>
         `${i} ${i % 2 ? "0 0 1 130" : "1 0 0 70"}\n`).join("") });
-    // Frame locating still reads earlier headers; redundant full scans must not.
-    expect(read.mock.calls.reduce((sum, call) => sum + call[3], 0)).toBeLessThan(bytes.length * 50);
+    // Metadata and pixel enumeration each traverse the input once, plus bounded probes.
+    expect(read.mock.calls.reduce((sum, call) => sum + call[3], 0)).toBeLessThan(bytes.length * 3);
+    expect(read.mock.calls.length).toBeLessThanOrEqual(Math.ceil(bytes.length / 4096) * 3 + 4);
     expect(charges).toEqual([bytes.length]);
     expect(open).toHaveBeenCalledOnce();
     expect(release).toHaveBeenCalledOnce();
@@ -231,7 +232,8 @@ it.each(["partial", "error", "overread", "cancellation"])("preserves %s during p
             if (fault === "cancellation") controller.abort(reason);
             return result;
         });
-        const result = await read("/in.webp", { page: 99 }, false, async (_metadata, _size, pixels) => {
+        // The final source page is still cached after admission; select an early frame to exercise I/O.
+        const result = await read("/in.webp", { page: 1 }, false, async (_metadata, _size, pixels) => {
             const { image, storage } = await pixels();
             expect(await storage.read(image.position, 4)).toEqual(new Uint8Array([0, 0, 255, 255]));
             return "blue";

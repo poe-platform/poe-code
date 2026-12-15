@@ -9436,6 +9436,12 @@ export class Runtime {
           if (global.readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
         }
         try {
+        const binding = arrayStore(state)?.get(name);
+        if (binding && disabled.has(binding.associative ? "A" : "a")) {
+          await this.diagnostic(context, `${context.command}: ${name}: cannot destroy array variables`);
+          status = 1;
+          continue;
+        }
         const syntax = context[declarationArrays]?.get(declarationOffset + declarationIndex);
         let compound = syntax?.name === name ? syntax : undefined;
         if (indexed && namerefDeclaration) {

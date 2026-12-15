@@ -452,7 +452,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (background) { active = await highlight(definitions, background, active); highlighted = true; }
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
-      // Resolve bold/italic/outline/hidden once per chain, then preserve toggling between style layers.
+      // Resolve each chain before applying paragraph overrides and character toggles.
       if (paragraph && inheritedBold !== undefined) active = inheritedBold ? active | 2n : active & ~2n;
       else if (inheritedBold) active ^= 2n;
       else if (inheritedBold === false) active &= ~2n;
@@ -465,7 +465,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (paragraph && inheritedShadow !== undefined) activeShadow = inheritedShadow;
       else if (inheritedShadow) activeShadow = !activeShadow;
       else if (inheritedShadow === false) activeShadow = false;
-      if (inheritedHidden) active ^= 1n << 50n;
+      if (paragraph && inheritedHidden !== undefined) active = inheritedHidden ? active | (1n << 50n) : active & ~(1n << 50n);
+      else if (inheritedHidden) active ^= 1n << 50n;
       // The nearest authored strike mode wins within a chain, including resets.
       if (inheritedStrike !== undefined) {
         active = inheritedStrike === true && (paragraph || !(active & (1n << 42n))) ? active | (1n << 42n) : active & ~(1n << 42n);

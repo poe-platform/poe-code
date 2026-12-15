@@ -168,7 +168,7 @@ export async function* docxVisibleTokens(xml: RetainedXml, tokens: AsyncIterable
       const properties = await child(document, paragraph, "pPr"), reference = await child(document, properties, "pStyle");
       const paragraphStyle = reference ? await lookup(document, reference) : defaultParagraph;
       const paragraphToggle = await toggle(paragraphStyle);
-      const paragraphHidden = (defaultHidden ?? false) !== paragraphToggle.hidden;
+      const paragraphHidden = paragraphToggle.specified ? paragraphToggle.hidden : defaultHidden ?? false;
       const table = await tableHidden.get(BigInt(paragraph.name.start));
       let hiddenRuns = false, visibleRuns = false;
       for await (const run of document.elements(paragraph)) {

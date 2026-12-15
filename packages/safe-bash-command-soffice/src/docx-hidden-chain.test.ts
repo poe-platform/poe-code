@@ -10,7 +10,7 @@ const hidden = (value: number | null) => value === null ? "" : `<w:vanish w:val=
 const style = (kind: string, id: string, base: string, value: number | null) => `<w:style w:type="${kind}" w:styleId="${id}">${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${hidden(value)}</w:rPr></w:style>`;
 // Recorded LibreOffice WASM 2.7.2 controls: nearest authored hidden in each style chain,
 // with a separate toggle between paragraph and character layers.
-const cases: {name: string; styles: string; paragraph: string; character: string; direct: number | null; expected: number}[] = [];
+const cases: {name: string; styles: string; paragraph: string; character: string; direct: number | null; expected: number; defaults?: number}[] = [];
 for (const kind of ["character", "paragraph"]) {
   for (const [parent, child, deep, expected] of [
     [0, 0, false, 0], [0, 1, false, 1], [1, 0, false, 0], [1, 1, false, 1],
@@ -31,12 +31,30 @@ for (const direct of [null, 0, 1]) cases.push({
   paragraph: "Paragraph", character: "Character", direct, expected: direct ?? 0
 });
 for (const direct of [0, 1]) cases.push({name: `direct control=${direct}`, styles: "", paragraph: "", character: "", direct, expected: direct});
+// Recorded WASM controls: explicit paragraph hidden replaces the document default;
+// character hidden still toggles that resolved paragraph state.
+for (const defaults of [0, 1]) for (const [paragraph, character, expected] of [[0, null, 0], [0, 1, 1], [1, null, 1], [1, 1, 0]] as const) cases.push({
+  name: `default=${defaults} paragraph=${paragraph} character=${character}`, defaults,
+  styles: style("paragraph", "Paragraph", "", paragraph) + style("character", "Character", "", character),
+  paragraph: "Paragraph", character: character === null ? "" : "Character", direct: null, expected
+});
+for (const paragraph of [0, 1]) for (const direct of [0, 1]) cases.push({
+  name: `default=1 paragraph=${paragraph} character=1 direct=${direct}`, defaults: 1,
+  styles: style("paragraph", "Paragraph", "", paragraph) + style("character", "Character", "", 1),
+  paragraph: "Paragraph", character: "Character", direct, expected: direct
+});
+for (const direct of [0, 1]) cases.push({name: `default=1 direct control=${direct}`, defaults: 1, styles: "", paragraph: "", character: "", direct, expected: direct});
+for (const expected of [0, 1]) cases.push({
+  name: `default=1 inherited paragraph=${expected}`, defaults: 1,
+  styles: style("paragraph", "Parent", "", expected) + style("paragraph", "Leaf", "Parent", null),
+  paragraph: "Leaf", character: "", direct: null, expected
+});
 // Suppress the independent hidden-paragraph dotted default to isolate visibility.
 function fixture(test: typeof cases[number], control = false) {
   const encode = (text: string) => new TextEncoder().encode(text);
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${!control && test.paragraph ? `<w:pStyle w:val="${test.paragraph}"/>` : ""}<w:rPr><w:vanish w:val="0"/></w:rPr></w:pPr><w:r><w:rPr><w:u w:val="none"/><w:vanish w:val="0"/></w:rPr><w:t>Before</w:t></w:r><w:r><w:rPr><w:u w:val="none"/>${!control && test.character ? `<w:rStyle w:val="${test.character}"/>` : ""}${hidden(control ? test.expected : test.direct)}</w:rPr><w:t>Mix Ab12</w:t></w:r><w:r><w:rPr><w:u w:val="none"/><w:vanish w:val="0"/></w:rPr><w:t>After</w:t></w:r></w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${control ? "" : test.styles}</w:styles>`)
+    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${test.defaults === undefined ? "" : `<w:docDefaults><w:rPrDefault><w:rPr>${hidden(test.defaults)}</w:rPr></w:rPrDefault></w:docDefaults>`}${control ? "" : test.styles}</w:styles>`)
   });
 }
 async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "async") {
@@ -70,7 +88,7 @@ for (const route of ["command", "sync"] as const) for (const test of cases) it(`
   assert.deepEqual(actual, await convert(fixture(test, true), route), "matches direct formatting glyphs, origins and geometry");
 });
 for (const route of ["file", "async"] as const) it(`preserves resolved hidden chains through ${route}`, async () => {
-  for (const index of [7, 15]) {
+  for (const index of [7, 15, cases.length - 2, cases.length - 1]) {
     const input = fixture(cases[index]!);
     assert.deepEqual(await convert(input, route), await convert(input, "command"));
   }

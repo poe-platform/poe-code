@@ -65,18 +65,27 @@ it(`retains editable hidden content and reversible visibility (${name})`, async 
   }
 });
 
-it("resolves defaults, style toggles and all direct on/off values without dropping text", async () => {
+it("resolves defaults, nearest style settings and all direct on/off values without dropping text", async () => {
   const base = '<w:style w:type="character" w:styleId="Base"><w:rPr><w:vanish/></w:rPr></w:style>';
   for (const [properties, styles, paragraph, hidden] of [
     ...["", "1", "true", "on"].map(value => [`<w:vanish${value ? ` w:val="${value}"` : ""}/>`, "", "", true] as const),
     ...["0", "false", "off"].map(value => [`<w:rStyle w:val="Base"/><w:vanish w:val="${value}"/>`, base, "", false] as const),
     ["", '<w:docDefaults><w:rPrDefault><w:rPr><w:vanish/></w:rPr></w:rPrDefault></w:docDefaults>', "", true],
     ["", '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:rPr><w:vanish/></w:rPr></w:style>', "", true],
-    ['<w:rStyle w:val="Child"/>', base + '<w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/><w:rPr><w:vanish/></w:rPr></w:style>', "", false],
-    ['<w:rStyle w:val="Child"/>', base + '<w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/><w:rPr><w:vanish w:val="0"/></w:rPr></w:style>', "", true],
+    ['<w:rStyle w:val="Child"/>', base + '<w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/><w:rPr><w:vanish/></w:rPr></w:style>', "", true],
+    ['<w:rStyle w:val="Child"/>', base + '<w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/><w:rPr><w:vanish w:val="0"/></w:rPr></w:style>', "", false],
     ['<w:webHidden/><w:specVanish/>', "", "", false]
   ] as const) {
     assert.deepEqual(inspect(await convert(document(properties, styles, paragraph))), {text: "HiddenProbe", hidden: hidden ? "HiddenProbe" : ""});
+  }
+});
+
+it("retains paragraph hidden overrides of document defaults in ODT", async () => {
+  for (const hidden of [0, 1]) {
+    const styles = '<w:docDefaults><w:rPrDefault><w:rPr><w:vanish/></w:rPr></w:rPrDefault></w:docDefaults>'
+      + `<w:style w:type="paragraph" w:styleId="Paragraph"><w:rPr><w:vanish w:val="${hidden}"/></w:rPr></w:style>`;
+    assert.deepEqual(inspect(await convert(document("", styles, '<w:pStyle w:val="Paragraph"/>'))),
+      {text: "HiddenProbe", hidden: hidden ? "HiddenProbe" : ""});
   }
 });
 

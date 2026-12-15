@@ -54,8 +54,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       }
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
-    // Resolve bold/italic/outline/shadow/hidden once per chain, then preserve toggling between style layers.
-    if (paragraph && (name === "b" || name === "i" || name === "outline" || name === "shadow") && inherited !== undefined) return inherited;
+    // Resolve each chain before applying paragraph overrides and character toggles.
+    if (paragraph && (name === "b" || name === "i" || name === "outline" || name === "shadow" || name === "vanish") && inherited !== undefined) return inherited;
     if ((name === "b" || name === "i" || name === "outline" || name === "shadow") && inherited === false) return false;
     return inherited ? !active : active;
   };
@@ -204,7 +204,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       inheritDocxUnderline(inheritedUnderline(paragraphStyle), inheritDocxUnderline(tableUnderline, child(defaults, "u")));
     // Hidden paragraph paint survives a direct visibility reset on the run.
     const defaultHidden = child(defaults, "vanish");
-    const paragraphHidden = pdf && inherit(paragraphStyle, "vanish", defaultHidden ? enabled(defaultHidden) : false);
+    const paragraphHidden = pdf && inherit(paragraphStyle, "vanish", defaultHidden ? enabled(defaultHidden) : false, true);
     const spacing = pdf ? child(properties, "spacing") ?? inheritedProperty(characterStyle, "spacing") ?? inheritedProperty(paragraphStyle, "spacing") ?? tableSpacing ?? child(defaults, "spacing") : undefined;
     const kern = pdf ? child(properties, "kern") ?? inheritedProperty(characterStyle, "kern") ?? inheritedProperty(paragraphStyle, "kern") ?? child(defaults, "kern") : undefined;
     // Writer resets automatic kerning only when document run defaults are present.

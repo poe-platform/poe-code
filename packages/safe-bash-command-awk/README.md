@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 Set startup variables with `-v NAME=value`; `-F` selects a field separator. Multi-character `RS` and `FPAT` use extended regular expressions; `FIELDWIDTHS` selects fixed-width byte fields. UTF-8 regex matching counts characters, while string indexes remain byte-oriented.
 
+`>` and `>>` retain the same output file until `close(name)` or command completion, including across renames. Writes remain visible to `system()` and `getline`; `fflush(name)`, `fflush("")`, and `fflush()` flush without closing. `maxGetlineFiles` also bounds live named output files, and `maxRetainedBytes` accounts for their names.
+
 `system()` and command pipes invoke registered virtual commands, with stream flushing and cancellation. They do not launch a host shell. Omitted quotas are unbounded; configure the exported text-program options for input, retained data, output, regex, and work limits.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

@@ -253,3 +253,25 @@ it.each(["input.range", undefined])("uses an operation-bound reader returned by 
     expect(fallback).not.toHaveBeenCalled();
   } finally { await engine.dispose(); }
 });
+
+it.each([true, false])("keeps probe and decode on one input revision (snapshot=%s)", async snapshot => {
+  const { createVfsInput } = await import("./io/retained-input.js");
+  const fs = createMemoryFuseFileSystem();
+  if (!snapshot) delete fs.openSnapshot;
+  await writeFuseFile(fs, "/input", Uint8Array.of(42));
+  const engine = createEngine({ codecs: [{ id: "range", description: "stable input", extensions: [],
+    async probeSource(source) {
+      expect(await source.read(0, 1)).toEqual(Uint8Array.of(42));
+      await writeFuseFile(fs, "/input", Uint8Array.of(99));
+      return { async readSource() {
+        expect(await source.read(0, 1)).toEqual(Uint8Array.of(42));
+        return book;
+      } };
+    }, async readSource() { throw new Error("unprepared reader"); }
+  }], filesystem: { openInput: createVfsInput(fs), async read() { throw new Error("sequential input"); }, async write() {} } });
+  try {
+    const reading = engine.readWorkbook({ kind: "resource", uri: "/input" }, {}, operation());
+    if (snapshot) await expect(reading).resolves.toEqual(book);
+    else await expect(reading).rejects.toMatchObject({ code: "EAGAIN" });
+  } finally { await engine.dispose(); await fs.destroy?.(); }
+});

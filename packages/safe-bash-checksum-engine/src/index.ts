@@ -485,7 +485,7 @@ export function evalSyncChecksum(
       for (const rawLine of rawLines) {
         const parsedEntry = parseEntry(encoder.encode(rawLine), selectedAlgorithm, name === "cksum");
         if (parsedEntry === "skip") continue;
-        if (!parsedEntry) return undefined;
+        if (!parsedEntry || (filename === "-" && parsedEntry.filename === "-")) return undefined;
         valid++;
         const targetBytes = getBytes(parsedEntry.filename);
         if (!targetBytes) {

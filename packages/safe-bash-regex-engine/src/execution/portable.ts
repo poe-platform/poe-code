@@ -138,9 +138,8 @@ async function withRegexSessionSlow(
   // Byte-level fast paths still own a session even without a regex request.
   // Register its cleanup before opening it, including synchronous scope closure.
   try {
-    unregisterCleanup = fastScope
-      ? fastScope.call(context, close)
-      : (context.registerCleanup?.(close) as (() => void) | undefined);
+    if (fastScope) unregisterCleanup = fastScope.call(context, close);
+    else context.registerCleanup?.(close);
   } catch (error) {
     context.signal.throwIfAborted();
     throw error;

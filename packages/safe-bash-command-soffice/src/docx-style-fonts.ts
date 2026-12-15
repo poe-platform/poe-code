@@ -75,11 +75,14 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     footnoteReference: child(child(footnoteStyle, "rPr"), "u"),
     endnoteReference: child(child(endnoteStyle, "rPr"), "u")
   };
+  const footnoteColor = inheritedProperty(footnoteStyle, "color"), endnoteColor = inheritedProperty(endnoteStyle, "color");
   const noteLabelFonts = {
     footnote: {bold: inherit(footnoteStyle, "b", false), italic: inherit(footnoteStyle, "i", false),
+      color: footnoteColor ? docxRunColor(attribute(footnoteColor, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(footnoteColor, name) !== undefined)) : undefined,
       underline: footnoteUnderline ? docxRunUnderline(attribute(footnoteUnderline, "val")) : 0,
       underlineColor: footnoteUnderline ? docxRunUnderlineColor(attribute(footnoteUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(footnoteUnderline, name) !== undefined)) : undefined},
     endnote: {bold: inherit(endnoteStyle, "b", false), italic: inherit(endnoteStyle, "i", false),
+      color: endnoteColor ? docxRunColor(attribute(endnoteColor, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(endnoteColor, name) !== undefined)) : undefined,
       underline: endnoteUnderline ? docxRunUnderline(attribute(endnoteUnderline, "val")) : 0,
       underlineColor: endnoteUnderline ? docxRunUnderlineColor(attribute(endnoteUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(endnoteUnderline, name) !== undefined)) : undefined}
   };

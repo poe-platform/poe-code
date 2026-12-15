@@ -1559,6 +1559,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             }
             finally { await themeXml?.xml.close(); }
           } finally { await styleXml?.xml.close(); }
+          const dedicatedColor = (noteRuns?.noteLabelFonts[kind].active ?? 0n) & (33554431n << 17n);
           let root = false;
           for await (const ignored of noteXml.elements(0, noteXml.count, [`${kind}s`], true)) { root = true; break; }
           if (!root) throw new Error(`Invalid DOCX ${kind}s part`);
@@ -1574,6 +1575,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             let runPropertiesEnd = -1, hyperlinkEnd = -1;
             let noteHref: SofficeSnapshot | undefined;
             let directHidden: boolean | undefined;
+            let directColor = false;
             let ruby: DocxRuby | undefined, annotationSize: number | undefined, baseSize: number | undefined;
             let generatedMarker = -1, runPosition: number | undefined, fontFamilyCs: string | undefined;
             let rubyRun: {family: number; runPosition: number | undefined; fontFamilyCs: string | undefined} | undefined;
@@ -1581,6 +1583,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const paragraph = (await noteXml.elements(note.open + 1, note.end, ["p"], true).next()).value;
               if (!paragraph) throw new Error(`Invalid DOCX ${kind} marker`);
               labelRun = await noteRuns?.paragraphStyles.get(BigInt(paragraph.name.start)) ?? 0n;
+              if (dedicatedColor) labelRun = (labelRun & ~(33554431n << 17n)) | dedicatedColor;
               labelDoubleStrike = Boolean(await noteRuns?.doubleStrikes.get(BigInt(paragraph.name.start)));
               const csPosition = Number(await noteFonts?.runsCs.get(BigInt(paragraph.first * 2)) ?? 0n);
               const csLength = Number(await noteFonts?.runsCs.get(BigInt(paragraph.first * 2 + 1)) ?? 0n);
@@ -1662,11 +1665,12 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 }
                 if (name === "r") {
                   family = Number(await noteFonts?.runs.get(BigInt(element.first * 3)) ?? 0n);
-                  runPosition = undefined; directHidden = undefined;
+                  runPosition = undefined; directHidden = undefined; directColor = false;
                   const position = Number(await noteFonts?.runsCs.get(BigInt(element.first * 2)) ?? 0n);
                   const size = Number(await noteFonts?.runsCs.get(BigInt(element.first * 2 + 1)) ?? 0n);
                   fontFamilyCs = size ? new TextDecoder().decode(await storage.read(position, size)) : undefined;
                 }
+                if (name === "color" && index < runPropertiesEnd) directColor = true;
                 if (name === "position") runPosition = docxRunPosition(setting ?? "");
                 if (name === "vanish") directHidden = !["0", "false", "off"].includes(setting ?? "");
                 const properties = await noteRuns?.runs.get(BigInt(element.name.start)) ?? 0n;
@@ -1676,6 +1680,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 const halfPoints = Number((properties >> 5n) & 2047n);
                 if (name === `${kind}Ref`) {
                   markers++; labelRun = properties; labelFamily = family; labelDoubleStrike = Boolean(await noteRuns?.doubleStrikes.get(BigInt(element.name.start)));
+                  if (dedicatedColor && !directColor) labelRun = (labelRun & ~(33554431n << 17n)) | dedicatedColor;
                   labelComplex = {fontFamilyCs, sizeCs: Number(await noteRuns?.sizesCs.get(BigInt(element.name.start)) ?? 0n) / 2 || undefined,
                     boldCs: Boolean(await noteRuns?.boldsCs.get(BigInt(element.name.start))),
                     italicCs: Boolean(await noteRuns?.italicsCs.get(BigInt(element.name.start)))};

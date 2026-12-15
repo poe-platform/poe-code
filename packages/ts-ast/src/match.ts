@@ -20,6 +20,24 @@ export interface Rule {
 type Captures = Record<string, Capture>;
 type Predicate = (node: CodeNode, captures: Captures) => Captures | undefined;
 const ignored = new Set([',', ';']);
+// Only aliases with matching spans in the JavaScript/TypeScript grammar belong here.
+// Keep CodeNode.kind unchanged: patterns and existing callers use Lezer names.
+const kindAliases = new Map([
+  ['function_declaration', 'FunctionDeclaration'],
+  ['generator_function_declaration', 'FunctionDeclaration'],
+  ['function_expression', 'FunctionExpression'],
+  ['generator_function', 'FunctionExpression'],
+  ['arrow_function', 'ArrowFunction'],
+  ['call_expression', 'CallExpression'],
+  ['new_expression', 'NewExpression'],
+  ['statement_block', 'Block'],
+  ['formal_parameters', 'ParamList'],
+  ['arguments', 'ArgList'],
+  ['expression_statement', 'ExpressionStatement'],
+  ['return_statement', 'ReturnStatement'],
+  ['lexical_declaration', 'VariableDeclaration'],
+  ['variable_declaration', 'VariableDeclaration']
+]);
 function children(node: CodeNode): CodeNode[] {
   const significant = node.children.filter(n => !n.trivia &&
     !((n.kind === 'JSXText' || n.kind === 'Text') && n.text.trim() === ''));
@@ -94,7 +112,24 @@ function compile(pattern: Pattern, language: Language): Predicate {
   }
   const tests: Predicate[] = [];
   if (pattern.pattern !== undefined) tests.push(compile(pattern.pattern, language));
-  if (pattern.kind !== undefined) tests.push((node, captures) => node.kind === pattern.kind ? captures : undefined);
+  if (pattern.kind !== undefined) {
+    const kind = pattern.kind;
+    const alias = ['typescript', 'tsx', 'javascript', 'jsx'].includes(language) ? kindAliases.get(kind) : undefined;
+    tests.push((node, captures) => {
+      if (node.kind === kind) return captures;
+      if (node.kind !== alias) return undefined;
+      if (alias === 'FunctionDeclaration' || alias === 'FunctionExpression') {
+        const generator = node.children.some(child => child.kind === 'Star');
+        if (generator !== kind.startsWith('generator_')) return undefined;
+      }
+      if (alias === 'ParamList' && node.children[0]?.kind !== '(') return undefined;
+      if (alias === 'VariableDeclaration') {
+        const keyword = node.children[0]?.kind;
+        if (kind === 'variable_declaration' ? keyword !== 'var' : keyword !== 'let' && keyword !== 'const') return undefined;
+      }
+      return captures;
+    });
+  }
   if (pattern.regex !== undefined) {
     const regex = new RegExp(pattern.regex, 'u');
     tests.push((node, captures) => regex.test(node.text) ? captures : undefined);

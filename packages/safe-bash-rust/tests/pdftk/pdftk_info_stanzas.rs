@@ -118,7 +118,7 @@ fn pdftk_info_keys_flush_bookmark_label_and_page_media_stanzas() {
     .unwrap();
     let data = "BookmarkBegin\nBookmarkTitle: Chapter\nBookmarkLevel: 1\nBookmarkPageNumber: 1\n\
                 InfoKey: Title\nInfoValue: New title\n\
-                PageLabelBegin\nPageLabelPrefix: Appendix\nPageLabelNewIndex: 1\n\
+                PageLabelBegin\nPageLabelPrefix: Appendix\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelNumStyle: DecimalArabicNumerals\n\
                 InfoKey: Subject\nInfoValue: New subject\n\
                 PageMediaBegin\nPageMediaNumber: 1\nPageMediaRotation: 90\n\
                 InfoKey: Creator\nInfoValue: New creator\n";

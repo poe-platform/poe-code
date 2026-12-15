@@ -1,0 +1,182 @@
+[
+  {
+    "name": "empty",
+    "records": "PageLabelBegin\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "repeated empty",
+    "records": "PageLabelBegin\nPageLabelBegin\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "missing PageLabelNewIndex",
+    "records": "PageLabelBegin\nPageLabelStart: 1\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelPrefix: N-\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "missing PageLabelStart",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelPrefix: N-\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "missing PageLabelNumStyle",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelPrefix: N-\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "PageLabelNewIndex 0",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 0\nPageLabelStart: 1\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelPrefix: N-\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "PageLabelNewIndex -1",
+    "records": "PageLabelBegin\nPageLabelNewIndex: -1\nPageLabelStart: 1\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelPrefix: N-\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "PageLabelNewIndex invalid",
+    "records": "PageLabelBegin\nPageLabelNewIndex: invalid\nPageLabelStart: 1\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelPrefix: N-\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "PageLabelStart 0",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 0\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelPrefix: N-\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "PageLabelStart -1",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: -1\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelPrefix: N-\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "PageLabelStart invalid",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: invalid\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelPrefix: N-\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "invalid style 'BadStyle'",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelNumStyle: BadStyle\nPageLabelPrefix: N-\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "invalid style ''",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelNumStyle: \nPageLabelPrefix: N-\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "invalid style 'toString'",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelNumStyle: toString\nPageLabelPrefix: N-\n",
+    "labels": [
+      "A-1",
+      "A-2",
+      "B-ix"
+    ]
+  },
+  {
+    "name": "valid followed by empty",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelPrefix: N-\nPageLabelBegin\n",
+    "labels": [
+      "N-1",
+      "N-2",
+      "N-3"
+    ]
+  },
+  {
+    "name": "invalid then valid",
+    "records": "PageLabelBegin\nPageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelPrefix: N-\n",
+    "labels": [
+      "N-1",
+      "N-2",
+      "N-3"
+    ]
+  },
+  {
+    "name": "invalid duplicate after valid",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelPrefix: N-\nPageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelNumStyle: BadStyle\nPageLabelPrefix: N-\n",
+    "labels": [
+      "N-1",
+      "N-2",
+      "N-3"
+    ]
+  },
+  {
+    "name": "no prefix",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelNumStyle: DecimalArabicNumerals\n",
+    "labels": [
+      "1",
+      "2",
+      "3"
+    ]
+  },
+  {
+    "name": "no number",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelNumStyle: NoNumber\nPageLabelPrefix: N-\n",
+    "labels": [
+      "N-",
+      "N-",
+      "N-"
+    ]
+  },
+  {
+    "name": "large start",
+    "records": "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 2147483648\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelPrefix: N-\n",
+    "labels": [
+      "N-2147483648",
+      "N-2147483649",
+      "N-2147483650"
+    ]
+  }
+]

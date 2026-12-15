@@ -63,16 +63,25 @@ impl Updates {
                     text(get("BookmarkTitle")),
                     pos("BookmarkPageNumber"),
                 )),
-                "PageLabelBegin" => {
+                "PageLabelBegin"
+                    if integer(get("PageLabelNewIndex")) > 0.
+                        && integer(get("PageLabelStart")) > 0.
+                        && matches!(
+                            get("PageLabelNumStyle"),
+                            "DecimalArabicNumerals"
+                                | "UppercaseRomanNumerals"
+                                | "LowercaseRomanNumerals"
+                                | "UppercaseLetters"
+                                | "LowercaseLetters"
+                                | "NoNumber"
+                        ) =>
+                {
                     edits.labels.insert(
                         pos("PageLabelNewIndex") - 1,
                         (
                             pos("PageLabelStart"),
                             text(get("PageLabelPrefix")),
-                            f.get("PageLabelNumStyle")
-                                .copied()
-                                .unwrap_or("DecimalArabicNumerals")
-                                .to_owned(),
+                            get("PageLabelNumStyle").to_owned(),
                         ),
                     );
                 }

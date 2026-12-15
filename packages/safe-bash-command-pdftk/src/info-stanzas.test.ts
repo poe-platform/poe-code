@@ -15,7 +15,7 @@ for (const operation of ["update_info", "update_info_utf8"]) {
         "BookmarkBegin", "BookmarkTitle: Chapter", "BookmarkLevel: 1", "BookmarkPageNumber: 1",
         "InfoKey: Title", "InfoValue: Łódź &#128512;",
         "InfoBegin", "InfoKey: Subject", "InfoValue: Explicit stanza",
-        "PageLabelBegin", "PageLabelPrefix: Appendix", "PageLabelNewIndex: 1",
+        "PageLabelBegin", "PageLabelPrefix: Appendix", "PageLabelNewIndex: 1", "PageLabelStart: 1", "PageLabelNumStyle: DecimalArabicNumerals",
         "InfoKey: Keywords", "InfoValue: Optional marker",
         "PageMediaBegin", "PageMediaNumber: 1", "PageMediaRotation: 90",
         "InfoKey: Creator", "InfoValue: Updated creator",

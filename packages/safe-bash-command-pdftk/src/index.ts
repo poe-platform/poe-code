@@ -705,10 +705,10 @@ function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): voi
   let bmPage = 1;
   const bookmarks: Array<{ title: string; level: number; pageNumber: number }> = [];
 
-  let plNewIndex = 1;
-  let plStart = 1;
+  let plNewIndex: number | undefined;
+  let plStart: number | undefined;
   let plPrefix = "";
-  let plStyle = "DecimalArabicNumerals";
+  let plStyle = "";
   const pageLabels = new Map<number, { start: number; prefix: string; style: string }>();
 
   let pmNumber = 0;
@@ -726,9 +726,9 @@ function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): voi
   const flushStanza = () => {
     if (mode === "bookmark" && bmTitle) {
       bookmarks.push({ title: bmTitle, level: Math.max(1, bmLevel), pageNumber: Math.max(1, bmPage) });
-    } else if (mode === "pagelabel") {
-      pageLabels.set(Math.max(0, plNewIndex - 1), {
-        start: Math.max(1, plStart),
+    } else if (mode === "pagelabel" && plNewIndex !== undefined && plNewIndex > 0 && plStart !== undefined && plStart > 0 && (plStyle === "NoNumber" || Object.hasOwn(PAGE_LABEL_STYLE_TO_PDF, plStyle))) {
+      pageLabels.set(plNewIndex - 1, {
+        start: plStart,
         prefix: plPrefix,
         style: plStyle,
       });
@@ -741,10 +741,10 @@ function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): voi
     bmTitle = "";
     bmLevel = 1;
     bmPage = 1;
-    plNewIndex = 1;
-    plStart = 1;
+    plNewIndex = undefined;
+    plStart = undefined;
     plPrefix = "";
-    plStyle = "DecimalArabicNumerals";
+    plStyle = "";
     pmNumber = 0;
     pmRotation = undefined;
     pmMediaRect = undefined;
@@ -804,9 +804,9 @@ function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): voi
     } else if (mode === "bookmark" && line.startsWith("BookmarkPageNumber:")) {
       bmPage = Number.parseInt(line.slice("BookmarkPageNumber:".length).trim(), 10) || 1;
     } else if (mode === "pagelabel" && line.startsWith("PageLabelNewIndex:")) {
-      plNewIndex = Number.parseInt(line.slice("PageLabelNewIndex:".length).trim(), 10) || 1;
+      plNewIndex = Number.parseInt(line.slice("PageLabelNewIndex:".length).trim(), 10);
     } else if (mode === "pagelabel" && line.startsWith("PageLabelStart:")) {
-      plStart = Number.parseInt(line.slice("PageLabelStart:".length).trim(), 10) || 1;
+      plStart = Number.parseInt(line.slice("PageLabelStart:".length).trim(), 10);
     } else if (mode === "pagelabel" && line.startsWith("PageLabelPrefix:")) {
       plPrefix = line.slice("PageLabelPrefix:".length).trim();
       if (!utf8) plPrefix = decodePdftkEntities(plPrefix);

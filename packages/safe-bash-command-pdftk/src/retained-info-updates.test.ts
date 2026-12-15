@@ -30,7 +30,7 @@ it.each(["bookmark", "label", "info", "key"])("spills a %s line before its produ
     const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value;
   } });
   async function* chunks() {
-    yield new TextEncoder().encode(kind === "bookmark" ? "BookmarkBegin\nBookmarkTitle: " : kind === "label" ? "PageLabelBegin\nPageLabelPrefix: " : kind === "info" ? "InfoBegin\nInfoKey: Title\nInfoValue: " : "InfoBegin\nInfoKey: ");
+    yield new TextEncoder().encode(kind === "bookmark" ? "BookmarkBegin\nBookmarkTitle: " : kind === "label" ? "PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelPrefix: " : kind === "info" ? "InfoBegin\nInfoKey: Title\nInfoValue: " : "InfoBegin\nInfoKey: ");
     const bytes = new Uint8Array(4096).fill(65);
     for (let i = 0; i < 128; i++) { if (i === 96) expect(writes).toBeGreaterThan(0); yield bytes; }
     yield new TextEncoder().encode(kind === "key" ? " &#x1F600;\nInfoValue: value\n" : " &#x1F600;\nBookmarkLevel: 1\nBookmarkPageNumber: 1\n");
@@ -49,7 +49,7 @@ it.each(["bookmark", "label", "info", "key"])("spills a %s line before its produ
 
 it("retains decoded page label prefixes as repeatable streams", async () => {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
-  async function* chunks() { yield new TextEncoder().encode("PageLabelBegin\nPageLabelPrefix: A&#x1F600; \nPageLabelNewIndex: 2\n"); }
+  async function* chunks() { yield new TextEncoder().encode("PageLabelBegin\nPageLabelPrefix: A&#x1F600; \nPageLabelNewIndex: 2\nPageLabelStart: 1\nPageLabelNumStyle: DecimalArabicNumerals\n"); }
   for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs:fs, directory: "/scratch" })) {
     expect(update.kind).toBe("label"); if (update.kind !== "label") throw new Error("expected label");
     if (update.index === 0) {
@@ -88,7 +88,6 @@ it("preserves integer defaults, clamping and decimal suffix rules with retained 
   expect(records).toEqual([
     { kind: "bookmark", title: "chapter", level: 2, pageNumber: Number.MAX_SAFE_INTEGER },
     { kind: "page", pageNumber: 1, property: "rotation", values: [-90] },
-    { kind: "label", index: 0, start: 1, prefix: "", style: "D" },
   ]);
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
@@ -144,15 +143,15 @@ it("rejects invalid entities in overwritten keys but ignores an empty key value"
 it("preserves exact style matching, whitespace and overwritten oversized styles", async () => {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
   async function* chunks() {
-    yield new TextEncoder().encode("PageLabelBegin\nPageLabelNumStyle: UppercaseLetters");
+    yield new TextEncoder().encode("PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelNumStyle: DecimalArabicNumerals\nPageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelNumStyle: UppercaseLetters");
     for (let i = 0; i < 32; i++) yield new Uint8Array(4096).fill(120);
-    yield new TextEncoder().encode("\nPageLabelBegin\nPageLabelNewIndex: 2\nPageLabelNumStyle: \tLowercaseRomanNumerals \r\nPageLabelBegin\nPageLabelNewIndex: 3\nPageLabelNumStyle: invalid\nPageLabelNumStyle: DecimalArabicNumerals\n");
+    yield new TextEncoder().encode("\nPageLabelBegin\nPageLabelNewIndex: 2\nPageLabelStart: 1\nPageLabelNumStyle: \tLowercaseRomanNumerals \r\nPageLabelBegin\nPageLabelNewIndex: 3\nPageLabelStart: 1\nPageLabelNumStyle: invalid\nPageLabelNumStyle: DecimalArabicNumerals\n");
   }
   const styles = [];
   for await (const update of retainedInfoUpdates(chunks(), new AbortController().signal, { fs:fs, directory: "/scratch" })) {
     if (update.kind === "label") styles.push(update.style);
   }
-  expect(styles).toEqual([undefined, "r", "D"]);
+  expect(styles).toEqual(["D", "r", "D"]);
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
@@ -176,7 +175,7 @@ it("orders sparse label indices and replaces entire stanzas using caller backing
   async function* chunks() {
     for (let page = 64; page > 0; page--) {
       yield new TextEncoder().encode(`PageLabelBegin\nPageLabelNewIndex: ${page * 1000}\nPageLabelPrefix: old\nPageLabelStart: 9\nPageLabelNumStyle: UppercaseRomanNumerals\n`);
-      yield new TextEncoder().encode(`PageLabelBegin\nPageLabelNewIndex: ${page * 1000}\n`);
+      yield new TextEncoder().encode(`PageLabelBegin\nPageLabelNewIndex: ${page * 1000}\nPageLabelStart: 1\nPageLabelNumStyle: DecimalArabicNumerals\n`);
     }
   }
   let count = 0;

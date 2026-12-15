@@ -26,7 +26,7 @@ fn pdftk_update_encoding_preserves_literal_entities_and_nested_bookmarks() {
              InfoBegin\nInfoKey: Custom&#65;\nInfoValue: {literal}\n\
              BookmarkBegin\nBookmarkTitle: Guide {literal}\nBookmarkLevel: 1\nBookmarkPageNumber: 1\n\
              BookmarkBegin\nBookmarkTitle: Child {literal}\nBookmarkLevel: 2\nBookmarkPageNumber: 1\n\
-             PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelPrefix: {literal}\n"
+             PageLabelBegin\nPageLabelNewIndex: 1\nPageLabelStart: 1\nPageLabelPrefix: {literal}\nPageLabelNumStyle: DecimalArabicNumerals\n"
         );
         run_fuse_future(write_fuse_file(
             &fs.fuse(),

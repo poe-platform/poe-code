@@ -97,10 +97,10 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
   let bmPage = 1;
   const pending: RetainedInfoUpdate[] = [];
 
-  let plNewIndex = 1;
-  let plStart = 1;
+  let plNewIndex: number | undefined;
+  let plStart: number | undefined;
   let plPrefix: string | (() => AsyncIterable<string>) = "";
-  let plStyle = "DecimalArabicNumerals";
+  let plStyle = "";
 
   let pmNumber = 0;
   let pmRotation: number | undefined;
@@ -111,11 +111,11 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
   const flushStanza = async () => {
     if (mode === "bookmark" && bmTitle) {
       pending.push({ kind: "bookmark", title: bmTitle, level: Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, bmLevel)), pageNumber: Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, bmPage)) });
-    } else if (mode === "pagelabel") {
+    } else if (mode === "pagelabel" && plNewIndex !== undefined && plNewIndex > 0 && plStart !== undefined && plStart > 0 && (plStyle === "NoNumber" || Object.hasOwn(styles, plStyle))) {
       // Caller-backed identities sort labels by page and replace earlier stanzas.
       const prefix = await texts.append(typeof plPrefix === "string" ? plPrefix : plPrefix());
-      await labels.set({ objectNumber: Math.max(1, plNewIndex), generationNumber: 0,
-        value: cosArray([cosNumber(Math.max(1, plStart)), cosNumber(prefix), cosString(styles[plStyle] ?? "")]),
+      await labels.set({ objectNumber: plNewIndex, generationNumber: 0,
+        value: cosArray([cosNumber(plStart), cosNumber(prefix), cosString(styles[plStyle] ?? "")]),
       });
     } else if (mode === "pagemedia" && pmNumber >= 1) {
       if (pmRotation !== undefined) pending.push({ kind: "page", pageNumber: pmNumber, property: "rotation", values: [Number.isFinite(pmRotation) ? pmRotation : 0] });
@@ -126,10 +126,10 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
     bmTitle = "";
     bmLevel = 1;
     bmPage = 1;
-    plNewIndex = 1;
-    plStart = 1;
+    plNewIndex = undefined;
+    plStart = undefined;
     plPrefix = "";
-    plStyle = "DecimalArabicNumerals";
+    plStyle = "";
     pmNumber = 0;
     pmRotation = undefined;
     pmMediaRect = undefined;
@@ -158,8 +158,8 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
       if ("integer" in raw) {
         if (mode === "bookmark" && raw.integer === "BookmarkLevel:") bmLevel = raw.value || 1;
         else if (mode === "bookmark" && raw.integer === "BookmarkPageNumber:") bmPage = raw.value || 1;
-        else if (mode === "pagelabel" && raw.integer === "PageLabelNewIndex:") plNewIndex = raw.value || 1;
-        else if (mode === "pagelabel" && raw.integer === "PageLabelStart:") plStart = raw.value || 1;
+        else if (mode === "pagelabel" && raw.integer === "PageLabelNewIndex:") plNewIndex = raw.value;
+        else if (mode === "pagelabel" && raw.integer === "PageLabelStart:") plStart = raw.value;
         else if (mode === "pagemedia" && raw.integer === "PageMediaNumber:") pmNumber = raw.value || 0;
         else if (mode === "pagemedia" && raw.integer === "PageMediaRotation:") pmRotation = raw.value || 0;
         continue;

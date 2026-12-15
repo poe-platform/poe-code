@@ -42,7 +42,7 @@ for (const operation of ["update_info", "update_info_utf8"]) {
         "InfoBegin", "InfoKey: Custom&#65;", `InfoValue: ${literal}`,
         "BookmarkBegin", `BookmarkTitle: Guide ${literal}`, "BookmarkLevel: 1", "BookmarkPageNumber: 1",
         "BookmarkBegin", `BookmarkTitle: Child ${literal}`, "BookmarkLevel: 2", "BookmarkPageNumber: 2",
-        "PageLabelBegin", "PageLabelNewIndex: 1", "PageLabelStart: 1", `PageLabelPrefix: ${literal}`,
+        "PageLabelBegin", "PageLabelNewIndex: 1", "PageLabelStart: 1", `PageLabelPrefix: ${literal}`, "PageLabelNumStyle: DecimalArabicNumerals",
       ].join("\n")));
       await run(["in.pdf", operation, "info", "output", "out.pdf"]);
       const updated = PdfDocument.load(files.get("out.pdf")!);

@@ -129,6 +129,7 @@
     "@poe-code/xlsx-ast": "npm:@poe-platform/xlsx-ast@0.0.28",
     "@poe-code/office-package": "npm:@poe-platform/office-package@0.0.13",
     "miniflare": "https://registry.npmjs.org/miniflare/-/miniflare-4.20260708.1.tgz",
-    "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.35"
+    "@poe-code/spreadsheet-format-csv": "npm:@poe-platform/spreadsheet-format-csv@0.0.35",
+    "@poe-code/spreadsheet-format-html": "npm:@poe-platform/spreadsheet-format-html@0.0.3"
   }
 }

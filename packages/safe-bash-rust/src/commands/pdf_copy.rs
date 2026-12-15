@@ -1986,12 +1986,7 @@ impl<'a> Copy<'_, 'a> {
             cursor.skip();
             if cursor.0.starts_with(b"stream") {
                 let stream = self.objects.raw_stream(id, &mut v, cursor)?;
-                // Retain references from the original dictionary, including an indirect /Length.
-                if matches!(&v, Value::Dict(entries) if entries.iter().any(|(k, v)| k.as_ref() == b"Length" && matches!(v, Value::Ref(_) | Value::Dict(_) | Value::Array(_))))
-                {
-                    self.inline_value(&v, &mut body, 0, &mut pending)?;
-                    body.clear();
-                }
+                // Normalize Length before traversing the dependencies we will serialize.
                 v.set_stream_length(stream.len())?;
                 self.inline_value(&v, &mut body, 0, &mut pending)?;
                 if stream.len() > self.output.remaining.checked_sub(body.len())? {

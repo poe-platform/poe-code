@@ -251,6 +251,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       const line = await paragraphProperties?.spacing.get(BigInt(element.first) * 4n + 2n);
       const rule = await paragraphProperties?.spacing.get(BigInt(element.first) * 4n + 3n);
       if (!rule) styles.push(`line-height:${Number(line ?? 240n) * 100 / 240}%`);
+      else if (rule === 2n && line !== undefined) styles.push(`line-height:${Number(line) / 20}pt`);
     }
     return styles.length ? ` style="${styles.join(";")}"` : "";
   };

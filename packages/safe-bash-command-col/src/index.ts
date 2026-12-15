@@ -128,7 +128,16 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
         if (character === "\t") { column += 8 - column % 8; continue; }
         if (character === " ") { column++; continue; }
         if (character === "\x0e" || character === "\x0f") { alternate = character === "\x0e"; continue; }
-        const width = portableWidth(character.codePointAt(0)!);
+        const codePoint = character.codePointAt(0)!;
+        const width = portableWidth(codePoint);
+        // C.UTF-8 iswspace excludes nonbreaking spaces. Whitespace moves the
+        // cursor without retaining a cell, even when passing unknown controls.
+        if (character === "\f" || codePoint === 0x2028 || codePoint === 0x2029) continue;
+        if (codePoint === 0x1680 || codePoint >= 0x2000 && codePoint <= 0x200a && codePoint !== 0x2007
+          || codePoint === 0x205f || codePoint === 0x3000) {
+          column += Math.max(0, width);
+          continue;
+        }
         if ((width < 0 || character === "\0") && !parsed.flags.has("p")) continue;
         session.check(column + 1, limits.maxRecordBytes, "column");
         let position = fine ? row : Math.ceil(row / 2);

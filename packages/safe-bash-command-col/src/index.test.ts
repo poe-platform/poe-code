@@ -206,3 +206,36 @@ test("col information output respects output quotas", async () => {
   assert.equal(result.stdout, "");
   assert.match(result.stderr, /output limit exceeded/u);
 });
+
+// Recorded with util-linux col 2.39.3, LC_ALL=C.UTF-8.
+for (const [input, stdout] of [
+  ["a\u2003b\n", "a b\n"],
+  ["a\u2003\n", "a\n"],
+  ["a\fb\n", "ab\n"],
+  ["a\f\n", "a\n"],
+  ["a\u3000b\n", "a  b\n"],
+  ["a\u2028b\u2029c\n", "abc\n"],
+  ["\u2003".repeat(8) + "Z\u2003\n", "\tZ\n"],
+  ["界\u2003\bZ\n", "界Z\n"],
+  ["a\u00a0b\u2007c\u202fd\n", "a\u00a0b\u2007c\u202fd\n"],
+  ["a b  \n", "a b\n"],
+] as const) test(`col whitespace: ${JSON.stringify(input)}`, async () => {
+  const expected = { exitCode: 0, stdout, stderr: "" };
+  for (const args of [[], ["-p"]]) {
+    assert.deepEqual(await run(args, input), expected);
+    const chunks: ByteSource = { async *[Symbol.asyncIterator]() {
+      for (const byte of new TextEncoder().encode(input)) yield Uint8Array.of(byte);
+    } };
+    assert.deepEqual(await run(args, chunks), expected);
+  }
+});
+
+test("col expands Unicode cursor spacing with -x and bounds the resulting output", async () => {
+  const input = "\u3000".repeat(4) + "Z\n";
+  assert.deepEqual(await run(["-x"], input), { exitCode: 0, stdout: "        Z\n", stderr: "" });
+  for (const limits of [{ maxOutputBytes: 9 }, { maxRecordBytes: 8 }, { maxSteps: 4 }]) {
+    const result = await run(["-x"], input, { limits });
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /limit exceeded/u);
+  }
+});

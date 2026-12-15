@@ -32,13 +32,13 @@ for (const direct of [0, 1]) cases.push({name: `direct control=${direct}`, style
 // Recorded WASM controls: paragraph italic assigns over document defaults;
 // a separately applied character italic still toggles that paragraph value.
 for (const fallback of [0, 1]) for (const paragraph of [null, 0, 1]) {
-  for (const character of [null, 1]) for (const direct of [null, 0, 1]) cases.push({
+  for (const character of [null, 0, 1]) for (const direct of [null, 0, 1]) cases.push({
     name: `default=${fallback} paragraph=${paragraph} character=${character} direct=${direct}`,
     styles: `<w:docDefaults><w:rPrDefault><w:rPr>${italic(fallback)}</w:rPr></w:rPrDefault></w:docDefaults>`
       + style("paragraph", "Parent", "", paragraph) + style("paragraph", "Paragraph", "Parent", null)
       + style("character", "Character", "", character),
     paragraph: "Paragraph", character: "Character", direct,
-    expected: direct ?? ((paragraph ?? fallback) ^ (character ?? 0))
+    expected: direct ?? (character === 0 ? 0 : (paragraph ?? fallback) ^ (character ?? 0))
   });
 }
 function fixture(test: typeof cases[number], control = false) {
@@ -85,6 +85,6 @@ for (const test of cases) it(`resolves italic ${test.name} (style API)`, () => {
   assert.equal(resolve(paragraph, paragraph.children[1]!).italic, !!test.expected);
 });
 for (const route of ["file", "async"] as const) it(`preserves resolved italic chains through ${route}`, async () => {
-  const input = fixture(cases.find(test => test.name === "default=1 paragraph=1 character=null direct=null")!);
-  assert.deepEqual(await convert(input, route), await convert(input, "command"));
+  const test = cases.find(test => test.name === "default=1 paragraph=1 character=0 direct=null")!;
+  assert.deepEqual(await convert(fixture(test), route), await convert(fixture(test, true), route));
 });

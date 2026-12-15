@@ -13,6 +13,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y)];
   let reliefStart = 0, reliefStyle: (typeof line.glyphs)[number]["style"];
   const glyphs = bodyBidiOrigin ? [...line.glyphs].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index)) : line.glyphs;
+  let strikeEnd = -1, strikeLeft = 0, strikeWidth = 0;
   for (const [index, glyph] of glyphs.entries()) {
     if (glyph.cluster && glyph.cluster !== glyphs[index - 1]?.cluster) content.push({
       kind: "state-op", operator: "BDC", operands: [cosName("Span"), cosDict({ActualText: cosString(glyph.cluster.text)})]
@@ -60,6 +61,20 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
     }
     content.push(glyph.actualText === undefined ? text : {kind: "marked-content", tag: "Span", properties: cosDict({ActualText: cosString(glyph.actualText)}), children: [text]});
     if (style?.underline || style?.strike) {
+      const deviceStrike = style.strike && style.autoKerning && !!textOriginOffset
+        && !style.characterSpacing && !glyph.rotation && !style.verticalAlign && !style.smallCaps && !style.emphasis;
+      if (deviceStrike && index > strikeEnd) {
+        strikeEnd = index; strikeLeft = left + paintOffset; strikeWidth = glyph.advance;
+        // A shaped word owns one device span. Sum the resolved advances,
+        // including pair adjustments, without changing any glyph positions.
+        while (glyphs[strikeEnd]!.unicode.trim() && strikeEnd + 1 < glyphs.length) {
+          const previous = glyphs[strikeEnd]!, next = glyphs[strikeEnd + 1]!;
+          if (!next.unicode.trim() || next.style !== style || next.font !== glyph.font || next.size !== glyph.size
+            || next.y !== glyph.y || next.baselineRise !== glyph.baselineRise || next.rotation
+            || Math.abs(next.x - previous.x - previous.advance) > 0.001) break;
+          strikeWidth += next.advance; strikeEnd++;
+        }
+      }
       const doubleStrike = style.strike === "double" ? docxDoubleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
       const underline = (style.underline === 1 || style.underline === 3) && style.underlineOffset === undefined ? docxSingleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
       const strike = style.fontStrike ? docxFontStrike(glyph.size, false, false, style.fontFamily, glyph.font) : style.strike === true ? docxSingleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
@@ -67,13 +82,17 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
       if (style.underline && style.underline >= 4) drawDocxPatternUnderline(page,
         docxPatternUnderline(style.underline, left, left + glyph.advance, bottom, glyph.size, false, false, style.fontFamily, glyph.font), {r: rgb[0]!, g: rgb[1]!, b: rgb[2]!});
       for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : style.underline && style.underline < 4 && !(style.underline === 3 && !glyph.unicode.trim()) ? [underline ? -underline.offset : (style.underlineOffset ?? -0.1) * glyph.size] : []), ...(doubleStrike?.offsets ?? (style.strike ? [glyph.size * 0.3] : []))]) {
+        if (offset > 0 && deviceStrike && index < strikeEnd) continue;
         const paint = offset < 0 && style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255) : rgb;
         const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : glyph.size * 0.05;
         const lineY = bottom + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
+        const local = offset > 0 && deviceStrike;
         content.push({kind: "graphics-group", ops: [
+          ...(local ? [{kind: "state-op" as const, operator: "cm", operands: [1, 0, 0, 1, strikeLeft, bottom].map(value => cosNumber(value))}] : []),
           {kind: "state-op", operator: "RG", operands: paint.map(value => cosNumber(value))},
           {kind: "state-op", operator: "w", operands: [cosNumber(thickness)]},
-          {kind: "path-op", segments: [{kind: "move", x: left, y: lineY}, {kind: "line", x: left + glyph.advance, y: lineY}], paint: "S"}
+          {kind: "path-op", segments: [{kind: "move", x: local ? 0 : left, y: local ? lineY - bottom : lineY},
+            {kind: "line", x: local ? Math.trunc(strikeWidth * 10 + 1e-9) / 10 : left + glyph.advance, y: local ? lineY - bottom : lineY}], paint: "S"}
         ]});
       }
     }

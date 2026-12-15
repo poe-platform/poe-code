@@ -2198,7 +2198,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             : bodyPaint && !!textOriginOffset && !active.characterSpacing && !active.rotation;
           // Untracked body strikes use the full layout span in integer 720dpi units.
           // The supplied width includes layout loss; glyph paint advances stay unchanged.
-          const deviceStrike = offset > 0 && local && !active.autoKerning && !active.verticalAlign
+          const deviceStrike = offset > 0 && local && !active.verticalAlign
             && !active.smallCaps && !active.emphasis && !wordSpacing;
           const lineY = (local ? 0 : y + rise) + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
           const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;

@@ -10481,7 +10481,6 @@ export class Runtime {
         child.subshellEnvironment = true;
         child.variables.BASH_SUBSHELL = String(Number(state.variables.BASH_SUBSHELL ?? 0) + 1);
         child.extensions = forkExtensions(state.extensions, "substitution");
-        if (state.profile !== "sh") child.errexit = false;
         child.depth++;
         const references = new PipeDescriptorFrame(io[invocationScope]);
         const lifetime = new DescriptorLifetime();
@@ -10537,7 +10536,6 @@ export class Runtime {
       child.subshellEnvironment = true;
       child.variables.BASH_SUBSHELL = String(Number(state.variables.BASH_SUBSHELL ?? 0) + 1);
       child.extensions = forkExtensions(state.extensions, "substitution");
-      if (state.profile !== "sh") child.errexit = false;
       child.depth++;
       // Exec can retain this substitution after the creating function returns.
       const references = new PipeDescriptorFrame(owner);
@@ -10730,7 +10728,7 @@ export class Runtime {
         const operandIO = this.parameterOperandIO(part.alternate!, state, io);
         let alternate: string;
         const altWord = !hereDocument && !part.quoted && operator === "="
-          ? { ...part.alternate!, parts: expandTildes(part.alternate!.parts, state, this.budget, undefined, true) }
+          ? { ...part.alternate!, parts: expandTildes(part.alternate!.parts, state, this.budget) }
           : part.alternate!;
         if (operator === "=" && arrayStore(state)?.get(part.name)) {
           alternate = "";

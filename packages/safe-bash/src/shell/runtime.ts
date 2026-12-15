@@ -9663,8 +9663,23 @@ export class Runtime {
         if (command === "readonly" || enabled.has("r")) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(attributeName); }
         if (command !== "declare" || localDeclaration || enabled.has("x") || enabled.has("r")) {
           const previous = assignments.get(name);
-          if (previous && locals?.get(name) !== previous) previous.heldValue?.release();
           assignments.delete(name);
+          if (previous && locals?.get(name) !== previous) {
+            if (typedSavedVariables.get(previous)?.binding && !arrayStore(state)?.get(name)) {
+              const monitor = stateMonitor(state)!;
+              const value = monitor.values.scope.hold(monitor.values.get(name, state.variables[name] ?? ""));
+              const exported = state.exported.has(name);
+              const readOnly = state.readonlyVariables?.has(name);
+              try {
+                // Promote the scalar through the original array, retaining its other elements.
+                await restoreVariable(state, name, previous);
+                await this.assignVariable(state, name, value.value, context);
+                if (exported) state.exported.add(name);
+                else state.exported.delete(name);
+                if (readOnly) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(name); }
+              } finally { value.release(); }
+            } else await this.discardVariable(previous);
+          }
         }
         } finally {
           if (globalFrame && visibleLocal) {

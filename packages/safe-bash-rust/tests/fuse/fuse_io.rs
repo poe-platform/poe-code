@@ -6,6 +6,36 @@ use safe_bash_rust::vfs::fuse::*;
 use safe_bash_rust::vfs::fuse_runtime::*;
 
 #[test]
+fn wc_byte_counts_use_admitted_seekable_lengths_and_keep_streaming_fallback() {
+    use safe_bash_rust::{BackendMode, Shell, ShellLimits, ShellOptions};
+    use std::sync::{Arc, atomic::Ordering};
+
+    let storage = MemoryVfs::new();
+    let input = vec![b'x'; 65537];
+    run_fuse_future(write_fuse_file(&storage.fuse(), b"/input", &input, &Default::default())).unwrap();
+    for seekable in [true, false] {
+        let mut fs = IoFs::new(&storage, true);
+        fs.info.seekable = seekable;
+        let fs = Arc::new(fs);
+        let mut shell = Shell::new(fs.clone(), ShellOptions {
+            cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default()
+        });
+        shell.set_limits(ShellLimits { max_input_bytes: input.len(), ..Default::default() });
+        let result = shell.exec("wc -c /input").unwrap();
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "65537 /input\n", ""));
+        assert_eq!(fs.reads.load(Ordering::Relaxed), if seekable { 0 } else { 2 });
+        assert_eq!(fs.opens.load(Ordering::Relaxed), 1);
+        assert_eq!(fs.releases.load(Ordering::Relaxed), 1);
+        assert_eq!(fs.forgets.load(Ordering::Relaxed), 1);
+        shell.set_limits(ShellLimits { max_input_bytes: input.len() - 1, ..Default::default() });
+        assert_eq!(shell.exec("wc -c /input; echo AFTER").unwrap_err(),
+            ShellLimits::limit_error("maxInputBytes", input.len() - 1));
+        assert_eq!(fs.releases.load(Ordering::Relaxed), 2);
+        assert_eq!(fs.forgets.load(Ordering::Relaxed), 2);
+    }
+}
+
+#[test]
 fn collected_files_do_not_retain_chunk_growth_capacity() {
     let storage = MemoryVfs::new();
     let fs = storage.fuse();

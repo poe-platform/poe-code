@@ -158,6 +158,8 @@ pub struct FuseReadOptions<'a> {
 /// no next output chunk is requested in advance.
 pub struct FuseReadStream<'a> {
     file: OpenedFuseFile<'a>,
+    /// Full length observed on an admitted seekable regular-file handle.
+    pub(crate) regular_file_size: Option<u64>,
     cancel: Option<CancellationToken>,
     check: Option<&'a dyn Fn() -> Result<(), String>>,
     removal: Option<std::sync::Arc<FuseRemovalContext>>,
@@ -385,9 +387,11 @@ async fn read_resolved<'a>(
         });
         Ok((whole_file
             && options.max_bytes.is_none()
-            && (!regular || !info.is_some_and(|info| info.seekable || info.whole_file)), discard_prefix, chunk_size))
+            && (!regular || !info.is_some_and(|info| info.seekable || info.whole_file)), discard_prefix, chunk_size,
+            (regular && info.is_some_and(|info| info.seekable))
+                .then_some(file.path.entry.stat.metadata.size)))
     })();
-    let (needs_bound, discard_prefix, chunk_size) = match admission {
+    let (needs_bound, discard_prefix, chunk_size, regular_file_size) = match admission {
         Ok(admission) => admission,
         Err(error) => {
             return combine_cleanup(Err(controls.check().err().unwrap_or(error)), file.release(&FuseReleaseOptions { discard: true }));
@@ -395,6 +399,7 @@ async fn read_resolved<'a>(
     };
     Ok(FuseReadStream {
         file,
+        regular_file_size,
         cancel: controls.cancel.cloned(),
         check: controls.check,
         removal: controls.removal.clone(),

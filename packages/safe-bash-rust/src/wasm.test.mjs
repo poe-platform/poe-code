@@ -1,3 +1,4 @@
+import "./wc-bytes.wasm.test.mjs";
 import "./tail-suffix.wasm.test.mjs";
 import "./tiff-ping.wasm.test.mjs";
 import "./png-ping.wasm.test.mjs";

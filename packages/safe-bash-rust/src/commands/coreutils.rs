@@ -1736,6 +1736,44 @@ fn cmd_wc(
     static WIDE_RANGES: std::sync::LazyLock<Vec<(u32, u32)>> =
         std::sync::LazyLock::new(|| decode_wc_ranges(WC_WIDE_PACKED));
     let mut count_operand = |name: &str| -> Result<_, String> {
+        if show_c && selected_count == 1 && name != "-" {
+            use crate::vfs::fuse_runtime::{
+                FuseReadOptions, combine_cleanup, read_fuse_file_stream, run_fuse_future,
+            };
+            let path = absolute_operand(cwd, name);
+            let options = FuseReadOptions {
+                resolution: budget.fuse_path_options(&path)?,
+                chunk_size: Some(65536),
+                ..Default::default()
+            };
+            let mut stream = run_fuse_future(read_fuse_file_stream(
+                fs, &stream_string_to_bytes(&path), &options,
+            )).map_err(|error| stream_file_error(error, "readStream", &path))?;
+            if let Some(size) = stream.regular_file_size {
+                let result = budget.check_cancelled().and_then(|()| {
+                    let limit = budget.limits.max_input_bytes;
+                    if size > limit as u64 {
+                        Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", limit)))
+                    } else {
+                        Ok((0, 0, 0, size, 0))
+                    }
+                });
+                return combine_cleanup(result, stream.close())
+                    .map_err(|error| stream_file_error(error, "readStream", &path));
+            }
+            // Keep the admitted handle when metadata is unavailable or the input
+            // is nonseekable; reopening by pathname could select a different file.
+            let mut next = record_reader(stream, budget, path, false)?;
+            let mut chunk = Vec::new();
+            let mut bytes = 0;
+            loop {
+                next(&mut chunk)?;
+                if chunk.is_empty() {
+                    return Ok((0, 0, 0, bytes, 0));
+                }
+                bytes += chunk.len() as u64;
+            }
+        }
         let (mut lines, mut words, mut chars, mut bytes, mut max_cols, mut cols) =
             (0u64, 0u64, 0u64, 0u64, 0u64, 0u64);
         let mut in_word = false;

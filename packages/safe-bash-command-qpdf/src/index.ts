@@ -2615,7 +2615,11 @@ function* executeQpdfCli(
         }
       }
 
-      const pageRes = page.getResourcesDict();
+      // Prune page-local dictionaries; the original owners may also serve
+      // another page or a Form with its own resource scope.
+      const original = page.getResourcesDict();
+      const pageRes = { ...original, entries: original.entries.slice() };
+      dictSet(page.dict, "Resources", pageRes);
       // Expand transitive references from referenced Form XObjects and Tiling Patterns
       let changed = true;
       const visitedObjs = new Set<string>();
@@ -2642,14 +2646,9 @@ function* executeQpdfCli(
       for (const catKey of resourceCategories) {
         const sub = asDict(workingDoc.cos.resolve(dictGet(pageRes, catKey)));
         if (!sub) continue;
-        for (const entry of [...sub.entries]) {
-          if (!refNames.has(entry.key.decoded)) {
-            dictDelete(sub, entry.key.decoded);
-          }
-        }
-        if (sub.entries.length === 0) {
-          dictDelete(pageRes, catKey);
-        }
+        const entries = sub.entries.filter(entry => refNames.has(entry.key.decoded));
+        if (entries.length) dictSet(pageRes, catKey, { kind: "dict", entries });
+        else dictDelete(pageRes, catKey);
       }
     }
   }

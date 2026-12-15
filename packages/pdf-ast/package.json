@@ -84,7 +84,8 @@
       "scripts/pdf-xfdf-attributes.test.ts",
       "scripts/pdf-negative-raster-crop.test.ts",
       "scripts/pdf-dangling-fonts.test.ts",
-      "scripts/pdf-dangling-images.test.ts"
+      "scripts/pdf-dangling-images.test.ts",
+      "scripts/qpdf-shared-resources.test.ts"
     ]
   },
   "devDependencies": {

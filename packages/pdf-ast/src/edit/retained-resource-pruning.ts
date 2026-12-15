@@ -1,5 +1,5 @@
 import { IntegerTable, PagedStorage } from "@poe-code/safe-fs/storage";
-import { cosDict, dictDelete, dictGet, dictSet, type PdfCosDict, type PdfCosNode, type PdfCosRef } from "../ast.js";
+import { dictDelete, dictGet, dictSet, type PdfCosNode } from "../ast.js";
 import { PdfNameIndex } from "../cos/name-index.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfMutableObjectStore } from "../cos/mutable-object-store.js";
@@ -42,16 +42,11 @@ async function collectNames(input: AsyncIterable<Uint8Array>, names: PdfNameInde
 }
 
 export async function pruneRetainedResources(document: PdfRetainedDocument, store: PdfMutableObjectStore, storage: PdfIndexStorage, signal: AbortSignal): Promise<void> {
-  async function save(reference: PdfCosRef, value: PdfCosNode) { await store.set({ objectNumber: reference.objectNumber, generationNumber: reference.generationNumber, value }); }
   for await (const page of document.pages()) {
     signal.throwIfAborted();
-    let resources: { value: PdfCosDict; reference?: PdfCosRef } | undefined;
     async function dictionary(node: PdfCosNode | undefined) {
-      const found = await document.lookup(node); if (found?.stream || found?.value.kind !== "dict") return;
-      // Stored lookups deserialize independent values. Keep the current page and
-      // resource owners canonical when resource categories alias either owner.
-      const same = (reference: PdfCosRef | undefined) => found.reference && reference && found.reference.objectNumber === reference.objectNumber && found.reference.generationNumber === reference.generationNumber;
-      return { ...found, value: same(page.reference) ? page.dict : same(resources?.reference) ? resources!.value : found.value };
+      const found = await document.lookup(node);
+      return !found?.stream && found?.value.kind === "dict" ? found.value : undefined;
     }
     const names = new PdfNameIndex(storage, Infinity, signal), visitedNames = new PdfNameIndex(storage, Infinity, signal);
     const backing = new PagedStorage({ ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}), fs: storage.fs, cwd: storage.directory, env: {}, signal }), found = new IntegerTable(backing);
@@ -61,25 +56,21 @@ export async function pruneRetainedResources(document: PdfRetainedDocument, stor
       await collectNames(page.streamContents(), names, found, signal);
       const annotations = (await document.lookup(dictGet(page.dict, "Annots")))?.value;
       if (annotations?.kind === "array") for (const item of annotations.items) {
-        const annotation = await dictionary(item), appearance = await dictionary(annotation && dictGet(annotation.value, "AP"));
-        const normal = appearance && await document.lookup(dictGet(appearance.value, "N"));
+        const annotation = await dictionary(item), appearance = await dictionary(annotation && dictGet(annotation, "AP"));
+        const normal = appearance && await document.lookup(dictGet(appearance, "N"));
         if (normal?.stream && normal.reference) await collectNames(document.objects.decodeStream(normal.reference.objectNumber, normal.reference.generationNumber), names, found, signal);
       }
-      resources = await dictionary(dictGet(page.dict, "Resources"));
-      if (!resources) {
-        const inherited = (await page.attributes()).resources, entries = [];
-        for (const entry of inherited.entries) {
-          const sub = await dictionary(entry.value);
-          entries.push({ key: { ...entry.key }, value: sub ? cosDict(Object.fromEntries(sub.value.entries.map(item => [item.key.decoded, item.value]))) : entry.value });
-        }
-        resources = { value: { kind: "dict", entries } }; dictSet(page.dict, "Resources", resources.value);
-      }
+      const original = await dictionary(dictGet(page.dict, "Resources")) ?? (await page.attributes()).resources;
+      // Resource owners and categories may be shared by pages or Forms. Keep
+      // pruning local to this page without changing their original objects.
+      const resources = { ...original, entries: original.entries.slice() };
+      dictSet(page.dict, "Resources", resources);
       let changed = true;
       while (changed) {
         changed = false;
         for (const category of ["XObject", "Pattern"]) {
-          const sub = await dictionary(dictGet(resources.value, category)); if (!sub) continue;
-          for (const entry of sub.value.entries) {
+          const sub = await dictionary(dictGet(resources, category)); if (!sub) continue;
+          for (const entry of sub.entries) {
             signal.throwIfAborted();
             if (!await referenced(entry.key.decoded) || !(await visitedNames.intern(`${category}:${entry.key.decoded}`)).added) continue;
             const object = await document.lookup(entry.value);
@@ -88,13 +79,13 @@ export async function pruneRetainedResources(document: PdfRetainedDocument, stor
         }
       }
       for (const category of ["Font", "XObject", "ExtGState", "ColorSpace", "Pattern", "Shading", "Properties"]) {
-        const sub = await dictionary(dictGet(resources.value, category)); if (!sub) continue;
-        for (const entry of [...sub.value.entries]) if (!await referenced(entry.key.decoded)) dictDelete(sub.value, entry.key.decoded);
-        if (sub.reference) await save(sub.reference, sub.value);
-        if (!sub.value.entries.length) dictDelete(resources.value, category);
+        const sub = await dictionary(dictGet(resources, category)); if (!sub) continue;
+        const entries = [];
+        for (const entry of sub.entries) if (await referenced(entry.key.decoded)) entries.push(entry);
+        if (entries.length) dictSet(resources, category, { kind: "dict", entries });
+        else dictDelete(resources, category);
       }
-      if (resources.reference) await save(resources.reference, resources.value);
-      if (page.reference) await save(page.reference, page.dict);
+      if (page.reference) await store.set({ objectNumber: page.reference.objectNumber, generationNumber: page.reference.generationNumber, value: page.dict });
     } catch (error) { failed = true; throw error; }
     finally { const results = await Promise.allSettled([names.close(), visitedNames.close(), backing.close()]); if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason); }
   }

@@ -70,6 +70,7 @@ on:
       - scripts/pdf-dangling-fonts.test.ts
       - packages/safe-bash-command-pdfinfo/src/**
       - scripts/pdf-dangling-images.test.ts
+      - scripts/qpdf-shared-resources.test.ts
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -139,6 +140,7 @@ on:
       - scripts/pdf-dangling-fonts.test.ts
       - packages/safe-bash-command-pdfinfo/src/**
       - scripts/pdf-dangling-images.test.ts
+      - scripts/qpdf-shared-resources.test.ts
   workflow_dispatch: {}
 permissions:
   contents: read

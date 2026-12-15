@@ -1,0 +1,132 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 2
+/Kids [ 7 0 R 9 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /XObject
+/Subtype /Form
+/BBox [ 0 0 180 120 ]
+/Resources <<
+>>
+/Length 26
+>>
+stream
+1 0 0 rg 15 20 65 70 re f
+
+endstream
+endobj
+5 0 obj
+<<
+/Type /XObject
+/Subtype /Form
+/BBox [ 0 0 180 120 ]
+/Resources <<
+>>
+/Length 26
+>>
+stream
+0 0 1 rg 95 35 55 35 re f
+
+endstream
+endobj
+6 0 obj
+<<
+/Type /XObject
+/Subtype /Form
+/BBox [ 0 0 180 120 ]
+/Resources <<
+>>
+/Length 26
+>>
+stream
+0 1 0 rg 10 10 10 10 re f
+
+endstream
+endobj
+7 0 obj
+<<
+/Type /Page
+/Resources <<
+/XObject <<
+/A 4 0 R
+/B 5 0 R
+/Drop 6 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 180 120 ]
+/Parent 2 0 R
+/Contents 8 0 R
+>>
+endobj
+8 0 obj
+<<
+/Length 6
+>>
+stream
+/A Do
+
+endstream
+endobj
+9 0 obj
+<<
+/Type /Page
+/Resources <<
+/XObject <<
+/A 4 0 R
+/B 5 0 R
+/Drop 6 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 180 120 ]
+/Parent 2 0 R
+/Contents 10 0 R
+>>
+endobj
+10 0 obj
+<<
+/Length 6
+>>
+stream
+/B Do
+
+endstream
+endobj
+xref
+0 11
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000119 00000 n 
+0000000168 00000 n 
+0000000313 00000 n 
+0000000458 00000 n 
+0000000603 00000 n 
+0000000758 00000 n 
+0000000813 00000 n 
+0000000969 00000 n 
+trailer
+<<
+/Size 11
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+1025
+%%EOF

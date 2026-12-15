@@ -1,6 +1,6 @@
 // qpdf counts names even in comments and strings. Only named forms and
 // patterns extend the set; unreferenced resources must not keep each other.
-use super::super::pdf_string;
+use super::super::{pdf_rewrite::set, pdf_string};
 use super::{
     ObjectId, Objects, PageTree, Value,
     pdf_stamp::{LayerState, edited_stream},
@@ -90,7 +90,7 @@ impl<'a> LayerState<'a> {
             let Value::Dict(mut page) = original else {
                 return Err(BAD.into());
             };
-            let (owner, mut root) = self.resources(o, tree, &page, bodies);
+            let (_, mut root) = self.resources(o, tree, &page, bodies);
             let mut pending = BTreeMap::<String, Vec<Value>>::new();
             for key in [b"XObject".as_slice(), b"Pattern"] {
                 if let Some((_, Value::Dict(cat))) = root
@@ -127,7 +127,7 @@ impl<'a> LayerState<'a> {
                 b"Shading",
                 b"Properties",
             ] {
-                let Some((cat, Value::Dict(mut entries))) = root
+                let Some((_, Value::Dict(mut entries))) = root
                     .iter()
                     .find(|(k, _)| k.as_ref() == key)
                     .and_then(|(_, v)| self.lookup(o, bodies, v))
@@ -135,23 +135,15 @@ impl<'a> LayerState<'a> {
                     continue;
                 };
                 entries.retain(|(k, _)| found.contains(&pdf_string::name(k)));
-                let empty = entries.is_empty();
-                if cat.is_some() && cat == owner {
-                    root = entries
-                } else if cat == Some(id) {
-                    page = entries
-                } else {
-                    self.save_dict(cat, entries, &mut root, key)
-                }
-                if empty {
+                if entries.is_empty() {
                     root.retain(|(k, _)| k.as_ref() != key)
+                } else {
+                    set(&mut root, key, Value::Dict(entries))
                 }
             }
-            if owner == Some(id) {
-                page = root
-            } else {
-                self.save_dict(owner, root, &mut page, b"Resources")
-            }
+            // Owners and category dictionaries may also serve other pages or
+            // Forms. Only replace this page's Resources, never those objects.
+            set(&mut page, b"Resources", Value::Dict(root));
             tree.insert(id, Some(Value::Dict(page)));
         }
         Ok(())

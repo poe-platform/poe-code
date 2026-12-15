@@ -26,7 +26,7 @@ export async function writeOdfRegion(node: ImportedValue, r: Range, id: string, 
       await context.diagnostic?.({ code: "odf-write-loss", severity: "warning", message: `ODF writer does not export sheet '${sheet.name}' conditional operator '${a.Operator ?? ""}'` }); continue;
     }
     const target = (await styles.register({ style: { gnumeric: overlay } })).name;
-    const conditionText = op === 0 || op === 1 ? `of:cell-content-is-${op === 1 ? "not-" : ""}between(${first};${last})` : op === 8 ? `of:is-true-formula(${first})` : "of:cell-content()" + operators[op] + first;
+    const conditionText = op === 0 || op === 1 ? `of:cell-content-is-${op === 1 ? "not-" : ""}between(${first},${last})` : op === 8 ? `of:is-true-formula(${first})` : "of:cell-content()" + operators[op] + first;
     maps += e("style:map", { "style:apply-style-name": target, "style:condition": conditionText, "style:base-cell-address": baseAddress });
   }
   const styleName = maps ? id + "c" : base.name;
@@ -45,7 +45,7 @@ export async function writeOdfRegion(node: ImportedValue, r: Range, id: string, 
     else if (Object.hasOwn(prefixes,type) || length) {
       const prefix = "of:" + (prefixes[type] ?? ""), subject = length ? "cell-content-text-length" : "cell-content";
       if (op === "NONE") condition = prefix + "is-true-formula(1)";
-      else if (op === "BETWEEN" || op === "NOT_BETWEEN") condition = `${prefix}${subject}-is-${op === "NOT_BETWEEN" ? "not-" : ""}between(${first};${last})`;
+      else if (op === "BETWEEN" || op === "NOT_BETWEEN") condition = `${prefix}${subject}-is-${op === "NOT_BETWEEN" ? "not-" : ""}between(${first},${last})`;
       else if (Object.hasOwn(operators,op)) condition = prefix + subject + "()" + operators[op] + first;
     }
     if (!condition) await context.diagnostic?.({ code: "odf-write-loss", severity: "warning", message: `ODF writer does not export sheet '${sheet.name}' validation type/operator '${type}/${op}'` });

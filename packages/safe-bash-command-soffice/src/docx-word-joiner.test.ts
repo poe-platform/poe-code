@@ -137,8 +137,9 @@ it(`preserves ${control} across styled runs and UTF-8 chunks (${route})`, async 
   const properties = '<w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>';
   const xml = sample.xml.replace("Keep Alpha-&#8288;Beta", `Keep Alpha-</w:t></w:r><w:r>${properties}</w:rPr><w:t>${control}</w:t></w:r><w:r>${properties}<w:color w:val="008000"/></w:rPr><w:t>Beta`);
   const glyphs = await convert(fixture({...sample, xml}), route);
-  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), "KeepAlpha-Beta");
-  assert.equal(new Set(glyphs.slice(4).map(glyph => glyph.baselineY)).size, 1);
+  const lines = new Map<number, string>();
+  for (const glyph of glyphs) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
+  assert.deepEqual([...lines.values()].map(line => line.trim()), ["Keep", "Alpha-Beta"]);
   for (const glyph of glyphs.slice(-4)) {
     assert.equal(glyph.color.r, 0); assert.equal(glyph.color.b, 0);
     assert.ok(Math.abs(glyph.color.g - 128 / 255) < 0.000001);

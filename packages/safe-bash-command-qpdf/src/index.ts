@@ -17,7 +17,7 @@ import { qpdfJsonPage } from "./json-pages.js";
 import { jsonName, jsonString, type JsonValue } from "./json-output.js";
 import { parseQpdfPageLabels } from "./page-labels.js";
 import { formatSplitName } from "./split.js";
-import { parseQpdfPageRange, QpdfPageRangeError } from "./page-range.js";
+import { iterateQpdfPageRange, parseQpdfPageRange, QpdfPageRangeError } from "./page-range.js";
 export { parseQpdfPageRange, iterateQpdfPageRange } from "./page-range.js";
 import { displayNodeParts } from "./display.js";
 import { executeRetainedQpdf } from "./retained.js";
@@ -541,7 +541,10 @@ export async function runQpdfCli(
   options: QpdfCliOptions = {}
 ): Promise<QpdfCliResult> {
   signal?.throwIfAborted();
-  const parsed = parseQpdfArguments(argv);
+  const argumentsParser = parseQpdfArguments(argv);
+  let argument = argumentsParser.next();
+  while (!argument.done) argument = argumentsParser.next(files.has(argument.value));
+  const parsed = argument.value;
   if (parsed.result) return parsed.result;
   const { inputFile, pageSpecs, stampSpecs, addAttachmentSpecs, copyAttachmentsSpecs, updateFromJsonFile } = parsed.options;
   const usesStdin = parsed.options.passwordFile === "-" || inputFile === "-" || updateFromJsonFile === "-" ||
@@ -592,7 +595,7 @@ export async function runQpdfCli(
   } finally { try { steps?.return({ exitCode: 2, stdout: "", stderr: "" }); } finally { memoryBudget?.close(); } }
 }
 
-function parseQpdfArguments(argv: readonly string[]) {
+function* parseQpdfArguments(argv: readonly string[]) {
   let stderr = "";
   let check = false;
   let showNpages = false;
@@ -967,13 +970,17 @@ function parseQpdfArguments(argv: readonly string[]) {
         if (i + 1 < argv.length && argv[i + 1]!.startsWith("--password=")) {
           filePw = argv[++i]!.slice("--password=".length);
         }
-        if (
-          i + 1 < argv.length &&
-          argv[i + 1] !== "--" &&
-          !argv[i + 1]!.endsWith(".pdf") &&
-          argv[i + 1] !== "."
-        ) {
-          rangeToken = argv[++i]!;
+        if (i + 1 < argv.length && argv[i + 1] !== "--" && argv[i + 1] !== ".") {
+          const candidate = argv[i + 1]!;
+          let isFile = false;
+          try {
+            // QPDF tries range syntax before checking whether a file can open.
+            iterateQpdfPageRange(candidate, undefined).next();
+          } catch (error) {
+            if (!(error instanceof QpdfPageRangeError)) throw error;
+            isFile = yield candidate;
+          }
+          if (!isFile) rangeToken = argv[++i]!;
         }
         pageSpecs.push({
           file: fileToken,
@@ -1145,7 +1152,10 @@ export function runQpdfCliSync(
   files: Map<string, Uint8Array>,
   options: QpdfCliOptions = {}
 ): QpdfCliResult {
-  const parsed = parseQpdfArguments(argv);
+  const argumentsParser = parseQpdfArguments(argv);
+  let argument = argumentsParser.next();
+  while (!argument.done) argument = argumentsParser.next(files.has(argument.value));
+  const parsed = argument.value;
   if (parsed.result) return parsed.result;
   const warnings = new Set<string>();
   const memoryBudget = options.limits?.maxMemoryBytes !== undefined || options.memoryBudget
@@ -1180,8 +1190,10 @@ export function runQpdfCliSync(
   } finally { try { steps?.return({ exitCode: 2, stdout: "", stderr: "" }); } finally { memoryBudget?.close(); } }
 }
 
+type QpdfArguments = ReturnType<typeof parseQpdfArguments> extends Generator<string, infer Result, boolean> ? Result : never;
+
 function* executeQpdfCli(
-  options: NonNullable<ReturnType<typeof parseQpdfArguments>["options"]>,
+  options: NonNullable<QpdfArguments["options"]>,
   files: Map<string, Uint8Array>,
   warnings: Set<string>,
   memoryBudget?: PdfMemoryBudget
@@ -3190,7 +3202,22 @@ export async function qpdf(context: CommandContext, options: QpdfCommandOptions 
     // Do not recursively expand argument-file contents.
     argv = expanded;
 
-    const parsed = parseQpdfArguments(argv);
+    const argumentsParser = parseQpdfArguments(argv);
+    let argument = argumentsParser.next();
+    while (!argument.done) {
+      let source: PdfFileSource | undefined;
+      try {
+        source = await PdfFileSource.open(context.fs, resolvePath(context.cwd, argument.value), {
+          ...(memoryBudget ? { memoryBudget } : {}), signal: invocation.signal, chunkBytes: 16384
+        });
+      } catch (error) {
+        invocation.signal.throwIfAborted();
+        if (error instanceof PdfError && error.code === "E_LIMIT") throw error;
+      }
+      await source?.close();
+      argument = argumentsParser.next(source !== undefined);
+    }
+    const parsed = argument.value;
     if (parsed.options) {
       if (parsed.options.passwordFile !== undefined) {
         const path = parsed.options.passwordFile;

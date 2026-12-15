@@ -257,7 +257,7 @@ pub(in super::super) fn validate_page_ranges(
                 *entry.insert(source.len())
             }
         };
-        super::pdf_rotation::visit_range(range, count, |_| {
+        super::pdf_rotation::visit_range(range, Some(count), |_| {
             available = available.checked_sub(1).ok_or("invalid page selection")?;
             selected += 1;
             Ok(())
@@ -275,7 +275,7 @@ pub(in super::super) fn validate_page_ranges(
             (layer.to, count, format!("{mode} \"to\" pages")),
             (layer.repeat, source.len(), format!("{mode} file {}", layer.path)),
         ] {
-            super::pdf_rotation::visit_range(range, count, |_| {
+            super::pdf_rotation::visit_range(range, Some(count), |_| {
                 available = available.checked_sub(1).ok_or("invalid layer page range")?;
                 Ok(())
             }).map_err(|error| format!("parsing numeric range for {context}: {error}"))?;
@@ -348,7 +348,7 @@ pub(in super::super) fn rewrite(
             let mut available = limit / 8;
             let mut list = |s: &str, count| -> Result<Vec<usize>, String> {
                 let mut indices = Vec::new();
-                super::pdf_rotation::visit_range(s, count, |i| {
+                super::pdf_rotation::visit_range(s, Some(count), |i| {
                     available = available.checked_sub(1).ok_or("invalid layer page range")?;
                     indices.push(i);
                     Ok(())

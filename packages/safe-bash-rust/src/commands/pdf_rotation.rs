@@ -169,7 +169,7 @@ pub(in super::super) fn rotations(specs: &std::collections::BTreeMap<&str, Rotat
     }
     let mut result: Vec<Option<Rotation>> = vec![None; count];
     for (&range, &rotation) in specs {
-        visit_range(range, count, |p| {
+        visit_range(range, Some(count), |p| {
             let slot = result.get_mut(p).ok_or("invalid page rotation")?;
             *slot = Some(match *slot {
                 Some(previous) if rotation.relative => Rotation {
@@ -184,21 +184,22 @@ pub(in super::super) fn rotations(specs: &std::collections::BTreeMap<&str, Rotat
     Ok(result)
 }
 
-pub(super) fn visit_range(
+// An unknown page count checks syntax without enumerating the selected pages.
+pub(in super::super) fn visit_range(
     range: &str,
-    count: usize,
+    count: Option<usize>,
     mut visit: impl FnMut(usize) -> Result<(), String>,
 ) -> Result<(), String> {
     let page = |token: &str, at: usize| {
         let s = token.trim();
         if s == "z" {
-            return Ok(count as i64);
+            return Ok(count.unwrap_or(0) as i64);
         }
         let digits = s.strip_prefix('r').unwrap_or(s);
         if !digits.bytes().all(|b| b.is_ascii_digit()) { return Err(format!("invalid range syntax: {token}")); }
         let n = digits.parse::<i64>().map_err(|_| format!("invalid range syntax: {token}"))?;
-        let number = if s.starts_with('r') { count as i64 + 1 - n } else { n };
-        if !(1..=count as i64).contains(&number) {
+        let number = if s.starts_with('r') { count.unwrap_or(0) as i64 + 1 - n } else { n };
+        if count.is_some_and(|count| !(1..=count as i64).contains(&number)) {
             return Err(format!("error at * in numeric range {}*{}: number {number} out of range", &range[..at], &range[at..]));
         }
         Ok(number)
@@ -240,6 +241,7 @@ pub(super) fn visit_range(
             excluded,
         });
     }
+    if count.is_none() { return Ok(()); }
     let mut even_position = false;
     for (i, r) in ranges.iter().enumerate().filter(|(_, r)| !r.excluded) {
         for p in r.pages() {
@@ -277,7 +279,7 @@ mod tests {
             ("1,1,2", vec![1, 1, 2]),
         ] {
             let mut pages = Vec::new();
-            super::visit_range(spec, 6, |page| {
+            super::visit_range(spec, Some(6), |page| {
                 pages.push(page + 1);
                 Ok(())
             }).unwrap();

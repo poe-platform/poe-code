@@ -7695,10 +7695,30 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                 if source_password.is_some() {
                     j += 1;
                 }
-                let next_is_range = j < args.len()
-                    && args[j] != "--"
-                    && args[j] != "."
-                    && !args[j].ends_with(".pdf");
+                let mut next_is_range = j < args.len() && args[j] != "--" && args[j] != ".";
+                if next_is_range && pdf_reader::visit_range(&args[j], None, |_| Ok(())).is_err() {
+                    use crate::vfs::fuse::{FuseAccess, FuseOpenOptions};
+                    use crate::vfs::fuse_runtime::{open_fuse_file, run_fuse_future};
+                    let path = crate::vfs::path::absolute_operand(cwd, &args[j]);
+                    let opened = budget.fuse_path_options(&path).and_then(|resolution| {
+                        run_fuse_future(open_fuse_file(fs, &crate::vfs::stream_string_to_bytes(&path), &FuseOpenOptions {
+                            access: FuseAccess::Read, synchronization: None, write_operation: None, special: None,
+                        }, &resolution))
+                    });
+                    match opened {
+                        Ok(mut file) => {
+                            if let Err(error) = file.release(&Default::default()) {
+                                return err_out(&format!("qpdf: {error}\n"), 2);
+                            }
+                            next_is_range = false;
+                        }
+                        Err(_) => {
+                            if let Err(error) = budget.check_cancelled() {
+                                return err_out(&format!("qpdf: {error}\n"), 2);
+                            }
+                        }
+                    }
+                }
                 if next_is_range {
                     rng = args[j].clone();
                     i = j + 1;

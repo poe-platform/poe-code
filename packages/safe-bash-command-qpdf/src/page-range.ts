@@ -3,8 +3,9 @@ interface RangePart { readonly first: number; readonly last: number; readonly st
 export class QpdfPageRangeError extends Error {}
 
 /** Expand on demand. Consecutive exclusions filter their preceding inclusion;
- * the compact descriptors grow only with the caller's range expression. */
-export function* iterateQpdfPageRange(rangeSpec: string, totalPages: number, label?: string): Generator<number, void, void> {
+ * the compact descriptors grow only with the caller's range expression.
+ * An unknown page count validates syntax without expanding the selection. */
+export function* iterateQpdfPageRange(rangeSpec: string, totalPages: number | undefined, label?: string): Generator<number, void, void> {
   if (rangeSpec.trim().startsWith("x")) {
     throw new QpdfPageRangeError(`error at * in numeric range *${rangeSpec}: first range group may not be an exclusion`);
   }
@@ -29,11 +30,11 @@ export function* iterateQpdfPageRange(rangeSpec: string, totalPages: number, lab
     if (!raw) throw new QpdfPageRangeError(`error at * in numeric range ${original.slice(0, start)}*${original.slice(start)}: invalid range syntax`);
     function page(token: string): number {
       const trimmed = token.trim();
-      if (trimmed === "z") return totalPages;
+      if (trimmed === "z") return totalPages ?? 0;
       const digits = trimmed.startsWith("r") ? trimmed.slice(1) : trimmed;
       if (!digits.length || [...digits].some(char => char < "0" || char > "9")) throw new QpdfPageRangeError(`invalid range syntax: ${token}`);
-      const number = trimmed.startsWith("r") ? totalPages + 1 - Number(digits) : Number(digits);
-      if (number < 1 || number > totalPages) {
+      const number = trimmed.startsWith("r") ? (totalPages ?? 0) + 1 - Number(digits) : Number(digits);
+      if (totalPages !== undefined && (number < 1 || number > totalPages)) {
         const context = label === undefined ? "" : `parsing numeric range for ${label}: `;
         throw new QpdfPageRangeError(`${context}error at * in numeric range ${original.slice(0, start)}*${original.slice(start)}: number ${number} out of range`);
       }
@@ -50,6 +51,7 @@ export function* iterateQpdfPageRange(rangeSpec: string, totalPages: number, lab
       ranges.push({ first: selected, last: selected, step: 1, excluded });
     }
   }
+  if (totalPages === undefined) return;
   let position = 0;
   for (let i = 0; i < ranges.length; i++) {
     const range = ranges[i]!; if (range.excluded) continue;

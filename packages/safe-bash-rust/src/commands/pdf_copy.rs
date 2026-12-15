@@ -863,7 +863,7 @@ impl PageOutput {
                 if version > output.version { output.version = version; }
             }
             let mut indices = Vec::new();
-            super::pdf_rotation::visit_range(range, source.len(), |i| {
+            super::pdf_rotation::visit_range(range, Some(source.len()), |i| {
                 available = available.checked_sub(1).ok_or("invalid page selection")?;
                 indices.push(i);
                 Ok(())

@@ -90,6 +90,14 @@ impl<'a> FontTable<'_, 'a> {
                     .is_some_and(|v| v.word() == Some(b"/CIDFontType2"))
                 {
                     "CID TrueType"
+                } else if descriptor
+                    .as_ref()
+                    .and_then(|d| d.get(b"FontFile3"))
+                    .and_then(|v| self.stream_dict(v))
+                    .and_then(|d| self.field(&d, b"Subtype"))
+                    .is_some_and(|v| v.word() == Some(b"/CIDFontType0C"))
+                {
+                    "CID Type 0C"
                 } else {
                     "CID Type 0"
                 }

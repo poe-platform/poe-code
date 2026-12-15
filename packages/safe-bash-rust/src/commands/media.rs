@@ -25988,10 +25988,11 @@ mod media_unit_tests {
             &fs, &crate::ExecutionBudget::default(),
         );
         assert_eq!(result.exit_code, 0);
+        // Object 7 is absent: Poppler reports no Unicode map for this dangling reference.
         assert_eq!(
             result.stdout.lines().skip(2).collect::<Vec<_>>(),
             [
-                "ABCDEF+Arial                         TrueType          WinAnsi          yes yes yes      5  0 Embedded"
+                "ABCDEF+Arial                         TrueType          WinAnsi          yes yes no       5  0 Embedded"
             ]
         );
         let subst = cmd_media_doc("pdffonts", &media_args(&["-subst", "in.pdf"]), "", "/", &fs, &crate::ExecutionBudget::default());

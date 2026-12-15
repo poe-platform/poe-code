@@ -3,6 +3,7 @@ import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { docxParagraphLineCount, docxParagraphSpacing } from "./docx-paragraph-spacing.js";
 import { docxLineSpacing } from "./docx-line-spacing.js";
 import type { DocxTabStop } from "./docx-tab-stops.js";
+import { docxParagraphBorder } from "./docx-paragraph-borders.js";
 import { docxShading } from "./docx-shading.js";
 import { docxIndent } from "./docx-indent.js";
 import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js";
@@ -33,7 +34,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       }
     }
   }
-  const contexts = new IntegerTable(storage), backgrounds = new IntegerTable(storage);
+  const contexts = new IntegerTable(storage), backgrounds = new IntegerTable(storage), bottomBorders = new IntegerTable(storage);
   const spacing = new IntegerTable(storage), suppressedLineNumbers = new IntegerTable(storage);
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const directions = new IntegerTable(storage), widows = new IntegerTable(storage), tabStops = new IntegerTable(storage);
@@ -74,6 +75,23 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         // Zero is an explicit transparent reset; an absent entry inherits.
         return fill === undefined ? 0n : BigInt(parseInt(fill, 16)) + 1n;
       }
+    return undefined;
+  };
+  const bottomBorder = async (owner: OfficeXml, element: OfficeElement): Promise<bigint | undefined> => {
+    for await (const properties of owner.elements(element.open + 1, element.end, ["pPr"], true))
+      for await (const borders of owner.elements(properties.open + 1, properties.end, ["pBdr"], true))
+        for await (const bottom of owner.elements(borders.open + 1, borders.end, ["bottom"], true)) {
+          const style = await value(owner, bottom, "val");
+          if (style === "none" || style === "nil") return 0n;
+          const color = await value(owner, bottom, "color"), space = await value(owner, bottom, "space");
+          // Unsupported authored borders still mask inherited supported borders.
+          if (style !== "single" || !color || color === "auto" || Number(space ?? 0) !== 0) return 1n;
+          for (const name of ["themeColor", "themeTint", "themeShade"])
+            if (await owner.attribute(bottom, name)) return 1n;
+          const border = docxParagraphBorder(style, await value(owner, bottom, "sz"), color, space)!;
+          // Zero clears, one masks unsupported values; solids pack eighth-points and RGB.
+          return (BigInt(border.width * 8) << 24n | BigInt(parseInt(border.color, 16))) + 2n;
+        }
     return undefined;
   };
   const numberingId = async (owner: OfficeXml, element: OfficeElement): Promise<string | undefined> => {
@@ -129,7 +147,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       }
   };
   const defaultTabs = new Map<number, Pick<DocxTabStop, "alignment" | "leader"> | undefined>();
-  let defaultBackground: bigint | undefined;
+  let defaultBackground: bigint | undefined, defaultBottomBorder: bigint | undefined;
   let defaultSpacing: (string | undefined)[] = [];
   let defaultIndent: (string | undefined)[] = [];
   let defaults: boolean | undefined, defaultStyle: OfficeElement | undefined, count = 0;
@@ -139,6 +157,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     for await (const fallback of styles.elements(0, styles.count, ["pPrDefault"])) {
       defaults = await property(styles, fallback);
       defaultBackground = await background(styles, fallback);
+      defaultBottomBorder = await bottomBorder(styles, fallback);
       defaultRtl = await property(styles, fallback, "bidi");
       defaultWidows = await property(styles, fallback, "widowControl");
       defaultContextualSpacing = await property(styles, fallback, "contextualSpacing");
@@ -168,6 +187,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     await inheritTabs(xml, paragraph, stops);
     let enabled = await property(xml, paragraph);
     let fill = await background(xml, paragraph);
+    let bottom = await bottomBorder(xml, paragraph);
     let rtl = await property(xml, paragraph, "bidi");
     let widowControl = await property(xml, paragraph, "widowControl");
     let contextualSpacing = await property(xml, paragraph, "contextualSpacing");
@@ -189,6 +209,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       await inheritTabs(styles, style, stops);
       enabled ??= await property(styles, style);
       fill ??= await background(styles, style);
+      bottom ??= await bottomBorder(styles, style);
       rtl ??= await property(styles, style, "bidi");
       widowControl ??= await property(styles, style, "widowControl");
       contextualSpacing ??= await property(styles, style, "contextualSpacing");
@@ -235,6 +256,8 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
       }
       await tabStops.set(BigInt(paragraph.first), BigInt(await storage.append(bytes)));
     }
+    bottom ??= defaultBottomBorder;
+    if (bottom !== undefined) await bottomBorders.set(BigInt(paragraph.first), bottom);
     fill ??= defaultBackground;
     if (fill !== undefined) await backgrounds.set(BigInt(paragraph.first), fill);
     await contexts.set(BigInt(paragraph.first), BigInt(styleIdentity) * 2n + BigInt(contextualSpacing ?? defaultContextualSpacing ?? false));
@@ -316,7 +339,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         type === "nextColumn" && columnCount === 1)) await breaks.set(BigInt(sectionStart), 1n);
     sectionStart = undefined; afterSection = true;
   }
-  return {backgrounds, breaks, alignments, indents, spacing, directions, widows, tabStops, suppressedLineNumbers, contexts};
+  return {bottomBorders, backgrounds, breaks, alignments, indents, spacing, directions, widows, tabStops, suppressedLineNumbers, contexts};
 }
 
 /** Decode the bounded tab-stop record retained by paragraph style resolution. */

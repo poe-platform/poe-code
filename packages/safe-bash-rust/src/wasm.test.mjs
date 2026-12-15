@@ -12943,11 +12943,11 @@ test("qpdf imports and updates JSON object graphs without losing streams or unre
   const files = {"/in":input,"/json":recorded,"/data":Buffer.from([0,13,255]),"/update":json({"obj:9 2 R":{value:{"/Title":"u:更新😀",N:"n:Token",Binary:"b:00ff",Array:[true,null,1.25]}},"obj:10 0 R":{stream:{dict:{Filter:"/FlateDecode"},datafile:"data"}},trailer:{value:{"/Info":"9 2 R"}}}),"/more":json({"obj:11 0 R":{value:"u:keep"},"obj:10 0 R":{stream:{dict:{Type:"/Example"}}}}),"/more-new":json({"obj:11 0 R":{value:"u:keep"},"obj:10 0 R":{stream:{dict:{Type:"/Example"},datafile:"data"}}}),"/bad":Buffer.from('{"objects":'),"/noroot":json({})};
   const rs = new RustWasmBash({ cwd:"/", files, forceNative:true });
   try {
-    for (const args of ["--json-input json out","--json-input json --show-xref","--json-input - --json --json-stream-data=inline < json","in --update-from-json=update --update-from-json=more out","--empty --update-from-json=update out","--json-input json --update-from-json=more-new --rotate=90:1 out","--json-input json --update-from-json=more out","--json-input json --pages . 1,1 -- out","--json-input bad out","--json-input noroot out","in --update-from-json=missing out"]) {
+    for (const args of ["--json-input json out","--json-input json --show-xref","--json-input - --json --json-stream-data=inline < json","in --update-from-json=update out","in --update-from-json=update --update-from-json=more out","--empty --update-from-json=update out","--json-input json --update-from-json=more-new --rotate=90:1 out","--json-input json --update-from-json=more out","--json-input json --pages . 1,1 -- out","--json-input bad out","--json-input noroot out","in --update-from-json=missing out"]) {
       const before = await readFuseFile(rs.fs,"/out").catch(()=>undefined), internalErrors=[];
       const result = await rs.exec("qpdf "+args,{onInternalError:error=>internalErrors.push(error)});
       assert.deepEqual(internalErrors,[],args);
-      const missingStreamData = args === "--json-input json --update-from-json=more out";
+      const missingStreamData = args.endsWith("--update-from-json=more out");
       const invalid = missingStreamData || args.includes(" bad ") || args.includes(" noroot ") || args.includes("=missing");
       assert.equal(result.exitCode,invalid?2:0,args+": "+result.stderr);
       for(const [path,bytes] of Object.entries(files))assert.deepEqual(Buffer.from(await readFuseFile(rs.fs,path)),bytes,args);
@@ -12994,7 +12994,12 @@ test("qpdf imports and updates JSON object graphs without losing streams or unre
       }
       if(args==="--json-input json out")assert.deepEqual(await qpdfDocumentGraph(bytes),await qpdfDocumentGraph(input),args);
     }
-    const report=await rs.exec("qpdf in --update-from-json=update --update-from-json=more --json --json-stream-data=inline");
+    // Repeated --update-from-json selects only the final file in native qpdf.
+    // Two invocations exercise a dictionary-only update to an existing stream.
+    const first=await rs.exec("qpdf in --update-from-json=update --decode-level=none --json --json-stream-data=inline");
+    assert.deepEqual([first.exitCode,first.stderr],[0,""]);
+    await writeFuseFile(rs.fs,"/updated-json",Buffer.from(first.stdout));
+    const report=await rs.exec("qpdf --json-input updated-json --update-from-json=more --json --json-stream-data=inline");
     assert.deepEqual([report.exitCode,report.stderr],[0,""]);
     const objects=JSON.parse(report.stdout).qpdf[1];
     assert.deepEqual(objects["obj:10 0 R"].stream.dict,{"/Type":"/Example"});

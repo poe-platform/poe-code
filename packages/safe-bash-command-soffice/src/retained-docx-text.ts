@@ -256,11 +256,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     const background = element ? await paragraphProperties?.backgrounds.get(BigInt(element.first)) : undefined;
     if (background !== undefined)
       styles.push(`background-color:${background === 0n ? "transparent" : `#${Number(background - 1n).toString(16).padStart(6, "0").toUpperCase()}`}`);
-    const bottom = element ? await paragraphProperties?.bottomBorders.get(BigInt(element.first)) : undefined;
-    if (bottom === 0n) styles.push("border-bottom:none");
-    else if (bottom !== undefined && bottom > 1n) {
-      const border = bottom - 2n;
-      styles.push(`border-bottom:${Number(border >> 24n) / 8}pt solid #${Number(border & 0xffffffn).toString(16).padStart(6, "0").toUpperCase()}`);
+    for (const [edge, borders] of [["bottom", paragraphProperties?.bottomBorders], ["top", paragraphProperties?.topBorders]] as const) {
+      const value = element ? await borders?.get(BigInt(element.first)) : undefined;
+      if (value === 0n) styles.push(`border-${edge}:none`);
+      else if (value !== undefined && value > 1n) {
+        const border = value - 2n;
+        styles.push(`border-${edge}:${Number(border >> 24n) / 8}pt solid #${Number(border & 0xffffffn).toString(16).padStart(6, "0").toUpperCase()}`);
+      }
     }
     return styles.length ? ` style="${styles.join(";")}"` : "";
   };

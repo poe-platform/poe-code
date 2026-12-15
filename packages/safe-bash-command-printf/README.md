@@ -32,4 +32,6 @@ console.log(result.stdout);
 
 Width defaults to at most 1,000,000 characters; floating precision is capped at 100 digits and other precision at 1,000. `limits.maxWidth` and `limits.maxPrecision` can lower these bounds. Ordinary string precision counts bytes; wide formats count characters in UTF-8 locales.
 
+Repeated formats batch adjacent output into chunks of at most 16 KiB. Diagnostics, count assignments, parent output limits, and pipes retain their output boundaries.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

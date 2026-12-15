@@ -1638,6 +1638,15 @@ fn read_pages<'a>(bytes: &[u8], objects: &mut Objects<'a>, trailer: Value<'a>) -
                     doc.page_h = h;
                 }
                 doc.pages.push(page);
+                // Unlike MediaBox and CropBox, ancillary boxes are page-local.
+                let ancillary = [b"BleedBox".as_slice(), b"TrimBox", b"ArtBox"].map(|key| {
+                    node.get(key)
+                        .and_then(|value| objects.resolve(value))
+                        .and_then(|value| value.rectangle(Value::number))
+                });
+                if ancillary.iter().any(Option::is_some) {
+                    doc.page_ancillary.insert(doc.pages.len(), ancillary);
+                }
                 if node.get(b"MediaBox").is_some() && media != [0., 0., w.abs(), h.abs()] {
                     doc.direct_media.insert(doc.pages.len(), media);
                 }

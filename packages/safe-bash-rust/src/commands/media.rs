@@ -591,6 +591,7 @@ struct PdfDoc {
     page_w: f64,
     page_h: f64,
     direct_media: BTreeMap<usize, [f64; 4]>,
+    page_ancillary: BTreeMap<usize, [Option<[f64; 4]>; 3]>,
     page_media: BTreeMap<usize, (f64, f64, Option<[f64; 4]>)>,
     info: Vec<(String, String)>,
     bookmarks: Vec<(String, String, String)>,
@@ -838,6 +839,7 @@ impl PdfDoc {
             page_w: 612.0,
             page_h: 792.0,
             direct_media: BTreeMap::new(),
+            page_ancillary: BTreeMap::new(),
             page_media: BTreeMap::new(),
             info: Vec::new(),
             bookmarks: Vec::new(),
@@ -10588,32 +10590,28 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
                 .get(&pno)
                 .copied()
                 .unwrap_or((doc.page_w, doc.page_h, None));
-            let [mx0, my0, mx1, my1] = doc
+            let mb = doc
                 .direct_media
                 .get(&pno)
                 .copied()
                 .unwrap_or([0., 0., pw, ph]);
-            let mb = format!("{mx0:8.2} {my0:8.2} {mx1:8.2} {my1:8.2}");
-            let cb = if let Some([cx0, cy0, cx1, cy1]) = crop_opt {
-                format!("{cx0:8.2} {cy0:8.2} {cx1:8.2} {cy1:8.2}")
-            } else {
-                mb.clone()
-            };
+            let cb = crop_opt.unwrap_or(mb);
+            let [bleed, trim, art] = doc.page_ancillary.get(&pno).copied().unwrap_or_default();
             let pfx = if multi_page {
                 format!("Page {pno:4} ")
             } else {
                 String::new()
             };
-            for (name, value) in [
-                ("MediaBox", &mb),
-                ("CropBox", &cb),
-                ("BleedBox", &cb),
-                ("TrimBox", &cb),
-                ("ArtBox", &cb),
+            for (name, [x0, y0, x1, y1]) in [
+                ("MediaBox", mb),
+                ("CropBox", cb),
+                ("BleedBox", bleed.unwrap_or(cb)),
+                ("TrimBox", trim.unwrap_or(cb)),
+                ("ArtBox", art.unwrap_or(cb)),
             ] {
                 let label = format!("{pfx}{name}:");
                 let width = if multi_page { 21 } else { 17 };
-                out.push_str(&format!("{label:<width$}{value}\n"));
+                out.push_str(&format!("{label:<width$}{x0:8.2} {y0:8.2} {x1:8.2} {y1:8.2}\n"));
             }
         }
     }

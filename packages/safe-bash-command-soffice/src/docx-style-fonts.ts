@@ -28,10 +28,16 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
   const styles = bytes ? parseXml(new TextDecoder().decode(bytes)) : undefined;
   const definitions = new Map<string, XmlElement>();
   let defaultStyle: XmlElement | undefined;
+  let footnoteStyle: XmlElement | undefined, endnoteStyle: XmlElement | undefined;
   for (const style of styles?.children ?? []) {
     if (!word(style, "style")) continue;
     const id = attribute(style, "styleId");
     if (id) definitions.set(id, style);
+    if (pdf && attribute(style, "type") === "character") {
+      const name = attribute(child(style, "name"), "val");
+      if (name === "footnote reference") footnoteStyle = style;
+      if (name === "endnote reference") endnoteStyle = style;
+    }
     if (attribute(style, "type") === "paragraph" && ["1", "true", "on"].includes(attribute(style, "default") ?? "")) defaultStyle = style;
   }
   const defaults = child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr");
@@ -49,6 +55,10 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     }
     // Resolve bold/italic/outline/shadow/hidden once per chain, then preserve toggling between style layers.
     return inherited ? !active : active;
+  };
+  const noteLabelBolds = {
+    footnote: inherit(footnoteStyle, "b", false),
+    endnote: inherit(endnoteStyle, "b", false)
   };
   const inheritCase = (style: XmlElement | undefined): "caps" | "smallCaps" | "none" | undefined => {
     for (let count = 0; style; count++) {
@@ -201,6 +211,6 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     const alignment = child(properties, "vertAlign") ?? inheritedProperty(characterStyle, "vertAlign") ?? inheritedProperty(paragraphStyle, "vertAlign") ?? tableVerticalAlign ?? child(defaults, "vertAlign");
     const value = attribute(alignment, "val");
     const verticalAlign: "superscript" | "subscript" | undefined = value === "superscript" || value === "subscript" ? value : undefined;
-    return {baselineRise: value === "baseline" ? 0 : undefined, autoColor: !color || attribute(color, "val") === "auto", combineBrackets: attribute(eastAsianLayout, "combineBrackets"), combine: ["1", "true", "on"].includes(attribute(eastAsianLayout, "combine") ?? ""), rotation: ["1", "true", "on"].includes(attribute(eastAsianLayout, "vert") ?? ""), autoKerning: threshold !== 0, hidden: pdf && resolve("vanish"), turkishCase: language?.toLowerCase().split("-")[0] === "tr", fontFamilyCs, italicCs: pdf && resolve("iCs"), sizeCs, boldCs: pdf && resolve("bCs"), border: docxRunBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"), attribute(border, "space")), shadow: pdf && resolve("shadow"), imprint: pdf && resolve("imprint"), emboss: pdf && resolve("emboss"), shading: background, emphasis: emphasis ? Math.max(0, ["none", "dot", "circle", "comma", "underDot"].indexOf(attribute(emphasis, "val") ?? "")) : undefined, size, outline: pdf && resolve("outline"), horizontalScale: scale ? docxRunScale(attribute(scale, "val") ?? "") : undefined, characterSpacing: spacing ? docxRunSpacing(attribute(spacing, "val") ?? "") : undefined, verticalAlign, underlineColor: underline && docxRunUnderline(attribute(underline, "val")) ? docxRunUnderlineColor(attribute(underline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(underline, name) !== undefined)) : undefined, underline: underline ? docxRunUnderline(attribute(underline, "val")) : paragraphHidden ? docxRunUnderline("dotted") : 0, highlight: highlight ? docxNoteHighlight(attribute(highlight, "val")) : undefined, color: color ? attribute(color, "val") === "auto" ? automaticColor : docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, strike: doubleStrike && word(doubleStrike, "dstrike") && docxRunStrike("dstrike", attribute(doubleStrike, "val")) ? "double" as const : resolve("strike"), bold: resolve("b"), italic: resolve("i"), caps: resolve("caps"), smallCaps: resolve("smallCaps") && !resolve("caps")};
+    return {baselineRise: value === "baseline" ? 0 : undefined, autoColor: !color || attribute(color, "val") === "auto", combineBrackets: attribute(eastAsianLayout, "combineBrackets"), combine: ["1", "true", "on"].includes(attribute(eastAsianLayout, "combine") ?? ""), rotation: ["1", "true", "on"].includes(attribute(eastAsianLayout, "vert") ?? ""), autoKerning: threshold !== 0, hidden: pdf && resolve("vanish"), turkishCase: language?.toLowerCase().split("-")[0] === "tr", fontFamilyCs, italicCs: pdf && resolve("iCs"), sizeCs, boldCs: pdf && resolve("bCs"), border: docxRunBorder(attribute(border, "val"), attribute(border, "sz"), attribute(border, "color"), attribute(border, "space")), shadow: pdf && resolve("shadow"), imprint: pdf && resolve("imprint"), emboss: pdf && resolve("emboss"), shading: background, emphasis: emphasis ? Math.max(0, ["none", "dot", "circle", "comma", "underDot"].indexOf(attribute(emphasis, "val") ?? "")) : undefined, size, outline: pdf && resolve("outline"), horizontalScale: scale ? docxRunScale(attribute(scale, "val") ?? "") : undefined, characterSpacing: spacing ? docxRunSpacing(attribute(spacing, "val") ?? "") : undefined, verticalAlign, underlineColor: underline && docxRunUnderline(attribute(underline, "val")) ? docxRunUnderlineColor(attribute(underline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(underline, name) !== undefined)) : undefined, underline: underline ? docxRunUnderline(attribute(underline, "val")) : paragraphHidden ? docxRunUnderline("dotted") : 0, highlight: highlight ? docxNoteHighlight(attribute(highlight, "val")) : undefined, color: color ? attribute(color, "val") === "auto" ? automaticColor : docxRunColor(attribute(color, "val"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(color, name) !== undefined)) : undefined, strike: doubleStrike && word(doubleStrike, "dstrike") && docxRunStrike("dstrike", attribute(doubleStrike, "val")) ? "double" as const : resolve("strike"), noteLabelBolds, bold: resolve("b"), italic: resolve("i"), caps: resolve("caps"), smallCaps: resolve("smallCaps") && !resolve("caps")};
   };
 }

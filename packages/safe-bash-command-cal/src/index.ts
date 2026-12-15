@@ -143,14 +143,7 @@ function dayOfWeek(year: number, month: number, day: number): number {
 function dayOfYear(year: number, month: number, day: number): number {
   let total = 0;
   for (let m = 1; m < month; m++) {
-    if (year === 1752 && m === 9) {
-      total += 19;
-    } else {
-      total += daysInMonth(year, m);
-    }
-  }
-  if (year === 1752 && month === 9 && day >= 14) {
-    return total + (day - 11);
+    total += daysInMonth(year, m);
   }
   return total + day;
 }

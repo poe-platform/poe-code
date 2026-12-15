@@ -235,3 +235,54 @@ test("new calendar options validate columns and preserve month and year limits",
   assert.ok(limited.stderr.includes("size limit"));
   assert.equal((await run(createCalCommand({ limits: { maxMonths: 12 } }), context(args))).exitCode, 0);
 });
+
+// util-linux 2.40 cal -j keeps nominal ordinals across the British reform:
+// September 2 (246) is followed by September 14 (258), not ordinal 247.
+for (const [month, year, rows] of [
+  ["9", "1752", [
+    "        245 246 258 259 260",
+    "261 262 263 264 265 266 267",
+    "268 269 270 271 272 273 274",
+    "", "", "",
+  ]],
+  ["10", "1752", [
+    "275 276 277 278 279 280 281",
+    "282 283 284 285 286 287 288",
+    "289 290 291 292 293 294 295",
+    "296 297 298 299 300 301 302",
+    "303 304 305", "",
+  ]],
+  ["9", "1753", [
+    "                        244",
+    "245 246 247 248 249 250 251",
+    "252 253 254 255 256 257 258",
+    "259 260 261 262 263 264 265",
+    "266 267 268 269 270 271 272",
+    "273",
+  ]],
+] as const) {
+  test(`cal -j preserves nominal day-of-year numbers in ${month}/${year}`, async () => {
+    const args = ["-j", month, year];
+    const result = await run(createCalCommand(), context(args));
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(result.stdout.split("\n").slice(2, 8).map(line => line.trimEnd()), rows);
+    assert.equal(evalSyncCal("cal", args) + "\n", result.stdout);
+  });
+}
+
+test("ncal -j preserves reform ordinals in weekday rows and at year end", async () => {
+  const args = ["-j", "9", "1752"];
+  const result = await run(createCalCommand(), { ...context(args), command: "ncal" });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  assert.deepEqual(result.stdout.split("\n").slice(1, 8).map(line => line.trimEnd()), [
+    "Su     261 268", "Mo     262 269", "Tu 245 263 270", "We 246 264 271",
+    "Th 258 265 272", "Fr 259 266 273", "Sa 260 267 274",
+  ]);
+  assert.equal(evalSyncCal("ncal", args) + "\n", result.stdout);
+  const december = await run(createCalCommand(), { ...context(["-j", "12", "1752"]), command: "ncal" });
+  assert.equal(december.exitCode, 0);
+  assert.equal(december.stderr, "");
+  assert.equal(december.stdout.split("\n")[1]?.trimEnd(), "Su     338 345 352 359 366");
+});

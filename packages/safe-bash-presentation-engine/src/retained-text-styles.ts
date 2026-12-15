@@ -8,7 +8,9 @@ import { resourceContext } from './resource-limits.js';
 import type { EffectiveStyleValue, TextStyleRecord } from './text-style-resolution.js';
 
 type Scalar = () => ByteSource;
-export interface RetainedStyleInput { readonly part: string; source(): ByteSource }
+export type RetainedStyleInput = { readonly part: string } & (
+  { source(): ByteSource } | { readonly document: RetainedXmlDocument }
+);
 /** Overrides are ordered by their owning inheritance layer. The shipped engine
  * has one override relationship per slide, layout and master. */
 export interface RetainedTextStyleContext {
@@ -45,8 +47,9 @@ const enums: Record<string, readonly string[]> = {
 const properties = ['bold', 'italic', 'size', 'latin', 'eastAsia', 'complex', 'color', 'language', 'underline', 'strike', 'baseline', 'capitalization', 'spacing', 'highlight'] as const;
 
 /** Admit one slide's complete inheritance context. Scalar results borrow the
- * owned XML stores until close. Only fixed-count layers/properties live in RAM;
- * shape traversal and lists use caller storage. Admission validates all records
+ * XML stores until close. Supplied documents are borrowed and never closed here.
+ * Only fixed-count layers/properties live in RAM; shape traversal and lists use
+ * caller storage. Admission validates all records
  * before exposing replayable, read-only result iterators. */
 export async function openRetainedTextStyles(input: RetainedTextStyleContext, settings: RetainedPackageContext): Promise<RetainedTextStyles> {
   const context = resourceContext(settings), working = { ...settings.workingStorage }, cacheBytes = working.cacheBytes;
@@ -55,7 +58,10 @@ export async function openRetainedTextStyles(input: RetainedTextStyleContext, se
   const signal = context.signal ?? new AbortController().signal;
   const pages = new PagedStorage({ fs: working.fs, cwd: working.directory, env: {}, signal }, cacheBytes === undefined ? undefined : cacheBytes / 16384);
   const keys = ['slide', 'layout', 'master', 'presentation', 'theme', 'slideTheme', 'layoutTheme', 'masterTheme'] as const;
-  const sources = keys.map(key => input[key] ? { part: input[key]!.part, source: input[key]!.source.bind(input[key]) } : undefined);
+  const sources = keys.map(key => {
+    const value = input[key];
+    return value && ('document' in value ? { part: value.part, document: value.document } : { part: value.part, source: value.source.bind(value) });
+  });
   const parts: Partial<Record<(typeof keys)[number], Part>> = {}, documents: RetainedXmlDocument[] = [];
   let closed = false, closing: Promise<void> | undefined;
   const check = () => { if (closed) throw new OfficeError('invalid-handle', 'Text styles are closed.', 'index'); if (signal.aborted) throw new OfficeError('cancelled', 'Operation cancelled.', 'index'); };
@@ -253,7 +259,8 @@ export async function openRetainedTextStyles(input: RetainedTextStyleContext, se
   try {
     for (const [index, key] of keys.entries()) {
       const input = sources[index]; if (!input) continue;
-      const doc = await openRetainedXmlDocument(input.source(), { ...context, workingStorage: working }); documents.push(doc);
+      const doc = input.document ?? await openRetainedXmlDocument(input.source!(), { ...context, workingStorage: working });
+      if (!input.document) documents.push(doc);
       parts[key] = { part: input.part, root: { doc, node: doc.root }, shapes: -1 };
     }
     if (!parts.slide) throw new OfficeError('invalid-value', 'A slide style source is required.', 'usage');

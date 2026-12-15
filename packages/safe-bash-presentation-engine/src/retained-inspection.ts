@@ -5,9 +5,9 @@ import type { RetainedPackageArchive, RetainedPackageContext } from './retained-
 import { openRetainedSelectionRecords } from './retained-selection.js';
 import { openRetainedPackageInventory } from './retained-package-inventory.js';
 import { openRetainedSlideInventory } from './retained-slide-inventory.js';
-import { openRetainedTextStyles, type RetainedTextStyleContext, type RetainedStyleInput } from './retained-text-styles.js';
+import { openRetainedTextStyles, type RetainedTextStyleContext } from './retained-text-styles.js';
 import { openRetainedRelationshipGraph } from './retained-relationship-graph.js';
-import { openRetainedXmlDocument } from './retained-xml-document.js';
+import { openRetainedXmlDocument, type RetainedXmlDocument } from './retained-xml-document.js';
 import { openRetainedCompatibility } from './retained-compatibility.js';
 import { equationOpaqueElements } from './equations-compatibility.js';
 import { RetainedValues, equal, folded, literal } from './retained-values.js';
@@ -60,7 +60,7 @@ export async function openRetainedPresentationIndex(
       // Present names originate in bounded ZIP headers; target scalars do not.
       const decoder = new TextDecoder(); let name = ''; for await (const bytes of values.read(target)) name += decoder.decode(bytes, { stream: true }); return name + decoder.decode();
     }
-    async function source(part: string | null | undefined): Promise<RetainedStyleInput | undefined> {
+    async function source(part: string | null | undefined) {
       if (!part) return undefined;
       if (!await values.find('compatible', () => literal(part))) {
         const document = await openRetainedXmlDocument(archive.read(part), { ...context, workingStorage: working }); let view, failed = false;
@@ -73,18 +73,44 @@ export async function openRetainedPresentationIndex(
       return { part, source: () => archive.read(part) };
     }
     async function* textStyles() {
-      for await (const slide of slides.slides()) {
-        const styleContext = { slide: (await source(slide.part))! } as RetainedTextStyleContext;
-        for (const [key, name] of Object.entries({ layout: slide.layout, master: slide.master, theme: slide.theme })) {
-          const value = await source(name); if (value) Object.assign(styleContext, { [key]: value });
+      // A slide borrows at most seven shared layers. Eight LRU entries bound
+      // both document caches and path metadata, without evicting a layer being
+      // assembled for the current slide. Nothing is retained between indexes.
+      const shared = new Map<string, RetainedXmlDocument>();
+      let failed = false;
+      async function sharedSource(part: string | null | undefined) {
+        check(); if (!part) return undefined;
+        let document = shared.get(part);
+        if (document) shared.delete(part);
+        else {
+          const input = (await source(part))!;
+          if (shared.size === 8) {
+            const [oldest, retired] = shared.entries().next().value!;
+            shared.delete(oldest); await retired.close();
+          }
+          document = await openRetainedXmlDocument(input.source(), { ...context, workingStorage: working });
         }
-        for (const [key, owner] of Object.entries({ slideTheme: slide.part, layoutTheme: slide.layout, masterTheme: slide.master })) {
-          const value = await source(await override(owner)); if (value) Object.assign(styleContext, { [key]: value });
+        shared.set(part, document);
+        return { part, document };
+      }
+      try {
+        for await (const slide of slides.slides()) {
+          const styleContext = { slide: (await source(slide.part))! } as RetainedTextStyleContext;
+          for (const [key, name] of Object.entries({ layout: slide.layout, master: slide.master, theme: slide.theme })) {
+            const value = await sharedSource(name); if (value) Object.assign(styleContext, { [key]: value });
+          }
+          for (const [key, owner] of Object.entries({ slideTheme: slide.part, layoutTheme: slide.layout, masterTheme: slide.master })) {
+            const value = await sharedSource(await override(owner)); if (value) Object.assign(styleContext, { [key]: value });
+          }
+          const presentation = await sharedSource(records.main); if (presentation) Object.assign(styleContext, { presentation });
+          const styles = await openRetainedTextStyles(styleContext, { ...context, workingStorage: working }); let failed = false;
+          try { yield* styles.records(); } catch (error) { failed = true; throw error; }
+          finally { try { await styles.close(); } catch (error) { if (!failed) await Promise.reject(error); } }
         }
-        const presentation = await source(records.main); if (presentation) Object.assign(styleContext, { presentation });
-        const styles = await openRetainedTextStyles(styleContext, { ...context, workingStorage: working }); let failed = false;
-        try { yield* styles.records(); } catch (error) { failed = true; throw error; }
-        finally { try { await styles.close(); } catch (error) { if (!failed) await Promise.reject(error); } }
+      } catch (error) { failed = true; throw error; }
+      finally {
+        const results = await Promise.allSettled([...shared.values()].map(document => document.close())); shared.clear();
+        if (!failed) for (const result of results) if (result.status === 'rejected') await Promise.reject(result.reason);
       }
     }
     // Match eager style admission even for human output and before selection.

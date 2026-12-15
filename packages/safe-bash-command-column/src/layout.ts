@@ -74,14 +74,18 @@ async function fitWidths(rows: readonly Cell[][], columns: readonly number[], wi
       if (stage === 1 && (!extreme || stat.deviation < stat.average / 2)) continue;
       if (stage === 2 && !extreme) continue;
       if (stage <= 2 && stat.deviation < 1) continue;
-      if (stage === 3 || stage === 4) continue;
+      if (stage === 3 && stat.deviation < stat.average / 2) continue;
+      if (stage === 3 || stage === 4) {
+        const hint = options.definitions[index]?.width ?? 0;
+        if (!trunc || hint <= 0 || hint >= 1 || width < Math.floor(hint * options.width) || stat.deviation < 1) continue;
+      }
       if (stage === 5 && (!(trunc || extreme) || stat.deviation < stat.average / 2.2)) continue;
       if (stage === 6 && !trunc && !extreme) continue;
-      const reduction = stage <= 2
+      const reduction = stage <= 4
         ? Math.min(total - options.width, Math.max(0, width - Math.max(min, Math.floor(stat.average + stat.deviation))))
         : Math.min(width - min, position === 0 ? 3 : 1);
       // util-linux's unsigned width subtraction treats an oversized statistical target as a request to remove the overflow.
-      const amount = stage <= 2 && Math.floor(stat.average + stat.deviation) > width
+      const amount = stage <= 4 && Math.floor(stat.average + stat.deviation) > width
         ? Math.min(width, total - options.width) : reduction;
       widths[index] = width - amount;
       if (amount && !widths[index]) flags[index]!.add("hide");
@@ -163,10 +167,16 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
   for (let index = 0; index < options.names.length; index++) {
     const heading = await cell(options.names[index]!, budget);
     headings.push(heading);
-    widths[index] = flags[index]!.has("strictwidth") ? widths[index] ?? 0 : Math.max(widths[index] ?? 0, heading.width);
-    minimum[index] = Math.max(1, heading.width);
+    const hint = options.definitions[index]?.width ?? 0;
+    const relative = options.maxout && hint > 0 && hint < 1 ? Math.floor(hint * options.width) : 0;
+    if (relative) budget.check(relative, budget.columnLimits.maxWidth, "width");
+    minimum[index] = Math.max(1, heading.width, relative - (index === count - 1 ? 0 : 1));
+    const natural = widths[index] ?? 0;
+    widths[index] = natural < minimum[index]! && !flags[index]!.has("strictwidth")
+      ? Math.max(natural, heading.width, relative - (index === count - 1 ? 0 : 1))
+      : hint >= 1 && natural < Math.floor(hint) && minimum[index]! < Math.floor(hint) ? Math.floor(hint) : natural;
   }
-  const simple = !options.order && !options.maxout && !options.headerRepeat && Object.values(options.selectors).every(value => !value) && !options.definitions.some(definition => definition.flags.length);
+  const simple = !options.order && !options.maxout && !options.headerRepeat && Object.values(options.selectors).every(value => !value) && !options.definitions.some(definition => definition.flags.length || definition.width);
   if (simple) {
     await tableOutput(options.noHeadings || !headings.length ? rows : [headings, ...rows], widths, options.outputSeparator, budget);
     return;

@@ -77,6 +77,7 @@ export interface ColumnDefinition {
   readonly name: string;
   readonly named: boolean;
   readonly flags: readonly string[];
+  readonly width: number;
 }
 
 export function usage(message: string): never {
@@ -122,17 +123,23 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
       if (!Number.isSafeInteger(columnLimit) || columnLimit < 1 || columnLimit > limits.maxFields) usage("columns limit exceeds configured field limit or is zero");
     } else if (option === "C") {
       if (definitions.length >= limits.maxFields) usage("column definitions exceed configured field limit");
-      let name = "", named = false;
+      let name = "", named = false, width = 0;
       const flags: string[] = [];
       for (const property of value.split(",")) {
         if (property.startsWith("name=")) { name = property.slice(5); named = true; }
+        else if (property.startsWith("width=")) {
+          const value = property.slice(6);
+          if (!value || value.split(".").length > 2 || Array.from(value).some(character => character !== "." && (character < "0" || character > "9"))) usage("invalid column width");
+          width = Number(value);
+          if (!Number.isFinite(width) || width > Number.MAX_SAFE_INTEGER || width > limits.maxWidth) usage("column width exceeds configured width limit");
+        }
         else if (property === "hidden") flags.push("hide");
         else if (property === "hide") continue; // util-linux 2.39.3 accepts this spelling without setting hidden.
         else if (property === "noextreme" || property === "noextremes" || property === "strictwidth") flags.push("strictwidth");
         else if (["right", "trunc", "wrap"].includes(property)) flags.push(property);
         else usage(`unsupported column property: ${property}`);
       }
-      definitions.push({ name, named, flags });
+      definitions.push({ name, named, flags, width });
     }
     else {
       if (!value) usage("output width must be a positive bounded decimal integer");

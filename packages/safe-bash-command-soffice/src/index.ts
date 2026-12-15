@@ -2701,6 +2701,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const style = styles[styleIndex];
               const active = style && style.start <= offset ? style : undefined;
+              if (!sameDocxRunProperties(reliefStyle, active)) reliefStyle = undefined;
               if (joinedStrike && !sameDocxRunProperties(joinedStrike.style, active)) finishStrike();
               if (singleUnderline && !sameDocxRunProperties(singleUnderline.style, active)) finishSingleUnderline();
               const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
@@ -2900,7 +2901,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                       if (op.kind === "state-op" && op.operator === "rg") drawing.ops[index] = {...op, operands: [relief.r, relief.g, relief.b].map(value => ({...cosNumber(value), raw: String(value)}))};
                     }
                     const scale = (active.horizontalScale ?? 100) / 100;
-                    if (reliefStyle !== active) { reliefStart = content.length; reliefStyle = active; }
+                    if (!sameDocxRunProperties(reliefStyle, active)) { reliefStart = content.length; reliefStyle = active; }
                     content.splice(reliefStart++, 0, {kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
                       {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + (rotation ? 0 : textOriginOffset) + offset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                     ]}]});

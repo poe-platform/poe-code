@@ -2797,7 +2797,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const tail = decoder.decode();
               await draw(tail);
               if (active?.emboss || active?.imprint || scriptShadow) {
-                await pdf.flushReliefText();
+                // Only an equivalent adjacent run in this text portion can
+                // share the relief pass. Keep real formatting and word boundaries.
+                if ((active?.emboss || active?.imprint) && !rotation && end < limit && end === active.start + active.length)
+                  style = await styles!.next();
+                if (scriptShadow || rotation || end === limit || !style || style.done || style.value.start !== end || !sameDocxRunProperties(active, style.value))
+                  await pdf.flushReliefText();
                 await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n${paint} rg\n`);
               }
               if (rise) {

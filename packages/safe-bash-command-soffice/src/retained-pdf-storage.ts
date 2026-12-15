@@ -3,7 +3,7 @@ import { docxPatternUnderline } from "./docx-underline.js";
 import {docxBidiBorderPaths} from "./docx-bidi-pdf.js";
 import { docxShadowPath } from "./docx-shadow.js";
 import { docxEmphasisPath, docxShadowOffset } from "./docx-font-height.js";
-import { docxCharacterSpacing } from "./docx-run-size.js";
+import { docxCharacterSpacing, sameDocxRunProperties } from "./docx-run-size.js";
 import {docxScript} from "./docx-font-height.js";
 import { PdfWatermark } from "./pdf-watermark.js";
 import { courierPdfFont } from "./courier-pdf-font.js";
@@ -230,7 +230,7 @@ export class RetainedPdf {
       const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
       const left = x + glyph.x, bottom = y + glyph.y + rise, scale = (style?.horizontalScale ?? 100) / 100;
       const paintOffset = glyph.rotation ? 0 : textOriginOffset + (bodyBidiOrigin ? glyph.bidiOriginOffset ?? 0 : 0);
-      if (glyph.rotation || !(style?.emboss || style?.imprint)) await this.flushReliefText();
+      if (glyph.rotation || !(style?.emboss || style?.imprint) || !sameDocxRunProperties(glyphs[index - 1]?.style, style)) await this.flushReliefText();
       if (glyph.cluster && glyph.cluster !== glyphs[index - 1]?.cluster) {
         const foreground = style?.emboss || style?.imprint ? this.reliefForeground ??= new ByteChain(this.storage, this.signal) : this.page;
         await foreground.append(this.encoder.encode("/Span << /ActualText "));

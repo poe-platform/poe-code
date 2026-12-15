@@ -87,10 +87,11 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
       {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x + paintOffset + glyphOffset, y + glyph.y + rise]},
       {kind: "show-text", token: cosHexString(glyph.id.toString(16).padStart(4, "0"))}
     ]};
+    if (!(style?.emboss || style?.imprint)) reliefStyle = undefined;
     if (style?.emboss || style?.imprint) {
       const offset = style.imprint ? -0.3 : 0.3;
       const relief = rgb.every(value => value === 0) || rgb.every(value => value === 1) ? 0 : 192 / 255;
-      if (reliefStyle !== style || glyph.rotation) {reliefStart = content.length; reliefStyle = style;}
+      if (!sameDocxRunProperties(reliefStyle, style) || glyph.rotation) {reliefStart = content.length; reliefStyle = style;}
       content.splice(reliefStart++, 0, {kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
         {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, offset, -offset].map(value => cosNumber(value))},
         {...text, commands: text.commands.map(command => command.kind === "state-op" && command.operator === "rg"

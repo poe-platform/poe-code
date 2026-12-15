@@ -38,6 +38,8 @@ Set `limits.maxInputBytes`, `maxOutputBytes`, and `maxArgumentBytes` for finite 
 
 `--recompress-flate` intentionally decodes and recompresses existing Flate streams when stream compression is enabled. It preserves decoded data and respects `--decode-level`; `--decode-level=none` and `--stream-data=preserve` keep those streams encoded as supplied.
 
+Repeated `--rotate=angle:range` options keep the last angle for each range string, then apply distinct range strings in lexical order. Repeated pages within one range still accumulate relative rotations: `--rotate=+90:1,1` turns page 1 by 180 degrees.
+
 `--split-pages` rejects documents with a `/StructTreeRoot` before writing any split files. Splitting cannot currently preserve tagged PDF structure and its page and annotation relationships, including when a group contains the entire document.
 
 Use `-` for PDF stdin/stdout, `@args.txt` for one argument per line, and `--show-object` with raw or filtered stream output to inspect bytes. `--copy-encryption` and `--encryption-file-password` are unsupported and fail before processing. Caller-backed staging reduces large-buffer requirements but does not eliminate all parser memory.

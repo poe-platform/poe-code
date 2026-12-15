@@ -1,5 +1,5 @@
-// A page may appear repeatedly in a qpdf range. Fold the edits in argument order
-// without keeping a list of all the expanded page numbers.
+// A page may appear repeatedly in a qpdf range. Fold the edits in sorted range
+// key order without keeping a list of all the expanded page numbers.
 #[derive(Clone, Copy)]
 pub(in super::super) struct Rotation {
     pub(in super::super) relative: bool,
@@ -163,12 +163,12 @@ impl Range {
     }
 }
 
-pub(in super::super) fn rotations(specs: &[(Rotation, &str)], count: usize) -> Result<Vec<Option<Rotation>>, String> {
+pub(in super::super) fn rotations(specs: &std::collections::BTreeMap<&str, Rotation>, count: usize) -> Result<Vec<Option<Rotation>>, String> {
     if specs.is_empty() {
         return Ok(vec![]);
     }
     let mut result: Vec<Option<Rotation>> = vec![None; count];
-    for &(rotation, range) in specs {
+    for (&range, &rotation) in specs {
         visit_range(range, count, |p| {
             let slot = result.get_mut(p).ok_or("invalid page rotation")?;
             *slot = Some(match *slot {

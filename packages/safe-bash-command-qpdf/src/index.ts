@@ -649,7 +649,7 @@ function parseQpdfArguments(argv: readonly string[]) {
   const addAttachmentSpecs: AddAttachmentSpec[] = [];
   const copyAttachmentsSpecs: CopyAttachmentsSpec[] = [];
   const pageSpecs: PageSelectionSpec[] = [];
-  const rotateSpecs: RotateSpec[] = [];
+  const rotateSpecs = new Map<string, RotateSpec>();
   const stampSpecs: StampSpec[] = [];
   let encryptConfig: EncryptPdfOptions | undefined;
   let warningExit0 = false;
@@ -952,7 +952,7 @@ function parseQpdfArguments(argv: readonly string[]) {
       if (absDeg % 90 !== 0) {
         return { result: { exitCode: 2, stdout: "", stderr: `qpdf: invalid parameter to rotate (angle must be a multiple of 90): ${spec}\n` } };
       }
-      rotateSpecs.push({
+      rotateSpecs.set(rangePart || "1-z", {
         angle: absDeg as 0 | 90 | 180 | 270,
         relative,
         sign,
@@ -1124,7 +1124,8 @@ function parseQpdfArguments(argv: readonly string[]) {
     addAttachmentSpecs,
     copyAttachmentsSpecs,
     pageSpecs,
-    rotateSpecs,
+    // QPDF keeps the last option for each range text, then applies sorted keys.
+    rotateSpecs: [...rotateSpecs.keys()].sort().map(range => rotateSpecs.get(range)!),
     stampSpecs,
     encryptConfig,
     warningExit0,

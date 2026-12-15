@@ -7570,13 +7570,13 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                     2,
                 );
             }
-            edits.rotations.push((
+            edits.rotations.insert(
+                if range.is_empty() { "1-z" } else { range },
                 pdf_reader::Rotation {
                     relative: angle.starts_with(['-', '+']),
                     degrees: degrees as i32,
                 },
-                if range.is_empty() { "1-z" } else { range },
-            ));
+            );
             i += 1;
             continue;
         }
@@ -8739,12 +8739,13 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                             return err_out(&format!("qpdf: {error}\n"), 2);
                         }
                         let count = source.len();
-                        let rotations = match pdf_reader::rotations(
-                            if edited { &[] } else { &edits.rotations },
-                            count,
-                        ) {
-                            Ok(rotations) => rotations,
-                            Err(e) => return err_out(&format!("qpdf: {e}\n"), 2),
+                        let rotations = if edited {
+                            vec![]
+                        } else {
+                            match pdf_reader::rotations(&edits.rotations, count) {
+                                Ok(rotations) => rotations,
+                                Err(e) => return err_out(&format!("qpdf: {e}\n"), 2),
+                            }
                         };
                         let mut outputs = vec![];
                         let mut remaining = limit;

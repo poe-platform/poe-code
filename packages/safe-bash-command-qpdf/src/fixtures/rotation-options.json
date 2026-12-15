@@ -1,0 +1,206 @@
+[
+  {
+    "name": "single-relative",
+    "args": [
+      "--rotate=+90:1"
+    ],
+    "rotations": [
+      90,
+      90,
+      270
+    ]
+  },
+  {
+    "name": "duplicate-relative",
+    "args": [
+      "--rotate=+90:1,1"
+    ],
+    "rotations": [
+      180,
+      90,
+      270
+    ]
+  },
+  {
+    "name": "triple-inherited",
+    "args": [
+      "--rotate=+90:2,2,2"
+    ],
+    "rotations": [
+      0,
+      0,
+      270
+    ]
+  },
+  {
+    "name": "duplicate-absolute",
+    "args": [
+      "--rotate=90:2,2"
+    ],
+    "rotations": [
+      0,
+      90,
+      270
+    ]
+  },
+  {
+    "name": "repeated-flags",
+    "args": [
+      "--rotate=+90:1",
+      "--rotate=+90:1"
+    ],
+    "rotations": [
+      90,
+      90,
+      270
+    ]
+  },
+  {
+    "name": "overlap-flags",
+    "args": [
+      "--rotate=+90:1-2",
+      "--rotate=+90:2-3"
+    ],
+    "rotations": [
+      90,
+      270,
+      0
+    ]
+  },
+  {
+    "name": "absolute-relative",
+    "args": [
+      "--rotate=90:1-3",
+      "--rotate=+90:2"
+    ],
+    "rotations": [
+      90,
+      180,
+      90
+    ]
+  },
+  {
+    "name": "relative-absolute",
+    "args": [
+      "--rotate=+90:1-3",
+      "--rotate=90:2"
+    ],
+    "rotations": [
+      90,
+      90,
+      0
+    ]
+  },
+  {
+    "name": "opposite-flags",
+    "args": [
+      "--rotate=+90:1-3",
+      "--rotate=-90:2-3"
+    ],
+    "rotations": [
+      90,
+      90,
+      270
+    ]
+  },
+  {
+    "name": "single-group-exclusion",
+    "args": [
+      "--rotate=+90:1-z,x2"
+    ],
+    "rotations": [
+      90,
+      90,
+      0
+    ]
+  },
+  {
+    "name": "duplicate-parity",
+    "args": [
+      "--rotate=+90:1,1,1:odd"
+    ],
+    "rotations": [
+      180,
+      90,
+      270
+    ]
+  },
+  {
+    "name": "invalid-angle",
+    "args": [
+      "--rotate=+45:1"
+    ],
+    "rotations": null
+  },
+  {
+    "name": "absolute-zero-negative",
+    "args": [
+      "--rotate=0:2",
+      "--rotate=-90:2"
+    ],
+    "rotations": [
+      0,
+      0,
+      270
+    ]
+  },
+  {
+    "name": "relative-zero",
+    "args": [
+      "--rotate=+0:1-z"
+    ],
+    "rotations": [
+      0,
+      90,
+      270
+    ]
+  },
+  {
+    "name": "reversed-overlap-order",
+    "args": [
+      "--rotate=270:2",
+      "--rotate=+90:1-3"
+    ],
+    "rotations": [
+      90,
+      270,
+      0
+    ]
+  },
+  {
+    "name": "distinct-equivalent-range-keys",
+    "args": [
+      "--rotate=90:1",
+      "--rotate=+90:01"
+    ],
+    "rotations": [
+      90,
+      90,
+      270
+    ]
+  },
+  {
+    "name": "default-and-explicit-range-key",
+    "args": [
+      "--rotate=+90",
+      "--rotate=+90:1-z"
+    ],
+    "rotations": [
+      90,
+      180,
+      0
+    ]
+  },
+  {
+    "name": "empty-and-explicit-range-key",
+    "args": [
+      "--rotate=+90:",
+      "--rotate=+90:1-z"
+    ],
+    "rotations": [
+      90,
+      180,
+      0
+    ]
+  }
+]

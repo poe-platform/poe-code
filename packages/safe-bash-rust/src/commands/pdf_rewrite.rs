@@ -144,7 +144,7 @@ pub(in super::super) struct PageEdits<'a> {
     pub coalesce_contents: bool,
     pub flatten_annotations: Option<&'a str>,
     pub stale_appearance_warning: std::cell::Cell<bool>,
-    pub rotations: Vec<(super::Rotation, &'a str)>,
+    pub rotations: std::collections::BTreeMap<&'a str, super::Rotation>,
     pub page_rotations: &'a [Option<super::Rotation>],
     pub split_pages: Option<usize>,
     pub info: bool,

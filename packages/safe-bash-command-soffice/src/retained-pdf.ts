@@ -2402,12 +2402,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   await pdf.text(value, active.bold ?? heading, fontSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint);
                   await pdf.append(`ET\nQ\nEMC\nBT\n${scale} 0 0 1 ${paintX} ${y} Tm\n`);
                 }
-                if ((active?.emboss || active?.imprint) && value) {
-                  await pdf.emboss(docxEmbossPaths(value, paintX, y + rise, fontSize, active.bold ?? heading, !!active.italic, active.fontFamily, scale, undefined, active.imprint ? -0.3 : 0.3, bodyPaint), paint);
-                  await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n${paint === "0 0 0" ? "1 1 1" : paint} rg\n`);
-                }
                 justifiedSpaces?.append(value);
-                const painted = await pdf.text(value, active?.bold ?? heading, fontSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint);
+                const painted = (active?.emboss || active?.imprint) && value ? await pdf.reliefText(async () => {
+                  await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n`);
+                  return pdf.text(value, active.bold ?? heading, fontSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint);
+                }, paint, active.imprint ? -0.3 : 0.3)
+                  : await pdf.text(value, active?.bold ?? heading, fontSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint);
                 if (preciseLayout)
                   layoutLoss += (docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - painted) * scale;
                 return rotation ? docxRotationAdvance(value, {...active, size: fontSize, horizontalScale: 100, characterSpacing: 0}) : painted;
@@ -2550,7 +2550,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               }
               const tail = decoder.decode();
               await draw(tail);
-              if (active?.emboss || active?.imprint) await pdf.append(`${paint} rg\n`);
+              if (active?.emboss || active?.imprint) {
+                await pdf.flushReliefText();
+                await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n${paint} rg\n`);
+              }
               if (rise) {
                 await pdf.append("0 Ts\n");
                 await pdf.text("", active?.bold ?? heading, runSize, active?.italic, active?.fontFamily, 0, undefined, bodyPaint);

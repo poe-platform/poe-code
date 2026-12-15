@@ -31,11 +31,12 @@ const input = async (name: string) => new Uint8Array(await readFile(new URL(`./f
 for (const sample of measurements) it(`matches recorded body emboss paint: ${sample.name}`, async () => {
   const pdf = await convert(await input(sample.name), "command"), page = pdf.getPage(0), display = page.evaluateDisplayList();
   assert.equal(pdf.pageCount, 1);
-  assert.equal(display.glyphs.map(g => g.unicode).join(""), "Before HAMBURG AfterSecond body paragraph.");
+  assert.equal(display.glyphs.filter(g => g.actualText !== "").map(g => g.unicode).join(""), "Before HAMBURG AfterSecond body paragraph.");
   const enabled = !["plain", "off", "reset"].includes(sample.name);
   const expected = sample.glyphs.filter((_, i) => !enabled || i < 7 || i >= 14);
-  assert.equal(display.paths.length, enabled ? 7 : 0, "emboss relief is painted as outlines");
-  for (const [i, glyph] of display.glyphs.entries()) {
+  assert.equal(display.paths.length, 0);
+  assert.equal(display.glyphs.filter(g => g.actualText === "").length, enabled ? 7 : 0);
+  for (const [i, glyph] of display.glyphs.filter(g => g.actualText !== "").entries()) {
     const reference = expected[i]!;
     assert.equal(glyph.unicode, reference.char);
     assert.equal(glyph.fontName.replaceAll("-", ""), reference.font.replaceAll("-", ""));
@@ -48,25 +49,24 @@ for (const sample of measurements) it(`matches recorded body emboss paint: ${sam
     const relief = sample.glyphs[7]!, main = sample.glyphs[14]!;
     assert.ok(Math.abs(relief.origin[0]! - main.origin[0]! - 0.3) < 0.001);
     assert.ok(Math.abs(relief.origin[1]! - main.origin[1]! - 0.3) < 0.001);
-    for (const path of display.paths) for (const [channel, value] of Object.values(path.fillColor!).entries()) assert.ok(Math.abs(value - relief.color[channel]!) < 0.00001);
-    const painted = display.operations!.flatMap(op => op.kind === "path" ? [op.value] : op.kind === "glyph" && op.value.outline ? [op.value.outline] : []);
-    for (const path of display.paths) {
-      const foreground = painted.find(candidate => candidate !== path && candidate.segments.length === path.segments.length &&
-        candidate.segments.every((point, index) => {
-          const reliefPoint = path.segments[index]!;
-          return point.kind === reliefPoint.kind && (!("x" in point) || "x" in reliefPoint &&
-            Math.abs(reliefPoint.x - point.x - 0.3) < 0.00001 && Math.abs(reliefPoint.y - point.y + 0.3) < 0.00001);
-        }));
-      assert.ok(foreground, "relief exactly follows the main glyph outline at +0.3/-0.3pt");
-      assert.ok(painted.indexOf(path) < painted.indexOf(foreground), "relief is behind foreground");
+    const shadows = display.glyphs.filter(g => g.actualText === ""), foreground = display.glyphs.filter(g => g.actualText !== "").slice(7, 14);
+    for (const [i, shadow] of shadows.entries()) {
+      const main = foreground[i]!;
+      for (const [channel, value] of Object.values(shadow.color).entries()) assert.ok(Math.abs(value - relief.color[channel]!) < 0.00001);
+      assert.equal(shadow.fontName, main.fontName); assert.equal(shadow.charCode, main.charCode);
+      assert.ok(Math.abs(shadow.matrix[4] - main.matrix[4] - 0.3) < 0.00001);
+      assert.ok(Math.abs(shadow.baselineY - main.baselineY + 0.3) < 0.00001);
+      assert.ok(display.operations!.findIndex(op => op.value === shadow) < display.operations!.findIndex(op => op.value === main));
     }
   }
 });
 for (const route of ["file", "async", "sync"] as const) it(`preserves embossed paint and one text copy (${route}, tagged)`, async () => {
   const pdf = await convert(await input("direct"), route, true), page = pdf.getPage(0), display = page.evaluateDisplayList();
-  assert.equal(display.paths.length, 7);
-  assert.equal(display.glyphs.map(g => g.unicode).join(""), "Before HAMBURG AfterSecond body paragraph.");
-  assert.deepEqual(display.glyphs[7]!.color, {r: 1, g: 1, b: 1});
+  assert.equal(display.paths.length, 0);
+  assert.equal(display.glyphs.filter(g => g.actualText === "").length, 7);
+  assert.equal(page.extractText().replaceAll(/\s/g, ""), "BeforeHAMBURGAfterSecondbodyparagraph.");
+  assert.equal(display.glyphs.filter(g => g.actualText !== "").map(g => g.unicode).join(""), "Before HAMBURG AfterSecond body paragraph.");
+  assert.deepEqual(display.glyphs.filter(g => g.actualText !== "")[7]!.color, {r: 1, g: 1, b: 1});
 });
 
 const ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -84,8 +84,9 @@ it(`resolves emboss ${source} (${route})`, async () => {
     <w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Raised"/>${source === "repeated" ? "<w:rPr><w:emboss/></w:rPr>" : ""}</w:style>`;
   const body = `<w:p><w:pPr><w:pStyle w:val="Paragraph"/></w:pPr>${run("H", ["character", "reset", "repeated"].includes(source) ? '<w:rStyle w:val="Child"/>' + (source === "reset" ? '<w:emboss w:val="0"/>' : "") : "")}${run("H", '<w:emboss w:val="off"/>')}</w:p>`;
   const display = (await convert(document(body, styles), route)).getPage(0).evaluateDisplayList();
-  assert.equal(display.glyphs.map(g => g.unicode).join(""), "HH");
-  assert.equal(display.paths.length, source === "reset" ? 0 : 1);
+  assert.equal(display.glyphs.filter(g => g.actualText !== "").map(g => g.unicode).join(""), "HH");
+  assert.equal(display.paths.length, 0);
+  assert.equal(display.glyphs.filter(g => g.actualText === "").length, source === "reset" ? 0 : 1);
 });
 
 for (const failure of ["output limit", "cancellation"] as const) it(`keeps source and existing output on emboss ${failure}`, async () => {
@@ -106,18 +107,32 @@ for (const route of ["command", "sync"] as const) it(`keeps emboss geometry acro
   const body = (effect: string) => `<w:p>${run("Before ")}${run("Hamburg words ".repeat(3), format + effect)}${run("Super", format + effect + '<w:vertAlign w:val="superscript"/>')}${run(" After")}</w:p><w:p>${run("Following paragraph")}</w:p><w:sectPr><w:pgSz w:w="4000" w:h="16000"/><w:pgMar w:left="720" w:right="720" w:top="720" w:bottom="720"/></w:sectPr>`;
   const embossed = (await convert(document(body("<w:emboss/>")), route)).getPage(0).evaluateDisplayList();
   const plain = (await convert(document(body("")), route)).getPage(0).evaluateDisplayList();
-  assert.deepEqual(embossed.glyphs, plain.glyphs, "emboss does not alter authored color, text or glyph geometry");
+  assert.deepEqual(embossed.glyphs.filter(g => g.actualText !== "").map(g => ({...g, textShow: undefined})), plain.glyphs.map(g => ({...g, textShow: undefined})), "emboss does not alter authored color, text or glyph geometry");
   assert.ok(new Set(embossed.glyphs.map(g => g.baselineY)).size > 3);
-  assert.ok(embossed.paths.length > 30);
+  assert.equal(embossed.paths.length, 0);
+  assert.ok(embossed.glyphs.filter(g => g.actualText === "").length > 30);
 });
 
-it("paints shaped body emboss once per resolved glyph", async () => {
-  const body = (effect: string) => `<w:p><w:pPr><w:bidi/></w:pPr>${run("HAMBURG", '<w:rFonts w:ascii="Arial"/><w:color w:val="000000"/>' + effect)}</w:p>`;
-  const embossed = (await convert(document(body("<w:emboss/>")), "command")).getPage(0).evaluateDisplayList();
-  const plain = (await convert(document(body("")), "command")).getPage(0).evaluateDisplayList();
-  assert.equal(embossed.paths.length, 7);
-  assert.deepEqual(embossed.glyphs.map(g => ({text: g.unicode, matrix: g.matrix, font: g.fontName, size: g.fontSize, outline: g.outline?.segments})), plain.glyphs.map(g => ({text: g.unicode, matrix: g.matrix, font: g.fontName, size: g.fontSize, outline: g.outline?.segments})));
-  assert.ok(embossed.glyphs.every(g => g.color.r === 1 && g.color.g === 1 && g.color.b === 1));
+for (const route of ["command", "sync"] as const)
+for (const text of ["HAMBURG", "office العربية"])
+it(`paints shaped body emboss once per resolved glyph: ${text} (${route})`, async () => {
+  const body = (effect: string) => `<w:p><w:pPr><w:bidi/></w:pPr>${run(text, '<w:rFonts w:ascii="Arial"/><w:color w:val="000000"/><w:b/><w:i/><w:w w:val="150"/>' + effect)}</w:p>`;
+  const embossedPage = (await convert(document(body("<w:emboss/>")), route)).getPage(0);
+  const plainPage = (await convert(document(body("")), route)).getPage(0);
+  assert.equal(embossedPage.extractText(), plainPage.extractText());
+  const embossed = embossedPage.evaluateDisplayList(), plain = plainPage.evaluateDisplayList();
+  assert.equal(embossed.paths.length, 0);
+  const shadows = embossed.glyphs.filter(g => g.actualText === ""), foreground = embossed.glyphs.filter(g => g.actualText !== "");
+  assert.equal(shadows.length, plain.glyphs.length);
+  for (const [i, shadow] of shadows.entries()) {
+    const main = foreground[i]!;
+    assert.equal(shadow.charCode, main.charCode); assert.equal(shadow.fontName, main.fontName);
+    assert.deepEqual(shadow.matrix.slice(0, 4), main.matrix.slice(0, 4));
+    assert.ok(Math.abs(shadow.matrix[4] - main.matrix[4] - 0.3) < 0.001);
+    assert.ok(Math.abs(shadow.baselineY - main.baselineY + 0.3) < 0.001);
+  }
+  assert.deepEqual(embossed.glyphs.filter(g => g.actualText !== "").map(g => ({text: g.unicode, matrix: g.matrix, font: g.fontName, size: g.fontSize, outline: g.outline?.segments})), plain.glyphs.map(g => ({text: g.unicode, matrix: g.matrix, font: g.fontName, size: g.fontSize, outline: g.outline?.segments})));
+  assert.ok(embossed.glyphs.filter(g => g.actualText !== "").every(g => g.color.r === 1 && g.color.g === 1 && g.color.b === 1));
 });
 
 for (const route of ["command", "sync"] as const) it(`gives emboss precedence over shadow and outline (${route})`, async () => {
@@ -131,7 +146,8 @@ for (const route of ["command", "sync"] as const) it(`keeps emphasis marks indep
   const body = (effect: string) => `<w:p>${run("HH", '<w:rFonts w:ascii="Arial"/><w:color w:val="CC0000"/><w:em w:val="dot"/>' + effect)}</w:p>`;
   const plain = (await convert(document(body("")), route)).getPage(0).evaluateDisplayList();
   const embossed = (await convert(document(body("<w:emboss/>")), route)).getPage(0).evaluateDisplayList();
-  assert.deepEqual(embossed.glyphs, plain.glyphs);
+  assert.deepEqual(embossed.glyphs.filter(g => g.actualText !== "").map(g => ({...g, textShow: undefined})), plain.glyphs.map(g => ({...g, textShow: undefined})));
   assert.equal(plain.paths.length, 2);
-  assert.equal(embossed.paths.length, 4);
+  assert.equal(embossed.paths.length, 2);
+  assert.equal(embossed.glyphs.filter(g => g.actualText === "").length, 2);
 });

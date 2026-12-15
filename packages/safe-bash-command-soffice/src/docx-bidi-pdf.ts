@@ -1,4 +1,3 @@
-import {docxEmbossPaths} from "./docx-emboss.js";
 import {docxShadowPath} from "./docx-shadow.js";
 import {docxPatternUnderline, drawDocxPatternUnderline} from "./docx-underline.js";
 import {docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript} from "./docx-font-height.js";
@@ -12,6 +11,7 @@ import type {DocBlock} from "./html.js";
 export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images: {image: NonNullable<NonNullable<DocBlock["styles"]>[number]["image"]>; x: number}[]; glyphs: DocxShapedGlyph<NonNullable<DocBlock["styles"]>[number]>[]; borders: DocxShapedBorder[]}, x: number, y: number, size: number, textOriginOffset = 0): void {
   const fonts = new Map<ParsedTrueTypeFont, {name: string; glyphs: Map<number, string>}>();
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y)];
+  let reliefStart = 0, reliefStyle: (typeof line.glyphs)[number]["style"];
   for (const glyph of line.glyphs) {
     const rotationStart = content.length;
     let font = fonts.get(glyph.font);
@@ -29,11 +29,6 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
         {kind: "path-op", segments: [{kind: "rect", x: left, y: bottom - descent, width: glyph.advance, height: ascent + descent}], paint: "f"}
       ]});
     }
-    if (style?.emboss || style?.imprint) for (const segments of docxEmbossPaths(glyph.unicode, left + (glyph.rotation ? 0 : textOriginOffset), bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, 1, glyph, style.imprint ? -0.3 : 0.3))
-      content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
-        {kind: "state-op", operator: "rg", operands: (rgb.every(value => value === 0) || rgb.every(value => value === 1) ? [0, 0, 0] : [192 / 255, 192 / 255, 192 / 255]).map(value => cosNumber(value))},
-        {kind: "path-op", segments, paint: "f"}
-      ]}]});
     if (style?.shadow && !style.emboss && !style.imprint) content.push(docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left + (glyph.rotation ? 0 : textOriginOffset), bottom, glyph.size,
       docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), color ?? "000000"));
     const outlined = style?.outline && !style.emboss && !style.imprint;
@@ -48,6 +43,16 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
       {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x + (glyph.rotation ? 0 : textOriginOffset), y + glyph.y + rise]},
       {kind: "show-text", token: cosHexString(glyph.id.toString(16).padStart(4, "0"))}
     ]};
+    if (style?.emboss || style?.imprint) {
+      const offset = style.imprint ? -0.3 : 0.3;
+      const relief = rgb.every(value => value === 0) || rgb.every(value => value === 1) ? 0 : 192 / 255;
+      if (reliefStyle !== style || glyph.rotation) {reliefStart = content.length; reliefStyle = style;}
+      content.splice(reliefStart++, 0, {kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
+        {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, offset, -offset].map(value => cosNumber(value))},
+        {...text, commands: text.commands.map(command => command.kind === "state-op" && command.operator === "rg"
+          ? {...command, operands: [relief, relief, relief].map(value => ({...cosNumber(value), raw: String(value)}))} : command)}
+      ]}]});
+    }
     content.push(glyph.actualText === undefined ? text : {kind: "marked-content", tag: "Span", properties: cosDict({ActualText: cosString(glyph.actualText)}), children: [text]});
     if (style?.underline || style?.strike) {
       const doubleStrike = style.strike === "double" ? docxDoubleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
@@ -72,6 +77,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
       if (segments.length) content.push({kind: "path-op", segments, paint: "f*"});
     }
     if (glyph.rotation) {
+      reliefStyle = undefined;
       const left = x + glyph.x, bottom = y + glyph.y + rise;
       const drawings = content.splice(rotationStart);
       content.push({kind: "graphics-group", ops: [

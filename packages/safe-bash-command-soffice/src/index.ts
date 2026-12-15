@@ -2465,6 +2465,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const limit = offset + word.length;
             let invisibleControl = bodyPaint ? Math.min(...[text.indexOf("\u00ad", offset), text.indexOf("\u200b", offset), text.indexOf("\u2060", offset), text.indexOf("\ufeff", offset)].filter(position => position >= 0), limit) : limit;
             let strikeEnd = offset, strikeLeft = x, strikeWidth = 0;
+            let reliefStart = 0, reliefStyle: (typeof styles)[number] | undefined;
             while (offset < limit) {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const style = styles[styleIndex];
@@ -2622,10 +2623,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     const black = textOptions.color.r === 0 && textOptions.color.g === 0 && textOptions.color.b === 0;
                     const white = textOptions.color.r === 1 && textOptions.color.g === 1 && textOptions.color.b === 1;
                     const relief = black || white ? rgb(0, 0, 0) : rgb(192 / 255, 192 / 255, 192 / 255);
-                    const content = page.getContentAst();
-                    for (const segments of docxEmbossPaths(segment.text, paintX, y + rise, segment.size, active.bold ?? heading, !!active.italic, active.fontFamily, (active.horizontalScale ?? 100) / 100, undefined, active.imprint ? -0.3 : 0.3, bodyPaint)) content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
-                      {kind: "state-op", operator: "rg", operands: [relief.r, relief.g, relief.b].map(value => cosNumber(value))},
-                      {kind: "path-op", segments, paint: "f"}
+                    const offset = active.imprint ? -0.3 : 0.3;
+                    page.drawText(segment.text, {...textOptions, x: paintX + offset, y: y + rise - offset, color: relief});
+                    const content = page.getContentAst(), drawing = content.pop()!;
+                    if (drawing.kind === "graphics-group") for (const [index, op] of drawing.ops.entries()) {
+                      if (op.kind === "state-op" && op.operator === "rg") drawing.ops[index] = {...op, operands: [relief.r, relief.g, relief.b].map(value => ({...cosNumber(value), raw: String(value)}))};
+                    }
+                    const scale = (active.horizontalScale ?? 100) / 100;
+                    if (reliefStyle !== active) { reliefStart = content.length; reliefStyle = active; }
+                    content.splice(reliefStart++, 0, {kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
+                      {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + (rotation ? 0 : textOriginOffset) + offset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                     ]}]});
                     page.setContentAst(content);
                     page.drawText(segment.text, {...textOptions, color: black ? rgb(1, 1, 1) : textOptions.color});

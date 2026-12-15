@@ -109,26 +109,27 @@ function check(pdf: PdfDocument, mode: string) {
   assert.equal(pdf.pageCount, 1);
   const page = pdf.getPage(0), display = page.evaluateDisplayList();
   assert.deepEqual([page.width, page.height], [612, 792]);
-  assert.equal(display.glyphs.map(g => g.unicode).join(""), "Mix Ab12");
-  for (const [i, glyph] of display.glyphs.entries()) {
+  assert.equal(display.glyphs.filter(g => g.actualText !== "").map(g => g.unicode).join(""), "Mix Ab12");
+  for (const [i, glyph] of display.glyphs.filter(g => g.actualText !== "").entries()) {
     const [, size, x, y] = reference.glyphs[i]!;
     assert.equal(glyph.fontSize, size);
     assert.ok(Math.abs(glyph.matrix[4] - x) < 0.11, `glyph ${i} x`);
     assert.ok(Math.abs(page.height - glyph.baselineY - y) < 0.001, `glyph ${i} baseline`);
   }
-  const painted = display.glyphs.filter(g => g.unicode !== " ");
-  assert.equal(display.paths.length, mode === "plain" ? 0 : painted.length);
+  const painted = display.glyphs.filter(g => g.actualText !== "" && g.unicode !== " ");
+  assert.equal(display.paths.length, 0);
+  const shadows = display.glyphs.filter(g => g.actualText === "");
+  assert.equal(shadows.length, mode === "plain" ? 0 : painted.length);
   for (const glyph of painted) {
     const color = mode === "plain" ? 0 : 1;
     assert.deepEqual(glyph.color, {r: color, g: color, b: color});
   }
-  for (const [i, path] of display.paths.entries()) {
-    const glyph = painted[i]!, foreground = glyph.outline!.segments[0]!, relief = path.segments[0]!;
-    const offset = mode === "emboss" ? 0.3 : -0.3;
-    assert.deepEqual(path.fillColor, {r: 0, g: 0, b: 0});
-    assert.ok("x" in foreground && "x" in relief && "y" in foreground && "y" in relief);
-    assert.ok(Math.abs(relief.x - foreground.x - offset) < 0.001);
-    assert.ok(Math.abs(relief.y - foreground.y + offset) < 0.001);
-    assert.ok(display.operations!.findIndex(op => op.value === path) < display.operations!.findIndex(op => op.value === glyph));
+  for (const [i, shadow] of shadows.entries()) {
+    const glyph = painted[i]!, offset = mode === "emboss" ? 0.3 : -0.3;
+    assert.deepEqual(shadow.color, {r: 0, g: 0, b: 0});
+    assert.equal(shadow.charCode, glyph.charCode);
+    assert.ok(Math.abs(shadow.matrix[4] - glyph.matrix[4] - offset) < 0.001);
+    assert.ok(Math.abs(shadow.baselineY - glyph.baselineY + offset) < 0.001);
+    assert.ok(display.operations!.findIndex(op => op.value === shadow) < display.operations!.findIndex(op => op.value === glyph));
   }
 }

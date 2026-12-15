@@ -174,26 +174,20 @@ it(`keeps ${fixture} painting bounded and atomic on ${failure}`, async t => {
 
 for (const route of ["sync", "command"] as const)
 for (const effect of ["shadow", "emboss", "imprint"] as const)
-it(`keeps body ${effect} outlines aligned with integer glyph advances (${route})`, async () => {
+it(`keeps body ${effect} paint aligned with integer glyph advances (${route})`, async () => {
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:${effect}/></w:rPr><w:t>tttttttt</w:t></w:r></w:p></w:body></w:document>`)});
   const display = await convert(input, route);
-  const glyphs = effect === "shadow" ? display.glyphs.filter(g => g.color.r === 0) : display.glyphs;
-  const paths = display.paths;
-  if (effect === "shadow") {
-    const shadows = display.glyphs.filter(g => g.color.r !== 0);
-    assert.equal(shadows.length, glyphs.length);
-    assert.equal(paths.length, 0);
-    for (const [index, shadow] of shadows.entries()) {
-      assert.equal(shadow.unicode, glyphs[index]!.unicode);
-      assert.ok(Math.abs(shadow.matrix[4] - glyphs[index]!.matrix[4] - 0.5) < 0.00001);
-      assert.ok(Math.abs(shadow.baselineY - glyphs[index]!.baselineY + 0.5) < 0.00001);
-    }
+  const glyphs = display.glyphs.filter(g => g.actualText !== ""), shadows = display.glyphs.filter(g => g.actualText === "");
+  assert.equal(shadows.length, glyphs.length);
+  assert.equal(display.paths.length, 0);
+  const offset = effect === "shadow" ? 0.5 : effect === "emboss" ? 0.3 : -0.3;
+  for (const [index, shadow] of shadows.entries()) {
+    assert.equal(shadow.charCode, glyphs[index]!.charCode);
+    assert.ok(Math.abs(shadow.matrix[4] - glyphs[index]!.matrix[4] - offset) < 0.00001);
+    assert.ok(Math.abs(shadow.baselineY - glyphs[index]!.baselineY + offset) < 0.00001);
   }
   assert.equal(glyphs.map(g => g.unicode).join(""), "tttttttt");
-  if (effect !== "shadow") assert.equal(paths.length, glyphs.length);
-  const origins = paths.map(path => Math.min(...path.segments.flatMap(segment => "x" in segment ? [segment.x] : [])));
   for (let i = 0; i < glyphs.length; i++) {
     assert.ok(Math.abs(glyphs[i]!.matrix[4] - glyphs[0]!.matrix[4] - i * 3.324) < 0.00001);
-    if (effect !== "shadow") assert.ok(Math.abs(origins[i]! - origins[0]! - i * 3.324) < 0.00001, "outline follows its glyph");
   }
 });

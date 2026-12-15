@@ -35,11 +35,12 @@ it(`preserves engraved body paint ${sample.name} (${route})`, async () => {
   const pdf = await convert(input, route);
   assert.equal(pdf.pageCount, 1);
   assert.equal(pdf.extractText().trim(), "Before HAMBURG After\nSecond body paragraph.", "relief must not duplicate authored text");
-  const page = pdf.getPage(0), display = page.evaluateDisplayList(), glyphs = display.glyphs;
+  const page = pdf.getPage(0), display = page.evaluateDisplayList(), glyphs = display.glyphs.filter(g => g.actualText !== "");
   const engraved = sample.glyphs.length === 49;
   const expectedGlyphs = engraved ? [...sample.glyphs.slice(0, 7), ...sample.glyphs.slice(14)] : sample.glyphs;
   assert.equal(glyphs.length, expectedGlyphs.length, "authored glyphs appear once");
-  assert.equal(display.paths.length, engraved ? 7 : 0, "relief outlines must paint");
+  assert.equal(display.paths.length, 0);
+  assert.equal(display.glyphs.filter(g => g.actualText === "").length, engraved ? 7 : 0);
   for (const [i, glyph] of glyphs.entries()) {
     const expected = expectedGlyphs[i]!;
     assert.equal(glyph.fontSize, expected.size);
@@ -49,22 +50,12 @@ it(`preserves engraved body paint ${sample.name} (${route})`, async () => {
     assert.ok(Math.abs(glyph.matrix[4] - expected.x) < 0.25, `glyph ${i} x`);
     assert.ok(Math.abs(page.height - glyph.matrix[5] - expected.y) < 0.06, `glyph ${i} baseline`);
   }
-  for (const [index, path] of display.paths.entries()) {
-    const reference = sample.glyphs[index + 7]!;
-    assert.deepEqual([path.fillColor!.r, path.fillColor!.g, path.fillColor!.b].map(c => Math.round(c * 255)), reference.color.map(c => Math.round(c * 255)));
-    const foreground = glyphs[index + 7]!.outline!.segments;
-    assert.equal(path.segments.length, foreground.length);
-    for (const [at, segment] of path.segments.entries()) {
-      const expected = foreground[at]!;
-      assert.equal(segment.kind, expected.kind);
-      for (const [key, value] of Object.entries(segment)) {
-        if (typeof value !== "number") continue;
-        const coordinate = Object.entries(expected).find(([name]) => name === key)?.[1];
-        assert.equal(typeof coordinate, "number");
-        const offset = key.startsWith("x") ? -0.3 : key.startsWith("y") ? 0.3 : 0;
-        assert.ok(Math.abs(value - (coordinate as number) - offset) < 0.002, `relief glyph ${index} ${key}`);
-      }
-    }
+  for (const [index, shadow] of display.glyphs.filter(g => g.actualText === "").entries()) {
+    const reference = sample.glyphs[index + 7]!, foreground = glyphs[index + 7]!;
+    assert.deepEqual(Object.values(shadow.color).map(c => Math.round(c * 255)), reference.color.map(c => Math.round(c * 255)));
+    assert.equal(shadow.charCode, foreground.charCode); assert.equal(shadow.fontName, foreground.fontName);
+    assert.ok(Math.abs(shadow.matrix[4] - foreground.matrix[4] + 0.3) < 0.002);
+    assert.ok(Math.abs(shadow.baselineY - foreground.baselineY - 0.3) < 0.002);
   }
 });
 
@@ -112,8 +103,9 @@ it(`resolves engraved ${source} formatting without leaking to adjacent runs (${r
   }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
   const pdf = await convert(input, route, true), display = pdf.getPage(0).evaluateDisplayList();
   assert.equal(pdf.extractText().trim(), "HH");
-  assert.equal(display.paths.length, source === "reset" ? 0 : 1);
-  assert.deepEqual(display.glyphs[1]!.color, {r: 0, g: 0, b: 0});
+  assert.equal(display.paths.length, 0);
+  assert.equal(display.glyphs.filter(g => g.actualText === "").length, source === "reset" ? 0 : 1);
+  assert.deepEqual(display.glyphs.filter(g => g.actualText !== "")[1]!.color, {r: 0, g: 0, b: 0});
 });
 
 for (const route of ["command", "sync"] as const)
@@ -126,14 +118,14 @@ it(`preserves wrapping and scaled, spaced glyph geometry with engraving (${route
   }
   assert.equal(outputs[0]!.extractText(), outputs[1]!.extractText());
   const plain = outputs[0]!.getPage(0).evaluateDisplayList(), engraved = outputs[1]!.getPage(0).evaluateDisplayList();
-  assert.deepEqual(engraved.glyphs.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize]), plain.glyphs.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize]));
-  assert.equal(engraved.paths.length, 2 * 4);
-  const letters = engraved.glyphs.filter(g => g.unicode === "H");
-  for (const [index, path] of engraved.paths.entries()) {
-    const relief = path.segments[0]!, foreground = letters[index]!.outline!.segments[0]!;
-    assert.ok("x" in relief && "x" in foreground);
-    assert.ok(Math.abs(relief.x - foreground.x + 0.3) < 0.001, "width scaling must not scale the relief offset");
-    assert.ok(Math.abs(relief.y - foreground.y - 0.3) < 0.001);
+  assert.deepEqual(engraved.glyphs.filter(g => g.actualText !== "").map(g => [g.unicode, g.matrix, g.fontName, g.fontSize]), plain.glyphs.map(g => [g.unicode, g.matrix, g.fontName, g.fontSize]));
+  assert.equal(engraved.paths.length, 0);
+  const shadows = engraved.glyphs.filter(g => g.actualText === ""), letters = engraved.glyphs.filter(g => g.actualText !== "" && g.unicode === "H");
+  assert.equal(shadows.length, 2 * 4);
+  for (const [index, shadow] of shadows.entries()) {
+    const foreground = letters[index]!;
+    assert.ok(Math.abs(shadow.matrix[4] - foreground.matrix[4] + 0.3) < 0.001, "width scaling must not scale the relief offset");
+    assert.ok(Math.abs(shadow.baselineY - foreground.baselineY - 0.3) < 0.001);
   }
   assert.ok(new Set(engraved.glyphs.map(g => g.baselineY)).size > 2, "fixture wraps");
   assert.ok(engraved.glyphs.slice(-5).every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
@@ -152,12 +144,13 @@ it("preserves engraving in a shaped body paragraph with bounded storage", async 
     `<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr><w:bidi/></w:pPr><w:r><w:rPr><w:imprint/><w:color w:val="000000"/><w:sz w:val="48"/></w:rPr><w:t>H</w:t></w:r></w:p></w:body></w:document>`)});
   const pdf = await convert(input, "command", true), display = pdf.getPage(0).evaluateDisplayList();
   assert.equal(pdf.extractText().trim(), "H");
-  assert.equal(display.paths.length, 1);
-  assert.deepEqual(display.glyphs[0]!.color, {r: 1, g: 1, b: 1});
-  const path = display.paths[0]!.segments[0]!, glyph = display.glyphs[0]!.outline!.segments[0]!;
-  assert.ok("x" in path && "x" in glyph);
-  assert.ok(Math.abs(path.x - glyph.x + 0.3) < 0.001);
-  assert.ok(Math.abs(path.y - glyph.y - 0.3) < 0.001);
+  assert.equal(display.paths.length, 0);
+  const [shadow] = display.glyphs.filter(g => g.actualText === ""), [glyph] = display.glyphs.filter(g => g.actualText !== "");
+  assert.ok(shadow && glyph);
+  assert.deepEqual(glyph.color, {r: 1, g: 1, b: 1});
+  assert.equal(shadow.charCode, glyph.charCode);
+  assert.ok(Math.abs(shadow.matrix[4] - glyph.matrix[4] + 0.3) < 0.001);
+  assert.ok(Math.abs(shadow.baselineY - glyph.baselineY - 0.3) < 0.001);
   assert.ok(largestRead <= 16384, `read ${largestRead}`);
   assert.ok(largestWrite <= 16384, `write ${largestWrite}`);
 });

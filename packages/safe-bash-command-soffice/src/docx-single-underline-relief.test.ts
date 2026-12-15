@@ -69,7 +69,7 @@ it(`applies emboss and imprint to single underlines in ${context} (${route})`, a
     }
     const [enabled, disabled] = results;
     assert.deepEqual(disabled, omitted, "explicit false equals omitted");
-    assert.deepEqual(enabled!.glyphs.map(geometry), disabled!.glyphs.map(geometry), "effect preserves glyphs and layout");
+    assert.deepEqual(enabled!.glyphs.filter(g => g.actualText !== "").map(geometry), disabled!.glyphs.map(geometry), "effect preserves glyphs and layout");
     const foreground = enabled!.paths.filter(path => path.strokeColor?.r === orange.r);
     assert.ok(foreground.length);
     for (const [left, top, right] of reference[context]) {
@@ -98,7 +98,7 @@ it(`applies emboss and imprint to single underlines in ${context} (${route})`, a
       }
       assert.ok(enabled!.operations!.findIndex(op => op.value === relief) < enabled!.operations!.findIndex(op => op.value === line), "relief paints before foreground");
     }
-    assert.ok(enabled!.paths.some(path => path.fillColor), "glyph reliefs remain present");
+    assert.ok(enabled!.glyphs.some(g => g.actualText === "") || enabled!.paths.some(path => path.fillColor), "glyph reliefs remain present");
     assert.deepEqual(enabled!.paths.filter(path => path.strokeColor && !foreground.includes(path) && !reliefs.includes(path)), disabled!.paths.filter(path => path.strokeColor?.r !== orange.r), "ordinary note separators stay unchanged");
   }
 });
@@ -166,7 +166,7 @@ it(`resolves inherited single-underline ${effect} across colors, faces and wraps
   const [enabled, disabled, reset] = await Promise.all([convert(source(true, false), route), convert(source(false, false), route), convert(source(true, true), route)]);
   const display = enabled.getPage(0).evaluateDisplayList(), plain = disabled.getPage(0).evaluateDisplayList();
   assert.deepEqual(reset.getPage(0).evaluateDisplayList(), plain, "direct false clears inherited relief");
-  assert.deepEqual(display.glyphs.map(g => geometry(g).slice(0, -1)), plain.glyphs.map(g => geometry(g).slice(0, -1)), "relief cannot move or duplicate text");
+  assert.deepEqual(display.glyphs.filter(g => g.actualText !== "").map(g => geometry(g).slice(0, -1)), plain.glyphs.map(g => geometry(g).slice(0, -1)), "relief cannot move or duplicate text");
   assert.ok(new Set(display.glyphs.filter(g => g.unicode === "H").map(g => g.baselineY)).size > samples.length, "text wraps");
   const strokes = display.paths.filter(path => path.strokeColor), plainStrokes = plain.paths.filter(path => path.strokeColor);
   assert.equal(strokes.length, plainStrokes.length * 2);
@@ -190,7 +190,7 @@ it(`resolves inherited single-underline ${effect} across colors, faces and wraps
       assert.ok(Math.abs(segment.y - point.y + offset) < 0.00001);
     }
   }
-  for (const [i, glyph] of display.glyphs.entries()) {
+  for (const [i, glyph] of display.glyphs.filter(g => g.actualText !== "").entries()) {
     const original = plain.glyphs[i]!;
     assert.deepEqual(glyph.color, glyph.unicode === "H" && glyph.fontSize === 8 ? {r: 1, g: 1, b: 1} : original.color, "adjacent text keeps its color");
   }

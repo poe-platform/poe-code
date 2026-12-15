@@ -2,7 +2,6 @@ import { docxPatternUnderline } from "./docx-underline.js";
 import {docxBidiBorderPaths} from "./docx-bidi-pdf.js";
 import { docxShadowPath } from "./docx-shadow.js";
 import { docxEmphasisPath, docxShadowOffset } from "./docx-font-height.js";
-import {docxEmbossPaths} from "./docx-emboss.js";
 import { docxCharacterSpacing } from "./docx-run-size.js";
 import {docxScript} from "./docx-font-height.js";
 import { PdfWatermark } from "./pdf-watermark.js";
@@ -71,6 +70,7 @@ export class RetainedPdf {
   private readonly pageImages: IntegerTable;
   private readonly signal: AbortSignal;
   private page: ByteChain;
+  private reliefForeground: ByteChain | undefined;
   private readonly annotations: IntegerTable;
   private annotationCount = 0;
   private pageAnnotationFirst = 0;
@@ -114,6 +114,33 @@ export class RetainedPdf {
       this.signal.throwIfAborted();
       await this.storage.write(position, this.encoder.encode(String(width).padEnd(32)));
     };
+  }
+  /** Retain foreground commands until the whole relief portion is behind them. */
+  async reliefText(paint: () => Promise<number>, color: string, offset: number, actualText?: string): Promise<number> {
+    const page = this.page, commands = new ByteChain(this.storage, this.signal);
+    this.page = commands;
+    let width: number;
+    try { width = await paint(); } finally { this.page = page; }
+    const relief = color === "0 0 0" || color === "1 1 1" ? "0 0 0" : "0.7529411764705882 0.7529411764705882 0.7529411764705882";
+    await this.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n1 0 0 1 ${offset} ${-offset} cm\n${relief} rg\nBT\n0 Tr\n`);
+    for await (const bytes of readChain(this.storage, commands.first, this.signal)) await this.append(bytes);
+    await this.append("ET\nQ\nEMC\nBT\n");
+    const foreground = this.reliefForeground ??= new ByteChain(this.storage, this.signal);
+    await foreground.append(this.encoder.encode(`ET\nq\n${color === "0 0 0" ? "1 1 1" : color} rg\nBT\n`));
+    if (actualText !== undefined) {
+      await foreground.append(this.encoder.encode("/Span << /ActualText "));
+      await foreground.append(serializeCosNodeBytes(cosString(actualText)));
+      await foreground.append(this.encoder.encode(" >> BDC\n"));
+    }
+    for await (const bytes of readChain(this.storage, commands.first, this.signal)) await foreground.append(bytes);
+    if (actualText !== undefined) await foreground.append(this.encoder.encode("EMC\n"));
+    await foreground.append(this.encoder.encode("ET\nQ\nBT\n"));
+    return width;
+  }
+  async flushReliefText(): Promise<void> {
+    if (!this.reliefForeground) return;
+    for await (const bytes of readChain(this.storage, this.reliefForeground.first, this.signal)) await this.append(bytes);
+    this.reliefForeground = undefined;
   }
   async emboss(paths: Iterable<PdfPathSegment[]>, color: string): Promise<void> {
     await this.append(`ET\nq\n/Artifact BMC\n${color === "0 0 0" || color === "1 1 1" ? "0 0 0" : "0.7529411764705882 0.7529411764705882 0.7529411764705882"} rg\n`);
@@ -186,6 +213,7 @@ export class RetainedPdf {
       const style = glyph.style, size = style?.size ?? glyph.size;
       const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
       const left = x + glyph.x, bottom = y + glyph.y + rise, scale = (style?.horizontalScale ?? 100) / 100;
+      if (glyph.rotation || !(style?.emboss || style?.imprint)) await this.flushReliefText();
       if (glyph.rotation) await this.append(`ET\nq\n0 ${glyph.rotation} ${-glyph.rotation} 0 ${left + glyph.rotation * bottom} ${bottom - glyph.rotation * left} cm\nBT\n`);
       if (style?.highlight) {
         const highlight = style.highlight;
@@ -193,20 +221,27 @@ export class RetainedPdf {
         await this.append(`ET\nq\n${typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${left} ${bottom - descent} ${glyph.advance} ${ascent + descent} re f\nQ\nBT\n`);
       }
       const color = style?.color ? [0, 2, 4].map(i => parseInt(style.color!.slice(i, i + 2), 16) / 255).join(" ") : "0 0 0";
-      if (style?.emboss || style?.imprint) await this.emboss(docxEmbossPaths(glyph.unicode, left + (glyph.rotation ? 0 : textOriginOffset), bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, 1, {font: glyph.font, id: glyph.id}, style.imprint ? -0.3 : 0.3), color);
+      const glyphText = `/${resource.name} ${glyph.size} Tf\n${scale} 0 ${glyph.skew * scale} 1 ${left + (glyph.rotation ? 0 : textOriginOffset)} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`;
       if (style?.shadow && !style.emboss && !style.imprint) {
         await this.append("ET\n");
         await this.append(serializeContentAst([docxShadowPath(glyph.font.getGlyphOutlineByGid(glyph.id), left + (glyph.rotation ? 0 : textOriginOffset), bottom, glyph.size,
           docxShadowOffset(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font), style.color ?? "000000")]));
         await this.append("\nBT\n");
       }
-      if (glyph.actualText !== undefined) {
-        await this.append("/Span << /ActualText ");
-        await this.append(serializeCosNodeBytes(cosString(glyph.actualText)));
-        await this.append(" >> BDC\n");
+      if (style?.emboss || style?.imprint) {
+        await this.reliefText(async () => {
+          await this.append(`0 Tr\n${glyphText}`);
+          return glyph.advance;
+        }, color, style.imprint ? -0.3 : 0.3, glyph.actualText);
+      } else {
+        if (glyph.actualText !== undefined) {
+          await this.append("/Span << /ActualText ");
+          await this.append(serializeCosNodeBytes(cosString(glyph.actualText)));
+          await this.append(" >> BDC\n");
+        }
+        await this.append(`${style?.outline ? `2 Tr\n0.25 w\n${color} RG\n1 1 1` : `0 Tr\n${color}`} rg\n${glyphText}`);
+        if (glyph.actualText !== undefined) await this.append("EMC\n");
       }
-      await this.append(`${style?.outline && !style.emboss && !style.imprint ? `2 Tr\n0.25 w\n${color} RG\n1 1 1` : `0 Tr\n${(style?.emboss || style?.imprint) && color === "0 0 0" ? "1 1 1" : color}`} rg\n/${resource.name} ${glyph.size} Tf\n${scale} 0 ${glyph.skew * scale} 1 ${left + (glyph.rotation ? 0 : textOriginOffset)} ${bottom} Tm\n<${glyph.id.toString(16).padStart(4, "0")}> Tj\n`);
-      if (glyph.actualText !== undefined) await this.append("EMC\n");
       if (style?.emphasis) {
         const segments = docxEmphasisPath(glyph.unicode, style.emphasis, left, bottom, glyph.size, !!style.bold, !!style.italic, style.fontFamily, scale, glyph);
         if (segments.length) {
@@ -230,9 +265,13 @@ export class RetainedPdf {
         }
         await this.append("Q\nBT\n");
       }
-      if (glyph.rotation) await this.append("ET\nQ\nBT\n");
+      if (glyph.rotation) {
+        await this.flushReliefText();
+        await this.append("ET\nQ\nBT\n");
+      }
       if (style?.uri) await this.link(style.uri, [left, bottom - glyph.size * 0.25, left + glyph.advance, bottom + glyph.size]);
     }
+    await this.flushReliefText();
     // A control-only line still needs a text-showing operation for ActualText.
     if (!line.glyphs.length && line.text) {
       await this.append("/Span << /ActualText ");

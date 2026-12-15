@@ -412,7 +412,7 @@ pub(in super::super) fn rewrite(
                 first_new = super::pdf_fill::apply(&mut objects, &mut catalog, pages, tree, edits, first_new, &mut changed, limit)?;
                 edit_limit = changed.values().try_fold(limit, |left, body| left.checked_sub(body.len())).ok_or(TOO_LARGE)?;
             }
-            if state.flatten_annotations(&mut objects, pages, tree, &mut changed, &mut first_new, &mut edit_limit, mode, &catalog)? {
+            if state.flatten_annotations(&mut objects, &mut catalog, pages, tree, &mut changed, &mut first_new, &mut edit_limit, mode)? {
                 edits.stale_appearance_warning.set(true);
             }
         }

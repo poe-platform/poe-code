@@ -98,19 +98,21 @@ impl<'a> LayerState<'a> {
     pub(in super::super) fn flatten_annotations(
         &mut self,
         o: &mut Objects<'a>,
+        catalog: &mut Value<'a>,
         pages: &[ObjectId],
         tree: &mut PageTree<'a>,
         bodies: &mut Bodies,
         next: &mut usize,
         left: &mut usize,
         mode: &str,
-        catalog: &Value<'a>,
     ) -> Result<bool, String> {
-        let preserve_widgets = catalog.get(b"AcroForm")
+        let preserve_widgets = catalog
+            .get(b"AcroForm")
             .and_then(|v| self.lookup(o, bodies, v))
             .and_then(|(_, form)| form.get(b"NeedAppearances").cloned())
             .and_then(|v| self.lookup(o, bodies, &v))
             .is_some_and(|(_, v)| v.word() == Some(b"true"));
+        let mut retained_widgets = false;
         for &id in pages {
             let Some(Value::Dict(mut page)) = o.page_dict(id, tree) else {
                 return Err(BAD.into());
@@ -126,10 +128,11 @@ impl<'a> LayerState<'a> {
                 let Some((_, Value::Dict(d))) = self.lookup(o, bodies, &item) else {
                     continue;
                 };
-                if preserve_widgets && get(&d, b"Subtype")
+                let widget = get(&d, b"Subtype")
                     .and_then(|v| self.lookup(o, bodies, v))
-                    .is_some_and(|(_, v)| v.word() == Some(b"/Widget"))
-                {
+                    .is_some_and(|(_, v)| v.word() == Some(b"/Widget"));
+                if preserve_widgets && widget {
+                    retained_widgets = true;
                     keep.push(item);
                     continue;
                 }
@@ -137,6 +140,7 @@ impl<'a> LayerState<'a> {
                 if appearance.as_ref().is_none_or(
                     |(_, value)| matches!(value, Value::Word(word) if word.as_ref() == b"null"),
                 ) {
+                    retained_widgets |= widget;
                     keep.push(item);
                     continue;
                 }
@@ -323,6 +327,13 @@ impl<'a> LayerState<'a> {
                 set(&mut page, b"Annots", Value::Array(keep))
             }
             tree.insert(id, Some(Value::Dict(page)));
+        }
+        if !preserve_widgets
+            && !retained_widgets
+            && let Value::Dict(fields) = catalog
+        {
+            // The writer drops the now-unreachable form and field objects.
+            fields.retain(|(key, _)| key.as_ref() != b"AcroForm");
         }
         Ok(preserve_widgets)
     }

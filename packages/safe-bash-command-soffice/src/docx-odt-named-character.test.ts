@@ -438,8 +438,8 @@ it(`keeps named underline width editable (${parentKind}, ${childKind}, ${direct}
 
 // Recorded LibreOffice WASM 2.7.2: dashLong uses long-dash/single/auto;
 // wavyDouble uses wave/double/auto; dotDash and dotDotDash use dot-dash and dot-dot-dash/single/auto.
-// Keep the pattern on its authoring style so later named edits can inherit.
-for (const variant of ["dashLong", "wavyDouble", "dotDash", "dotDotDash"])
+// dottedHeavy uses dotted/single/bold. Keep properties on their authoring style so later named edits can inherit.
+for (const variant of ["dashLong", "wavyDouble", "dotDash", "dotDotDash", "dottedHeavy"])
 for (const [parentKind, childKind, direct] of [
   [variant, "", ""], [variant, "single", ""], ["single", variant, ""],
   [variant, "", "single"], ["single", "", variant],
@@ -456,8 +456,8 @@ it(`keeps named underline pattern editable (${parentKind}, ${childKind}, ${direc
   const automatic = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(result.bindings[0]!.node.children[0]!, "style-name"))!;
   for (const [style, kind] of [[parent, parentKind], [child, childKind], [automatic, direct]] as const) {
     const properties = style.children.find(node => node.localName === "text-properties");
-    assert.equal(properties && attr(properties, "text-underline-style"), kind === "dotDotDash" ? "dot-dot-dash" : kind === "dotDash" ? "dot-dash" : kind === "wavyDouble" ? "wave" : kind === "dashLong" ? "long-dash" : kind === "single" ? "solid" : kind || undefined);
+    assert.equal(properties && attr(properties, "text-underline-style"), kind === "dottedHeavy" ? "dotted" : kind === "dotDotDash" ? "dot-dot-dash" : kind === "dotDash" ? "dot-dash" : kind === "wavyDouble" ? "wave" : kind === "dashLong" ? "long-dash" : kind === "single" ? "solid" : kind || undefined);
     assert.equal(properties && attr(properties, "text-underline-type"), kind === "wavyDouble" ? "double" : kind && kind !== "none" ? "single" : undefined);
-    assert.equal(properties && attr(properties, "text-underline-width"), kind && kind !== "none" ? "auto" : undefined);
+    assert.equal(properties && attr(properties, "text-underline-width"), kind === "dottedHeavy" ? "bold" : kind && kind !== "none" ? "auto" : undefined);
   }
 });

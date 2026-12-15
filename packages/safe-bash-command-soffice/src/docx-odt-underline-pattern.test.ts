@@ -110,10 +110,10 @@ for (const mode of ["input limit", "output limit", "cancel"] as const) it(`prese
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => decode(entry.name)).sort(), ["source.docx", "source.odt"]);
 });
 
-// Recorded LibreOffice WASM 2.7.2: thick is solid/single with bold width;
+// Recorded LibreOffice WASM 2.7.2: thick is solid/single and dottedHeavy is dotted/single, both with bold width;
 // ordinary single, dash, long-dash, wave, double-wave, dash-dot and dash-dot-dot retain automatic width.
 for (const font of ["Arial", "Times New Roman", "Courier New"])
-for (const kind of ["thick", "single", "dash", "dashLong", "wave", "wavyDouble", "dotDash", "dotDotDash"])
+for (const kind of ["thick", "single", "dash", "dashLong", "wave", "wavyDouble", "dotDash", "dotDotDash", "dotted", "dottedHeavy"])
 it(`preserves direct ${kind} underline width in ODT (${font})`, async () => {
   const input = createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="24"/><w:u w:val="${kind}"/></w:rPr><w:t>AV VA AV</w:t></w:r></w:p></w:body></w:document>`)});
   const original = input.slice(), files = new Map([["/source.docx", input]]);
@@ -123,9 +123,9 @@ it(`preserves direct ${kind} underline width in ODT (${font})`, async () => {
   const runs = inspect(files.get("/source.odt")!);
   assert.equal(runs.map(run => run.text).join(""), "AV VA AV");
   for (const run of runs) {
-    assert.equal(run.underline, kind === "dotDotDash" ? "dot-dot-dash" : kind === "dotDash" ? "dot-dash" : kind === "wavyDouble" ? "wave" : kind === "dashLong" ? "long-dash" : kind === "dash" || kind === "wave" ? kind : "solid");
+    assert.equal(run.underline, kind === "dottedHeavy" || kind === "dotted" ? "dotted" : kind === "dotDotDash" ? "dot-dot-dash" : kind === "dotDash" ? "dot-dash" : kind === "wavyDouble" ? "wave" : kind === "dashLong" ? "long-dash" : kind === "dash" || kind === "wave" ? kind : "solid");
     assert.equal(run.type, kind === "wavyDouble" ? "double" : "single");
-    assert.equal(attr(run.properties, "text-underline-width") ?? "auto", kind === "thick" ? "bold" : "auto");
+    assert.equal(attr(run.properties, "text-underline-width") ?? "auto", kind === "thick" || kind === "dottedHeavy" ? "bold" : "auto");
     assert.equal(attr(run.properties, "font-family"), font);
     assert.equal(attr(run.properties, "font-size"), "12pt");
     assert.equal(attr(run.properties, "color") ?? "#000000", "#000000");

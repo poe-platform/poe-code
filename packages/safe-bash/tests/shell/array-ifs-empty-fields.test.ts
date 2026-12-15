@@ -97,3 +97,32 @@ for (const command of ["sh", "bash"]) {
     assert.deepEqual(result.stdoutBytes, Uint8Array.from([50, 58, 60, 62, 60, 255, 62, 50, 58, 60, 62, 60, 255, 62]));
   });
 }
+
+// GNU Bash 5.2.21, LC_ALL=C: recorded output, without a native test dependency.
+test("array default expansion preserves the empty middle argument", async context => {
+  const { shell, commands } = setup({ env: { LC_ALL: "C" } });
+  for (const definition of basicCommands()) commands.register(definition);
+  context.after(() => shell.dispose());
+  const result = await shell.exec("a=(a '' b); IFS=:; printf '<%s>\\n' ${a[@]-fallback}");
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  assert.equal(result.stdout, "<a>\n<>\n<b>\n");
+});
+
+for (const selector of ["@", "*"]) {
+  for (const operator of ["-", ":-", "=", ":=", "?", ":?"]) {
+    for (const [ifs, expected] of [
+      [":", ["4", "", "a", "", "b"]],
+      [" ", ["2", "a", "b"]],
+    ] as const) {
+      test(`array default ${selector}${operator} retains field count and state with IFS=${JSON.stringify(ifs)}`, async context => {
+        const { shell } = setup();
+        context.after(() => shell.dispose());
+        const result = await shell.exec(`a=('' a '' b ''); IFS='${ifs}'; set -- \${a[${selector}]${operator}fallback}; args "$#" "$@"; args "\${a[@]}" "$IFS"`);
+        assert.equal(result.exitCode, 0);
+        assert.equal(result.stderr, "");
+        assert.equal(result.stdout, JSON.stringify(expected) + JSON.stringify(["", "a", "", "b", "", ifs]));
+      });
+    }
+  }
+}

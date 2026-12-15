@@ -1,0 +1,2054 @@
+[
+  {
+    "id": "shaped-run-rounding-ltr-latin-two-11",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr><w:t>AB</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 11.0,
+        "xy": [
+          95.1500015258789,
+          82.29998779296875
+        ]
+      },
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 11.0,
+        "xy": [
+          102.47599792480469,
+          82.29998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-ltr-latin-two-18",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"36\"/><w:szCs w:val=\"36\"/></w:rPr><w:t>AB</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          95.1500015258789,
+          88.9000244140625
+        ]
+      },
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          107.13800048828125,
+          88.9000244140625
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-ltr-latin-three-11",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr><w:t>ABC</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 11.0,
+        "xy": [
+          95.1500015258789,
+          82.29998779296875
+        ]
+      },
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 11.0,
+        "xy": [
+          102.47599792480469,
+          82.29998779296875
+        ]
+      },
+      {
+        "char": "C",
+        "font": "LiberationSans",
+        "size": 11.0,
+        "xy": [
+          109.802001953125,
+          82.29998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-ltr-latin-three-18",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"36\"/><w:szCs w:val=\"36\"/></w:rPr><w:t>ABC</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          95.1500015258789,
+          88.9000244140625
+        ]
+      },
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          107.13800048828125,
+          88.9000244140625
+        ]
+      },
+      {
+        "char": "C",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          119.1259994506836,
+          88.9000244140625
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-ltr-hebrew-two-11",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr><w:t>&#1488;&#1489;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ב",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          95.25,
+          82.20001220703125
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          101.60800170898438,
+          82.20001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-ltr-hebrew-two-18",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"36\"/><w:szCs w:val=\"36\"/></w:rPr><w:t>&#1488;&#1489;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ב",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.30000305175781,
+          88.70001220703125
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          105.7040023803711,
+          88.70001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-ltr-hebrew-three-11",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr><w:t>&#1488;&#1489;&#1490;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ג",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          95.30000305175781,
+          82.20001220703125
+        ]
+      },
+      {
+        "char": "ב",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          99.83200073242188,
+          82.20001220703125
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          106.19000244140625,
+          82.20001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-ltr-hebrew-three-18",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"36\"/><w:szCs w:val=\"36\"/></w:rPr><w:t>&#1488;&#1489;&#1490;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ג",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.30000305175781,
+          88.70001220703125
+        ]
+      },
+      {
+        "char": "ב",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          102.71600341796875,
+          88.70001220703125
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          113.12000274658203,
+          88.70001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-ltr-arabic-two-11",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr><w:t>&#1576;&#1576;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          95.30000305175781,
+          82.20001220703125
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          106.09100341796875,
+          82.20001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-ltr-arabic-two-18",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"36\"/><w:szCs w:val=\"36\"/></w:rPr><w:t>&#1576;&#1576;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.3499984741211,
+          88.70001220703125
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          113.00799560546875,
+          88.70001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-ltr-arabic-three-11",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr><w:t>&#1576;&#1576;&#1576;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          95.3499984741211,
+          82.20001220703125
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          106.14099884033203,
+          82.20001220703125
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          109.45199584960938,
+          82.20001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-ltr-arabic-three-18",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"36\"/><w:szCs w:val=\"36\"/></w:rPr><w:t>&#1576;&#1576;&#1576;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.25,
+          88.70001220703125
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          112.90800476074219,
+          88.70001220703125
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          118.32600402832031,
+          88.70001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-rtl-latin-two-11",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr><w:t>AB</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 11.0,
+        "xy": [
+          94.94999694824219,
+          82.29998779296875
+        ]
+      },
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 11.0,
+        "xy": [
+          102.2760009765625,
+          82.29998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-rtl-latin-two-18",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"36\"/><w:szCs w:val=\"36\"/></w:rPr><w:t>AB</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          94.94999694824219,
+          88.9000244140625
+        ]
+      },
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          106.93799591064453,
+          88.9000244140625
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-rtl-latin-three-11",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr><w:t>ABC</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 11.0,
+        "xy": [
+          94.94999694824219,
+          82.29998779296875
+        ]
+      },
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 11.0,
+        "xy": [
+          102.2760009765625,
+          82.29998779296875
+        ]
+      },
+      {
+        "char": "C",
+        "font": "LiberationSans",
+        "size": 11.0,
+        "xy": [
+          109.60200500488281,
+          82.29998779296875
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-rtl-latin-three-18",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"36\"/><w:szCs w:val=\"36\"/></w:rPr><w:t>ABC</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          94.94999694824219,
+          88.9000244140625
+        ]
+      },
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          106.93799591064453,
+          88.9000244140625
+        ]
+      },
+      {
+        "char": "C",
+        "font": "LiberationSans",
+        "size": 18.0,
+        "xy": [
+          118.92599487304688,
+          88.9000244140625
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-rtl-hebrew-two-11",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr><w:t>&#1488;&#1489;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ב",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          95.05000305175781,
+          82.20001220703125
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          101.40800476074219,
+          82.20001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-rtl-hebrew-two-18",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"36\"/><w:szCs w:val=\"36\"/></w:rPr><w:t>&#1488;&#1489;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ב",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.0999984741211,
+          88.70001220703125
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          105.50399780273438,
+          88.70001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-rtl-hebrew-three-11",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr><w:t>&#1488;&#1489;&#1490;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ג",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          95.0999984741211,
+          82.20001220703125
+        ]
+      },
+      {
+        "char": "ב",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          99.63199615478516,
+          82.20001220703125
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          105.98999786376953,
+          82.20001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-rtl-hebrew-three-18",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"36\"/><w:szCs w:val=\"36\"/></w:rPr><w:t>&#1488;&#1489;&#1490;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ג",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.0999984741211,
+          88.70001220703125
+        ]
+      },
+      {
+        "char": "ב",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          102.51599884033203,
+          88.70001220703125
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          112.91999816894531,
+          88.70001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-rtl-arabic-two-11",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr><w:t>&#1576;&#1576;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          95.0999984741211,
+          82.20001220703125
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          105.89099884033203,
+          82.20001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-rtl-arabic-two-18",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"36\"/><w:szCs w:val=\"36\"/></w:rPr><w:t>&#1576;&#1576;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.1500015258789,
+          88.70001220703125
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          112.80799865722656,
+          88.70001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-rtl-arabic-three-11",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"22\"/><w:szCs w:val=\"22\"/></w:rPr><w:t>&#1576;&#1576;&#1576;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          95.1500015258789,
+          82.20001220703125
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          105.94100189208984,
+          82.20001220703125
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 11.0,
+        "xy": [
+          109.25199890136719,
+          82.20001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-rounding-rtl-arabic-three-18",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"36\"/><w:szCs w:val=\"36\"/></w:rPr><w:t>&#1576;&#1576;&#1576;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          95.05000305175781,
+          88.70001220703125
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          112.7080078125,
+          88.70001220703125
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 18.0,
+        "xy": [
+          118.12600708007812,
+          88.70001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-long-ltr-latin-9",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"18\"/><w:szCs w:val=\"18\"/></w:rPr><w:t>AAAAAAAAAAAA</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          95.1500015258789,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          101.14400482177734,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          107.14701080322266,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          113.1410140991211,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          119.13501739501953,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          125.13802337646484,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          131.13201904296875,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          137.1260223388672,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          143.1290283203125,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          149.12303161621094,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          155.12603759765625,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          161.1200408935547,
+          80.45001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-long-ltr-latin-12",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr><w:t>AAAAAAAAAAAA</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          95.1500015258789,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          103.14199829101562,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          111.13399505615234,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          119.12599182128906,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          127.11798858642578,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          135.1099853515625,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          143.10198974609375,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          151.093994140625,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          159.08599853515625,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          167.0780029296875,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          175.07000732421875,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          183.06201171875,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-long-ltr-hebrew-9",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"18\"/><w:szCs w:val=\"18\"/></w:rPr><w:t>&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          95.3499984741211,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          101.36199951171875,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          107.3740005493164,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          113.38600158691406,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          119.39800262451172,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          125.41000366210938,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          131.4219970703125,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          137.43399047851562,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          143.44598388671875,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          149.45797729492188,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          155.469970703125,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          161.48196411132812,
+          80.3499755859375
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-long-ltr-hebrew-12",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr><w:t>&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.30000305175781,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          103.31600189208984,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          111.33200073242188,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          119.3479995727539,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          127.36399841308594,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          135.3800048828125,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          143.39601135253906,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          151.41201782226562,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          159.4280242919922,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          167.44403076171875,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          175.4600372314453,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          183.47604370117188,
+          83.1500244140625
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-long-ltr-arabic-9",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"18\"/><w:szCs w:val=\"18\"/></w:rPr><w:t>&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          95.25,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          104.0790023803711,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          106.78800201416016,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          109.49700164794922,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          112.20600128173828,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          114.91500091552734,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          117.6240005493164,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          120.33300018310547,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          123.04199981689453,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          125.7509994506836,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          128.4600067138672,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          131.16900634765625,
+          80.3499755859375
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-long-ltr-arabic-12",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"0\"/><w:jc w:val=\"left\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr><w:t>&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.30000305175781,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          107.07200622558594,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          110.68400573730469,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          114.29600524902344,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          117.90800476074219,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          121.52000427246094,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          125.13200378417969,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          128.74400329589844,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          132.3560028076172,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          135.96800231933594,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          139.5800018310547,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          143.19200134277344,
+          83.1500244140625
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-long-rtl-latin-9",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"18\"/><w:szCs w:val=\"18\"/></w:rPr><w:t>AAAAAAAAAAAA</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          94.94999694824219,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          100.94400024414062,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          106.94700622558594,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          112.94100952148438,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          118.93501281738281,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          124.93801879882812,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          130.93202209472656,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          136.926025390625,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          142.9290313720703,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          148.92303466796875,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          154.92604064941406,
+          80.45001220703125
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 9.0,
+        "xy": [
+          160.9200439453125,
+          80.45001220703125
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-long-rtl-latin-12",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr><w:t>AAAAAAAAAAAA</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          94.94999694824219,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          102.9419937133789,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          110.93399047851562,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          118.92598724365234,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          126.91798400878906,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          134.9099884033203,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          142.90199279785156,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          150.8939971923828,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          158.88600158691406,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          166.8780059814453,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          174.87001037597656,
+          83.25
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 12.0,
+        "xy": [
+          182.8620147705078,
+          83.25
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-long-rtl-hebrew-9",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"18\"/><w:szCs w:val=\"18\"/></w:rPr><w:t>&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          95.1500015258789,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          101.16200256347656,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          107.17400360107422,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          113.18600463867188,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          119.19800567626953,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          125.21000671386719,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          131.2220001220703,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          137.23399353027344,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          143.24598693847656,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          149.2579803466797,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          155.2699737548828,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          161.28196716308594,
+          80.3499755859375
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-long-rtl-hebrew-12",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr><w:t>&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;&#1488;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.0999984741211,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          103.11599731445312,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          111.13199615478516,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          119.14799499511719,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          127.16399383544922,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          135.17999267578125,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          143.1959991455078,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          151.21200561523438,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          159.22801208496094,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          167.2440185546875,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          175.26002502441406,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          183.27603149414062,
+          83.1500244140625
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-long-rtl-arabic-9",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"18\"/><w:szCs w:val=\"18\"/></w:rPr><w:t>&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          95.05000305175781,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          103.8790054321289,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          106.58800506591797,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          109.29700469970703,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          112.0060043334961,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          114.71500396728516,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          117.42400360107422,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          120.13300323486328,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          122.84200286865234,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          125.5510025024414,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          128.260009765625,
+          80.3499755859375
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 9.0,
+        "xy": [
+          130.96900939941406,
+          80.3499755859375
+        ]
+      }
+    ]
+  },
+  {
+    "id": "shaped-run-long-rtl-arabic-12",
+    "xml": "<w:document xmlns:wpc=\"http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas\" xmlns:mo=\"http://schemas.microsoft.com/office/mac/office/2008/main\" xmlns:mc=\"http://schemas.openxmlformats.org/markup-compatibility/2006\" xmlns:mv=\"urn:schemas-microsoft-com:mac:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:wp14=\"http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:w10=\"urn:schemas-microsoft-com:office:word\" xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:w14=\"http://schemas.microsoft.com/office/word/2010/wordml\" xmlns:wpg=\"http://schemas.microsoft.com/office/word/2010/wordprocessingGroup\" xmlns:wpi=\"http://schemas.microsoft.com/office/word/2010/wordprocessingInk\" xmlns:wne=\"http://schemas.microsoft.com/office/word/2006/wordml\" xmlns:wps=\"http://schemas.microsoft.com/office/word/2010/wordprocessingShape\" mc:Ignorable=\"w14 wp14\"><w:body><w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/><w:bidi w:val=\"1\"/><w:jc w:val=\"right\"/><w:ind w:left=\"101\" w:right=\"101\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Arial\" w:hAnsi=\"Arial\" w:cs=\"DejaVu Sans\"/><w:sz w:val=\"24\"/><w:szCs w:val=\"24\"/></w:rPr><w:t>&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;&#1576;</w:t></w:r></w:p><w:sectPr w:rsidR=\"00FC693F\" w:rsidRPr=\"0006063C\" w:rsidSect=\"00034616\"><w:pgSz w:w=\"12240\" w:h=\"15840\"/><w:pgMar w:top=\"1440\" w:right=\"1800\" w:bottom=\"1440\" w:left=\"1800\" w:header=\"720\" w:footer=\"720\" w:gutter=\"0\"/><w:cols w:space=\"720\"/><w:docGrid w:linePitch=\"360\"/></w:sectPr></w:body></w:document>",
+    "glyphs": [
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          95.0999984741211,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          106.87200164794922,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          110.48400115966797,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          114.09600067138672,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          117.70800018310547,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          121.31999969482422,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          124.93199920654297,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          128.54400634765625,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          132.156005859375,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          135.76800537109375,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          139.3800048828125,
+          83.1500244140625
+        ]
+      },
+      {
+        "char": "ب",
+        "font": "DejaVuSans",
+        "size": 12.0,
+        "xy": [
+          142.99200439453125,
+          83.1500244140625
+        ]
+      }
+    ]
+  }
+]

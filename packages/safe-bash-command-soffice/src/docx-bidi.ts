@@ -217,6 +217,7 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
     item.combineMetrics = {ascent: 2 * ascent, descent: 2 * (height - ascent)};
   }
   byteOffsets[text.length] = byte; indices.set(byte, text.length);
+  const hasTabs = text.includes("\t");
   const shape = (first: number, end: number, tabs?: ReadonlyMap<number, number>) => {
     const runs: {first: number; end: number; glyphs: DocxShapedGlyph<T>[]; width: number; border?: DocxShapedBorder; image?: NonNullable<T["image"]>; math?: NonNullable<T["math"]>}[] = [];
     for (let start = first; start < end;) {
@@ -310,6 +311,27 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
           && continuesRunKerning(style, next.style)) {
         const adjustment = fontPairKerning(engine, Array.from(last.unicode).at(-1)!, String.fromCodePoint(text.codePointAt(stop)!)) * engine.unitsPerEm * widthScale;
         last.advance += adjustment; x += adjustment;
+      }
+      // Plain horizontal runs paint on Writer's 8640-DPI layout grid with
+      // signed integer PDF adjustments. Keep fitting advances and run width
+      // untouched; tabs, ligatures, positioned marks and transformed/tracked
+      // runs retain their separate positioning and extraction rules.
+      if (!hasTabs && !tracking && !style?.autoKerning && !style?.rotation && !style?.combine && !style?.ruby
+          && (style?.horizontalScale ?? 100) === 100
+          && shaped.glyphs.every(glyph => glyph.codePoints.length === 1)
+          && shaped.positions.every(position => position.xAdvance > 0 && !position.xOffset && !position.yOffset)) {
+        let previousLayout = glyphs[0]?.x ?? 0;
+        let painted = previousLayout;
+        for (let i = 1; i < glyphs.length; i++) {
+          const glyph = glyphs[i]!, layout = glyph.x;
+          // Use the original hmtx width, independently of parsed metric overrides.
+          const nativeWidth = Math.trunc(shaped.glyphs[i - 1]!.advanceWidth * 1000 / engine.unitsPerEm);
+          const advance = (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 120;
+          const adjustment = Math.trunc(nativeWidth - advance * 1000 / size + 0.5);
+          painted += (nativeWidth - adjustment) * size / 1000;
+          glyph.x = painted;
+          previousLayout = layout;
+        }
       }
       if (style?.rotation && glyphs.length) {
         const metrics = docxRotationMetrics(x, {...style, size});

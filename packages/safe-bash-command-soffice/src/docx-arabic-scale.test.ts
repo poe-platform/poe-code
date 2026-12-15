@@ -135,13 +135,22 @@ test("horizontal scaling controls mixed Arabic wrapping in retained and buffered
       const files = new Map([["/input.docx", input]]), result = await convert(args, files);
       assert.equal(result.exitCode, 0, result.stderr);
       const pdf = PdfDocument.load(files.get("/input.pdf")!);
-      const lines = pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity}).flatMap(p => p.blocks.flatMap(b => b.lines));
-      assert.equal(lines.map(l => l.text).join(" "), text);
+      // Inspect painted Unicode directly: geometric extraction can infer
+      // extra spaces between Arabic glyphs, independently of line wrapping.
+      const lines: string[] = [];
+      for (const page of pdf.getPages()) {
+        let baseline: number | undefined;
+        for (const glyph of page.evaluateDisplayList().glyphs) {
+          if (glyph.baselineY !== baseline) {lines.push(""); baseline = glyph.baselineY;}
+          lines[lines.length - 1] += glyph.unicode;
+        }
+      }
+      assert.equal(lines.map(line => line.trim()).join(" "), text);
       for (const glyph of pdf.getPage(0).evaluateDisplayList().glyphs) {
         assert.ok(glyph.matrix[4] >= 54 + 250 - 1);
         assert.ok(glyph.matrix[4] + glyph.advanceWidth <= 558 + 1);
       }
-      results.push(lines.map(l => l.text));
+      results.push(lines);
       assert.deepEqual(files.get("/input.docx"), input);
     }
     assert.deepEqual(results.at(-2), results.at(-1));

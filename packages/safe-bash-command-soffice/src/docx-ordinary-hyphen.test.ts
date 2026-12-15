@@ -6,12 +6,14 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
+import repeated from "./fixtures/docx-soft-hyphen/repeated.json" with {type: "json"};
 import reference from "./fixtures/docx-soft-hyphen/ordinary.json" with {type: "json"};
 
 
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM; no live reference runtime.
 const source = await readFile(new URL("./fixtures/docx-soft-hyphen/body.docx", import.meta.url));
-function fixture(sample: typeof reference[number]) {
+function fixture(sample: {xml: string}) {
   const entries = readZipArchiveEntries(source);
   entries.set("word/document.xml", new TextEncoder().encode(sample.xml));
   return createStoredZipArchive(Object.fromEntries(entries));
@@ -50,8 +52,8 @@ it(`fits visible body hyphens: ${sample.id} (${route})`, async () => {
 
 for (const failure of ["limit", "cancel", "storage"] as const)
 it(`preserves ordinary hyphen source and output on ${failure}`, async t => {
-  const sample = reference.find(sample => sample.id === "body-discretionary-hyphen-08")!;
-  const input = fixture({...sample, xml: sample.xml.replace('w:right="1800"', 'w:right="9099"')}), fs = createMemoryFuseFileSystem();
+  const sample = repeated[3]!;
+  const input = fixture(sample), fs = createMemoryFuseFileSystem();
   const previous = new TextEncoder().encode("previous PDF"), controller = new AbortController();
   const write = PagedStorage.prototype.write;
   let injected = false;
@@ -84,5 +86,35 @@ it(`preserves editable hyphen text: ${sample.id}`, async () => {
   assert.equal((await runSofficeCli(["--convert-to", "txt", "/input.docx"], files)).exitCode, 0);
   const hyphen = sample.mode === "hard" ? "-" : sample.mode === "u2010" ? "\u2010" : "\u2011";
   assert.equal(new TextDecoder().decode(files.get("/input.txt")).trim(), `Keep Alpha${hyphen}Beta`);
+  assert.deepEqual(files.get("/input.docx"), input);
+});
+
+for (const route of ["sync", "async", "file", "command"] as const)
+for (const sample of repeated)
+if (route === "sync" || route === "async" || sample.layout === "narrow" && sample.count > 1)
+it(`keeps consecutive body hyphens together: ${sample.id} (${route})`, async () => {
+  const glyphs = await convert(fixture(sample), route);
+  const lines = new Map<number, string>();
+  for (const glyph of glyphs) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
+  assert.deepEqual([...lines.values()].map(line => line.trim()), sample.lines);
+});
+
+for (const route of ["sync", "async"] as const)
+for (const symbols of ["--", "‐‐", "-‐", "‐-"])
+it(`keeps mixed and separately styled hyphens together: ${symbols} (${route})`, async t => {
+  const stream = RetainedOfficeBlocks.prototype.streamBlock;
+  t.mock.method(RetainedOfficeBlocks.prototype, "streamBlock", async function*(this: RetainedOfficeBlocks, ...args: Parameters<typeof stream>) {
+    for await (const bytes of stream.call(this, ...args)) for (const byte of bytes) yield Uint8Array.of(byte);
+  });
+  const sample = repeated[3]!;
+  const xml = sample.xml.replace("Keep Alpha--Beta", `Keep Alpha${symbols[0]}</w:t></w:r><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/><w:color w:val="FF0000"/></w:rPr><w:t>${symbols[1]}Beta`);
+  const input = fixture({xml}), glyphs = await convert(input, route);
+  const lines = new Map<number, string>();
+  for (const glyph of glyphs) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
+  assert.deepEqual([...lines.values()].map(line => line.trim()), ["Keep", `Alpha${symbols}Beta`]);
+  for (const glyph of glyphs.slice(-5)) assert.deepEqual(glyph.color, {r: 1, g: 0, b: 0});
+  const files = new Map([["/input.docx", input]]);
+  assert.equal((await runSofficeCli(["--convert-to", "txt", "/input.docx"], files)).exitCode, 0);
+  assert.equal(new TextDecoder().decode(files.get("/input.txt")).trim(), `Keep Alpha${symbols}Beta`);
   assert.deepEqual(files.get("/input.docx"), input);
 });

@@ -1322,7 +1322,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (pendingBreak !== undefined) {
           // Keep the candidate in the current word until its next source character
           // is known, including across retained stream and style boundaries.
-          if (character !== "\u2060" && character !== "\ufeff") {
+          // Adjacent ordinary hyphens belong to the same unbroken group.
+          if (character !== "\u2060" && character !== "\ufeff"
+            && !((previousCharacter === "-" || previousCharacter === "\u2010") && (character === "-" || character === "\u2010"))) {
             await finishWord(pendingBreak);
             gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
           }

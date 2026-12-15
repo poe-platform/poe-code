@@ -1904,7 +1904,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             wordBorder = measuredBorder;
             word += char; wordUnits += next;
             wordPaintAdjustment += glyphAdjustment + (afterSpace ? 0 : trackingAdjustment);
-            if (bodyPaint && !bidi && (zeroWidthBreak || char === "-" || char === "\u2010" || docxTypographicSpaces.has(char) && char !== "\u202f") && text[offset + char.length] !== "\u2060" && text[offset + char.length] !== "\ufeff") {
+            // Ordinary hyphens offer a break only after the complete group.
+            if (bodyPaint && !bidi && (zeroWidthBreak || (char === "-" || char === "\u2010") && text[offset + char.length] !== "-" && text[offset + char.length] !== "\u2010" || docxTypographicSpaces.has(char) && char !== "\u202f") && text[offset + char.length] !== "\u2060" && text[offset + char.length] !== "\ufeff") {
               yield* finishWord();
               gap = ""; space = 0; gapPaintAdjustment = 0;
             }

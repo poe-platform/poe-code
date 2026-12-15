@@ -23,7 +23,8 @@ function document(runs: string[], rtl = false, padding = false) {
 function logicalDisplayText(pdf: PdfDocument, runs: readonly string[], rtl = false) {
   let start = 0;
   const styles = runs.map((text, index) => {
-    const length = encode(text).length, style = {start, length, bold: index % 2 === 1, italic: false};
+    // The DOCX omits w:kern, so its runs use the default enabled kerning.
+    const length = encode(text).length, style = {start, length, bold: index % 2 === 1, italic: false, autoKerning: true};
     start += length;
     return style;
   });

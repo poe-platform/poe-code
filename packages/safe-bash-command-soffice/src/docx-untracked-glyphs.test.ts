@@ -55,7 +55,7 @@ it(`quantizes untracked body glyphs: ${sample.family} ${sample.size} ${sample.fa
   }
 });
 
-for (const family of ["Arial", "Caladea", "Aptos"])
+for (const family of ["Arial", "Caladea", "Aptos", "Noto Sans"])
 for (const failure of ["limit", "cancel", "storage"] as const)
 it(`preserves untracked ${family} source and output on ${failure}`, async t => {
   const input = fixture({...reference[0]!, family}), fs = createMemoryFuseFileSystem();
@@ -63,7 +63,7 @@ it(`preserves untracked ${family} source and output on ${failure}`, async t => {
   const write = PagedStorage.prototype.write;
   let injected = false;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
-    if (new TextDecoder().decode(bytes).includes(`/BaseFont /${family === "Arial" ? "LiberationSans" : family === "Aptos" ? "NotoSerif" : "Caladea"}`)) {
+    if (new TextDecoder().decode(bytes).includes(`/BaseFont /${family === "Arial" ? "LiberationSans" : family === "Aptos" ? "NotoSerif" : family === "Noto Sans" ? "NotoSans" : "Caladea"}`)) {
       injected = true;
       if (failure === "cancel") controller.abort();
       if (failure === "storage") throw new Error("font storage failed");
@@ -85,7 +85,7 @@ it(`preserves untracked ${family} source and output on ${failure}`, async t => {
   } finally {await fs.destroy();}
 });
 
-for (const family of ["Arial", "Caladea", "Aptos"])
+for (const family of ["Arial", "Caladea", "Aptos", "Noto Sans"])
 it(`keeps untracked ${family} paragraph storage bounded while wrapping`, async t => {
   const entries = readZipArchiveEntries(fixture({...reference[0]!, family})), text = "AAAA ".repeat(100).trim();
   entries.set("word/document.xml", new TextEncoder().encode(new TextDecoder().decode(entries.get("word/document.xml")).replace(">AAAA<", `>${text}<`)));

@@ -2430,6 +2430,10 @@ async function formatRetainedIdentify(format:string,metadata:ImageMetadata & Ret
  let raster:IdentifyRaster|undefined,properties:Record<string,string>|undefined,hull:Record<string,string>|undefined;
  const statistics:Record<string,number>={};
  function* resolve(property:string):Generator<IdentifyStep,string,void>{
+  if(property === "delay" && context.ping && metadata.format === "webp") {
+   const scene = (metadata as MagickImage)[magickInput]?.sceneIdx ?? context.sceneIdx ?? 0;
+   return String(metadata.delay?.[scene] ?? 0);
+  }
   if(property === "delay" && context.ping && metadata.format === "gif" && metadata.storedDelay) {
    let delay = 0;
    yield { async run() { delay = await metadata.storedDelay!.at(context.sceneIdx ?? 0, signal ? { signal } : undefined) ?? 0; } };

@@ -10,10 +10,14 @@ for (const [encoding, input, expected, valid] of [
   ["base64", "Zg==Zg==", [102, 102], true],
   ["base64", "Zg\0=", [102], false],
   ["base64url", "_w==", [255], true],
-  ["base32", "MY", [102], true],
+  ["base32", "MY", [], false],
+  ["base32", "MZXW6", [], false],
+  ["base32", "MZXW6YTBMY", [102, 111, 111, 98, 97], false],
+  ["base32", "MY======", [102], true],
+  ["base32", "MZXW6===", [102, 111, 111], true],
   ["base32", "MY=", [], false],
   ["base32", "MZ======", [102], false],
-  ["base32hex", "CO", [102], true],
+  ["base32hex", "CO", [], false],
   ["base16", "fF0", [255], false],
   ["base2msbf", "011001100", [102], false],
   ["base2lsbf", "10000000", [1], true],
@@ -35,8 +39,9 @@ for (const [encoding, input, expected, valid] of [
 
 test("the synchronous Base32 shortcut retains its byte and validation boundaries", () => {
   const encode = (text: string) => new TextEncoder().encode(text);
-  for (const [input, expected] of [["MY", "f"], ["MY=", undefined], ["MZ======", undefined], ["AA======", undefined], ["74======", undefined]] as const) {
+  for (const [input, expected] of [["MY", undefined], ["MZXW6", undefined], ["MY======", "f"], ["MY=", undefined], ["MZ======", undefined], ["AA======", undefined], ["74======", undefined]] as const) {
     assert.deepEqual(evalSyncBase32(encode(input), ["-d"]), expected === undefined ? undefined : encode(expected));
   }
-  assert.deepEqual(evalSyncBase32(encode("M\rY"), ["-di"]), encode("f"));
+  assert.equal(evalSyncBase32(encode("M\rY"), ["-di"]), undefined);
+  assert.deepEqual(evalSyncBase32(encode("M\rY======"), ["-di"]), encode("f"));
 });

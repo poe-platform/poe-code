@@ -6613,10 +6613,22 @@ export class Runtime {
           const restoreLocals = async (): Promise<void> => {
             if (restoredLocals) return;
             restoredLocals = true;
+            // A readonly function prefix becomes a caller binding, including
+            // when an explicit local redeclares that prefix in the function.
+            for (const [name, saved] of assignments) {
+              if (!state.readonlyVariables?.has(name)) continue;
+              saved.superseded = true;
+              const local = locals.get(name);
+              if (local) local.superseded = true;
+              for (const frame of state.locals) {
+                const previous = frame.get(name);
+                if (previous) previous.superseded = true;
+              }
+            }
             if (!this.signal.aborted && scope.failures.length === 0) {
               let allSync = true;
               for (const [, previous] of locals) {
-                if (typedSavedVariables.has(previous)) { allSync = false; break; }
+                if (previous.superseded || typedSavedVariables.has(previous)) { allSync = false; break; }
               }
               if (allSync) {
                 for (const [name, previous] of locals) {
@@ -6626,6 +6638,7 @@ export class Runtime {
               }
             }
             for (const [name, previous] of locals) await scope.cleanup(async () => {
+              if (previous.superseded) { await this.discardVariable(previous); return; }
               const typed = typedSavedVariables.has(previous);
               await restoreVariable(state, name, previous);
               if (!typed && !previous.readOnly) state.readonlyVariables?.delete(name);});};

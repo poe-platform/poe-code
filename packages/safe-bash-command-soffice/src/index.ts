@@ -3844,9 +3844,9 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document"): Ui
   for (const b of blocks) {
     let text = "", offset = 0;
     for (const style of b.styles ?? []) {
-      if (!style.size && !style.color && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
+      if (!style.fontFamily && !style.size && !style.color && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
       text += escapeHtmlText((b.text ?? "").slice(offset, style.start));
-      const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.size ? `font-size:${style.size}pt` : ""].filter(Boolean).join(";");
+      const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
       text += (css ? `<span style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
         escapeHtmlText((b.text ?? "").slice(style.start, style.end)) +
         (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (css ? "</span>" : "");

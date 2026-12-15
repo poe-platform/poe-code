@@ -54,7 +54,7 @@ it("retains named DOCX destinations at their own paragraph starts in HTML", asyn
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
     }
     const html = new TextDecoder().decode(output);
-    assert.deepEqual(html.replaceAll('<p style="margin-bottom:0pt">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]), [
+    assert.deepEqual(html.replaceAll('<p style="margin-bottom:0pt;line-height:100%">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]), [
       ...cases.map(test => test.html), "Same text", '<a name="Cell"></a>Same text'
     ], route);
     assert.ok(html.includes('<td><p>Same text</p><p><a name="Cell"></a>Same text</p></td>'), html);

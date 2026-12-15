@@ -32,7 +32,7 @@ it("preserves DOCX cell paragraphs, empty blocks, and inline formatting in HTML"
     assert.equal(result.exitCode, 0);
     const html = new TextDecoder().decode(await readFuseFile(fs, "/input.html"));
     assert.deepEqual(html.split("<td>").slice(1).map(cell => cell.split("</td>")[0]), cases.map(test => test.expected), route);
-    assert.ok(html.includes("</table>\n<p style=\"margin-bottom:0pt\">First</p>\n<p style=\"margin-bottom:0pt\">Second</p>"), html);
+    assert.ok(html.includes("</table>\n<p style=\"margin-bottom:0pt;line-height:100%\">First</p>\n<p style=\"margin-bottom:0pt;line-height:100%\">Second</p>"), html);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
   }

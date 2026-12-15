@@ -46,7 +46,7 @@ for (const route of ["sync", "async", "file", "command"] as const) it(`exports i
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
   }
   const html = new TextDecoder().decode(output);
-  const paragraphs = html.replaceAll('<p style="margin-bottom:0pt">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]);
+  const paragraphs = html.replaceAll('<p style="margin-bottom:0pt;line-height:100%">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]);
   assert.equal(paragraphs.length, controls.length);
   for (const [index, test] of controls.entries()) assert.equal(paragraphs[index], `<span style="color:#000000">Before </span>${test.color ? `<span style="color:#${test.color}">` : ""}${test.name === "bold" ? "<b>" : ""}Target&lt;&amp;&gt;${test.name === "bold" ? "</b>" : ""}${test.color ? "</span>" : ""}<span style="color:#000000"> After</span><span style="color:#000000"><b> bold</b></span>`, test.name);
 });
@@ -77,5 +77,5 @@ it("exports direct RGB color without a styles part", async () => {
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body><w:p>${run("Before ", "")}${run("Target", '<w:color w:val="D02030"/>')}${run(" After", "")}</w:p></w:body></w:document>`)});
   const files = new Map([["/input.docx", input]]);
   assert.equal((await runSofficeCli(["--convert-to", "html", "/input.docx"], files)).exitCode, 0);
-  assert.ok(new TextDecoder().decode(files.get("/input.html")).includes('<p style="margin-bottom:0pt">Before <span style="color:#d02030">Target</span> After</p>'));
+  assert.ok(new TextDecoder().decode(files.get("/input.html")).includes('<p style="margin-bottom:0pt;line-height:100%">Before <span style="color:#d02030">Target</span> After</p>'));
 });

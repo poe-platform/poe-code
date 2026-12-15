@@ -47,7 +47,7 @@ for (const route of ["sync", "async", "file", "command"] as const) it(`exports i
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
   }
   const html = new TextDecoder().decode(output);
-  const paragraphs = html.replaceAll('<p style="margin-bottom:0pt">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]);
+  const paragraphs = html.replaceAll('<p style="margin-bottom:0pt;line-height:100%">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]);
   assert.equal(paragraphs.length, controls.length);
   for (const [index, test] of controls.entries()) assert.equal(paragraphs[index], `Before ${test.name === "bold" ? "<b>" : ""}${test.strikethrough ? "<s>" : ""}Target&lt;&amp;&gt;${test.strikethrough ? "</s>" : ""}${test.name === "bold" ? "</b>" : ""} After<b> bold</b>`, test.name);
 });
@@ -78,5 +78,5 @@ it("exports direct strikethrough without a styles part", async () => {
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body><w:p>${run("Before ", "")}${run("Target", '<w:strike w:val="true"/>')}${run(" After", "")}</w:p></w:body></w:document>`)});
   const files = new Map([["/input.docx", input]]);
   assert.equal((await runSofficeCli(["--convert-to", "html", "/input.docx"], files)).exitCode, 0);
-  assert.ok(new TextDecoder().decode(files.get("/input.html")).includes("<p style=\"margin-bottom:0pt\">Before <s>Target</s> After</p>"));
+  assert.ok(new TextDecoder().decode(files.get("/input.html")).includes("<p style=\"margin-bottom:0pt;line-height:100%\">Before <s>Target</s> After</p>"));
 });

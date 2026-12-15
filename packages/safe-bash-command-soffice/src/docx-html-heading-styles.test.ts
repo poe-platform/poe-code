@@ -36,8 +36,8 @@ for (const mode of ["file", "sync"]) for (const test of cases) it(`${mode} expor
   }
   const html = new TextDecoder().decode(output);
   if (test.heading) {
-    assert.ok(html.includes(mode === "file" ? '<h1 style="margin-bottom:0pt">' : "<h1>") && html.includes("</h1>"), html);
+    assert.ok(html.includes(mode === "file" ? '<h1 style="margin-bottom:0pt;line-height:100%">' : "<h1>") && html.includes("</h1>"), html);
   } else {
-    assert.ok(html.includes(`<p${mode === "file" ? ' style="margin-bottom:0pt"' : ""}><span style="font-size:12pt${mode === "file" ? ";font-family:&quot;Arial&quot;" : ""}">Before Target&lt;&amp;&gt; After</span></p>`), html);
+    assert.ok(html.includes(`<p${mode === "file" ? ' style="margin-bottom:0pt;line-height:100%"' : ""}><span style="font-size:12pt${mode === "file" ? ";font-family:&quot;Arial&quot;" : ""}">Before Target&lt;&amp;&gt; After</span></p>`), html);
   }
 });

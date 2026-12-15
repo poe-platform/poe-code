@@ -42,7 +42,7 @@ for (const mode of ["file", "sync"] as const) it(`preserves authored DOCX HTML s
       output = await readFuseFile(fs, "/input.html");
     }
     const style = [test.name === "bold color" ? "color:#d02030" : "", test.size ? `font-size:${test.size}pt` : ""].filter(Boolean).join(";");
-    const expected = `<p${mode === "file" && test.name !== "cell" ? ' style="margin-bottom:0pt"' : ""}><span style="font-size:12pt">Before </span>${style ? `<span style="${style}">` : ""}${test.name === "bold color" ? "<b>" : ""}Target&lt;&amp;&gt;${test.name === "bold color" ? "</b>" : ""}${style ? "</span>" : ""}<span style="font-size:12pt"> After</span></p>`;
+    const expected = `<p${mode === "file" && test.name !== "cell" ? ' style="margin-bottom:0pt;line-height:100%"' : ""}><span style="font-size:12pt">Before </span>${style ? `<span style="${style}">` : ""}${test.name === "bold color" ? "<b>" : ""}Target&lt;&amp;&gt;${test.name === "bold color" ? "</b>" : ""}${style ? "</span>" : ""}<span style="font-size:12pt"> After</span></p>`;
     assert.ok(new TextDecoder().decode(output).includes(expected), `${test.name}: ${new TextDecoder().decode(output)}`);
   }
 });

@@ -48,7 +48,7 @@ it("retains external DOCX hyperlink ownership and escaped destinations in HTML",
     });
     assert.equal(result.exitCode, 0);
     const html = new TextDecoder().decode(await readFuseFile(fs, "/input.html"));
-    assert.deepEqual(html.replaceAll('<p style="margin-bottom:0pt">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]), [
+    assert.deepEqual(html.replaceAll('<p style="margin-bottom:0pt;line-height:100%">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]), [
       ...cases.map(test => `Before ${test.expected} After`),
       'Before <a href="https://example.org/report">Target</a> After',
       'Before Target After',

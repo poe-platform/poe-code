@@ -45,9 +45,9 @@ for (const route of ["async", "file", "command"] as const) it(`exports resolved 
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
   }
   const html = new TextDecoder().decode(output);
-  for (const test of controls) assert.ok(html.includes(`<p${test.name === "cell" ? ` style="text-align:${test.alignment}"` : ` style="${test.alignment === "left" ? "" : `text-align:${test.alignment};`}margin-bottom:0pt"`}>${test.name}</p>`), test.name + ": " + html);
-  assert.equal(html.split('<p style="margin-bottom:0pt">Before</p>').length - 1, controls.length);
-  assert.equal(html.split('<p style="margin-bottom:0pt">After</p>').length - 1, controls.length);
+  for (const test of controls) assert.ok(html.includes(`<p${test.name === "cell" ? ` style="text-align:${test.alignment}"` : ` style="${test.alignment === "left" ? "" : `text-align:${test.alignment};`}margin-bottom:0pt;line-height:100%"`}>${test.name}</p>`), test.name + ": " + html);
+  assert.equal(html.split('<p style="margin-bottom:0pt;line-height:100%">Before</p>').length - 1, controls.length);
+  assert.equal(html.split('<p style="margin-bottom:0pt;line-height:100%">After</p>').length - 1, controls.length);
   assert.ok(html.includes('<td><p style="text-align:center">cell</p><p>Cell reset</p></td>'));
 
 });
@@ -80,9 +80,9 @@ for (const clear of [false, true]) it(`resolves document-default alignment with 
   const result = await runSofficeCli(["--convert-to", "html", "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const html = new TextDecoder().decode(files.get("/input.html"));
-  assert.ok(html.includes(clear ? '<p style="margin-bottom:0pt">default</p>' : '<p style="text-align:right;margin-bottom:0pt">default</p>'));
-  assert.ok(html.includes('<p style="margin-bottom:0pt">Before</p>'));
-  assert.ok(html.includes('<p style="margin-bottom:0pt">After</p>'));
+  assert.ok(html.includes(clear ? '<p style="margin-bottom:0pt;line-height:100%">default</p>' : '<p style="text-align:right;margin-bottom:0pt;line-height:100%">default</p>'));
+  assert.ok(html.includes('<p style="margin-bottom:0pt;line-height:100%">Before</p>'));
+  assert.ok(html.includes('<p style="margin-bottom:0pt;line-height:100%">After</p>'));
 });
 
 it("resolves direct alignment without styles using bounded storage reads", async context => {
@@ -91,7 +91,7 @@ it("resolves direct alignment without styles using bounded storage reads", async
   const files = new Map([["/input.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "html", "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.ok(new TextDecoder().decode(files.get("/input.html")).includes('<p style="text-align:center;margin-bottom:0pt">center</p>'));
+  assert.ok(new TextDecoder().decode(files.get("/input.html")).includes('<p style="text-align:center;margin-bottom:0pt;line-height:100%">center</p>'));
   assert.ok(reads.mock.calls.length > 0);
   assert.ok(reads.mock.calls.every(call => call.arguments[1] <= 65536));
   assert.deepEqual(files.get("/input.docx"), input);

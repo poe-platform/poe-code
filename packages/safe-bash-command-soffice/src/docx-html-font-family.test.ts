@@ -48,7 +48,7 @@ for (const route of ["async", "file", "command"] as const) it(`exports inherited
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
   }
   const html = new TextDecoder().decode(output);
-  const paragraphs = html.replaceAll('<p style="margin-bottom:0pt">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]);
+  const paragraphs = html.replaceAll('<p style="margin-bottom:0pt;line-height:100%">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]);
   assert.equal(paragraphs.length, controls.length);
   for (const [index, test] of controls.entries()) assert.equal(paragraphs[index], `<span style="font-family:&quot;Times New Roman&quot;">Before </span>${test.family ? `<span style="font-family:&quot;${test.family}&quot;">` : ""}${test.name === "bold" ? "<b>" : ""}Target&lt;&amp;&gt;${test.name === "bold" ? "</b>" : ""}${test.family ? "</span>" : ""}<span style="font-family:&quot;Times New Roman&quot;"> After</span><span style="font-family:&quot;Times New Roman&quot;"><b> bold</b></span>`, test.name);
 });
@@ -85,7 +85,7 @@ it("exports direct Western font without a styles part", async () => {
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body><w:p>${run("Before ", "")}${run("Target&lt;&amp;&gt;", font("Courier New"))}${run(" After", "")}</w:p></w:body></w:document>`)});
   const files = new Map([["/input.docx", input]]);
   assert.equal((await runSofficeCli(["--convert-to", "html", "/input.docx"], files)).exitCode, 0);
-  assert.ok(new TextDecoder().decode(files.get("/input.html")).includes('<p style="margin-bottom:0pt">Before <span style="font-family:&quot;Courier New&quot;">Target&lt;&amp;&gt;</span> After</p>'));
+  assert.ok(new TextDecoder().decode(files.get("/input.html")).includes('<p style="margin-bottom:0pt;line-height:100%">Before <span style="font-family:&quot;Courier New&quot;">Target&lt;&amp;&gt;</span> After</p>'));
 });
 
 it("resolves the Western theme family before writing HTML", async () => {

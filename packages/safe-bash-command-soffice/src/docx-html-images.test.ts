@@ -25,7 +25,7 @@ it("preserves raster bytes, occurrences, dimensions and flow in DOCX HTML throug
     paragraph(`<w:r><w:t>Before</w:t>${picture()}<w:br/>${picture()}<w:t>After</w:t></w:r>`) + paragraph(run("No picture"));
   const input = inputFor(body);
   const content = `Before${img(png)}Between${img(jpeg, "jpeg")}After`;
-  const expected = `<p style="margin-bottom:0pt">${content}</p>\n<p style="margin-bottom:0pt">Before</p>\n<p style="margin-bottom:0pt">${img(png)}</p>\n<p style="margin-bottom:0pt">After</p>\n<table>\n  <tr><td><p>${content}</p></td><td><p>${img(png, "png", "")}</p></td></tr>\n</table>\n<p style="margin-bottom:0pt">Before${img(png)}<br>${img(png)}After</p>\n<p style="margin-bottom:0pt">No picture</p>\n`;
+  const expected = `<p style="margin-bottom:0pt;line-height:100%">${content}</p>\n<p style="margin-bottom:0pt;line-height:100%">Before</p>\n<p style="margin-bottom:0pt;line-height:100%">${img(png)}</p>\n<p style="margin-bottom:0pt;line-height:100%">After</p>\n<table>\n  <tr><td><p>${content}</p></td><td><p>${img(png, "png", "")}</p></td></tr>\n</table>\n<p style="margin-bottom:0pt;line-height:100%">Before${img(png)}<br>${img(png)}After</p>\n<p style="margin-bottom:0pt;line-height:100%">No picture</p>\n`;
   for (const route of ["async", "file", "command"] as const) {
     const fs = createMemoryFuseFileSystem();
     await writeFuseFile(fs, "/input.docx", input);
@@ -103,6 +103,6 @@ it("keeps a picture-free DOCX image-free even with unused media", async () => {
   const files = new Map([["/input.docx", inputFor(paragraph(run("Before After")))]]);
   assert.equal((await runSofficeCli(["--convert-to", "html", "/input.docx"], files)).exitCode, 0);
   const html = new TextDecoder().decode(files.get("/input.html"));
-  assert.ok(html.includes("<p style=\"margin-bottom:0pt\">Before After</p>"));
+  assert.ok(html.includes("<p style=\"margin-bottom:0pt;line-height:100%\">Before After</p>"));
   assert.ok(!html.includes("<img"));
 });

@@ -48,7 +48,7 @@ for (const route of ["async", "file", "command"] as const) it(`exports inherited
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
   }
   const html = new TextDecoder().decode(output);
-  const paragraphs = html.replaceAll('<p style="margin-bottom:0pt">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]);
+  const paragraphs = html.replaceAll('<p style="margin-bottom:0pt;line-height:100%">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]);
   assert.equal(paragraphs.length, controls.length);
   for (const [index, test] of controls.entries()) assert.equal(paragraphs[index], `Before ${test.color ? `<span style="background-color:#${test.color}">` : ""}${test.name === "bold" ? "<b>" : ""}Target&lt;&amp;&gt;${test.name === "bold" ? "</b>" : ""}${test.color ? "</span>" : ""} After`, test.name);
 });
@@ -80,7 +80,7 @@ for (const clear of [false, true]) it(`exports document-default shading with tra
   const files = new Map([["/input.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "html", "/input.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.ok(new TextDecoder().decode(files.get("/input.html")).includes(`<p style="margin-bottom:0pt">Before ${clear ? "Target&lt;&amp;&gt;" : '<span style="background-color:#FFFF00">Target&lt;&amp;&gt;</span>'} After</p>`));
+  assert.ok(new TextDecoder().decode(files.get("/input.html")).includes(`<p style="margin-bottom:0pt;line-height:100%">Before ${clear ? "Target&lt;&amp;&gt;" : '<span style="background-color:#FFFF00">Target&lt;&amp;&gt;</span>'} After</p>`));
 });
 
 it("streams shaded text without styles through bounded storage reads", async context => {

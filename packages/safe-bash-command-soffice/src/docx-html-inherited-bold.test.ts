@@ -42,7 +42,7 @@ for (const route of ["sync", "async", "file", "command"] as const) it(`exports i
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
   }
   const html = new TextDecoder().decode(output);
-  const paragraphs = html.replaceAll('<p style="margin-bottom:0pt">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]);
+  const paragraphs = html.replaceAll('<p style="margin-bottom:0pt;line-height:100%">', "<p>").split("<p>").slice(1).map(part => part.split("</p>")[0]);
   assert.equal(paragraphs.length, cases.length);
   for (const [index, test] of cases.entries()) assert.equal(paragraphs[index], `Before ${test.bold ? "<b>" : ""}Target&lt;&amp;&gt;${test.bold ? "</b>" : ""} After<i> italic</i>`, test.name);
 });

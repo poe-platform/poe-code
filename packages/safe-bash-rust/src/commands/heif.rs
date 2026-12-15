@@ -216,8 +216,22 @@ impl Header {
                 self.depth = if p[5] > 8 { 16 } else { 8 };
                 self.alpha |= matches!(self.channels, 2 | 4);
             }
-            b"irot" if !p.is_empty() && p[0] & 3 != 0 => {
-                self.orientation = Some([1, 8, 3, 6][(p[0] & 3) as usize])
+            b"irot" | b"imir" if !p.is_empty() => {
+                let mut orientation = self.orientation.unwrap_or(1);
+                if kind == b"irot" {
+                    // Rotate the already-transformed image counterclockwise.
+                    for _ in 0..p[0] & 3 {
+                        orientation = [8, 5, 6, 7, 4, 1, 2, 3][usize::from(orientation - 1)];
+                    }
+                } else {
+                    // Axis 0 exchanges top/bottom; axis 1 exchanges left/right.
+                    orientation = if p[0] & 1 == 0 {
+                        [4, 3, 2, 1, 8, 7, 6, 5]
+                    } else {
+                        [2, 1, 4, 3, 6, 5, 8, 7]
+                    }[usize::from(orientation - 1)];
+                }
+                self.orientation = Some(orientation);
             }
             b"auxC" if alpha(p) => {
                 self.alpha = true;
@@ -414,7 +428,7 @@ fn read_locations(
         }
         if let Some((density, orientation)) = image_header::exif(&data[skip..]) {
             h.density = density.unwrap_or(h.density);
-            h.orientation = orientation.or(h.orientation);
+            h.orientation = h.orientation.or(orientation);
         }
     }
     Some(())
@@ -525,3 +539,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "heif_tests.rs"]
+mod transform_tests;

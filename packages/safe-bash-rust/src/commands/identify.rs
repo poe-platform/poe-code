@@ -119,6 +119,9 @@ pub(super) fn format(
             "%s" if scene >= 1e21 => format!("{scene:e}").replace('e', "e+").into(),
             "%s" => scene.to_string().into(),
             "%[colorspace]" => meta.cs.as_str().into(),
+            "%[orientation]" if matches!(meta.fmt.as_str(), "AVIF" | "HEIC" | "HEIF") => {
+                "TopLeft".into()
+            }
             "%[channels]" => format!(
                 "{}{}",
                 meta.cs.to_ascii_lowercase(),

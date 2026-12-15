@@ -15676,7 +15676,7 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                 continue;
             }
         };
-        let (meta, depth, channels, dpi) = match inspect_raster(&bytes, &full, budget.limits.max_input_bytes)
+        let (mut meta, depth, channels, dpi) = match inspect_raster(&bytes, &full, budget.limits.max_input_bytes)
         {
             Ok(info) => info,
             Err(reason) => {
@@ -15687,6 +15687,12 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                 continue;
             }
         };
+        // identify reports loaded HEIF geometry; other callers retain stored dimensions.
+        if matches!(meta.fmt.as_str(), "AVIF" | "HEIC" | "HEIF")
+            && matches!(heif::header(&bytes).orientation, Some(5..=8))
+        {
+            std::mem::swap(&mut meta.w, &mut meta.h);
+        }
         let display_depth = if depth < 8 { 1 } else { depth };
         let space = if depth == 16 && matches!(meta.fmt.as_str(), "PNG" | "TIFF") {
             "sRGB"

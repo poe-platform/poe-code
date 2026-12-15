@@ -23,7 +23,7 @@ const engine = createEngine({
       description: "XLSX workbook",
       extensions: ["xlsx"],
       probeContent: probeXlsx,
-      probeSource: probeXlsx,
+      probeSource: (source, context) => probeXlsx(source, context, true),
       contentProbe: true,
       read: readXlsx,
       readSource: readXlsx,
@@ -62,6 +62,11 @@ cells and retains parsed XML trees while extracting values.
 This private workspace is shipped through the containing products. The full
 `readXlsx` reader retains its Gnumeric compatibility profile and documented
 fidelity limits.
+
+For a stable range input, `probeXlsx(source, context, true)` returns a reader bound
+to the validated package, or `false` for a non-XLSX archive. Consume it once within
+the same operation. Registered cleanup releases an unused reader; ordinary
+boolean probes and direct reads retain their existing behavior.
 
 With engine `workingFiles`, XLSX indexes and shared data use caller-backed scratch.
 Integer-table entry caches are separate from `workingFiles.cacheBytes`; individual

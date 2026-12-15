@@ -413,12 +413,39 @@ function translateFailure(error: unknown, context: CapabilityContext): never {
   if (error instanceof XmlLimitError || error instanceof CodecError && error.code === "resource-limit") limit("package");
   return invalid(error instanceof Error ? error.message : "invalid package");
 }
-export async function probeXlsx(bytes: Uint8Array | RangeSource, context: CapabilityContext): Promise<boolean> {
+export function probeXlsx(bytes: Uint8Array | RangeSource, context: CapabilityContext): Promise<boolean>;
+export function probeXlsx(bytes: RangeSource, context: CapabilityContext, retain: true): Promise<false | {
+  readSource(): Promise<Workbook>;
+  readWorkbookSource(): Promise<Workbook | WorkbookSource>;
+}>;
+export async function probeXlsx(bytes: Uint8Array | RangeSource, context: CapabilityContext, retain = false) {
   // Native xlsx_file_probe checks member existence, without parsing workbook XML.
   try {
     const opc = await openPackage(bytes, context);
-    try { return await opc.entries.get("xl/workbook.xml") !== undefined || await opc.entries.get("xl/workbook.bin") !== undefined; }
-    finally { await opc.close(); }
+    let retained: typeof opc | undefined;
+    let admitted = false;
+    try {
+      if (await opc.entries.get("xl/workbook.xml") === undefined && await opc.entries.get("xl/workbook.bin") === undefined) return false;
+      if (!retain) return true;
+      retained = opc;
+      context.own(async () => {
+        const pending = retained;
+        retained = undefined;
+        await pending?.close();
+      });
+      function take() {
+        context.signal.throwIfAborted();
+        if (!retained) throw new SsconvertError("invalid-request", "XLSX probe reader is closed");
+        const opened = retained;
+        retained = undefined;
+        return opened;
+      }
+      admitted = true;
+      return {
+        readSource: async () => readXlsxPackage(take(), context),
+        readWorkbookSource: async () => readXlsxPackage(take(), context, true)
+      };
+    } finally { if (!admitted) { retained = undefined; await opc.close(); } }
   }
   catch (error) {
     context.signal.throwIfAborted();
@@ -478,10 +505,17 @@ async function* storedAxisRecords(source: StoredWorksheetAxes, kind: "rows" | "c
 export function readXlsx(bytes: Uint8Array | RangeSource, context: CapabilityContext): Promise<Workbook>;
 export function readXlsx(bytes: Uint8Array | RangeSource, context: CapabilityContext, sourceMode: true): Promise<Workbook | WorkbookSource>;
 export async function readXlsx(bytes: Uint8Array | RangeSource, context: CapabilityContext, sourceMode = false): Promise<Workbook | WorkbookSource> {
-  let close: (() => Promise<void>) | undefined;
   try {
     const opc = await openPackage(bytes, context);
-    close = opc.close;
+    return sourceMode ? await readXlsxPackage(opc, context, true) : await readXlsxPackage(opc, context);
+  } catch (error) { return translateFailure(error, context); }
+}
+
+function readXlsxPackage(opc: Awaited<ReturnType<typeof openPackage>>, context: CapabilityContext): Promise<Workbook>;
+function readXlsxPackage(opc: Awaited<ReturnType<typeof openPackage>>, context: CapabilityContext, sourceMode: true): Promise<Workbook | WorkbookSource>;
+async function readXlsxPackage(opc: Awaited<ReturnType<typeof openPackage>>, context: CapabilityContext, sourceMode = false): Promise<Workbook | WorkbookSource> {
+  try {
+    context.signal.throwIfAborted();
     const rootRelations = await opc.relations("");
     const workbookRelation = rootRelations.find(r => r.type === relationships + "/officeDocument");
     if (!workbookRelation || workbookRelation.external) throw new SsconvertError("io", "E No workbook stream found.");
@@ -1215,7 +1249,7 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
     }
     return book;
   } catch (error) { return translateFailure(error, context); }
-  finally { await close?.(); }
+  finally { await opc.close(); }
 }
 
 /** Both native savers use transitional namespaces, but different edition handlers. */

@@ -1104,11 +1104,36 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         maximumNodes: context.limits.workbookNodes ?? Infinity });
       if (!parsed.ok) throw new SsconvertError("unsupported-feature", "Unsupported ssconvert feature: invalid OpenDocument formula");
       const aliases: Record<string,string> = { ...odfGrammar.functionExportAliases, ...odfWriterFunctionNames };
+      // Only rewrite conditionals whose operands are provably scalar. Excel
+      // broadcasts mismatched arrays; native OpenFormula IF/IFERROR do not.
+      const scalarNodes = new WeakMap<FormulaNode, boolean>();
+      function scalar(node: FormulaNode): boolean {
+        const known = scalarNodes.get(node);
+        if (known !== undefined) return known;
+        xml.charge();
+        let result = false;
+        if (node.kind === "literal" || node.kind === "omitted") result = true;
+        else if (node.kind === "reference") result = !node.last && !node.label &&
+          node.first.row !== undefined && node.first.column !== undefined;
+        else if (node.kind === "unary" || node.kind === "parentheses") result = scalar(node.child);
+        else if (node.kind === "binary") result = ![":", "union", "intersection", "label-intersection"].includes(node.op) &&
+          scalar(node.left) && scalar(node.right);
+        else if (node.kind === "call") result =
+          (["TRUE", "FALSE", "NA"].includes(node.name) && node.args.length === 0) ||
+          (["IF", "EXCEL.IF"].includes(node.name) && node.args.length >= 2 && node.args.length <= 3 ||
+            ["IFERROR", "EXCEL.IFERROR"].includes(node.name) && node.args.length === 2) && node.args.every(scalar);
+        scalarNodes.set(node, result);
+        return result;
+      }
       function visit(node: FormulaNode): FormulaNode {
         xml.charge();
         if (node.kind === "call") {
           if (!Object.hasOwn(aliases, node.name)) aliases[node.name] = node.name.startsWith("ODF.") ? node.name.slice(4) : "ORG.GNUMERIC." + node.name;
           const args = node.args.map(visit);
+          if ((node.name === "EXCEL.IF" || node.name === "EXCEL.IFERROR") && scalar(node)) {
+            const name = node.name.slice(6);
+            return { ...node, name, spelling: name, args };
+          }
           if (node.name === "SUMPRODUCT" && args.length) {
             // OpenFormula also coerces Booleans. Source SUMPRODUCT ignores
             // them; normalize each array element while retaining text/errors.

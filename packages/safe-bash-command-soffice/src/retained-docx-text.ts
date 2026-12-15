@@ -772,7 +772,16 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         break;
       }
       await runs.add(await literal((bold ? "<b>" : "") + (italic ? "<i>" : "")));
-      await runs.add(await escaped(await text(run)));
+      // Split at authored wrapping breaks, not literal whitespace in text nodes.
+      let open = run.open;
+      for await (const lineBreak of xml.elements(run.open + 1, run.end, ["br"], true)) {
+        const type = await fieldValue(await xml.attribute(lineBreak, "type"));
+        if (type && type !== "textWrapping") continue;
+        await runs.add(await escaped(await text({...run, open, end: lineBreak.first})));
+        await runs.add(await literal("<br>"));
+        open = lineBreak.end;
+      }
+      await runs.add(await escaped(await text({...run, open})));
       await runs.add(await literal((italic ? "</i>" : "") + (bold ? "</b>" : "")));
     }
     return runs.finish();

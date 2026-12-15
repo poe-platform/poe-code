@@ -96,11 +96,14 @@ async function executeFold(context: CommandContext, configuration: FoldCommandOp
     stdout = createOutputOperation(scope, context.stdout);
     stderr = createOutputOperation(scope, context.stderr);
     let diagnostics = 0, filesRead = 0, filesFailed = 0, overheadWork = 0, peakRetained = foldLineBytes + 4, argumentRetention = 0;
+    let pending: Uint8Array[] = [], pendingBytes = 0, delivered = false;
     const chargeWork = (amount: number): void => {
       if (amount > limits.work - overheadWork - (engine?.accounting().work ?? 0)) throw new FoldError('LIMIT', 'Invocation work limit exceeded');
       overheadWork += amount;
     };
     const retain = (amount: number): void => {
+      // Reserve both queued fragments and their eventual contiguous write.
+      amount += pendingBytes * 2;
       if (amount > limits.retainedBytes - (foldLineBytes + 4) - argumentRetention) throw new FoldError('LIMIT', 'Invocation retention limit exceeded');
       peakRetained = Math.max(peakRetained, foldLineBytes + 4 + argumentRetention + amount);
     };
@@ -167,21 +170,37 @@ async function executeFold(context: CommandContext, configuration: FoldCommandOp
       await diagnostic(`fold: ${error.message}\n`);
       return { exitCode: 1, filesRead, filesFailed, accounting: accounting() };
     }
-    const deliver = async (chunks: readonly Uint8Array[], ownedInput: number): Promise<void> => {
-      chargeWork(0);
-      const engOut = (engine as unknown as { outputBytes?: () => number })?.outputBytes?.() ?? engine!.accounting().outputBytes;
-      if (engOut > limits.outputBytes - diagnostics) throw new FoldError('LIMIT', 'Output byte limit exceeded');
-      if (chunks.length === 0) return;
-      let size = 0;
-      for (const bytes of chunks) size += bytes.length;
-      if (!size) return;
-      retain(ownedInput + engine!.accounting().retainedBytes + size * (chunks.length === 1 ? 1 : 2));
+    const flush = async (): Promise<void> => {
+      if (!pendingBytes) return;
+      const chunks = pending, size = pendingBytes;
+      // Detach before writing: a failed/partial sink write must never be retried.
+      pending = []; pendingBytes = 0;
       if (chunks.length === 1) { await writeBytes(stdout!.output, chunks[0]!, signal); return; }
-      chargeWork(size);
       const combined = new Uint8Array(size);
       let offset = 0;
       for (const bytes of chunks) { combined.set(bytes, offset); offset += bytes.length; }
       await writeBytes(stdout!.output, combined, signal);
+    };
+    const deliver = async (chunks: readonly Uint8Array[], ownedInput: number): Promise<void> => {
+      chargeWork(0);
+      const engOut = (engine as unknown as { outputBytes?: () => number })?.outputBytes?.() ?? engine!.accounting().outputBytes;
+      if (engOut > limits.outputBytes - diagnostics) throw new FoldError('LIMIT', 'Output byte limit exceeded');
+      let size = 0;
+      for (const bytes of chunks) size += bytes.length;
+      if (!size) return;
+      const retained = ownedInput + engine!.accounting().retainedBytes;
+      const available = limits.retainedBytes - (foldLineBytes + 4) - argumentRetention - retained;
+      const batch = delivered && size <= 65536 && size * 2 <= available
+        && size <= limits.work - overheadWork - engine!.accounting().work;
+      if (!batch || pendingBytes + size > 65536 || (pendingBytes + size) * 2 > available) await flush();
+      retain(retained + size * (batch || chunks.length > 1 ? 2 : 1));
+      // Charge copies while admitting fragments, so a later engine/budget
+      // failure can still flush the already admitted prefix without more work.
+      if (batch || chunks.length > 1) chargeWork(size);
+      for (const bytes of chunks) if (bytes.length) pending.push(bytes);
+      pendingBytes += size;
+      if (!batch || pendingBytes === 65536) await flush();
+      delivered = true;
     };
     const fileError = async (file: string, error: unknown): Promise<void> => {
       signal.throwIfAborted();
@@ -230,6 +249,7 @@ async function executeFold(context: CommandContext, configuration: FoldCommandOp
       try {
         for (;;) {
           signal.throwIfAborted();
+          await flush();
           let next: IteratorResult<Uint8Array>;
           try { chargeWork(1); next = await iterator.next(); }
           catch (error) { inputFailed = true; await fileError(file, error); break; }
@@ -247,13 +267,22 @@ async function executeFold(context: CommandContext, configuration: FoldCommandOp
             const engIn = (engine as unknown as { inputBytes?: () => number }).inputBytes?.() ?? engine.accounting().inputBytes;
             const engRet = (engine as unknown as { retainedBytes?: () => number }).retainedBytes?.() ?? engine.accounting().retainedBytes;
             context.inputBudget?.check(engIn + unit.byteLength);
-            retain(ownedInput + engRet + unit.byteLength * 2 + 4);
+            const retained = ownedInput + engRet + unit.byteLength * 2 + 4;
+            if (retained + pendingBytes * 2 > limits.retainedBytes - (foldLineBytes + 4) - argumentRetention) await flush();
+            retain(retained);
             await deliver(engine.push(unit), ownedInput);
           }
         }
         retain(ownedInput + engine.accounting().retainedBytes + 4);
         await deliver(engine.endFile(), ownedInput);
-      } catch (error) { escaping = true; throw error; }
+        await flush();
+      } catch (error) {
+        escaping = true;
+        // Preserve prior quanta on input/engine failure, but never emit after
+        // cancellation or registered cleanup has stopped the invocation.
+        if (!signal.aborted) await flush();
+        throw error;
+      }
       finally {
         if (!complete) {
           // readBytes schedules return without waiting after cancellation. Own

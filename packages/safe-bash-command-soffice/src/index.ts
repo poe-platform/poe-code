@@ -3909,7 +3909,8 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", man
     const text = styledText(b.text ?? "", b.styles);
     const css = [
       b.alignment === "center" || b.alignment === "right" ? `text-align:${b.alignment}` : "",
-      b.indent?.left ? `margin-left:${b.indent.left}pt` : ""
+      b.indent?.left ? `margin-left:${b.indent.left}pt` : "",
+      b.indent?.firstLine ? `text-indent:${b.indent.firstLine}pt` : ""
     ].filter(Boolean).join(";");
     const style = css ? ` style="${css}"` : "";
     if (b.kind === "heading") {

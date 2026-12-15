@@ -297,7 +297,7 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
             const tag = await text.isHeading(snapshot, block) ? "h1" : "p", decoder = new TextDecoder("utf-8", { ignoreBOM: true });
             const alignment = rich ? await rtf.alignment(snapshot, block) : undefined;
             const indent = rich ? await rtf.indent(snapshot, block) : undefined;
-            const css = [alignment ? `text-align:${alignment}` : "", indent?.left ? `margin-left:${indent.left}pt` : ""].filter(Boolean).join(";");
+            const css = [alignment ? `text-align:${alignment}` : "", indent?.left ? `margin-left:${indent.left}pt` : "", indent?.firstLine ? `text-indent:${indent.firstLine}pt` : ""].filter(Boolean).join(";");
             yield encoder.encode(`<${tag}${css ? ` style="${css}"` : ""}>`);
             if (rich) yield* styledText(rtf.styles(snapshot, block), range => rtf.streamBlock(snapshot, block, range));
             else for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })));

@@ -30,6 +30,8 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
+`-s OFFSET -l LENGTH` reads only the selected bytes of named files when the filesystem supports range or positioned reads. Negative offsets count from EOF. Stream inputs skip sequentially; skipped stream bytes count toward the input limit.
+
 Reverse writes preserve existing bytes outside decoded ranges. Seekable files support out-of-order addresses; stdout fills forward gaps with zeros. Set `limits.maxInputBytes` to bound admitted data.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

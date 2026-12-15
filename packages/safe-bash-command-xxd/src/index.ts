@@ -1,6 +1,6 @@
 import { openCommandFile } from "safe-bash-contracts/filesystem-descriptor";
 import { openFileOutput, type FileOutput } from "safe-bash-contracts/filesystem-output";
-import { readFuseFileStream, statFusePath } from "@poe-code/safe-fs/runtime-core";
+import { readFuseFileStream, resolveFusePath, statFusePath, type FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 import { isAbsolutePath, validatePath } from "@poe-code/safe-fs/core";
 import {
   CommandArgumentIdentityError,
@@ -255,6 +255,83 @@ async function* range(source: ByteSource, skip: number, count: number, seekable:
     if (!skip && !count) return;
   }
   if (skip && !seekable) throw new SeekError("Sorry, cannot seek.");
+}
+
+async function* fileRange(context: CommandContext, path: string, skip: number, count: number, maxInputBytes: number): ByteSource {
+  if (!skip && !count) return;
+  const { fs, signal } = context;
+  const controls = { signal };
+  const resolved = await resolveFusePath(fs, path, controls);
+  let fh: FuseFileHandle | undefined;
+  let failed = false;
+  try {
+    let positioned = false;
+    if (resolved.attr.type === "file") {
+      if (fs.openReadRange) {
+        signal.throwIfAborted();
+        try {
+          fh = await fs.openReadRange(resolved.ino, BigInt(skip), count === Infinity ? undefined : BigInt(skip) + BigInt(count), controls);
+          positioned = true;
+        } catch (error) {
+          signal.throwIfAborted();
+          if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+        }
+      }
+      if (fh === undefined && fs.openSnapshot) {
+        signal.throwIfAborted();
+        try { fh = await fs.openSnapshot(resolved.ino, controls); }
+        catch (error) {
+          signal.throwIfAborted();
+          if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+        }
+      }
+    }
+    signal.throwIfAborted();
+    if (fh === undefined) fh = await fs.open(resolved.ino, {
+      access: "read", ...(resolved.attr.type === "character" ? { special: "character" } : {}), ...controls,
+    });
+    signal.throwIfAborted();
+    await fs.getattr(resolved.ino, fh, controls);
+    signal.throwIfAborted();
+    try {
+      const info = await fs.fileInfo?.(resolved.ino, fh, controls);
+      positioned ||= info?.seekable === true;
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+    }
+    const handle = fh;
+    const input = (async function* (): ByteSource {
+      let position = positioned ? BigInt(skip) : 0n;
+      let remaining = positioned ? count : Infinity;
+      let reads = 0;
+      while (remaining > 0) {
+        signal.throwIfAborted();
+        const maximum = Math.min(blockSize, remaining);
+        const chunk = await fs.read(resolved.ino, handle, position, maximum, controls);
+        signal.throwIfAborted();
+        if (!(chunk instanceof Uint8Array) || chunk.length > maximum) throw new FsError("EIO", { syscall: "read" });
+        if (!chunk.length) break;
+        position += BigInt(chunk.length);
+        remaining -= chunk.length;
+        yield new Uint8Array(chunk);
+        if (++reads % 32 === 0) await yieldTurn(signal);
+      }
+    })();
+    const budget = new ByteInputBudget(maxInputBytes, context.inputBudget);
+    yield* range(budget.read(input, signal), positioned ? 0 : skip, count, true);
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    try {
+      if (fh !== undefined) await fs.release(resolved.ino, fh).catch(error => {
+        if (!failed) { failed = true; throw error; }
+      });
+    } finally {
+      await resolved.forget().catch(error => { if (!failed) throw error; });
+    }
+  }
 }
 
 async function* rows(source: ByteSource, width: number): ByteSource {
@@ -592,7 +669,6 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
         await descriptor?.release();
       }
     }
-    const input = sources(context, files, maxInputBytes);
     if (skip < 0) {
       if (!files[0] || files[0] === "-") throw new UsageError("negative seek requires an input file");
       const size = (await statFusePath(context.fs, pathOf(context, files[0]), { signal: context.signal })).size;
@@ -602,7 +678,9 @@ export function createXxdCommand(optionsOrMaxBytes?: number | XxdCommandOptions)
       if (skip < 0) throw new SeekError("Sorry, cannot seek.");
     }
     let offset = addOffset(skip, displacement);
-    const source = range(input, skip, count, files.length > 0 && files[0] !== "-");
+    const source = files[0] && files[0] !== "-"
+      ? fileRange(context, pathOf(context, files[0]), skip, count, maxInputBytes)
+      : range(sources(context, files, maxInputBytes), skip, count, false);
     let any = false;
     let includeLength = 0;
     let includeRow = "";

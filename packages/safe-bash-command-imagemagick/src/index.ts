@@ -9854,7 +9854,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 precision = requested < 1 ? 6 : Math.min(100, requested);
             } catch (error) { return { exitCode: 1, stdout: "", stderr: `identify: ${(error as Error).message}\n` }; }
         }
-        else if (a === "-" || (!a.startsWith("-") && !a.startsWith("+"))) {
+        else if (a === "-" || (a.startsWith("-[") && a.endsWith("]")) || (!a.startsWith("-") && !a.startsWith("+"))) {
             let names = [a];
             if (a.startsWith("@")) {
                 if (load) yield { async run() { names = await readImageInputNames(a, load, signal!); } };

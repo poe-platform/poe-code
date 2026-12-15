@@ -1,0 +1,181 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+/AcroForm <<
+/Fields [ 6 0 R ]
+/DA (\057Helv 48 Tf 0 g)
+/DR <<
+/Font <<
+/Helv 4 0 R
+>>
+>>
+/NeedAppearances false
+>>
+/Metadata 11 0 R
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 2
+/Kids [ 3 0 R 8 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 300 200 ]
+/Parent 2 0 R
+/Contents 5 0 R
+/Annots [ 6 0 R ]
+/Metadata 12 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Font
+/Subtype /Type1
+/BaseFont /Helvetica
+/Encoding /WinAnsiEncoding
+>>
+endobj
+5 0 obj
+<<
+/Length 23
+>>
+stream
+0.7 G 29 79 202 72 re S
+endstream
+endobj
+6 0 obj
+<<
+/Type /Annot
+/Subtype /Widget
+/FT /Tx
+/T (sample)
+/V (caf\351 \240 \046 note)
+/Rect [ 30 80 230 150 ]
+/F 4
+/Ff 0
+/Q 1
+/DA (\057Helv 12 Tf 0 g)
+/P 3 0 R
+/BS <<
+/W 0
+>>
+/AP <<
+/N 7 0 R
+>>
+>>
+endobj
+7 0 obj
+<<
+/Type /XObject
+/Subtype /Form
+/FormType 1
+/BBox [ 0 0 200 70 ]
+/Matrix [ 1 0 0 1 0 0 ]
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/Length 72
+>>
+stream
+/Tx BMC q BT 0 g /F1 12 Tf 64.64 4 Td (caf\351 \200 & note) Tj ET Q EMC
+
+endstream
+endobj
+8 0 obj
+<<
+/Type /Page
+/Resources <<
+/Font <<
+/F1 4 0 R
+>>
+>>
+/MediaBox [ 0.0 0.0 300 200 ]
+/Parent 2 0 R
+/Contents 9 0 R
+/Metadata 13 0 R
+>>
+endobj
+9 0 obj
+<<
+/Length 27
+>>
+stream
+0 0 1 rg 10 10 280 180 re f
+endstream
+endobj
+10 0 obj
+<<
+/Producer (pypdf)
+/Title (INFO\055A)
+/CustomTicket (KEEP\055A)
+>>
+endobj
+11 0 obj
+<<
+/Type /Metadata
+/Subtype /XML
+/Length 297
+>>
+stream
+<?xpacket begin="Ôªø" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:qa="urn:pdf-audit:"><qa:marker>DOC-A</qa:marker></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>
+endstream
+endobj
+12 0 obj
+<<
+/Type /Metadata
+/Subtype /XML
+/Length 300
+>>
+stream
+<?xpacket begin="Ôªø" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:qa="urn:pdf-audit:"><qa:marker>PAGE-A-1</qa:marker></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>
+endstream
+endobj
+13 0 obj
+<<
+/Type /Metadata
+/Subtype /XML
+/Length 300
+>>
+stream
+<?xpacket begin="Ôªø" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:qa="urn:pdf-audit:"><qa:marker>PAGE-A-2</qa:marker></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>
+endstream
+endobj
+xref
+0 14
+0000000000 65535 f 
+0000000015 00000 n 
+0000000197 00000 n 
+0000000262 00000 n 
+0000000429 00000 n 
+0000000526 00000 n 
+0000000599 00000 n 
+0000000806 00000 n 
+0000001054 00000 n 
+0000001203 00000 n 
+0000001280 00000 n 
+0000001365 00000 n 
+0000001744 00000 n 
+0000002126 00000 n 
+trailer
+<<
+/Size 14
+/Root 1 0 R
+/Info 10 0 R
+>>
+startxref
+2508
+%%EOF

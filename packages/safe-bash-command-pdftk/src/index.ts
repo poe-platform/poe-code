@@ -1363,7 +1363,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             const singleDoc = PdfDocument.create({ memoryBudget });
             copyPrimaryMetadata(primaryDoc, singleDoc);
             singleDoc.cos.idArray = cosArray([0, 1].map(() => cosHexString(crypto.getRandomValues(new Uint8Array(16)))));
-            singleDoc.copyPagesFrom(primaryDoc, [p - 1]);
+            yield* singleDoc.copyPagesFromSteps(primaryDoc, [p - 1], { preserveCatalog: true });
             if (shouldFlatten) {
                 flattenDocumentFormFields(singleDoc.cos);
             }

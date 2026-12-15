@@ -17,7 +17,7 @@ export async function* retainedBurst(document: PdfRetainedDocument, storage: Sto
     // The compatibility runner publishes only the final value of a repeated
     // filename, and never publishes the stdin/stdout sentinel as a file.
     if (path === "-" || path === report) continue;
-    const copy = await createRetainedPageCopy(document, [index], storage, { signal });
+    const copy = await createRetainedPageCopy(document, [index], storage, { signal, preserveCatalog: true });
     let edited: Awaited<ReturnType<typeof editRetainedDocument>> | undefined;
     let plaintext: PdfFileSource | undefined;
     let failed = false;

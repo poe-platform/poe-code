@@ -9763,8 +9763,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                     continue;
                 }
                 let bytes = if let Some(source) = &mut source {
-                    let mut page = pdf_reader::PageOutput::new(limit);
-                    let Some(bytes) = page.append(source, Some(idx)).ok().and_then(|()| page.finish())
+                    let Some(bytes) = pdf_reader::PageOutput::separate(source, idx, limit)
                     else {
                         return err_out("Error: Could not copy PDF page\n", 1);
                     };

@@ -4,16 +4,16 @@ import { run } from './test-support.js';
 import { parseRules } from './rules.js';
 
 it.each([
-  ['', 0, false],
-  [', stopBy: neighbor', 0, false],
-  [', stopBy: end', 0, true],
-  [', stopBy: {kind: statement_block}', 0, false],
-  [', stopBy: {kind: function_declaration}', 0, true]
-])('limits scan matches and edits with inside {%s}', async (stopBy, status, matched) => {
+  ['', false],
+  [', stopBy: neighbor', false],
+  [', stopBy: end', true],
+  [', stopBy: {kind: statement_block}', false],
+  [', stopBy: {kind: function_declaration}', true]
+])('limits scan matches and edits with inside {%s}', async (stopBy, matched) => {
   const source = '// é\nfunction outer() { f(a); } f(b);';
   const rules = `id: nested\nlanguage: TypeScript\nrule:\n  pattern: f($X)\n  inside: {kind: function_declaration${stopBy}}\nfix: g($X)\n`;
   const result = await run(['scan', '--inline-rules', rules, '--json=compact', '-U', 'a.ts'], { '/a.ts': source });
-  expect(result.exitCode).toBe(status);
+  expect(result.exitCode).toBe(0);
   expect(result.stderr).toBe('');
   const output = JSON.parse(result.stdout);
   expect(output).toHaveLength(matched ? 1 : 0);

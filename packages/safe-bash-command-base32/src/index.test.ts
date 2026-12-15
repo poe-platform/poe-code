@@ -17,3 +17,23 @@ test("base32 help works through the standalone portable factory", async () => {
  assert.equal(result.exitCode, 0, output);
  assert.ok(output.length > 0);
 });
+
+// GNU coreutils 9.4 rejects incomplete groups without emitting their bytes.
+for (const [input, expected, exitCode] of [
+ ["MY", "", 1],
+ ["MZXW6", "", 1],
+ ["MZXW6YTBMY", "fooba", 1],
+ ["MZXW6===", "foo", 0],
+] as const) test(`base32 -d validates the final group in ${input}`, async () => {
+ let stdout = "", stderr = "";
+ const result = await createBase32Command().execute({
+  command: "base32", args: ["-d"], cwd: "/", env: {},
+  fs: createMemoryFuseFileSystem(), stdin: toByteSource(input),
+  stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+  stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+  signal: new AbortController().signal,
+ });
+ assert.equal(stdout, expected);
+ assert.equal(result.exitCode, exitCode);
+ assert.equal(stderr, exitCode === 0 ? "" : "base32: invalid input\n");
+});

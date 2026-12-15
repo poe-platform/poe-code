@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Use `-d` to decode, `-i` to ignore non-alphabet characters, and `-w0` to disable line wrapping. File operands and stdin are byte streams. `limits.maxInputBytes` bounds input consumption; encoding does not encrypt the data.
+Use `-d` to decode, `-i` to ignore non-alphabet characters, and `-w0` to disable line wrapping. Decoding requires complete eight-symbol groups, including `=` padding when needed; a truncated final group returns exit status 1 without emitting that group. File operands and stdin are byte streams. `limits.maxInputBytes` bounds input consumption; encoding does not encrypt the data.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

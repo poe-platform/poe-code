@@ -417,7 +417,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
               if (on && caseMode !== 1n) caseMode = bit;
             } else if (name === "b") inheritedBold ??= on;
             else if (name === "i") inheritedItalic ??= on;
-            else if (!paragraph && name === "vanish") inheritedHidden ??= on;
+            else if (name === "vanish") inheritedHidden ??= on;
             else if (pdf && name === "outline") inheritedOutline ??= on;
             else if (pdf && name === "strike") inheritedStrike ??= on;
             else if (on) active ^= bit;
@@ -432,7 +432,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (background) { active = await highlight(definitions, background, active); highlighted = true; }
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
-      // Resolve bold/italic/outline once per chain, then preserve toggling between style layers.
+      // Resolve bold/italic/outline/hidden once per chain, then preserve toggling between style layers.
       if (inheritedBold) active ^= 2n;
       if (inheritedItalic) active ^= 4n;
       if (inheritedOutline) active ^= 1n << 62n;

@@ -150,14 +150,14 @@ export async function* docxVisibleTokens(xml: RetainedXml, tokens: AsyncIterable
         current = next;
       }
     }
-    const toggle = async (style: RetainedXmlNode | undefined, character = false) => {
+    const toggle = async (style: RetainedXmlNode | undefined) => {
       let hidden = false, specified = false, count = 0;
       while (style && styleDocument) {
         if (++count > styleDocument.nodeCount) throw new Error("Invalid DOCX hidden-text style cycle");
         await yieldTurn(context.signal);
-        // Character chains use the nearest authored setting before toggling layers.
+        // Each chain uses the nearest authored setting before toggling layers.
         const property = await onOff(styleDocument, await child(styleDocument, await child(styleDocument, style, "rPr"), "vanish"));
-        if (property && (!character || !specified)) hidden = !hidden;
+        if (!specified && property !== undefined) hidden = property;
         specified ||= property !== undefined;
         style = await lookup(styleDocument, await child(styleDocument, style, "basedOn"));
       }
@@ -176,7 +176,7 @@ export async function* docxVisibleTokens(xml: RetainedXml, tokens: AsyncIterable
         const properties = await child(document, run, "rPr");
         const direct = await onOff(document, await child(document, properties, "vanish"));
         const style = await lookup(document, await child(document, properties, "rStyle"));
-        const characterToggle = await toggle(style, true);
+        const characterToggle = await toggle(style);
         const hidden = direct ?? (table && !paragraphToggle.specified && !characterToggle.specified ? table === 2n : paragraphHidden !== characterToggle.hidden);
         if (hidden) { hiddenRuns = true; await discarded.set(BigInt(run.name.start), 1n); }
         else for await (const content of document.children(run)) {

@@ -8,10 +8,10 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const hidden = (value: number | null) => value === null ? "" : `<w:vanish w:val="${value}"/>`;
 const style = (kind: string, id: string, base: string, value: number | null) => `<w:style w:type="${kind}" w:styleId="${id}">${base ? `<w:basedOn w:val="${base}"/>` : ""}<w:rPr>${hidden(value)}</w:rPr></w:style>`;
-// Recorded LibreOffice WASM 2.7.2 controls: nearest authored hidden in the character chain,
+// Recorded LibreOffice WASM 2.7.2 controls: nearest authored hidden in each style chain,
 // with a separate toggle between paragraph and character layers.
 const cases: {name: string; styles: string; paragraph: string; character: string; direct: number | null; expected: number}[] = [];
-for (const kind of ["character"]) {
+for (const kind of ["character", "paragraph"]) {
   for (const [parent, child, deep, expected] of [
     [0, 0, false, 0], [0, 1, false, 1], [1, 0, false, 0], [1, 1, false, 1],
     [0, null, false, 0], [1, null, false, 1], [1, 0, true, 0], [1, 1, true, 1]
@@ -22,9 +22,9 @@ for (const kind of ["character"]) {
     character: kind === "character" ? deep ? "Leaf" : "Child" : "", direct: null, expected
   });
 }
-for (const child of [0, 1]) for (const direct of [0, 1]) cases.push({
-  name: `parent=1 child=${child} direct=${direct}`, styles: style("character", "Parent", "", 1) + style("character", "Child", "Parent", child),
-  paragraph: "", character: "Child", direct, expected: direct
+for (const kind of ["character", "paragraph"]) for (const child of [0, 1]) for (const direct of [0, 1]) cases.push({
+  name: `${kind} parent=1 child=${child} direct=${direct}`, styles: style(kind, "Parent", "", 1) + style(kind, "Child", "Parent", child),
+  paragraph: kind === "paragraph" ? "Child" : "", character: kind === "character" ? "Child" : "", direct, expected: direct
 });
 for (const direct of [null, 0, 1]) cases.push({
   name: `cross-layer direct=${direct}`, styles: style("paragraph", "Paragraph", "", 1) + style("character", "Character", "", 1),
@@ -69,6 +69,8 @@ for (const route of ["command", "sync"] as const) for (const test of cases) it(`
   assert.deepEqual(actual, await convert(fixture(test, true), route), "matches direct formatting glyphs, origins and geometry");
 });
 for (const route of ["file", "async"] as const) it(`preserves resolved hidden chains through ${route}`, async () => {
-  const input = fixture(cases[7]!);
-  assert.deepEqual(await convert(input, route), await convert(input, "command"));
+  for (const index of [7, 15]) {
+    const input = fixture(cases[index]!);
+    assert.deepEqual(await convert(input, route), await convert(input, "command"));
+  }
 });

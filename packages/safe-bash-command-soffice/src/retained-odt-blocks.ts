@@ -611,7 +611,7 @@ export async function retainOdtBlocks(xml: RetainedXml, storage: PagedStorage, s
       } else if (token.kind === "end-name" && await index.name(token.range) === "span" && stack) {
         const bytes = await storage.read(stack, 50), view = new DataView(bytes.buffer, bytes.byteOffset, 50);
         textPosition = Number.isNaN(view.getFloat64(33)) ? undefined : {offset: view.getFloat64(33), scale: view.getFloat64(41)};
-        stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = bytes[49] === 255 ? undefined : bytes[49] === 2 ? 2 : !!bytes[49]; strike = !!(bytes[32]! & 2); hidden = !!(bytes[32]! & 4); outline = !!(bytes[32]! & 8); shadow = !!(bytes[32]! & 16); relief = bytes[32]! & 32 ? "embossed" : bytes[32]! & 64 ? "engraved" : bytes[32]! & 128 ? "none" : undefined;
+        stack = view.getFloat64(0); size = view.getFloat64(8) || undefined; italic = !!view.getFloat64(16); bold = Number.isNaN(view.getFloat64(24)) ? undefined : !!view.getFloat64(24); underline = bytes[49] === 255 ? undefined : bytes[49]! > 1 ? bytes[49] : !!bytes[49]; strike = !!(bytes[32]! & 2); hidden = !!(bytes[32]! & 4); outline = !!(bytes[32]! & 8); shadow = !!(bytes[32]! & 16); relief = bytes[32]! & 32 ? "embossed" : bytes[32]! & 64 ? "engraved" : bytes[32]! & 128 ? "none" : undefined;
       } else if (token.kind === "start-name" && await index.name(token.range) === "tab") {
         if (hidden) continue;
         const position = await storage.append(new Uint8Array([9]));

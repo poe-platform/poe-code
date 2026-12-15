@@ -2029,6 +2029,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : active.underline && active.underline < 4 && !(active.underline === 1 && active.outline) && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
           const local = offset < 0 ? localUnderline && active.underline === 1
             : bodyPaint && !!textOriginOffset && !active.characterSpacing && !active.rotation;
+          // Untracked body strikes use the full layout span in integer 720dpi units.
+          // The supplied width includes layout loss; glyph paint advances stay unchanged.
+          const deviceStrike = offset > 0 && local && !active.autoKerning && !active.verticalAlign
+            && !active.smallCaps && !active.emphasis && !wordSpacing;
           const lineY = (local ? 0 : y + rise) + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
           const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
           const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : paintSize * 0.05;
@@ -2048,7 +2052,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           else {
             if (local) await pdf.append(`1 0 0 1 ${lineLeft + textOriginOffset} ${y + rise} cm\n`);
-            await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? offset < 0 && deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
+            await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? offset < 0 && deviceUnderline || deviceStrike ? Math.trunc(width * 10 + 1e-9) / 10 : lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
           }
           await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }

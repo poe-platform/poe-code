@@ -2417,8 +2417,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const strike = active?.fontStrike ? docxFontStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : active?.strike === true ? docxSingleStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               for (const offset of doubleStrike?.offsets ?? (active?.strike ? [spaceSize * 0.3] : [])) {
                 const local = bodyPaint && !!textOriginOffset && !active?.characterSpacing && !active?.rotation;
+                const deviceStrike = local && !active?.autoKerning && !active?.verticalAlign
+                  && !active?.smallCaps && !active?.emphasis && !wordSpacing;
                 const lineY = (local ? 0 : y + rise) + (strike ? Math.round(strike.offset * 20) / 20 : offset);
-                page.drawLine({x1: local ? 0 : x, x2: local ? advance : x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? spaceSize * 0.05});
+                page.drawLine({x1: local ? 0 : x, x2: local ? deviceStrike ? Math.trunc((advance + spaceLayoutLoss) * 10 + 1e-9) / 10 : advance : x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? spaceSize * 0.05});
                 if (local) {
                   const content = page.getContentAst(), drawing = content.pop()!;
                   content.push({kind: "graphics-group", ops: [
@@ -2445,6 +2447,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             offset = text.indexOf(word, offset);
             const limit = offset + word.length;
             let invisibleControl = bodyPaint ? Math.min(...[text.indexOf("\u00ad", offset), text.indexOf("\u200b", offset), text.indexOf("\u2060", offset), text.indexOf("\ufeff", offset)].filter(position => position >= 0), limit) : limit;
+            let strikeEnd = offset, strikeLeft = x, strikeWidth = 0;
             while (offset < limit) {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const style = styles[styleIndex];
@@ -2497,6 +2500,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               let end = Math.min(limit, active ? active.end : style?.start ?? limit);
               end = Math.min(end, invisibleControl + (paintHyphen ? 1 : 0));
+              const strikeStart = offset >= strikeEnd;
+              if (strikeStart) strikeEnd = end;
               if (quantizedTracking || active?.rotation || active?.emphasis || active?.characterSpacing || !block.pagePosition && active?.verticalAlign) end = Math.min(end, offset + String.fromCodePoint(text.codePointAt(offset)!).length);
               // Keep standard-font spans intact and paint Unicode with its own
               // embedded face, matching the character metrics used for layout.
@@ -2639,14 +2644,22 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   underlineGap = 0;
                   const doubleStrike = active?.strike === "double" ? docxDoubleStrike(segment.size, bold, italic, active.fontFamily) : undefined;
                   const strike = active?.fontStrike ? docxFontStrike(segment.size, bold, italic, active.fontFamily) : active?.strike === true ? docxSingleStrike(segment.size, bold, italic, active.fontFamily) : undefined;
-                  for (const offset of doubleStrike?.offsets ?? (active?.strike ? [segment.size * 0.3] : [])) {
-                    const local = bodyPaint && !!textOriginOffset && !active?.characterSpacing && !active?.rotation;
+                  const local = bodyPaint && !!textOriginOffset && !active?.characterSpacing && !active?.rotation;
+                  const deviceStrike = local && !active?.autoKerning && !active?.verticalAlign
+                    && !active?.smallCaps && !active?.emphasis && !wordSpacing;
+                  // Individual glyph paint positions still share one untracked text layout.
+                  // Paint its strike after the last glyph, using the accumulated layout span.
+                  if (deviceStrike && quantizedTracking) {
+                    if (strikeStart) { strikeLeft = x; strikeWidth = 0; }
+                    strikeWidth += advance + segmentLayoutLoss;
+                  }
+                  for (const offset of !deviceStrike || !quantizedTracking || end === strikeEnd ? doubleStrike?.offsets ?? (active?.strike ? [segment.size * 0.3] : []) : []) {
                     const lineY = (local ? 0 : y + rise) + (strike ? Math.round(strike.offset * 20) / 20 : offset);
-                    page.drawLine({x1: local ? 0 : x, x2: local ? advance : x + advance, y1: lineY, y2: lineY, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? segment.size * 0.05});
+                    page.drawLine({x1: local ? 0 : x, x2: local ? deviceStrike ? Math.trunc((quantizedTracking ? strikeWidth : advance + segmentLayoutLoss) * 10 + 1e-9) / 10 : advance : x + advance, y1: lineY, y2: lineY, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? segment.size * 0.05});
                     if (local) {
                       const content = page.getContentAst(), drawing = content.pop()!;
                       content.push({kind: "graphics-group", ops: [
-                        {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, x + textOriginOffset, y + rise].map(value => cosNumber(value))}, drawing
+                        {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, (deviceStrike && quantizedTracking ? strikeLeft : x) + textOriginOffset, y + rise].map(value => cosNumber(value))}, drawing
                       ]});
                       page.setContentAst(content);
                     }

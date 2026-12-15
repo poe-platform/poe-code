@@ -120,7 +120,7 @@ for (const mode of ["command", "sync"] as const) {
     assert.equal(page.paths.length, 6, "two strokes across each word and the space");
     for (const path of page.paths) assert.ok(Math.abs(path.strokeWidth - size / 30) < 0.001);
     const first = page.glyphs[0]!, last = page.glyphs.at(-1)!;
-    // Native PDF and original Liberation Sans hmtx integer advances agree on this span.
+    // Decorations do not change the recorded glyph span.
     assert.ok(Math.abs(last.matrix[4] + last.advanceWidth - first.matrix[4] - 104.004 * size / 12) < 0.001);
   });
 
@@ -161,8 +161,8 @@ for (const mode of ["command", "sync"] as const) {
         assert.ok(path.strokeColor && path.strokeWidth > 0);
         const points = path.segments.filter(s => s.kind === "move" || s.kind === "line");
         assert.equal(points.length, 2);
-        assert.ok(Math.abs(points[0]!.x - (target[0]!.matrix[4] - 0.1)) < 0.001);
-        assert.ok(Math.abs(points[1]!.x - (display.glyphs[13]!.matrix[4] - 0.1)) < 0.001);
+        assert.ok(Math.abs(points[0]!.x - target[0]!.matrix[4]) < 0.001);
+        assert.ok(Math.abs(points[1]!.x - display.glyphs[13]!.matrix[4]) < 0.1, "device width stays within one 720dpi unit of the following text");
         assert.ok(points.every(p => p.y > target[0]!.baselineY + 1 && p.y < target[0]!.baselineY + 5));
       }
     });
@@ -204,7 +204,7 @@ for (const mode of ["command", "sync"] as const) {
       const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
       const struck = page.paths.filter(path => path.segments.every(s => (s.kind === "move" || s.kind === "line") && s.y > 720));
       assert.equal(struck.length, 3 * strokes, "both words and their separator have strike paths");
-      assert.equal(page.paths.length, 3 * (strokes + 1), "underline and strike both survive");
+      assert.equal(page.paths.length, 3 * strokes + 1, "one continuous underline accompanies the strike fragments");
       for (const glyph of page.glyphs.slice(7, 16)) {
         const middle = (glyph.bbox[0] + glyph.bbox[2]) / 2;
         assert.ok(struck.some(path => {

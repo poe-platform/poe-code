@@ -68,12 +68,15 @@ export async function retainPptxGradient(index: OfficeXml, fill: OfficeElement, 
 
 export async function paintPptxGradient(pdf: RetainedPdf, stops: SlideRecords, first: number, count: number,
   angle: number, scaled: boolean, x: number, top: number, width: number, height: number, flipH: boolean, flipV: boolean) {
-  const radians = angle * Math.PI / 180, dx = Math.cos(radians), dy = -Math.sin(radians);
-  const w = scaled ? 1 : width, h = scaled ? 1 : height;
-  const length = Math.abs(w * dx) + Math.abs(h * dy);
+  const radians = angle * Math.PI / 180;
+  // DrawingML scales the direction before normalization, in physical page units.
+  // Stretching unit-square shading instead would invert the aspect-ratio effect.
+  const vx = Math.cos(radians) * (scaled ? width : 1), vy = -Math.sin(radians) * (scaled ? height : 1);
+  const magnitude = Math.hypot(vx, vy), dx = vx / magnitude, dy = vy / magnitude;
+  const length = Math.abs(width * dx) + Math.abs(height * dy);
   const start = (await stops.get(first))[0]!, end = (await stops.get(first + count - 1))[0]!;
-  const coords = [w / 2 + dx * length * (start - 0.5), h / 2 + dy * length * (start - 0.5),
-    w / 2 + dx * length * (end - 0.5), h / 2 + dy * length * (end - 0.5)];
+  const coords = [width / 2 + dx * length * (start - 0.5), height / 2 + dy * length * (start - 0.5),
+    width / 2 + dx * length * (end - 0.5), height / 2 + dy * length * (end - 0.5)];
   const rgb = (color: number) => [16, 8, 0].map(shift => formatPdfNumber((color >> shift & 255) / 255)).join(" ");
   async function* dictionary() {
     yield `<< /ShadingType 2 /ColorSpace /DeviceRGB /Coords [${coords.map(formatPdfNumber).join(" ")}] /Domain [${start} ${end}] /Extend [true true] /Function << /FunctionType 3 /Domain [${start} ${end}] /Functions [`;
@@ -89,6 +92,6 @@ export async function paintPptxGradient(pdf: RetainedPdf, stops: SlideRecords, f
     for (let i = 1; i < count; i++) yield "0 1 ";
     yield "] >> >>";
   }
-  await pdf.append(`${[width / w * (flipH ? -1 : 1), 0, 0, height / h * (flipV ? -1 : 1), x + (flipH ? width : 0), top - (flipV ? 0 : height)].map(formatPdfNumber).join(" ")} cm\n`);
+  await pdf.append(`${[flipH ? -1 : 1, 0, 0, flipV ? -1 : 1, x + (flipH ? width : 0), top - (flipV ? 0 : height)].map(formatPdfNumber).join(" ")} cm\n`);
   await pdf.shading(dictionary());
 }

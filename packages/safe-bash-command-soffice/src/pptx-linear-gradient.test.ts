@@ -9,9 +9,9 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from 
 function gradient(angle = 0, stops: readonly (readonly [number, string])[] = [[0, "FF0000"], [100000, "0000FF"]], scaled = true) {
   return `<a:gradFill><a:gsLst>${stops.map(([position, color]) => `<a:gs pos="${position}"><a:srgbClr val="${color}"/></a:gs>`).join("")}</a:gsLst><a:lin ang="${angle}" scaled="${Number(scaled)}"/></a:gradFill>`;
 }
-function deck(fill: string, geometry = "rect", rotation = 0) {
+function deck(fill: string, geometry = "rect", {rotation = 0, width = 288, height = 144, flipH = false, flipV = false} = {}) {
   const encode = (text: string) => new TextEncoder().encode(text);
-  const shape = (x: number, paint: string, text: string) => `<p:sp><p:spPr><a:xfrm rot="${rotation}"><a:off x="${x * 12700}" y="914400"/><a:ext cx="3657600" cy="1828800"/></a:xfrm><a:prstGeom prst="${geometry}"/>${paint}<a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="2400"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:rPr><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
+  const shape = (x: number, paint: string, text: string) => `<p:sp><p:spPr><a:xfrm rot="${rotation}" flipH="${Number(flipH)}" flipV="${Number(flipV)}"><a:off x="${x * 12700}" y="914400"/><a:ext cx="${width * 12700}" cy="${height * 12700}"/></a:xfrm><a:prstGeom prst="${geometry}"/>${paint}<a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="2400"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:rPr><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
   return createStoredZipArchive({
     "ppt/presentation.xml": encode('<p:presentation><p:sldSz cx="12192000" cy="6858000"/></p:presentation>'),
     "ppt/slides/slide1.xml": encode(`<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree>${shape(72, fill, "Gradient")}${shape(500, '<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>', "Solid")}</p:spTree></p:cSld></p:sld>`)
@@ -47,7 +47,9 @@ for (const [name, fill, points] of [
   ["vertical", gradient(5400000), [[216, 80, [240, 0, 15]], [216, 205, [18, 0, 237]]]],
   ["reversed", gradient(10800000), [[90, 170, [16, 0, 239]], [340, 170, [238, 0, 17]]]],
   ["upward", gradient(16200000), [[216, 80, [15, 0, 240]], [216, 205, [237, 0, 18]]]],
-  ["scaled diagonal", gradient(2700000), [[288, 108, [128, 0, 128]], [144, 180, [128, 0, 128]]]],
+  // At these offsets from the center, projection onto (width, height)
+  // covers 15% of the corner-to-corner gradient span in either direction.
+  ["scaled diagonal", gradient(2700000), [[288, 108, [89, 0, 166]], [144, 180, [166, 0, 89]]]],
   ["unscaled diagonal", gradient(2700000, undefined, false), [[288, 108, [106, 0, 149]], [144, 180, [149, 0, 106]]]],
   ["interior and intermediate stops", gradient(0, [[20000, "FF0000"], [50000, "00FF00"], [80000, "0000FF"]]),
     [[90, 170, [255, 0, 0]], [173, 170, [127, 128, 0]], [216, 170, [0, 254, 1]], [340, 170, [0, 0, 255]]]]
@@ -65,10 +67,50 @@ for (const [name, fill, points] of [
   } finally { await fs.destroy(); }
 });
 
+for (const [width, height] of [[288, 96], [96, 288], [144, 144]] as const)
+for (const angle of [30, 45])
+for (const scaled of [false, true]) it(`uses the authored direction for ${width}x${height}, ${angle} degrees, scaled=${scaled}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.pptx", deck(gradient(angle * 60000, undefined, scaled), "rect", {width, height}));
+    const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
+    assert.equal(result.exitCode, 0);
+    const raster = decodePngImage(PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).renderToPng({scale: 1}));
+    const blue = (x: number, y: number) => raster.data[(y * raster.width + x) * 4 + 2]!;
+    const x = 72 + width / 2, y = 72 + height / 2;
+    const dx = blue(x + 24, y) - blue(x, y), dy = blue(x, y + 24) - blue(x, y);
+    // DrawingML's physical vector is (w*cos(angle), h*sin(angle)) when scaled.
+    // Compare color derivatives, independently of the PDF shading endpoints.
+    const slope = (scaled ? height / width : 1) * (angle === 45 ? 1 : 1 / Math.sqrt(3));
+    assert.ok(dx > 0 && dy > 0, `positive authored direction: dx=${dx}, dy=${dy}`);
+    assert.ok(Math.abs(dy - slope * dx) <= 3, `dx=${dx}, dy=${dy}, expected dy/dx=${slope}`);
+  } finally { await fs.destroy(); }
+});
+
+for (const [flipH, flipV, rotation, slope, signX] of [
+  [true, false, 0, -1 / 3, -1],
+  [false, true, 0, -1 / 3, 1],
+  [true, true, 0, 1 / 3, -1],
+  [false, false, 5400000, -3, -1],
+  [true, false, 5400000, 3, -1]
+] as const) it(`transforms the scaled gradient with flipH=${flipH}, flipV=${flipV}, rotation=${rotation}`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.pptx", deck(gradient(2700000), "rect", {width: 288, height: 96, flipH, flipV, rotation}));
+    const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
+    assert.equal(result.exitCode, 0);
+    const raster = decodePngImage(PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).renderToPng({scale: 1}));
+    const blue = (x: number, y: number) => raster.data[(y * raster.width + x) * 4 + 2]!;
+    const dx = blue(240, 120) - blue(216, 120), dy = blue(216, 144) - blue(216, 120);
+    assert.ok(dx * signX > 0, `transformed x direction: ${dx}`);
+    assert.ok(Math.abs(dy - slope * dx) <= 3, `dx=${dx}, dy=${dy}, expected dy/dx=${slope}`);
+  } finally { await fs.destroy(); }
+});
+
 it("clips gradients to the rotated shape while keeping text readable", async () => {
   const fs = createMemoryFuseFileSystem();
   try {
-    await writeFuseFile(fs, "/input.pptx", deck(gradient(), "ellipse", 5400000));
+    await writeFuseFile(fs, "/input.pptx", deck(gradient(), "ellipse", {rotation: 5400000}));
     const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
     assert.equal(result.exitCode, 0);
     const page = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0), raster = decodePngImage(page.renderToPng({scale: 1}));

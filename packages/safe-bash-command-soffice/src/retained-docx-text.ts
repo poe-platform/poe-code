@@ -927,7 +927,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (prefix.length < 8) prefix += text.slice(0, 8 - prefix.length);
       section ||= (tail + text).includes("section"); tail = text.slice(-6);
     }
-    return { heading: prefix.startsWith("heading"), title: !html && span.size === 5 && prefix === "title", subtitle: span.size === 8 && prefix === "subtitle", normal: span.size === 6 && prefix === "normal", section };
+    return { heading: prefix.startsWith("heading"), title: !html && span.size === 5 && prefix === "title", subtitle: !html && span.size === 8 && prefix === "subtitle", normal: span.size === 6 && prefix === "normal", section };
   };
   const attributeIn = async (owner: OfficeXml, element: OfficeElement, tag: string, insensitive = false) => {
     for await (const child of owner.elements(element.open + 1, element.end, [tag], true, true, insensitive)) {

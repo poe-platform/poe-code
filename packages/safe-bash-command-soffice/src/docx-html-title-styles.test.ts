@@ -5,13 +5,17 @@ import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, runSofficeFileCli} from "./index.js";
 import {parseHtmlBlocks} from "./html.js";
 
-// Recorded LibreOffice WASM source outlines: body-level Title styles have no
+// Recorded LibreOffice WASM source outlines: body-level Title/Subtitle styles have no
 // outline; explicit outline level 0 and Heading1 remain level-one headings.
 const cases = [
   {id: "Title", name: "Title", level: 9},
   {id: "Title", name: "Ordinary", level: 9},
   {id: "Custom", name: "Title", level: 9},
   {id: "Title", name: "Title", level: 0},
+  {id: "Subtitle", name: "Subtitle", level: 9},
+  {id: "Subtitle", name: "Ordinary", level: 9},
+  {id: "Custom", name: "Subtitle", level: 9},
+  {id: "Subtitle", name: "Subtitle", level: 0},
   {id: "Normal", name: "Normal", level: 9},
   {id: "Heading1", name: "Heading 1", level: 0}
 ];
@@ -20,7 +24,7 @@ const sinks = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Arra
 
 for (const route of ["command", "file"] as const)
 for (const test of cases)
-it(`exports Title semantics ${test.id}/${test.name} outline ${test.level} (${route})`, async () => {
+it(`exports title-style semantics ${test.id}/${test.name} outline ${test.level} (${route})`, async () => {
   const input = createStoredZipArchive({
     "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr><w:pStyle w:val="${test.id}"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="24"/><w:b/></w:rPr><w:t>Document &lt;&amp;&gt;</w:t></w:r></w:p></w:body></w:document>`),
     "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="paragraph" w:styleId="${test.id}"><w:name w:val="${test.name}"/><w:pPr><w:outlineLvl w:val="${test.level}"/></w:pPr></w:style></w:styles>`)

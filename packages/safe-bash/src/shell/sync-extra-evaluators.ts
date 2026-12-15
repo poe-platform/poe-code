@@ -3154,6 +3154,7 @@ const syncExtraRuntimeMethods = {
     return length;
   },
   isPureExternalStageCommand(command: Command, rawState: State): boolean {
+    if (rawState.keyword) return false;
     if ( command.kind !== "simple" || command.redirects.length > 0 || command.words.length === 0 || rawState.externalInvocation || this.middleware.length > 0 || hasActiveExtensions(rawState)) {
       return false;
     }
@@ -3807,7 +3808,7 @@ const syncExtraRuntimeMethods = {
   },
   tryFastExecuteCommandSync(this: any, command: Command, state: State, originalIO: IO, fileShortcut: boolean, terminal: any, diagnosticLine: number): number | Promise<number> | undefined {
     if (state.disabledBuiltins?.size) return undefined;
-    if (state.xtrace) return undefined;
+    if (state.xtrace || state.keyword) return undefined;
     if (command.kind === "simple") {
       const _pendingFnList = ((stateMonitor(state)?.raw ?? state) as { _syncPendingFunctionResumes?: Array<Parameters<NonNullable<Runtime["dispatchFastFunction"]>>[5]> })._syncPendingFunctionResumes;
       if ((_pendingFnList?.length ?? 0) > 0 && command.words[0]?.plain === _pendingFnList![_pendingFnList!.length - 1]!.name) {

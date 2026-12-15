@@ -6006,7 +6006,7 @@ export class Runtime {
   async simple( command: Extract<Command, { kind: "simple" }>, state: State, originalIO: IO, inputs: Set<{ close(): void | Promise<void> }>, outputs: Set<OutputFinalizer>, snapshotHolder: { scope?: InvocationScope; finish?: () => void; persistentRedirects?: boolean }, fileShortcut = false, terminal?: IO["terminal"], ): Promise<number> {
     state.substitutionStatus = 0;
     const firstAssignment = command.words.length > 0 ? (getArrayAssignment(command.words[0]!) ?? this.assignment(command.words[0]!)) : undefined;
-    if (!firstAssignment && command.redirects.length === 0 && !fileShortcut) {
+    if (!state.keyword && !firstAssignment && command.redirects.length === 0 && !fileShortcut) {
       const commandWords = command.words;
       let declarationIndex = 0;
       if (commandWords.length > 0) {
@@ -6080,7 +6080,13 @@ export class Runtime {
       if (!assignment) break;
       assignments.push(assignment);
     }
-    const commandWords = wordIndex === 0 ? command.words : wordIndex === command.words.length ? emptyWords : command.words.slice(wordIndex);
+    let commandWords = wordIndex === 0 ? command.words : wordIndex === command.words.length ? emptyWords : command.words.slice(wordIndex);
+    if (state.keyword) commandWords = commandWords.filter(word => {
+      const assignment = this.assignment(word);
+      if (!assignment) return true;
+      assignments.push(assignment);
+      return false;
+    });
     let declarationIndex = 0;
     if (commandWords.length > 0) {
       while ((commandWords[declarationIndex]?.plain === "command" || commandWords[declarationIndex]?.plain === "builtin") && !state.extensions?.builtins.has(commandWords[declarationIndex]!.plain!)) {

@@ -199,6 +199,10 @@ export async function resolveBundleGraph(rootDir, packageJsons, fileSystem = { r
         }
         // Asset patterns retain package resolution; they have no source module.
         if (typeof built === "string" && subpath.endsWith("*") && built.endsWith("*") && !built.startsWith("./dist/")) continue;
+        if (!prebuilt && typeof built === "string" && built.startsWith("./src/") && built.endsWith(".ts")) {
+          alias[specifier] = path.join(packagesDir, dir, built);
+          continue;
+        }
         if (typeof built !== "string" || !built.startsWith("./dist/") || !built.endsWith(".js")) {
           throw new Error(
             `${pkg.name} export "${subpath}" must target ./dist/*.js to be bundled from source, got ${JSON.stringify(target)}`

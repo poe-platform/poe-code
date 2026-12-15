@@ -336,6 +336,19 @@ describe("findUnreachableBundleOutputs", () => {
 });
 
 describe("resolveBundleGraph", () => {
+  it.each(["node", "browser", "workerd"])("resolves direct TypeScript exports under the %s conditions", async condition => {
+    const { alias } = await resolveBundleGraph("/repo", [{ dir: "audit", pkg: {
+      name: "private-audit", private: true, exports: {
+        ".": { workerd: null, browser: null, node: "./src/index.ts" },
+        "./measurement": { workerd: null, browser: null, node: "./src/measurement.ts" },
+      },
+    } }], createFileSystem({}), [condition]);
+    expect(alias).toEqual(condition === "node" ? {
+      "private-audit": "/repo/packages/audit/src/index.ts",
+      "private-audit/measurement": "/repo/packages/audit/src/measurement.ts",
+    } : {});
+  });
+
   it("resolves nested source modules behind a standard workspace wildcard export", async () => {
     const volume = Volume.fromJSON({
       "/repo/package.json": JSON.stringify({ dependencies: {} }),

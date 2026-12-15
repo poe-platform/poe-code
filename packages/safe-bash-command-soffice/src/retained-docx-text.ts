@@ -778,18 +778,19 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           await runs.add(await literal('">'));
         }
       }
-      let {bold, italic, underline, strike} = await runStyle(run);
+      let {bold, italic, underline, strike, verticalAlign} = await runStyle(run);
       if (runProperties) for await (const content of xml.elements(run.open + 1, run.end, ["t", "tab", "br", "cr", "noBreakHyphen", "softHyphen"])) {
         const inherited = await runProperties.runs.get(BigInt(content.name.start));
         if (inherited !== undefined) {
           bold = Boolean(inherited & 2n);
           italic = Boolean(inherited & 4n);
           strike = Boolean(inherited & (1n << 42n));
+          verticalAlign = ((inherited >> 48n) & 3n) === 1n ? "superscript" : undefined;
         }
         underline = Number((await runProperties.underlines.get(BigInt(content.name.start)) ?? 0n) >> 25n);
         break;
       }
-      await runs.add(await literal((bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "") + (strike === true ? "<s>" : "")));
+      await runs.add(await literal((verticalAlign === "superscript" ? "<sup>" : "") + (bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "") + (strike === true ? "<s>" : "")));
       // Split at authored wrapping breaks, not literal whitespace in text nodes.
       let open = run.open;
       for await (const lineBreak of xml.elements(run.open + 1, run.end, ["br"], true)) {
@@ -800,7 +801,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         open = lineBreak.end;
       }
       await runs.add(await escaped(await text({...run, open})));
-      await runs.add(await literal((strike === true ? "</s>" : "") + (underline === 1 ? "</u>" : "") + (italic ? "</i>" : "") + (bold ? "</b>" : "")));
+      await runs.add(await literal((strike === true ? "</s>" : "") + (underline === 1 ? "</u>" : "") + (italic ? "</i>" : "") + (bold ? "</b>" : "") + (verticalAlign === "superscript" ? "</sup>" : "")));
     }
     if (anchorOpen) await runs.add(await literal("</a>"));
     return runs.finish();

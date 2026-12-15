@@ -430,9 +430,10 @@ type Stmt =
   | { kind: "continue" }
   | { kind: "halt" }
   | { kind: "auto"; names: { name: string; array: boolean }[] }
-  | { kind: "define"; name: string; params: { name: string; array: boolean }[]; body: Stmt };
+  | { kind: "define"; name: string; void: boolean; params: { name: string; array: boolean; reference: boolean }[]; body: Stmt };
 
 class BcParser {
+  private voidFunction = false;
   private pos = 0;
   private errorLine = 1;
   constructor(private readonly tokens: readonly Token[]) {}
@@ -512,26 +513,36 @@ class BcParser {
         while (this.matchPunct(";")) { /* Consume statement separators. */ }
       }
       return { kind: "block", stmts };
+      const isVoid = this.matchId("void");
     }
     if (this.matchId("define")) {
       const nameTok = this.next();
       if (nameTok?.type !== "id") throw new SyntaxError("expected function name after define");
       if (!this.matchPunct("(")) throw new SyntaxError("expected '(' after function name");
-      const params: { name: string; array: boolean }[] = [];
+      const params: Extract<Stmt, { kind: "define" }>["params"] = [];
+          const reference = this.peek()?.type === "op" && this.peek()?.value === "*";
+          if (reference) this.next();
       if (!this.matchPunct(")")) {
         while (true) {
           const p = this.next();
           if (p?.type !== "id") throw new SyntaxError("expected parameter name");
           const array = this.matchPunct("[");
           if (array && !this.matchPunct("]")) throw new SyntaxError("expected ']' in parameter list");
-          params.push({ name: p.name ?? "", array });
+          if (reference && !array) throw new SyntaxError("reference parameter must be an array");
+          params.push({ name: p.name ?? "", array, reference });
           if (this.matchPunct(")")) break;
           if (!this.matchPunct(",")) throw new SyntaxError("expected ',' or ')' in parameter list");
         }
       }
       while (this.matchPunct(";")) { /* Consume statement separators. */ }
-      const body = this.parseStmt();
-      return { kind: "define", name: nameTok.name ?? "", params, body };
+      const previousVoid = this.voidFunction;
+      this.voidFunction = isVoid;
+      try {
+        const body = this.parseStmt();
+        return { kind: "define", name: nameTok.name ?? "", void: isVoid, params, body };
+      } finally {
+        this.voidFunction = previousVoid;
+      }
     }
     if (this.matchId("auto")) {
       const names: { name: string; array: boolean }[] = [];
@@ -588,6 +599,7 @@ class BcParser {
     if (this.matchId("return")) {
       const next = this.peek();
       if (!next || (next.type === "punct" && ((next.value ?? "") === ";" || (next.value ?? "") === "}"))) {
+      if (this.voidFunction) throw new SyntaxError("return expression in a void function");
         return { kind: "return" };
       }
       return { kind: "return", value: this.parseExpr() };
@@ -822,7 +834,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
     let last: DecimalValue = ZERO;
     const globals = new Map<string, DecimalValue>();
     const arrays = new Map<string, Map<string, DecimalValue>>();
-    const funcs = new Map<string, { params: { name: string; array: boolean }[]; body: Stmt }>();
+    const funcs = new Map<string, Extract<Stmt, { kind: "define" }>>();
     const callStack: { ibase: number; scalars: Map<string, DecimalValue>; arrays: Map<string, Map<string, DecimalValue>> }[] = [];
     let steps = 0;
     let outBuffer = new Uint8Array();
@@ -940,7 +952,9 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       return val;
     };
 
-    const evalExpr = async (expr: Expr): Promise<DecimalValue> => {
+    function evalExpr(expr: Expr): Promise<DecimalValue>;
+    function evalExpr(expr: Expr, statement: true): Promise<DecimalValue | undefined>;
+    async function evalExpr(expr: Expr, statement = false): Promise<DecimalValue | undefined> {
       { const p = tick(); if (p) await p; }
       switch (expr.kind) {
         case "num":
@@ -1037,7 +1051,9 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
             const param = fn.params[i]!;
             const arg = args[i]!;
             if (param.array !== (arg instanceof Map)) throw new Error(`Function ${expr.name} argument type mismatch.`);
-            if (arg instanceof Map) {
+            if (arg instanceof Map && param.reference) {
+              frame.arrays.set(param.name, arg);
+            } else if (arg instanceof Map) {
               const copy = new Map<string, DecimalValue>();
               for (const [key, value] of arg) {
                 const pending = tick();
@@ -1052,10 +1068,10 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
           callStack.push(frame);
           try {
             await execStmt(fn.body);
-            return ZERO;
+            return fn.void ? undefined : ZERO;
           } catch (sig) {
             if (sig instanceof FlowSignal && sig.kind === "return") {
-              return sig.value ?? ZERO;
+              return fn.void ? undefined : sig.value ?? ZERO;
             }
             throw sig;
           } finally {
@@ -1063,13 +1079,14 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
           }
         }
       }
-    };
+    }
 
     const execStmt = async (stmt: Stmt): Promise<void> => {
       { const p = tick(); if (p) await p; }
+          if (fn.void && !statement) throw new ArithmeticError("void function used where a value is required");
       switch (stmt.kind) {
         case "define":
-          funcs.set(stmt.name, { params: stmt.params, body: stmt.body });
+          funcs.set(stmt.name, stmt);
           return;
         case "auto": {
           const frame = callStack.at(-1);
@@ -1155,7 +1172,8 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
             appendOutput(stmt.expr.value);
             return;
           }
-          const val = await evalExpr(stmt.expr);
+          const val = await evalExpr(stmt.expr, true);
+          if (val === undefined) return;
           if (stmt.expr.kind !== "assign" || stmt.expr.parenthesized) {
             last = val;
             appendNumber(val);

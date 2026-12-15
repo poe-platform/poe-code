@@ -719,3 +719,55 @@ for (const [program, stdout, line] of [
     });
   });
 }
+
+// Recorded GNU bc output: void calls suppress a result; *a[] aliases the caller.
+for (const [program, stdout] of [
+  ['define py(y) { print "->",y,"<-\\n"; }; define void px(x) { print "->",x,"<-\\n"; }; py(1); px(2)', '->1<-\n0\n->2<-\n'],
+  ['define void f() { x=4; return; x=9; }; 8; f(); last; x', '8\n8\n4\n'],
+  ['define void f() { x+=1; }; (f()); define g() { f(); return x; }; g(); x', '2\n2\n'],
+  ['define f(*a[]) { a[0]+=2; return a[0]; }; a[0]=3; f(a[]); a[0]', '5\n5\n'],
+  ['define void f(*a[]) { a[99999]=12; }; f(x[]); x[99999]', '12\n'],
+  ['define f(*a[], *b[]) { a[0]=7; return b[0]; }; x[0]=4; f(x[],x[]); x[0]', '7\n7\n'],
+  ['define f(*a[], b[]) { a[0]=7; b[0]=9; return b[0]; }; x[0]=4; f(x[],x[]); x[0]', '9\n7\n'],
+  ['define f(*a[], n) { if(n==0) return a[0]; a[0]+=1; return f(a[],n-1); }; x[0]=4; f(x[],3); x[0]', '7\n7\n'],
+  ['define void f(*a[]) { a[0]+=1; }; define g() { auto x[]; x[0]=8; f(x[]); return x[0]; }; x[0]=99; g(); x[0]', '9\n99\n'],
+  ['define void f(*a[]) { a[0]+=1; }; define g(a[]) { f(a[]); return a[0]; }; x[0]=4; g(x[]); x[0]', '5\n4\n'],
+] as const) {
+  test(`bc supports void functions and reference arrays: ${program}`, async () => {
+    assert.deepEqual(await evaluate(program), { exitCode: 0, stdout, stderr: "" });
+  });
+}
+
+test("bc retains recursion and work limits for void reference functions", async () => {
+  const program = "define void f(*a[]) { a[0]+=1; f(a[]); }; f(x[])";
+  const recursion = await evaluate(program, { maxRecursionDepth: 4 });
+  assert.equal(recursion.exitCode, 1);
+  assert.equal(recursion.stderr, "bc: bc function recursion depth exceeded (4)\n");
+  const work = await evaluate(program, { maxSteps: 100 });
+  assert.equal(work.exitCode, 1);
+  assert.match(work.stderr, /maximum step limit/);
+});
+
+for (const expression of ["x=f()", "f()+1", "print f()", "if(f()) x=9", "sqrt(f())"]) {
+  test(`bc rejects void results in value expressions: ${expression}`, async () => {
+    const result = await evaluate(`define void f() { x=7; }\n${expression}\nx\n`);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, "0\n");
+    assert.match(result.stderr, /void function used where a value is required/);
+  });
+}
+
+for (const definition of ["define f(*a) { return a; }", "define void f() { return 1; }"]) {
+  test(`bc rejects invalid void and reference declarations: ${definition}`, async () => {
+    const result = await evaluate(`${definition}\n2+2\n`);
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stdout, "4\n");
+    assert.match(result.stderr, /syntax error/);
+  });
+}
+
+test("bc rejects scalar arguments for reference array parameters", async () => {
+  assert.deepEqual(await evaluate("define f(*a[]) { a[0]=7; }; f(1)"), {
+    exitCode: 1, stdout: "", stderr: "bc: Function f argument type mismatch.\n",
+  });
+});

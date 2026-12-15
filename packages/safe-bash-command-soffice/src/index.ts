@@ -3281,7 +3281,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               page.setContentAst(content);
             }
             const foreground = (run.emboss || run.imprint) && color === "000000" ? rgb(1, 1, 1) : paint;
-            const contentStart = page.getContentAst().length;
+            // Scale each drawing before the next draw can regroup existing content.
             let advance = 0, previous = "", segment = "";
             for (const char of run.text) {
               const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) : 0)
@@ -3292,6 +3292,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const options = {x: paintX + advance, y: baseline, size, font: paintFont, color: foreground};
                   if (run.outline && !run.emboss && !run.imprint) drawOutlinedText(page, segment, options);
                   else page.drawText(segment, options);
+                  if (scale !== 1) {
+                    const content = page.getContentAst(), drawing = content.pop()!;
+                    content.push({kind: "graphics-group", ops: [
+                      {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, paintX * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                    ]});
+                    page.setContentAst(content);
+                  }
                 }
                 advance += paintFont.widthOfTextAtSize(segment, size) + kern; segment = "";
               }
@@ -3301,16 +3308,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const options = {x: paintX + advance, y: baseline, size, font: paintFont, color: foreground};
               if (run.outline && !run.emboss && !run.imprint) drawOutlinedText(page, segment, options);
               else page.drawText(segment, options);
+              if (scale !== 1) {
+                const content = page.getContentAst(), drawing = content.pop()!;
+                content.push({kind: "graphics-group", ops: [
+                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, paintX * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                ]});
+                page.setContentAst(content);
+              }
             }
             advance += paintFont.widthOfTextAtSize(segment, size)
               + font.widthOfTextAtSize(previous, (run.layoutSize ?? size) - size);
-            if (scale !== 1) {
-              const content = page.getContentAst(), drawings = content.splice(contentStart);
-              content.push({kind: "graphics-group", ops: [
-                {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, paintX * (1 - scale), 0].map(value => cosNumber(value))}, ...drawings
-              ]});
-              page.setContentAst(content);
-            }
             // Decorations retain their layout widths after the glyph-only correction.
             advance += font.widthOfTextAtSize(run.text, size) - paintFont.widthOfTextAtSize(run.text, size);
             advance *= scale;

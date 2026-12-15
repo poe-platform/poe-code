@@ -232,17 +232,12 @@ pub(super) fn visit_range(
             excluded,
         });
     }
-    // Only a later exclusion cancels an inclusion of the same page.
-    let mut last_exclusion = std::collections::BTreeMap::new();
-    for (i, r) in ranges.iter().enumerate().filter(|(_, r)| r.excluded) {
-        for p in r.pages() {
-            last_exclusion.insert(p, i);
-        }
-    }
     let mut even_position = false;
     for (i, r) in ranges.iter().enumerate().filter(|(_, r)| !r.excluded) {
         for p in r.pages() {
-            if last_exclusion.get(&p).is_some_and(|e| *e > i) {
+            // Consecutive exclusions belong only to this inclusion group.
+            if ranges[i + 1..].iter().take_while(|r| r.excluded)
+                .any(|r| (r.first.min(r.last)..=r.first.max(r.last)).contains(&p)) {
                 continue;
             }
             let keep = group_even.is_none_or(|even| even == even_position);
@@ -254,4 +249,31 @@ pub(super) fn visit_range(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn exclusions_only_filter_the_preceding_inclusion_group() {
+        // One-based page identities recorded from QPDF 12.4.3.
+        for (spec, expected) in [
+            ("1-3,2-5,x3", vec![1, 2, 3, 2, 4, 5]),
+            ("1-3,x2,2,x1:even", vec![3]),
+            ("1-3,2-5,x3,x4", vec![1, 2, 3, 2, 5]),
+            ("1-3,2-5,x3:even", vec![2, 2, 5]),
+            ("1-3,2-5,x3,3", vec![1, 2, 3, 2, 4, 5, 3]),
+            ("1-3,x2", vec![1, 3]),
+            ("r1-r4,xr2:odd", vec![6, 3]),
+            ("1,1,2:even", vec![1]),
+            ("1-z,x2-5:even", vec![6]),
+            ("1,1,2", vec![1, 1, 2]),
+        ] {
+            let mut pages = Vec::new();
+            super::visit_range(spec, 6, |page| {
+                pages.push(page + 1);
+                Ok(())
+            }).unwrap();
+            assert_eq!(pages, expected, "{spec}");
+        }
+    }
 }

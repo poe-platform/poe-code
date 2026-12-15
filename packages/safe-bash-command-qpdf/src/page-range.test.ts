@@ -1,5 +1,6 @@
 import { mkdirFusePath, readFuseFile, statFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { PdfDocument } from "@poe-code/pdf-ast";
@@ -52,6 +53,9 @@ for (const spec of ["1foo", "1.5", "r1foo", "1-3junk", "1-3:odd:even", "1-3-4"])
 
 for (const [spec, expected] of [
   ["", []], [":odd", []], [":even", []], ["1-z", [1, 2, 3, 4, 5, 6]], ["z-1:even", [5, 3, 1]],
+  ["1-3,2-5,x3", [1, 2, 3, 2, 4, 5]], ["1-3,x2,2,x1:even", [3]],
+  ["1-3,2-5,x3,x4", [1, 2, 3, 2, 5]], ["1-3,2-5,x3:even", [2, 2, 5]],
+  ["1-3,2-5,x3,3", [1, 2, 3, 2, 4, 5, 3]], ["1-3,x2", [1, 3]], ["r1-r4,xr2:odd", [6, 3]],
   ["1-z,x2-4", [1, 5, 6]], ["1-3,x2,2", [1, 3, 2]],
   ["1-z,x2-5:even", [6]], ["1-z,x2-5:odd", [1]], ["1,2-5:even", [2, 4]], ["1-z,2:odd", [1, 3, 5, 2]],
   ["r1-r3", [6, 5, 4]], ["1-z,x3:even", [2, 5]], ["z-1,x5-2:even", [1]], ["1,1,2:even", [1]], ["1,1,2", [1, 1, 2]],
@@ -64,6 +68,42 @@ it("produces a prefix of a huge selection without expanding its pages", () => {
   const range = iterateQpdfPageRange("1-z,x2:even", 100000000);
   assert.deepEqual([range.next().value, range.next().value, range.next().value], [3, 5, 7]);
   range.return(undefined);
+});
+
+// Page identities recorded from QPDF 12.4.3 on a six-page document.
+for (const [spec, expected] of [
+  ["1-3,2-5,x3", [1, 2, 3, 2, 4, 5]], ["1-3,x2,2,x1:even", [3]],
+  ["1-3,2-5,x3,x4", [1, 2, 3, 2, 5]], ["1-3,2-5,x3:even", [2, 2, 5]],
+  ["1-3,2-5,x3,3", [1, 2, 3, 2, 4, 5, 3]], ["1-3,x2", [1, 3]],
+  ["r1-r4,xr2:odd", [6, 3]], ["1,1,2:even", [1]], ["1-z,x2-5:even", [6]], ["1,1,2", [1, 1, 2]],
+] as const) it(`limits page exclusions to their preceding inclusion group: ${spec}`, async () => {
+  const input = readFileSync(new URL("./fixtures/exclusion-groups.pdf", import.meta.url));
+  const args = spec === "1-z,x2-5:even"
+    ? ["--empty", "--pages", "in.pdf", spec, "--", "out.pdf"]
+    : ["in.pdf", "--pages", ".", spec, "--", "out.pdf"];
+  const files = new Map([["in.pdf", input]]);
+  const direct = await runQpdfCli(args, files);
+  assert.equal(direct.exitCode, 0, direct.stderr);
+
+  const fs = createMemoryFuseFileSystem();
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/in.pdf", input);
+  const carrier = createCommandArguments(args);
+  const result = await createQpdfCommand().execute({
+    command: "qpdf", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+    signal: new AbortController().signal, stdin: (async function* () {})(),
+    stdout: { async write() { assert.fail("Unexpected stdout"); } },
+    stderr: { async write(bytes: Uint8Array) { assert.fail(new TextDecoder().decode(bytes)); } },
+  });
+  assert.equal(result.exitCode, 0);
+  for (const bytes of [files.get("out.pdf")!, await readFuseFile(fs, "/out.pdf")]) {
+    const output = PdfDocument.load(bytes);
+    const pages = output.getPages();
+    assert.deepEqual(pages.map(page => page.getSize().width), expected.map(page => 200 + page));
+    assert.deepEqual(output.extractText().trim().split(/\s+/), expected.flatMap(page => ["PAGE", String(page)]));
+  }
+  assert.deepEqual(files.get("in.pdf"), input);
+  assert.ok(input.equals(await readFuseFile(fs, "/in.pdf")));
 });
 
 for (const spec of ["0", "r0", "7", "1-", "1, x2", "1, ,2", "1-z,2:odd,x1-3", "1:even,2-4"]) it(`preserves invalid range diagnostics for ${spec}`, () => {

@@ -2,7 +2,7 @@ interface RangePart { readonly first: number; readonly last: number; readonly st
 
 export class QpdfPageRangeError extends Error {}
 
-/** Expand on demand. Later exclusions filter earlier ranges without a page set;
+/** Expand on demand. Consecutive exclusions filter their preceding inclusion;
  * the compact descriptors grow only with the caller's range expression. */
 export function* iterateQpdfPageRange(rangeSpec: string, totalPages: number, label?: string): Generator<number, void, void> {
   if (rangeSpec.trim().startsWith("x")) {
@@ -56,7 +56,7 @@ export function* iterateQpdfPageRange(rangeSpec: string, totalPages: number, lab
       let excluded = false;
       for (let j = i + 1; j < ranges.length; j++) {
         const later = ranges[j]!;
-        if (!later.excluded) continue;
+        if (!later.excluded) break;
         const distance = (page - later.first) / later.step, length = (later.last - later.first) / later.step;
         if (distance >= 0 && distance <= length && Number.isInteger(distance)) { excluded = true; break; }
       }

@@ -7,6 +7,39 @@ use safe_bash_rust::{
 use std::sync::Arc;
 
 #[test]
+fn page_exclusions_only_filter_the_preceding_inclusion_group() {
+    // Page identities recorded from QPDF 12.4.3 on this labelled input.
+    let input = include_bytes!("../../../safe-bash-command-qpdf/src/fixtures/exclusion-groups.pdf");
+    let fs = Arc::new(MemoryVfs::new());
+    run_fuse_future(write_fuse_file(&fs.fuse(), b"/in.pdf", input, &Default::default())).unwrap();
+    let mut shell = Shell::new(Arc::new(fs.fuse()), ShellOptions {
+        cwd: Some("/".into()), mode: BackendMode::NativeOnly, ..Default::default()
+    });
+    for (spec, expected) in [
+        ("1-3,2-5,x3", vec![1, 2, 3, 2, 4, 5]),
+        ("1-3,x2,2,x1:even", vec![3]),
+        ("1-3,2-5,x3,x4", vec![1, 2, 3, 2, 5]),
+        ("1-3,2-5,x3:even", vec![2, 2, 5]),
+        ("1-3,2-5,x3,3", vec![1, 2, 3, 2, 4, 5, 3]),
+        ("1-3,x2", vec![1, 3]),
+        ("r1-r4,xr2:odd", vec![6, 3]),
+        ("1,1,2:even", vec![1]),
+        ("1-z,x2-5:even", vec![6]),
+        ("1,1,2", vec![1, 1, 2]),
+    ] {
+        let source = if spec == "1-z,x2-5:even" { "--empty --pages in.pdf" } else { "in.pdf --pages ." };
+        let result = shell.exec(&format!("qpdf {source} {spec} -- out.pdf")).unwrap();
+        assert_eq!((result.exit_code, result.stdout.as_str(), result.stderr.as_str()), (0, "", ""), "{spec}");
+        assert!(!result.used_typescript_bridge);
+        let text = shell.exec("pdftotext out.pdf -").unwrap();
+        assert_eq!(text.exit_code, 0, "{}", text.stderr);
+        assert_eq!(text.stdout.split_whitespace().collect::<Vec<_>>().join(" "),
+            expected.iter().map(|page| format!("PAGE {page}")).collect::<Vec<_>>().join(" "), "{spec}");
+        assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(), input);
+    }
+}
+
+#[test]
 fn page_range_diagnostics_match_qualified_expectations() {
     let strict = json::parse(
         include_bytes!("../fixtures/strict-catalogs.json"),

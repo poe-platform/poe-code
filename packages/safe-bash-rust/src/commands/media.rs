@@ -9917,7 +9917,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
                 let Ok(mut source) = pdf_reader::PageSource::open(bytes, password, false, Some(memory.clone()), &budget.limits, None) else {
                     return err_out("Error: Invalid attachment source\n", 1);
                 };
-                let Ok(files) = source.read_attachments(true, true) else {
+                let Ok(files) = source.read_attachments(true, true, |_, _| true) else {
                     return err_out("Error: Invalid embedded attachment\n", 1);
                 };
                 files
@@ -10241,8 +10241,20 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
         return err_out("PDF Error: Invalid PDF header: missing %PDF- signature\n", 1);
     }
     let recovery = pdf_reader::FlateRecovery::new(budget, false);
+    let mut names = Vec::new();
+    let mut selected = false;
+    let mut select = |index: usize, name: &str| {
+        if list_mode {
+            if memory.reserve(name.len().saturating_add(32)).is_ok() { names.push(name.to_owned()); }
+            return false;
+        }
+        let matches = if save_idx > 0.0 { (index + 1) as f64 == save_idx }
+            else if !save_file.is_empty() { !selected && name == save_file } else { save_all };
+        selected |= matches;
+        matches
+    };
     let attachments = match pdf_reader::PageSource::open(&b, password, false, Some(memory.clone()), &budget.limits, Some(&recovery)) {
-        Ok(mut source) => match source.read_attachments(false, true) {
+        Ok(mut source) => match source.read_attachments(false, true, &mut select) {
             Ok(files) => files,
             Err(error) => return failure(error),
         },
@@ -10253,27 +10265,24 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
                 && !required.is_empty() && password != required {
                 return err_out("PDF Error: Invalid PDF password\n", 1);
             }
-            doc.attachments.into_iter().map(|(_,name,_,data)|(name,data)).collect()
+            doc.attachments.into_iter().enumerate().filter_map(|(i, (_, name, _, data))| select(i, &name).then_some((name, data))).collect()
         }
         Err(error) => return failure(error),
     };
     if memory.failed() { return failure(pdf_reader::WORKING_MEMORY_LIMIT); }
     if let Err(error) = budget.check_cancelled() { return failure(&error); }
     if list_mode {
-        let size = attachments.iter().fold(64usize, |size, (name, _)| size.saturating_add(name.len()).saturating_add(32));
+        let size = names.iter().fold(64usize, |size, name| size.saturating_add(name.len()).saturating_add(32));
         if memory.reserve(size.saturating_mul(4)).is_err() { return failure(pdf_reader::WORKING_MEMORY_LIMIT); }
-        let mut out = format!("{} embedded files\n", attachments.len());
-        for (i, (name,_)) in attachments.iter().enumerate() {
+        let mut out = format!("{} embedded files\n", names.len());
+        for (i, name) in names.iter().enumerate() {
             out.push_str(&format!("{}: {name}\n", i+1));
         }
         return recovery.outcome(&out);
     }
     let directory = dest.ends_with('/') || !dest.is_empty() && crate::commands::operand_stat(fs, budget, &crate::vfs::path::absolute_operand(cwd,dest), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory);
     let mut outputs = Vec::new();
-    for (i,(name,bytes)) in attachments.into_iter().enumerate() {
-        let selected = if save_idx > 0.0 { (i + 1) as f64 == save_idx }
-            else if !save_file.is_empty() { outputs.is_empty() && name == save_file } else { save_all };
-        if !selected { continue; }
+    for (name, bytes) in attachments {
         if memory.reserve(dest.len().saturating_add(name.len()).saturating_mul(4).saturating_add(256)).is_err() {
             return failure(pdf_reader::WORKING_MEMORY_LIMIT);
         }

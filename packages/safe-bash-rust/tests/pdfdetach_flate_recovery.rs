@@ -247,3 +247,37 @@ fn recovery_obeys_caller_limits_before_output_and_releases_allocations() {
         );
     }
 }
+
+#[test]
+fn listing_and_small_selection_skip_damaged_unselected_attachments() {
+    let marker = b"/Filter /FlateDecode\n";
+    let filter = INTACT.windows(marker.len()).position(|v| v == marker).unwrap();
+    let start = filter + INTACT[filter..].windows(7).position(|v| v == b"stream\n").unwrap() + 7;
+    let mut damaged = INTACT.to_vec();
+    damaged[start + 2] = 7; // Reserved DEFLATE block type.
+    for input in [INTACT, RECOVERED, damaged.as_slice()] {
+        for selection in ["-list", "-savefile small.txt", "-save 2", "-saveall"] {
+            let (mut shell, fs) = Shell::with_memory_fs();
+            for (path, bytes) in [(b"/in.pdf".as_slice(), input), (b"/small.txt", b"KEEP"), (b"/large.bin", b"KEEP")] {
+                run_fuse_future(write_fuse_file(&fs.fuse(), path, bytes, &Default::default())).unwrap();
+            }
+            let result = shell.exec(&format!("pdfdetach {selection} -o / /in.pdf")).unwrap();
+            let fails = input == damaged && selection == "-saveall";
+            assert_eq!(result.exit_code == 0, !fails, "{selection}: {result:?}");
+            if fails {
+                assert_eq!(result.stderr, "PDF Error: Invalid embedded file stream\n");
+            } else if selection == "-saveall" && input == RECOVERED {
+                assert_eq!(result.stderr, WARNING);
+            } else {
+                assert_eq!(result.stderr, "");
+            }
+            if selection == "-list" {
+                assert_eq!(result.stdout, "2 embedded files\n1: large.bin\n2: small.txt\n");
+            }
+            assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/small.txt", &Default::default())).unwrap(),
+                if fails || selection == "-list" { b"KEEP".as_slice() } else { b"SMALL ATTACHMENT\n" });
+            assert_eq!(run_fuse_future(read_fuse_file(&fs.fuse(), b"/large.bin", &Default::default())).unwrap(),
+                if !fails && selection == "-saveall" { PAYLOAD } else { b"KEEP" });
+        }
+    }
+}

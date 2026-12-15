@@ -542,16 +542,20 @@ impl<'a> PageSource<'a> {
         Some(show.is_none().then_some(listing))
     }
 
-    pub(in super::super) fn read_attachments(&mut self,pdftk:bool,include_pages:bool) -> Result<Vec<(String, Vec<u8>)>, &'static str> {
+    pub(in super::super) fn read_attachments(&mut self,pdftk:bool,include_pages:bool,mut select:impl FnMut(usize, &str) -> bool) -> Result<Vec<(String, Vec<u8>)>, &'static str> {
         let result = (|| {
         let mut locations = BTreeMap::new();
         let mut filespecs = BTreeSet::new();
         let mut result: Vec<(String,Vec<u8>)> = Vec::new();
+        let mut index = 0;
         for file in self.attachments(false, include_pages)? {
             self.objects.tokens.reserve(file.filename.len().saturating_mul(4).saturating_add(256))?;
             let name = super::pdf_string::decode(&file.filename);
             if !pdftk && file.filespec.is_some_and(|id| !filespecs.insert(id)) { continue; }
             let name = if pdftk { super::super::pdftk_attachment_leaf(&name)?.to_owned() } else { name };
+            let selected = select(index, &name);
+            index += 1;
+            if !selected { continue; }
             let bytes = self.objects.decoded_stream(file.stream)?;
             // Filter decoders already own their output admission. Raw streams
             // still borrow the input and need admission before becoming owned.
@@ -1134,7 +1138,7 @@ impl PageOutput {
                 .get_mut(key.as_str())
                 .ok_or(INVALID)?
                 .0
-                .read_attachments(true, false)?
+                .read_attachments(true, false, |_, _| true)?
             {
                 let encoded = crate::commands::codecs::zlib_compress(&bytes);
                 output.remaining = output
@@ -2152,4 +2156,79 @@ pub(super) fn literal(s: &[u8], out: &mut Vec<u8>) {
         }
     }
     out.push(b')');
+}
+
+#[cfg(test)]
+mod attachment_selection_tests {
+    use super::*;
+    use std::io::Write;
+
+    fn pdf(payload: &[u8], compressed: bool) -> Vec<u8> {
+        let encoded = if compressed { crate::commands::codecs::zlib_compress(payload) } else { payload.to_vec() };
+        let filter = if compressed { " /Filter /FlateDecode" } else { "" };
+        let mut stream = format!("<< /Length {}{filter} >>\nstream\n", encoded.len()).into_bytes();
+        stream.extend_from_slice(&encoded);
+        stream.extend_from_slice(b"\nendstream");
+        let bodies = [
+            b"<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(large.bin) 4 0 R (small.txt) 6 0 R] >> >> >>".as_slice(),
+            b"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+            b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 8 8] >>",
+            b"<< /Type /Filespec /F (large.bin) /EF << /F 5 0 R >> >>",
+            &stream,
+            b"<< /Type /Filespec /F (small.txt) /EF << /F 7 0 R >> >>",
+            b"<< /Length 17 >>\nstream\nSMALL ATTACHMENT\n\nendstream",
+        ];
+        let mut bytes = b"%PDF-1.7\n".to_vec();
+        let mut offsets = Vec::new();
+        for (index, body) in bodies.iter().enumerate() {
+            offsets.push(bytes.len());
+            writeln!(bytes, "{} 0 obj", index + 1).unwrap();
+            bytes.extend_from_slice(body);
+            bytes.extend_from_slice(b"\nendobj\n");
+        }
+        let xref = bytes.len();
+        writeln!(bytes, "xref\n0 8\n0000000000 65535 f ").unwrap();
+        for offset in offsets { writeln!(bytes, "{offset:010} 00000 n ").unwrap(); }
+        write!(bytes, "trailer << /Size 8 /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n").unwrap();
+        bytes
+    }
+
+    #[test]
+    fn unselected_attachment_growth_does_not_consume_decoder_budget() {
+        for compressed in [false, true] {
+            for selection in ["list", "name", "index", "all"] {
+                let mut charged = Vec::new();
+                for size in [8192, 131072] {
+                    let mut state = 1u32;
+                    let payload: Vec<_> = (0..size).map(|_| {
+                        state ^= state << 13; state ^= state >> 17; state ^= state << 5;
+                        state as u8
+                    }).collect();
+                    let bytes = pdf(&payload, compressed);
+                    let mut source = PageSource::open(&bytes, "", false, None, &Default::default(), None).unwrap();
+                    let before = source.objects.remaining_bytes;
+                    let mut names = Vec::new();
+                    let files = source.read_attachments(false, true, |index, name| {
+                        names.push(name.to_owned());
+                        match selection {
+                            "list" => false,
+                            "name" => name == "small.txt",
+                            "index" => index == 1,
+                            _ => true,
+                        }
+                    }).unwrap();
+                    charged.push(before - source.objects.remaining_bytes);
+                    assert_eq!(names, ["large.bin", "small.txt"]);
+                    if selection == "list" { assert!(files.is_empty()); }
+                    else {
+                        assert_eq!(files.last().unwrap(), &("small.txt".into(), b"SMALL ATTACHMENT\n".to_vec()));
+                        if selection == "all" { assert_eq!(files[0].1, payload); }
+                        else { assert_eq!(files.len(), 1); }
+                    }
+                }
+                if selection == "all" { assert!(charged[1] >= charged[0] + 131072 - 8192); }
+                else { assert!(charged[1].abs_diff(charged[0]) <= 64, "{selection}, Flate={compressed}: {charged:?}"); }
+            }
+        }
+    }
 }

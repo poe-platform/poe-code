@@ -506,7 +506,8 @@ export function* arithmeticEvaluation(program: ArithmeticProgram, references: Ar
         if (node.kind === "literal") value = node.value;
         else if (node.kind === "name") {
           const reference = (yield references.resolve(node.name, node.subscript))!;
-          resolved.set(node, reference);
+          // Explicit subscripts are evaluated once; bare namerefs resolve again when written.
+          if (node.subscript !== undefined) resolved.set(node, reference);
           if (visiting.has(reference)) throw new PublicDiagnostic("Arithmetic variable recursion");
           const text = yield references.read(reference);
           const fast = fastDecimalLiteral(text, budget);
@@ -546,7 +547,9 @@ export function* arithmeticEvaluation(program: ArithmeticProgram, references: Ar
         else if (node.operator === "~") value = ~operand;
         else {
           value = BigInt.asIntN(64, operand + (node.operator === "++" ? 1n : -1n));
-          yield references.write(resolved.get(node.operand)!, String(value));
+          const target = node.operand as Extract<Arithmetic, { kind: "name" }>;
+          const reference = resolved.get(target) ?? (yield references.resolve(target.name, target.subscript))!;
+          yield references.write(reference, String(value));
           if (node.postfix) value = operand;
         }
         value = BigInt.asIntN(64, value);
@@ -561,12 +564,12 @@ export function* arithmeticEvaluation(program: ArithmeticProgram, references: Ar
         }
       } else if (frame.kind === "right") {
         const { node } = frame;
-        if (node.operator === "=") {
-          const operand = node.left as Extract<Arithmetic, { kind: "name" }>;
-          resolved.set(operand, (yield references.resolve(operand.name, operand.subscript))!);
-        }
         if (node.operator !== "=") value = binary(precedence[node.operator] === 2 ? node.operator.slice(0, -1) : node.operator, frame.left!, value, node.right.start ?? 0);
-        if (precedence[node.operator] === 2) yield references.write(resolved.get(node.left)!, String(BigInt.asIntN(64, value)));
+        if (precedence[node.operator] === 2) {
+          const target = node.left as Extract<Arithmetic, { kind: "name" }>;
+          const reference = resolved.get(target) ?? (yield references.resolve(target.name, target.subscript))!;
+          yield references.write(reference, String(BigInt.asIntN(64, value)));
+        }
         value = BigInt.asIntN(64, value);
       } else value = BigInt(value !== 0n);
     }

@@ -30,11 +30,12 @@ for (const direct of [null, 0, 1]) cases.push({
 });
 for (const direct of [0, 1]) cases.push({name: `direct control=${direct}`, styles: "", paragraph: "", character: "", direct, expected: direct});
 // Recorded LibreOffice WASM 2.7.2 controls across Arial, Times New Roman and
-// Courier New: authored paragraph outline replaces the document default.
+// Courier New: paragraph outline replaces the default; character false resets it.
 for (const font of ["Arial", "Times New Roman", "Courier New"])
 for (const [fallback, paragraph, character, direct, expected] of [
   [0, null, null, null, 0], [0, 0, null, null, 0], [0, 1, null, null, 1],
   [1, null, null, null, 1], [1, 0, null, null, 0], [1, 1, null, null, 1],
+  [0, 1, 0, null, 0], [1, null, 0, null, 0], [1, null, 1, null, 0],
   [0, 1, 1, null, 0], [1, 1, 1, null, 0],
   [0, null, null, 0, 0], [0, null, null, 1, 1],
   [1, 0, 1, 0, 0], [1, 0, 1, 1, 1], [1, 1, 1, 0, 0], [1, 1, 1, 1, 1]

@@ -1710,8 +1710,9 @@ function* runPdffontsCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 else if (encNode?.kind === "dict" || encNode?.kind === "stream") {
                     encodingLabel = "Custom";
                 }
+                const unicode = cos.resolve(dictGet(fontDict, "ToUnicode"));
                 const row = formatPdfFont({ name: fontName, type: fontTypeLabel, encoding: encodingLabel,
-                  embedded: hasEmbeddedFile, unicode: Boolean(dictGet(fontDict, "ToUnicode")), ...(rawVal.kind === "ref" ? { reference: rawVal } : {}),
+                  embedded: hasEmbeddedFile, unicode: Boolean(unicode && unicode.kind !== "null"), ...(rawVal.kind === "ref" ? { reference: rawVal } : {}),
                 }, { showLoc, showLocPs, showSubst });
                 if (row !== undefined) rows.push(row);
                 if (rawSubtype === "Type3") {

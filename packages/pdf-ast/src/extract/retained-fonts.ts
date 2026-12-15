@@ -67,7 +67,8 @@ export async function* walkRetainedFonts(document: PdfRetainedDocument, storage:
         ? name === "Symbol" || name === "ZapfDingbats" ? name : "Standard"
         : "Builtin";
     const encoding = enc?.kind === "name" ? enc.decoded === "WinAnsiEncoding" ? "WinAnsi" : enc.decoded === "MacRomanEncoding" ? "MacRoman" : enc.decoded === "StandardEncoding" ? "Standard" : enc.decoded : enc?.kind === "dict" ? "Custom" : defaultEncoding;
-    yield { name, type, encoding, embedded, unicode: Boolean(dictGet(value, "ToUnicode")), ...(node.kind === "ref" ? { reference: node } : {}) };
+    const unicode = (await document.lookup(dictGet(value, "ToUnicode")))?.value;
+    yield { name, type, encoding, embedded, unicode: Boolean(unicode && unicode.kind !== "null"), ...(node.kind === "ref" ? { reference: node } : {}) };
     if (raw === "Type3") yield* resources(await dictionary(dictGet(value, "Resources"), "Resources"), depth + 1);
   }
   async function* resources(value: PdfCosDict | undefined, depth: number): AsyncGenerator<PdfRetainedFont> {

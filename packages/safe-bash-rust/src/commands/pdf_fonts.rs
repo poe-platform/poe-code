@@ -148,12 +148,15 @@ impl<'a> FontTable<'_, 'a> {
             let subset = font.len() > 7
                 && font.as_bytes()[6] == b'+'
                 && font.as_bytes()[..6].iter().all(u8::is_ascii_uppercase);
+            let unicode = self
+                .field(&dict, b"ToUnicode")
+                .is_some_and(|value| value.word() != Some(b"null"));
             write!(
                 self.rows,
                 "{font:<36.36} {kind:<17} {enc:<16.16} {} {} {} {obj}",
                 yn(embedded),
                 yn(subset),
-                yn(dict.get(b"ToUnicode").is_some())
+                yn(unicode)
             )
             .ok()?;
             if self.location {

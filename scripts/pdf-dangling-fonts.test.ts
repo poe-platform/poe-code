@@ -56,3 +56,44 @@ for (const fixture of ["dangling-font", "clean", "fontless"]) {
     } finally { await fs.destroy(); }
   });
 }
+
+// Recorded Poppler 24.02 rows; embedded fixtures share one font through nested Forms.
+for (const [fixture, row] of [
+  ["absent", "ABCDEF+TestTTF-Regular               TrueType          WinAnsi          yes yes no       7  0"],
+  ["direct-null", "ABCDEF+TestTTF-Regular               TrueType          WinAnsi          yes yes no       7  0"],
+  ["indirect-null", "ABCDEF+TestTTF-Regular               TrueType          WinAnsi          yes yes no       8  0"],
+  ["valid-cmap", "ABCDEF+TestTTF-Regular               TrueType          WinAnsi          yes yes yes      8  0"],
+  ["nonsubset", "TestTTF-Regular                      TrueType          WinAnsi          yes no  yes      8  0"],
+  ["nonembedded-null", "Helvetica                            Type 1            WinAnsi          no  no  no       5  0"],
+]) {
+  for (const mode of ["retained", "buffered", "sync"]) {
+    it(`reports resolved ToUnicode presence for ${fixture} (${mode})`, async () => {
+      const input = new Uint8Array(readFileSync(new URL(`../packages/pdf-ast/src/fixtures/font-unicode/${fixture}.pdf`, import.meta.url)));
+      const original = input.slice();
+      const files = new Map([["in.pdf", input]]);
+      const fs = createMemoryFuseFileSystem();
+      let report;
+      try {
+        if (mode === "retained") {
+          await writeFuseFile(fs, "/in.pdf", input);
+          let stdout = "", stderr = "";
+          const result = await createPdffontsCommand().execute({
+            command: "pdffonts", args: ["in.pdf"], cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+            signal: new AbortController().signal, stdin: (async function* () {})(),
+            stdout: { async write(bytes) { stdout += new TextDecoder().decode(bytes); } },
+            stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } },
+          });
+          report = { ...result, stdout, stderr };
+          expect(await readFuseFile(fs, "/in.pdf")).toEqual(original);
+          expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+        } else {
+          report = mode === "sync" ? runPdffontsCliSync(["in.pdf"], files) : await runPdffontsCli(["in.pdf"], files);
+        }
+        expect(report.exitCode, report.stderr).toBe(0);
+        expect(report.stderr).toBe("");
+        expect(report.stdout.trimEnd().split("\n").slice(2)).toEqual([row]);
+        expect(input).toEqual(original);
+      } finally { await fs.destroy(); }
+    });
+  }
+}

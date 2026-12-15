@@ -11,9 +11,11 @@ export interface CmpCommandsOptions {
 
 const escapes = new Map([[7, "a"], [8, "b"], [9, "t"], [10, "n"], [11, "v"], [12, "f"], [13, "r"]]);
 
+// Arguments contain one code unit per original byte, not decoded Unicode.
 export function quote(value: string): string {
   let result = "'";
-  for (const byte of new TextEncoder().encode(value)) {
+  for (let index = 0; index < value.length; index++) {
+    const byte = value.charCodeAt(index);
     const escape = escapes.get(byte);
     result += escape ? `\\${escape}` : byte < 32 || byte >= 127 ? `\\${byte.toString(8).padStart(3, "0")}`
       : byte === 39 || byte === 92 ? `\\${String.fromCharCode(byte)}` : String.fromCharCode(byte);
@@ -24,7 +26,7 @@ export function quote(value: string): string {
 export function pathQuote(value: string): string {
   if (value && !value.startsWith("~") && !value.startsWith("#") && value !== "{" && value !== "}"
     && Array.from(value).every(character => "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./-+,:@%]~#{}".includes(character))) return value;
-  const bytes = new TextEncoder().encode(value);
+  const bytes = Uint8Array.from(value, character => character.charCodeAt(0));
   if (bytes.every(byte => byte >= 32 && byte < 127)) {
     if (!value.includes("'")) return `'${value}'`;
     if (!["$", "`", "\\", '"'].some(character => value.includes(character))) return `"${value}"`;

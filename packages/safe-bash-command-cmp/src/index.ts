@@ -7,14 +7,14 @@ import { registerDefaultExecutor, output, pathOf, UsageError } from "safe-bash-i
 import { inputRequirements } from "safe-bash-io-engine/portable-requirements";
 import { resolveFusePath } from "@poe-code/safe-fs/runtime-core";
 
-import { limitsFor, quote, type CmpLimits, type CmpCommandsOptions } from "./options.js";
+import { limitsFor, pathQuote, quote, type CmpLimits, type CmpCommandsOptions } from "./options.js";
 export type { CmpLimits, CmpCommandsOptions } from "./options.js";
 const defaultBlockBytes = 4096;
 
 const maxCount = 18446744073709551616n;
 
 function byteCount(text: string, option = "bytes", legacy = true): bigint {
-  const invalid = (): never => { throw new UsageError(`invalid --${option} value '${text}'`); };
+  const invalid = (): never => { throw new UsageError(`invalid --${option} value ${quote(text)}`); };
   let position = 0;
   while (text[position] === " " || text.charCodeAt(position) >= 9 && text.charCodeAt(position) <= 13) position++;
   if (text[position] === "+") position++;
@@ -82,7 +82,7 @@ function parse(context: CommandContext, legacy: boolean): CmpOptions {
       const first = delimiter < 0 ? argument! : argument!.slice(0, delimiter);
       let firstSkip: bigint;
       try { firstSkip = byteCount(first, "ignore-initial", legacy); }
-      catch { throw new UsageError(`invalid --ignore-initial value '${argument}'`); }
+      catch { throw new UsageError(`invalid --ignore-initial value ${quote(argument!)}`); }
       if (firstSkip > parsed.skips[0]) parsed.skips[0] = firstSkip;
       const secondSkip = delimiter < 0 ? parsed.skips[0] : byteCount(argument!.slice(delimiter + 1), "ignore-initial", legacy);
       if (secondSkip > parsed.skips[1]) parsed.skips[1] = secondSkip;
@@ -126,7 +126,7 @@ function parse(context: CommandContext, legacy: boolean): CmpOptions {
     }
     if (parsed.information) return parsed;
   }
-  if (!operands.length) throw new UsageError(`missing operand after '${args.at(-1) ?? "cmp"}'`);
+  if (!operands.length) throw new UsageError(`missing operand after ${quote(args.at(-1) ?? "cmp")}`);
   parsed.names = [operands[0]!, operands[1] ?? "-"];
   for (const index of [0, 1] as const) {
     if (operands[index + 2] !== undefined) {
@@ -134,7 +134,7 @@ function parse(context: CommandContext, legacy: boolean): CmpOptions {
       if (next > parsed.skips[index]) parsed.skips[index] = next;
     }
   }
-  if (operands.length > 4) throw new UsageError(`extra operand '${operands[4]}'`);
+  if (operands.length > 4) throw new UsageError(`extra operand ${quote(operands[4]!)}`);
   return parsed;
 }
 
@@ -152,7 +152,7 @@ function inputError(error: unknown, name: string, opening = false): unknown {
     ENOTDIR: "Not a directory", ENOTSUP: "Operation not supported", EPERM: "Operation not permitted",
   };
   const detail = messages[error.code];
-  return detail ? new InputError(`${name}: ${detail}`, opening && error.code !== "EISDIR") : error;
+  return detail ? new InputError(`${pathQuote(name)}: ${detail}`, opening && error.code !== "EISDIR") : error;
 }
 
 function printByte(byte: number): string {
@@ -332,7 +332,7 @@ class Cursor {
   private retire(): Promise<void> {
     this.retirement ??= Promise.resolve().then(async () => {
       try { if (!this.finished) await this.iterator?.return?.(); }
-      catch (error) { throw !this.legacy && error instanceof Error ? new InputError(this.name + ": " + error.message, false) : inputError(error, this.name); }
+      catch (error) { throw !this.legacy && error instanceof Error ? new InputError(pathQuote(this.name) + ": " + error.message, false) : inputError(error, this.name); }
     });
     return this.retirement;
   }

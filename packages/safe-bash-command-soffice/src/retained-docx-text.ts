@@ -108,7 +108,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
-      const selected = entry.name === "[Content_Types].xml" || entry.name === "word/numbering.xml" || !!documentBlocks || markup?.format === "html" && entry.name.startsWith("word/theme/") || entry.name === "word/document.xml" || entry.name === "word/_rels/document.xml.rels" || entry.name === "word/styles.xml";
+      const selected = entry.name === "[Content_Types].xml" || entry.name === "word/numbering.xml" || !!documentBlocks || markup?.format === "html" && (entry.name.startsWith("word/theme/") || entry.name.startsWith("word/media/")) || entry.name === "word/document.xml" || entry.name === "word/_rels/document.xml.rels" || entry.name === "word/styles.xml";
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) if (selected) { await storage.append(bytes); size += bytes.length; }
       const span = { position, size };
@@ -819,14 +819,47 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
       const style = [shading ? `background-color:#${Number(shading - 1n).toString(16).padStart(6, "0").toUpperCase()}` : "", color ? `color:#${color}` : "", size ? `font-size:${size}pt` : "", family ? `font-family:${escapeHtmlText('"' + family + '"')}` : ""].filter(Boolean).join(";");
       await runs.add(await literal((style ? `<span style="${style}">` : "") + (verticalAlign === "superscript" ? "<sup>" : verticalAlign === "subscript" ? "<sub>" : "") + (bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "") + (strike === true ? "<s>" : "")));
-      // Split at authored wrapping breaks, not literal whitespace in text nodes.
+      // Split text at drawings and wrapping breaks to retain their authored order.
       let open = run.open;
-      for await (const lineBreak of xml.elements(run.open + 1, run.end, ["br"], true)) {
-        const type = await fieldValue(await xml.attribute(lineBreak, "type"));
-        if (type && type !== "textWrapping") continue;
-        await runs.add(await escaped(await text({...run, open, end: lineBreak.first})));
-        await runs.add(await literal("<br>"));
-        open = lineBreak.end;
+      for await (const content of xml.elements(run.open + 1, run.end, ["br", "drawing"], true)) {
+        if (await xml.name(content.name) === "br") {
+          const type = await fieldValue(await xml.attribute(content, "type"));
+          if (type && type !== "textWrapping") continue;
+          await runs.add(await escaped(await text({...run, open, end: content.first})));
+          await runs.add(await literal("<br>"));
+        } else {
+          const inline = await xml.elements(content.open + 1, content.end, ["inline"]).next();
+          if (inline.done) continue;
+          await runs.add(await escaped(await text({...run, open, end: content.first})));
+          for await (const blip of xml.elements(inline.value.open + 1, inline.value.end, ["blip"], true)) {
+            const reference = await xml.attribute(blip, "embed");
+            const target = reference && await relationships.get(await retain(xml.xml.read(reference)));
+            const media = target && await names.get(target);
+            if (!media?.size) throw new Error("Missing referenced DOCX image");
+            const header = new Uint8Array(await storage.read(media.position, Math.min(8, media.size)));
+            const type = [137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => header[index] === byte) ? "png"
+              : header[0] === 255 && header[1] === 216 && header[2] === 255 ? "jpeg" : undefined;
+            if (!type) throw new Error("Unsupported DOCX HTML image: expected PNG or JPEG");
+            await runs.add(await literal(`<img src="data:image/${type};base64,`));
+            // Multiples of three keep padding confined to the final bounded chunk.
+            for (let offset = 0; offset < media.size; offset += 12288) {
+              signal.throwIfAborted();
+              await yieldTurn(signal);
+              const bytes = new Uint8Array(await storage.read(media.position + offset, Math.min(12288, media.size - offset)));
+              await runs.add(await literal(btoa(String.fromCharCode(...bytes))));
+            }
+            await runs.add(await literal('"'));
+            for await (const extent of xml.elements(inline.value.open + 1, inline.value.end, ["extent"], true)) {
+              for (const [attribute, dimension] of [["cx", "width"], ["cy", "height"]] as const) {
+                const value = await xml.attribute(extent, attribute);
+                if (value) await runs.add(await literal(` ${dimension}="${docxImageDimension(await fieldValue(value), 0) * 96 / 72}"`));
+              }
+              break;
+            }
+            await runs.add(await literal(">"));
+          }
+        }
+        open = content.end;
       }
       await runs.add(await escaped(await text({...run, open})));
       await runs.add(await literal((strike === true ? "</s>" : "") + (underline === 1 ? "</u>" : "") + (italic ? "</i>" : "") + (bold ? "</b>" : "") + (verticalAlign === "superscript" ? "</sup>" : verticalAlign === "subscript" ? "</sub>" : "") + (style ? "</span>" : "")));
@@ -2582,7 +2615,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               }
             }
             if (value.size || emptyEndnote || value.comments?.size || value.bookmarks?.size || list || plainText ||
-              html && !(await xml.elements(block.open + 1, block.end, ["bookmarkStart"], true).next()).done) {
+              html && !(await xml.elements(block.open + 1, block.end, ["bookmarkStart", "inline"], true).next()).done) {
               const inherited = await runProperties?.runs.get(BigInt(block.name.start)) ?? 0n;
               const marker = documentBlocks && list?.marker && (list.caps ?? Boolean(inherited & 1n))
                 ? docxDisplayUppercase(list.marker, list.turkishCase ?? Boolean(await runProperties?.turkishCase.get(BigInt(block.name.start)))) : list?.marker;

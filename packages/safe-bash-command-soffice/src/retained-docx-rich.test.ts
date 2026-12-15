@@ -6,8 +6,8 @@ import { createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSoffic
 for (const format of ["html", "docx"]) for (const styleId of ["Custom", "ΟΣ", "Ος", "Οσ", "AΣ" + "'".repeat(17000), "İ" + "Z".repeat(17000)]) it(`retains DOCX ${format} headings/tables/images (${styleId.slice(0, 10)}, ${styleId.length})`, async () => {
   const encode = (text: string) => new TextEncoder().encode(text), fs = createMemoryFuseFileSystem();
   const bytes = createStoredZipArchive({
-    "word/document.xml": encode('<w:p><w:pPr><w:pStyle w:val="' + styleId + '"/></w:pPr><w:r><w:t> Heading &amp; café </w:t></w:r><w:drawing><a:blip r:embed="image"/></w:drawing></w:p><w:tbl><w:tr><w:tc><w:t> A </w:t></w:tc><w:tc><w:t>&lt; B &gt;</w:t></w:tc></w:tr></w:tbl><w:p><w:rPr><w:sz w:val="28"/></w:rPr><w:t>Large heading</w:t></w:p><w:p><w:t>Paragraph</w:t></w:p>'),
-    "word/styles.xml": encode('<w:styles><w:style w:styleId="' + styleId.toLowerCase() + '"><w:name w:val="Custom SECTION"/></w:style></w:styles>'),
+    "word/document.xml": encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:pPr><w:pStyle w:val="' + styleId + '"/></w:pPr><w:r><w:t> Heading &amp; café </w:t></w:r><w:drawing><a:blip r:embed="image"/></w:drawing></w:p><w:tbl><w:tr><w:tc><w:t> A </w:t></w:tc><w:tc><w:t>&lt; B &gt;</w:t></w:tc></w:tr></w:tbl><w:p><w:rPr><w:sz w:val="28"/></w:rPr><w:t>Large heading</w:t></w:p><w:p><w:t>Paragraph</w:t></w:p></w:body></w:document>'),
+    "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:styleId="' + styleId.toLowerCase() + '"><w:name w:val="Custom SECTION"/></w:style></w:styles>'),
     "word/_rels/document.xml.rels": encode('<Relationships><Relationship Id="image" Target="media/image.png"/></Relationships>'),
     "word/media/image.png": Uint8Array.of(1)
   });
@@ -30,8 +30,8 @@ for (const format of ["html", "docx"]) for (const body of ["", '<w:p><w:t> </w:t
   '<w:tbl/><w:tbl><w:tr/></w:tbl><w:tbl><w:tr><w:tc></w:tc></w:tr></w:tbl>'
 ]) it(`preserves DOCX ${format} empty/style rules (${body.slice(0, 28)})`, async () => {
   const fs = createMemoryFuseFileSystem(), encode = (text: string) => new TextEncoder().encode(text);
-  const bytes = createStoredZipArchive({ "word/document.xml": encode(body),
-    "word/styles.xml": encode('<w:styles><w:style w:styleId="normal"><w:name w:val="Heading 1"/></w:style><w:style w:styleId="Bold"><w:b/><w:sz w:val="24"/></w:style><w:style w:styleId="Large"><w:sz w:val="bad"/><w:sz w:val="26"/></w:style><w:style w:styleId="Duplicate"><w:name w:val="Heading 1"/></w:style><w:style w:styleId="Duplicate"><w:name w:val="Normal"/></w:style></w:styles>') });
+  const bytes = createStoredZipArchive({ "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`),
+    "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:styleId="normal"><w:name w:val="Heading 1"/></w:style><w:style w:styleId="Bold"><w:b/><w:sz w:val="24"/></w:style><w:style w:styleId="Large"><w:sz w:val="bad"/><w:sz w:val="26"/></w:style><w:style w:styleId="Duplicate"><w:name w:val="Heading 1"/></w:style><w:style w:styleId="Duplicate"><w:name w:val="Normal"/></w:style></w:styles>') });
   await writeFuseFile(fs, '/input.docx', bytes);
   const files = new Map([['/input.docx', bytes]]), args = ['--convert-to', format, '/input.docx'], expected = await runSofficeCli(args, files);
   const result = await runSofficeFileCli(args, {filesystem:fs, stdout: {async write() {}}, stderr: {async write(bytes) {assert.fail(new TextDecoder().decode(bytes));}}});

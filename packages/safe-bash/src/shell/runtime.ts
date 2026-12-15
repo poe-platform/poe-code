@@ -6734,7 +6734,7 @@ export class Runtime {
           }
           if (context.command === "command" || context.command === "builtin" || context.command === "type") return { exitCode: await this.discoveryBuiltin(context, state, io, assignments, defaultPath) };
           if (context.command === "." || context.command === "source") {
-            const exitCode = await this.sourceBuiltin(context, state, { ...io, ...context }, special);
+            const exitCode = await this.sourceBuiltin(context, state, { ...io, ...context }, special || !!state.posix && (!bypassFunctions || forceBuiltin));
             state.lastArgument = context.args.at(-1) ?? context.command;
             return { exitCode };
           }

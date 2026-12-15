@@ -2416,8 +2416,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const doubleStrike = active?.strike === "double" ? docxDoubleStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               const strike = active?.fontStrike ? docxFontStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : active?.strike === true ? docxSingleStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
               for (const offset of doubleStrike?.offsets ?? (active?.strike ? [spaceSize * 0.3] : [])) {
-                const lineY = y + rise + (strike ? Math.round(strike.offset * 20) / 20 : offset);
-                page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? spaceSize * 0.05});
+                const local = bodyPaint && !!textOriginOffset && !active?.characterSpacing && !active?.rotation;
+                const lineY = (local ? 0 : y + rise) + (strike ? Math.round(strike.offset * 20) / 20 : offset);
+                page.drawLine({x1: local ? 0 : x, x2: local ? advance : x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? spaceSize * 0.05});
+                if (local) {
+                  const content = page.getContentAst(), drawing = content.pop()!;
+                  content.push({kind: "graphics-group", ops: [
+                    {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, x + textOriginOffset, y + rise].map(value => cosNumber(value))}, drawing
+                  ]});
+                  page.setContentAst(content);
+                }
               }
               if (rotation && rotationPaint) {
                 const content = page.getContentAst(), drawing = content.splice(rotationContent);
@@ -2632,8 +2640,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const doubleStrike = active?.strike === "double" ? docxDoubleStrike(segment.size, bold, italic, active.fontFamily) : undefined;
                   const strike = active?.fontStrike ? docxFontStrike(segment.size, bold, italic, active.fontFamily) : active?.strike === true ? docxSingleStrike(segment.size, bold, italic, active.fontFamily) : undefined;
                   for (const offset of doubleStrike?.offsets ?? (active?.strike ? [segment.size * 0.3] : [])) {
-                    const lineY = y + rise + (strike ? Math.round(strike.offset * 20) / 20 : offset);
-                    page.drawLine({x1: x, x2: x + advance, y1: lineY, y2: lineY, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? segment.size * 0.05});
+                    const local = bodyPaint && !!textOriginOffset && !active?.characterSpacing && !active?.rotation;
+                    const lineY = (local ? 0 : y + rise) + (strike ? Math.round(strike.offset * 20) / 20 : offset);
+                    page.drawLine({x1: local ? 0 : x, x2: local ? advance : x + advance, y1: lineY, y2: lineY, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? segment.size * 0.05});
+                    if (local) {
+                      const content = page.getContentAst(), drawing = content.pop()!;
+                      content.push({kind: "graphics-group", ops: [
+                        {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, x + textOriginOffset, y + rise].map(value => cosNumber(value))}, drawing
+                      ]});
+                      page.setContentAst(content);
+                    }
                   }
                   x += advance;
                   layoutLoss += segmentLayoutLoss;

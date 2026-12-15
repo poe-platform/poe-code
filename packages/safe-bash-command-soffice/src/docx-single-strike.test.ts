@@ -54,7 +54,15 @@ for (const mode of ["command", "shaped", "sync"] as const) {
       assert.deepEqual(page.glyphs, control.glyphs, "striking preserves text, font, color and layout");
       assert.equal(control.paths.length, 0);
       assert.equal(page.glyphs.map(glyph => glyph.unicode).join(""), "HiMm0123");
-      assert.equal(page.paths.length, mode === "shaped" ? 8 : 1);
+      // Renderers can split a run into glyph strokes; every glyph must still
+      // have exactly one strike, without gaps or overlapping decorations.
+      for (const glyph of page.glyphs) {
+        const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+        assert.equal(page.paths.filter(path => {
+          const [start, end] = path.segments;
+          return start?.kind === "move" && end?.kind === "line" && start.x <= middle && end.x >= middle;
+        }).length, 1, glyph.unicode);
+      }
       for (const path of page.paths) {
         assert.ok(Math.abs(path.strokeWidth - width) < 0.001, `width ${path.strokeWidth}, expected ${width}`);
         assert.deepEqual(path.strokeColor, {r: 1, g: 0, b: 0});

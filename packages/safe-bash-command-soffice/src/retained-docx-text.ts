@@ -819,30 +819,13 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       await runs.add(await literal('"></a>'));
     }
     const links = xml.elements(element.open + 1, element.end, ["hyperlink"])[Symbol.asyncIterator]();
-    let link = await links.next(), linkedOwner = -1, anchorOpen = false;
+    let link = await links.next(), linkedOwner = -1, anchorOpen = false, anchorReset = false;
     for await (const run of xml.elements(element.open + 1, element.end, ["r"])) {
       while (!link.done && link.value.end < run.first) link = await links.next();
       const linked = !link.done && link.value.first < run.first ? link.value : undefined;
-      if ((linked?.first ?? -1) !== linkedOwner) {
-        if (anchorOpen) await runs.add(await literal("</a>"));
-        linkedOwner = linked?.first ?? -1;
-        const id = linked && await xml.attribute(linked, "id");
-        const uri = id && await hyperlinks.get(await retain(xml.xml.value(id, true)));
-        const fragment = !id && linked ? await xml.attribute(linked, "anchor") : undefined;
-        anchorOpen = Boolean(uri?.size || fragment?.length);
-        if (anchorOpen) {
-          await runs.add(await literal('<a href="'));
-          if (uri?.size) await runs.add(await escaped(uri));
-          else if (fragment) {
-            await runs.add(await literal("#"));
-            await runs.add(await escaped(await retain(xml.xml.value(fragment, true))));
-          }
-          await runs.add(await literal('">'));
-        }
-      }
       let {bold, italic, underline, strike, verticalAlign, size} = await runStyle(run);
       let color: string | undefined, shading: bigint | undefined;
-      let smallCaps = false;
+      let smallCaps = false, resetUnderline = false;
       if (runProperties) for await (const content of xml.elements(run.open + 1, run.end, ["t", "tab", "br", "cr", "noBreakHyphen", "softHyphen"])) {
         const inherited = await runProperties.runs.get(BigInt(content.name.start));
         if (inherited !== undefined) {
@@ -857,8 +840,29 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           verticalAlign = alignment === 1n ? "superscript" : alignment === 2n ? "subscript" : undefined;
         }
         shading = await runProperties.shading.get(BigInt(content.name.start));
-        underline = Number(((await runProperties.underlines.get(BigInt(content.name.start)) ?? 0n) >> 25n) & 31n);
+        const decoration = await runProperties.underlines.get(BigInt(content.name.start)) ?? 0n;
+        underline = Number((decoration >> 25n) & 31n);
+        resetUnderline = Boolean(decoration & (1n << 32n));
         break;
+      }
+      // An ancestor underline cannot be cleared on a child span; split the anchor at resets.
+      if ((linked?.first ?? -1) !== linkedOwner || anchorOpen && resetUnderline !== anchorReset) {
+        if (anchorOpen) await runs.add(await literal("</a>"));
+        linkedOwner = linked?.first ?? -1;
+        anchorReset = resetUnderline;
+        const id = linked && await xml.attribute(linked, "id");
+        const uri = id && await hyperlinks.get(await retain(xml.xml.value(id, true)));
+        const fragment = !id && linked ? await xml.attribute(linked, "anchor") : undefined;
+        anchorOpen = Boolean(uri?.size || fragment?.length);
+        if (anchorOpen) {
+          await runs.add(await literal('<a href="'));
+          if (uri?.size) await runs.add(await escaped(uri));
+          else if (fragment) {
+            await runs.add(await literal("#"));
+            await runs.add(await escaped(await retain(xml.xml.value(fragment, true))));
+          }
+          await runs.add(await literal(anchorReset ? '" style="text-decoration:none">' : '">'));
+        }
       }
       const fontPosition = Number(await fonts?.runs.get(BigInt(run.first * 3 + 1)) ?? 0n);
       const fontLength = Number(await fonts?.runs.get(BigInt(run.first * 3 + 2)) ?? 0n);

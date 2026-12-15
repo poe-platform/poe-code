@@ -51,7 +51,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
   let found = implicitPdfDefaults;
   for (const source of [xml, styles]) {
     if (found) break;
-    if (source) for await (const ignored of source.elements(0, source.count, ["rStyle", "caps", "smallCaps", "b", "i", "strike", "sz", "vanish", "vertAlign", "color", "shd", ...(pdf ? ["rPrDefault", "position", "eastAsianLayout", "lang", "iCs", "bCs", "szCs", "dstrike", "bdr", "outline", "em", "kern", "highlight", "u", "spacing", "w", "emboss", "shadow", "imprint"] : [])], true, true)) { found = true; break; }
+    if (source) for await (const ignored of source.elements(0, source.count, ["rStyle", "caps", "smallCaps", "b", "i", "strike", "sz", "vanish", "vertAlign", "color", "shd", "u", ...(pdf ? ["rPrDefault", "position", "eastAsianLayout", "lang", "iCs", "bCs", "szCs", "dstrike", "bdr", "outline", "em", "kern", "highlight", "spacing", "w", "emboss", "shadow", "imprint"] : [])], true, true)) { found = true; break; }
   }
   if (!found) return undefined;
   const open = (source: OfficeXml) => openRetainedXmlDocument(source.xml.read({start: 0, length: source.xml.byteLength}), {
@@ -222,7 +222,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const paint = await attribute(owner, property, "color");
       const themed = !!(await attribute(owner, property, "themeColor") || await attribute(owner, property, "themeTint") || await attribute(owner, property, "themeShade"));
       const color = docxRunUnderlineColor(paint ? await small(owner.text(paint)) : undefined, themed);
-      return (kind === 3 ? 1n << 31n : 0n) | BigInt(kind) << 25n | (!paint && !themed ? 1n << 30n : color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
+      return (kind === 0 ? 1n << 32n : 0n) | (kind === 3 ? 1n << 31n : 0n) | BigInt(kind) << 25n | (!paint && !themed ? 1n << 30n : color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
     };
     const verticalAlign = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = await child(owner, properties, "vertAlign");

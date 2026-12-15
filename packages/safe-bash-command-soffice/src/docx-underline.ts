@@ -16,10 +16,10 @@ export function inheritDocxUnderline(node: XmlElement | undefined, base: XmlElem
   return {...node, attributes: [...node.attributes, ...base.attributes.filter(entry => ["color", "themeColor", "themeTint", "themeShade"].includes(entry.localName))]};
 }
 
-/** Bit 30 marks unspecified paint; bit 31 retains word mode independently of kind. */
+/** Bit 30 marks unspecified paint; bit 31 retains word mode; bit 32 retains explicit none. */
 export function inheritRetainedDocxUnderline(node: bigint | undefined, base: bigint): bigint {
   if (node === undefined) return base;
-  return (node & (1n << 30n) ? (node & (31n << 25n)) | (base & ((1n << 30n) | ((1n << 25n) - 1n))) : node) | ((node | base) & (1n << 31n));
+  return (node & (1n << 32n)) | (node & (1n << 30n) ? (node & (31n << 25n)) | (base & ((1n << 30n) | ((1n << 25n) - 1n))) : node) | ((node | base) & (1n << 31n));
 }
 
 /** The underline kind and its optional paint are independent run properties. */

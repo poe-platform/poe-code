@@ -63,6 +63,7 @@ on:
       - scripts/pdf-optional-content.test.ts
       - tests/fixtures/media/optional-content-merge.json
       - scripts/qpdf-xref-cycles.test.ts
+      - scripts/qpdf-repeated-leaves.test.ts
   pull_request:
     paths:
       - packages/pdf-ast/**
@@ -125,6 +126,7 @@ on:
       - scripts/pdf-optional-content.test.ts
       - tests/fixtures/media/optional-content-merge.json
       - scripts/qpdf-xref-cycles.test.ts
+      - scripts/qpdf-repeated-leaves.test.ts
   workflow_dispatch: {}
 permissions:
   contents: read

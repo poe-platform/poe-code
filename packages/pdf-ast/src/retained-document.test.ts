@@ -44,6 +44,16 @@ function inheritedPdf(malformed = false) {
     { objectNumber: 7, generationNumber: 0, value: cosDict({ Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("Courier") }) },
   ] });
 }
+function branchedPdf(count: number) {
+  const document = PdfDocument.create();
+  const root = document.cos.resolveDict(dictGet(document.cos.resolveDict(document.cos.rootRef)!, "Pages"))!;
+  const branches = Array.from({ length: count }, () => {
+    const page = document.addPage();
+    return document.cos.allocateObject(cosDict({ Type: cosName("Pages"), Kids: cosArray([page.ref]) }));
+  });
+  dictSet(root, "Kids", cosArray(branches));
+  return serializeCosDocument({ rootRef: document.cos.rootRef, objects: [...document.cos.objects.values()] });
+}
 async function contents(page: { streamContents(): AsyncIterable<Uint8Array> }) {
   const chunks: number[] = [];
   for await (const chunk of page.streamContents()) { expect(chunk.length).toBeLessThanOrEqual(64); chunks.push(...chunk); }
@@ -94,7 +104,7 @@ describe("retained document pages", () => {
     await iterator.return(); await f.close();
   });
 
-  it("preserves duplicate-page and cycle handling with caller-backed visited state", async () => {
+  it("preserves repeated leaf occurrences while skipping cyclic branches", async () => {
     const pages = Array.from({ length: 140 }, (ignored, i) => cosRef(i + 3));
     const objects: PdfIndirectObject[] = [
       { objectNumber: 1, generationNumber: 0, value: cosDict({ Type: cosName("Catalog"), Pages: cosRef(2) }) },
@@ -102,9 +112,13 @@ describe("retained document pages", () => {
       ...pages.map(ref => ({ objectNumber: ref.objectNumber, generationNumber: 0, value: cosDict({ Type: cosName("Page"), Parent: cosRef(2) }) })),
     ];
     const f = await fixture(serializeCosDocument({ rootRef: cosRef(1), objects }));
-    let count = 0; let maximumFiles = 0;
-    for await (const page of f.doc.pages()) { expect(page.index).toBe(count++); maximumFiles = Math.max(maximumFiles, f.live.size); }
-    expect(count).toBe(140); expect(maximumFiles).toBeGreaterThan(1); expect(maximumFiles).toBeLessThan(10);
+    let count = 0;
+    for await (const page of f.doc.pages()) {
+      expect(page.index).toBe(count);
+      expect(page.reference?.objectNumber).toBe(pages[count++ % pages.length]!.objectNumber);
+      expect(f.live.size).toBe(1); // Leaf references need no cycle-detection backing.
+    }
+    expect(count).toBe(280);
     expect(f.live.size).toBe(1); // Only the document xref remains.
     await f.close();
   });
@@ -131,8 +145,7 @@ describe("retained document pages", () => {
   });
 
   it("cleans suspended page walks and refuses new work after closing", async () => {
-    const original = PdfDocument.create(); for (let i = 0; i < 70; i++) original.addPage();
-    const f = await fixture(original.save()); const pages = f.doc.pages();
+    const f = await fixture(branchedPdf(70)); const pages = f.doc.pages();
     for (let i = 0; i < 66; i++) await pages.next();
     expect(f.live.size).toBeGreaterThan(1);
     await f.doc.close(); expect(await readFuseDirectory(f.fs, "/scratch")).toEqual([]);
@@ -148,6 +161,19 @@ describe("retained document pages", () => {
     const deep = await fixture(inheritedPdf(), { maxPageTreeDepth: 1 });
     await expect(deep.doc.pages().next()).rejects.toThrow("depth"); await deep.close();
   });
+  it("counts repeated leaf occurrences toward the page limit", async () => {
+    const doc = PdfDocument.create(), page = doc.addPage();
+    const root = doc.cos.resolveDict(dictGet(page.dict, "Parent"))!;
+    dictSet(root, "Kids", cosArray(Array.from({ length: 70 }, () => page.ref)));
+    const bytes = serializeCosDocument({ rootRef: doc.cos.rootRef, objects: [...doc.cos.objects.values()] });
+    const f = await fixture(bytes, { maxPages: 66 });
+    let count = 0;
+    try {
+      await expect((async () => { for await (const page of f.doc.pages()) expect(page.index).toBe(count++); })()).rejects.toThrow("page count limit");
+      expect(count).toBe(66);
+    } finally { await f.close(); }
+  });
+
   it.each([45, 90, 450, -90])("matches buffered rotation normalization for %i degrees", async rotation => {
     const doc = PdfDocument.create(); const page = doc.addPage(); dictSet(page.dict, "Rotate", cosNumber(rotation));
     const bytes = doc.save(); const expected = PdfDocument.load(bytes).getPage(0).getRotation();
@@ -169,8 +195,7 @@ describe("retained document pages", () => {
   });
 
   it("charges visited-index staging before writes and cleans it on error", async () => {
-    const doc = PdfDocument.create(); for (let i = 0; i < 70; i++) doc.addPage();
-    const f = await fixture(doc.save(), { maxTraversalStagingBytes: 0 });
+    const f = await fixture(branchedPdf(70), { maxTraversalStagingBytes: 0 });
     const create = vi.spyOn(f.fs, "createAnonymous");
     await expect((async () => { for await (const ignored of f.doc.pages()) { /* Consume. */ } })()).rejects.toThrow("limit");
     // Admission fails before the index needs any backing file.
@@ -240,7 +265,7 @@ it("bounds simultaneous generator pulls while visiting a deep branching page tre
   peak=Math.max(peak,++active);return original.apply(this,args).finally(()=>{active--;});
  };
  try{expect((await pages.next()).value?.reference?.objectNumber).toBe(depth+2);expect(peak).toBeLessThan(128);expect(peakArray).toBeLessThanOrEqual(2048);
-  expect((await pages.next()).value?.reference?.objectNumber).toBe(depth+3);
+  for (let i = 0; i < depth; i++) expect((await pages.next()).value?.reference?.objectNumber).toBe(depth+3);
   expect((await pages.next()).done).toBe(true);
  }
  finally{prototype.next=original;Array.prototype.push=push;await pages.return();await f.close();}

@@ -352,13 +352,14 @@ export class PdfRetainedReader {
           }
           const current = node; node = undefined;
           if (depth > doc.depthLimit) throw new PdfError("E_LIMIT", "PDF page tree depth limit exceeded");
-          if (current.kind === "ref" && !await visited.add(current.objectNumber)) continue;
           const resolved = await doc.lookup(current);
           if (resolved?.value.kind !== "dict") continue;
           const dict = resolved.value;
           const type = (await doc.lookup(dictGet(dict, "Type")))?.value;
           const kids = (await doc.lookup(dictGet(dict, "Kids"), undefined, ["Kids"]))?.value;
           if ((type?.kind === "name" && type.decoded === "Pages") || kids?.kind === "array") {
+            // Only branches can cycle; repeated leaves are separate page occurrences.
+            if (current.kind === "ref" && !await visited.add(current.objectNumber)) continue;
             if (kids?.kind === "array") {
               if (frame) await frames.push(frame);
               frame = {kids,index:0,position:kids.storedItems?.position ?? -1,depth:depth+1};

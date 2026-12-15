@@ -96,8 +96,6 @@ function collectLeafPages(
   if (!nodeRefOrDict) return out;
   let currentRef: PdfCosRef | undefined;
   if (nodeRefOrDict.kind === "ref") {
-    if (visited.has(nodeRefOrDict.objectNumber)) return out;
-    visited.add(nodeRefOrDict.objectNumber);
     currentRef = nodeRefOrDict;
   }
   const dict = cosDoc.resolveDict(nodeRefOrDict);
@@ -106,6 +104,11 @@ function collectLeafPages(
   const typeName = typeNode?.kind === "name" ? typeNode.decoded : "";
   const kidsArr = cosDoc.resolveArray(dictGet(dict, "Kids"));
   if (typeName === "Pages" || kidsArr) {
+    // Only branches can cycle; repeated leaves are separate page occurrences.
+    if (currentRef) {
+      if (visited.has(currentRef.objectNumber)) return out;
+      visited.add(currentRef.objectNumber);
+    }
     if (kidsArr) {
       for (const kid of kidsArr.items) {
         collectLeafPages(cosDoc, kid, out, visited);

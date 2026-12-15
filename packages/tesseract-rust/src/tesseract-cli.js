@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { writeFile } from 'node:fs/promises';
 import { recognize, parseTesseract } from './index.js';
-import { read } from './cli-io.js';
+import { read, readModels } from './cli-io.js';
 
 
 try {
@@ -13,8 +13,8 @@ try {
     process.once('SIGINT', abort);
     try {
       const image = await read(request.input, 64 << 20, controller.signal);
-      const model = request.modelPath ? await read(request.modelPath, 64 << 20, controller.signal) : undefined;
-      const result = await recognize(image, { language: request.language, model, psm: request.psm, dpi: request.dpi, signal: controller.signal });
+      const models = await readModels(request, controller.signal);
+      const result = await recognize(image, { language: request.language, ...models, psm: request.psm, dpi: request.dpi, signal: controller.signal });
       const output = request.format === 'txt' ? result.text : result[request.format];
       if (request.output) await writeFile(request.output, output);
       else process.stdout.write(output);

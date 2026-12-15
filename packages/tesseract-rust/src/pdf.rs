@@ -172,6 +172,7 @@ pub fn recognize_pdf(
         ))?;
         let page_options = Options {
             model: options.model,
+            sublanguages: options.sublanguages,
             psm: options.psm,
             dpi,
             limits: Limits {

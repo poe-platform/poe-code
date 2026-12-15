@@ -27,7 +27,7 @@ const searchable = await recognizePdf(await readFile("scan.pdf"), {
 await writeFile("searchable.pdf", searchable.pdf);
 ```
 
-Defaults bound input/model bytes to 64 MiB each, decoded pixels to 40 million,
+Defaults bound input and aggregate model bytes to 64 MiB each, decoded pixels to 40 million,
 output to 16 MiB, and processing to 30 seconds. Override these with `limits`:
 `maxInputBytes`, `maxModelBytes`, `maxPixels`, `maxOutputBytes`, `timeoutMs`.
 For TIFFs, pixels, output bytes, and processing time are cumulative across the
@@ -43,7 +43,7 @@ image and profile remain in the searchable PDF.
 
 ## Additional languages
 
-Only the 4.1 MB `tessdata_fast` English model is embedded. Pass one compatible
+Only the 4.1 MB `tessdata_fast` English model is embedded. Pass a compatible
 LSTM `.traineddata` model per call, for example `chi_sim`, `chi_tra`, or `kor`:
 
 ```js
@@ -60,9 +60,25 @@ ocrmypdf -l kor --tessdata-dir ./models scan.pdf searchable.pdf
 
 Models come from [tessdata_fast](https://github.com/tesseract-ocr/tessdata_fast).
 The bundled English revision is recorded in NOTICE. Models are validated before
-initialization; embedded config only permits `preserve_interword_spaces` (0 or 1).
-Models requiring other embedded settings or multiple simultaneous languages are
-not supported. Application code controls model acquisition and trust.
+initialization; embedded configuration permits audited CJK spacing and the exact
+recognition settings in official Hindi, Marathi, Nepali and Sanskrit models.
+Host-file and debug settings remain rejected.
+
+Azerbaijani and Uzbek models request their opposite script as a sublanguage.
+Supply those original bytes explicitly; `modelSublanguages(model)` lists direct
+dependencies. The CLI loads them from the same `--tessdata-dir` directory.
+
+```js
+const result = await recognize(imageBytes, {
+  language: "aze",
+  model: await readFile("models/aze.traineddata"),
+  sublanguages: { aze_cyrl: await readFile("models/aze_cyrl.traineddata") }
+});
+```
+
+The primary and secondary models share `maxModelBytes`. Missing or invalid
+sublanguages fail the call; native OCR never falls back to host model files.
+Application code controls model acquisition and trust.
 
 ## Rust
 

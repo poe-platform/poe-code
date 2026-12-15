@@ -139,3 +139,157 @@ fn malformed_model_tables_are_rejected_before_native_allocation() {
         assert!(error.contains("component table"), "{error}");
     }
 }
+
+#[test]
+fn official_devanagari_configuration_remains_supported() {
+    let model = with_model_config(b"tessedit_ocr_engine_mode 1\npageseg_devanagari_split_strategy 1\nsegment_nonalphabetic_script 1\ntosp_old_to_method T\ntosp_old_to_constrain_sp_kn T\ntosp_old_sp_kn_th_factor 4.0\ntosp_only_small_gaps_for_kern T\ntosp_use_pre_chopping T\nclassify_misfit_junk_penalty 0.125\nmerge_fragments_in_matrix F\ntessedit_char_blacklist 1\n");
+    let result = recognize(
+        include_bytes!("fixtures/english.png"),
+        &Options {
+            model: Model {
+                language: "hin",
+                data: &model,
+            },
+            ..Options::default()
+        },
+    )
+    .unwrap();
+    assert!(result.text.contains("HELLO WORLD"), "{}", result.text);
+}
+
+#[test]
+fn model_sublanguages_are_explicit_and_memory_only() {
+    let parent = with_model_config(b"tessedit_load_sublangs child\n");
+    let child = with_model_config(b"tessedit_load_sublangs parent\n");
+    let mut options = Options {
+        model: Model {
+            language: "parent",
+            data: &parent,
+        },
+        ..Options::default()
+    };
+    assert!(
+        recognize(include_bytes!("fixtures/english.png"), &options)
+            .unwrap_err()
+            .contains("sublanguage")
+    );
+    let children = [Model {
+        language: "child",
+        data: &child,
+    }];
+    options.sublanguages = &children;
+    assert!(
+        recognize(include_bytes!("fixtures/english.png"), &options)
+            .unwrap()
+            .text
+            .contains("HELLO WORLD")
+    );
+    options.limits.max_model_bytes = parent.len();
+    assert!(
+        recognize(include_bytes!("fixtures/english.png"), &options)
+            .unwrap_err()
+            .contains("model byte")
+    );
+}
+
+#[test]
+fn sublanguages_are_validated_before_native_initialization() {
+    let parent = with_model_config(b"tessedit_load_sublangs child\n");
+    let unsafe_child = with_model_config(b"debug_file /poe-ocr-nonexistent-parent/log\n");
+    for (name, data) in [
+        ("child", unsafe_child.as_slice()),
+        ("../child", poe_tesseract::ENGLISH),
+    ] {
+        let children = [Model {
+            language: name,
+            data,
+        }];
+        let options = Options {
+            model: Model {
+                language: "parent",
+                data: &parent,
+            },
+            sublanguages: &children,
+            ..Options::default()
+        };
+        assert!(recognize(include_bytes!("fixtures/english.png"), &options).is_err());
+    }
+}
+
+#[test]
+fn native_sublanguage_failure_is_not_silently_ignored() {
+    let parent = with_model_config(b"tessedit_load_sublangs child\n");
+    let mut broken = 1u32.to_le_bytes().to_vec();
+    broken.extend_from_slice(&12i64.to_le_bytes());
+    broken.extend_from_slice(b"preserve_interword_spaces 1\n");
+    let children = [Model {
+        language: "child",
+        data: &broken,
+    }];
+    let options = Options {
+        model: Model {
+            language: "parent",
+            data: &parent,
+        },
+        sublanguages: &children,
+        ..Options::default()
+    };
+    assert!(
+        recognize(include_bytes!("fixtures/english.png"), &options)
+            .unwrap_err()
+            .contains("initialize")
+    );
+    assert!(recognize(include_bytes!("fixtures/english.png"), &Options::default()).is_ok());
+}
+
+#[test]
+fn concurrent_model_readers_do_not_share_sublanguages() {
+    let tasks: Vec<_> = (0..4)
+        .map(|index| {
+            std::thread::spawn(move || {
+                let language = format!("child_{index}");
+                let parent =
+                    with_model_config(format!("tessedit_load_sublangs {language}\n").as_bytes());
+                let children = [Model {
+                    language: &language,
+                    data: poe_tesseract::ENGLISH,
+                }];
+                let options = Options {
+                    model: Model {
+                        language: "parent",
+                        data: &parent,
+                    },
+                    sublanguages: &children,
+                    ..Options::default()
+                };
+                assert!(
+                    recognize(include_bytes!("fixtures/english.png"), &options)
+                        .unwrap()
+                        .text
+                        .contains("HELLO WORLD")
+                );
+            })
+        })
+        .collect();
+    for task in tasks {
+        task.join().unwrap();
+    }
+}
+
+#[test]
+fn hindi_digit_blacklist_is_applied_to_lstm_recognition() {
+    let image = include_bytes!("fixtures/digits.png");
+    let mut options = Options {
+        psm: 6,
+        ..Options::default()
+    };
+    assert!(recognize(image, &options).unwrap().text.contains("12345"));
+    let model = with_model_config(b"tessedit_char_blacklist 1\n");
+    options.model = Model {
+        language: "hin",
+        data: &model,
+    };
+    let result = recognize(image, &options).unwrap();
+    assert!(!result.text.contains('1'), "{}", result.text);
+    assert!(result.text.contains("2345"), "{}", result.text);
+}

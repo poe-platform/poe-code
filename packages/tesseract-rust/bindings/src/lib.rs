@@ -34,6 +34,7 @@ pub struct OcrLimits {
 pub struct OcrOptions {
     pub language: Option<String>,
     pub model: Option<Uint8Array>,
+    pub sublanguages: Option<std::collections::HashMap<String, Uint8Array>>,
     pub psm: Option<u32>,
     pub dpi: Option<u32>,
     pub limits: Option<OcrLimits>,
@@ -52,6 +53,7 @@ pub struct OcrResult {
 pub struct RecognizeTask {
     image: Vec<u8>,
     model: Option<Vec<u8>>,
+    sublanguages: Vec<(String, Vec<u8>)>,
     language: String,
     psm: u32,
     dpi: u32,
@@ -70,6 +72,11 @@ impl Task for RecognizeTask {
                     language: &self.language,
                     data: self.model.as_deref().unwrap_or(poe_tesseract::ENGLISH),
                 },
+                sublanguages: &self
+                    .sublanguages
+                    .iter()
+                    .map(|(language, data)| poe_tesseract::Model { language, data })
+                    .collect::<Vec<_>>(),
                 psm: self.psm,
                 dpi: self.dpi,
                 limits: self.limits,
@@ -132,16 +139,22 @@ impl RecognizeTask {
         if image.len() > limits.max_input_bytes {
             return Err(Error::from_reason("OCR input byte limit exceeded"));
         }
-        if options
-            .model
-            .as_ref()
-            .is_some_and(|model| model.len() > limits.max_model_bytes)
+        let sublanguages = options.sublanguages.unwrap_or_default();
+        let mut remaining = limits.max_model_bytes;
+        for data in std::iter::once(options.model.as_deref().unwrap_or(poe_tesseract::ENGLISH))
+            .chain(sublanguages.values().map(|data| data.as_ref()))
         {
-            return Err(Error::from_reason("OCR model byte limit exceeded"));
+            remaining = remaining
+                .checked_sub(data.len())
+                .ok_or_else(|| Error::from_reason("OCR model byte limit exceeded"))?;
         }
         Ok(RecognizeTask {
             image: image.to_vec(),
             model: options.model.map(|model| model.to_vec()),
+            sublanguages: sublanguages
+                .into_iter()
+                .map(|(name, data)| (name, data.to_vec()))
+                .collect(),
             language,
             psm: options.psm.unwrap_or(3),
             dpi: options.dpi.unwrap_or(300),
@@ -175,6 +188,11 @@ impl Task for PdfTask {
                     language: &input.language,
                     data: input.model.as_deref().unwrap_or(poe_tesseract::ENGLISH),
                 },
+                sublanguages: &input
+                    .sublanguages
+                    .iter()
+                    .map(|(language, data)| poe_tesseract::Model { language, data })
+                    .collect::<Vec<_>>(),
                 psm: input.psm,
                 dpi: input.dpi,
                 limits: input.limits,
@@ -312,4 +330,11 @@ pub fn parse_ocrmypdf(args: Vec<String>) -> Result<Either<String, OcrMyPdfReques
             sidecar: request.sidecar,
         })),
     }
+}
+
+#[napi]
+pub fn model_sublanguages(model: Uint8Array) -> Result<Vec<String>> {
+    poe_tesseract::model_sublanguages(&model)
+        .map(|languages| languages.into_iter().map(str::to_owned).collect())
+        .map_err(Error::from_reason)
 }

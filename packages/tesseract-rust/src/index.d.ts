@@ -1,5 +1,6 @@
 export interface OcrLimits {
   maxInputBytes?: number;
+  /** Aggregate limit for primary and secondary model bytes. */
   maxModelBytes?: number;
   maxPixels?: number;
   maxOutputBytes?: number;
@@ -9,11 +10,15 @@ export interface OcrOptions {
   /** Tesseract language identifier. Defaults to eng. Other languages require model bytes. */
   language?: string;
   model?: Uint8Array;
+  /** Exactly the referenced secondary models, supplied as bytes; no host file reads. */
+  sublanguages?: Readonly<Record<string, Uint8Array>>;
   psm?: number;
   dpi?: number;
   limits?: OcrLimits;
   signal?: AbortSignal;
 }
+/** Validate embedded configuration and list the model's direct sublanguage dependencies. */
+export function modelSublanguages(model: Uint8Array): string[];
 export interface OcrResult {
   text: string;
   tsv: string;

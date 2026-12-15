@@ -68,3 +68,8 @@ export async function recognizePdf(pdf, { signal, skipText = false, forceOcr = f
     signal?.removeEventListener('abort', cancel);
   }
 }
+
+export function modelSublanguages(model) {
+  native ??= loadNative();
+  return native.modelSublanguages(model);
+}

@@ -44,6 +44,7 @@ impl Default for Limits {
 
 pub struct Options<'a> {
     pub model: Model<'a>,
+    pub sublanguages: &'a [Model<'a>],
     pub psm: u32,
     pub dpi: u32,
     pub limits: Limits,
@@ -57,6 +58,7 @@ impl Default for Options<'_> {
                 language: "eng",
                 data: ENGLISH,
             },
+            sublanguages: &[],
             psm: 3,
             dpi: 300,
             limits: Limits::default(),
@@ -95,13 +97,30 @@ fn prepare(
         .handle
         .lock()
         .map_err(|_| "OCR engine lock poisoned")?;
-    // The pinned upstream C++ API supplies a denying FileReader, absent from the C API.
+    let names: Vec<_> = options
+        .sublanguages
+        .iter()
+        .map(|model| CString::new(model.language).unwrap())
+        .collect();
+    let models: Vec<_> = options
+        .sublanguages
+        .iter()
+        .zip(&names)
+        .map(|(model, name)| NativeModel {
+            language: name.as_ptr(),
+            data: model.data.as_ptr(),
+            size: model.data.len() as i32,
+        })
+        .collect();
+    // The upstream C++ FileReader serves only validated caller-owned bytes.
     let status = unsafe {
         PoeTesseractInit(
             *handle,
             options.model.data.as_ptr(),
             options.model.data.len() as i32,
             language_name.as_ptr(),
+            models.as_ptr(),
+            models.len(),
         )
     };
     drop(handle);
@@ -314,19 +333,29 @@ fn validate_options(options: &Options<'_>) -> Result<(), String> {
     {
         return Err("OCR cancelled".into());
     }
-    if options.model.data.len() > limits.max_model_bytes
-        || options.model.data.len() > i32::MAX as usize
-    {
-        return Err("OCR model byte limit exceeded".into());
-    }
-    validate_model(options.model.data)?;
-    let language = options.model.language;
-    if language.is_empty()
-        || !language
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
-    {
-        return Err("Expected a single Tesseract language identifier".into());
+    let mut remaining = limits.max_model_bytes;
+    let models: Vec<_> = std::iter::once(&options.model)
+        .chain(options.sublanguages)
+        .collect();
+    for (index, model) in models.iter().enumerate() {
+        if model.data.len() > remaining || model.data.len() > i32::MAX as usize {
+            return Err("OCR model byte limit exceeded".into());
+        }
+        remaining -= model.data.len();
+        if !valid_language(model.language) {
+            return Err("Expected a single Tesseract language identifier".into());
+        }
+        if models[..index]
+            .iter()
+            .any(|other| other.language == model.language)
+        {
+            return Err("Duplicate OCR sublanguage".into());
+        }
+        for required in model_sublanguages(model.data)? {
+            if !models.iter().any(|other| other.language == required) {
+                return Err(format!("Missing OCR sublanguage '{required}'"));
+            }
+        }
     }
     if options.psm > 13 || matches!(options.psm, 0 | 1 | 2 | 12) {
         return Err("Supported page segmentation modes are 3–11 and 13; orientation detection requires a separate OSD model".into());
@@ -337,7 +366,16 @@ fn validate_options(options: &Options<'_>) -> Result<(), String> {
     Ok(())
 }
 
-fn validate_model(data: &[u8]) -> Result<(), String> {
+fn valid_language(language: &str) -> bool {
+    !language.is_empty()
+        && language
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// Validate a traineddata file and return its explicitly requested sublanguages.
+pub fn model_sublanguages(data: &[u8]) -> Result<Vec<&str>, String> {
+    let mut sublanguage = None;
     let invalid = "Invalid Tesseract model component table";
     let header: [u8; 4] = data.get(..4).ok_or(invalid)?.try_into().unwrap();
     let swapped = u32::from_le_bytes(header) > 1000;
@@ -374,8 +412,8 @@ fn validate_model(data: &[u8]) -> Result<(), String> {
         return Err(invalid.into());
     }
     // Upstream loads this component without its non-debug constraint, and some
-    // parameters write host files during Init. Admit only the spacing setting
-    // used by official Chinese and Korean models, before invoking native code.
+    // parameters write host files during Init. Admit only audited recognition
+    // settings and exact values from official CJK and Devanagari models.
     if let Some(start) = offsets[0] {
         let end = offsets
             .iter()
@@ -396,14 +434,40 @@ fn validate_model(data: &[u8]) -> Result<(), String> {
                 continue;
             }
             let fields: Vec<_> = line.split_ascii_whitespace().collect();
-            if !matches!(fields.as_slice(), ["preserve_interword_spaces", "0" | "1"])
-                || line.as_bytes().first().is_some_and(u8::is_ascii_whitespace)
-            {
-                return Err("Unsupported Tesseract model configuration; only preserve_interword_spaces is allowed".into());
+            if line.as_bytes().first().is_some_and(u8::is_ascii_whitespace) {
+                return Err("Unsupported Tesseract model configuration".into());
+            }
+            match fields.as_slice() {
+                ["preserve_interword_spaces", "0" | "1"]
+                | ["tessedit_ocr_engine_mode", "1"]
+                | ["pageseg_devanagari_split_strategy", "1"]
+                | ["segment_nonalphabetic_script", "1"]
+                | [
+                    "tosp_old_to_method"
+                    | "tosp_old_to_constrain_sp_kn"
+                    | "tosp_only_small_gaps_for_kern"
+                    | "tosp_use_pre_chopping",
+                    "T",
+                ]
+                | ["tosp_old_sp_kn_th_factor", "4.0"]
+                | ["classify_misfit_junk_penalty", "0.125"]
+                | ["merge_fragments_in_matrix", "F"]
+                | ["tessedit_char_blacklist", "1"] => {}
+                ["tessedit_load_sublangs", language] if valid_language(language) => {
+                    sublanguage = Some(*language);
+                }
+                _ => return Err("Unsupported Tesseract model configuration".into()),
             }
         }
     }
-    Ok(())
+    Ok(sublanguage.into_iter().collect())
+}
+
+#[repr(C)]
+struct NativeModel {
+    language: *const std::ffi::c_char,
+    data: *const u8,
+    size: i32,
 }
 
 unsafe extern "C-unwind" {
@@ -412,6 +476,8 @@ unsafe extern "C-unwind" {
         data: *const u8,
         size: i32,
         language: *const std::ffi::c_char,
+        models: *const NativeModel,
+        count: usize,
     ) -> i32;
     #[cfg(feature = "pdf")]
     fn TessBaseAPIAnalyseLayout(handle: *mut c_void) -> *mut c_void;

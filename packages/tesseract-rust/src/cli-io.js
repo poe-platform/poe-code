@@ -1,3 +1,5 @@
+import { dirname, join } from 'node:path';
+import { modelSublanguages } from './index.js';
 import { open } from 'node:fs/promises';
 import { addAbortSignal } from 'node:stream';
 
@@ -15,4 +17,20 @@ export async function read(path, maxBytes, signal) {
     }
     return Buffer.concat(chunks, size);
   } finally { await file?.close(); }
+}
+
+export async function readModels(request, signal) {
+  if (!request.modelPath) return {};
+  const model = await read(request.modelPath, 64 << 20, signal);
+  const sublanguages = Object.create(null);
+  let remaining = (64 << 20) - model.length;
+  const pending = modelSublanguages(model);
+  for (const language of pending) {
+    if (language === request.language || Object.hasOwn(sublanguages, language)) continue;
+    const data = await read(join(dirname(request.modelPath), `${language}.traineddata`), remaining, signal);
+    remaining -= data.length;
+    sublanguages[language] = data;
+    pending.push(...modelSublanguages(data));
+  }
+  return { model, sublanguages };
 }

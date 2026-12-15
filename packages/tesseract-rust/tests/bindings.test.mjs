@@ -94,3 +94,32 @@ test('JavaScript recognizes every TIFF page and rejects cumulative pixel overflo
   assert.ok(result.hocr.includes("id='page_2'"));
   await assert.rejects(recognize(input, { limits: { maxPixels: 1200 * 220 * 2 - 1 } }), /pixel limit/);
 });
+
+function withModelConfig(data, config) {
+  const bytes = Buffer.from(config);
+  const count = data.readUInt32LE(0);
+  const header = 4 + count * 8;
+  const result = Buffer.concat([data.subarray(0, header), bytes, data.subarray(header)]);
+  for (let index = 0; index < count; index++) {
+    const position = 4 + index * 8;
+    const offset = result.readBigInt64LE(position);
+    if (offset >= 0n) result.writeBigInt64LE(offset + BigInt(bytes.length), position);
+  }
+  result.writeBigInt64LE(BigInt(header), 4);
+  return result;
+}
+
+test('sublanguages are explicit, bounded and available to both image and PDF OCR', async () => {
+  const { modelSublanguages } = await import('../dist/index.js');
+  const english = await readFile(new URL('../assets/eng.traineddata', import.meta.url));
+  const model = withModelConfig(english, 'tessedit_load_sublangs child\n');
+  const child = withModelConfig(english, 'tessedit_load_sublangs parent\n');
+  assert.deepEqual(modelSublanguages(model), ['child']);
+  await assert.rejects(recognize(image, { language: 'parent', model }), /sublanguage/);
+  const options = { language: 'parent', model, sublanguages: { child } };
+  assert.match((await recognize(image, options)).text, /HELLO WORLD/);
+  const pdf = await readFile(new URL('./fixtures/scanned.pdf', import.meta.url));
+  assert.match((await recognizePdf(pdf, options)).text, /HELLO WORLD/);
+  await assert.rejects(recognize(image, { ...options, limits: { maxModelBytes: model.length } }), /model byte/);
+  await assert.rejects(recognize(image, { ...options, sublanguages: { child: withModelConfig(english, 'debug_file /denied\n') } }), /configuration/);
+});

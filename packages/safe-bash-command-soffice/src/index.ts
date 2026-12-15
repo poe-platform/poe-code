@@ -898,7 +898,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               if (enabled) strike = enabled;
             }
             if (pdf && property.localName === "u") {
-              underline = docxRunUnderline(attribute(property, "val"));
+              if (attribute(property, "val") !== undefined) underline = docxRunUnderline(attribute(property, "val"));
               underlineColor = underline ? docxRunUnderlineColor(attribute(property, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(property, name) !== undefined)) : undefined;
             }
             if (pdf && property.localName === "position") position = docxRunPosition(attribute(property, "val") ?? "");

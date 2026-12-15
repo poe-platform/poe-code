@@ -7,20 +7,20 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 const namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 const cases = [
   {name: "plain", paragraph: "", properties: "", underline: false},
-  {name: "direct", paragraph: "", properties: "<w:u/>", underline: true},
+  {name: "direct", paragraph: "", properties: '<w:u w:val="single"/>', underline: true},
   {name: "direct off", paragraph: "", properties: '<w:u w:val="none"/>', underline: false},
   {name: "character", paragraph: "", properties: '<w:rStyle w:val="Emphasis"/>', underline: true},
   {name: "derived character", paragraph: "", properties: '<w:rStyle w:val="Derived"/>', underline: true},
   {name: "paragraph", paragraph: "EmphasisParagraph", properties: "", underline: true},
   {name: "paragraph reset", paragraph: "EmphasisParagraph", properties: '<w:u w:val="none"/>', underline: false},
   {name: "cross-layer", paragraph: "EmphasisParagraph", properties: '<w:rStyle w:val="Emphasis"/>', underline: true},
-  {name: "bold", paragraph: "", properties: "<w:u/><w:b/>", underline: true},
-  {name: "cell", paragraph: "", properties: "<w:u/>", underline: true}
+  {name: "bold", paragraph: "", properties: '<w:u w:val="single"/><w:b/>', underline: true},
+  {name: "cell", paragraph: "", properties: '<w:u w:val="single"/>', underline: true}
 ];
 const run = (text: string, properties: string) => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const inputFor = (controls = cases) => createStoredZipArchive({
   "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${controls.map(test => `${test.name === "cell" ? "<w:tbl><w:tr><w:tc>" : ""}<w:p><w:pPr><w:pStyle w:val="${test.paragraph}"/></w:pPr>${run("Before ", '<w:u w:val="none"/>')}${run("Target&lt;&amp;&gt;", test.properties)}${run(" After", '<w:u w:val="none"/>')}${run(" bold", '<w:u w:val="none"/><w:b/>')}</w:p>${test.name === "cell" ? "</w:tc></w:tr></w:tbl>" : ""}`).join("")}</w:body></w:document>`),
-  "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="character" w:styleId="Emphasis"><w:rPr><w:u/></w:rPr></w:style><w:style w:type="character" w:styleId="Derived"><w:basedOn w:val="Emphasis"/></w:style><w:style w:type="paragraph" w:styleId="EmphasisParagraph"><w:rPr><w:u/></w:rPr></w:style></w:styles>`)
+  "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:style w:type="character" w:styleId="Emphasis"><w:rPr><w:u w:val="single"/></w:rPr></w:style><w:style w:type="character" w:styleId="Derived"><w:basedOn w:val="Emphasis"/></w:style><w:style w:type="paragraph" w:styleId="EmphasisParagraph"><w:rPr><w:u w:val="single"/></w:rPr></w:style></w:styles>`)
 });
 const input = inputFor();
 for (const route of ["sync", "async", "file", "command"] as const) it(`exports inherited DOCX underline and explicit resets (${route})`, async () => {

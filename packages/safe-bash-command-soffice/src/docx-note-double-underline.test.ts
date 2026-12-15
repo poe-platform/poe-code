@@ -27,7 +27,7 @@ async function convert(input: Uint8Array, route: Route) {
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 function fixture(kind: string, family: string, size: number, variant: string, wrapping = false) {
   const underline = '<w:u w:val="double"/>';
-  const properties = variant === "direct" ? underline : variant === "single" ? '<w:u/>' : variant === "plain" ? "" : '<w:rStyle w:val="Target"/>' + (variant === "reset" ? '<w:u w:val="none"/>' : "");
+  const properties = variant === "direct" ? underline : variant === "single" ? '<w:u w:val="single"/>' : variant === "plain" ? "" : '<w:rStyle w:val="Target"/>' + (variant === "reset" ? '<w:u w:val="none"/>' : "");
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,

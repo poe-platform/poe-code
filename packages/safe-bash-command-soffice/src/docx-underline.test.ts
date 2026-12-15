@@ -83,8 +83,8 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
 
 for (const route of ["file", "async"] as const) {
   it(`preserves DOCX underlines through the ${route} wrapper`, async () => {
-    const input = document(`<w:p>${run("Single", '<w:u/>')}${run("Double", '<w:u w:val="double"/>')}${run("Plain")}</w:p>` +
-      '<w:p><w:r><w:rPr><w:u/></w:rPr><w:t>Before</w:t><w:br w:type="page"/><w:t>After</w:t></w:r>' + run("Reset") + '</w:p>');
+    const input = document(`<w:p>${run("Single", '<w:u w:val="single"/>')}${run("Double", '<w:u w:val="double"/>')}${run("Plain")}</w:p>` +
+      '<w:p><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>Before</w:t><w:br w:type="page"/><w:t>After</w:t></w:r>' + run("Reset") + '</w:p>');
     const actual = await convert(input, route), expected = await convert(input, "command");
     assert.equal(actual.exitCode, 0, actual.stderr);
     assert.equal(expected.exitCode, 0, expected.stderr);
@@ -112,7 +112,7 @@ for (const route of routes) {
   });
 
   it(`draws two distinct strokes only beneath double-underlined runs (${route})`, async () => {
-    const result = await convert(document(`<w:p>${run("plain")}${run("XYZ", '<w:u w:val="double"/>')}${run("none", '<w:u w:val="none"/>')}${run("A", '<w:u w:val="single"/>')}${run("B", '<w:u/>')}${run("after")}</w:p>`), route);
+    const result = await convert(document(`<w:p>${run("plain")}${run("XYZ", '<w:u w:val="double"/>')}${run("none", '<w:u w:val="none"/>')}${run("A", '<w:u w:val="single"/>')}${run("B", '<w:u w:val="single"/>')}${run("after")}</w:p>`), route);
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output);
     assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "plainXYZnoneABafter");
@@ -132,7 +132,7 @@ for (const route of routes) {
   });
 
   it(`keeps underlines across wrapping, mixed styles, and internal spaces (${route})`, async () => {
-    const body = `<w:p>${run("before")}${run("XY ".repeat(60) + "Z", '<w:b/><w:i/><w:u/>')}${run("after")}</w:p>` +
+    const body = `<w:p>${run("before")}${run("XY ".repeat(60) + "Z", '<w:b/><w:i/><w:u w:val="single"/>')}${run("after")}</w:p>` +
       `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run("XYZ", '<w:u w:val="single"/>')}</w:p>`;
     const result = await convert(document(body), route);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -149,7 +149,7 @@ for (const route of routes) {
   });
 
   for (const value of ["none", "off", "false", "0"]) it(`disables explicit DOCX underline ${value} (${route})`, async () => {
-    const result = await convert(document(`<w:p>${run("X", '<w:u w:val="single"/>')}${run("off", `<w:b/><w:u w:val="${value}"/>`)}${run("Y", '<w:u/>')}${run("reset")}</w:p>`), route);
+    const result = await convert(document(`<w:p>${run("X", '<w:u w:val="single"/>')}${run("off", `<w:b/><w:u w:val="${value}"/>`)}${run("Y", '<w:u w:val="single"/>')}${run("reset")}</w:p>`), route);
     assert.equal(result.exitCode, 0, result.stderr);
     paintedUnderlines(PdfDocument.load(result.output), char => Number("XY".includes(char)));
   });
@@ -171,7 +171,7 @@ for (const route of routes) {
 }
 
 it("keeps double underline strokes on shaped glyph advances", async () => {
-  const result = await convert(document(`<w:p><w:pPr><w:bidi/></w:pPr>${run("plain")}${run("XYZ", '<w:u w:val="double"/>')}${run("none", '<w:u w:val="none"/>')}${run("A", '<w:u/>')}</w:p>`), "command");
+  const result = await convert(document(`<w:p><w:pPr><w:bidi/></w:pPr>${run("plain")}${run("XYZ", '<w:u w:val="double"/>')}${run("none", '<w:u w:val="none"/>')}${run("A", '<w:u w:val="single"/>')}</w:p>`), "command");
   assert.equal(result.exitCode, 0, result.stderr);
   const {glyphs, paths} = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
   assert.equal(glyphs.map(g => g.unicode).join(""), "plainXYZnoneA");

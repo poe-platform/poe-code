@@ -12,19 +12,24 @@ export function docxUnderlinePaint(node: XmlElement | undefined): XmlElement | u
 
 export function inheritDocxUnderline(node: XmlElement | undefined, base: XmlElement | undefined): XmlElement | undefined {
   if (!node) return base;
-  if (docxUnderlinePaint(node) || !base) return node;
-  return {...node, attributes: [...node.attributes, ...base.attributes.filter(entry => ["color", "themeColor", "themeTint", "themeShade"].includes(entry.localName))]};
+  if (!base) return node;
+  return {...node, attributes: [...node.attributes, ...base.attributes.filter(entry =>
+    entry.localName === "val" ? !node.attributes.some(attribute => attribute.localName === "val") :
+      !docxUnderlinePaint(node) && ["color", "themeColor", "themeTint", "themeShade"].includes(entry.localName))]};
 }
 
-/** Bit 30 marks unspecified paint; bit 31 retains word mode; bit 32 retains explicit none. */
+/** Bit 30 marks unspecified paint; bit 31 retains word mode; bit 32 retains explicit none; bit 33 marks unspecified kind. */
 export function inheritRetainedDocxUnderline(node: bigint | undefined, base: bigint): bigint {
   if (node === undefined) return base;
-  return (node & (1n << 32n)) | (node & (1n << 30n) ? (node & (31n << 25n)) | (base & ((1n << 30n) | ((1n << 25n) - 1n))) : node) | ((node | base) & (1n << 31n));
+  const kind = node & (1n << 33n) ? base : node;
+  const paint = node & (1n << 30n) ? base : node;
+  return (kind & ((31n << 25n) | (1n << 32n) | (1n << 33n))) |
+    (paint & ((1n << 30n) | ((1n << 25n) - 1n))) | ((node | base) & (1n << 31n));
 }
 
 /** The underline kind and its optional paint are independent run properties. */
 export function docxRunUnderline(value: string | undefined): number {
-  if (value === "none" || value === "off" || value === "false" || value === "0") return 0;
+  if (value === undefined || value === "none" || value === "off" || value === "false" || value === "0") return 0;
   if (value === "thick") return 10;
   if (value === "words") return 3;
   if (value === "wave") return 4;
@@ -40,7 +45,7 @@ export function docxRunUnderline(value: string | undefined): number {
   if (value === "dashDotHeavy") return 15;
   if (value === "dotDotDash") return 8;
   if (value === "dashDotDotHeavy") return 14;
-  if (value !== undefined && value !== "single" && value !== "double")
+  if (value !== "single" && value !== "double")
     throw new Error("Unsupported DOCX run underline: expected single, double, words, wave, wavyDouble, wavyHeavy, dotted, dottedHeavy, dash, dashedHeavy, dotDash, dashDotHeavy, dotDotDash, dashDotDotHeavy, dashLong, dashLongHeavy, thick or none");
   return value === "double" ? 2 : 1;
 }

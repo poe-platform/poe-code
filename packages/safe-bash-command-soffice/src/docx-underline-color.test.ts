@@ -60,7 +60,7 @@ for (const route of routes) {
   });
 
   for (const color of ["GG0000", "FFF", "", "F".repeat(65)]) it(`rejects invalid underline color ${color.length > 6 ? "oversized" : color} atomically (${route})`, async () => {
-    const result = await convert(document(`<w:p>${run("Invalid", `<w:u w:color="${color}"/>`)}</w:p>`), route);
+    const result = await convert(document(`<w:p>${run("Invalid", `<w:u w:val="single" w:color="${color}"/>`)}</w:p>`), route);
     assert.equal(result.exitCode, 1);
     assert.ok(result.stderr.includes("DOCX run underline color"), result.stderr);
   });
@@ -68,10 +68,10 @@ for (const route of routes) {
   it(`keeps underline color independent across mixed DOCX runs (${route})`, async () => {
     const cases = [
       {text: "Red Words", properties: '<w:color w:val="000000"/><w:u w:val="single" w:color="FF0000"/><w:strike/>', textColor: [0, 0, 0], lineColor: [255, 0, 0]},
-      {text: "Auto", properties: '<w:color w:val="0000FF"/><w:u w:color="auto"/>', textColor: [0, 0, 255], lineColor: [0, 0, 255]},
-      {text: "Fallback", properties: '<w:color w:val="008000"/><w:u/>', textColor: [0, 128, 0], lineColor: [0, 128, 0]},
-      {text: "Themed", properties: '<w:color w:val="000000"/><w:u w:color="ff0000" w:themeColor="accent1" w:themeShade="80"/>', textColor: [0, 0, 0], lineColor: [255, 0, 0]},
-      {text: "Black", properties: '<w:color w:val="FF0000"/><w:u w:color="000000"/>', textColor: [255, 0, 0], lineColor: [0, 0, 0]},
+      {text: "Auto", properties: '<w:color w:val="0000FF"/><w:u w:val="single" w:color="auto"/>', textColor: [0, 0, 255], lineColor: [0, 0, 255]},
+      {text: "Fallback", properties: '<w:color w:val="008000"/><w:u w:val="single"/>', textColor: [0, 128, 0], lineColor: [0, 128, 0]},
+      {text: "Themed", properties: '<w:color w:val="000000"/><w:u w:val="single" w:color="ff0000" w:themeColor="accent1" w:themeShade="80"/>', textColor: [0, 0, 0], lineColor: [255, 0, 0]},
+      {text: "Black", properties: '<w:color w:val="FF0000"/><w:u w:val="single" w:color="000000"/>', textColor: [255, 0, 0], lineColor: [0, 0, 0]},
       {text: "Off", properties: '<w:u w:val="none" w:color="FF0000"/>', textColor: [0, 0, 0]},
       {text: "Plain", properties: '', textColor: [0, 0, 0]},
     ];
@@ -120,7 +120,7 @@ for (const route of ["command", "async"] as const) it(`keeps shaped underline pa
 for (const failure of ["input limit", "output limit", "cancel"] as const)
 it(`preserves colored-underlined DOCX and existing PDF on ${failure}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document(`<w:p>${run("Target", '<w:u w:color="FF0000"/>')}</w:p>`), previous = encode("existing output");
+  const input = document(`<w:p>${run("Target", '<w:u w:val="single" w:color="FF0000"/>')}</w:p>`), previous = encode("existing output");
   await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
   const reason = new Error("cancel colored underline PDF");
   const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});

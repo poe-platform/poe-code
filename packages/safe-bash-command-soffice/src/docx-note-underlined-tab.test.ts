@@ -42,7 +42,7 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
 for (const [name, properties, painted, tabs] of [
   ["single", '<w:u w:val="single"/>', true, 1],
   ["inherited single", '<w:rStyle w:val="Underlined"/>', true, 1],
-  ["consecutive", '<w:u/>', true, 2],
+  ["consecutive", '<w:u w:val="single"/>', true, 2],
   ["plain", "", false, 1],
   ["explicit none", '<w:rStyle w:val="Underlined"/><w:u w:val="none"/>', false, 1]
 ] as const) it(`${kind} ${name} tab keeps exact underline coverage (${mode})`, async () => {
@@ -77,7 +77,7 @@ for (const [name, properties, painted, tabs] of [
 
 for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
 it(`${kind} isolated large underlined tab preserves surrounding line metrics (${mode})`, async () => {
-  const page = await convert(fixture(kind, '<w:u/>', 1, true), mode);
+  const page = await convert(fixture(kind, '<w:u w:val="single"/>', 1, true), mode);
   const control = await convert(fixture(kind, "", 1, true), mode);
   assert.deepEqual(glyphLayout(page), glyphLayout(control), "decoration-only tab does not change glyphs or note baselines");
   const blue = page.glyphs.filter(glyph => glyph.color.b === 1);
@@ -85,7 +85,7 @@ it(`${kind} isolated large underlined tab preserves surrounding line metrics (${
   assert.equal(strokes.length, 1);
   // Compare layout boundaries with the normal-size underline. Summed PDF
   // glyph advances are quantized and do not retain the font's full precision.
-  const normal = await convert(fixture(kind, '<w:u/>'), mode);
+  const normal = await convert(fixture(kind, '<w:u w:val="single"/>'), mode);
   const markerEnd = normal.paths.find(path => path.strokeColor?.b === 1)!.segments[1]!;
   assert.equal(markerEnd.kind, "line");
   const [start, end] = strokes[0]!.segments;

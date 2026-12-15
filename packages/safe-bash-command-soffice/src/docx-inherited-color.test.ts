@@ -46,7 +46,7 @@ for (const mode of ["command", "async", "sync"] as const) {
 
   for (const themed of [true, false]) it(`uses the authored RGB fallback for theme colors (${mode}, theme: ${themed})`, async () => {
     const entries = {
-      "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${run("Inherited Words", '<w:u/><w:strike/>')}${run("Black", '<w:color w:val="000000"/>')}${run("Auto", '<w:color w:val="auto"/>')}${run("Direct", '<w:color w:val="112233" w:themeColor="accent2" w:themeTint="80"/>')}${run("After")}</w:p></w:body></w:document>`),
+      "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>${run("Inherited Words", '<w:u w:val="single"/><w:strike/>')}${run("Black", '<w:color w:val="000000"/>')}${run("Auto", '<w:color w:val="auto"/>')}${run("Direct", '<w:color w:val="112233" w:themeColor="accent2" w:themeTint="80"/>')}${run("After")}</w:p></w:body></w:document>`),
       "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:basedOn w:val="Base"/></w:style><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:color w:val="365F91" w:themeColor="accent1" w:themeShade="BF"/></w:rPr></w:style></w:styles>'),
       ...(themed ? {
         "word/_rels/document.xml.rels": encode('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="theme" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/custom.xml"/></Relationships>'),
@@ -78,7 +78,7 @@ for (const mode of ["command", "async", "sync"] as const) {
       '<w:style w:type="paragraph" w:styleId="Plain"/>' +
       '<w:style w:type="character" w:styleId="Blue"><w:rPr><w:color w:val="0000FF"/></w:rPr></w:style>' +
       '<w:style w:type="character" w:styleId="Derived"><w:basedOn w:val="Blue"/></w:style>';
-    const result = await convert(document(`<w:p>${run("Red Words", '<w:u/><w:strike/>')}</w:p>` +
+    const result = await convert(document(`<w:p>${run("Red Words", '<w:u w:val="single"/><w:strike/>')}</w:p>` +
       `<w:p><w:pPr><w:pStyle w:val="Child"/></w:pPr>${run("Inherited")}${run("Black", '<w:color w:val="000000"/>')}${run("Auto", '<w:color w:val="auto"/>')}${run("Blue", '<w:rStyle w:val="Derived"/>')}${run("After")}</w:p>` +
       `<w:p><w:pPr><w:pStyle w:val="Plain"/></w:pPr>${run("Defaults")}</w:p>`, styles));
     assert.equal(result.exitCode, 0, result.stderr);

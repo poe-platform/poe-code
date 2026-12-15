@@ -59,7 +59,7 @@ const cases = [
 ] as const;
 function mixedInput() {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const paragraph = `<w:p>${cases.map(([text, properties]) => `<w:r><w:rPr><w:b/><w:i/><w:u/><w:strike/><w:color w:val="123456"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`).join("")}</w:p>`;
+  const paragraph = `<w:p>${cases.map(([text, properties]) => `<w:r><w:rPr><w:b/><w:i/><w:u w:val="single"/><w:strike/><w:color w:val="123456"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`).join("")}</w:p>`;
   const fields = '<w:p><w:fldSimple w:instr="PAGE"><w:r><w:t>99</w:t></w:r></w:fldSimple><w:fldSimple w:instr="NUMPAGES"><w:r><w:t>99</w:t></w:r></w:fldSimple></w:p>';
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:rPr><w:i/><w:b/><w:color w:val="654321"/></w:rPr><w:t>Body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),

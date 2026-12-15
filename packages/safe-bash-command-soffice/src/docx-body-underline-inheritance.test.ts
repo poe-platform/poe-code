@@ -87,3 +87,45 @@ for (const route of ["command", "sync"] as const) it(`inherits body single under
 for (const route of ["file", "async"] as const) it(`preserves inherited body underlines through ${route}`, async () => {
   assert.deepEqual(await convert(fixture("inherited"), route), await convert(fixture("inherited"), "command"));
 });
+
+function missingKindFixture(bare: boolean, font: string) {
+  const paragraphs = ["plain", "character", "paragraph", "default"].flatMap(context =>
+    ["inherit", "single", "none"].map(direct => {
+      const inherited = context === "default";
+      const properties = direct === "inherit" ? (bare ? "<w:u/>" : "") : `<w:u w:val="${direct}"/>`;
+      return `<w:p><w:pPr><w:pStyle w:val="${context === "paragraph" ? "Double" : inherited ? "Default" : "Plain"}"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="${font}"/><w:sz w:val="24"/><w:kern w:val="0"/>${context === "character" ? '<w:rStyle w:val="DoubleChar"/>' : ""}${properties}</w:rPr><w:t>HH HH</w:t></w:r></w:p>`;
+    })).join("");
+  return createStoredZipArchive({
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${paragraphs}</w:body></w:document>`),
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr><w:u w:val="double"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Plain"><w:rPr><w:u w:val="none"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Default"/><w:style w:type="paragraph" w:styleId="Double"><w:basedOn w:val="Plain"/><w:rPr><w:u w:val="double"/></w:rPr></w:style><w:style w:type="character" w:styleId="DoubleChar"><w:rPr><w:u w:val="double"/></w:rPr></w:style></w:styles>`)
+  });
+}
+for (const route of ["command", "sync", "async", "file"] as const) it(`preserves missing underline kind and explicit overrides (${route})`, async () => {
+  for (const font of route === "command" || route === "sync" ? ["Arial", "Times New Roman", "Courier New"] : ["Arial"]) {
+    const control = await convert(missingKindFixture(false, font), route);
+    const actual = await convert(missingKindFixture(true, font), route);
+    assert.deepEqual(layout(actual), layout(control));
+    assert.deepEqual(actual.paths, control.paths, `${font}: bare underline must preserve inherited geometry`);
+    for (let row = 0; row < 12; row++) {
+      const glyph = actual.glyphs[row * 5]!;
+      const levels = new Set(actual.paths.flatMap(path => path.segments.filter(segment =>
+        segment.kind === "move" && segment.y < glyph.baselineY && segment.y > glyph.baselineY - 3
+      ).map(segment => segment.kind === "move" ? segment.y : 0)));
+      assert.equal(levels.size, row % 3 === 2 ? 0 : row % 3 === 1 ? 1 : row < 3 ? 0 : 2, `row ${row}`);
+    }
+  }
+});
+for (const route of ["command", "sync"] as const) it(`inherits through bare style properties without dropping paint (${route})`, async () => {
+  const input = (bare: boolean) => createStoredZipArchive({
+    "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="${namespace}"><w:body>${["plain", "paragraph", "character"].map(context => `<w:p><w:pPr>${context === "paragraph" ? '<w:pStyle w:val="Child"/>' : ""}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial"/>${context === "character" ? '<w:rStyle w:val="ChildChar"/>' : ""}${bare ? '<w:u w:color="0000FF"/>' : context === "plain" ? "" : '<w:u w:val="double" w:color="0000FF"/>'}</w:rPr><w:t>HH HH</w:t></w:r></w:p>`).join("")}</w:body></w:document>`),
+    "word/styles.xml": new TextEncoder().encode(`<w:styles xmlns:w="${namespace}"><w:docDefaults><w:rPrDefault><w:rPr>${bare ? '<w:u/>' : ""}</w:rPr></w:rPrDefault></w:docDefaults>${["paragraph", "character"].map(type => {
+      const suffix = type === "character" ? "Char" : "";
+      return `<w:style w:type="${type}" w:styleId="Base${suffix}"><w:rPr><w:u w:val="double"/></w:rPr></w:style><w:style w:type="${type}" w:styleId="Child${suffix}"><w:basedOn w:val="Base${suffix}"/><w:rPr>${bare ? '<w:u/>' : ""}</w:rPr></w:style>`;
+    }).join("")}</w:styles>`)
+  });
+  const actual = await convert(input(true), route), control = await convert(input(false), route);
+  assert.deepEqual(layout(actual), layout(control));
+  assert.deepEqual(actual.paths, control.paths);
+  assert.ok(actual.paths.length > 0);
+  for (const path of actual.paths) assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
+});

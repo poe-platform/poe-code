@@ -72,7 +72,7 @@ async function convert(input: Uint8Array, mode: "command" | "libreoffice" | "fil
 
 for (const mode of ["libreoffice", "file", "async"] as const) {
   it(`preserves DOCX strikes through the ${mode} wrapper`, async () => {
-    const input = document(`<w:p>${run("Single", '<w:strike/>')}${run("Double", '<w:dstrike/><w:u/>')}${run("Plain")}</w:p>` +
+    const input = document(`<w:p>${run("Single", '<w:strike/>')}${run("Double", '<w:dstrike/><w:u w:val="single"/>')}${run("Plain")}</w:p>` +
       `<w:p><w:pPr><w:bidi/></w:pPr>${run("مرحبا", '<w:dstrike/>')}</w:p>` +
       '<w:p><w:r><w:rPr><w:dstrike/></w:rPr><w:t>Before</w:t><w:br w:type="page"/><w:t>After</w:t></w:r>' + run("Reset") + '</w:p>');
     const actual = await convert(input, mode), expected = await convert(input, "command");
@@ -128,7 +128,7 @@ for (const mode of ["command", "sync"] as const) {
   for (const bidi of [false, true]) {
     if (bidi && mode === "sync") continue;
     it(`uses font double-strike thickness at ${size}pt (bidi=${bidi}, ${mode})`, async () => {
-      const properties = `<w:rFonts w:ascii="Arial"/><w:sz w:val="${size * 2}"/><w:color w:val="FF0000"/><w:u w:color="0000FF"/>`;
+      const properties = `<w:rFonts w:ascii="Arial"/><w:sz w:val="${size * 2}"/><w:color w:val="FF0000"/><w:u w:val="single" w:color="0000FF"/>`;
       const body = (strike: string) => `<w:p>${bidi ? '<w:pPr><w:bidi/></w:pPr>' : ""}${run("Target", properties + strike)}</w:p>`;
       const result = await convert(document(body("<w:dstrike/>")), mode);
       const control = await convert(document(body("<w:strike/>")), mode);
@@ -199,7 +199,7 @@ for (const mode of ["command", "sync"] as const) {
     });
 
     it(`keeps strike across spaces alongside underline and color (${mode}, ${strike})`, async () => {
-      const result = await convert(document(`<w:p>${run("Before ")}${run("Two Words", `<w:${strike}/><w:u/><w:color w:val="FF0000"/>`)}${run(" After")}</w:p>`), mode);
+      const result = await convert(document(`<w:p>${run("Before ")}${run("Two Words", `<w:${strike}/><w:u w:val="single"/><w:color w:val="FF0000"/>`)}${run(" After")}</w:p>`), mode);
       assert.equal(result.exitCode, 0, result.stderr);
       const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
       const struck = page.paths.filter(path => path.segments.every(s => (s.kind === "move" || s.kind === "line") && s.y > 720));

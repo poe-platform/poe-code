@@ -41,16 +41,16 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
       ["plain", "", "", "", false, false],
       ["direct underline", "", "", '<w:u w:val="single"/>', false, true],
       ["direct off", "", "", '<w:u w:val="none"/>', false, false],
-      ["implicit underline", "", "", '<w:u/>', false, true],
-      ["paragraph basedOn", style("Base", "<w:u/>", "", "paragraph") + style("Note", "", "Base", "paragraph"), '<w:pStyle w:val="Note"/>', "", true, true],
-      ["character basedOn", style("Base", "<w:u/>") + style("Middle", "", "Base") + style("Target", "", "Middle"), "", '<w:rStyle w:val="Target"/>', false, true],
-      ["paragraph reset", style("Note", "<w:u/>", "", "paragraph"), '<w:pStyle w:val="Note"/>', '<w:u w:val="none"/>', true, false],
-      ["character reset", style("Target", "<w:u/>"), "", '<w:rStyle w:val="Target"/><w:u w:val="none"/>', false, false],
-      ["repeated style value", style("Base", "<w:u/>") + style("Target", "<w:u/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
-      ["nearest style reset", style("Base", "<w:u/>") + style("Target", '<w:u w:val="none"/>', "Base"), "", '<w:rStyle w:val="Target"/>', false, false],
-      ["nearest style enables", style("Base", '<w:u w:val="none"/>') + style("Target", "<w:u/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
-      ["character overrides paragraph", style("Note", "<w:u/>", "", "paragraph") + style("Target", '<w:u w:val="none"/>'), '<w:pStyle w:val="Note"/>', '<w:rStyle w:val="Target"/>', true, false],
-      ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:u/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:u w:val="none"/>', true, false]
+      ["bare underline", "", "", "<w:u/>", false, false],
+      ["paragraph basedOn", style("Base", '<w:u w:val="single"/>', "", "paragraph") + style("Note", "", "Base", "paragraph"), '<w:pStyle w:val="Note"/>', "", true, true],
+      ["character basedOn", style("Base", '<w:u w:val="single"/>') + style("Middle", "", "Base") + style("Target", "", "Middle"), "", '<w:rStyle w:val="Target"/>', false, true],
+      ["paragraph reset", style("Note", '<w:u w:val="single"/>', "", "paragraph"), '<w:pStyle w:val="Note"/>', '<w:u w:val="none"/>', true, false],
+      ["character reset", style("Target", '<w:u w:val="single"/>'), "", '<w:rStyle w:val="Target"/><w:u w:val="none"/>', false, false],
+      ["repeated style value", style("Base", '<w:u w:val="single"/>') + style("Target", '<w:u w:val="single"/>', "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
+      ["nearest style reset", style("Base", '<w:u w:val="single"/>') + style("Target", '<w:u w:val="none"/>', "Base"), "", '<w:rStyle w:val="Target"/>', false, false],
+      ["nearest style enables", style("Base", '<w:u w:val="none"/>') + style("Target", '<w:u w:val="single"/>', "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
+      ["character overrides paragraph", style("Note", '<w:u w:val="single"/>', "", "paragraph") + style("Target", '<w:u w:val="none"/>'), '<w:pStyle w:val="Note"/>', '<w:rStyle w:val="Target"/>', true, false],
+      ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:u w:val="single"/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:u w:val="none"/>', true, false]
     ] as const) await t.test(`${kind} retains ${name} on exactly its note runs (${mode})`, async () => {
       const page = await convert(fixture(kind, properties, definitions, paragraph), mode);
       assert.deepEqual(glyphLayout(page.glyphs), glyphLayout(control.glyphs), "underline does not change text, font, advance or note layout");
@@ -80,7 +80,7 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
   });
   it(`${kind} keeps inherited underline and RGB paint independent (${mode})`, async () => {
     const font = '<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/>';
-    const definition = style("RedUnderline", '<w:u/><w:color w:val="FF0000"/>');
+    const definition = style("RedUnderline", '<w:u w:val="single"/><w:color w:val="FF0000"/>');
     const page = await convert(fixture(kind, font + '<w:rStyle w:val="RedUnderline"/>', definition), mode);
     const control = await convert(fixture(kind, font + '<w:color w:val="FF0000"/>'), mode);
     assert.deepEqual(glyphLayout(page.glyphs), glyphLayout(control.glyphs));
@@ -103,7 +103,7 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
 for (const kind of ["footnote", "endnote"] as const)
 for (const failure of ["invalid value", "output limit", "cancellation"] as const)
 it(`${kind} underline preserves source and existing output on ${failure}`, async () => {
-  const input = fixture(kind, '<w:rStyle w:val="Target"/>', style("Target", failure === "invalid value" ? '<w:u w:val="invalid"/>' : "<w:u/>"));
+  const input = fixture(kind, '<w:rStyle w:val="Target"/>', style("Target", failure === "invalid value" ? '<w:u w:val="invalid"/>' : '<w:u w:val="single"/>'));
   const fs = createMemoryFuseFileSystem(), previous = Uint8Array.of(1, 2, 3), controller = new AbortController();
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   if (failure === "cancellation") controller.abort();
@@ -123,8 +123,8 @@ it(`${kind} underline preserves source and existing output on ${failure}`, async
 for (const mode of ["command", "sync"] as const) for (const kind of ["footnote", "endnote"] as const)
 it(`${kind} keeps inherited underline independent of paragraph highlight (${mode})`, async () => {
   const paragraph = style("Note", '<w:highlight w:val="yellow"/>', "", "paragraph");
-  const inherited = await convert(fixture(kind, '<w:rStyle w:val="Target"/>', paragraph + style("Target", "<w:u/>"), '<w:pStyle w:val="Note"/>'), mode);
-  const direct = await convert(fixture(kind, "<w:u/>", paragraph, '<w:pStyle w:val="Note"/>'), mode);
+  const inherited = await convert(fixture(kind, '<w:rStyle w:val="Target"/>', paragraph + style("Target", '<w:u w:val="single"/>'), '<w:pStyle w:val="Note"/>'), mode);
+  const direct = await convert(fixture(kind, '<w:u w:val="single"/>', paragraph, '<w:pStyle w:val="Note"/>'), mode);
   assert.deepEqual(inherited, direct);
   assert.ok(inherited.paths.some(path => path.fillColor?.r === 1 && path.fillColor.g === 1 && path.fillColor.b === 0));
 });

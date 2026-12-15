@@ -222,7 +222,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const paint = await attribute(owner, property, "color");
       const themed = !!(await attribute(owner, property, "themeColor") || await attribute(owner, property, "themeTint") || await attribute(owner, property, "themeShade"));
       const color = docxRunUnderlineColor(paint ? await small(owner.text(paint)) : undefined, themed);
-      return (kind === 0 ? 1n << 32n : 0n) | (kind === 3 ? 1n << 31n : 0n) | BigInt(kind) << 25n | (!paint && !themed ? 1n << 30n : color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
+      return (!value ? 1n << 33n : kind === 0 ? 1n << 32n : 0n) | (kind === 3 ? 1n << 31n : 0n) | BigInt(kind) << 25n | (!paint && !themed ? 1n << 30n : color === undefined ? 0n : BigInt(parseInt(color, 16) + 1));
     };
     const verticalAlign = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = await child(owner, properties, "vertAlign");
@@ -348,7 +348,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const authoredBold = await child(definitions, properties, "b");
         bytes[65] = authoredBold ? await enabled(definitions, authoredBold) ? 2 : 1 : 0;
         const authoredUnderline = await underline(definitions, properties);
-        bytes[64] = authoredUnderline === undefined ? 0 : Number((authoredUnderline >> 25n) & 31n) + 1;
+        bytes[64] = authoredUnderline === undefined || authoredUnderline & (1n << 33n) ? 0 : Number((authoredUnderline >> 25n) & 31n) + 1;
         view.setUint32(67, Number((authoredUnderline ?? 0n) & ((1n << 25n) - 1n)));
         for (const [index, value] of [id, span.position, span.size, validParent ? definitions.reference(validParent) + 1 : 0, rgb, halfPoints, fontPosition, font.length].entries()) view.setFloat64(index * 8, value);
         await characterStyleDefinitions.add({position: await storage.append(bytes), size: bytes.length});
@@ -417,7 +417,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         inheritedAlignment ??= await verticalAlign(definitions, properties);
         inheritedSize ??= await size(definitions, properties);
         const parentUnderline = await underline(definitions, properties);
-        if (parentUnderline !== undefined) inheritedUnderline = paragraph ? inheritRetainedDocxUnderline(inheritedUnderline, parentUnderline) : (inheritedUnderline ?? parentUnderline) | (parentUnderline & (1n << 31n));
+        if (parentUnderline !== undefined) inheritedUnderline = inheritRetainedDocxUnderline(inheritedUnderline, paragraph || inheritedUnderline === undefined ? parentUnderline : parentUnderline & ~((1n << 25n) - 1n | (1n << 30n)));
         inheritedKerning ??= await kerning(definitions, properties);
         // Word run properties in styles toggle the inherited value; direct
         // formatting below assigns it, including an explicit false reset.
@@ -485,7 +485,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (inheritedScale !== undefined) active = (active & ~(1023n << 52n)) | (inheritedScale << 52n);
       if (inheritedAlignment !== undefined) active = (active & ~(3n << 48n)) | (inheritedAlignment << 48n);
       // Only paragraph/table properties merge paint; character items replace it.
-      if (inheritedUnderline !== undefined) activeUnderline = inheritRetainedDocxUnderline(inheritedUnderline, paragraph ? activeUnderline : activeUnderline & (1n << 31n));
+      if (inheritedUnderline !== undefined) activeUnderline = inheritRetainedDocxUnderline(inheritedUnderline, paragraph ? activeUnderline : activeUnderline & ~((1n << 25n) - 1n | (1n << 30n)));
       if (inheritedKerning !== undefined) active = inheritedKerning ? active | 65536n : active & ~65536n;
       return {colored, inheritedFont, inheritedPosition, activeLanguage: inheritedLanguage ?? activeLanguage, activeRotation, inheritedEmphasis, inheritedShading, inheritedDoubleStrike, inheritedUnderline, inheritedSize, boldDefined, italicDefined, smallCapsDefined, capsDefined, strikeDefined, embossDefined, outlineDefined, shadowDefined, imprintDefined, activeBrackets: inheritedBrackets ?? activeBrackets, activeUnderline, activeBoldCs, activeItalicCs, activeSizeCs: inheritedSizeCs ?? activeSizeCs, activeTurkish: inheritedTurkish ?? activeTurkish, active: inheritedSize === undefined ? active : (active & ~(2047n << 5n)) | (inheritedSize << 5n), activeSpacing: inheritedSpacing ?? activeSpacing, activeShadow, activeImprint, activeEmphasis: inheritedEmphasis ?? activeEmphasis, activeShading: inheritedShading ?? activeShading, activeBorder: inheritedBorder ?? activeBorder, activeDoubleStrike: inheritedDoubleStrike ?? activeDoubleStrike};
     };
@@ -667,7 +667,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         const directKerning = await kerning(document, properties);
         if (directKerning !== undefined) active = directKerning ? active | 65536n : active & ~65536n;
         const directUnderline = await underline(document, properties);
-        if (directUnderline !== undefined) activeUnderline = inheritRetainedDocxUnderline(directUnderline, activeUnderline & (1n << 31n));
+        if (directUnderline !== undefined) activeUnderline = inheritRetainedDocxUnderline(directUnderline, activeUnderline & ~((1n << 25n) - 1n | (1n << 30n)));
         const directSize = await size(document, properties);
         if (story && directSize === undefined && inheritedSize === undefined) await storyInheritedSizes.set(BigInt(node.name.start), 1n);
         if (directSize !== undefined) active = (active & ~(2047n << 5n)) | (directSize << 5n);
@@ -715,7 +715,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         // Apply dedicated explicit properties at the anchor, leaving neighboring run text alone.
         const anchorUnderline = footnoteAnchorUnderline !== undefined && await word(document, node, "footnoteReference") ? footnoteAnchorUnderline
           : endnoteAnchorUnderline !== undefined && await word(document, node, "endnoteReference") ? endnoteAnchorUnderline : undefined;
-        if (anchorUnderline !== undefined) activeUnderline = inheritRetainedDocxUnderline(anchorUnderline, activeUnderline & (1n << 31n));
+        if (anchorUnderline !== undefined) activeUnderline = inheritRetainedDocxUnderline(anchorUnderline, activeUnderline & ~((1n << 25n) - 1n | (1n << 30n)));
         if (activeUnderline) await underlines.set(BigInt(node.name.start), activeUnderline);
         if (activeBoldCs) await boldsCs.set(BigInt(node.name.start), 1n);
         if (activeItalicCs) await italicsCs.set(BigInt(node.name.start), 1n);

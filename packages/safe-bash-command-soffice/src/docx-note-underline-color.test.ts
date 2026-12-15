@@ -12,7 +12,7 @@ function fixture(kind: "footnote" | "endnote", colored = true, wrapped = false) 
   const underline = (color: string) => `<w:u w:val="single"${colored ? ` w:color="${color}"` : ""}/>`;
   const text = wrapped ? run("HH HH ".repeat(16), underline("0000FF")) + `<w:r><w:rPr>${underline("00FF00")}</w:rPr><w:tab/></w:r>` + run("Z", underline("FF0000"))
     : run("A") + run("B", '<w:rStyle w:val="Child"/>') + run("C", underline("00FF00"))
-      + run("D", '<w:u w:color="auto"/>') + run("E", '<w:u w:val="none"/>') + run("F", '<w:u/>')
+      + run("D", '<w:u w:val="single" w:color="auto"/>') + run("E", '<w:u w:val="none"/>') + run("F", '<w:u w:val="single"/>')
       + run("G", underline("000000") + '<w:color w:val="FF0000"/>') + run("H");
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document ${ns}><w:body><w:p>${run("Body", underline("0000FF") + '<w:color w:val="FF0000"/>')}<w:r><w:${kind}Reference w:id="1"/></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440"/></w:sectPr></w:body></w:document>`,
@@ -99,7 +99,7 @@ for (const kind of ["footnote", "endnote"] as const) {
           return start?.kind === "move" && end?.kind === "line" && start.x < middle && end.x > middle
             && start.y === end.y && start.y < glyph.baselineY && start.y > glyph.baselineY - 3;
         });
-        // The empty direct <w:u/> on F replaces the paragraph underline item.
+        // The explicit direct <w:u w:val="single"/> on F replaces the paragraph underline item.
         const expected = index < 4 ? blue : wrapped ? glyph.unicode === "Z" ? red : blue
           : ({A: red, B: blue, C: green, D: black, E: undefined, F: black, G: black, H: red} as const)[glyph.unicode as "A"];
         assert.equal(strokes.length, expected ? 1 : 0, `underline coverage: ${glyph.unicode}`);

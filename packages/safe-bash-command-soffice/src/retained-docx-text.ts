@@ -303,7 +303,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             setting = "";
             for await (const bytes of xml.xml.value(value, true)) setting += new TextDecoder().decode(bytes);
           }
-          underline = docxRunUnderline(setting);
+          if (setting !== undefined) underline = docxRunUnderline(setting);
           underlineColor = undefined;
           if (underline) {
             const paint = await xml.attribute(property, "color");

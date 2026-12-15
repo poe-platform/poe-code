@@ -63,7 +63,7 @@ it(`preserves supplied ${color} underline RGB in the ${kind}`, async () => {
 });
 
 const cases = [
-  ["Plain", "", "none", "none"], ["Underlined", "<w:u/>", "solid", "none"],
+  ["Plain", "", "none", "none"], ["Underlined", '<w:u w:val="single"/>', "solid", "none"],
   ["Double", '<w:u w:val="double"/>', "solid", "none", "double"],
   ["Double strike", '<w:u w:val="double"/><w:strike/>', "solid", "solid", "double"],
   ["Alpha  Beta Gamma", '<w:u w:val="words"/>', "solid", "none", "single", "skip-white-space"],
@@ -101,7 +101,7 @@ const cases = [
   ["ResetDouble", '<w:rStyle w:val="DoubleStrike"/><w:dstrike w:val="0"/>', "none", "none"],
   ["OverrideDouble", '<w:rStyle w:val="DoubleStrike"/><w:strike/>', "none", "solid"],
   ["WaveDoubleStrike", '<w:u w:val="wave" w:color="CC2211"/><w:dstrike/>', "wave", "solid", "single", undefined, "#cc2211", "double"],
-  ["Both", "<w:u/><w:strike/>", "solid", "solid"],
+  ["Both", '<w:u w:val="single"/><w:strike/>', "solid", "solid"],
   ["After", "", "none", "none"]
 ] as const;
 function mixedInput() {
@@ -109,7 +109,7 @@ function mixedInput() {
   const paragraph = `<w:p>${cases.map(([text, properties]) => `<w:r><w:rPr><w:b/><w:i/><w:color w:val="123456"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`).join("")}</w:p>`;
   const fields = '<w:p><w:fldSimple w:instr="PAGE"><w:r><w:t>99</w:t></w:r></w:fldSimple><w:fldSimple w:instr="NUMPAGES"><w:r><w:t>99</w:t></w:r></w:fldSimple></w:p>';
   return createStoredZipArchive({
-    "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:rPr><w:u/><w:b/><w:color w:val="654321"/></w:rPr><w:t>Body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),
+    "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p><w:r><w:rPr><w:u w:val="single"/><w:b/><w:color w:val="654321"/></w:rPr><w:t>Body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Strike"><w:rPr><w:strike/></w:rPr></w:style><w:style w:type="character" w:styleId="DoubleStrike"><w:rPr><w:dstrike/></w:rPr></w:style></w:styles>`),
     "word/_rels/document.xml.rels": encode(`<Relationships>${["header", "footer"].map(kind => `<Relationship Id="${kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}.xml"/>`).join("")}</Relationships>`),
     "word/header.xml": encode(`<w:hdr ${ns}>${paragraph}${fields}</w:hdr>`),

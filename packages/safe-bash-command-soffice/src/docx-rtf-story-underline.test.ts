@@ -55,7 +55,7 @@ function inspect(bytes: Uint8Array, expected: [string, string, boolean][]) {
   for (const off of ["none", "0", "false", "off"]) it(`scopes mixed story underlines and explicit ${off} without affecting the body (command)`, async () => {
     const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
     const run = (text: string, properties = "") => `<w:r><w:rPr><w:sz w:val="24"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
-    const story = `<w:p>${run("Underlined", "<w:u/>")}${run("Plain")}${run("On", '<w:u w:val="single"/>')}${run("Off", `<w:u w:val="${off}"/>`)}${run("Last", "<w:u/>")}</w:p><w:p>${run("Next")}</w:p>`;
+    const story = `<w:p>${run("Underlined", '<w:u w:val="single"/>')}${run("Plain")}${run("On", '<w:u w:val="single"/>')}${run("Off", `<w:u w:val="${off}"/>`)}${run("Last", '<w:u w:val="single"/>')}</w:p><w:p>${run("Next")}</w:p>`;
     const input = createStoredZipArchive({
       "word/document.xml": encode(`<w:document ${ns} xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p>${run("BODY marker")}</w:p><w:sectPr><w:headerReference w:type="default" r:id="header"/><w:footerReference w:type="default" r:id="footer"/></w:sectPr></w:body></w:document>`),
       "word/_rels/document.xml.rels": encode(`<Relationships>${["header", "footer"].map(kind => `<Relationship Id="${kind}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}.xml"/>`).join("")}</Relationships>`),

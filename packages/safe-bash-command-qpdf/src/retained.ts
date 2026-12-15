@@ -456,7 +456,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
           }
           function* pages() {
             const from = iterateQpdfPageRange(spec.fromRange, sourceCount);
-            let next = from.next(); if (next.done) return;
+            let next = from.next();
             let repeat: Generator<number, void, void> | undefined;
             try {
               for (const target of iterateQpdfPageRange(spec.toRange, targetCount)) {

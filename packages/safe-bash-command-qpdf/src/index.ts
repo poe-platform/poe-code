@@ -2036,7 +2036,7 @@ function* executeQpdfCli(
       return node;
     };
 
-    if (fromPages.length > 0 && toPages.length > 0) {
+    if (fromPages.length > 0 || repeatPages.length > 0) {
       const enc = new TextEncoder();
       for (let idx = 0; idx < toPages.length; idx++) {
         const targetPageNum = toPages[idx]!;

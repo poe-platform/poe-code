@@ -96,7 +96,7 @@ for (const mode of ["write", "cancel"]) it(`cleans stamp staging and preserves t
   assert.equal(injected, true); assert.equal(opens, closes); assert.deepEqual(await readFuseFile(fs, "/out.pdf"), original); assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
 });
 
-for (const flags of [["--from=1,x1", "--to=99"], ["--repeat=99"], ["--from=99"], ["--password=wrong"]]) it(`preserves eager stamp validation: ${flags.join(" ")}`, async () => {
+for (const flags of [["--from=1,x1", "--to=99"], ["--from=", "--to=99", "--repeat=1"], ["--from=", "--repeat=99"], ["--from=", "--to=", "--repeat=99"], ["--repeat=99"], ["--from=99"], ["--password=wrong"]]) it(`preserves eager stamp validation: ${flags.join(" ")}`, async () => {
   const base = PdfDocument.create(), stamp = PdfDocument.create(); base.addPage(); stamp.addPage();
   const encrypted = flags[0] === "--password=wrong";
   const diagnostic = encrypted ? "qpdf: stamp.pdf: invalid password\n" : `qpdf: parsing numeric range for overlay ${flags.includes("--to=99") ? '"to" pages' : "file stamp.pdf"}: error at * in numeric range *99: number 99 out of range\n`;

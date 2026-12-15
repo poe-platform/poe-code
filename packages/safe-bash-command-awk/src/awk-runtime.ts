@@ -108,7 +108,7 @@ export class AwkRuntime {
   private readonly frames: Map<string, Value>[] = [];
   private readonly arrays = new Map<AwkArray, { bytes: number; references: number }>();
   private regexes: Map<string, Pattern> | undefined;
-  private outputs: Map<string, { file: CommandFileDescriptor; position: bigint | undefined }> | undefined;
+  private outputs: Map<string, { file: CommandFileDescriptor; position: bigint | undefined; readerOpenedLater: boolean }> | undefined;
   private inputs: Map<string, Reader> | undefined;
   private pipes: AwkPipes | undefined;
   private environInitialized = false;
@@ -1135,6 +1135,8 @@ export class AwkRuntime {
       try {
         reader = new Reader(source, budget, this.retention, this.flushStdout);
         inputs.set(name, reader);
+        const output = this.outputs?.get(path);
+        if (output) output.readerOpenedLater = true;
       } catch (error) { this.retention.release(shellValueByteLength(name)); throw error; }
     }
     let record: string | undefined;
@@ -1400,10 +1402,14 @@ export class AwkRuntime {
       if (pipeStatus !== undefined) return numeric(pipeStatus);
       const path = virtualPath(this.context, textDecoder.decode(latin1Bytes(this.asText(first))));
       const reader = this.inputs?.get(path);
-      this.inputs?.delete(path);
-      if (reader) this.retention.release(shellValueByteLength(path));
-      await reader?.close();
       const output = this.outputs?.get(path);
+      // GNU Awk closes the most recently opened direction, not both streams.
+      if (reader && (!output || output.readerOpenedLater)) {
+        this.inputs!.delete(path);
+        this.retention.release(shellValueByteLength(path));
+        await reader.close();
+        return numeric(0);
+      }
       if (output) {
         try { await this.closeOutput(output.file); }
         catch (error) {
@@ -1416,7 +1422,7 @@ export class AwkRuntime {
           this.retention.release(shellValueByteLength(path));
         }
       }
-      return numeric(output || reader !== undefined ? 0 : -1);
+      return numeric(output ? 0 : -1);
     }
     const amount = number(first);
     const result = name === "int" ? Math.trunc(amount) : name === "sqrt" ? Math.sqrt(amount) : name === "exp" ? Math.exp(amount) : name === "log" ? Math.log(amount) : name === "sin" ? Math.sin(amount) : name === "cos" ? Math.cos(amount) : name === "atan2" ? Math.atan2(amount, number(values[1]!)) : NaN;
@@ -1647,7 +1653,7 @@ export class AwkRuntime {
         if (this.stdoutBuffer.length > 0) await this.flushStdout();
         if (destination === "/dev/stderr") { this.context.signal.throwIfAborted(); await writeBytes(this.context.stderr, bytes(output), this.context.signal); return; }
         const path = virtualPath(this.context, destination);
-        const outputs = this.outputs ??= new Map<string, { file: CommandFileDescriptor; position: bigint | undefined }>();
+        const outputs = this.outputs ??= new Map<string, { file: CommandFileDescriptor; position: bigint | undefined; readerOpenedLater: boolean }>();
         let target = outputs.get(path);
         if (!target) {
           if (outputs.size >= (this.budget.options.maxGetlineFiles ?? Infinity)) throw new ProgramError("awk output open-file limit exceeded");
@@ -1657,7 +1663,7 @@ export class AwkRuntime {
             const { fs, signal, registerCleanup } = this.context;
             const file = await openCommandFile({ fs, signal, ...(registerCleanup ? { registerCleanup } : {}), descriptorCleanup: "caller" }, name,
               { access: "write", flag, writeOperation: flag === "a" ? "append" : "write" });
-            target = { file, position: statement.redirect.append ? undefined : 0n };
+            target = { file, position: statement.redirect.append ? undefined : 0n, readerOpenedLater: false };
             outputs.set(name, target);
           } catch (error) { this.retention.release(shellValueByteLength(name)); throw error; }
         }

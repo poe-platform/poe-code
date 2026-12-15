@@ -130,8 +130,49 @@ test("eager writes remain visible to system and getline without explicit flushin
     return { exitCode: 0 };
   } });
   assert.equal(await host.instance.runSyncOrAsync(), 0);
-  assert.equal(host.stdout(), "1 first\n1 second\n");
+  assert.equal(host.stdout(), "1 first\n1 first\n");
+  assert.equal(await host.read("/out"), "first\nsecond\n");
   assert.equal(host.live(), 0);
+});
+
+// Recorded GNU Awk behavior: close selects the most recently opened direction,
+// even when the older stream has been used again since the other was opened.
+for (const writerFirst of [true, false]) for (const redirect of [">", ">>"]) {
+  test(`close preserves the other direction (${redirect}, writer first: ${writerFirst})`, async () => {
+    const write = `print "before" ${redirect} "out"; fflush("out");`;
+    const read = 'getline observed < "out";';
+    const opening = writerFirst ? write + read + `print "again" ${redirect} "out";` : read + write + read;
+    const host = fixture(`BEGIN { ${opening} print close("out"); print "after" > "out"; print close("out"), close("out"), close("out") }`);
+    await writeFuseFile(host.backing, "/out", new TextEncoder().encode("seed\nnext\n"));
+    assert.equal(await host.instance.runSyncOrAsync(), 0);
+    assert.equal(host.stdout(), writerFirst ? "0\n0 -1 -1\n" : "0\n0 0 -1\n");
+    assert.equal(await host.read("/out"), writerFirst
+      ? `${redirect === ">>" ? "seed\nnext\n" : ""}before\nagain\nafter\n` : "after\n");
+    assert.equal(host.live(), 0);
+    assert.equal(host.retention.retainedBytes, 0);
+  });
+
+  test(`each close releases only one direction (${redirect}, writer first: ${writerFirst})`, async () => {
+    const write = `print "before" ${redirect} "out"; fflush("out");`;
+    const read = 'getline observed < "out";';
+    const host = fixture(`BEGIN { ${writerFirst ? write + read : read + write} print close("out"), close("out"), close("out") }`);
+    await writeFuseFile(host.backing, "/out", new TextEncoder().encode("seed\n"));
+    assert.equal(await host.instance.runSyncOrAsync(), 0);
+    assert.equal(host.stdout(), "0 0 -1\n");
+    assert.equal(await host.read("/out"), `${redirect === ">>" ? "seed\n" : ""}before\n`);
+    assert.equal(host.counts.get("release"), 2);
+    assert.equal(host.live(), 0);
+    assert.equal(host.retention.retainedBytes, 0);
+  });
+}
+
+test("closing the newer writer preserves the reader cursor", async () => {
+  const host = fixture('BEGIN { getline line < "out"; print "tail" >> "out"; print close("out"); print (getline line < "out"), line; print close("out"), close("out") }');
+  await writeFuseFile(host.backing, "/out", new TextEncoder().encode("first\nsecond\n"));
+  assert.equal(await host.instance.runSyncOrAsync(), 0);
+  assert.equal(host.stdout(), "0\n1 second\n0 -1\n");
+  assert.equal(host.live(), 0);
+  assert.equal(host.retention.retainedBytes, 0);
 });
 
 test("the open-file limit rejects a new output before opening it", async () => {

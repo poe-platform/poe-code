@@ -38,6 +38,7 @@ export class Formatter {
   private stored = "";
   private rendered = "";
   private pageRetained = 0;
+  private renderingBytes = 0;
 
   constructor(private readonly options: Options, private readonly lifecycle: Lifecycle, count: number) {
     this.budget = lifecycle.budget;
@@ -89,7 +90,7 @@ export class Formatter {
     if (!text) return;
     this.rendered = "";
     this.budget.retain(-text.length * 2);
-    return this.lifecycle.writeSyncOrAsync(text);
+    return this.lifecycle.writeSyncOrAsync(text, false, this.renderingBytes + this.pageRetained);
   }
   private white(): void {
     let position = this.outputPosition;
@@ -368,6 +369,8 @@ export class Formatter {
     return this.columns.some(column => column.status === "open" || column.status === "feed" || this.store && column.remaining > 0 && column.lines.length > 0);
   }
   private async storePage(date: string, name: string): Promise<void> {
+    // The next page can retain arbitrarily long lines before producing output.
+    if (this.lifecycle.hasPendingStdout()) await this.lifecycle.flush();
     this.budget.retain(-this.pageRetained);
     this.pageRetained = 0;
     const lines: StoredLine[] = [];
@@ -499,6 +502,12 @@ export class Formatter {
     return true;
   }
   async run(readers: Reader[], date: string, name: string): Promise<void> {
+    // Leave room for the next 8 KiB rendering fragment, its final input clump,
+    // column alignment/numbering, and page decorations. Small allowances still
+    // admit individual rows; queued stdout must not cause a false refusal.
+    const o = this.options;
+    this.renderingBytes = 2 * (8192 + o.inputTabWidth + o.margin + o.width
+      + o.columns * (o.digits + 8 + o.separator.length) + o.length + date.length + name.length + 64);
     const count = this.options.merge ? readers.length : this.options.columns;
     for (let index = 0; index < count; index++) {
       const start = index === 0 ? this.options.margin + this.options.separator.length : this.options.truncate

@@ -140,6 +140,9 @@ export class Budget {
       this.assertSignalOpen();
     });
   }
+  canRetain(amount: number): boolean {
+    return amount <= this.limits.maxBufferedBytes - this.retained;
+  }
   retain(amount: number): void {
     this.check(this.retained + amount, this.limits.maxBufferedBytes, "buffered bytes");
     this.retained += amount;

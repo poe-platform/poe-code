@@ -6,7 +6,7 @@ import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import { createPrCommand } from "./index.js";
 import { files, nativeCases } from "./fixtures.js";
 
-for (const fixture of nativeCases) test(fixture.name, async () => {
+for (const maxBufferedBytes of [Infinity, 8 * 1024 * 1024]) for (const fixture of nativeCases) test(`${fixture.name}, buffer ${maxBufferedBytes}`, async () => {
   const fs = createMemoryFuseFileSystem();
   await mkdirFusePath(fs, "/work");
   for (const [name, hex] of Object.entries(files)) {
@@ -15,7 +15,7 @@ for (const fixture of nativeCases) test(fixture.name, async () => {
   }
   const carrier = createCommandArguments(fixture.args);
   const stdout: number[] = [], stderr: number[] = [];
-  const status = await createPrCommand({ clock: () => 946684800000 }).execute({
+  const status = await createPrCommand({ clock: () => 946684800000, limits: { maxBufferedBytes } }).execute({
     command: "pr", args: carrier.args, argumentValues: carrier, fs: fs, cwd: "/work",
     env: { LC_ALL: "C", TZ: "UTC" }, signal: new AbortController().signal,
     stdin: toByteSource(Buffer.from(fixture.inputHex ?? "", "hex")),

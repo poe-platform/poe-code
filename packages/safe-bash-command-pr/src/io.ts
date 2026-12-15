@@ -1,5 +1,6 @@
 import { statFusePath, readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { FsError, resolvePath, type ByteSource, type FuseStat } from "safe-bash-contracts";
+import { filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
 import type { OutputOperation } from "safe-bash-contracts/output";
 import { Budget, PrError, PrReadError, bytes, fileQuote, pathText } from "./internal.js";
 
@@ -32,6 +33,8 @@ export class Lifecycle {
   close(): Promise<void> {
     return this.closing ??= Promise.resolve().then(async () => {
       while (this.pending.size) await Promise.allSettled([...this.pending]);
+      this.budget.retain(-this.pendingStdout.length * 3);
+      this.pendingStdout = "";
       const failures: unknown[] = [];
       for (const cleanup of this.cleanups) {
         try { await cleanup(); } catch (error) { failures.push(error); }
@@ -61,16 +64,26 @@ export class Lifecycle {
     const p = this.writeSyncOrAsync(value, diagnostic);
     if (p) await p;
   }
-  writeSyncOrAsync(value: string, diagnostic = false): void | Promise<void> {
+  writeSyncOrAsync(value: string, diagnostic = false, renderingBytes = 0): void | Promise<void> {
     const { budget } = this;
     if (!diagnostic) {
+      this.assertOpen();
+      const cleanup = budget.context.registerCleanup;
+      const shellBudget = cleanup && filesystemOutputBudgets.get(cleanup);
+      const availableOutput = !shellBudget ? Infinity
+        : "remainingBytes" in shellBudget && typeof shellBudget.remainingBytes === "function" ? shellBudget.remainingBytes() : 0;
+      if (this.pendingStdout.length && (this.pendingStdout.length + value.length > Math.min(16384, availableOutput) || !budget.canRetain(value.length * 3))) {
+        budget.retain(value.length * 2);
+        return this.flush().finally(() => budget.retain(-value.length * 2))
+          .then(() => this.writeSyncOrAsync(value, false, renderingBytes));
+      }
       budget.emitted(value.length, false);
       this.assertOpen();
       budget.charge();
       if (!value.length) return;
       budget.retain(value.length * 3);
       this.pendingStdout += value;
-      if (Number.isFinite(budget.limits.maxBufferedBytes) || this.pendingStdout.length >= 16384) return this.flush();
+      if (!budget.canRetain(renderingBytes) || this.pendingStdout.length >= Math.min(16384, availableOutput)) return this.flush();
       return;
     }
     return this.writeDiagnosticSlow(value);

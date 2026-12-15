@@ -16,6 +16,8 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - scripts/pandoc-r2-storage.fixture.mjs
+      - scripts/sqlite-standalone-package.test.ts
+      - scripts/module-specifiers.mjs
   pull_request:
     paths:
       - packages/safe-bash-command-sqlite3/**
@@ -31,6 +33,8 @@ on:
       - vitest.config.ts
       - scripts/workspace-test-ownership.mjs
       - scripts/pandoc-r2-storage.fixture.mjs
+      - scripts/sqlite-standalone-package.test.ts
+      - scripts/module-specifiers.mjs
   workflow_dispatch: {}
 permissions:
   contents: read

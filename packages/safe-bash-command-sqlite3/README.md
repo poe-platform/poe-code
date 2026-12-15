@@ -18,10 +18,16 @@ flowchart LR
 
 ## Use in Safe Bash
 
-Add the plugin to an existing shell. File operands refer to files already present in that shell’s filesystem:
+Install the checked standalone tarball with public Safe Bash and SafeFS. The `CI safe-bash-command-sqlite3` workflow publishes a `standalone-sqlite3-<commit>` artifact containing the tarball and `pack.json` with its version, source commit, and SHA-512 integrity. Copy that tarball into your deployment artifacts (named `sqlite3.tgz` below); installation needs only public npm, with no GitHub Packages credentials:
+
+```sh
+npm install --registry=https://registry.npmjs.org @poe-platform/safe-bash@1.0.157 @poe-platform/safe-fs@1.0.157 @poe-platform/safe-bash-command-sqlite3@file:./sqlite3.tgz
+```
+
+The standalone package shares the host shell's Contracts and SafeFS runtime. It does not add SQLite to Safe Bash's defaults or restore the removed `safe-bash/commands/sqlite3` export. Add the plugin explicitly; file operands use the same filesystem as the other commands:
 
 ```ts
-import { sqlite3Commands } from "@poe-platform/safe-bash/commands/sqlite3";
+import { sqlite3Commands } from "@poe-platform/safe-bash-command-sqlite3";
 
 shell.use(sqlite3Commands());
 const result = await shell.exec('sqlite3 :memory: "SELECT 6 * 7;"');

@@ -21,10 +21,11 @@
   "scripts": {
     "build": "node ../../scripts/guard-package-dist.mjs && tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json",
-    "lint": "eslint src && npm run typecheck",
+    "lint": "eslint src scripts && npm run typecheck",
     "test": "node --import tsx --test src/*.test.ts",
     "test:unit": "node --import tsx --test src/*.test.ts",
-    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts"
+    "posttest:unit": "cd ../.. && vitest run --config vitest.package-scripts.config.ts",
+    "test:standalone": "node scripts/verify-standalone.mjs"
   },
   "dependencies": {},
   "devDependencies": {
@@ -44,7 +45,8 @@
       "scripts/sqlite-import-worker.test.ts",
       "scripts/sqlite-output-worker.test.ts",
       "scripts/sqlite-query-worker.test.ts",
-      "scripts/sqlite-script-worker.test.ts"
+      "scripts/sqlite-script-worker.test.ts",
+      "scripts/sqlite-standalone-package.test.ts"
     ]
   }
 }

@@ -2045,7 +2045,9 @@
         "$TURBO_ROOT$/vitest.package-scripts.config.ts",
         "$TURBO_ROOT$/vitest.config.ts",
         "$TURBO_ROOT$/scripts/workspace-test-ownership.mjs",
-        "$TURBO_ROOT$/scripts/pandoc-r2-storage.fixture.mjs"
+        "$TURBO_ROOT$/scripts/pandoc-r2-storage.fixture.mjs",
+        "$TURBO_ROOT$/scripts/sqlite-standalone-package.test.ts",
+        "$TURBO_ROOT$/scripts/module-specifiers.mjs"
       ]
     },
     "safe-bash-command-sips#test:unit": {

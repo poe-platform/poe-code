@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { Shell, agentCommands, createAgentCommands } from "@poe-platform/safe-bash";
+import { pythonCommands } from "@poe-platform/safe-bash/commands/python";
+import { createNodeCommand } from "@poe-platform/safe-bash/commands/node";
+import { createMemoryFuseFileSystem, createMountFuseFileSystem, readFuseFile } from "@poe-platform/safe-fs/core";
+import { sqlite3Commands } from "@poe-platform/safe-bash-command-sqlite3";
+
+const memory = createMemoryFuseFileSystem();
+const fs = createMountFuseFileSystem([
+  { path: "/", core: memory, readOnly: false },
+  { path: "/ro", core: memory, readOnly: true }
+]);
+let shell = new Shell({ fs }).use(agentCommands()).use(pythonCommands()).register(createNodeCommand()).use(sqlite3Commands());
+try {
+  for (const [script, stdout] of [
+    ['sqlite3 /data.db "CREATE TABLE items(id INTEGER PRIMARY KEY, name TEXT); INSERT INTO items VALUES(1,\'first\');"', ""],
+    ['sqlite3 /data.db "INSERT INTO items VALUES(2,\'second\'); SELECT name FROM items ORDER BY id;"', "first\nsecond\n"],
+    ["head -c 15 /data.db", "SQLite format 3"],
+    ['node -e \'const fs = require("fs"); console.log(fs.readFileSync("/data.db", "utf8").slice(0,15)); fs.writeFileSync("/node.db", fs.readFileSync("/data.db"));\'', "SQLite format 3\n"],
+    ['python3 -c \'data = open("/node.db", "rb").read(); print(data[:15].decode()); open("/python.db", "wb").write(data)\'', "SQLite format 3\n"],
+    ['sqlite3 /python.db "SELECT count(*) FROM items;"', "2\n"]
+  ]) {
+    const result = await shell.exec(script);
+    assert.equal(result.exitCode, 0, `${script}: ${result.stderr}`);
+    assert.equal(result.stdout, stdout, script);
+  }
+  const bytes = await readFuseFile(fs, "/data.db");
+  assert.equal(new TextDecoder().decode(bytes.subarray(0, 16)), "SQLite format 3\0");
+  await shell.dispose();
+  shell = new Shell({ fs }).use(sqlite3Commands());
+  const reopened = await shell.exec('sqlite3 /data.db "SELECT name FROM items ORDER BY id;"');
+  assert.equal(reopened.exitCode, 0, reopened.stderr);
+  assert.equal(reopened.stdout, "first\nsecond\n");
+  const readable = await shell.exec('sqlite3 /ro/data.db "SELECT count(*) FROM items;"');
+  assert.equal(readable.exitCode, 0, readable.stderr);
+  assert.equal(readable.stdout, "2\n");
+  const readonly = await shell.exec('sqlite3 /ro/data.db "INSERT INTO items VALUES(3,\'denied\');"');
+  assert.notEqual(readonly.exitCode, 0);
+  assert.ok(readonly.stderr.includes("EROFS") || readonly.stderr.includes("read-only"), readonly.stderr);
+  assert.deepEqual(await readFuseFile(fs, "/data.db"), bytes);
+  const controller = new AbortController(), reason = new Error("cancel SQLite query");
+  const pending = shell.exec('sqlite3 :memory: "WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n) SELECT sum(x) FROM n;"', { signal: controller.signal });
+  const timer = setTimeout(() => controller.abort(reason), 20);
+  try { await assert.rejects(pending, error => error === reason); }
+  finally { clearTimeout(timer); }
+  const recovered = await shell.exec('sqlite3 /data.db "SELECT count(*) FROM items;"');
+  assert.equal(recovered.exitCode, 0, recovered.stderr);
+  assert.equal(recovered.stdout, "2\n");
+  await assert.rejects(import("@poe-platform/safe-bash/commands/sqlite3"), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" });
+  assert.equal(createAgentCommands().some(command => command.name === "sqlite3"), false);
+} finally {
+  await shell.dispose();
+  await fs.destroy();
+}
+console.log("Standalone SQLite: shared Shell/Node/Python FUSE files, persistence, read-only mounts, cancellation and recovery passed");

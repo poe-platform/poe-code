@@ -24,7 +24,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
   // Uniform kerning-enabled Latin body underlines share one layout-device span.
   // Sum shaped advances, including real pair adjustments, without changing glyph paint.
   const deviceUnderline = latinBody && !!first && !!textOriginOffset && underlineStyle?.autoKerning
-    && (underlineStyle.underline === 1 || underlineStyle.underline === 5)
+    && underlineStyle.underline === 1
     && !underlineStyle.characterSpacing && !underlineStyle.spaceExpansion && !underlineStyle.verticalAlign
     && !underlineStyle.escapementSize && !underlineStyle.smallCaps && !underlineStyle.emphasis && !underlineStyle.border
     && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint
@@ -34,6 +34,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
         && Math.abs(glyph.x - glyphs[index - 1]!.x - glyphs[index - 1]!.advance) < 0.001));
   let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, painted = 0, origin = 0;
   let strikeEnd = -1, strikeLeft = 0, strikeWidth = 0;
+  let dottedEnd = -1, dottedLeft = 0, dottedWidth = 0;
   for (const [index, glyph] of glyphs.entries()) {
     if (glyph.cluster && glyph.cluster !== glyphs[index - 1]?.cluster) content.push({
       kind: "state-op", operator: "BDC", operands: [cosName("Span"), cosDict({ActualText: cosString(glyph.cluster.text)})]
@@ -118,7 +119,39 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
       const underline = (style.underline === 1 || style.underline === 3) && style.underlineOffset === undefined ? docxSingleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
       const strike = style.fontStrike ? docxFontStrike(glyph.size, false, false, style.fontFamily, glyph.font) : style.strike === true ? docxSingleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
       const doubleUnderline = style.underline === 2 ? docxDoubleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
-      if (!deviceUnderline && style.underline && style.underline >= 4) {
+      const deviceDotted = style.underline === 5 && style.autoKerning && !!textOriginOffset
+        && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign
+        && !style.escapementSize && !style.smallCaps && !style.emphasis && !style.border
+        && !style.outline && !style.shadow && !style.emboss && !style.imprint
+        && !glyph.rotation && !glyph.cluster && !glyph.bidiOriginOffset
+        && glyph.unicode.length === 1 && (glyph.unicode >= " " && glyph.unicode <= "~" || glyph.unicode === "\u00a0");
+      if (deviceDotted && index > dottedEnd) {
+        dottedEnd = index; dottedLeft = left + paintOffset; dottedWidth = glyph.advance;
+        // A hard blank owns its own portion; ordinary spaces share the dash phase.
+        while (glyphs[dottedEnd]!.unicode !== "\u00a0" && dottedEnd + 1 < glyphs.length) {
+          const previous = glyphs[dottedEnd]!, next = glyphs[dottedEnd + 1]!;
+          if (next.unicode.length !== 1 || next.unicode < " " || next.unicode > "~" || !sameDocxRunProperties(style, next.style)
+            || next.font !== glyph.font || next.size !== glyph.size || next.y !== glyph.y
+            || next.baselineRise !== glyph.baselineRise || next.rotation || next.cluster || next.bidiOriginOffset
+            || next.index !== previous.index + previous.unicode.length
+            || Math.abs(next.x - previous.x - previous.advance) > 0.001) break;
+          dottedWidth += next.advance; dottedEnd++;
+        }
+      }
+      if (deviceDotted && index === dottedEnd) {
+        const metrics = docxSingleUnderline(glyph.size, false, false, style.fontFamily, glyph.font);
+        const paint = style.underlineColor ?? style.color ?? "000000";
+        content.push({kind: "graphics-group", ops: [
+          {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, dottedLeft, bottom].map(value => cosNumber(value))},
+          {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(paint.slice(i, i + 2), 16) / 255))},
+          {kind: "state-op", operator: "w", operands: [cosNumber(metrics.width)]},
+          {kind: "state-op", operator: "d", operands: [cosArray([cosNumber(metrics.width)]), cosNumber(0)]},
+          {kind: "state-op", operator: "J", operands: [cosNumber(0)]},
+          {kind: "path-op", segments: [{kind: "move", x: 0, y: -metrics.offset},
+            {kind: "line", x: Math.trunc(Math.round(dottedWidth * 120) / 12) / 10, y: -metrics.offset}], paint: "S"}
+        ]});
+      }
+      if (!deviceUnderline && !deviceDotted && style.underline && style.underline >= 4) {
         const paint = style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255) : rgb;
         drawDocxPatternUnderline(page,
           docxPatternUnderline(style.underline, left, left + glyph.advance, bottom, glyph.size, false, false, style.fontFamily, glyph.font), {r: paint[0]!, g: paint[1]!, b: paint[2]!});
@@ -162,10 +195,6 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
       {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, x + first.x + textOriginOffset, baseline].map(value => cosNumber(value))},
       {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(color.slice(i, i + 2), 16) / 255))},
       {kind: "state-op", operator: "w", operands: [cosNumber(metrics.width)]},
-      ...(underlineStyle.underline === 5 ? [
-        {kind: "state-op" as const, operator: "d", operands: [cosArray([cosNumber(metrics.width)]), cosNumber(0)]},
-        {kind: "state-op" as const, operator: "J", operands: [cosNumber(0)]}
-      ] : []),
       {kind: "path-op", segments: [{kind: "move", x: 0, y: -metrics.offset}, {kind: "line", x: width, y: -metrics.offset}], paint: "S"}
     ]});
   }

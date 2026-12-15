@@ -108,3 +108,33 @@ it(`preserves explicit gaps and text color boundaries in ${kind} underlines (${r
     assert.deepEqual(path.strokeColor, {r: end.x <= gap ? 0 : 0.8, g: 0, b: 0});
   }
 });
+
+for (const route of ["command", "sync"]) for (const family of ["Arial", "Courier New"]) for (const kern of [0, 20])
+it(`keeps dotted spans continuous across ordinary spaces in ${family} kern=${kern} (${route})`, async () => {
+  const properties = '<w:color w:val="0000FF"/>';
+  for (const [text, count] of [["HH HH", 1], ["HH\u00a0HH HH", 3]] as const) {
+    const body = (kind: string) => run("Before ", family, kern) + run(text, family, kern, kind, properties) + run(" after", family, kern);
+    const plain = await convert(body("none"), route);
+    const actual = await convert(body("dotted"), route);
+    assert.deepEqual(actual.glyphs, plain.glyphs);
+    assert.equal(actual.paths.length, count, "only hard blanks and formatting restart the pattern");
+    for (const path of actual.paths) {
+      assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
+      assert.equal(path.dashPhase ?? 0, 0);
+    }
+  }
+});
+
+for (const route of ["command", "sync"]) it(`retains dotted font, paint, baseline and line boundaries (${route})`, async () => {
+  for (const [family, properties, separator] of [
+    ["Courier New", "", ""],
+    ["Arial", '<w:color w:val="0000FF"/>', ""],
+    ["Arial", '<w:position w:val="4"/>', ""],
+    ["Arial", "", "</w:p><w:p>"]
+  ]) {
+    const body = (kind: string) => run("HH HH", "Arial", 20, kind) + separator + run("HH HH", family!, 20, kind, properties);
+    const actual = await convert(body("dotted"), route);
+    assert.deepEqual(actual.glyphs, (await convert(body("none"), route)).glyphs);
+    assert.equal(actual.paths.length, 2);
+  }
+});

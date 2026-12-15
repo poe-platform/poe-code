@@ -114,3 +114,42 @@ it.each([
   expect(result.stdout).toHaveLength(0);
   expect(result.stderr).toContain("limit exceeded");
 });
+
+it("runs synthesis and channel statistics through the command without stdout output", async () => {
+  const result = await run(["synth", "0.01", "sine", "200:1000", "stats"]);
+  expect(result.exitCode).toBe(0);
+  expect(result.stdout).toHaveLength(0);
+  expect(result.stderr).toContain("Min level");
+  expect(result.stderr).toContain("RMS Pk dB");
+  expect(result.stderr).toContain("Bit-depth");
+  expect(decodePcm(result.bytes).channels[0]).toHaveLength(80);
+});
+
+it.each([
+  ["synth", "0.01", "sine", "100:5000"],
+  ["synth", "0.01", "sine", "0/1000"],
+  ["synth", "0.01", "noise", "100:1000"],
+  ["synth", "0.01", "square", "1000", "101"],
+  ["synth", "0.01", "sine", "1000", "0", "-1"],
+  ["synth", "sine", "100:1000"],
+  ["stat", "-s", "0"],
+  ["stats", "-w", "0"],
+  ["stats", "-b", "33"],
+  ["stats", "-x", "1.5"],
+  ["stats", "-s", "100"]
+])("rejects invalid analysis or synthesis without replacing output: %j", async (...args) => {
+  const result = await run(args);
+  expect(result.exitCode).toBe(1);
+  expect(result.stdout).toHaveLength(0);
+  expect(result.stderr).toMatch(/^sox: /);
+});
+
+it.each([["synth", "0.1", "pinknoise"], ["stat"], ["stats"]])(
+  "charges analysis and synthesis work: %j",
+  async (...effects) => {
+    const result = await run(effects, { maxWorkSamples: 2000 });
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toHaveLength(0);
+    expect(result.stderr).toContain("work limit exceeded");
+  }
+);

@@ -1,3 +1,5 @@
+import { synthAudio } from "./synth.js";
+import { statAudio, statsAudio } from "./statistics.js";
 import { tempoAudio } from "./tempo.js";
 import { reverbAudio } from "./reverb.js";
 import { compandAudio, silenceAudio } from "./dynamics.js";
@@ -15,7 +17,6 @@ import {
   concat,
   normalize,
   remix,
-  stats,
   type PcmAudio,
   type WavOptions
 } from "@poe-code/audio-ast";
@@ -216,38 +217,20 @@ export function processAudio(
         )
       };
     } else if (effect === "synth") {
-      const duration = time(next()),
-        kind = next(),
-        frequency = numeric(next(), "frequency");
-      if (frequency < 0 || frequency > pcm.sampleRate / 2)
-        throw new Error("Frequency exceeds Nyquist limit");
-      if (!["sine", "square", "triangle", "sawtooth"].includes(kind ?? ""))
-        throw new Error("Unsupported synth waveform");
-      const length = Math.round(duration * pcm.sampleRate);
-      check(length);
-      pcm = {
-        ...pcm,
-        channels: pcm.channels.map(() =>
-          Float64Array.from({ length }, (_, index) => {
-            const phase = (index * frequency) / pcm.sampleRate;
-            return kind === "sine"
-              ? Math.sin(2 * Math.PI * phase)
-              : kind === "square"
-                ? phase % 1 < 0.5
-                  ? 1
-                  : -1
-                : kind === "triangle"
-                  ? 1 - 4 * Math.abs(Math.round(phase) - phase)
-                  : 2 * (phase - Math.floor(phase + 0.5));
-          })
-        )
-      };
+      pcm = synthAudio(
+        pcm,
+        effectArgs(),
+        !buffers.length && frames() === 0 && output.channels === undefined,
+        check,
+        charge
+      );
     } else if (effect === "stat" || effect === "stats") {
-      const s = stats(pcm);
-      if (effect === "stat")
-        stderr += `Samples read:      ${frames() * pcm.channels.length}\nLength (seconds): ${(frames() / pcm.sampleRate).toFixed(6)}\nMaximum amplitude: ${s.peak.toFixed(6)}\nRMS amplitude:     ${s.rms.toFixed(6)}\nMean amplitude:    ${s.dcOffset.toFixed(6)}\n`;
-      else
-        stderr += `DC offset   ${s.dcOffset.toFixed(6)}\nPk lev dB   ${s.peakDbfs.toFixed(2)}\nRMS lev dB  ${s.rmsDbfs.toFixed(2)}\nCrest factor ${s.crestFactor.toFixed(2)}\nNum samples ${frames()}\nLength s    ${(frames() / pcm.sampleRate).toFixed(6)}\n`;
+      charge(frames() * pcm.channels.length * (effect === "stats" ? 2 : 1));
+      const options = effectArgs();
+      stderr +=
+        effect === "stat"
+          ? statAudio(pcm, options, firstInput?.streams[0]?.bitsPerSample === 8)
+          : statsAudio(pcm, options);
     } else throw new Error(`Unsupported effect ${effect}`);
     check();
     charge(frames() * pcm.channels.length);

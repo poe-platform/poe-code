@@ -23,6 +23,9 @@ flowchart LR
 | Resample at high quality | `sox input.wav output.wav rate -h 16000`                                    |
 | Join recordings          | `sox first.wav second.wav joined.wav`                                       |
 | Generate a tone          | `sox -r 8000 -n tone.wav synth 0.5 sine 440`                                |
+| Sweep stereo channels    | `sox -r 8000 -n sweep.wav synth 1 sine 200:1000 sine 1000:200`              |
+| Generate noise           | `sox -r 8000 -n noise.wav synth 1 pinknoise`                                |
+| Inspect channel levels   | `sox input.wav -n stats`                                                    |
 
 ## Use in Safe Bash
 
@@ -43,6 +46,10 @@ Audio effects operate on WAV PCM. WAV output retains the first input’s tags, b
 Effect syntax follows SoX 14.4.2. `rate` supports `-q`, `-l`, `-m`, `-h` (default), and `-v`; quick mode uses cubic interpolation, and the other modes use a linear-phase FIR with increasing bandwidth or rejection. Pitch and resampling can have small filter-edge differences from native SoX. `tempo` supports quick search (`-q`), music/speech/linear profiles (`-m`/`-s`/`-l`), and segment/search/overlap durations. `gain` accepts a dB adjustment or `-n` normalization. Filters accept frequency suffix `k` and widths in Q, Hz (`h`/`k`), or octaves (`o`); highpass and lowpass support one or two poles.
 
 Remix supports channel ranges, linear (`v`), dB (`p`), and inverted (`i`) weights, plus `-a`, `-m`, and `-p` mixing modes. Trim positions can be relative to the previous position, absolute (`=`), or relative to the end (`-`). Silence uses a 20 ms RMS window with percentage or dB thresholds, optional retained silence (`-l`), and negative stop periods to remove internal gaps. Compand supports per-channel attack/decay pairs, soft knees, initial volume, and look-ahead delay. Reverb accepts wet-only output and reverberance, damping, room scale, stereo depth, pre-delay, and wet gain.
+
+`stat` reports sample count, duration, amplitude and delta statistics, rough frequency, and volume adjustment; `-s`, `-rms`, and `-v` select scaling or volume-only output. `stats` reports overall and per-channel DC offset, extrema, peak and RMS levels, crest/flat factors, peak counts, and effective bit depth. It accepts `-b`/`-x` integer scales, `-s` scaling, and `-w` RMS window duration. Reports go to stderr and leave audio unchanged. Spectral (`stat -freq`) and raw sample (`stat -d`) dumps are unsupported.
+
+`synth` supports sine, square, triangle, sawtooth, trapezium, exponential, white (`noise`/`whitenoise`), triangular (`tpdfnoise`), pink, and brown noise. Tone frequencies accept Hz, `k`, note names such as `A4`, or semitone offsets such as `%0`. Sweeps use `:` (linear), `+` (quadratic), `/` (exponential), or `-` (exponential by cycle). Repeated waveform specifications select successive channels and cycle across existing channels. Each accepts `create`, `mix`, `amod`, or `fmod`, followed by frequency and optional offset, phase, and shape percentages. Null input requires a duration; finite input supplies the default duration and bounds the generated length. Noise is randomized, and frequencies remain bounded by Nyquist. Plucked-string synthesis and just-intonation keys are unsupported.
 
 Effects share a cumulative work budget (128 Mi sample operations by default). Output expansion, filter storage, and delays are checked before allocation. Invalid arguments or exceeded limits leave existing output files intact.
 

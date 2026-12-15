@@ -41,11 +41,12 @@ it("reuses gray coverage colors over an opaque white background", () => {
   expect(rounds).toBeLessThan(100);
 });
 
+// Fractional coverage uses Cairo geometry; Splash snaps isolated thin rectangles.
 it.each([false, true])("keeps coverage results local to each paint (antialias=%s)", antialias => {
   const operations: NonNullable<PdfDisplayList["operations"]>[number][] = [];
   const expected = new Uint8Array(64 * 64 * 4).fill(255);
   for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) {
-    const gray = (x % 8) / 7, alpha = (y % 8) / 7;
+    const gray = Math.round((x % 8) * 255 / 7) / 255, alpha = (y % 8) / 7;
     const width = 0.125 + (x % 4) / 4, height = 0.125 + (y % 4) / 4;
     operations.push({ kind: "path", value: {
       segments: [{ kind: "rect", x, y: 64 - y - height, width, height }],
@@ -62,5 +63,5 @@ it.each([false, true])("keeps coverage results local to each paint (antialias=%s
   }
   const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 64, height: 64,
     paths: [], glyphs: [], images: [], operations };
-  expect(renderDisplayListToBitmap(page, { scale: 1, antialiasVector: antialias }).data).toEqual(expected);
+  expect(renderDisplayListToBitmap(page, { scale: 1, antialiasVector: antialias, cairoSolidColors: true }).data).toEqual(expected);
 });

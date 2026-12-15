@@ -11,13 +11,14 @@ it("computes full-height vertical crossings once per four-row band", () => {
   const ceil = vi.spyOn(Math, "ceil");
   let pixels: Uint8Array, calls: number;
   try {
-    pixels = renderDisplayListToBitmap(page, { scale: 1 }).data;
+    pixels = renderDisplayListToBitmap(page, { scale: 1, cairoSolidColors: true }).data;
     calls = ceil.mock.calls.length;
   } finally { ceil.mockRestore(); }
   expect(pixels).toEqual(Uint8Array.from({ length: 8 * 128 * 4 }, (_, i) => i % 4 === 0 || i % 4 === 3 ? 255 : 0));
   expect(calls).toBeLessThan(60);
 });
 
+// Measure scanline work without Splash's separate rectangle-adjustment pass.
 it("uses the known x coordinate for a full vertical band", () => {
   const page: PdfDisplayList = { pageIndex: 0, rotation: 0, annotations: [], width: 8, height: 128,
     paths: [], glyphs: [], images: [], operations: [{ kind: "path", value: {
@@ -37,7 +38,7 @@ it("uses the known x coordinate for a full vertical band", () => {
     return push.apply(this, values);
   };
   let pixels: Uint8Array;
-  try { pixels = renderDisplayListToBitmap(page, { scale: 1 }).data; }
+  try { pixels = renderDisplayListToBitmap(page, { scale: 1, cairoSolidColors: true }).data; }
   finally { Array.prototype.push = push; }
   expect(pixels).toEqual(Uint8Array.from({ length: 8 * 128 * 4 }, (_, i) => i % 4 === 0 || i % 4 === 3 ? 255 : 0));
   // Bounds and band selection read x1; interpolation must not read it again.
@@ -63,7 +64,7 @@ it("does not interpolate vertical crossings in a partial-height band", () => {
     return push.apply(this, values);
   };
   let pixels: Uint8Array;
-  try { pixels = renderDisplayListToBitmap(page, { scale: 1 }).data; }
+  try { pixels = renderDisplayListToBitmap(page, { scale: 1, cairoSolidColors: true }).data; }
   finally { Array.prototype.push = push; }
   const expected = new Uint8Array(8 * 8 * 4).fill(255);
   for (let y = 2; y < 6; y++) for (let x = 1; x < 7; x++) {
@@ -102,7 +103,7 @@ it("fills resident outlines without creating iterators for each scanline band", 
   let resumes: number;
   let pixels: Uint8Array;
   try {
-    pixels = renderDisplayListToBitmap(page, { scale: 1 }).data;
+    pixels = renderDisplayListToBitmap(page, { scale: 1, cairoSolidColors: true }).data;
     resumes = next.mock.calls.length;
   } finally { next.mockRestore(); }
   expect(pixels).toEqual(Uint8Array.from({ length: 8 * 128 * 4 }, (_, i) => i % 4 === 0 || i % 4 === 3 ? 255 : 0));
@@ -125,7 +126,7 @@ it("traverses resident crossings without allocating an iterator per subpixel row
     return iterator.call(this);
   };
   let pixels: Uint8Array;
-  try { pixels = renderDisplayListToBitmap(page, { scale: 1 }).data; }
+  try { pixels = renderDisplayListToBitmap(page, { scale: 1, cairoSolidColors: true }).data; }
   finally { Array.prototype[Symbol.iterator] = iterator; }
   expect(pixels).toEqual(Uint8Array.from({ length: 8 * 128 * 4 }, (_, i) => i % 4 === 0 || i % 4 === 3 ? 255 : 0));
   // Band selection and geometry traversal may iterate; the 512 subpixel rows must not.

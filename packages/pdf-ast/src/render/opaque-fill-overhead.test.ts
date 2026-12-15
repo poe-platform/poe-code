@@ -31,7 +31,8 @@ it.each([false, true])("retains partial coverage rounding (clip=%s)", clip => {
       strokeWidth: 0, fillColor: { r: 0.2, g: 0.4, b: 0.8 }
     } }]
   };
+  // Cairo keeps the fractional paint geometry; Splash snaps a lone thin rectangle.
   // Clip coverage is rounded to 128/255; path coverage remains exactly 1/2.
-  expect([...renderDisplayListToBitmap(page, { scale: 1 }).data])
+  expect([...renderDisplayListToBitmap(page, { scale: 1, cairoSolidColors: true }).data])
     .toEqual(clip ? [153, 178, 229, 255] : [153, 179, 230, 255]);
 });

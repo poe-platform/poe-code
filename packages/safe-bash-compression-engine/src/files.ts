@@ -228,7 +228,7 @@ export async function writeFileOperand(context: CommandContext, plan: Operand, o
         ...(parent.attr.permissions !== true || plan.sourceStat?.mode === undefined ? {} : { mode: plan.sourceStat.mode & 0o777 }), signal,
       });
       await plan.fs.forget(entry.ino, 1);
-    }, { ...options, force: false }, operation.signal, stagingLimit, decodedBudget));
+    }, { ...options, force: options.format === "bzip2" && options.force }, operation.signal, stagingLimit, decodedBudget));
     if (!options.keep && plan.sourceParent) {
       await operation.run(() => plan.fs.unlink!(plan.sourceParent!.ino, plan.sourceParent!.name, { expected: plan.sourceEntry!.attr.revision!, ancestors: plan.sourceParent!.ancestors, signal: operation.signal }));
     }

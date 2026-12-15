@@ -1035,7 +1035,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         documentBlocks.pageBackground = docxPageBackground(await value(xml, background, "color"));
         break;
       }
-      let sectionCount = 0, hasStories = false, hasMargins = false, hasColumns = false, hasBorders = false, hasOtherSectionType = false;
+      let sectionCount = 0, hasStories = false, hasColumns = false, hasBorders = false, hasOtherSectionType = false;
       for await (const section of xml.elements(0, xml.count, ["sectPr"], true)) {
         sectionCount++;
         for await (const ignoredBorder of xml.elements(section.open + 1, section.end, ["pgBorders"], true)) { hasBorders = true; break; }
@@ -1045,7 +1045,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         let margins = 0;
         for await (const ignoredMargin of xml.elements(section.open + 1, section.end, ["pgMar"], true)) {
           if (++margins > 1) throw new Error("Invalid duplicate DOCX page margins");
-          hasMargins = true;
         }
         for await (const ignoredReference of xml.elements(section.open + 1, section.end, ["headerReference", "footerReference"], true)) { hasStories = true; break; }
         let columns = 0;
@@ -1080,7 +1079,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       }
       docxPageBorderMargins(documentBlocks.pageSize.margins, await documentBlocks.sectionPageBorders(0));
       let hasExplicitColumns = false, sectionBidi = -1;
-      if (hasStories || hasMargins || hasColumns) {
+      {
+        // DOCX defaults apply even without section or margin declarations.
         const stories: DocxStories<SofficeSnapshot> = {headerFontMetrics: true, header: [], footer: [], first: {header: [], footer: []}, margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}};
         let noColumnBalance = false;
         const settings = await names.get(await literal("word/settings.xml"));
@@ -1447,7 +1447,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           for (const page of [1, 2, 3]) docxStoryLayout(documentBlocks.pageSize.width, documentBlocks.pageSize.height, stories, page);
           await documentBlocks.setSectionStories(storyIndex++, stories);
         }
-        documentBlocks.stories = await documentBlocks.sectionStories(0);
+        documentBlocks.stories = await documentBlocks.sectionStories(0) ?? stories;
       }
       if (hasColumns) {
         for await (const element of xml.elements(0, xml.count, [...(hasExplicitColumns ? ["tbl"] : []), "tblpPr", "drawing", "pict", "object", "footnoteReference", "endnoteReference", "framePr", "bidi", "textDirection", "vAlign", "type", "br"], true)) {

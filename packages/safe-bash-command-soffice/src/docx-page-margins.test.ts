@@ -7,7 +7,7 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createLibreofficeCommand, createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const routes = ["sync", "soffice"] as const;
-const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const p = (text: string) => `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="24"/></w:rPr><w:t>${text}</w:t></w:r></w:p>`;
 const document = (body: string, margins: string) => createStoredZipArchive({
   "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}<w:sectPr><w:pgSz w:w="12240" w:h="15840"/>${margins}</w:sectPr></w:body></w:document>`)
 });
@@ -81,11 +81,11 @@ for (const route of routes) {
     }
   });
   for (const [name, margins, left, top] of [
-    ["absent", "", 54, 720],
-    ["empty", "<w:pgMar/>", 72, 709.7],
-    ["zero", '<w:pgMar w:left="0" w:right="0" w:top="0" w:bottom="0"/>', 0, 781.7],
-    ["partial", '<w:pgMar w:left="2160"/>', 108, 709.7],
-    ["asymmetric", '<w:pgMar w:left="1800" w:right="1200" w:top="720" w:bottom="1440"/>', 90, 745.7]
+    ["absent", "", 72, 708.75],
+    ["empty", "<w:pgMar/>", 72, 708.75],
+    ["zero", '<w:pgMar w:left="0" w:right="0" w:top="0" w:bottom="0"/>', 0, 780.75],
+    ["partial", '<w:pgMar w:left="2160"/>', 108, 708.75],
+    ["asymmetric", '<w:pgMar w:left="1800" w:right="1200" w:top="720" w:bottom="1440"/>', 90, 744.75]
   ] as const) it(`handles ${name} section margins (${route})`, async () => {
     const result = await convert(document(p("Before") + p("Target") + p("After"), margins), route);
     assert.equal(result.exitCode, 0, result.stderr);
@@ -93,12 +93,12 @@ for (const route of routes) {
     assert.equal(glyphs.map(g => g.unicode).join(""), "BeforeTargetAfter");
     for (const [index, offset] of [0, 6, 12].entries()) {
       assert.equal(glyphs[offset]!.matrix[4], left + 0.1);
-      assert.ok(Math.abs(glyphs[offset]!.baselineY - (top - index * 17.65)) < 0.002);
+      assert.ok(Math.abs(glyphs[offset]!.baselineY - (top - index * 13.8)) < 0.002);
     }
   });
   it(`wraps and paginates inside all four margins (${route})`, async () => {
-    const text = "WWWW wide words ".repeat(20) + "W".repeat(100);
-    const body = p(text).repeat(5), margins = '<w:pgMar w:left="2160" w:right="2880" w:top="2160" w:bottom="2880"/>';
+    const text = "WWWW wide words ".repeat(4) + "W".repeat(100);
+    const body = p(text).repeat(2), margins = '<w:pgMar w:left="2160" w:right="2880" w:top="2160" w:bottom="12000"/>';
     const result = await convert(document(body, margins), route);
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output);
@@ -107,11 +107,11 @@ for (const route of routes) {
     for (let page = 0; page < pdf.pageCount; page++) {
       const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
       assert.equal(glyphs[0]!.matrix[4], 108.1);
-      assert.equal(glyphs[0]!.baselineY, 673.7);
-      for (const g of glyphs) assert.ok(g.bbox[0] >= 108 && g.bbox[2] <= 468 && g.bbox[1] >= 144 && g.bbox[3] <= 684, JSON.stringify(g.bbox));
+      assert.equal(glyphs[0]!.baselineY, 672.75);
+      for (const g of glyphs) assert.ok(g.bbox[0] >= 108 && g.bbox[2] <= 468 && g.bbox[1] >= 600 && g.bbox[3] <= 684, JSON.stringify(g.bbox));
       painted += glyphs.map(g => g.unicode).join("");
     }
-    assert.equal(painted.split(" ").join(""), text.repeat(5).split(" ").join(""));
+    assert.equal(painted.split(" ").join(""), text.repeat(2).split(" ").join(""));
   });
   for (const margins of [
     '<w:pgMar w:left="bad"/>', '<w:pgMar w:top="-1"/>', '<w:pgMar w:right="288001"/>',

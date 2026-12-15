@@ -904,7 +904,7 @@ function* elements(root: XmlElement): Generator<XmlElement> {
   for (const child of root.children) yield* elements(child);
 }
 
-export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Array>, width: number, height: number): DocxStories[] | undefined {
+export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Array>, width: number, height: number): DocxStories[] {
   const sections = [...elements(root)].filter(element => element.localName === "sectPr");
   const sectionColumns = sections.map(section => {
     let columnGap: number | undefined, columnCount = 1, columnSeparator = false;
@@ -945,7 +945,6 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       validateDocxColumnElement(element.localName, attribute(element, element.localName === "br" ? "type" : "val"));
     }
   }
-  if (!sections.some(section => section.children.some(child => child.localName === "headerReference" || child.localName === "footerReference")) && !hasColumns && !sections.some(section => section.children.some(child => child.localName === "pgMar"))) return undefined;
   const settings = entries.get("word/settings.xml");
   const settingsElements = settings ? [...elements(parseXml(new TextDecoder().decode(settings)))] : [];
   const even = settingsElements.some(element => element.localName === "evenAndOddHeaders" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""));
@@ -958,7 +957,9 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
   const styleFonts = docxStyleFonts(styleBytes, true);
   const fonts = new DocxRunFonts(styleRoot, themeBytes ? parseXml(new TextDecoder().decode(themeBytes)) : undefined);
   const result: DocxStories[] = [];
-  for (const [index, section] of sections.entries()) {
+  // A missing section has the same page defaults as an empty sectPr.
+  for (let index = 0; index < Math.max(1, sections.length); index++) {
+    const children = sections[index]?.children ?? [];
     const previous = result.at(-1);
     const stories: DocxStories = {
       ...sectionColumns[index],
@@ -972,11 +973,11 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       header: previous?.header ?? [], footer: previous?.footer ?? [],
       first: {...previous?.first ?? {header: [], footer: []}},
       ...(even ? {even: {...previous?.even ?? {header: [], footer: []}}} : {}),
-      titlePage: section.children.some(element => element.localName === "titlePg" && !["0", "false", "off"].includes(attribute(element, "val") ?? "")),
+      titlePage: children.some(element => element.localName === "titlePg" && !["0", "false", "off"].includes(attribute(element, "val") ?? "")),
       margins: {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36}
     };
-    const references = section.children.filter(child => child.localName === "headerReference" || child.localName === "footerReference");
-    const declarations = section.children.filter(element => element.localName === "pgMar");
+    const references = children.filter(child => child.localName === "headerReference" || child.localName === "footerReference");
+    const declarations = children.filter(element => element.localName === "pgMar");
     if (declarations.length > 1) throw new Error("Invalid duplicate DOCX page margins");
     const margin = declarations[0];
     const margins: DocxStories["margins"] = {top: 72, bottom: 72, left: 72, right: 72, header: 36, footer: 36};
@@ -984,7 +985,7 @@ export function parseDocxStories(root: XmlElement, entries: Map<string, Uint8Arr
       margins[name] = docxStoryMargin(margin && attribute(margin, name), margins[name]);
     stories.margins = margins;
     stories.gutter = docxStoryMargin(margin && attribute(margin, "gutter"), 0);
-    stories.rtlGutter = section.children.some(element => element.localName === "rtlGutter" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""));
+    stories.rtlGutter = children.some(element => element.localName === "rtlGutter" && !["0", "false", "off"].includes(attribute(element, "val") ?? ""));
     const seen = new Set<string>();
     for (const reference of references) {
       const kind = reference.localName === "headerReference" ? "header" : "footer";

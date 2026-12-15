@@ -117,7 +117,7 @@ for (const mode of ["command", "sync"] as const) {
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output), page = pdf.getPage(0).evaluateDisplayList();
     assert.equal(pdf.extractText().trim(), "Typography marker");
-    assert.equal(page.paths.length, 6, "two strokes across each word and the space");
+    assert.equal(page.paths.length, 2, "two continuous strokes across the words and space");
     for (const path of page.paths) assert.ok(Math.abs(path.strokeWidth - size / 30) < 0.001);
     const first = page.glyphs[0]!, last = page.glyphs.at(-1)!;
     // Decorations do not change the recorded glyph span.
@@ -203,8 +203,8 @@ for (const mode of ["command", "sync"] as const) {
       assert.equal(result.exitCode, 0, result.stderr);
       const page = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
       const struck = page.paths.filter(path => path.segments.every(s => (s.kind === "move" || s.kind === "line") && s.y > 720));
-      assert.equal(struck.length, 3 * strokes, "both words and their separator have strike paths");
-      assert.equal(page.paths.length, 3 * strokes + 1, "one continuous underline accompanies the strike fragments");
+      assert.equal(struck.length, strokes, "continuous strikes cover both words and their separator");
+      assert.equal(page.paths.length, strokes + 1, "one continuous underline accompanies the strikes");
       for (const glyph of page.glyphs.slice(7, 16)) {
         const middle = (glyph.bbox[0] + glyph.bbox[2]) / 2;
         assert.ok(struck.some(path => {
@@ -212,8 +212,7 @@ for (const mode of ["command", "sync"] as const) {
           return points[0]!.x <= middle && points[1]!.x >= middle;
         }));
       }
-      assert.deepEqual(struck[0]!.strokeColor, {r: 1, g: 0, b: 0});
-      assert.deepEqual(struck[2]!.strokeColor, {r: 1, g: 0, b: 0});
+      for (const path of struck) assert.deepEqual(path.strokeColor, {r: 1, g: 0, b: 0});
     });
 
   }
@@ -320,7 +319,7 @@ it(`inherits body single strike with style precedence and resets (${mode})`, asy
   assert.equal(pdf.pageCount, control.pageCount);
   const page = pdf.getPage(0).evaluateDisplayList(), expected = control.getPage(0).evaluateDisplayList();
   assert.deepEqual(page.glyphs, expected.glyphs, "inheritance preserves text and layout");
-  assert.equal(expected.paths.length, cases.filter(entry => entry[2]).length * 3);
+  assert.equal(expected.paths.length, cases.filter(entry => entry[2]).length);
   assert.deepEqual(page.paths, expected.paths, "inherited stroke coverage and font metrics match direct formatting");
 });
 

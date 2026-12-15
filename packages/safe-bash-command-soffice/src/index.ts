@@ -2150,6 +2150,37 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (singleUnderline) { singleUnderline.options = {...singleUnderline.options, x2: options.x2}; singleUnderline.width += width; }
             else singleUnderline = {options, baseline, width, style, size, local};
           };
+          // Paint the complete text portion before its continuous strike.
+          let joinedStrike: {style: typeof styles[number]; left: number; right: number; width: number; size: number; rise: number; paint: ReturnType<typeof rgb>; local: boolean; device: boolean} | undefined;
+          const finishStrike = () => {
+            if (!joinedStrike) return;
+            const {style, left, right, width, size, rise, paint, local, device} = joinedStrike;
+            const double = style.strike === "double" ? docxDoubleStrike(size, style.bold, !!style.italic, style.fontFamily) : undefined;
+            const single = style.fontStrike ? docxFontStrike(size, style.bold, !!style.italic, style.fontFamily) : style.strike === true ? docxSingleStrike(size, style.bold, !!style.italic, style.fontFamily) : undefined;
+            for (const offset of double?.offsets ?? [size * 0.3]) {
+              const lineY = (local ? 0 : y + rise) + (single ? Math.round(single.offset * 20) / 20 : offset);
+              page.drawLine({x1: local ? 0 : left, x2: local ? device ? Math.trunc(width * 10 + 1e-9) / 10 : right - left : right,
+                y1: lineY, y2: lineY, stroke: paint, strokeWidth: single ? Math.round(single.width * 20) / 20 : double?.width ?? size * 0.05});
+              if (local) {
+                const content = page.getContentAst(), drawing = content.pop()!;
+                content.push({kind: "graphics-group", ops: [
+                  {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, left + textOriginOffset, y + rise].map(value => cosNumber(value))}, drawing
+                ]});
+                page.setContentAst(content);
+              }
+            }
+            joinedStrike = undefined;
+          };
+          const drawStrike = (style: typeof styles[number], left: number, right: number, width: number, size: number, rise: number, paint: ReturnType<typeof rgb>) => {
+            const local = bodyPaint && !!textOriginOffset && !style.characterSpacing && !style.rotation;
+            const device = local && !style.autoKerning && !style.verticalAlign && !style.smallCaps && !style.emphasis && !wordSpacing;
+            const join = bodyPaint && !block.pagePosition && !style.characterSpacing && !style.rotation && !style.autoKerning
+              && !style.verticalAlign && !style.smallCaps && !style.emphasis && !wordSpacing;
+            if (joinedStrike && (!join || !sameDocxRunProperties(joinedStrike.style, style) || joinedStrike.size !== size || joinedStrike.rise !== rise || Math.abs(joinedStrike.right - left) > 0.001)) finishStrike();
+            if (joinedStrike) { joinedStrike.right = right; joinedStrike.width += width; }
+            else joinedStrike = {style, left, right, width, size, rise, paint, local, device};
+            if (!join) finishStrike();
+          };
           let patternUnderline: {style: typeof styles[number]; left: number; right: number; width: number; size: number; rise: number; paint: ReturnType<typeof rgb>} | undefined;
           const finishPatternUnderline = () => {
             if (!patternUnderline) return;
@@ -2245,6 +2276,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (tabStops && word === "\t") {
               background = undefined;
               finishSingleUnderline();
+              finishStrike();
               finishLink();
               offset = text.indexOf("\t", offset) + 1;
               const next = lineLeft + tabPositions.get(byteOffsets[offset - 1]!)!;
@@ -2286,13 +2318,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 }
               }
               if (active?.strike === "double" || (active?.strike && active.underline !== 3)) {
-                const single = active.strike === "double" ? undefined : (active.fontStrike ? docxFontStrike : docxSingleStrike)(paintSize, active.bold, !!active.italic, active.fontFamily);
-                const metrics = single ? {width: Math.round(single.width * 20) / 20, offsets: [Math.round(single.offset * 20) / 20]} : docxDoubleStrike(paintSize, active.bold, !!active.italic, active.fontFamily);
-                for (const offset of metrics.offsets) {
-                  const center = y + rise + offset;
-                  page.drawLine({x1: x, x2: next, y1: center, y2: center, strokeWidth: metrics.width,
-                    stroke: paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color});
-                }
+                drawStrike(active, x, next, next - x, paintSize, rise,
+                  paint ? rgb(parseInt(paint.slice(0, 2), 16) / 255, parseInt(paint.slice(2, 4), 16) / 255, parseInt(paint.slice(4, 6), 16) / 255) : color);
+                finishStrike();
               }
               if (leader) {
                 page.drawText(leader, {x: x + textOriginOffset, y: y + rise, size: paintSize, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color});
@@ -2312,6 +2340,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (index && !(tabStops && words[index - 1] === "\t")) {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
+              if (joinedStrike && !sameDocxRunProperties(joinedStrike.style, active)) finishStrike();
               if (singleUnderline && !sameDocxRunProperties(singleUnderline.style, active)) finishSingleUnderline();
               const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
               const preciseLayout = preciseTracking && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
@@ -2413,22 +2442,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 if ((active?.emboss || active?.imprint) && active.underline === 1 && (!bodyPaint || active.rotation)) page.setContentAst([...page.getContentAst(), docxReliefUnderline(x - underlineGap, x + advance + (hardBlank ? 0 : Math.min(0, tracking)), y + rise + offset, underline?.width ?? spaceSize * 0.05, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]);
                 else drawUnderline({x1: x - underlineGap + (singleSpace && !localUnderline ? textOriginOffset : 0), x2: x + advance + (singleSpace && !localUnderline ? textOriginOffset : 0) + (hardBlank ? 0 : Math.min(0, tracking)), y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(parseInt(underlinePaint.slice(0, 2), 16) / 255, parseInt(underlinePaint.slice(2, 4), 16) / 255, parseInt(underlinePaint.slice(4, 6), 16) / 255) : spaceColor, strokeWidth: underline?.width ?? doubleUnderline?.width ?? spaceSize * 0.05}, y + rise, active!, spaceSize, localUnderline && active?.underline === 1, advance + spaceLayoutLoss);
               }
-              const doubleStrike = active?.strike === "double" ? docxDoubleStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
-              const strike = active?.fontStrike ? docxFontStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : active?.strike === true ? docxSingleStrike(spaceSize, active.bold, !!active.italic, active.fontFamily) : undefined;
-              for (const offset of doubleStrike?.offsets ?? (active?.strike ? [spaceSize * 0.3] : [])) {
-                const local = bodyPaint && !!textOriginOffset && !active?.characterSpacing && !active?.rotation;
-                const deviceStrike = local && !active?.autoKerning && !active?.verticalAlign
-                  && !active?.smallCaps && !active?.emphasis && !wordSpacing;
-                const lineY = (local ? 0 : y + rise) + (strike ? Math.round(strike.offset * 20) / 20 : offset);
-                page.drawLine({x1: local ? 0 : x, x2: local ? deviceStrike ? Math.trunc((advance + spaceLayoutLoss) * 10 + 1e-9) / 10 : advance : x + advance, y1: lineY, y2: lineY, stroke: spaceColor, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? spaceSize * 0.05});
-                if (local) {
-                  const content = page.getContentAst(), drawing = content.pop()!;
-                  content.push({kind: "graphics-group", ops: [
-                    {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, x + textOriginOffset, y + rise].map(value => cosNumber(value))}, drawing
-                  ]});
-                  page.setContentAst(content);
-                }
-              }
+              if (active?.strike) drawStrike(active, x, x + advance, advance + spaceLayoutLoss, spaceSize, rise, spaceColor);
               if (rotation && rotationPaint) {
                 const content = page.getContentAst(), drawing = content.splice(rotationContent);
                 content.push({kind: "graphics-group", ops: [
@@ -2452,6 +2466,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const style = styles[styleIndex];
               const active = style && style.start <= offset ? style : undefined;
+              if (joinedStrike && !sameDocxRunProperties(joinedStrike.style, active)) finishStrike();
               if (singleUnderline && !sameDocxRunProperties(singleUnderline.style, active)) finishSingleUnderline();
               const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
               const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
@@ -2642,27 +2657,16 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     else drawUnderline({x1: x + left! - underlineGap, x2: x + right!, y1: y + rise + offset, y2: y + rise + offset, stroke: underlinePaint ? rgb(Number.parseInt(underlinePaint.slice(0, 2), 16) / 255, Number.parseInt(underlinePaint.slice(2, 4), 16) / 255, Number.parseInt(underlinePaint.slice(4, 6), 16) / 255) : color, strokeWidth: underline?.width ?? doubleUnderline?.width ?? segment.size * 0.05}, y + rise, active!, segment.size, localUnderline && active?.underline === 1, advance + segmentLayoutLoss);
                   }
                   underlineGap = 0;
-                  const doubleStrike = active?.strike === "double" ? docxDoubleStrike(segment.size, bold, italic, active.fontFamily) : undefined;
-                  const strike = active?.fontStrike ? docxFontStrike(segment.size, bold, italic, active.fontFamily) : active?.strike === true ? docxSingleStrike(segment.size, bold, italic, active.fontFamily) : undefined;
-                  const local = bodyPaint && !!textOriginOffset && !active?.characterSpacing && !active?.rotation;
-                  const deviceStrike = local && !active?.autoKerning && !active?.verticalAlign
-                    && !active?.smallCaps && !active?.emphasis && !wordSpacing;
-                  // Individual glyph paint positions still share one untracked text layout.
-                  // Paint its strike after the last glyph, using the accumulated layout span.
+                  const deviceStrike = bodyPaint && !!textOriginOffset && !active?.characterSpacing && !active?.rotation
+                    && !active?.autoKerning && !active?.verticalAlign && !active?.smallCaps && !active?.emphasis && !wordSpacing;
                   if (deviceStrike && quantizedTracking) {
                     if (strikeStart) { strikeLeft = x; strikeWidth = 0; }
                     strikeWidth += advance + segmentLayoutLoss;
                   }
-                  for (const offset of !deviceStrike || !quantizedTracking || end === strikeEnd ? doubleStrike?.offsets ?? (active?.strike ? [segment.size * 0.3] : []) : []) {
-                    const lineY = (local ? 0 : y + rise) + (strike ? Math.round(strike.offset * 20) / 20 : offset);
-                    page.drawLine({x1: local ? 0 : x, x2: local ? deviceStrike ? Math.trunc((quantizedTracking ? strikeWidth : advance + segmentLayoutLoss) * 10 + 1e-9) / 10 : advance : x + advance, y1: lineY, y2: lineY, stroke: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color, strokeWidth: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? segment.size * 0.05});
-                    if (local) {
-                      const content = page.getContentAst(), drawing = content.pop()!;
-                      content.push({kind: "graphics-group", ops: [
-                        {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, (deviceStrike && quantizedTracking ? strikeLeft : x) + textOriginOffset, y + rise].map(value => cosNumber(value))}, drawing
-                      ]});
-                      page.setContentAst(content);
-                    }
+                  if (active?.strike && (!deviceStrike || !quantizedTracking || end === strikeEnd)) {
+                    drawStrike(active, deviceStrike && quantizedTracking ? strikeLeft : x, x + advance,
+                      deviceStrike && quantizedTracking ? strikeWidth : advance + segmentLayoutLoss, segment.size, rise,
+                      paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color);
                   }
                   x += advance;
                   layoutLoss += segmentLayoutLoss;
@@ -2690,6 +2694,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             while (text[offset] === " ") {
               while (styles[styleIndex] && styles[styleIndex]!.end <= offset) styleIndex++;
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
+              if (joinedStrike && !sameDocxRunProperties(joinedStrike.style, active)) finishStrike();
               if (singleUnderline && !sameDocxRunProperties(singleUnderline.style, active)) finishSingleUnderline();
               const {size: paintSize, baselineRise} = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
               const rise = active?.baselineRise ?? baselineRise;
@@ -2727,6 +2732,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
           }
           finishRunBorder();
+          finishStrike();
           finishSingleUnderline();
           finishPatternUnderline();
           finishLink();

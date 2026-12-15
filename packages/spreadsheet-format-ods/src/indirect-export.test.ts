@@ -67,7 +67,7 @@ it("retains distinct omitted styles, dynamic strings, nested references and nati
     ...formulas.map((formula, row) => ({ row, column: 1, formula, value: { kind: "blank" as const } }))
   ] }] };
   const before = structuredClone(book), bytes = await createOdfWriter("strict")(book, [], context), xml = await contentXml(bytes);
-  for (const formula of ['INDIRECT(&quot;R2C1&quot;;FALSE())', 'INDIRECT(&quot;A1&quot;;)',
+  for (const formula of ['INDIRECT(&quot;R2C1&quot;;FALSE())', 'INDIRECT(&quot;A1&quot;;TRUE())',
     'SUM(INDIRECT(&quot;A1:A2&quot;))', 'INDIRECT(&quot;A&quot;&amp;2;TRUE())',
     'INDIRECT(&quot;EXCEL.INDIRECT!A1&quot;)', 'ORG.GNUMERIC.EXCEL.INDIRECT_CUSTOM(&quot;A1&quot;)'])
     expect(xml).toContain(`table:formula="of:=${formula}"`);
@@ -77,6 +77,6 @@ it("retains distinct omitted styles, dynamic strings, nested references and nati
   expect(calculated.sheets[0]!.cells.filter(cell => cell.column === 1).slice(0, 4).map(cell => cell.value))
     .toEqual([17, 3, 20, 17].map(value => ({ kind: "number", value })));
   const native = await contentXml(await createOdfWriter("strict")(reopened, [], context));
-  expect(native).toContain('table:formula="of:=INDIRECT(&quot;A1&quot;;)"');
+  expect(native).toContain('table:formula="of:=INDIRECT(&quot;A1&quot;;TRUE())"');
   expect(native).toContain('table:formula="of:=INDIRECT(&quot;R2C1&quot;;FALSE())"');
 });

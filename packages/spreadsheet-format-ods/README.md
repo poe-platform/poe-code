@@ -75,7 +75,8 @@ Neutral `0% 100%` text remains supported.
 
 XLSX `INDIRECT` formulas export with the standard OpenFormula name, preserving
 reference strings, quoted Unicode sheet names, and A1/R1C1 style. An explicitly
-empty Excel style argument exports as `FALSE()` to retain R1C1 behavior.
+empty Excel style argument exports as `FALSE()` to retain R1C1 behavior; an empty
+native style exports as `TRUE()` to retain A1 behavior in Calc.
 
 Compose additional format modules explicitly to convert between file types.
 Existing ssconvert service IDs, supported profiles and documented fidelity limits

@@ -1106,9 +1106,9 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         if (node.kind === "call") {
           if (!Object.hasOwn(aliases, node.name)) aliases[node.name] = node.name.startsWith("ODF.") ? node.name.slice(4) : "ORG.GNUMERIC." + node.name;
           const args = node.args.map(visit);
-          // Excel's explicit empty style means R1C1; OpenFormula defaults to A1.
-          if (node.name === "EXCEL.INDIRECT" && args.length === 2 && args[1]!.kind === "omitted")
-            args[1] = { ...args[1]!, kind: "literal", value: { kind: "boolean", value: false } };
+          // Make empty styles explicit: Excel uses R1C1, native INDIRECT uses A1.
+          if (["EXCEL.INDIRECT", "INDIRECT"].includes(node.name) && args.length === 2 && args[1]!.kind === "omitted")
+            args[1] = { ...args[1]!, kind: "literal", value: { kind: "boolean", value: node.name === "INDIRECT" } };
           return { ...node, args };
         } else if (node.kind === "array") return { ...node, rows: node.rows.map(row => row.map(visit)) };
         else if (node.kind === "binary") return { ...node, left: visit(node.left), right: visit(node.right) };

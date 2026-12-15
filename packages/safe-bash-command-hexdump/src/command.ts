@@ -16,33 +16,23 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
   const block = new Uint8Array(blockSize), previous = new Uint8Array(blockSize);
   let address = 0, used = 0, skip = options.skip, count = options.count;
   let hasPrevious = false, squeezed = false, exitCode = 0;
-  let firstWrite = true, outBuf = "";
+  let firstWrite = true;
   let currentReader: Reader | undefined;
-  const unlimitedFast = budget.limits.maxOutputBytes === Infinity && budget.limits.maxBufferedBytes === Infinity && budget.limits.maxWork === Infinity;
-  const flushOut = async (): Promise<void> => {
-    if (outBuf) {
-      const chunk = outBuf;
-      outBuf = "";
-      await lifecycle.write(chunk);
-    }
-  };
   const writeOut = (text: string): void | Promise<void> => {
-    if (!unlimitedFast || firstWrite || !currentReader?.hasBufferedBytes()) {
-      firstWrite = false;
-      return flushOut().then(() => lifecycle.write(text));
-    }
-    outBuf += text;
-    if (outBuf.length >= 16384) return flushOut();
+    const buffer = !firstWrite && !!currentReader?.hasBufferedBytes();
+    firstWrite = false;
+    return lifecycle.write(text, false, buffer);
   };
   const emitAsync = async (): Promise<void> => {
     for (const format of options.ordered) {
       if (typeof format !== "string") {
+        await lifecycle.flush();
         await writeOut(await formatCustom(format, block, used, address, false, budget));
         continue;
       }
       budget.charge(16);
       const cp = budget.checkpointWork();
-      if (cp) { await flushOut(); await cp; }
+      if (cp) await cp;
       const w = writeOut(formatBlock(block, used, address, format));
       if (w) await w;
     }
@@ -64,20 +54,19 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
       used = 0;
       return p;
     }
-    if (options.custom.length === 0 && options.formats.length === 1 && unlimitedFast && !firstWrite && currentReader?.hasBufferedBytes()) {
+    if (options.custom.length === 0 && options.formats.length === 1) {
       budget.charge(16);
       const cp = budget.checkpointWork();
       if (!cp) {
-        outBuf += formatBlock(block, used, address, options.formats[0]!);
+        const w = writeOut(formatBlock(block, used, address, options.formats[0]!));
         previous.set(block);
         hasPrevious = true;
         squeezed = false;
         address += used;
         used = 0;
-        if (outBuf.length >= 16384) return flushOut();
-        return;
+        return w;
       }
-      return flushOut().then(() => cp).then(() => {
+      return cp.then(() => {
         const w = writeOut(formatBlock(block, used, address, options.formats[0]!));
         previous.set(block);
         hasPrevious = true;
@@ -143,12 +132,12 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
         if (used === blockSize) { const p = emit(); if (p) await p; }
       }
     }
-    await flushOut();
+    await lifecycle.flush();
     currentReader = undefined;
     await lifecycle.operation(() => reader.close());
   }
   if (used) { const p = emit(); if (p) await p; }
-  await flushOut();
+  await lifecycle.flush();
   const finalFormat = options.ordered.findLast(format => typeof format === "string" || format.finalUnit !== undefined);
   if (finalFormat && typeof finalFormat !== "string") await lifecycle.write(await formatCustom(finalFormat, block, 0, address, true, budget));
   else if (address > 0 && finalFormat) await lifecycle.write(address.toString(16).padStart(finalFormat === "C" ? 8 : 7, "0") + "\n");
@@ -200,7 +189,7 @@ async function execute(context: CommandContext, name: string, limits: HexdumpLim
     primary = { reason: error };
     if (error instanceof HexdumpError && !output.signal.aborted && lifecycle) {
       exitCode = 1;
-      try { await lifecycle.write(`${error.bare ? "" : name + ": "}${error.message}\n`, true); }
+      try { await lifecycle.flush(); await lifecycle.write(`${error.bare ? "" : name + ": "}${error.message}\n`, true); }
       catch (reporting) { failure = { reason: new AggregateError([error, reporting], "hexdump failure reporting failed") }; }
     } else failure = { reason: error };
   }

@@ -99,6 +99,9 @@ export class Budget {
       this.assertOpen();
     });
   }
+  canRetain(amount: number): boolean {
+    return Number.isSafeInteger(this.retained + amount) && this.retained + amount <= this.limits.maxBufferedBytes;
+  }
   buffered(amount: number): void {
     this.check(this.retained + amount, this.limits.maxBufferedBytes, "buffered bytes");
   }

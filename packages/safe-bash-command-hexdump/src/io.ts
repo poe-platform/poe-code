@@ -12,6 +12,7 @@ export class Lifecycle {
   private readonly pending = new Set<Promise<unknown>>();
   private readonly cleanups = new Set<() => Promise<void>>();
   private closing: Promise<void> | undefined;
+  private bufferedOutput = "";
   private diagnostic: { destination: ByteSink; consumer: AbortSignal | undefined } | undefined;
   diagnosticCancellation: { reason: unknown } | undefined;
   constructor(readonly budget: Budget, output: OutputOperation, private readonly stdout: ByteSink, private readonly caller: AbortSignal) { output.registerCleanup(() => this.close()); }
@@ -29,11 +30,11 @@ export class Lifecycle {
       consumer.throwIfAborted();
     }
   }
-  async operation<Value>(action: () => Value | Promise<Value>, diagnostic = false): Promise<Value> {
+  async operation<Value>(action: () => Value | Promise<Value>, diagnostic = false, work = 1): Promise<Value> {
     if (diagnostic) this.assertDiagnosticOpen();
     else this.assertOpen();
     if (this.closing || this.budget.admission.closed) throw new HexdumpError("command is closed");
-    if (!diagnostic) this.budget.charge();
+    if (!diagnostic) this.budget.charge(work);
     const pending = Promise.resolve().then(() => {
       if (diagnostic) this.assertDiagnosticOpen();
       else this.assertOpen();
@@ -51,6 +52,8 @@ export class Lifecycle {
   close(): Promise<void> {
     return this.closing ??= Promise.resolve().then(async () => {
       while (this.pending.size) await Promise.allSettled([...this.pending]);
+      this.budget.retain(-this.bufferedOutput.length * 3);
+      this.bufferedOutput = "";
       const failures: unknown[] = [];
       for (const cleanup of this.cleanups) {
         try { await cleanup(); } catch (error) { failures.push(error); }
@@ -59,33 +62,49 @@ export class Lifecycle {
       if (failures.length > 1) throw new AggregateError(failures, "hexdump cleanup failed");
     });
   }
-  async write(value: string, diagnostic = false): Promise<void> {
-    this.budget.emitted(value.length, diagnostic);
-    await this.operation(async () => {
-      if (!diagnostic) this.budget.retain(value.length * 3);
-      try {
-        let destination: ByteSink;
-        if (diagnostic) {
-          if (!this.diagnostic) {
-            const sink = this.budget.context.stderr;
-            this.assertDiagnosticOpen();
-            const capability = sink.ownedOutput;
-            this.assertDiagnosticOpen();
-            const consumer = capability?.consumerClosed;
-            this.diagnostic = { destination: capability ?? sink, consumer };
-          }
-          this.assertDiagnosticOpen();
-          destination = this.diagnostic.destination;
-        } else {
-          destination = this.stdout;
-          this.assertOpen();
-        }
-        const write = destination.write;
-        if (diagnostic) this.assertDiagnosticOpen();
-        else this.assertOpen();
-        await Reflect.apply(write, destination, [bytes(value)]);
-      } finally { if (!diagnostic) this.budget.retain(-value.length * 3); }
-    }, diagnostic);
+  write(value: string, diagnostic = false, buffer = false): void | Promise<void> {
+    if (!diagnostic) {
+      this.assertOpen();
+      if (this.bufferedOutput && (this.bufferedOutput.length + value.length > 16384 || !this.budget.canRetain(value.length * 3))) {
+        return this.flush().then(() => this.write(value, false, buffer));
+      }
+      this.budget.emitted(value.length, false);
+      // Admit each record's work and memory before retaining it, including the
+      // encoded bytes that will remain live until the consumer write settles.
+      this.budget.charge();
+      this.budget.retain(value.length * 3);
+      this.bufferedOutput += value;
+      if (!buffer || this.bufferedOutput.length >= 16384) return this.flush();
+      return;
+    }
+    this.budget.emitted(value.length, true);
+    return this.operation(async () => {
+      if (!this.diagnostic) {
+        const sink = this.budget.context.stderr;
+        this.assertDiagnosticOpen();
+        const capability = sink.ownedOutput;
+        this.assertDiagnosticOpen();
+        const consumer = capability?.consumerClosed;
+        this.diagnostic = { destination: capability ?? sink, consumer };
+      }
+      this.assertDiagnosticOpen();
+      const destination = this.diagnostic.destination;
+      const write = destination.write;
+      this.assertDiagnosticOpen();
+      await Reflect.apply(write, destination, [bytes(value)]);
+    }, true);
+  }
+  async flush(): Promise<void> {
+    const value = this.bufferedOutput;
+    if (!value) return;
+    this.bufferedOutput = "";
+    try {
+      await this.operation(async () => {
+        const write = this.stdout.write;
+        this.assertOpen();
+        await Reflect.apply(write, this.stdout, [bytes(value)]);
+      }, false, 0);
+    } finally { this.budget.retain(-value.length * 3); }
   }
 }
 

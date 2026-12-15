@@ -302,6 +302,9 @@ export async function fmt(context: CommandContext, configuration: FmtRunOptions 
       } catch (error) {
         failed = true;
         context.signal.throwIfAborted();
+        // Input failures are diagnosed above. Let the caller own a closed
+        // output pipe; cleanup's internal EPIPE still follows its existing path.
+        if (!closing && isFsError(error, "EPIPE")) throw error;
         if (error instanceof Error && (error.name === "BudgetExceededError" || error.name === "AbortError")) throw error;
         if (error instanceof FmtError && error.usage) await writeBytes(context.stderr, Uint8Array.from(`fmt: ${error.message}\nTry 'fmt --help' for more information.\n`, character => character.charCodeAt(0)), context.signal);
         else await diagnostic(context, error);

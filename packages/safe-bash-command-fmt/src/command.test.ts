@@ -69,6 +69,54 @@ test('failed output retires the producer once and repeated cleanup shares comple
   assert.equal(first, second); await first;
   assert.equal(run.returned(), 1);
 });
+test('closed output rejects with the original EPIPE without diagnostics or retries', async () => {
+  for (const args of [[], ['--help']]) {
+    for (const retainedBytes of [16384, Infinity]) {
+      const run = fixture(args, 'x'.repeat(5001));
+      const failure = new FsError('EPIPE');
+      let writes = 0;
+      const context = { ...run.context, stdout: { async write() { writes++; throw failure; } } };
+      await assert.rejects(fmt(context, { limits: { retainedBytes } }), error => error === failure);
+      assert.equal(writes, 1);
+      assert.deepEqual(run.stderr, []);
+      assert.equal(run.returned(), args.length ? 0 : 1);
+      await run.cleanups[0]!();
+      assert.equal(run.returned(), args.length ? 0 : 1);
+    }
+  }
+});
+test('closed output releases a retained named file before rejecting', async () => {
+  const run = fixture(['file'], '');
+  const input = encoder.encode('one two three four five\n'.repeat(1000));
+  await writeFuseFile(run.context.fs, '/file', input);
+  const release = run.context.fs.release.bind(run.context.fs);
+  let releases = 0;
+  run.context.fs.release = async (...args) => { releases++; await release(...args); };
+  const failure = new FsError('EPIPE');
+  const context = { ...run.context, stdout: { async write() { throw failure; } } };
+  await assert.rejects(fmtCommand().execute(context) as Promise<unknown>, error => error === failure);
+  assert.equal(releases, 1);
+  assert.deepEqual(run.stderr, []);
+  await run.cleanups[0]!();
+  assert.equal(releases, 1);
+});
+test('named-file read errors still report failure and release their handle', async () => {
+  for (const code of ['EIO', 'EPIPE'] as const) {
+    const run = fixture(['file'], '');
+    const failure = new FsError(code);
+    const fs = await retainedFixture(async () => { throw failure; });
+    const release = fs.release.bind(fs);
+    let releases = 0;
+    fs.release = async (...args) => { releases++; await release(...args); };
+    assert.equal((await fmt({ ...run.context, fs })).exitCode, 1);
+    assert.equal(releases, 1);
+    assert.deepEqual(run.stdout, []);
+    assert.equal(new TextDecoder().decode(Uint8Array.from(run.stderr)), code === 'EIO'
+      ? "fmt: error reading 'file': Input/output error\n" : `fmt: ${failure.message}\n`);
+    await run.cleanups[0]!();
+    assert.equal(releases, 1);
+  }
+});
 test('output exhaustion publishes the already admitted prefix', async () => {
   const run = fixture(['-w20'], 'A'.repeat(10001) + ' end');
   assert.equal((await fmt(run.context, { limits: { outputBytes: 1500 } })).exitCode, 1);

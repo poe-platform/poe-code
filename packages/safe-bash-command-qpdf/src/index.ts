@@ -1,4 +1,5 @@
 import { encodeBase64 as encodeBytesBase64 } from "safe-bash-byte-codec-engine";
+import { canRecompressFlate } from "./recompress-flate.js";
 import { reachableFormFields, checkPageWidgets } from "./check-widgets.js";
 import { attachmentDetails, emptyAttachmentTreeWarning } from "./attachments.js";
 import { copySelectedPageLabels } from "./selection-labels.js";
@@ -552,7 +553,7 @@ export async function runQpdfCli(
   let steps: ReturnType<typeof executeQpdfCli> | undefined;
   try {
     memoryBudget?.reserve(files.size * 128);
-    const staged = memoryBudget ? new Map(files) : files;
+    const staged = memoryBudget || parsed.options.recompressFlate ? new Map(files) : files;
     steps = executeQpdfCli(parsed.options, staged, warnings, memoryBudget);
     let step = steps.next();
     while (!step.done) {
@@ -629,6 +630,7 @@ function parseQpdfArguments(argv: readonly string[]) {
   let forceVersion: string | undefined;
   let objectStreamsMode: "preserve" | "disable" | "generate" = "preserve";
   let streamDataMode: "uncompress" | "compress" | "preserve" | undefined;
+  let recompressFlate = false;
   let decrypt = false;
   let password: string | undefined;
   let passwordFile: string | undefined;
@@ -913,6 +915,8 @@ function parseQpdfArguments(argv: readonly string[]) {
         return { result: { exitCode: 2, stdout: "", stderr: `qpdf: invalid object-streams mode ${v}\n` } };
       }
       objectStreamsMode = v;
+    } else if (arg === "--recompress-flate") {
+      recompressFlate = true;
     } else if (arg.startsWith("--stream-data=")) {
       const m = arg.slice("--stream-data=".length);
       if (m === "uncompress" || m === "compress" || m === "preserve") {
@@ -1101,6 +1105,7 @@ function parseQpdfArguments(argv: readonly string[]) {
     minVersion,
     forceVersion,
     streamDataMode: streamDataMode ?? (qdf ? "uncompress" : "compress"),
+    recompressFlate,
     decrypt,
     passwordFile,
     password,
@@ -1142,7 +1147,7 @@ export function runQpdfCliSync(
   let steps: ReturnType<typeof executeQpdfCli> | undefined;
   try {
     memoryBudget?.reserve(files.size * 128);
-    const staged = memoryBudget ? new Map(files) : files;
+    const staged = memoryBudget || parsed.options.recompressFlate ? new Map(files) : files;
     steps = executeQpdfCli(parsed.options, staged, warnings, memoryBudget);
     let step = steps.next();
     while (!step.done) {
@@ -1212,6 +1217,7 @@ function* executeQpdfCli(
     minVersion,
     forceVersion,
     streamDataMode,
+    recompressFlate,
     decrypt,
     splitPagesGroup,
     collateCounts,
@@ -2997,8 +3003,12 @@ function* executeQpdfCli(
     if (streamDataMode !== "compress" || shouldNormalizeContent) return;
     for (const [number, object] of document.cos.objects) {
       yield;
-      if (object.value.kind === "stream" && !dictGet(object.value.dict, "Filter")) {
-        document.cos.objects.set(number, { ...object, value: cosStream(object.value.rawBytes, { memory, dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => entry.key.decoded !== "Length") }, compress: true }) });
+      if (object.value.kind !== "stream") continue;
+      const filter = document.cos.resolve(dictGet(object.value.dict, "Filter") ?? dictGet(object.value.dict, "F"));
+      const filters = filter?.kind === "array" ? filter.items.map(item => document.cos.resolve(item)) : [filter];
+      if (!filter || (recompressFlate && canRecompressFlate(filters, decodeLevel))) {
+        const bytes = filter ? document.cos.decodeStream(object.value) : object.value.rawBytes;
+        document.cos.objects.set(number, { ...object, value: cosStream(bytes, { memory, dict: { ...object.value.dict, entries: object.value.dict.entries.filter(entry => !["Filter", "F", "DecodeParms", "DP", "Length"].includes(entry.key.decoded)) }, compress: true }) });
       }
     }
   }

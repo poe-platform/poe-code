@@ -134,6 +134,7 @@ pub(in super::super) struct PageEdits<'a> {
     pub update: Option<&'a super::Updates>,
     pub compress_streams: Option<bool>,
     pub compress_unfiltered: bool,
+    pub recompress_flate: Option<&'a str>,
     pub decrypt: bool,
     pub linearize: bool,
     pub qdf: bool,
@@ -785,7 +786,9 @@ pub(in super::super) fn rewrite(
                 let mode = if normalize { Some(false) } else { edits.compress_streams.or_else(|| (edits.compress_unfiltered && dict.get(b"Filter").is_none()).then_some(true)) };
                 let original_dict = (!edits.qpdf && mode.is_some()).then(|| dict.clone());
                 let mut data=objects.raw_stream(id,&mut dict,cursor).ok_or(INVALID)?;
-                let mode = if edits.qpdf && !objects.generalized_filters(&dict).ok_or(INVALID)? { None } else { mode };
+                let mode = if mode == Some(true) && let Some(level) = edits.recompress_flate {
+                    if dict.get(b"Filter").is_none() || objects.recompressible_flate(&dict, level).ok_or(INVALID)? { mode } else { None }
+                } else if edits.qpdf && !objects.generalized_filters(&dict).ok_or(INVALID)? { None } else { mode };
                 if mode.is_some() { data=objects.decode(&dict,data).ok_or(INVALID)?; }
                 if let Some(original) = original_dict { dict = original; }
                 if normalize { data = normalize_content(&data, &mut objects.tokens)?.into(); }

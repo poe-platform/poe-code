@@ -1,4 +1,5 @@
 import { coalesceRetainedContents } from "./coalesce-contents.js";
+import { recompressRetainedFlate } from "./recompress-flate.js";
 import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
 import { checkPageTree } from "./check-page-tree.js";
@@ -55,6 +56,7 @@ export interface RetainedQpdfOptions extends QpdfJsonOptions {
   linearize: boolean;
   qdf: boolean;
   coalesceContents: boolean;
+  recompressFlate: boolean;
   normalizeContentFlag: boolean | undefined;
   streamDataMode: "compress" | "uncompress" | "preserve";
   minVersion: string | undefined;
@@ -101,6 +103,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
   let unrepairedDocument: PdfRetainedDocument | undefined;
   let repairedPages: PdfMutableObjectStore | undefined;
   let coalescedGraph: Awaited<ReturnType<typeof coalesceRetainedContents>> | undefined;
+  let recompressedGraph: Awaited<ReturnType<typeof recompressRetainedFlate>> | undefined;
   let editedGraph: Awaited<ReturnType<typeof editRetainedDocument>> | undefined;
   async function publishInspection(chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array>, sink = context.stdout): Promise<void> {
     async function* admitted() {
@@ -499,10 +502,14 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       }
     }
     if (options.coalesceContents) coalescedGraph = await coalesceRetainedContents(editedGraph?.document ?? document, storage, signal);
-    const outputDocument = coalescedGraph?.document ?? editedGraph?.document ?? document;
+    const normalizeContent = options.normalizeContentFlag ?? options.qdf;
+    let outputDocument = coalescedGraph?.document ?? editedGraph?.document ?? document;
+    if (options.recompressFlate && options.streamDataMode === "compress" && options.decodeLevel !== "none" && !normalizeContent) {
+      recompressedGraph = await recompressRetainedFlate(outputDocument, storage, options.decodeLevel, signal);
+      outputDocument = recompressedGraph.document;
+    }
     if (!destination) return await diagnostic("qpdf: an output file is required\n");
     if (!options.replaceInput && inputName !== "-" && destination === inputName) return await diagnostic("qpdf: output file may not be the same as the input file (use --replace-input)\n");
-    const normalizeContent = options.normalizeContentFlag ?? options.qdf;
     const root = await document.lookup(document.crossReference.rootRef);
     const override = root?.value.kind === "dict" ? dictGet(root.value, "Version") : undefined;
     const inputVersion = override?.kind === "name" && Number(override.decoded) > Number(document.crossReference.version) ? override.decoded : document.crossReference.version;
@@ -578,7 +585,7 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
     if (error instanceof PdfMissingAttachment) return await diagnostic(`qpdf: attachment ${error.key} not found\n`);
     if (error instanceof PdfDuplicateAttachment) return await diagnostic(`qpdf: duplicate attachment key ${error.key}\n`); if (error instanceof QpdfMissingInput || error instanceof QpdfMissingAttachment || error instanceof QpdfPasswordError || error instanceof QpdfInvalidDocument) return await diagnostic(error.message); throw error; }
   finally {
-    const results = await Promise.allSettled([jsonDocument?.close(), jsonOutput?.close(), splitOutputs?.close(), coalescedGraph?.close(), editedGraph?.close(), document?.close(), unrepairedDocument?.close(), repairedPages?.close(), selectionGraph?.close(), ...[...new Set([...inputs.values(), ...rebuilt, source, output])].map(input => input?.close())]);
+    const results = await Promise.allSettled([jsonDocument?.close(), jsonOutput?.close(), splitOutputs?.close(), recompressedGraph?.close(), coalescedGraph?.close(), editedGraph?.close(), document?.close(), unrepairedDocument?.close(), repairedPages?.close(), selectionGraph?.close(), ...[...new Set([...inputs.values(), ...rebuilt, source, output])].map(input => input?.close())]);
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
   }
 }

@@ -39,6 +39,25 @@ impl<'a> Objects<'a> {
         Some(true)
     }
 
+    pub(super) fn recompressible_flate(&mut self, dict: &Value<'a>, level: &str) -> Option<bool> {
+        if level == "none" { return Some(false); }
+        let filters = match self.filter_value(dict.get(b"Filter")?.clone())? {
+            Value::Array(items) => items,
+            value => vec![value],
+        };
+        let mut flate = false;
+        for filter in filters {
+            let filter = self.filter_value(filter)?;
+            match filter.word() {
+                Some(b"/FlateDecode" | b"/Fl") => flate = true,
+                Some(b"/LZWDecode" | b"/LZW" | b"/ASCIIHexDecode" | b"/AHx" | b"/ASCII85Decode" | b"/A85") => {},
+                Some(b"/RunLengthDecode" | b"/RL") if level != "generalized" => {},
+                _ => return Some(false),
+            }
+        }
+        Some(flate)
+    }
+
     pub(super) fn decode<'b>(&mut self, dict: &Value<'a>, mut bytes: Cow<'b, [u8]>) -> Option<Cow<'b, [u8]>> {
         self.decode_error = None;
         if let Some(filter) = dict.get(b"Filter") {

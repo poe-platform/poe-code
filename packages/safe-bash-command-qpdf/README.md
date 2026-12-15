@@ -14,6 +14,7 @@ flowchart LR
 | ------------------ | ----------------------------------------------------------- |
 | Check a document   | `qpdf --check report.pdf`                                   |
 | Join page streams | `qpdf input.pdf --coalesce-contents output.pdf`             |
+| Recompress Flate streams | `qpdf input.pdf --recompress-flate output.pdf`      |
 | Count pages        | `qpdf --show-npages report.pdf`                             |
 | Decrypt a document | `qpdf --password=example --decrypt encrypted.pdf plain.pdf` |
 
@@ -32,6 +33,8 @@ console.log(result.stdout);
 ## Behavior and limits
 
 Set `limits.maxInputBytes`, `maxOutputBytes`, and `maxArgumentBytes` for finite quotas. `limits.maxMemoryBytes` also bounds cooperating working allocations and shares the shell’s memory allowance; it is separate from filesystem backing and total process memory. Use `--password-file` when the password should be read from the virtual filesystem instead of command arguments. Transformations stage output before publication. JSON v2 roundtrips preserve binary PDF names and dictionary keys using qpdf’s `n:/` byte-escape syntax.
+
+`--recompress-flate` intentionally decodes and recompresses existing Flate streams when stream compression is enabled. It preserves decoded data and respects `--decode-level`; `--decode-level=none` and `--stream-data=preserve` keep those streams encoded as supplied.
 
 `--split-pages` rejects documents with a `/StructTreeRoot` before writing any split files. Splitting cannot currently preserve tagged PDF structure and its page and annotation relationships, including when a group contains the entire document.
 

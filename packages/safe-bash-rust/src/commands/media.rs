@@ -7164,6 +7164,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     let mut qdf_mode = false;
     let mut uncompress = false;
     let mut compress_unfiltered = true;
+    let mut recompress_flate = false;
     let mut normalize_content = None;
     let mut externalize_inline = false;
     let mut ii_min_bytes = 1024;
@@ -7211,6 +7212,11 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                     );
                 }
             });
+            i += 1;
+            continue;
+        }
+        if a == "--recompress-flate" {
+            recompress_flate = true;
             i += 1;
             continue;
         }
@@ -7748,6 +7754,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     edits.qdf = qdf_mode;
     edits.compress_streams = if uncompress { Some(false) } else { compress_unfiltered.then_some(true) };
     edits.compress_unfiltered = compress_unfiltered;
+    edits.recompress_flate = (recompress_flate && compress_unfiltered).then_some(decode_level);
 
     let read = |name: &str| {
         if name == "-" {
@@ -8689,6 +8696,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                             || !edits.layers.is_empty()
                             || edits.flatten_rotation
                             || edits.coalesce_contents
+                            || edits.recompress_flate.is_some()
                             || edits.info
                             || edits.metadata
                             || edits.structure

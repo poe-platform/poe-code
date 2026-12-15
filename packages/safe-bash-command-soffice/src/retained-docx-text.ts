@@ -108,7 +108,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
   const codec = createZipCodec(), limits = resolveOfficeResources({ archiveLimits: { chunkSize: 16384 } }).archiveLimits;
   await codec.readZipArchive({ size: source.size, read: (offset, maximum) => storage.read(source.position + offset, Math.min(16384, maximum, source.size - offset)) }, limits, signal, {
     storage, async onEntry(entry) {
-      const selected = entry.name === "[Content_Types].xml" || entry.name === "word/numbering.xml" || !!documentBlocks || entry.name === "word/document.xml" || entry.name === "word/_rels/document.xml.rels" || entry.name === "word/styles.xml";
+      const selected = entry.name === "[Content_Types].xml" || entry.name === "word/numbering.xml" || !!documentBlocks || markup?.format === "html" && entry.name.startsWith("word/theme/") || entry.name === "word/document.xml" || entry.name === "word/_rels/document.xml.rels" || entry.name === "word/styles.xml";
       const position = storage.allocate(0); let size = 0;
       for await (const bytes of codec.decodeZipEntry(entry, limits, signal)) if (selected) { await storage.append(bytes); size += bytes.length; }
       const span = { position, size };
@@ -192,7 +192,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           let modeText = "", typeText = "";
           if (mode?.length === 8) for await (const bytes of xml.xml.read(mode)) modeText += new TextDecoder().decode(bytes);
           if (type && type.length < 128) for await (const bytes of xml.xml.read(type)) typeText += new TextDecoder().decode(bytes);
-          theme = Boolean(documentBlocks) && typeText.endsWith("/theme");
+          theme = typeText.endsWith("/theme");
           comments = Boolean(documentBlocks) && modeText !== "External" && typeText.endsWith("/comments");
           if (theme && (modeText === "External" || fontTheme)) throw new Error("Unsupported DOCX run font theme relationship");
           if (modeText === "External" && typeText.endsWith("/hyperlink"))
@@ -795,7 +795,15 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         underline = Number((await runProperties.underlines.get(BigInt(content.name.start)) ?? 0n) >> 25n);
         break;
       }
-      const style = [color ? `color:#${color}` : "", size ? `font-size:${size}pt` : ""].filter(Boolean).join(";");
+      const fontPosition = Number(await fonts?.runs.get(BigInt(run.first * 3 + 1)) ?? 0n);
+      const fontLength = Number(await fonts?.runs.get(BigInt(run.first * 3 + 2)) ?? 0n);
+      let family = "";
+      if (fontLength) for (const character of new TextDecoder().decode(await storage.read(fontPosition, fontLength))) {
+        const code = character.codePointAt(0)!;
+        family += character === "\\" || character === '"' ? "\\" + character
+          : code < 32 || code === 127 ? `\\${code.toString(16)} ` : character;
+      }
+      const style = [color ? `color:#${color}` : "", size ? `font-size:${size}pt` : "", family ? `font-family:${escapeHtmlText('"' + family + '"')}` : ""].filter(Boolean).join(";");
       await runs.add(await literal((style ? `<span style="${style}">` : "") + (verticalAlign === "superscript" ? "<sup>" : verticalAlign === "subscript" ? "<sub>" : "") + (bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "") + (strike === true ? "<s>" : "")));
       // Split at authored wrapping breaks, not literal whitespace in text nodes.
       let open = run.open;
@@ -1817,7 +1825,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     };
     const settingsPart = documentBlocks ? await names.get(await literal("word/settings.xml")) : undefined;
     let settings: OfficeXml | undefined;
-    const theme = documentBlocks && fontTheme ? await open(fontTheme) : undefined;
+    const theme = (documentBlocks || html) && fontTheme ? await open(fontTheme) : undefined;
     try {
       settings = settingsPart ? await open(settingsPart) : undefined;
       if (settings) for await (const language of settings.elements(0, settings.count, ["themeFontLang"], true)) {
@@ -1866,7 +1874,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             documentBlocks.tabOverMargin = Number(values[2]) <= 14;
           }
         }
-      if (html && !styles) runProperties = await retainDocxRunProperties(xml, undefined, storage, context);
+      if (html && !styles) {
+        runProperties = await retainDocxRunProperties(xml, undefined, storage, context);
+        fonts = await retainDocxFonts(xml, undefined, storage, context, theme);
+      }
       if (documentBlocks && !styles) {
         tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings, defaultCompatibilityMode);
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context, documentBlocks.addParaTableSpacing, lists);
@@ -1885,7 +1896,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             fonts = await retainDocxFonts(xml, owner, storage, context, theme, lists, tableProperties.fonts, eastAsiaThemeLanguage, complexThemeLanguage);
             if (documentBlocks?.preserveTextCase) defaultSourceFontFamily = await fonts?.defaultFontFamily();
           }
-          if (html) runProperties = await retainDocxRunProperties(xml, owner, storage, context);
+          if (html) {
+            runProperties = await retainDocxRunProperties(xml, owner, storage, context);
+            fonts = await retainDocxFonts(xml, owner, storage, context, theme);
+          }
           for await (const style of owner.elements(0, owner.count, ["style"])) {
             const id = await owner.attribute(style, "styleId"); if (!id?.length) continue;
             const key = await retainLower(storage, owner.xml.read(id), signal), idKind = await classify(key);

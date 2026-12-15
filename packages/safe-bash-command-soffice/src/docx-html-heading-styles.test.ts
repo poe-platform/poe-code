@@ -38,6 +38,6 @@ for (const mode of ["file", "sync"]) for (const test of cases) it(`${mode} expor
   if (test.heading) {
     assert.ok(html.includes("<h1>") && html.includes("</h1>"), html);
   } else {
-    assert.ok(html.includes('<p><span style="font-size:12pt">Before Target&lt;&amp;&gt; After</span></p>'), html);
+    assert.ok(html.includes(`<p><span style="font-size:12pt${mode === "file" ? ";font-family:&quot;Arial&quot;" : ""}">Before Target&lt;&amp;&gt; After</span></p>`), html);
   }
 });

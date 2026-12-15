@@ -14,7 +14,7 @@ flowchart LR
 
 | API                                                                              | Use                                                                                                                          |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `parseAudio(bytes)`                                                              | WAV, MP3, FLAC, Ogg Vorbis/Opus, and M4A audio AST with byte spans, metadata, pictures, and stream timing                    |
+| `parseAudio(bytes)`                                                              | WAV, AIFF/AIFC, AU, MP3, FLAC, Ogg Vorbis/Opus, and M4A audio AST with byte spans, metadata, pictures, and stream timing                    |
 | `probeWavSource({ size, read }, { signal })`                                     | Strict WAV stream metadata and INFO/embedded ID3 text tags through caller-owned retained reads; skips samples and AST nodes  |
 | `probeFlacSource({ size, read }, { signal, onComment })`                         | Strict FLAC metadata validation with bounded ranges; skips frames, pictures and seek-point models                            |
 | `probeId3Source({ size, read }, { signal, onTag })`                              | ID3v2 validation with bounded reads and replayable text spans; skips picture models                                          |
@@ -53,6 +53,8 @@ const outputBytes = encodeWav(pcm, { bitsPerSample: 24 });
 ## Usage notes
 
 Inspect audio containers, edit their metadata, and process PCM samples in JavaScript without subprocesses. This private engine and its Rust/WebAssembly checksums are bundled into the safe-bash audio tools.
+
+AIFF/AIFC inspection supports integer and IEEE float PCM; AU also identifies A-law and mu-law. Both validate container bounds and sample layouts without decoding samples. Their metadata writing is unsupported.
 
 WAV parsing includes extensible format precision/channel masks, INFO, Broadcast Wave (`bext`), and `fact`. MP3 inspection walks MPEG-1/2/2.5 Layer III frames, reads Xing/Info/VBRI, and accounts for recognized LAME/Lavc encoder delay and padding. ID3v1 and ID3v2.2/2.3/2.4 expose text, comments, and artwork; ID3v2 PRIV frames expose `id3v2_priv.<owner>` tags with native ffprobe binary escaping; writing uses UTF-8 ID3v2.4. FLAC exposes STREAMINFO, MD5, seek tables, comments, and pictures. Leading ID3v2 tags retain physical byte offsets; their text tags are used only when FLAC comments provide no metadata. Ogg supports continuation pages, logical streams, Vorbis/Opus comments and picture comments, and Opus pre-skip. Ogg streams also expose `tags` with original comment field names, while top-level tags remain normalized. M4A supports AAC, ALAC, and Opus sample descriptions, movie/media timing and presentation edit lists, iTunes text/track/disc tags and artwork, and 32/64-bit chunk offsets.
 

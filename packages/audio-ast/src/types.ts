@@ -31,7 +31,7 @@ export interface AudioPicture {
 }
 export type AudioTags = Record<string, string>;
 export interface AudioAst {
-  format: "wav" | "mp3" | "flac" | "ogg" | "m4a";
+  format: "wav" | "aiff" | "au" | "mp3" | "flac" | "ogg" | "m4a";
   data: Uint8Array;
   nodes: AudioNode[];
   streams: AudioStream[];

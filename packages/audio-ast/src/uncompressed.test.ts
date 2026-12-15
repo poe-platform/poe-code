@@ -1,0 +1,49 @@
+import { expect, it } from "vitest";
+import { ascii, join, uint32 } from "./binary.js";
+import { parseAudio, probeAudio, writeAudioMetadata } from "./index.js";
+
+function aiff(compression?: string): Uint8Array {
+  const comm = join([
+    new Uint8Array([0, 1]), uint32(4), new Uint8Array([0, 16]),
+    // IEEE extended 80-bit 8000 Hz.
+    new Uint8Array([0x40, 0x0b, 0xfa, 0, 0, 0, 0, 0, 0, 0]),
+    ...(compression ? [ascii(compression), new Uint8Array(2)] : [])
+  ]);
+  const body = join([
+    ascii(compression ? "AIFC" : "AIFF"), ascii("COMM"), uint32(comm.length), comm,
+    ascii("SSND"), uint32(16), new Uint8Array(16)
+  ]);
+  return join([ascii("FORM"), uint32(body.length), body]);
+}
+function au(encoding = 3): Uint8Array {
+  return join([ascii(".snd"), uint32(24), uint32(8), uint32(encoding), uint32(8000), uint32(1), new Uint8Array(8)]);
+}
+
+it.each([aiff(), aiff("NONE"), aiff("sowt"), au()])("probes signed PCM AIFF/AIFC and AU without decoding samples", (bytes) => {
+  const before = bytes.slice();
+  expect(probeAudio(bytes)).toMatchObject({ streams: [{
+    codec: "pcm", sampleRate: 8000, channels: 1, bitsPerSample: 16, samples: 4, duration: 0.0005
+  }] });
+  expect(bytes).toEqual(before);
+  expect(parseAudio(bytes).nodes.length).toBeGreaterThan(0);
+  expect(() => writeAudioMetadata(bytes, { title: "unsupported" })).toThrow(/metadata/i);
+});
+it("reads AU float encoding and an unspecified payload size", () => {
+  const bytes = au(6);
+  new DataView(bytes.buffer).setUint32(8, 0xffffffff);
+  expect(probeAudio(bytes)).toMatchObject({ format: "au", streams: [{ codec: "pcm_float", bitsPerSample: 32, samples: 2 }] });
+});
+it.each([aiff(), au()])("rejects truncated payloads and invalid timing", (bytes) => {
+  expect(() => probeAudio(bytes.subarray(0, bytes.length - 1))).toThrow();
+  const invalid = bytes.slice();
+  if (invalid[0] === 70) invalid.fill(0, 28, 38);
+  else invalid.fill(0, 16, 20);
+  expect(() => probeAudio(invalid)).toThrow();
+});
+it("rejects chunks outside FORM and unsupported AIFF/AU codecs", () => {
+  const bytes = aiff();
+  new DataView(bytes.buffer).setUint32(16, 500);
+  expect(() => probeAudio(bytes)).toThrow();
+  expect(() => probeAudio(aiff("xxxx"))).toThrow(/encoding/i);
+  expect(() => probeAudio(au(99))).toThrow(/encoding/i);
+});

@@ -39,7 +39,7 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
     ["character basedOn", style("Base", "<w:i/>") + style("Target", "", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
     ["paragraph reset", style("Note", "<w:i/>", "", "paragraph"), '<w:pStyle w:val="Note"/>', '<w:i w:val="0"/>', true, false],
     ["character reset", style("Target", "<w:i/>"), "", '<w:rStyle w:val="Target"/><w:i w:val="false"/>', false, false],
-    ["style toggle", style("Base", "<w:i/>") + style("Target", "<w:i/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, false],
+    ["nearest style italic", style("Base", "<w:i/>") + style("Target", "<w:i/>", "Base"), "", '<w:rStyle w:val="Target"/>', false, true],
     ["document defaults reset", '<w:docDefaults><w:rPrDefault><w:rPr><w:i/></w:rPr></w:rPrDefault></w:docDefaults>', "", '<w:i w:val="off"/>', true, false]
   ] as const) it(`${kind} retains ${name} and adjacent faces (${mode})`, async () => {
     const pdf = await convert(fixture(kind, properties, definitions, paragraph), mode);
@@ -49,7 +49,7 @@ for (const mode of ["command", "sync"] as const) for (const kind of ["footnote",
     const first = text.indexOf("Before");
     assert.ok(first > 0, text);
     assert.deepEqual(glyphs.slice(first - 1).map(glyph => [glyph.unicode, glyph.fontName]),
-      [[kind === "footnote" ? "1" : "i", surrounding], ["Before", surrounding], ["MARKER", target], ["After", surrounding]].flatMap(([word, italic]) =>
+      [[kind === "footnote" ? "1" : "i", false], ["Before", surrounding], ["MARKER", target], ["After", surrounding]].flatMap(([word, italic]) =>
         Array.from(word as string, char => [char, italic ? "Helvetica-Oblique" : "Helvetica"])));
     assert.equal(new Set(glyphs.slice(first).map(glyph => glyph.baselineY)).size, 1);
     assert.ok(glyphs[0]!.baselineY > glyphs[first]!.baselineY);

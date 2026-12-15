@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import outlines from "./fixtures/docx-note-label-bold.json" with {type: "json"};
+import outlines from "./fixtures/docx-note-label-font-style.json" with {type: "json"};
 import { PdfDocument, dictGet, resolvePageFonts } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -44,63 +44,65 @@ async function convert(input: Uint8Array, route: "command" | "sync" | "async" | 
 }
 
 // LibreOffice WASM 24.8.8: generic placeholder formatting does not set label
-// weight. The canonical style NAME applies with or without an explicit binding.
+// weight or posture. The canonical style NAME applies with or without an explicit binding.
 // Recorded embedded label outlines are independent of subset IDs and geometry.
+for (const [property, face] of [["b", "Bold"], ["i", "Italic"]] as const)
 for (const kind of ["footnote", "endnote"] as const) {
+  const on = `<w:${property}/>`, off = `<w:${property} w:val="0"/>`;
   const canonical = `${kind} reference`, builtInId = kind === "footnote" ? "FootnoteReference" : "EndnoteReference";
-  for (const route of ["command", "sync"] as const) for (const [name, definitions, label, paragraph, body, defaults, labelBold, bodyBold] of [
+  for (const route of ["command", "sync"] as const) for (const [name, definitions, label, paragraph, body, defaults, labelActive, bodyActive] of [
     ["plain", "", "", "", "", "", false, false],
-    ["paragraph", style("Note", "Note", "<w:b/>", "", "paragraph"), "", '<w:pStyle w:val="Note"/>', "", "", false, true],
-    ["direct placeholder", "", "<w:b/>", "", "", "", false, false],
-    ["custom character", style("Custom", "Custom", "<w:b/>"), '<w:rStyle w:val="Custom"/>', "", "", "", false, false],
-    ["built-in ID only", style(builtInId, builtInId, "<w:b/>"), `<w:rStyle w:val="${builtInId}"/>`, "", "", "", false, false],
-    ["ordinary text", "", "", "", "<w:b/>", "", false, true],
-    ["document defaults", "", "", "", "", "<w:b/>", false, true],
-    ["recognized bound", style("Dedicated", canonical, "<w:b/>"), '<w:rStyle w:val="Dedicated"/>', "", "", "", true, false],
-    ["recognized unbound", style("Dedicated", canonical, "<w:b/>"), "", "", "", "", true, false],
-    ["recognized inherited", style("Dedicated", canonical, "", "Base") + style("Base", "Base", "<w:b/>"), "", "", "", "", true, false],
-    ["recognized reset", style("Dedicated", canonical, '<w:b w:val="0"/>', "Base") + style("Base", "Base", "<w:b/>"), "<w:b/>", "", "", "", false, false],
-    ["placeholder reset", style("Dedicated", canonical, "<w:b/>"), '<w:rStyle w:val="Dedicated"/><w:b w:val="0"/>', "", "", "", true, false],
-    ["paragraph name is not character style", style("Dedicated", canonical, "<w:b/>", "", "paragraph"), "", "", "", "", false, false],
-    ["other note kind", style("Dedicated", kind === "footnote" ? "endnote reference" : "footnote reference", "<w:b/>"), "", "", "", "", false, false]
-  ] as const) it(`${kind} label bold: ${name} (${route})`, async () => {
+    ["paragraph", style("Note", "Note", on, "", "paragraph"), "", '<w:pStyle w:val="Note"/>', "", "", false, true],
+    ["direct placeholder", "", on, "", "", "", false, false],
+    ["custom character", style("Custom", "Custom", on), '<w:rStyle w:val="Custom"/>', "", "", "", false, false],
+    ["built-in ID only", style(builtInId, builtInId, on), `<w:rStyle w:val="${builtInId}"/>`, "", "", "", false, false],
+    ["ordinary text", "", "", "", on, "", false, true],
+    ["document defaults", "", "", "", "", on, false, true],
+    ["recognized bound", style("Dedicated", canonical, on), '<w:rStyle w:val="Dedicated"/>', "", "", "", true, false],
+    ["recognized unbound", style("Dedicated", canonical, on), "", "", "", "", true, false],
+    ["recognized inherited", style("Dedicated", canonical, "", "Base") + style("Base", "Base", on), "", "", "", "", true, false],
+    ["recognized reset", style("Dedicated", canonical, off, "Base") + style("Base", "Base", on), on, "", "", "", false, false],
+    ["placeholder reset", style("Dedicated", canonical, on), '<w:rStyle w:val="Dedicated"/>' + off, "", "", "", true, false],
+    ["paragraph name is not character style", style("Dedicated", canonical, on, "", "paragraph"), "", "", "", "", false, false],
+    ["other note kind", style("Dedicated", kind === "footnote" ? "endnote reference" : "footnote reference", on), "", "", "", "", false, false]
+  ] as const) it(`${kind} label ${property}: ${name} (${route})`, async () => {
     const pdf = await convert(fixture(kind, definitions, label, paragraph, body, defaults), route);
     const page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
     const marker = kind === "footnote" ? "1" : "i", text = glyphs.map(g => g.unicode).join("");
     assert.equal(text, `Body${marker}${marker}NOTE`);
     const note = glyphs.slice(text.indexOf(`${marker}NOTE`));
-    assert.equal(note[0]!.fontName, labelBold ? "LiberationSans-Bold" : "LiberationSans");
-    assert.ok(note.slice(1).every(g => g.fontName === (bodyBold ? "LiberationSans-Bold" : "LiberationSans")));
+    assert.equal(note[0]!.fontName, labelActive ? `LiberationSans-${face}` : "LiberationSans");
+    assert.ok(note.slice(1).every(g => g.fontName === (bodyActive ? `LiberationSans-${face}` : "LiberationSans")));
     assert.ok(note.every(g => g.fontSize === 11));
     const resources = pdf.cos.resolve(dictGet(page.pageDict, "Resources"));
     const fonts = resolvePageFonts(pdf.cos, resources?.kind === "dict" ? resources : undefined);
     const font = [...fonts.values()].find(font => font.baseFont === note[0]!.fontName)!;
     assert.ok(font.embeddedTrueType);
-    const expected = outlines[`${kind}:${labelBold ? "LiberationSans-Bold" : "LiberationSans"}`];
+    const expected = outlines[`${kind}:${labelActive ? `LiberationSans-${face}` as const : "LiberationSans"}`];
     const gid = font.cidToGid?.[note[0]!.charCode] ?? (font.isTwoByteCid ? note[0]!.charCode : font.embeddedTrueType.getGlyphId(marker.codePointAt(0)!));
     assert.equal(font.embeddedTrueType.unitsPerEm, expected.unitsPerEm);
     assert.deepEqual(font.embeddedTrueType.getGlyphOutlineByGid(gid), expected.outline, "exact embedded WASM label outline");
   });
-  for (const route of ["command", "sync"] as const) it(`${kind} ignores generic label bold without changing other glyphs or geometry (${route})`, async () => {
+  for (const route of ["command", "sync"] as const) it(`${kind} ignores generic label ${property} without changing other glyphs or geometry (${route})`, async () => {
     const plain = await convert(fixture(kind), route);
-    const generic = await convert(fixture(kind, "", "<w:b/>"), route);
+    const generic = await convert(fixture(kind, "", on), route);
     assert.deepEqual(generic.getPage(0).evaluateDisplayList(), plain.getPage(0).evaluateDisplayList());
-    const definitions = style("Dedicated", canonical, "<w:b/>");
+    const definitions = style("Dedicated", canonical, on);
     const unbound = await convert(fixture(kind, definitions), route);
-    const bound = await convert(fixture(kind, definitions, '<w:rStyle w:val="Dedicated"/><w:b w:val="0"/>'), route);
+    const bound = await convert(fixture(kind, definitions, '<w:rStyle w:val="Dedicated"/>' + off), route);
     assert.deepEqual(bound.getPage(0).evaluateDisplayList(), unbound.getPage(0).evaluateDisplayList());
   });
-  for (const route of ["async", "file"] as const) it(`${kind} dedicated label bold through ${route}`, async () => {
-    const pdf = await convert(fixture(kind, style("Dedicated", canonical, "<w:b/>")), route);
+  for (const route of ["async", "file"] as const) it(`${kind} dedicated label ${property} through ${route}`, async () => {
+    const pdf = await convert(fixture(kind, style("Dedicated", canonical, on)), route);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
-    assert.equal(glyphs.at(-5)!.fontName, "LiberationSans-Bold");
+    assert.equal(glyphs.at(-5)!.fontName, `LiberationSans-${face}`);
     assert.ok(glyphs.slice(-4).every(g => g.fontName === "LiberationSans"));
   });
 }
 
-for (const failure of ["input limit", "output limit", "cancel"] as const) it(`note label bold preserves source, sentinel and cleanup on ${failure}`, async () => {
-  const input = fixture("footnote", style("Dedicated", "footnote reference", "<w:b/>")), previous = encode("saved PDF");
-  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel note label bold");
+for (const failure of ["input limit", "output limit", "cancel"] as const) it(`note label italic preserves source, sentinel and cleanup on ${failure}`, async () => {
+  const input = fixture("footnote", style("Dedicated", "footnote reference", "<w:i/>")), previous = encode("saved PDF");
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel note label italic");
   await writeFuseFile(fs, "/input.docx", input); await writeFuseFile(fs, "/input.pdf", previous);
   if (failure === "cancel") controller.abort(reason);
   try {

@@ -293,11 +293,11 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
             lastPage = Math.max(0, Number.parseInt(argv[++i] ?? "0", 10) || 0);
         }
         else if (arg === "-x") {
-            cropX = Math.max(0, Number.parseInt(argv[++i] ?? "0", 10) || 0);
+            cropX = Number.parseInt(argv[++i] ?? "0", 10) || 0;
             hasCrop = true;
         }
         else if (arg === "-y") {
-            cropY = Math.max(0, Number.parseInt(argv[++i] ?? "0", 10) || 0);
+            cropY = Number.parseInt(argv[++i] ?? "0", 10) || 0;
             hasCrop = true;
         }
         else if (arg === "-W") {
@@ -330,6 +330,8 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
     }
     // Poppler applies -r only when at least one axis still has the default DPI.
     if (dpi !== 0 && (dpiX === 150 || dpiY === 150)) dpiX = dpiY = dpi;
+    // Signed origins apply to raster slices; preserve SVG geometry.
+    if (format === "svg") { cropX = Math.max(0, cropX); cropY = Math.max(0, cropY); }
     return { format, colorMode, dpiX: dpiX < 0 ? 1 : dpiX, dpiY: dpiY < 0 ? 1 : dpiY, scaleTo, scaleToX, scaleToY, scaleDimensionBeforeRotation, firstPage, lastPage, oddOnly, evenOnly, singleFile, forceNum, sep, setPageNo, cropX, cropY, cropW, cropH, hasCrop, useCropBox, hideAnnotations, transparent, progress, quiet, jpegQuality, jpegColorSpace, tiffCompression, antialiasText, antialiasVector, thinLineMode, password, positionals, inputPath };
 }
 

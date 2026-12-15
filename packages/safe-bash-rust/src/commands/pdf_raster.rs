@@ -71,17 +71,13 @@ fn subpixel_fill_rectangle(paths: &[Vec<Point>]) -> Option<Vec<Vec<Point>>> {
     Some(vec![points.map(|p| [0, 1].map(|i| if p[i] == low[i] { start[i] } else { end[i] })).to_vec()])
 }
 
-fn crop(w: usize, h: usize, [x, y, cw, ch]: [f64; 4]) -> [usize; 4] {
-    let x = (x.round() as usize).min(w - 1);
-    let y = (y.round() as usize).min(h - 1);
-    let span = |size: f64, max: usize| {
-        if size > 0. {
-            (size.round() as usize).clamp(1, max)
-        } else {
-            max
-        }
+fn crop(w: usize, h: usize, [x, y, cw, ch]: [f64; 4]) -> (f64, f64, usize, usize) {
+    let x = x.round().min((w - 1) as f64);
+    let y = y.round().min((h - 1) as f64);
+    let span = |size: f64, max: f64| {
+        if size > 0. { size.round().clamp(1., max) as usize } else { max as usize }
     };
-    [x, y, span(cw, w - x), span(ch, h - y)]
+    (x, y, span(cw, w as f64 - x), span(ch, h as f64 - y))
 }
 fn div255(n: u32) -> u32 {
     (n + (n >> 8) + 128) >> 8
@@ -1090,7 +1086,13 @@ impl PageSource<'_> {
             pixels.ceil().max(1.) as usize
         });
         if rotate_slice { size.swap(0, 1); }
-        let [left, top, w, h] = crop(size[0], size[1], opt.crop);
+        let mut slice = opt.crop;
+        // Keep the vector/print geometry contract separate from raster slices.
+        if matches!(opt.format, "PS" | "EPS") || opt.backend == RasterBackend::Svg {
+            slice[0] = slice[0].max(0.);
+            slice[1] = slice[1].max(0.);
+        }
+        let (left, top, w, h) = crop(size[0], size[1], slice);
         if w.checked_mul(h)? > opt.limit / 4 { return None; }
         let axis = |x: f64, y: f64| {
             let [u, v] = match rot {
@@ -1109,14 +1111,14 @@ impl PageSource<'_> {
         };
         // The page matrix translates in device space after scaling.
         let [u0, v0] = axis(-ox, -oy);
-        let (tx, ty) = (u0 - left as f64, v0 - top as f64);
+        let (tx, ty) = (u0 - left, v0 - top);
         let point = |x, y| {
             let [u, v] = axis(x, y);
             [u + tx, v + ty]
         };
         let page_clip = if opt.backend == RasterBackend::Cairo
             && (opt.cropbox || cropbox.is_none_or(|b| b == [x0, y0, x1, y1])) {
-            [(boxpt[0] * sx - left as f64).min(w as f64), (boxpt[1] * sy - top as f64).min(h as f64)]
+            [(boxpt[0] * sx - left).min(w as f64), (boxpt[1] * sy - top).min(h as f64)]
         } else { [w as f64, h as f64] };
         let mut bitmap = Bitmap {
             group_alpha: None,
@@ -1480,6 +1482,14 @@ impl PageSource<'_> {
         })?;
         if pending_clip.is_some() || text_clip.is_some() { return None; }
         let mut pixels = bitmap.pixels;
+        // A signed slice can include space outside the page. Keep that padding
+        // clear even when content paints beyond the MediaBox or CropBox.
+        if left < 0. || top < 0. {
+            for (y, row) in pixels.chunks_exact_mut(w).enumerate() {
+                let padding = if (y as f64) < -top { w } else { ((-left).max(0.) as usize).min(w) };
+                row[..padding].fill([0; 4]);
+            }
+        }
         if bitmap.white_background {
             for p in &mut pixels { over_white(p, bitmap.backend); }
         }

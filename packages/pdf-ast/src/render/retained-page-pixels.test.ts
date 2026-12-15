@@ -21,7 +21,7 @@ async function fixture(rotation = 0) {
   const document = await PdfRetainedDocument.open(source, storage); const retained = (await document.pages().next()).value!;
   return { page, retained, storage, async close() { await document.close(); await source.close(); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]); } };
 }
-for (const backed of [false, true]) for (const rotation of [0, 90, 180, 270]) for (const options of [{ scale: 0.7 }, { dpiX: 90, dpiY: 47, useCropBox: true }, { scale: 1, cropRect: { x: 3, y: 2, width: 13, height: 11 }, transparent: true }] satisfies RenderToPngOptions[]) {
+for (const backed of [false, true]) for (const rotation of [0, 90, 180, 270]) for (const options of [{ scale: 0.7 }, { dpiX: 90, dpiY: 47, useCropBox: true }, { scale: 1, cropRect: { x: 3, y: 2, width: 13, height: 11 }, transparent: true }, { scale: 1, cropRect: { x: -5, y: -4, width: 23, height: 19 }, transparent: true }, { scale: 1, cropRect: { x: -5, y: -4, width: 23, height: 19 }, useCropBox: true, background: { r: 0.2, g: 0.4, b: 0.6 } }] satisfies RenderToPngOptions[]) {
   it(`streams exact retained pixels across tile edges: backed=${backed}, rotation=${rotation}, ${JSON.stringify(options)}`, async () => {
     const f = await fixture(rotation); const expected = renderDisplayListToBitmap(f.page.evaluateDisplayList(), options);
     const imageStorage = backed ? new PagedStorage({ fs: f.storage.fs, cwd: "/scratch", env: {}, signal: new AbortController().signal }, 1) : undefined;
@@ -159,4 +159,11 @@ it("admits pixel driver scratch to the shared budget before evaluating paints", 
     await expect(image.pixels[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: "E_LIMIT" });
     expect(evaluate).not.toHaveBeenCalled(); expect(memoryBudget.liveBytes).toBe(0);
   } finally { evaluate.mockRestore(); await f.close(); }
+});
+
+it("rejects signed slice origins that cannot advance safely between bands", async () => {
+  const f = await fixture();
+  try {
+    await expect(renderRetainedPagePixels(f.retained, f.storage, { cropRect: { x: -1e20, y: 0, width: 20, height: 20 } })).rejects.toThrow("Invalid retained raster dimensions");
+  } finally { await f.close(); }
 });

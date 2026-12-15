@@ -5,7 +5,7 @@ import { readBytes } from "@poe-code/safe-fs/contracts";
 import { PdfStagingStorage } from "../staging-budget.js";
 import { PdfError } from "../errors.js";
 import { operationEffects, StoredOperationsWriter } from "../content/stored-operations.js";
-import { getBitmapCropRect, getDisplayListCropBox, renderOperationStreamWindow, type RenderToPngOptions, type RetainedImageSamplerCache } from "./raster.js";
+import { getBitmapCropRect, getRasterCropRect, getDisplayListCropBox, renderOperationStreamWindow, type RenderToPngOptions, type RetainedImageSamplerCache } from "./raster.js";
 
 export interface PdfRetainedPixelOptions extends Omit<RenderToPngOptions, "hideAnnotations">, PdfRetainedPageEvaluationOptions {
   readonly tileSize?: number;
@@ -56,7 +56,9 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
   }
   const rotation = attributes.rotation, quarter = rotation === 90 || rotation === 270;
   const rotated = { width: quarter ? crop.height : crop.width, height: quarter ? crop.width : crop.height };
-  const output = options.cropRect ? getBitmapCropRect(rotated.width, rotated.height, options.cropRect) : { x: 0, y: 0, ...rotated };
+  const output = options.cropRect ? getRasterCropRect(rotated.width, rotated.height, options.cropRect) : { x: 0, y: 0, ...rotated };
+  if (![output.x, output.y, output.width, output.height, output.width * output.height * 4].every(Number.isSafeInteger)) throw new RangeError("Invalid retained raster dimensions");
+  const padded = output.x < 0 || output.y < 0;
   const shared = new PdfStagingStorage(storage, options.maxStagingBytes);
   async function* pixels(): AsyncGenerator<Uint8Array, void, void> {
     let failed = false;
@@ -96,7 +98,7 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
       const chunk = new Uint8Array(chunkBytes - chunkBytes % 4);
       // An unrotated full-width window is already in output order. Stream it
       // directly instead of reserving a second band and halving the window.
-      const direct = rotation === 0 && output.width <= tileSize * tileSize;
+      const direct = !padded && rotation === 0 && output.width <= tileSize * tileSize;
       // The removed spool left four I/O chunks available in the admitted scratch.
       // Share those with the band/window pair without increasing either the
       // window area or total driver budget (two bands plus two I/O chunks).
@@ -112,6 +114,13 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
         const bh = Math.min(bandHeight, output.y + output.height - by);
         for (let bx = output.x; bx < output.x + output.width; bx += bandWidth) {
           const bw = Math.min(bandWidth, output.x + output.width - bx);
+          if (padded) {
+            if (++work % 32 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
+            signal?.throwIfAborted();
+            const bg = options.background ?? { r: 1, g: 1, b: 1 };
+            const pixel = options.transparent ? [0, 0, 0, 0] : [Math.round(bg.r * 255), Math.round(bg.g * 255), Math.round(bg.b * 255), 255];
+            for (let at = 0; at < bw * bh * 4; at += 4) buffer.set(pixel, at);
+          }
           const ax = sourceX(bx, by), ay = sourceY(bx, by);
           const zx = sourceX(bx + bw - 1, by + bh - 1), zy = sourceY(bx + bw - 1, by + bh - 1);
           const endX = Math.max(ax, zx) + 1, endY = Math.max(ay, zy) + 1;
@@ -130,20 +139,22 @@ export async function renderRetainedPagePixels(page: PdfRetainedPage, storage: P
             if (x0 >= x1 || y0 >= y1) continue;
             if (++work % 32 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
             signal?.throwIfAborted();
+            const rx = Math.max(crop.x, tx), ry = Math.max(crop.y, ty);
+            const rw = Math.min(crop.x + crop.width, tx + tw) - rx, rh = Math.min(crop.y + crop.height, ty + th) - ry;
             const tile = await renderOperationStreamWindow(geometry, stored ?? async function* () {
               for await (const event of page.evaluateSteps(shared, { ...options, glyphsAsPaths: true, chunkBytes, ...(options.splashImageSampling ? { imageRasterScale: scaleX } : {}) })) if (!event.captured) yield event.operation;
-            }, { x: tx, y: ty, width: tw, height: th }, { ...options, scale: scaleX, dpiX, dpiY: dpiY ?? scaleY * 72 }, samplerCache);
+            }, { x: rx, y: ry, width: rw, height: rh }, { ...options, scale: scaleX, dpiX, dpiY: dpiY ?? scaleY * 72 }, samplerCache);
             if (direct) buffer = tile.data;
             else if (rotation === 0) {
               for (let dy = y0; dy < y1; dy++) {
                 signal?.throwIfAborted();
-                const at = ((crop.y + dy - ty) * tw + crop.x + x0 - tx) * 4;
+                const at = ((crop.y + dy - ry) * rw + crop.x + x0 - rx) * 4;
                 buffer.set(tile.data.subarray(at, at + (x1 - x0) * 4), ((dy - by) * bw + x0 - bx) * 4);
               }
             } else for (let dy = y0; dy < y1; dy++) for (let dx = x0; dx < x1; dx++) {
               if (++work % 16384 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0));
               signal?.throwIfAborted();
-              const offset = ((sourceY(dx, dy) - ty) * tw + sourceX(dx, dy) - tx) * 4;
+              const offset = ((sourceY(dx, dy) - ry) * rw + sourceX(dx, dy) - rx) * 4;
               const destination = ((dy - by) * bw + dx - bx) * 4;
               for (let channel = 0; channel < 4; channel++) buffer[destination + channel] = tile.data[offset + channel]!;
             }

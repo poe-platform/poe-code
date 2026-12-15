@@ -65,6 +65,7 @@ on:
       - scripts/qpdf-xref-cycles.test.ts
       - scripts/qpdf-repeated-leaves.test.ts
       - scripts/pdf-blend-arrays.test.ts
+      - scripts/pdf-negative-raster-crop.test.ts
       - scripts/pdf-xfdf-attributes.test.ts
   pull_request:
     paths:
@@ -130,6 +131,7 @@ on:
       - scripts/qpdf-xref-cycles.test.ts
       - scripts/qpdf-repeated-leaves.test.ts
       - scripts/pdf-blend-arrays.test.ts
+      - scripts/pdf-negative-raster-crop.test.ts
       - scripts/pdf-xfdf-attributes.test.ts
   workflow_dispatch: {}
 permissions:

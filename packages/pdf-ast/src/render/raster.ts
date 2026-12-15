@@ -145,6 +145,7 @@ export interface RenderToPngOptions {
   readonly dpiX?: number | undefined;
   readonly dpiY?: number | undefined;
   readonly useCropBox?: boolean | undefined;
+  /** Output pixel slice; negative origins retain outside-page background padding. */
   readonly cropRect?: PdfCropRect | undefined;
   readonly background?: PdfRgbColor | undefined;
   readonly transparent?: boolean | undefined;
@@ -291,8 +292,13 @@ export function *rotateRgbaBitmapQuarterTurnsSteps(bitmap: RgbaBitmap, degrees: 
 }
 
 export function getBitmapCropRect(width: number, height: number, rect: PdfCropRect): PdfCropRect {
-  const x0 = Math.max(0, Math.min(width - 1, Math.round(rect.x)));
-  const y0 = Math.max(0, Math.min(height - 1, Math.round(rect.y)));
+  return getRasterCropRect(width, height, { ...rect, x: Math.max(0, rect.x), y: Math.max(0, rect.y) });
+}
+
+/** Raster page slices retain outside-page origins; bitmap extraction stays clipped. */
+export function getRasterCropRect(width: number, height: number, rect: PdfCropRect): PdfCropRect {
+  const x0 = Math.min(width - 1, Math.round(rect.x));
+  const y0 = Math.min(height - 1, Math.round(rect.y));
   const maxW = Math.max(1, width - x0);
   const maxH = Math.max(1, height - y0);
   const w = rect.width > 0 ? Math.max(1, Math.min(maxW, Math.round(rect.width))) : maxW;
@@ -2172,8 +2178,26 @@ export function *renderDisplayListToBitmapSteps(
     }));
   }
   result = (yield* rotateRgbaBitmapQuarterTurnsSteps(result, displayList.rotation ?? 0));
-  if (options.cropRect) {
-    result = (yield* cropRgbaBitmapSteps(result, options.cropRect));
+  if (options.cropRect && options.cropRect.x >= 0 && options.cropRect.y >= 0) {
+    result = yield* cropRgbaBitmapSteps(result, options.cropRect);
+  } else if (options.cropRect) {
+    const crop = getRasterCropRect(result.width, result.height, options.cropRect);
+    const data = new Uint8Array(crop.width * crop.height * 4);
+    if (!options.transparent) {
+      const bg = options.background ?? { r: 1, g: 1, b: 1 };
+      const pixel = [Math.round(bg.r * 255), Math.round(bg.g * 255), Math.round(bg.b * 255), 255];
+      for (let at = 0; at < data.length; at += 4) {
+        if (at % 65536 === 0) yield;
+        data.set(pixel, at);
+      }
+    }
+    const left = Math.max(0, crop.x), right = Math.min(result.width, crop.x + crop.width);
+    for (let y = Math.max(0, crop.y); y < Math.min(result.height, crop.y + crop.height); y++) {
+      yield;
+      if (left < right) data.set(result.data.subarray((y * result.width + left) * 4, (y * result.width + right) * 4),
+        ((y - crop.y) * crop.width + left - crop.x) * 4);
+    }
+    result = { width: crop.width, height: crop.height, data };
   }
   return result;
 }

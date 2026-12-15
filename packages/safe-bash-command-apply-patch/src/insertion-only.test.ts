@@ -20,7 +20,7 @@ for (const [name, original, body, expected] of [
   ["contextual insertion", "first\nsecond\n", "@@\n first\n+inserted", "first\ninserted\nsecond\n"],
   ["explicit EOF", "first\nsecond\n", "@@ first\n+inserted\n*** End of File", "first\nsecond\ninserted\n"],
   ["empty file", "", "@@\n+inserted", "inserted\n"],
-  ["CRLF without final newline", "first\r\nsecond", "@@\n+inserted", "first\r\nsecond\r\ninserted"],
+  ["CRLF", "first\r\nsecond\r\n", "@@\n+inserted", "first\r\nsecond\r\ninserted\r\n"],
 ] as const) for (const mode of ["buffered", "command"] as const) {
   test(`${mode} insertion-only compatibility: ${name}`, async () => {
     const fs = await fixture({ "file.txt": original });

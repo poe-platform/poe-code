@@ -52,6 +52,8 @@ export function* readJpegHeader(size: number, maxOutputBytes: number): Generator
         for (let i = 0; i < count; i++) {
           if (!ids.includes((yield* read(offset + 3 + i * 2, 1)).getUint8(0))) throw new PdfError("E_PARSE", "Invalid JPEG scan component");
         }
+        // Streaming callers also need the complete declared scan header.
+        yield* read(offset + length - 3, 3);
         return frame;
       } else if (!(marker >= 0xffe0 && marker <= 0xffef) && ![0xfffe, 0xffdb, 0xffc4, 0xffdd].includes(marker)) {
         throw new PdfError("E_CAPABILITY", "Unsupported JPEG header marker");

@@ -13,6 +13,7 @@ import { openRetainedImageColor } from "./retained-color.js";
 import type { PdfRetainedImage } from "./retained-images.js";
 import { PdfRetainedJpeg } from "./retained-jpeg.js";
 import { readJpegHeader } from "./jpeg-header.js";
+import { readStreamedJpegHeader } from "./streamed-jpeg-header.js";
 import { readJpxHeader } from "./jpx-header.js";
 import { PdfRetainedJpx } from "./retained-jpx.js";
 import { PdfRetainedJbig2 } from "./retained-jbig2.js";
@@ -22,7 +23,7 @@ import { decodeRetainedSampleRows } from "./retained-samples.js";
 
 type Input = Pick<PdfRetainedImage, "dict" | "resources" | "contents"> & Partial<Pick<PdfRetainedImage, "inline">>;
 export interface PdfRetainedImageDecodeOptions {
-  /** Avoid retaining external Flate bytes for metadata; rows reopen the source if requested. */
+  /** Avoid retaining external Flate/direct JPEG bytes for metadata; pixels and native exports reopen the source. */
   readonly metadataOnly?: boolean;
   /** Read JPX headers now and decode pixels only if rows are requested (without masks). */
   readonly deferJpxPixels?: boolean;
@@ -60,7 +61,7 @@ export class PdfRetainedDecodedImage {
   private constructor(readonly width: number, readonly height: number, readonly bitsPerComponent: number,
     readonly color: ResolvedColorSpace, readonly encoding: "image" | "jpeg" | "jpx" | "jbig2" | "ccitt",
     private readonly produce: () => AsyncGenerator<Uint8Array, void, void>, private readonly dispose: () => Promise<void>,
-    private readonly nativeSource: PdfFileSource | undefined, private readonly globalsSource: PdfFileSource | undefined,
+    private readonly nativeSource: Pick<PdfFileSource, "size" | "stream"> | undefined, private readonly globalsSource: PdfFileSource | undefined,
     /** Final rows have at most two RGBA colors, including opacity. */
     readonly bilevel = false) {}
   get nativeByteLength(): number | undefined { return this.nativeSource?.size; }
@@ -194,6 +195,32 @@ export class PdfRetainedDecodedImage {
         && (options.maxStagingBytes === undefined || options.maxStagingBytes === Infinity)
         && filters.length === first + 1 && ["FlateDecode", "Fl"].includes(filters[first]!);
       let retainedRaw: PdfFileSource | undefined;
+      if (options.metadataOnly && image.inline === false && options.applyMasks === false
+          && encoding === "jpeg" && filters.length === first + 1) {
+        // Inspect the complete admitted/decrypted stream with fixed header state.
+        // Transport wrappers retain their existing staging/recovery path below.
+        charge(256);
+        const releaseHeader = storage.memoryBudget?.reserve(256);
+        let inspected: Awaited<ReturnType<typeof readStreamedJpegHeader>>;
+        try {
+          inspected = await readStreamedJpegHeader(image.contents({ raw: true }), stagingLimit - budget.staged, outputLimit, signal);
+        } finally { releaseHeader?.(); }
+        if (inspected.header) {
+          if ((color.isSeparation || color.isDeviceN) && color.components !== inspected.header.components)
+            throw new PdfError("E_PARSE", "JPEG color component mismatch");
+          // The occurrence remains alive until its caller advances the iterator.
+          // Materialize once only if native bytes or pixels are actually requested.
+          let decoded: Promise<PdfRetainedDecodedImage> | undefined;
+          async function* rows(): AsyncGenerator<Uint8Array> {
+            yield* (await (decoded ??= decodeSamples())).produce();
+          }
+          const source = { size: inspected.size, async *stream() {
+            yield* (await (decoded ??= decodeSamples())).nativeContents();
+          } };
+          return new PdfRetainedDecodedImage(width, height, 8, color, encoding, rows, cleanup, source, undefined);
+        }
+        // Unusual/malformed headers still use the pixel decoder's recovery.
+      }
       if (deferredFlate && options.metadataOnly) {
         // Consume the original bounded/decrypted source so I/O failures and
         // cancellation still reach metadata callers, without an unused copy.

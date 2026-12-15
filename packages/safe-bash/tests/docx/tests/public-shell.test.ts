@@ -97,6 +97,35 @@ test("built shell creates from JSON stdin and retains binary bytes through pipes
   } finally { try { await shell.dispose(); } finally { await fs.destroy(); } }
 });
 
+test("built DOCX create and edit preserve binary capture, overwrite, append and pipeline output", async () => {
+  const { shell, fs } = await fixture();
+  try {
+    const created = await shell.exec("docx create --content-file content.json -o -");
+    assert.equal(created.exitCode, 0, created.stderr);
+    await writeFuseFile(fs, "/work/source.docx", created.stdoutBytes);
+    for (const command of [
+      "docx create --content-file content.json -o -",
+      "docx text replace source.docx --find Coast --with 'Harbor 🌊' --all -o -"
+    ]) {
+      const captured = await shell.exec(command);
+      assert.equal(captured.exitCode, 0, captured.stderr);
+      const archive = await sdk.readDocumentArchive(captured.stdoutBytes, context());
+      assert.equal(sdk.validateDocumentArchive(archive).valid, true);
+      for (const redirect of ["> output.docx", ">> output.docx", "| cat > output.docx"]) {
+        const prefix = Uint8Array.of(0, 255, 10, 128);
+        await writeFuseFile(fs, "/work/output.docx", prefix);
+        const result = await shell.exec(`${command} ${redirect}`);
+        assert.equal(result.exitCode, 0, result.stderr);
+        assert.equal(result.stderr, "");
+        assert.equal(result.stdoutBytes.length, 0);
+        assert.deepEqual(await readFuseFile(fs, "/work/output.docx"), redirect.startsWith(">>")
+          ? new Uint8Array([...prefix, ...captured.stdoutBytes]) : captured.stdoutBytes);
+      }
+    }
+    assert.deepEqual(await readFuseFile(fs, "/work/source.docx"), created.stdoutBytes);
+  } finally { try { await shell.dispose(); } finally { await fs.destroy(); } }
+});
+
 test("built stored sh workflow preserves quoted replacements and CLI SDK mutation parity", async () => {
   const { shell, fs } = (await fixture());
   await writeFuseFile(fs, "/work/edit.sh", new TextEncoder().encode(`set -e\nset -o pipefail\ncat content.json | docx create --content-file - -o - > 'source doc.docx'\ndocx text replace 'source doc.docx' --find 'Coast café' --with 'Harbor 🌊' --all -o - | cat > 'edited doc.docx'\ndocx text 'edited doc.docx' --json\n`));

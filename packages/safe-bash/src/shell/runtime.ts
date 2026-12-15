@@ -6085,6 +6085,7 @@ export class Runtime {
     let io = snapshotScope ? { ...originalIO, [invocationScope]: snapshotScope } : originalIO;
     const previous = words.length > 0 ? (assignments.length > 0 || declaration ? new Map<string, SavedVariable>() : emptySavedVariables) : undefined;
     const assign = async () => {
+      try {
       for (const original of assignments) {
         const refName = this.referenceName(state, original.name);
         const assignment = refName === original.name ? original : { ...original, name: refName };
@@ -6143,7 +6144,12 @@ export class Runtime {
         if (state.xtrace) await this.trace([shellValueText(value)], state, io, assignment.name);
         await this.writeVariable(state, assignment.name, value, io);
         if (words.length) state.exported.add(assignment.name);
-      }};
+      }
+      } catch (error) {
+        if (error instanceof NegativeArrayIndexFailure) throw new FatalCommandFailure(error.message, 1);
+        throw error;
+      }
+    };
     let overlayOpen = false;
     try {
       if (snapshotScope) state = await cloneState(state, this.signal, snapshotScope);

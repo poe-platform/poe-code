@@ -532,7 +532,10 @@ export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
     const index = host.scalar(host.evaluate(args[0]!, false));
     if (index.kind === "error") return index;
     if (index.kind !== "number" && index.kind !== "boolean") return error("#VALUE!");
-    const choice = Math.trunc(Number(index.value)); return choice >= 1 && choice < args.length ? host.evaluate(args[choice]!) : error("#VALUE!");
+    const choice = Math.trunc(Number(index.value));
+    if (!(choice >= 1 && choice < args.length)) return error("#VALUE!");
+    const selected = args[choice]!;
+    return selected.kind === "omitted" ? numericResult(0) : host.evaluate(selected);
   },
   AREAS: (args, host) => {
     if (args.length !== 1) return error("#VALUE!");

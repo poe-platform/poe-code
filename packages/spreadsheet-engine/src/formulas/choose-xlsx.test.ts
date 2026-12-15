@@ -48,3 +48,61 @@ it("saves CHOOSE Boolean indices and index errors with typed caches and live for
     expect(after[address]).toMatchObject({ t: cell.t, v: cell.v });
   }
 });
+
+// Scalar results independently checked with Gnumeric 1.12.56 and LibreOffice 24.2.7.2.
+it("materializes selected CHOOSE omissions across repeated XLSX recalculation", async () => {
+  const context: CapabilityContext = {
+    signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
+    environment: { env: {}, locale: "C", timezone: "UTC" }
+  };
+  const cases = [
+    ["CHOOSE(1,,7)", "n", 0],
+    ["CHOOSE(2,7,)", "n", 0],
+    ["CHOOSE(TRUE,,7)", "n", 0],
+    ["CHOOSE(1.9,,7)", "n", 0],
+    ["CHOOSE(1,,)", "n", 0],
+    ['CHOOSE(1,"",7)', "s", ""],
+    ["CHOOSE(2,,7)", "n", 7],
+    ["CHOOSE(1,0,7)", "n", 0],
+    ["CHOOSE(FALSE,,7)", "e", 15],
+    ["CHOOSE(NA(),,7)", "e", 42],
+    ["CHOOSE(1,,1/0)", "n", 0],
+    ["CHOOSE(1,F1,7)", "n", 0],
+    ["CHOOSE(1,G1,7)", "s", ""],
+    ["CHOOSE(3,7,)", "e", 15]
+  ] as const;
+  const sheet = utils.aoa_to_sheet([]);
+  sheet.G1 = { t: "s", v: "" };
+  sheet.H1 = { t: "s", v: "unchanged" };
+  for (const [index, [formula]] of cases.entries()) {
+    const row = index + 1;
+    sheet[`A${row}`] = { t: "n", f: formula };
+    sheet[`B${row}`] = { t: "n", f: `COUNT(A${row})` };
+    sheet[`C${row}`] = { t: "n", f: `ISBLANK(A${row})` };
+    sheet[`D${row}`] = { t: "n", f: `A${row}+1` };
+  }
+  sheet["!ref"] = `A1:H${cases.length}`;
+  const source = utils.book_new(); utils.book_append_sheet(source, sheet, "Checks");
+  const input = new Uint8Array(write(source, { type: "buffer", bookType: "xlsx", ignoreEC: false }));
+  let book = await readXlsx(input, context);
+  expect(book.sheets[0]!.cells.filter(cell => cell.formula)).toHaveLength(cases.length * 4);
+  for (const cell of book.sheets[0]!.cells.filter(cell => cell.formula)) expect(cell.value).toEqual({ kind: "blank" });
+  for (let pass = 0; pass < 2; pass++) {
+    const original = structuredClone(book);
+    const output = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
+    expect(book).toEqual(original);
+    const saved = read(output).Sheets.Checks!;
+    for (const [index, [f, t, v]] of cases.entries()) {
+      const row = index + 1;
+      expect(saved[`A${row}`], f).toMatchObject({ f, t, v });
+      expect(saved[`B${row}`]).toMatchObject({ f: `COUNT(A${row})`, t: "n", v: t === "n" ? 1 : 0 });
+      expect(saved[`C${row}`]).toMatchObject({ f: `ISBLANK(A${row})`, t: "b", v: false });
+      if (typeof v === "number") expect(saved[`D${row}`]).toMatchObject({
+        f: `A${row}+1`, t, v: t === "n" ? v + 1 : v
+      });
+    }
+    expect(saved.F1).toBeUndefined();
+    for (const address of ["G1", "H1"]) expect(saved[address]).toMatchObject(sheet[address]!);
+    book = await readXlsx(output, context);
+  }
+});

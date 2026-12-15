@@ -178,6 +178,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const property = pdf && await child(owner, properties, "eastAsianLayout");
       if (!property) return undefined;
       const value = await attribute(owner, property, "combineBrackets");
+      // Rotation, compression and IDs alone do not author a combine item.
+      if (!value && !await attribute(owner, property, "combine")) return undefined;
       // Zero is absent; one-based bracket kinds retain an authored combine reset.
       return BigInt(Math.max(0, Object.keys(docxCombineBrackets).indexOf(value ? await small(owner.text(value)) : "none")) + 1);
     };
@@ -185,6 +187,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const property = pdf && await child(owner, properties, "eastAsianLayout");
       if (!property) return undefined;
       const value = await attribute(owner, property, "combine");
+      if (!value && !await attribute(owner, property, "combineBrackets")) return undefined;
       return value ? ["1", "true", "on"].includes(await small(owner.text(value))) : false;
     };
     const rotation = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {

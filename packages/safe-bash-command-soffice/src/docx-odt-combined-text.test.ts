@@ -90,8 +90,8 @@ it("keeps inherited combine, explicit resets and surrounding Unicode in streamed
   const cases = [
     ["Before ", "", undefined],
     [" café  🙂 ".repeat(2000), '<w:rStyle w:val="Child"/>', "lines"],
-    ["Omitted", '<w:rStyle w:val="Child"/><w:eastAsianLayout/>', "none"],
     ["Between", "", undefined],
+    ["Omitted", '<w:rStyle w:val="Child"/><w:eastAsianLayout/>', "lines"],
     ["Reset", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combine="0"/>', "none"],
     ["No brackets", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combine="1" w:combineBrackets="none"/>', "lines"],
     ["Combined", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combine="1" w:combineBrackets="square"/>', "lines"],
@@ -107,8 +107,8 @@ it("keeps inherited combine, explicit resets and surrounding Unicode in streamed
   const runs = inspect(files.get("/source.odt")!);
   assert.deepEqual(runs.map(run => run.text), cases.map(([text]) => text));
   assert.deepEqual(runs.map(run => run.combine), cases.map(([, , combine]) => combine));
-  assert.deepEqual(runs.map(run => attr(run.properties, "text-combine-start-char") ?? ""), ["", "(", "", "", "", "", "[", ""]);
-  assert.deepEqual(runs.map(run => attr(run.properties, "text-combine-end-char") ?? ""), ["", ")", "", "", "", "", "]", ""]);
+  assert.deepEqual(runs.map(run => attr(run.properties, "text-combine-start-char") ?? ""), ["", "(", "", "(", "", "", "[", ""]);
+  assert.deepEqual(runs.map(run => attr(run.properties, "text-combine-end-char") ?? ""), ["", ")", "", ")", "", "", "]", ""]);
   for (const {properties} of runs) {
     for (const [name, value] of [["font-weight", "bold"], ["font-style", "italic"], ["color", "#123456"], ["font-family", "Arial"], ["font-size", "12pt"]]) assert.equal(attr(properties, name!), value);
   }

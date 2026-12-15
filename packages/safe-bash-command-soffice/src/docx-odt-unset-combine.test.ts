@@ -13,9 +13,16 @@ const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/mai
 const directions = ["btLr", "tbRl", "lrTb", "tbRlV", "lrTbV", "tbLrV"];
 const cases = [
   ["Absent", "", undefined],
+  ["Empty", '<w:eastAsianLayout/>', undefined],
+  ["IdOnly", '<w:eastAsianLayout w:id="1"/>', undefined],
+  ["CompressOnly", '<w:eastAsianLayout w:vertCompress="0"/>', undefined],
+  ["RotationOff", '<w:eastAsianLayout w:vert="0"/>', undefined],
+  ["BracketsOnly", '<w:eastAsianLayout w:combineBrackets="none"/>', "none"],
   ["On", '<w:eastAsianLayout w:combine="1"/>', "lines"],
   ["Off", '<w:eastAsianLayout w:combine="0"/>', "none"],
   ["Inherited", '<w:rStyle w:val="OnChild"/>', "lines"],
+  ["InheritedWithEmpty", '<w:rStyle w:val="OnChild"/><w:eastAsianLayout/>', "lines"],
+  ["InheritedWithRotation", '<w:rStyle w:val="OnChild"/><w:eastAsianLayout w:vert="0"/>', "lines"],
   ["DirectReset", '<w:rStyle w:val="OnChild"/><w:eastAsianLayout w:combine="0"/>', "none"],
   ["InheritedReset", '<w:rStyle w:val="OffChild"/>', "none"],
   ["Neighbor", "", undefined]
@@ -38,7 +45,7 @@ function verify(output: Uint8Array, modes: string[], heights: number[]) {
     const spans = [...elements(cell)].filter(node => node.localName === "span" && !node.children.some(child => child.localName === "span"));
     // Recorded WASM 2.7.2: absent and explicit none rotate btLr glyphs in
     // opposite directions. Omitting every false value breaks the off controls.
-    assert.deepEqual(spans.map(span => [span.text, attr(style(span).children[0]!, "text-combine")]), cases.map(([text, , combine]) => [text, combine]));
+    assert.deepEqual(spans.flatMap(span => [...span.text].map(character => [character, attr(style(span).children[0]!, "text-combine")])), cases.flatMap(([text, , combine]) => [...text].map(character => [character, combine])));
     for (const span of spans) {
       const properties = style(span).children[0]!;
       assert.equal(attr(properties, "font-family"), "Arial");

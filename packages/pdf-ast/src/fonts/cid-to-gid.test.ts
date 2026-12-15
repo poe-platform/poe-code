@@ -279,7 +279,9 @@ it("renders a distant CID through caller-backed map ranges without materializing
  const fs=createMemoryFuseFileSystem();await mkdirFusePath(fs, "/scratch");await writeFuseFile(fs, "/input",input);
  const storage={fs:fs,directory:"/scratch"},source=await PdfFileSource.open(fs,"/input"),doc=await PdfRetainedDocument.open(source,storage),page=(await doc.pages().next()).value!,backing=new PagedStorage({fs:fs,cwd:"/scratch",env:{},signal:new AbortController().signal},2);
  try{
-  const operations=async function*(){for await(const event of page.evaluateSteps(storage,{imageStorage:backing,onAllocation(bytes){if(bytes!==defaultStorageCacheBytes&&bytes>65536)throw Error("whole CID map allocation "+bytes);}}))if(!event.captured)yield event.operation;};
+  // Font staging admits four fixed 64 KiB I/O buffers together; the 131073-byte
+  // CID map must still never be admitted or materialized as one allocation.
+  const operations=async function*(){for await(const event of page.evaluateSteps(storage,{imageStorage:backing,onAllocation(bytes){if(bytes!==defaultStorageCacheBytes&&bytes!==4*65536&&bytes>65536)throw Error("whole CID map allocation "+bytes);}}))if(!event.captured)yield event.operation;};
   expect(await renderOperationStreamWindow(expected,operations,{x:0,y:0,width:bitmap.width,height:bitmap.height},{scale:0.5})).toEqual(bitmap);
  }finally{await backing.close();await doc.close();await source.close();expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);}
 });

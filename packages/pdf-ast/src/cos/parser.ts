@@ -745,7 +745,8 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
       try {
         let currentXrefOffset: number | undefined = offsetTok.value + headerOffset;
         const visitedOffsets = new Set<number>();
-        while (currentXrefOffset !== undefined && !visitedOffsets.has(currentXrefOffset)) {
+        while (currentXrefOffset !== undefined) {
+          if (visitedOffsets.has(currentXrefOffset)) throw new PdfError("E_PARSE", "loop detected following xref tables");
       if (++work % 16 === 0) yield;
 
           visitedOffsets.add(currentXrefOffset);
@@ -779,6 +780,7 @@ export function* parseCosDocumentSteps(bytes: Uint8Array, options: ParseCosOptio
       } catch (err) {
         if (err instanceof PdfError && err.code === "E_LIMIT") throw err;
         if (recovery === "repair") {
+          if (err instanceof PdfError && err.message === "loop detected following xref tables") options.onWarning?.(err.message);
           useRepair = true;
         } else {
           throw err;

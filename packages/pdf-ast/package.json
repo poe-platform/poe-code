@@ -77,7 +77,8 @@
       "scripts/pdf-duplicate-articles.test.ts",
       "scripts/pdf-article-threads.test.ts",
       "scripts/pdf-optional-content.test.ts",
-      "scripts/pdf-subpixel-fills.test.ts"
+      "scripts/pdf-subpixel-fills.test.ts",
+      "scripts/qpdf-xref-cycles.test.ts"
     ]
   },
   "devDependencies": {

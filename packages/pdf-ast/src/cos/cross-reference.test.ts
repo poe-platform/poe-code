@@ -10,6 +10,8 @@ import { PdfFileSource } from "../source.js";
 import { dictGet } from "../ast.js";
 import { parseCosDocument } from "./parser.js";
 import { openPdfCrossReference } from "./cross-reference.js";
+import { PdfMemoryBudget } from "../memory-budget.js";
+import cycleFixtures from "../fixtures/xref-cycles.json" with { type: "json" };
 
 const text = (value: string) => new TextEncoder().encode(value);
 const indexOptions = { runEntries: 2, chunkBytes: 64, cacheBytes: 128 };
@@ -66,13 +68,11 @@ describe("retained document cross-reference index", () => {
     await source.close();
   });
 
-  it("stops cyclic Prev links using caller-backed visited offsets", async () => {
+  it("rejects cyclic Prev links and releases caller-backed visited offsets", async () => {
     const head = "%PDF-1.7\n";
     const first = head + `xref\n1 1\n11 0 n\ntrailer << /Root 1 0 R /Prev ${head.length} >>\nstartxref\n${head.length}\n%%EOF`;
     const { source, storage } = await fixture(text(first));
-    const result = await openPdfCrossReference(source, storage, { index: indexOptions, maxRevisions: 1 });
-    expect(result.revisionCount).toBe(1);
-    await result.index.close();
+    await expect(openPdfCrossReference(source, storage, { index: indexOptions, maxRevisions: 1 })).rejects.toMatchObject({ code: "E_PARSE", message: "loop detected following xref tables" });
     expect(await readFuseDirectory(storage.fs,"/scratch")).toEqual([]);
     await source.close();
   });
@@ -188,6 +188,21 @@ for (const historical of [false, true]) {
       await result.index.close();
       expect(retained).toEqual(expected);
       expect(await readFuseDirectory(storage.fs,"/scratch")).toEqual([]);
+    } finally { await source.close(); }
+  });
+}
+
+for (const name of ["loop-self-sparse", "loop-full-table", "loop-two-revisions"] as const) {
+  it(`strict readers reject ${name} without retaining partial indexes`, async () => {
+    const bytes = text(cycleFixtures[name]);
+    const failure = { code: "E_PARSE", message: "loop detected following xref tables" };
+    expect(() => parseCosDocument(bytes, { recovery: "strict" })).toThrow(expect.objectContaining(failure));
+    const { source, storage } = await fixture(bytes);
+    const memoryBudget = new PdfMemoryBudget(1024 * 1024);
+    try {
+      await expect(openPdfCrossReference(source, { ...storage, memoryBudget }, { index: indexOptions })).rejects.toMatchObject(failure);
+      expect(memoryBudget.liveBytes).toBe(0);
+      expect(await readFuseDirectory(storage.fs, "/scratch")).toEqual([]);
     } finally { await source.close(); }
   });
 }

@@ -668,6 +668,7 @@ struct Objects<'a> {
     decode_error: Option<String>,
     flate_recovery: Option<&'a FlateRecovery<'a>>,
     recovered_trailer: Option<Value<'a>>,
+    xref_loop: bool,
     recovered_objects: BTreeSet<usize>,
     recovery_diagnostics: Vec<(String, String)>,
     warned_objects: BTreeSet<ObjectId>,
@@ -706,6 +707,7 @@ impl<'a> Objects<'a> {
             decode_error: None,
             flate_recovery: None,
             recovered_trailer: None,
+            xref_loop: false,
             recovered_objects: BTreeSet::new(),
             recovery_diagnostics: Vec::new(),
             warned_objects: BTreeSet::new(),
@@ -1215,7 +1217,9 @@ fn unauthenticated_index<'a>(bytes: &'a [u8], memory: Memory, limits: &crate::Sh
         objects.offset_repair = OffsetRepair::OnError;
         Ok((objects, trailer))
     } else {
-        pdf_repair::recover(bytes, None, true, limits, objects.tokens)
+        let (mut recovered, trailer) = pdf_repair::recover(bytes, None, true, limits, objects.tokens)?;
+        recovered.xref_loop = objects.xref_loop;
+        Ok((recovered, trailer))
     }
 }
 
@@ -1250,6 +1254,8 @@ pub(super) fn recovery_warnings(bytes: &[u8], password: &str, input: &str, inspe
         reconstruction.extend([
             (String::new(), "file is damaged".into()),
             match cause {
+                _ if indexed.as_ref().is_ok_and(|(objects, _)| objects.xref_loop) =>
+                    (String::new(), "loop detected following xref tables".into()),
                 Some(offset) => (format!(" (offset {offset})"), "xref not found".into()),
                 None => (String::new(), "can't find startxref".into()),
             },
@@ -1379,7 +1385,11 @@ fn strict_index<'a>(objects: &mut Objects<'a>, qpdf: bool) -> Option<Value<'a>> 
     let mut rows = BTreeMap::new();
     let mut revisions = BTreeSet::new();
     let mut latest = Vec::new();
-    while revisions.insert(offset) {
+    loop {
+        if !revisions.insert(offset) {
+            objects.xref_loop = true;
+            return None;
+        }
         objects.tokens.consume(1)?;
         let mut record = |id, location| {
             let order = rows.len();

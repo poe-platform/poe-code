@@ -452,6 +452,7 @@ export async function openPdfObjectReader(source: PdfFileSource, storage: PdfInd
   catch (error) {
     options.signal?.throwIfAborted();
     if (options.recovery !== "repair" || !canRepair(error)) throw error;
+    if (error instanceof PdfError && error.message === "loop detected following xref tables") options.onWarning?.(error.message);
     options.onWarning?.("Damaged cross-reference data; reconstructing cross-reference table");
     crossReference = await recoverPdfReferences(source, storage, xrefOptions); repaired = true;
   }

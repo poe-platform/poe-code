@@ -120,7 +120,7 @@ export async function openPdfCrossReference(source: PdfFileSource, storage: PdfI
     try {
       while (offset !== undefined) {
         options.signal?.throwIfAborted();
-        if (await visited?.get(offset, options.signal)) break;
+        if (await visited?.get(offset, options.signal)) throw new PdfError("E_PARSE", "loop detected following xref tables");
         if (revisionCount >= Math.min(maxRevisions, Number.MAX_SAFE_INTEGER)) throw new PdfError("E_LIMIT", "PDF revision count limit exceeded");
         revisionCount++;
         const previous = visited;

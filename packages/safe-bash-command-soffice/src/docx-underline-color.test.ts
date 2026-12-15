@@ -132,3 +132,38 @@ it(`preserves colored-underlined DOCX and existing PDF on ${failure}`, async () 
   assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
   assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
 });
+
+for (const route of ["command", "sync"] as const)
+for (const family of ["Arial", "Courier New"])
+for (const kern of [0, 20])
+for (const text of ["HH HH", "HH\u00a0HH"])
+it(`preserves dotted underline RGB independently of glyphs: ${family}, kern ${kern}, ${JSON.stringify(text)} (${route})`, async () => {
+  const displays = [];
+  for (const color of ["0000FF", "FF0000", "12ABCD"]) {
+    const result = await convert(document(`<w:p>${run(text, `<w:rFonts w:ascii="${family}" w:hAnsi="${family}"/><w:sz w:val="24"/><w:kern w:val="${kern}"/><w:color w:val="0000FF"/><w:u w:val="dotted" w:color="${color}"/>`)}</w:p>`), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+    assert.equal(display.glyphs.map(g => g.unicode).join(""), text);
+    assert.ok(display.glyphs.every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 1));
+    assert.ok(display.paths.length > 0);
+    const expected = [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16));
+    for (const path of display.paths) {
+      assert.ok(path.strokeColor);
+      assert.deepEqual([path.strokeColor.r, path.strokeColor.g, path.strokeColor.b].map(c => Math.round(c * 255)), expected);
+    }
+    displays.push(display);
+  }
+  for (const display of displays.slice(1)) {
+    assert.deepEqual(display.glyphs, displays[0]!.glyphs);
+    assert.deepEqual(display.paths.map(({strokeColor: _color, ...path}) => path), displays[0]!.paths.map(({strokeColor: _color, ...path}) => path));
+  }
+});
+
+for (const route of ["file", "async"] as const)
+it(`preserves shaped dotted red underline (${route})`, async () => {
+  const result = await convert(document(`<w:p>${run("HH\u00a0HH", '<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:kern w:val="20"/><w:color w:val="0000FF"/><w:u w:val="dotted" w:color="FF0000"/>')}</w:p>`), route);
+  assert.equal(result.exitCode, 0, result.stderr);
+  const display = PdfDocument.load(result.output).getPage(0).evaluateDisplayList();
+  assert.ok(display.paths.length > 0);
+  assert.ok(display.paths.every(p => p.strokeColor?.r === 1 && p.strokeColor.g === 0 && p.strokeColor.b === 0));
+});

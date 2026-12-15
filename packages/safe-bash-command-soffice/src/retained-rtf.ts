@@ -216,7 +216,7 @@ export class RetainedRtfText {
       }
       else if (step.kind === "page-break") { tableBlock = undefined; await paragraph(); await paragraph(true); next = steps.next(); }
       else if (step.kind === "picture") {
-        const inline = pdf || html && !inRow;
+        const inline = pdf || html;
         if (inline) await finishRun(); else await paragraph();
         if (step.position < 0 || !step.length) throw new Error("Empty RTF picture");
         const imagePosition = storage.allocate(step.binary ? step.length : Math.floor(step.length / 2));
@@ -322,7 +322,7 @@ export class RetainedRtfText {
     const left = Number(await this.indents.get(at) ?? 0n), first = Number(await this.indents.get(at + 1n) ?? 0n);
     return {left: Math.floor(left / 2) / 20 * (left % 2 ? -1 : 1), firstLine: Math.floor(first / 2) / 20 * (first % 2 ? -1 : 1)};
   }
-  async table(snapshot: RetainedTextSnapshot, index: number): Promise<RetainedTable | undefined> {
+  async table(snapshot: RetainedTextSnapshot, index: number) {
     const at = BigInt((snapshot.firstBlock + index) * 6);
     if (await this.blocks.get(at + 4n) !== 2n) return undefined;
     const first = Number(await this.blocks.get(at)), last = Number(await this.blocks.get(at + 1n));
@@ -335,8 +335,8 @@ export class RetainedRtfText {
       cells: async () => columns,
       // RTF cells start at the authored grid with no default vertical border distance.
       vertical: async () => ({left: 0, right: 0, top: 0, bottom: 0}),
-      styles: (row, cell) => this.blockStyles(first + row * columns + cell, this.cells),
-      streamCell: (row, cell) => this.streamAt(snapshot.firstPage, first + row * columns + cell, this.cells)};
+      styles: (row: number, cell: number) => this.blockStyles(first + row * columns + cell, this.cells),
+      streamCell: (row: number, cell: number, range?: {readonly start: number; readonly length: number}) => this.streamAt(snapshot.firstPage, first + row * columns + cell, this.cells, range)} satisfies RetainedTable;
   }
   async image(snapshot: RetainedTextSnapshot, index: number) {
     const block = snapshot.firstBlock + index, at = BigInt(block * 6);

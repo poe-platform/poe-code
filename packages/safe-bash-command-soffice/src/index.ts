@@ -3846,12 +3846,12 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
 function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", manualBreaks = false): Uint8Array {
   const escapeText = (value: string) => escapeHtmlText(value).replaceAll("\n", manualBreaks ? "<br>" : "\n");
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
-  for (const b of blocks) {
+  const styledText = (value: string, styles: DocBlock["styles"]) => {
     let text = "", offset = 0, uri: string | undefined;
-    for (const style of b.styles ?? []) {
+    for (const style of styles ?? []) {
       if (!style.image && !style.uri && !style.fontFamily && !style.size && !style.color && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
       if (uri && (style.start > offset || style.uri !== uri)) { text += "</a>"; uri = undefined; }
-      text += escapeText((b.text ?? "").slice(offset, style.start));
+      text += escapeText(value.slice(offset, style.start));
       if (style.uri && !uri) { uri = style.uri; text += `<a href="${escapeHtmlText(uri)}">`; }
       if (style.image) {
         const {bytes, width, height} = style.image;
@@ -3863,12 +3863,16 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", man
       }
       const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
       text += (css ? `<span style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
-        escapeText((b.text ?? "").slice(style.start, style.end)) +
+        escapeText(value.slice(style.start, style.end)) +
         (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (css ? "</span>" : "");
       offset = style.end;
     }
     if (uri) text += "</a>";
-    text += escapeText((b.text ?? "").slice(offset));
+    text += escapeText(value.slice(offset));
+    return text;
+  };
+  for (const b of blocks) {
+    const text = styledText(b.text ?? "", b.styles);
     if (b.kind === "heading") {
       const level = b.outline?.level;
       const tag = `h${level && level <= 6 ? level : 1}`;
@@ -3878,8 +3882,8 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", man
       html += `<${tag}>${text}</${tag}>\n`;
     } else if (b.kind === "table" && b.rows) {
       html += "<table>\n";
-      for (const r of b.rows) {
-        html += `  <tr>${r.map((c) => `<td>${escapeHtmlText(c)}</td>`).join("")}</tr>\n`;
+      for (const [row, cells] of b.rows.entries()) {
+        html += `  <tr>${cells.map((cell, column) => `<td>${styledText(cell, b.cellStyles?.[row]?.[column])}</td>`).join("")}</tr>\n`;
       }
       html += "</table>\n";
     }
@@ -4016,7 +4020,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
       }
       else if (step.kind === "page-break") { table = undefined; paragraph(); blocks.push({kind: "pageBreak", pageSize}); }
       else if (step.kind === "picture") {
-        const inline = pdf || html && !inRow;
+        const inline = pdf || html;
         if (!inline) paragraph();
         if (step.position < 0 || !step.length) throw new Error("Empty RTF picture");
         const payload = rtfBytes.subarray(step.position, step.position + step.length);

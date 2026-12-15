@@ -243,43 +243,61 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
         async function* chunks() {
           if (format !== "html") { yield* text.stream(snapshot, "\n\n"); yield Uint8Array.of(10); return; }
           yield encoder.encode(`<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(stem)}</title></head><body>\n`);
+          async function* styledText(styles: ReturnType<RetainedRtfText["styles"]>, stream: (range: {readonly start: number; readonly length: number}) => AsyncIterable<Uint8Array>) {
+            const decoder = new TextDecoder("utf-8", {ignoreBOM: true});
+            let uri: SofficeSnapshot | undefined;
+            for await (const run of styles) {
+              if (uri && (uri.position !== run.uri?.position || uri.size !== run.uri.size)) {
+                yield encoder.encode("</a>"); uri = undefined;
+              }
+              if (run.uri && !uri) {
+                uri = run.uri;
+                yield encoder.encode('<a href="');
+                for (let offset = 0; offset < uri.size; offset += 16384) {
+                  signal.throwIfAborted();
+                  yield encoder.encode(escapeHtmlText(decoder.decode(await storage.read(uri.position + offset, Math.min(16384, uri.size - offset)), {stream: true})));
+                }
+                yield encoder.encode(escapeHtmlText(decoder.decode()) + '">');
+              }
+              if (run.image) {
+                const {position, size, width, height} = run.image;
+                const signature = await storage.read(position, 1);
+                yield encoder.encode(`<img src="data:image/${signature[0] === 255 ? "jpeg" : "png"};base64,`);
+                // Multiples of three keep padding confined to the final bounded chunk.
+                for (let offset = 0; offset < size; offset += 12288) {
+                  await yieldTurn(signal);
+                  const bytes = await storage.read(position + offset, Math.min(12288, size - offset));
+                  yield encoder.encode(btoa(String.fromCharCode(...bytes)));
+                }
+                yield encoder.encode(`" width="${width * 96 / 72}" height="${height * 96 / 72}">`);
+                continue;
+              }
+              yield encoder.encode(`<span style="color:#${run.color};font-size:${run.size}pt${run.fontFamily ? `;font-family:&quot;${escapeHtmlText(run.fontFamily)}&quot;` : ""}">` + (run.bold ? "<b>" : "") + (run.italic ? "<i>" : "") + (run.underline === 1 ? "<u>" : "") + (run.strike === true ? "<s>" : ""));
+              for await (const bytes of stream(run)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })).replaceAll("\n", "<br>"));
+              yield encoder.encode(escapeHtmlText(decoder.decode()) + (run.strike === true ? "</s>" : "") + (run.underline === 1 ? "</u>" : "") + (run.italic ? "</i>" : "") + (run.bold ? "</b>" : "") + "</span>");
+            }
+            if (uri) yield encoder.encode("</a>");
+          }
           for (let block = 0; block < snapshot.count; block++) {
+            const table = rich ? await rtf.table(snapshot, block) : undefined;
+            if (table) {
+              yield encoder.encode("<table>\n");
+              for (let row = 0; row < table.rows; row++) {
+                yield encoder.encode("  <tr>");
+                for (let cell = 0; cell < table.columns; cell++) {
+                  yield encoder.encode("<td>");
+                  yield* styledText(table.styles(row, cell), range => table.streamCell(row, cell, range));
+                  yield encoder.encode("</td>");
+                }
+                yield encoder.encode("</tr>\n");
+              }
+              yield encoder.encode("</table>\n");
+              continue;
+            }
             const tag = await text.isHeading(snapshot, block) ? "h1" : "p", decoder = new TextDecoder("utf-8", { ignoreBOM: true });
             yield encoder.encode(`<${tag}>`);
-            if (rich && !await rtf.table(snapshot, block)) {
-              let uri: SofficeSnapshot | undefined;
-              for await (const run of rtf.styles(snapshot, block)) {
-                if (uri && (uri.position !== run.uri?.position || uri.size !== run.uri.size)) {
-                  yield encoder.encode("</a>"); uri = undefined;
-                }
-                if (run.uri && !uri) {
-                  uri = run.uri;
-                  yield encoder.encode('<a href="');
-                  for (let offset = 0; offset < uri.size; offset += 16384) {
-                    signal.throwIfAborted();
-                    yield encoder.encode(escapeHtmlText(decoder.decode(await storage.read(uri.position + offset, Math.min(16384, uri.size - offset)), {stream: true})));
-                  }
-                  yield encoder.encode(escapeHtmlText(decoder.decode()) + '">');
-                }
-                if (run.image) {
-                  const {position, size, width, height} = run.image;
-                  const signature = await storage.read(position, 1);
-                  yield encoder.encode(`<img src="data:image/${signature[0] === 255 ? "jpeg" : "png"};base64,`);
-                  // Multiples of three keep padding confined to the final bounded chunk.
-                  for (let offset = 0; offset < size; offset += 12288) {
-                    await yieldTurn(signal);
-                    const bytes = await storage.read(position + offset, Math.min(12288, size - offset));
-                    yield encoder.encode(btoa(String.fromCharCode(...bytes)));
-                  }
-                  yield encoder.encode(`" width="${width * 96 / 72}" height="${height * 96 / 72}">`);
-                  continue;
-                }
-                yield encoder.encode(`<span style="color:#${run.color};font-size:${run.size}pt${run.fontFamily ? `;font-family:&quot;${escapeHtmlText(run.fontFamily)}&quot;` : ""}">` + (run.bold ? "<b>" : "") + (run.italic ? "<i>" : "") + (run.underline === 1 ? "<u>" : "") + (run.strike === true ? "<s>" : ""));
-                for await (const bytes of rtf.streamBlock(snapshot, block, run)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })).replaceAll("\n", "<br>"));
-                yield encoder.encode(escapeHtmlText(decoder.decode()) + (run.strike === true ? "</s>" : "") + (run.underline === 1 ? "</u>" : "") + (run.italic ? "</i>" : "") + (run.bold ? "</b>" : "") + "</span>");
-              }
-              if (uri) yield encoder.encode("</a>");
-            } else for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })));
+            if (rich) yield* styledText(rtf.styles(snapshot, block), range => rtf.streamBlock(snapshot, block, range));
+            else for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })));
             yield encoder.encode(escapeHtmlText(decoder.decode()) + `</${tag}>\n`);
           }
           yield encoder.encode("</body></html>\n");

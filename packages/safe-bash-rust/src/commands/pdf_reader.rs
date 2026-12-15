@@ -125,6 +125,44 @@ pub(super) fn collect_operand(
     Ok(output)
 }
 
+pub(super) fn collect_stdin(
+    stdin: &mut crate::commands::CommandInput<'_>,
+    budget: &crate::ExecutionBudget,
+    memory: &crate::budget::alloc::AllocationScope,
+) -> Result<Vec<u8>, String> {
+    budget.check_cancelled()?;
+    if let Some(source) = stdin.file {
+        source.admit_bounded_read()?;
+        // The retained stdin reader and collector coexist until each
+        // bounded read finishes. Reserve before pulling any bytes.
+        let _scratch = memory.reserve_temporary(65536usize.saturating_add(stdin.text.len().saturating_mul(4)))?;
+        let mut bytes = Vec::new();
+        loop {
+            let mut eof = false;
+            source.read(stdin.text, 4096, |chunk, end| {
+                eof = end;
+                let needed = bytes.len().saturating_add(chunk.len());
+                if needed > bytes.capacity() {
+                    let capacity = needed.max(bytes.capacity().saturating_mul(2));
+                    memory.reserve(capacity)?;
+                    bytes.try_reserve_exact(capacity - bytes.len()).map_err(|_| WORKING_MEMORY_LIMIT)?;
+                }
+                bytes.extend_from_slice(chunk);
+                Ok((true, chunk.len()))
+            })?;
+            if eof { break; }
+        }
+        Ok(bytes)
+    } else {
+        let size = crate::vfs::stream_byte_len(stdin.text);
+        if size > budget.limits.max_input_bytes {
+            return Err(budget.record_exceeded(crate::ShellLimits::limit_error("maxInputBytes", budget.limits.max_input_bytes)));
+        }
+        memory.reserve(size)?;
+        Ok(crate::vfs::stream_string_to_bytes(stdin.text))
+    }
+}
+
 #[derive(Clone)]
 enum Value<'a> {
     Word(Cow<'a, [u8]>),
@@ -612,7 +650,7 @@ enum OffsetRepair {
 // even when several streams or reader passes recover.
 pub(super) struct FlateRecovery<'a> {
     budget: &'a crate::ExecutionBudget,
-    memory: std::sync::Arc<crate::budget::alloc::AllocationScope>,
+    pub(super) memory: std::sync::Arc<crate::budget::alloc::AllocationScope>,
     quiet: bool,
     recovered: std::cell::Cell<bool>,
 }
@@ -645,7 +683,18 @@ impl<'a> FlateRecovery<'a> {
         } else { Ok(()) }
     }
 
+    pub(super) fn failure(&self, error: &str) -> super::BuiltinOutcome {
+        let error = if self.memory.failed() || matches!(error, WORKING_MEMORY_LIMIT | DECODED_BYTE_LIMIT) {
+            self.budget.record_exceeded(crate::ShellLimits::limit_error("maxMemoryBytes", self.budget.limits.max_memory_bytes))
+        } else {
+            self.budget.check_cancelled().err().unwrap_or_else(|| error.into())
+        };
+        super::err_out(&if self.quiet { String::new() } else { format!("{error}\n") }, 1)
+    }
+
     pub(super) fn outcome(&self, stdout: &str) -> super::BuiltinOutcome {
+        if let Err(error) = self.budget.check_cancelled() { return self.failure(&error); }
+        if self.memory.failed() { return self.failure(WORKING_MEMORY_LIMIT); }
         if let Err(error) = self.check_output(crate::vfs::stream_byte_len(stdout)) { return super::err_out(if self.quiet { "" } else { error }, 1); }
         super::BuiltinOutcome { stdout: stdout.into(), stderr: self.warning().into(), exit_code: 0 }
     }
@@ -1955,3 +2004,7 @@ mod byte_limit_tests;
 #[cfg(test)]
 #[path = "pdf_contents_sequence_tests.rs"]
 mod contents_sequence_tests;
+
+#[cfg(test)]
+#[path = "pdf_inspection_memory_tests.rs"]
+mod pdf_inspection_memory_tests;

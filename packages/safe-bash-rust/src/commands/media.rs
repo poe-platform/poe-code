@@ -4924,7 +4924,7 @@ fn cmd_media_doc(
         "qpdf" => cmd_qpdf(args, stdin, cwd, fs, budget),
         "pdftk" => cmd_pdftk(args, stdin, cwd, fs, budget),
         "pdfdetach" => cmd_pdfdetach(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
-        "pdfinfo" => cmd_pdfinfo(args, stdin, cwd, fs, budget),
+        "pdfinfo" => cmd_pdfinfo(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
         "pdffonts" => cmd_pdffonts(args, super::CommandInput { text: &mut stdin.to_owned(), file: None }, cwd, fs, budget),
         "pdftotext" => cmd_pdftotext(args, stdin, cwd, fs, budget),
         "pdftohtml" => cmd_pdftohtml(args, stdin, cwd, fs, budget),
@@ -10198,34 +10198,7 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
     };
     if let Err(error) = budget.check_cancelled() { return failure(&error); }
     let input = if f == "-" {
-        (|| -> Result<Vec<u8>, String> {
-            if let Some(source) = stdin.file {
-                source.admit_bounded_read()?;
-                // The retained stdin reader and collector coexist until each
-                // bounded read finishes. Reserve before pulling any bytes.
-                let _scratch = memory.reserve_temporary(65536usize.saturating_add(stdin.text.len().saturating_mul(4)))?;
-                let mut bytes = Vec::new();
-                loop {
-                    let mut eof = false;
-                    source.read(stdin.text, 4096, |chunk, end| {
-                        eof = end;
-                        let needed = bytes.len().saturating_add(chunk.len());
-                        if needed > bytes.capacity() {
-                            let capacity = needed.max(bytes.capacity().saturating_mul(2));
-                            memory.reserve(capacity)?;
-                            bytes.try_reserve_exact(capacity - bytes.len()).map_err(|_| pdf_reader::WORKING_MEMORY_LIMIT)?;
-                        }
-                        bytes.extend_from_slice(chunk);
-                        Ok((true, chunk.len()))
-                    })?;
-                    if eof { break; }
-                }
-                Ok(bytes)
-            } else {
-                memory.reserve(crate::vfs::stream_byte_len(stdin.text))?;
-                read_media_stdin(&mut stdin)
-            }
-        })()
+        pdf_reader::collect_stdin(&mut stdin, budget, &memory)
     } else {
         pdf_reader::collect_operand(fs, budget, &memory, &crate::vfs::path::absolute_operand(cwd,f))
     };
@@ -10313,7 +10286,7 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
     recovery.outcome("")
 }
 
-fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
+pub(super) fn cmd_pdfinfo(args: &[String], mut stdin: super::CommandInput, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
     if args.iter().any(|a| a == "-v" || a == "--version") {
         return ok_out("pdfinfo version 26.09.90 (@poe-code/pdf-ast)\n");
     }
@@ -10415,19 +10388,20 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
         return err_out("Usage: pdfinfo [options] [PDF-file]\n", 99);
     }
     let target_file = files.first().map(|s| s.as_str()).unwrap_or("-");
-    let b = if target_file == "-" {
-        crate::vfs::stream_string_to_bytes(stdin)
+    let recovery = pdf_reader::FlateRecovery::new(budget, false);
+    let memory = &recovery.memory;
+    if let Err(error) = budget.check_cancelled() { return recovery.failure(&error); }
+    let input = if target_file == "-" {
+        pdf_reader::collect_stdin(&mut stdin, budget, memory)
     } else {
-        let full = crate::vfs::path::absolute_operand(cwd, target_file);
-        let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) else {
-            return err_out(
-                &format!(
-                    "I/O Error: Couldn't open file '{target_file}': No such file or directory.\n"
-                ),
-                1,
-            );
-        };
-        bytes
+        pdf_reader::collect_operand(fs, budget, memory, &crate::vfs::path::absolute_operand(cwd, target_file))
+    };
+    let b = match input {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            if target_file == "-" || memory.failed() || budget.check_cancelled().is_err() { return recovery.failure(&error); }
+            return err_out(&format!("I/O Error: Couldn't open file '{target_file}': No such file or directory.\n"), 1);
+        }
     };
     if b.is_empty() {
         return err_out("Syntax Error: Document stream is empty\n", 1);
@@ -10439,12 +10413,12 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
         );
     }
     let supplied = pw_opt.as_deref().unwrap_or("");
-    let recovery = pdf_reader::FlateRecovery::new(budget, false);
-    let (doc, encryption) = match pdf_reader::read(&b, supplied, None, &budget.limits, Some(&recovery)) {
+    let (doc, encryption) = match pdf_reader::read(&b, supplied, Some(memory.clone()), &budget.limits, Some(&recovery)) {
         Ok((doc, security)) => (doc, security.map(|s| s.poppler_description())),
         Err(pdf_reader::PASSWORD) => return err_out("Command Line Error: Incorrect password\n", 1),
-        Err(_) if is_legacy_pdf(&b) => {
-            let doc = PdfDoc::parse(&b, None);
+        Err(error) if is_legacy_pdf(&b) && !matches!(error, pdf_reader::WORKING_MEMORY_LIMIT | pdf_reader::DECODED_BYTE_LIMIT | pdf_reader::TOKEN_LIMIT) => {
+            let doc = PdfDoc::parse(&b, Some(memory.clone()));
+            if memory.failed() { return recovery.failure(pdf_reader::WORKING_MEMORY_LIMIT); }
             if doc
                 .encrypted
                 .as_deref()
@@ -10457,7 +10431,8 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
             });
             (doc, info)
         }
-        Err(error) => return err_out(&format!("Syntax Error: {error}\n"), 1),
+        Err(error @ (pdf_reader::WORKING_MEMORY_LIMIT | pdf_reader::DECODED_BYTE_LIMIT)) => return recovery.failure(error),
+        Err(error) => return recovery.failure(&format!("Syntax Error: {error}")),
     };
     let page_count = doc.pages.len();
     let fp = first_p.unwrap_or(1.).max(1.);
@@ -10483,32 +10458,44 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
     if show_meta {
         return match pdf_reader::xml_metadata(&b, supplied, &recovery) {
             Ok(text) => recovery.outcome(&text),
-            Err(error) => err_out(&format!("{error}\n"), 1),
+            Err(error) => recovery.failure(&error),
         };
     }
     if show_struct {
-        return match pdf_reader::PageSource::open(&b, supplied, false, None, &budget.limits, Some(&recovery))
+        return match pdf_reader::PageSource::open(&b, supplied, false, Some(memory.clone()), &budget.limits, Some(&recovery))
             .ok()
             .and_then(|mut source| source.structure_report(show_struct_text, budget.limits.max_output_bytes))
         {
-            Some(out) => recovery.outcome(&crate::vfs::bytes_to_stream_string(&pdf_output_encoding::encode(&out, encoding))),
-            None => err_out("Unable to read PDF structure within resource limits\n", 1),
+            Some(out) => {
+                if let Err(error) = memory.reserve(out.len().saturating_mul(16)) { return recovery.failure(&error); }
+                recovery.outcome(&crate::vfs::bytes_to_stream_string(&pdf_output_encoding::encode(&out, encoding)))
+            },
+            None => recovery.failure("Unable to read PDF structure within resource limits"),
         };
     }
     if show_dests {
         let last = if last_p.is_none() { page_count } else { lp };
-        return match pdf_reader::PageSource::open(&b, supplied, false, None, &budget.limits, Some(&recovery))
+        return match pdf_reader::PageSource::open(&b, supplied, false, Some(memory.clone()), &budget.limits, Some(&recovery))
             .ok()
             .and_then(|mut source| source.destination_report(fp, last, budget.limits.max_output_bytes))
         {
-            Some(out) => recovery.outcome(&out),
-            None => err_out("Unable to read PDF named destinations within output limit\n", 1),
+            Some(out) => {
+                if let Err(error) = memory.reserve(out.len()) { return recovery.failure(&error); }
+                recovery.outcome(&out)
+            },
+            None => recovery.failure("Unable to read PDF named destinations within output limit"),
         };
     }
     if show_url {
+        if let Err(error) = memory.reserve(128) { return recovery.failure(&error); }
         let mut u_out = String::from("Page  Type          URL\n");
         let last = if last_p.is_none() { page_count } else { lp };
-        if let Ok(mut source) = pdf_reader::PageSource::open(&b, supplied, false, None, &budget.limits, Some(&recovery)) {
+        let source = pdf_reader::PageSource::open(&b, supplied, false, Some(memory.clone()), &budget.limits, Some(&recovery));
+        if let Err(error) = &source
+            && (!is_legacy_pdf(&b) || matches!(*error, pdf_reader::WORKING_MEMORY_LIMIT | pdf_reader::DECODED_BYTE_LIMIT | pdf_reader::TOKEN_LIMIT)) {
+            return recovery.failure(error);
+        }
+        if let Ok(mut source) = source {
             return if source
                 .write_urls(
                     fp,
@@ -10518,18 +10505,28 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
                 )
                 .is_some()
             {
+                if let Err(error) = memory.reserve(u_out.len()) { return recovery.failure(&error); }
                 recovery.outcome(&u_out)
             } else {
-                err_out("PDF URL output limit exceeded\n", 1)
+                recovery.failure("PDF URL output limit exceeded")
             };
         }
         for (p_idx, pg) in doc.pages.iter().enumerate().take(last).skip(fp - 1) {
             for u in &pg.urls {
+                if let Err(error) = memory.reserve(u.len().saturating_add(64).saturating_mul(4)) { return recovery.failure(&error); }
                 u_out.push_str(&format!("{:4}  {:<13} {u}\n", p_idx + 1, "Annotation"));
             }
         }
         return recovery.outcome(&u_out);
     }
+    // Bound field copies, UTF encoding, sorting, growing report capacity and
+    // the returned outcome copy before formatting. Page rows have bounded width.
+    let report_bytes = doc.info.iter().map(|(key, value)| (key, value)).chain(doc.exif.iter())
+        .fold(0usize, |size, (key, value)| size.saturating_add(key.len()).saturating_add(value.len()).saturating_add(64));
+    let report_bytes = report_bytes.saturating_add(doc.title.len()).saturating_add(doc.author.len())
+        .saturating_mul(32).saturating_add(4096)
+        .saturating_add(lp.saturating_sub(fp).saturating_add(1).saturating_mul(if show_box { 4096 } else { 1024 }));
+    if let Err(error) = memory.reserve(report_bytes) { return recovery.failure(&error); }
     let mut out = String::new();
     let mut field = |key: &str, value: &str| {
         let value = if matches!(key, "CreationDate" | "ModDate") {
@@ -10676,14 +10673,6 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
     ));
     out.push_str(&format!("{:<17}{}\n", "PDF version:", doc.version));
     let _ = show_js;
-    if show_url {
-        out.push_str("\nPage  Type          URL\n");
-        for (p_idx, pg) in doc.pages.iter().enumerate() {
-            for u in &pg.urls {
-                out.push_str(&format!("{:<5} {:<13} {u}\n", p_idx + 1, "Annotation"));
-            }
-        }
-    }
     recovery.outcome(&out)
 }
 
@@ -10737,17 +10726,20 @@ pub(super) fn cmd_pdffonts(args: &[String], mut stdin: super::CommandInput, cwd:
     let Some(file) = pdf_file.filter(|file| !file.is_empty()) else {
         return err_out("Usage: pdffonts [options] <PDF-file>\n", 99);
     };
-    let b = if file == "-" {
-        match read_media_stdin(&mut stdin) {
-            Ok(bytes) => bytes,
-            Err(error) => return err_out(&format!("pdffonts: {error}\n"), 1),
-        }
+    let recovery = pdf_reader::FlateRecovery::new(budget, false);
+    let memory = &recovery.memory;
+    if let Err(error) = budget.check_cancelled() { return recovery.failure(&error); }
+    let input = if file == "-" {
+        pdf_reader::collect_stdin(&mut stdin, budget, memory)
     } else {
-        let full = crate::vfs::path::absolute_operand(cwd, file);
-        let Ok(bytes) = crate::commands::collect_operand(fs, budget, &full) else {
+        pdf_reader::collect_operand(fs, budget, memory, &crate::vfs::path::absolute_operand(cwd, file))
+    };
+    let b = match input {
+        Ok(bytes) => bytes,
+        Err(error) => {
+            if file == "-" || memory.failed() || budget.check_cancelled().is_err() { return recovery.failure(&error); }
             return err_out(&format!("I/O Error: Couldn't open file '{file}'\n"), 1);
-        };
-        bytes
+        }
     };
     if !b.starts_with(b"%PDF-") {
         return err_out(
@@ -10755,12 +10747,17 @@ pub(super) fn cmd_pdffonts(args: &[String], mut stdin: super::CommandInput, cwd:
             1,
         );
     }
-    let source = pdf_reader::PageSource::open(&b, "", false, None, &budget.limits, None).ok();
+    let source = match pdf_reader::PageSource::open(&b, pw_opt.unwrap_or(""), false, Some(memory.clone()), &budget.limits, None) {
+        Ok(source) => Some(source),
+        Err(error) if is_legacy_pdf(&b) && !matches!(error, pdf_reader::WORKING_MEMORY_LIMIT | pdf_reader::DECODED_BYTE_LIMIT | pdf_reader::TOKEN_LIMIT) => None,
+        Err(error) => return recovery.failure(error),
+    };
     let mut has_text = false;
     let page_count = if let Some(src) = &source {
         src.len()
     } else {
-        let doc = PdfDoc::parse(&b, None);
+        let doc = PdfDoc::parse(&b, Some(memory.clone()));
+        if memory.failed() { return recovery.failure(pdf_reader::WORKING_MEMORY_LIMIT); }
         if let Some(ref password) = doc.encrypted
             && !password.is_empty()
             && pw_opt != Some(password.as_str())
@@ -10783,6 +10780,7 @@ pub(super) fn cmd_pdffonts(args: &[String], mut stdin: super::CommandInput, cwd:
             99,
         );
     }
+    if let Err(error) = memory.reserve(2048) { return recovery.failure(&error); }
     let mut out = String::from(if show_subst {
         "name                                 object ID substitute font                      substitute font file\n------------------------------------ --------- ------------------------------------ ------------------------------------\n"
     } else if show_loc || show_loc_ps {
@@ -10797,9 +10795,11 @@ pub(super) fn cmd_pdffonts(args: &[String], mut stdin: super::CommandInput, cwd:
             show_loc || show_loc_ps,
             show_loc_ps,
             show_subst,
+            budget.remaining_output_bytes().saturating_sub(out.len()),
         ) else {
-            return err_out("PDF Error: Invalid PDF font resource or resource limit exceeded\n", 1);
+            return recovery.failure("PDF Error: Invalid PDF font resource or resource limit exceeded");
         };
+        if let Err(error) = memory.reserve(rows.len().saturating_add(out.len()).saturating_mul(3)) { return recovery.failure(&error); }
         out.push_str(&rows);
     } else if has_text {
         // Older internally generated documents have no PDF resource dictionaries.
@@ -10819,7 +10819,7 @@ pub(super) fn cmd_pdffonts(args: &[String], mut stdin: super::CommandInput, cwd:
             out.push_str("Helvetica                            Type 1            WinAnsi          no  no  no       4  0\n");
         }
     }
-    ok_out(&out)
+    recovery.outcome(&out)
 }
 
 // Keep the compatibility substitutions aligned with pdftotext's TypeScript output encoder.

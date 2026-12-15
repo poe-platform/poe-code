@@ -164,6 +164,7 @@ impl<'a> PageSource<'a> {
                     if let Some(Value::String { bytes, .. }) =
                         action.get(b"URI").and_then(|v| obj.resolve(v))
                     {
+                        obj.tokens.reserve(bytes.len().saturating_add(64).saturating_mul(8))?;
                         let uri = crate::vfs::bytes_to_stream_string(&bytes);
                         if uri.len() > limit.saturating_sub(out.len()) {
                             return None;
@@ -183,6 +184,7 @@ impl<'a> PageSource<'a> {
                 }
             }
         }
+        if obj.resource_error().is_some() { return None; }
         Some(())
     }
 

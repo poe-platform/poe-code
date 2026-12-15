@@ -1,0 +1,15 @@
+Producer:        pypdf
+Custom Metadata: no
+Metadata Stream: no
+Tagged:          no
+UserProperties:  no
+Suspects:        no
+Form:            none
+JavaScript:      no
+Pages:           1
+Encrypted:       no
+Page size:       100 x 60 pts
+Page rot:        0
+File size:       3269 bytes
+Optimized:       no
+PDF version:     1.3

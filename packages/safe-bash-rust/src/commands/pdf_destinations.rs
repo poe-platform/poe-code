@@ -8,6 +8,7 @@ impl PageSource<'_> {
         last: usize,
         limit: usize,
     ) -> Option<String> {
+        self.objects.tokens.reserve(128usize.saturating_add(self.pages.len().saturating_mul(64)))?;
         let mut out = String::from("Page  Destination                 Name\n");
         let mut remaining = limit.checked_sub(out.len())?;
         let pages: BTreeMap<_, _> = self
@@ -75,6 +76,7 @@ impl PageSource<'_> {
                 _ => format!(" {kind} {}{}", coordinate(0), " ".repeat(19 - kind.len())),
             };
             // Account for the complete row before retaining it for sorting.
+            self.objects.tokens.reserve(name.len().saturating_add(cell.len()).saturating_add(64).saturating_mul(4))?;
             let row = format!("{page:4} [{cell}] \"{name}\"\n");
             remaining = remaining.checked_sub(row.len())?;
             rows.push((page, name, row));
@@ -83,6 +85,7 @@ impl PageSource<'_> {
         for (_, _, row) in rows {
             out.push_str(&row);
         }
+        if self.objects.resource_error().is_some() { return None; }
         Some(out)
     }
 }

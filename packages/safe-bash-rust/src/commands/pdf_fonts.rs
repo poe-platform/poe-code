@@ -30,6 +30,7 @@ struct FontTable<'b, 'a> {
     location: bool,
     postscript: bool,
     substitute: bool,
+    limit: usize,
 }
 
 impl<'a> FontTable<'_, 'a> {
@@ -106,6 +107,8 @@ impl<'a> FontTable<'_, 'a> {
             _ => "Type 1",
         };
         let obj = id.map_or_else(|| "   [none]".into(), |(n, g)| format!("{n:>6} {g:>2}"));
+        // Formatting, table growth, and retained rows coexist with parsed names.
+        self.objects.tokens.reserve(font.len().saturating_mul(8).saturating_add(1024))?;
         if self.substitute {
             if !embedded {
                 writeln!(
@@ -170,7 +173,7 @@ impl<'a> FontTable<'_, 'a> {
             }
             self.rows.push('\n');
         }
-        if self.rows.len() > crate::budget::ShellLimits::default().max_output_bytes {
+        if self.rows.len() > self.limit {
             return None;
         }
         if subtype == Some(b"/Type3") {
@@ -229,6 +232,7 @@ impl PageSource<'_> {
         location: bool,
         postscript: bool,
         substitute: bool,
+        limit: usize,
     ) -> Option<String> {
         let mut table = FontTable {
             objects: &mut self.objects,
@@ -237,6 +241,7 @@ impl PageSource<'_> {
             location,
             postscript,
             substitute,
+            limit,
         };
         for id in self.pages.get(first.checked_sub(1)?..last)? {
             let page = table.objects.page_dict(*id, &self.tree)?;
@@ -285,6 +290,7 @@ impl PageSource<'_> {
         if let Some(a) = table.field(&self.catalog, b"AcroForm") {
             table.resources(a.get(b"DR"), 0)?;
         }
+        if table.objects.resource_error().is_some() { return None; }
         Some(table.rows)
     }
 }

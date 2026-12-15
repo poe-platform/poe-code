@@ -51,6 +51,7 @@ impl<'a> PageSource<'a> {
             } else {
                 node.number()
             };
+            self.objects.tokens.reserve(indent.saturating_mul(8).saturating_add(node.allocation_bytes()))?;
             let pad = "  ".repeat(indent);
             let line = if let Some(mcid) = mcid {
                 if !include_text {
@@ -72,6 +73,7 @@ impl<'a> PageSource<'a> {
                 else {
                     continue;
                 };
+                self.objects.tokens.reserve(text.len().saturating_mul(4))?;
                 format!("{pad}\"{text}\"\n")
             } else if node.get(b"Type").and_then(Value::word) == Some(b"/OBJR") {
                 let Some((number, generation)) = node.get(b"Obj").and_then(Value::reference) else {
@@ -115,6 +117,7 @@ impl<'a> PageSource<'a> {
             }
             out.push_str(&line);
         }
+        if self.objects.resource_error().is_some() { return None; }
         Some(out)
     }
 

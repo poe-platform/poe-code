@@ -1,0 +1,3 @@
+name                                 type              encoding         emb sub uni object ID
+------------------------------------ ----------------- ---------------- --- --- --- ---------
+ABCDEF+TestTTF-Regular               TrueType          WinAnsi          yes yes no       7  0

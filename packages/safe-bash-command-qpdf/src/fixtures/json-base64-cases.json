@@ -1,0 +1,126 @@
+[
+  {
+    "data": "",
+    "hex": ""
+  },
+  {
+    "data": "AA==",
+    "hex": "00"
+  },
+  {
+    "data": "AAE=",
+    "hex": "0001"
+  },
+  {
+    "data": "AAEC",
+    "hex": "000102"
+  },
+  {
+    "data": "+/8=",
+    "hex": "fbff"
+  },
+  {
+    "data": "QUJDRA==",
+    "hex": "41424344"
+  },
+  {
+    "data": "AAE",
+    "hex": "0001"
+  },
+  {
+    "data": "-_8=",
+    "hex": "fbff"
+  },
+  {
+    "data": "AB==",
+    "hex": "00"
+  },
+  {
+    "data": " AA== ",
+    "hex": "00"
+  },
+  {
+    "data": "!!!!",
+    "hex": null
+  },
+  {
+    "data": "AA!A",
+    "hex": null
+  },
+  {
+    "data": "AA A",
+    "hex": "0000"
+  },
+  {
+    "data": "AA\nA",
+    "hex": null
+  },
+  {
+    "data": "AA\tA",
+    "hex": null
+  },
+  {
+    "data": "AA\rA",
+    "hex": null
+  },
+  {
+    "data": "AA\u0000A",
+    "hex": null
+  },
+  {
+    "data": "AA\u00e9A",
+    "hex": null
+  },
+  {
+    "data": "=",
+    "hex": null
+  },
+  {
+    "data": "====",
+    "hex": null
+  },
+  {
+    "data": "=AAA",
+    "hex": null
+  },
+  {
+    "data": "A===",
+    "hex": null
+  },
+  {
+    "data": "AA=A",
+    "hex": null
+  },
+  {
+    "data": "AA==A",
+    "hex": null
+  },
+  {
+    "data": "AAA==",
+    "hex": null
+  },
+  {
+    "data": "AA==AAAA",
+    "hex": null
+  },
+  {
+    "data": "A",
+    "hex": null
+  },
+  {
+    "data": "AA",
+    "hex": "00"
+  },
+  {
+    "data": "AAA",
+    "hex": "0000"
+  },
+  {
+    "data": "AA=",
+    "hex": "00"
+  },
+  {
+    "data": "AAAAA",
+    "hex": null
+  }
+]

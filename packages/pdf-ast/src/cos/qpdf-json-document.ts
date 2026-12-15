@@ -229,13 +229,23 @@ export class QpdfJsonDocument {
                 async function* decoded() {
                   let accumulator = 0,
                     bits = 0,
+                    characters = 0,
+                    padding = 0,
                     used = 0,
                     buffer = new Uint8Array(8192);
                   for await (const text of tree.scalarChunks(data!)) {
                     await cooperate(text.length);
                     for (const char of text) {
-                      const code = alphabet.indexOf(char);
-                      if (code < 0) continue;
+                      if (char === " ") continue;
+                      characters = (characters + 1) % 4;
+                      if (char === "=") {
+                        if (padding === 0 ? bits !== 2 && bits !== 4 : padding !== 1 || bits !== 4)
+                          throw new Error("base64 decode: invalid input");
+                        padding++;
+                        continue;
+                      }
+                      const code = char === "-" ? 62 : char === "_" ? 63 : alphabet.indexOf(char);
+                      if (code < 0 || padding) throw new Error("base64 decode: invalid input");
                       accumulator = (accumulator << 6) | code;
                       bits += 6;
                       if (bits >= 8) {
@@ -250,6 +260,8 @@ export class QpdfJsonDocument {
                       }
                     }
                   }
+                  // QPDF permits omitted trailing padding, but one sextet cannot encode a byte.
+                  if (characters === 1) throw new Error("base64 decode: invalid input");
                   if (used) yield buffer.subarray(0, used);
                 }
                 staged = await PdfFileSource.fromStream(

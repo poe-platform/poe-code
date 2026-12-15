@@ -275,14 +275,33 @@ impl<'a> JsonDocument<'a> {
                     let data = if let Some(J::String(s)) = stream.get("data") {
                         let mut data = vec![];
                         let (mut acc, mut bits) = (0u16, 0);
+                        let (mut characters, mut padding) = (0, 0);
                         for &c in s {
+                            if c == 32 {
+                                continue;
+                            }
+                            characters = (characters + 1) % 4;
+                            if c == 61 {
+                                if if padding == 0 {
+                                    bits != 2 && bits != 4
+                                } else {
+                                    padding != 1 || bits != 4
+                                } {
+                                    return Err("base64 decode: invalid input".into());
+                                }
+                                padding += 1;
+                                continue;
+                            }
+                            if padding != 0 {
+                                return Err("base64 decode: invalid input".into());
+                            }
                             let n = match c {
                                 65..=90 => c - 65,
                                 97..=122 => c - 97 + 26,
                                 48..=57 => c - 48 + 52,
-                                43 => 62,
-                                47 => 63,
-                                _ => continue,
+                                43 | 45 => 62,
+                                47 | 95 => 63,
+                                _ => return Err("base64 decode: invalid input".into()),
                             };
                             acc = (acc << 6) | n;
                             bits += 6;
@@ -290,6 +309,10 @@ impl<'a> JsonDocument<'a> {
                                 bits -= 8;
                                 data.push((acc >> bits) as u8);
                             }
+                        }
+                        // QPDF permits omitted trailing padding, but not a lone sextet.
+                        if characters == 1 {
+                            return Err("base64 decode: invalid input".into());
                         }
                         Cow::Owned(data)
                     } else if let Some(J::String(path)) = stream.get("datafile") {

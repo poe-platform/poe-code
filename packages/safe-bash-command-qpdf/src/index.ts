@@ -239,27 +239,14 @@ interface CopyAttachmentsSpec {
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 function decodeBytesBase64(b64: string): Uint8Array {
-  const clean: number[] = [];
-  for (let i = 0; i < b64.length; i++) {
-    const ch = b64[i]!;
-    if (ch === " " || ch === "\n" || ch === "\r" || ch === "\t" || ch === "=") continue;
-    const idx = BASE64_ALPHABET.indexOf(ch);
-    if (idx >= 0) clean.push(idx);
+  b64 = b64.replaceAll(" ", "").replaceAll("-", "+").replaceAll("_", "/");
+  if (b64.length % 4 === 1) throw new Error("base64 decode: invalid input");
+  b64 = b64.padEnd(Math.ceil(b64.length / 4) * 4, "=");
+  const end = b64.length - (b64.endsWith("==") ? 2 : b64.endsWith("=") ? 1 : 0);
+  for (let i = 0; i < end; i++) {
+    if (BASE64_ALPHABET.indexOf(b64[i]!) < 0) throw new Error("base64 decode: invalid input");
   }
-  const outLen = Math.floor((clean.length * 3) / 4);
-  const out = new Uint8Array(outLen);
-  let outIdx = 0;
-  for (let i = 0; i < clean.length; i += 4) {
-    const c0 = clean[i] ?? 0;
-    const c1 = clean[i + 1] ?? 0;
-    const c2 = clean[i + 2] ?? 0;
-    const c3 = clean[i + 3] ?? 0;
-    const triple = (c0 << 18) | (c1 << 12) | (c2 << 6) | c3;
-    if (outIdx < outLen) out[outIdx++] = (triple >> 16) & 0xff;
-    if (outIdx < outLen) out[outIdx++] = (triple >> 8) & 0xff;
-    if (outIdx < outLen) out[outIdx++] = triple & 0xff;
-  }
-  return out;
+  return Uint8Array.from(atob(b64), char => char.charCodeAt(0));
 }
 
 function hexStrToBytes(hex: string): Uint8Array {

@@ -38,7 +38,7 @@ it("imports objects and keeps catalog fallback in insertion order through delete
   expect(await readFuseDirectory(fs, "/")).toEqual([]);
 });
 
-it("streams permissive base64 and retains previous raw bytes when an update omits data", async () => {
+it("streams base64 and retains previous raw bytes when an update omits data", async () => {
   const fs = createMemoryFuseFileSystem(),
     document = new QpdfJsonDocument({ fs: fs, directory: "/" });
   try {
@@ -50,7 +50,7 @@ it("streams permissive base64 and retains previous raw bytes when an update omit
           "4 0 R": {
             stream: {
               dict: { "/Filter": "/FlateDecode", "/DecodeParms": {}, "/Length": 100 },
-              data: "QU=JD!?RA=="
+              data: "QUJDRA=="
             }
           }
         }

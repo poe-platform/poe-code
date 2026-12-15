@@ -70,6 +70,48 @@ test("unlimited shell admission permits formatted batching", async () => {
   assert.ok(result.chunks.length < 10, `${result.chunks.length} writes`);
 });
 
+for (const limit of ["shell bytes", "command bytes", "command work", "all"] as const) {
+  test(`ample finite ${limit} permits bounded batching for 100 and 1,000 rows`, async () => {
+    const fixture = fixtures[0]!;
+    for (const repeats of [10, 100]) {
+      let remaining = limit === "shell bytes" || limit === "all" ? 1_000_000 : Infinity;
+      const chunks: Uint8Array[] = [];
+      const registerCleanup = () => {};
+      const shellBudget = { sinkBudget: (sink: CommandContext["stdout"]) => sink, remainingBytes: () => remaining };
+      filesystemOutputBudgets.set(registerCleanup, shellBudget);
+      const result = await run(fixture.args, fixture.input.repeat(repeats), { limits: {
+        maxOutputBytes: limit === "command bytes" || limit === "all" ? 1_000_000 : Infinity,
+        maxSteps: limit === "command work" || limit === "all" ? 1_000_000 : Infinity,
+      } }, { registerCleanup, stdout: { async write(bytes) {
+        assert.ok(bytes.length <= remaining);
+        remaining -= bytes.length;
+        chunks.push(bytes);
+      } } });
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(Buffer.concat(chunks).toString(), fixture.stdout.repeat(repeats));
+      assert.ok(chunks.every(chunk => chunk.length <= 8192));
+      assert.ok(chunks.length <= 6 + Math.ceil(Buffer.byteLength(fixture.stdout.repeat(repeats)) / 8192), `${chunks.length} writes`);
+    }
+  });
+}
+
+test("finite batching preserves fragment admission and error precedence at every small limit", async () => {
+  const input = "x 100\ny 200\nz 300\n";
+  const args = ["-t", "-R", "1"];
+  for (const limits of [
+    ...Array.from({ length: 22 }, (_, index) => ({ maxOutputBytes: index + 1 })),
+    ...Array.from({ length: 40 }, (_, index) => ({ maxSteps: index + 65 })),
+    ...Array.from({ length: 40 }, (_, index) => ({ maxSteps: index + 65, maxOutputBytes: 15 })),
+  ]) {
+    const registerCleanup = () => {};
+    // Unknown allowance keeps the original fragment-at-a-time path as a control.
+    filesystemOutputBudgets.set(registerCleanup, { sinkBudget: sink => sink });
+    const control = await run(args, input, { limits }, { registerCleanup });
+    const batched = await run(args, input, { limits });
+    assert.deepEqual([batched.exitCode, batched.stdout, batched.stderr], [control.exitCode, control.stdout, control.stderr], JSON.stringify(limits));
+  }
+});
+
 function deferred() {
   let resolve!: () => void;
   let reject!: (reason: unknown) => void;
@@ -82,7 +124,7 @@ test("formatted batches own bounded bytes and wait for the sink", async () => {
   const fixture = fixtures.find(value => value.name === "unicode")!;
   const chunks: Uint8Array[] = [];
   let active = 0, paused = false;
-  const pending = run(fixture.args, fixture.input.repeat(1000), {}, { stdout: { async write(bytes) {
+  const pending = run(fixture.args, fixture.input.repeat(1000), { limits: { maxOutputBytes: 1_000_000, maxSteps: 1_000_000 } }, { stdout: { async write(bytes) {
     assert.equal(++active, 1);
     assert.ok(bytes.length <= 8192);
     chunks.push(bytes);
@@ -103,7 +145,7 @@ test("formatted batch cancellation retains the reason and observes a late sink r
   const controller = new AbortController(), reason = new FsError("ENOENT", { message: "batch cancelled" });
   const entered = deferred(), release = deferred();
   const fixture = fixtures[0]!, chunks: Uint8Array[] = [];
-  const pending = run(fixture.args, fixture.input.repeat(1000), {}, { signal: controller.signal, stdout: { async write(bytes) {
+  const pending = run(fixture.args, fixture.input.repeat(1000), { limits: { maxOutputBytes: 1_000_000, maxSteps: 1_000_000 } }, { signal: controller.signal, stdout: { async write(bytes) {
     chunks.push(bytes);
     if (bytes.length > 8000) { entered.resolve(); await release.promise; }
   } } });
@@ -122,7 +164,7 @@ test("formatted batch cancellation retains the reason and observes a late sink r
 test("formatted batch sink failure stops output without retrying the failed batch", async () => {
   const fixture = fixtures[0]!, chunks: Uint8Array[] = [];
   let failed = false;
-  const result = await run(fixture.args, fixture.input.repeat(1000), {}, { stdout: { async write(bytes) {
+  const result = await run(fixture.args, fixture.input.repeat(1000), { limits: { maxOutputBytes: 1_000_000, maxSteps: 1_000_000 } }, { stdout: { async write(bytes) {
     assert.equal(failed, false, "no output after sink failure");
     if (bytes.length > 8000) { failed = true; throw new FsError("EPIPE", { message: "batch sink closed" }); }
     chunks.push(bytes);

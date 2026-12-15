@@ -1,7 +1,5 @@
-import { utf8ByteLength } from "safe-bash-byte-engine";
-import { filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
 import { cell, widthOf, type Cell } from "./display.js";
-import { ColumnBudget } from "./internal.js";
+import type { ColumnBudget } from "./internal.js";
 import { usage, type ParsedOptions } from "./options.js";
 import { jsonOutput, tableOutput } from "./table.js";
 
@@ -173,34 +171,6 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
     await tableOutput(options.noHeadings || !headings.length ? rows : [headings, ...rows], widths, options.outputSeparator, budget);
     return;
   }
-  const cleanup = budget.context.registerCleanup;
-  const shellBudget = cleanup && filesystemOutputBudgets.get(cleanup);
-  // Finite or unknown shell admission must retain each fragment's exact prefix.
-  const unlimited = budget.columnLimits.maxOutputBytes === Infinity && budget.columnLimits.maxSteps === Infinity
-    && (!shellBudget || "remainingBytes" in shellBudget && typeof shellBudget.remainingBytes === "function" && shellBudget.remainingBytes() === Infinity);
-  let batching = false, batch = "", batchBytes = 0;
-  const flush = async (): Promise<void> => {
-    if (!batchBytes) return;
-    const value = batch;
-    batch = ""; batchBytes = 0;
-    await budget.text(value);
-  };
-  const text = async (value: string): Promise<void> => {
-    if (!batching) { await budget.text(value); return; }
-    const size = utf8ByteLength(value);
-    if (size > ColumnBudget.outputChunkBytes - batchBytes) await flush();
-    if (size >= ColumnBudget.outputChunkBytes) { await budget.text(value); return; }
-    batch += value; batchBytes += size;
-  };
-  const padding = async (size: number): Promise<void> => {
-    if (!batching || size >= ColumnBudget.outputChunkBytes) {
-      await flush();
-      await budget.padding(size);
-      return;
-    }
-    { const w = budget.work(size); if (w) await w; }
-    await text(" ".repeat(size));
-  };
   await fitWidths(rows, columns, widths, minimum, flags, options, budget);
   for (let position = columns.length - 1; position >= 0; position--) if (flags[columns[position]!]!.has("hide")) columns.splice(position, 1);
   const separatorWidth = (await cell(options.outputSeparator, budget)).width;
@@ -221,27 +191,34 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
         const index = columns[position]!, entry = pieces[position]![line];
         const width = widths[index] ?? 0, right = flags[index]!.has("right"), last = position + 1 === columns.length;
         const gap = Math.max(0, width - (entry?.width ?? 0));
-        if (right && entry?.text) await padding(gap);
-        if (entry) await text(entry.text);
+        if (right && entry?.text) await budget.padding(gap);
+        if (entry) await budget.text(entry.text);
         if (!last || options.maxout) {
-          if (!right || !entry?.text) await padding(gap);
+          if (!right || !entry?.text) await budget.padding(gap);
           if (!right && (entry?.width ?? 0) > width) {
-            await text("\n"); lines++;
-            await padding(indent + width);
+            await budget.text("\n"); lines++;
+            await budget.padding(indent + width);
           }
-          if (!last) await text(options.outputSeparator);
+          if (!last) await budget.text(options.outputSeparator);
         }
         indent += width + separatorWidth;
       }
-      await text("\n"); lines++;
+      await budget.text("\n"); lines++;
     }
-    batching = unlimited;
+    budget.batchOutput = true;
   };
   const header = async (): Promise<void> => { await emit(headings); nextHeader = lines + 24; };
-  if (headings.length && !options.noHeadings) await header();
-  for (let index = 0; index < rows.length; index++) {
-    await emit(rows[index]!);
-    if (options.headerRepeat && headings.length && !options.noHeadings && index + 1 < rows.length && lines >= nextHeader) await header();
+  try {
+    if (headings.length && !options.noHeadings) await header();
+    for (let index = 0; index < rows.length; index++) {
+      await emit(rows[index]!);
+      if (options.headerRepeat && headings.length && !options.noHeadings && index + 1 < rows.length && lines >= nextHeader) await header();
+    }
+  } catch (error) {
+    budget.context.signal.throwIfAborted();
+    // Earlier admitted fragments must reach the sink before a later limit error.
+    await budget.flushOutput();
+    throw error;
   }
-  await flush();
+  await budget.flushOutput();
 }

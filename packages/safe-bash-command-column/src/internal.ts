@@ -1,6 +1,7 @@
 import { scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
 import { bytesFrom, concatBytes, utf8ByteLength } from "safe-bash-byte-engine";
 import { publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
+import { filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
 import { inheritYieldCheckpoint, yieldTurn } from "safe-bash-contracts/yield";
 import { escapeText } from "safe-bash-contracts/escaping";
 import { FsError, writeBytes, type ByteSource, type CommandContext, type FuseFileSystem } from "safe-bash-contracts";
@@ -29,6 +30,8 @@ export function diagnostics(context: CommandContext, maximum: number): (error: u
 
 export class ColumnBudget extends Budget {
   static readonly outputChunkBytes = 8192;
+  batchOutput = false;
+  private batchBytes = 0;
   private workUsed = 0;
   private untilYield = 2048;
   private emittedBytes = 0;
@@ -81,13 +84,24 @@ export class ColumnBudget extends Budget {
   checkOutput(size: number, label = "output padding"): void {
     this.check(size, this.columnLimits.maxOutputBytes - this.emittedBytes, label);
   }
+  override async flushOutput(): Promise<void> {
+    this.batchBytes = 0;
+    await super.flushOutput();
+  }
+  private shellRemainingBytes(): number {
+    const cleanup = this.context.registerCleanup;
+    const shellBudget = cleanup && filesystemOutputBudgets.get(cleanup);
+    return !shellBudget ? Infinity
+      : "remainingBytes" in shellBudget && typeof shellBudget.remainingBytes === "function" ? shellBudget.remainingBytes() : 0;
+  }
   async chunk(bytes: Uint8Array): Promise<void> {
+    // Unknown or insufficient shell capacity retains the original write boundary.
+    if (this.batchBytes + bytes.length > Math.min(ColumnBudget.outputChunkBytes, this.shellRemainingBytes())) await this.flushOutput();
     this.checkOutput(bytes.length, "output");
     this.emittedBytes += bytes.length;
     await this.output([bytes]);
-    // Column's admitted chunks are also its backpressure boundaries. Do not
-    // let the shared table-text buffer combine them into larger sink writes.
-    await this.flushOutput();
+    this.batchBytes += bytes.length;
+    if (!this.batchOutput || this.batchBytes > this.shellRemainingBytes()) await this.flushOutput();
   }
   async padding(size: number, character = " "): Promise<void> {
     this.checkOutput(size);

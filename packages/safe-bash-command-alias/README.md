@@ -28,6 +28,6 @@ Run these lines in a Safe Bash session with `ls` registered. The shell's builtin
 
 ## Behavior and limits
 
-Safe Bash owns the active alias map and expands aliases when `shopt -s expand_aliases` is enabled. A standalone `createAliasCommand({ aliases })` can use an explicit map; it does not automatically share a shell's alias state. Argument bytes and retained alias bytes have independent limits.
+Safe Bash owns the active alias map and expands aliases when `shopt -s expand_aliases` is enabled. A standalone `createAliasCommand({ aliases })` can use an explicit map; it does not automatically share a shell's alias state. Use `alias --help` for Bash help (exit status 2). Invalid options print usage; operands such as `=value` look up that literal alias name. Argument bytes and retained alias bytes have independent limits.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

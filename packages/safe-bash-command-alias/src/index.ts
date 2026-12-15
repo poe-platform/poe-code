@@ -26,8 +26,26 @@ export function createAliasCommand(options: AliasCommandsOptions = {}): CommandD
       const arg = context.args[index]!;
       if (arg === "--") { index++; break; }
       if (!arg.startsWith("-") || arg === "-") break;
-      if ([...arg.slice(1)].every(flag => flag === "p")) print = true;
-      else { await writeText(context.stderr, `alias: ${arg}: invalid option\n`); return { exitCode: 2 }; }
+      if (arg === "--help") {
+        await writeText(context.stdout, "alias: alias [-p] [name[=value] ... ]\n"
+          + "    Define or display aliases.\n    \n"
+          + "    Without arguments, `alias' prints the list of aliases in the reusable\n"
+          + "    form `alias NAME=VALUE' on standard output.\n    \n"
+          + "    Otherwise, an alias is defined for each NAME whose VALUE is given.\n"
+          + "    A trailing space in VALUE causes the next word to be checked for\n"
+          + "    alias substitution when the alias is expanded.\n    \n"
+          + "    Options:\n      -p\tprint all defined aliases in a reusable format\n    \n"
+          + "    Exit Status:\n"
+          + "    alias returns true unless a NAME is supplied for which no alias has been\n"
+          + "    defined.\n");
+        return { exitCode: 2 };
+      }
+      const invalid = [...arg.slice(1)].find(flag => flag !== "p");
+      if (invalid !== undefined) {
+        await writeText(context.stderr, `alias: -${invalid}: invalid option\nalias: usage: alias [-p] [name[=value] ... ]\n`);
+        return { exitCode: 2 };
+      }
+      print = true;
     }
     const emit = async (name: string): Promise<void> => {
       const prefix = options.posix && !print ? "" : `alias ${name.startsWith("-") ? "-- " : ""}`;
@@ -41,14 +59,14 @@ export function createAliasCommand(options: AliasCommandsOptions = {}): CommandD
     for (const arg of context.args.slice(index)) {
       context.signal.throwIfAborted();
       const equal = arg.indexOf("=");
-      if (equal < 0) {
+      if (equal <= 0) {
         if (aliases.has(arg)) await emit(arg);
         else { await writeText(context.stderr, `alias: ${arg}: not found\n`); exitCode = 1; }
         continue;
       }
       const name = arg.slice(0, equal);
-      if (!name || [...name].some(char => " /$`=;|&()<>'\"\\\t\r\n".includes(char))) {
-        await writeText(context.stderr, `alias: ${name}: invalid alias name\n`);
+      if ([...name].some(char => " /$`=;|&()<>'\"\\\t\r\n".includes(char))) {
+        await writeText(context.stderr, `alias: \`${name}': invalid alias name\n`);
         exitCode = 1;
         continue;
       }

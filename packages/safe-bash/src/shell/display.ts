@@ -1,42 +1,133 @@
-import type { Command, Script, Word } from "./parser.js";
+import type { Command, HereDocument, Script, Word } from "./parser.js";
 
 const spelling = (word: Word): string => word.spelling ?? word.plain ?? "''";
 
+class ShellDisplay {
+  text = "";
+  documents: HereDocument[] = [];
+
+  newline(indent: string): void {
+    this.text += "\n";
+    // Heredocs belong to the next shell newline, after all operators and redirects.
+    for (const document of this.documents) this.text += `${document.body}${document.delimiter}\n`;
+    this.documents.length = 0;
+    this.text += indent;
+  }
+
+  script(script: Script, indent: string, terminate = false): void {
+    for (const [listIndex, list] of script.lists.entries()) {
+      if (listIndex) this.newline(indent);
+      for (const [index, pipeline] of list.pipelines.entries()) {
+        if (index) this.text += ` ${list.operators[index - 1]} `;
+        if (pipeline.negate) this.text += "! ";
+        if (pipeline.timing) this.text += pipeline.timing === "portable" ? "time -p " : "time ";
+        for (const [commandIndex, command] of pipeline.commands.entries()) {
+          if (commandIndex) this.text += pipeline.commands[commandIndex - 1]!.redirects.some(redirect => redirect.implicitPipeline) ? " |& " : " | ";
+          this.command(command, indent);
+        }
+      }
+      if (list.terminator) this.text += ` ${list.terminator.operator}`;
+      else if (terminate || listIndex < script.lists.length - 1) this.text += ";";
+    }
+  }
+
+  command(command: Command, indent: string): void {
+    const nested = `${indent}    `;
+    switch (command.kind) {
+      case "simple": this.text += command.words.map(spelling).join(" "); break;
+      case "arithmetic": this.text += `(( ${command.source} ))`; break;
+      case "conditional": this.text += `[[${command.source}]]`; break;
+      case "group":
+        this.text += "{ ";
+        this.newline(nested);
+        this.script(command.body, nested);
+        this.newline(indent);
+        this.text += "}";
+        break;
+      case "subshell":
+        this.text += "( ";
+        this.script(command.body, indent);
+        this.text += " )";
+        break;
+      case "function":
+        this.text += `${command.name} () `;
+        this.newline(indent);
+        this.command(command.body, indent);
+        break;
+      case "if":
+        for (const [index, branch] of command.branches.entries()) {
+          if (index) this.newline(indent);
+          this.text += index ? "elif " : "if ";
+          this.script(branch.condition, indent, true);
+          this.text += " then";
+          this.newline(nested);
+          this.script(branch.body, nested, true);
+        }
+        if (command.otherwise) {
+          this.newline(indent);
+          this.text += "else";
+          this.newline(nested);
+          this.script(command.otherwise, nested, true);
+        }
+        this.newline(indent);
+        this.text += "fi";
+        break;
+      case "while": case "until":
+        this.text += `${command.kind} `;
+        this.script(command.condition, indent, true);
+        this.text += " do";
+        this.newline(nested);
+        this.script(command.body, nested, true);
+        this.newline(indent);
+        this.text += "done";
+        break;
+      case "arithmetic-for": case "for": case "select":
+        this.text += command.kind === "arithmetic-for"
+          ? `for (( ${command.expressions.map(expression => expression?.source ?? "").join("; ")} ));`
+          : `${command.kind} ${command.name}${command.words ? ` in ${command.words.map(spelling).join(" ")}` : ""};`;
+        this.newline("");
+        this.text += "do";
+        this.newline(nested);
+        this.script(command.body, nested, true);
+        this.newline(indent);
+        this.text += "done";
+        break;
+      case "case":
+        this.text += `case ${spelling(command.subject)} in`;
+        for (const clause of command.clauses) {
+          this.newline(nested);
+          this.text += `${clause.patterns.map(spelling).join(" | ")})`;
+          this.newline(`${nested}    `);
+          this.script(clause.body, `${nested}    `);
+          this.newline(nested);
+          if (clause.terminator !== "esac") this.text += clause.terminator;
+        }
+        this.newline(indent);
+        this.text += "esac";
+        break;
+    }
+    for (const redirect of command.redirects) {
+      if (redirect.implicitPipeline) continue;
+      const defaultDescriptor = redirect.operator.startsWith("<") ? 0 : 1;
+      const descriptor = typeof redirect.descriptor === "string" ? `{${redirect.descriptor}}` : redirect.descriptor;
+      this.text += ` ${descriptor === defaultDescriptor ? "" : descriptor}${redirect.operator} ${spelling(redirect.target)}`;
+      if (redirect.document) this.documents.push(redirect.document);
+    }
+  }
+}
+
 export function scriptText(script: Script, indent: string, terminate = false): string {
-  return script.lists.map((list, listIndex) => list.pipelines.map((pipeline, index) =>
-    `${index ? `${list.operators[index - 1]} ` : ""}${pipeline.negate ? "! " : ""}${pipeline.timing ? pipeline.timing === "portable" ? "time -p " : "time " : ""}${pipeline.commands.map((command, commandIndex) => `${commandIndex ? pipeline.commands[commandIndex - 1]!.redirects.some(redirect => redirect.implicitPipeline) ? " |& " : " | " : ""}${commandText(command, indent)}`).join("")}`,
-  ).join(" ") + (list.terminator ? ` ${list.terminator.operator}` : terminate || listIndex < script.lists.length - 1 ? ";" : "")).join(`\n${indent}`);
+  const display = new ShellDisplay();
+  display.script(script, indent, terminate);
+  if (display.documents.length) display.newline("");
+  return display.text;
 }
 
 export function commandText(command: Command, indent: string): string {
-  const nested = `${indent}    `;
-  let text: string;
-  switch (command.kind) {
-    case "simple": text = command.words.map(spelling).join(" "); break;
-    case "arithmetic": text = `(( ${command.source} ))`; break;
-    case "arithmetic-for": text = `for (( ${command.expressions.map(expression => expression?.source ?? "").join("; ")} ));\ndo\n${nested}${scriptText(command.body, nested, true)}\n${indent}done`; break;
-    case "conditional": text = `[[${command.source}]]`; break;
-    case "group": text = `{ \n${nested}${scriptText(command.body, nested)}\n${indent}}`; break;
-    case "subshell": text = `( ${scriptText(command.body, indent)} )`; break;
-    case "function": text = `${command.name} () \n${indent}${commandText(command.body, indent)}`; break;
-    case "if":
-      text = command.branches.map((branch, index) => `${index ? "elif" : "if"} ${scriptText(branch.condition, indent, true)} then\n${nested}${scriptText(branch.body, nested, true)}`).join(`\n${indent}`);
-      if (command.otherwise) text += `\n${indent}else\n${nested}${scriptText(command.otherwise, nested, true)}`;
-      text += `\n${indent}fi`;
-      break;
-    case "while": case "until": text = `${command.kind} ${scriptText(command.condition, indent, true)} do\n${nested}${scriptText(command.body, nested, true)}\n${indent}done`; break;
-    case "for":
-    case "select": text = `${command.kind} ${command.name}${command.words ? ` in ${command.words.map(spelling).join(" ")}` : ""};\ndo\n${nested}${scriptText(command.body, nested, true)}\n${indent}done`; break;
-    case "case": text = `case ${spelling(command.subject)} in\n${command.clauses.map(clause => `${nested}${clause.patterns.map(spelling).join(" | ")})\n${nested}    ${scriptText(clause.body, `${nested}    `)}\n${nested}${clause.terminator === "esac" ? "" : clause.terminator}`).join("\n")}\n${indent}esac`; break;
-  }
-  for (const redirect of command.redirects) {
-    if (redirect.implicitPipeline) continue;
-    const defaultDescriptor = redirect.operator.startsWith("<") ? 0 : 1;
-    const descriptor = typeof redirect.descriptor === "string" ? `{${redirect.descriptor}}` : redirect.descriptor;
-    text += ` ${descriptor === defaultDescriptor ? "" : descriptor}${redirect.operator} ${spelling(redirect.target)}`;
-    if (redirect.document) text += `\n${redirect.document.body}${redirect.document.delimiter}\n`;
-  }
-  return text;
+  const display = new ShellDisplay();
+  display.command(command, indent);
+  if (display.documents.length) display.newline("");
+  return display.text;
 }
 
 export function functionDisplay(name: string, body: Command): string {

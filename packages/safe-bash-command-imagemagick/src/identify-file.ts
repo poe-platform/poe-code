@@ -1,6 +1,7 @@
 import { createTxtMetadataReader } from "@poe-code/image-ast/portable";
 import { createFloatmapMetadataReader } from "@poe-code/image-ast/portable";
 import { createMiffMetadataReader } from "@poe-code/image-ast/portable";
+import { retainIdentifyMngMetadata } from "./identify-mng.js";
 import { indexIdentifyGif } from "./identify-gif.js";
 import { retainIdentifyIcoDirectory } from "./identify-ico.js";
 import {statFusePath} from "@poe-code/safe-fs/runtime-core";
@@ -64,7 +65,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
     return withImageInputs(input, stdinBytes, signal, async (load) => {
         // Keep the loader callback alive so revision verification and handle cleanup
         // still bracket every inspection of the same input, including derived frames.
-        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; txt?: Awaited<ReturnType<typeof createTxtMetadataReader>> | null; floatmap?: Awaited<ReturnType<typeof createFloatmapMetadataReader>> | null; miff?: Awaited<ReturnType<typeof createMiffMetadataReader>> | null; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; netpbm?: Awaited<ReturnType<typeof createNetpbmMetadataReader>>; webp?: RetainedImageMetadata; ico?: ImageByteSource; validated: boolean } | undefined;
+        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; txt?: Awaited<ReturnType<typeof createTxtMetadataReader>> | null; floatmap?: Awaited<ReturnType<typeof createFloatmapMetadataReader>> | null; miff?: Awaited<ReturnType<typeof createMiffMetadataReader>> | null; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; netpbm?: Awaited<ReturnType<typeof createNetpbmMetadataReader>>; webp?: RetainedImageMetadata; mng?: RetainedImageMetadata; ico?: ImageByteSource; validated: boolean } | undefined;
         const retire = async () => {
             if (!owned) return;
             const previous = owned;
@@ -150,6 +151,8 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                         ? await retained.gif(page ?? 0, options)
                                         : !rawInput && !options.raw && !options.text && !options.create && options.limitInputPixels === undefined && retained.webp
                                         ? retained.webp
+                                        : !rawInput && !options.raw && !options.text && !options.create && options.limitInputPixels === undefined && retained.mng
+                                        ? retained.mng
                                         : await readImageMetadataFromSource(checked, signal, options, retained.storage);
                                     if (result.format === "gif") {
                                         // The delay table shares the retained input lifetime across frame inspections.
@@ -160,6 +163,10 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                             ({ storedDelay: delay, ...result } = await retained.gif(page ?? 0, options));
                                         }
                                         if (page === undefined) retained.validated = true;
+                                    }
+                                    if (!rawInput && result.format === "mng") {
+                                        retained.mng ??= await retainIdentifyMngMetadata(result, retained.storage, signal);
+                                        ({ storedDelay: delay, ...result } = retained.mng);
                                     }
                                     // WebP metadata is independent of the selected page. Keep one validated
                                     // inventory (including delays and profiles), never encoded or pixel data,

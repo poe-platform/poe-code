@@ -34,4 +34,6 @@ console.log(result.exitCode, result.stdout);
 
 `-c` writes to stdout, `-k` keeps source files, `-d` decompresses, and `-t` verifies integrity. The virtual `BZIP2` and `BZIP` environment variables supply defaults before explicit arguments. `-s` reduces decoder memory and caps compression block size. Set byte and work limits when accepting compressed input; decompression can expand well beyond the compressed size.
 
+File output preserves source timestamps and permission bits, including special bits. Ownership is preserved when the virtual filesystem permits it; an unsupported or denied ownership change keeps the filesystem-assigned owner.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

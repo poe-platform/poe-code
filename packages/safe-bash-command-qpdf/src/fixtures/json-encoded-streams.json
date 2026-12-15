@@ -1,0 +1,207 @@
+{
+  "origin": "Original QPDF 12.4.2 JSON v2 and source PDF; additional equivalent filter encodings use the PDF filter formats. No native reference tools run in tests.",
+  "input": "JVBERi0xLjcKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyAvUGFnZXMgMiAwIFIgL05hbWVzIDw8IC9FbWJlZGRlZEZpbGVzIDEzIDAgUiA+PiA+PgplbmRvYmoKMiAwIG9iago8PCAvVHlwZSAvUGFnZXMgL0tpZHMgWzMgMCBSIDkgMCBSXSAvQ291bnQgMiAvTWVkaWFCb3ggWzAgMCAyNDAgMTUwXSAvUmVzb3VyY2VzIDw8IC9Gb250IDw8IC9GMSA1IDAgUiA+PiA+PiA+PgplbmRvYmoKMyAwIG9iago8PCAvVHlwZSAvUGFnZSAvUGFyZW50IDIgMCBSIC9Db250ZW50cyBbNiAwIFIgNyAwIFJdID4+CmVuZG9iago1IDAgb2JqCjw8IC9UeXBlIC9Gb250IC9TdWJ0eXBlIC9UeXBlMSAvQmFzZUZvbnQgL0hlbHZldGljYSA+PgplbmRvYmoKNiAwIG9iago8PCAvTGVuZ3RoIDQ4IC9GaWx0ZXIgL0ZsYXRlRGVjb2RlID4+CnN0cmVhbQp4nHMKUdB3M1QwtFAISVMwMlAwNDBQCElR0AhwdHdV8Pdz1VQIyVJwDeECALRGCPwKZW5kc3RyZWFtCmVuZG9iago3IDAgb2JqCjw8IC9MZW5ndGggMzMgPj4Kc3RyZWFtCjAuMSAwLjQgMC44IHJnIDIwIDIwIDEwMCAzMCByZSBmCgplbmRzdHJlYW0KZW5kb2JqCjkgMCBvYmoKPDwgL1R5cGUgL1BhZ2UgL1BhcmVudCAyIDAgUiAvQ29udGVudHMgMTAgMCBSIC9Sb3RhdGUgOTAgPj4KZW5kb2JqCjEwIDAgb2JqCjw8IC9MZW5ndGggNDAgPj4Kc3RyZWFtCkJUIC9GMSAxOCBUZiAyMCAxMDAgVGQgKFBBR0UgVFdPKSBUaiBFVAoKZW5kc3RyZWFtCmVuZG9iagoxMSAwIG9iago8PCAvTGVuZ3RoIDE4IC9GaWx0ZXIgL0ZsYXRlRGVjb2RlIC9UeXBlIC9FbWJlZGRlZEZpbGUgL1N1YnR5cGUgL2FwcGxpY2F0aW9uIzJmb2N0ZXQtc3RyZWFtID4+CnN0cmVhbQp4nGP4z9jAxavFQGcKABUJHdIKZW5kc3RyZWFtCmVuZG9iagoxMiAwIG9iago8PCAvVHlwZSAvRmlsZXNwZWMgL0YgKHNhbXBsZS5iaW4pIC9VRiA8ZmVmZjAwNzMwMDYxMDA2ZDAwNzAwMDZjMDA2NTAwMmUwMDYyMDA2OTAwNmU+IC9EZXNjIChCaW5hcnkgZGF0YSkgL0VGIDw8IC9GIDExIDAgUiA+PiA+PgplbmRvYmoKMTMgMCBvYmoKPDwgL05hbWVzIFsoc2FtcGxlLmJpbikgMTIgMCBSXSA+PgplbmRvYmoKMTQgMCBvYmoKPDwgL1RpdGxlIDxmZWZmMDA1MjAwNjUwMDcwMDA2ZjAwNzIwMDc0MDAyMDAzYTk+IC9BdXRob3IgKEFkYSkgL0N1c3RvbSA8MDBmZjAxMDI+IC9DdXN0b21OdW1iZXIgMTcgL0N1c3RvbUJvb2wgdHJ1ZSA+PgplbmRvYmoKeHJlZgowIDE1CjAwMDAwMDAwMDAgNjU1MzUgZiAKMDAwMDAwMDAwOSAwMDAwMCBuIAowMDAwMDAwMDkzIDAwMDAwIG4gCjAwMDAwMDAyMTkgMDAwMDAgbiAKMDAwMDAwMDAwMCAwMDAwMCBmIAowMDAwMDAwMjkwIDAwMDAwIG4gCjAwMDAwMDAzNjAgMDAwMDAgbiAKMDAwMDAwMDQ3OSAwMDAwMCBuIAowMDAwMDAwMDAwIDAwMDAwIGYgCjAwMDAwMDA1NjIgMDAwMDAgbiAKMDAwMDAwMDYzNyAwMDAwMCBuIAowMDAwMDAwNzI4IDAwMDAwIG4gCjAwMDAwMDA4NzUgMDAwMDAgbiAKMDAwMDAwMTAyMCAwMDAwMCBuIAowMDAwMDAxMDcxIDAwMDAwIG4gCnRyYWlsZXIKPDwgL1NpemUgMTUgL1Jvb3QgMSAwIFIgL0luZm8gMTQgMCBSID4+CnN0YXJ0eHJlZgoxMjA2CiUlRU9GCg==",
+  "document": {
+    "qpdf": [
+      {
+        "jsonversion": 2,
+        "pdfversion": "1.7",
+        "pushedinheritedpageresources": false,
+        "calledgetallpages": false,
+        "maxobjectid": 14
+      },
+      {
+        "obj:1 0 R": {
+          "value": {
+            "/Names": {
+              "/EmbeddedFiles": "13 0 R"
+            },
+            "/Pages": "2 0 R",
+            "/Type": "/Catalog"
+          }
+        },
+        "obj:2 0 R": {
+          "value": {
+            "/Count": 2,
+            "/Kids": [
+              "3 0 R",
+              "9 0 R"
+            ],
+            "/MediaBox": [
+              0,
+              0,
+              240,
+              150
+            ],
+            "/Resources": {
+              "/Font": {
+                "/F1": "5 0 R"
+              }
+            },
+            "/Type": "/Pages"
+          }
+        },
+        "obj:3 0 R": {
+          "value": {
+            "/Contents": [
+              "6 0 R",
+              "7 0 R"
+            ],
+            "/Parent": "2 0 R",
+            "/Type": "/Page"
+          }
+        },
+        "obj:5 0 R": {
+          "value": {
+            "/BaseFont": "/Helvetica",
+            "/Subtype": "/Type1",
+            "/Type": "/Font"
+          }
+        },
+        "obj:6 0 R": {
+          "stream": {
+            "data": "eJxzClHQdzNUMLRQCElTMDJQMDQwUAhJUdAIcHR3VfD3c9VUCMlScA3hAgC0Rgj8",
+            "dict": {
+              "/Filter": "/FlateDecode"
+            }
+          }
+        },
+        "obj:7 0 R": {
+          "stream": {
+            "data": "MC4xIDAuNCAwLjggcmcgMjAgMjAgMTAwIDMwIHJlIGYK",
+            "dict": {}
+          }
+        },
+        "obj:9 0 R": {
+          "value": {
+            "/Contents": "10 0 R",
+            "/Parent": "2 0 R",
+            "/Rotate": 90,
+            "/Type": "/Page"
+          }
+        },
+        "obj:10 0 R": {
+          "stream": {
+            "data": "QlQgL0YxIDE4IFRmIDIwIDEwMCBUZCAoUEFHRSBUV08pIFRqIEVUCg==",
+            "dict": {}
+          }
+        },
+        "obj:11 0 R": {
+          "stream": {
+            "data": "eJxj+M/YwMWrxUBnCgAVCR3S",
+            "dict": {
+              "/Filter": "/FlateDecode",
+              "/Subtype": "/application/octet-stream",
+              "/Type": "/EmbeddedFile"
+            }
+          }
+        },
+        "obj:12 0 R": {
+          "value": {
+            "/Desc": "u:Binary data",
+            "/EF": {
+              "/F": "11 0 R"
+            },
+            "/F": "u:sample.bin",
+            "/Type": "/Filespec",
+            "/UF": "u:sample.bin"
+          }
+        },
+        "obj:13 0 R": {
+          "value": {
+            "/Names": [
+              "u:sample.bin",
+              "12 0 R"
+            ]
+          }
+        },
+        "obj:14 0 R": {
+          "value": {
+            "/Author": "u:Ada",
+            "/Custom": "b:00ff0102",
+            "/CustomBool": true,
+            "/CustomNumber": 17,
+            "/Title": "u:Report \u03a9"
+          }
+        },
+        "trailer": {
+          "value": {
+            "/Info": "14 0 R",
+            "/Root": "1 0 R",
+            "/Size": 15
+          }
+        }
+      }
+    ]
+  },
+  "encodings": [
+    {
+      "name": "flate",
+      "filter": "/FlateDecode",
+      "decodeParms": null,
+      "data": {
+        "6": "eJxzClHQdzNUMLRQCElTMDJQMDQwUAhJUdAIcHR3VfD3c9VUCMlScA3hAgC0Rgj8",
+        "11": "eJxj+M/YwMWrxUBnCgAVCR3S"
+      }
+    },
+    {
+      "name": "hex-flate-predictor",
+      "filter": [
+        "/ASCIIHexDecode",
+        "/FlateDecode"
+      ],
+      "decodeParms": [
+        null,
+        {
+          "/Predictor": 12,
+          "/Columns": 1,
+          "/Colors": 1,
+          "/BitsPerComponent": 8
+        }
+      ],
+      "data": {
+        "6": "Nzg5QzYzNzI2MjEyNjIzQUMzQzRDRjI0Q0VGNDlBRTkzRDkzMjAxMzNCRDMwQjI2MTNBMEQ4MkUyMEZFQzdGNDAxMjhGMjlGODkwMTQ4OUIzMDA5MzBFRDYxRTI2MEQyNjBGQUM4QzQwNjk0QjlDREE0MEY5NEY5Q0VGNDA0ODg0RDk4QzQ5OEI2MzFBOTAyNEREOTA2MDBEODJBMTM1Qj4=",
+        "11": "Nzg5QzYzNjI2MEZBQ0ZDNEM0NTRDRkQ0QzVDNENDMjRDQjc0NkQ3OEYzMDBEQjRGMzMxOT4="
+      }
+    },
+    {
+      "name": "ascii85",
+      "filter": "/ASCII85Decode",
+      "decodeParms": null,
+      "data": {
+        "6": "NjwjJ1w3UFEjPzMkOzE0Kz5QVm4wZWI6KDwrSSsiOmRJVD8rQVlhJC4zTVQpK0BUNjp+Pg==",
+        "11": "ITwzKE0kNFNIYnJySVdXJTRWQVghSXRMZC5LS0pMSi1sYDghPDMoTSQ0U0hicnJJV1clNFZBWCFJdExkLktLSkxKLWxgOCE8MyhNJDRTSGJycklXVyU0VkFYIUl0TGQuS0tKTEotbGA4ITwzKE0kNFNIYnJySVdXJTRWQVghSXRMZC5LS0pMSi1sYDghPDMoTSQ0U0h+Pg=="
+      }
+    },
+    {
+      "name": "runlength",
+      "filter": "/RunLengthDecode",
+      "decodeParms": null,
+      "data": {
+        "6": "J0JUIC9GMSAxOCBUZiAyMCAxMDAgVGQgKFBBR0UgT05FKSBUaiBFVAqA",
+        "11": "dgD/AYAKDSoA/wGACg0qAP8BgAoNKgD/AYAKDSoA/wGACg0qAP8BgAoNKgD/AYAKDSoA/wGACg0qAP8BgAoNKgD/AYAKDSoA/wGACg0qAP8BgAoNKgD/AYAKDSoA/wGACg0qAP8BgAoNKgD/AYAKDSoA/wGACg0qgA=="
+      }
+    },
+    {
+      "name": "lzw",
+      "filter": "/LZWDecode",
+      "decodeParms": {
+        "/EarlyChange": 0
+      },
+      "data": {
+        "6": "gBCKggF5GGIgGI4EBUMwgGQwEAxGAwEBUMggFBQIJHIogJ5OIopEBUNQgIpUBUBA",
+        "11": "gAAf4BQAKBoqAD/AKABQNFQAf4BQAKBoqAD/AKABQNFQAf4BQAKBoqAD/AKABQNFQAf4BQAKBoqAD/AKABQNFQAf4BQAKBoqAD/AKABQNFQAf4BQAKBoqAD/AKABQNFQAf4BQAKBoqAD/AKABQNFQAf4BQAKBoqAD/AKABQNFQAf4BQAKBoqgIA="
+      }
+    },
+    {
+      "name": "decoded",
+      "filter": null,
+      "decodeParms": null,
+      "data": {
+        "6": "QlQgL0YxIDE4IFRmIDIwIDEwMCBUZCAoUEFHRSBPTkUpIFRqIEVUCg==",
+        "11": "AP8BgAoNKgD/AYAKDSoA/wGACg0qAP8BgAoNKgD/AYAKDSoA/wGACg0qAP8BgAoNKgD/AYAKDSoA/wGACg0qAP8BgAoNKgD/AYAKDSoA/wGACg0qAP8BgAoNKgD/AYAKDSoA/wGACg0qAP8BgAoNKgD/AYAKDSo="
+      }
+    }
+  ],
+  "attachmentSha256": "112aa55a0608d24802b38d827aa36f73d060beb524f455dd22bc9a40bce152a2"
+}

@@ -125,10 +125,10 @@ it("limits validation to the selected JSON subtree and ignores replaced JSON dup
   });
 });
 
-it("rewrites stream dictionaries after conversion while preserving key positions and unknown filters", async () => {
+it("rewrites stream lengths while preserving key positions, filters and decode parameters", async () => {
   for (const [input, expected] of [
-    ['{"/Length":99,"/Filter":["/FlateDecode","n:ASCIIHexDecode"],"/DecodeParms":{},"/Label":"u:x"}', '<<\n/Length 3\n/Label (x)\n>>'],
-    ['{"/Filter":[],"/DecodeParms":{},"/Label":"u:x"}', '<<\n/Label (x)\n/Length 3\n>>'],
+    ['{"/Length":99,"/Filter":["/FlateDecode","n:ASCIIHexDecode"],"/DecodeParms":{},"/Label":"u:x"}', '<<\n/Length 3\n/Filter [ /FlateDecode /ASCIIHexDecode ]\n/DecodeParms <<\n>>\n/Label (x)\n>>'],
+    ['{"/Filter":[],"/DecodeParms":{},"/Label":"u:x"}', '<<\n/Filter [ ]\n/DecodeParms <<\n>>\n/Label (x)\n/Length 3\n>>'],
     ['{"/Filter":"/Unknown","/DecodeParms":{}}', '<<\n/Filter /Unknown\n/DecodeParms <<\n>>\n/Length 3\n>>'],
     ['[1,2]', '<<\n/Length 3\n>>']
   ]) await fixture(input!, async(values,root)=>{expect(new TextDecoder().decode(await collect(values.streamDictionary(root,3)))).toBe(expected);});
@@ -156,6 +156,6 @@ it.each([0, 4090, 4091, 4092, 4093, 4094, 4095, 4096])("imports binary name byte
 
 it("recognizes escaped stream keys and filter names", async () => {
   await fixture('{"n:/#4cength":99,"n:/#46ilter":"n:/Flate#44ecode","n:/Decode#50arms":{}}', async (values, root) => {
-    expect(new TextDecoder().decode(await collect(values.streamDictionary(root, 3)))).toBe("<<\n/Length 3\n>>");
+    expect(new TextDecoder().decode(await collect(values.streamDictionary(root, 3)))).toBe("<<\n/Length 3\n/Filter /FlateDecode\n/DecodeParms <<\n>>\n>>");
   });
 });

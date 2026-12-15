@@ -317,14 +317,6 @@ function jsonToCosNode(val: unknown): PdfCosNode {
   return { kind: "null" };
 }
 
-const DECOMPRESSIBLE_FILTERS = new Set([
-  "FlateDecode",
-  "ASCIIHexDecode",
-  "ASCII85Decode",
-  "LZWDecode",
-  "RunLengthDecode",
-]);
-
 function applyQpdfJsonObjects(
   targetObjects: Map<number, { objectNumber: number; generationNumber: number; value: PdfCosNode }>,
   parsedJson: unknown,
@@ -378,15 +370,6 @@ function applyQpdfJsonObjects(
       } else {
         const existing = targetObjects.get(ref.objectNumber)?.value;
         streamBytes = existing?.kind === "stream" ? existing.rawBytes : new Uint8Array(0);
-      }
-      const filterNode = dictGet(stDict, "Filter");
-      const shouldStripFilter =
-        (filterNode?.kind === "name" && DECOMPRESSIBLE_FILTERS.has(filterNode.decoded)) ||
-        (filterNode?.kind === "array" &&
-          filterNode.items.every((it) => it.kind === "name" && DECOMPRESSIBLE_FILTERS.has(it.decoded)));
-      if (shouldStripFilter) {
-        dictDelete(stDict, "Filter");
-        dictDelete(stDict, "DecodeParms");
       }
       dictSet(stDict, "Length", cosNumber(streamBytes.byteLength));
       targetObjects.set(ref.objectNumber, {

@@ -260,35 +260,10 @@ impl<'a> JsonDocument<'a> {
                 }
                 let Some(id) = reference(&key) else { continue };
                 if let Some(stream) = entry.get("stream").filter(|v| object_like(v)) {
-                    let mut dict = match stream.get("dict").map(cos).transpose()? {
+                    let dict = match stream.get("dict").map(cos).transpose()? {
                         Some(Value::Dict(d)) => d,
                         _ => vec![],
                     };
-                    let filter = dict
-                        .iter()
-                        .find(|(k, _)| k.as_ref() == b"Filter")
-                        .map(|(_, v)| v);
-                    let known = |v: &Value| {
-                        matches!(
-                            v.word(),
-                            Some(
-                                b"/FlateDecode"
-                                    | b"/ASCIIHexDecode"
-                                    | b"/ASCII85Decode"
-                                    | b"/LZWDecode"
-                                    | b"/RunLengthDecode"
-                            )
-                        )
-                    };
-                    if filter.is_some_and(|v| {
-                        if let Value::Array(a) = v {
-                            a.iter().all(known)
-                        } else {
-                            known(v)
-                        }
-                    }) {
-                        dict.retain(|(k, _)| !matches!(k.as_ref(), b"Filter" | b"DecodeParms"))
-                    }
                     let data = if let Some(J::String(s)) = stream.get("data") {
                         let mut data = vec![];
                         let (mut acc, mut bits) = (0u16, 0);

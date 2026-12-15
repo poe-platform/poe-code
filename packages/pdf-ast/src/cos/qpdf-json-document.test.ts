@@ -60,8 +60,8 @@ it("streams permissive base64 and retains previous raw bytes when an update omit
     expect(value.kind).toBe("stream");
     if (value.kind !== "stream") throw Error("stream required");
     expect(value.rawBytes).toEqual(encoder.encode("ABCD"));
-    expect(dictGet(value.dict, "Filter")).toBeUndefined();
-    expect(dictGet(value.dict, "DecodeParms")).toBeUndefined();
+    expect(dictGet(value.dict, "Filter")).toMatchObject({ kind: "name", decoded: "FlateDecode" });
+    expect(dictGet(value.dict, "DecodeParms")).toMatchObject({ kind: "dict", entries: [] });
     await document.apply(
       json({ objects: { "4 5 R": { stream: { dict: { "/Label": "u:updated" } } } } })
     );

@@ -231,38 +231,19 @@ export class QpdfJsonValues {
     }
     return offset === expected.length;
   }
-  /** Stream an imported stream dictionary with legacy filter/length handling. */
+  /** Preserve the dictionary for the supplied raw bytes, replacing only their length. */
   async *streamDictionary(root: number | undefined, length: number): AsyncGenerator<Uint8Array> {
     if (!Number.isSafeInteger(length) || length < 0) throw new RangeError("Invalid PDF stream length");
     if (root !== undefined) await this.validate(root);
     const encoder = new TextEncoder();
     const object = root !== undefined && (await this.tree.describe(root)).kind === "object";
-    let strip = false;
-    if (object) {
-      const filter = await this.property(root!, "Filter");
-      const recognized = async (position: number) => {
-        for (const name of ["FlateDecode", "ASCIIHexDecode", "ASCII85Decode", "LZWDecode", "RunLengthDecode"]) {
-          if (await this.nameEquals(position, name)) return true;
-        }
-        return false;
-      };
-      if (filter !== undefined) {
-        strip = await recognized(filter);
-        if ((await this.tree.describe(filter)).kind === "array") {
-          strip = true;
-          for await (const child of this.tree.children(filter)) if (!await recognized(child)) { strip = false; break; }
-        }
-      }
-    }
     yield encoder.encode("<<\n"); let hasLength = false;
     for (let key = object ? Number(await this.first.get(BigInt(root!)) ?? 0n) : 0; key;) {
       await this.cooperate(); const value = (await this.tree.describe(key)).end;
-      if (!strip || !await this.nameEquals(key, "Filter", true) && !await this.nameEquals(key, "DecodeParms", true)) {
-        yield* this.scalar(key, true); yield encoder.encode(" ");
-        if (await this.nameEquals(key, "Length", true)) { hasLength = true; yield serializeCosNodeBytes(cosNumber(length)); }
-        else yield* this.chunks(value);
-        yield encoder.encode("\n");
-      }
+      yield* this.scalar(key, true); yield encoder.encode(" ");
+      if (await this.nameEquals(key, "Length", true)) { hasLength = true; yield serializeCosNodeBytes(cosNumber(length)); }
+      else yield* this.chunks(value);
+      yield encoder.encode("\n");
       key = Number(await this.next.get(BigInt(value)) ?? 0n);
     }
     if (!hasLength) yield encoder.encode(`/Length ${length}\n`);

@@ -120,3 +120,18 @@ it("honors metadata limits and cancellation during conditional export", async ()
   const controller = new AbortController(); controller.abort(new Error("cancelled"));
   await expect(createOdfWriter("strict")(book, [], { ...context, signal: controller.signal })).rejects.toThrow("cancelled");
 });
+
+it("keeps the foreground color of a solid differential fill", async () => {
+  const book = await readXlsx(await input(), context);
+  const namespace = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+  const filled = { ...book, unsupportedRecords: book.unsupportedRecords?.map(record => record.kind !== "dxfs" ? record : {
+    ...record, data: { name: "dxfs", namespace, children: [{ name: "dxf", namespace, children: [{ name: "fill", namespace, children: [
+      { name: "patternFill", namespace, attributes: { patternType: "solid" }, children: [
+        { name: "fgColor", namespace, attributes: { rgb: "FF00CC00" } }, { name: "bgColor", namespace, attributes: { rgb: "FFFF0000" } }
+      ] }
+    ] }] }] }
+  }) ?? [] };
+  const all = nodes(await createOdfWriter("strict")(filled, [], context)), map = all.find(n => n.name === "style:map")!;
+  const target = all.find(n => n.name === "style:style" && attr(n, "style:name") === attr(map, "style:apply-style-name"))!;
+  expect(attr(target.children.find(n => n.name === "style:table-cell-properties")!, "fo:background-color")).toBe("#00cc00");
+});

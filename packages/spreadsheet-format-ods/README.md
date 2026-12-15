@@ -36,7 +36,7 @@ ODS imports keep repeated empty rows and inherited XML namespaces compact in tem
 Standard cell-style maps also retain comparison rules, inherited styles and repeated
 cell ranges, with Calc extension rules taking precedence where their ranges overlap.
 Direct XLSX exports preserve supported comparison and formula conditions, their
-bold/color differential fonts, sparse blank targets and relative formula bases.
+bold/color differential fonts and solid fills, sparse blank targets and relative formula bases.
 Unsupported XLSX rules or cumulative overlapping differential styles reject the
 conversion before replacing an existing output.
 Applied styles resolve both stored and displayed names; unsupported conditional features produce loss diagnostics. Time values

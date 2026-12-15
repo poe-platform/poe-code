@@ -12,7 +12,7 @@ const cases = [
   { name: "Latin control", runs: ["Latin marker"] },
   { name: "multiple styled runs", runs: ["Arabic: ", "مرحبا", " بالعالم", " End."] },
   { name: "wrapping", runs: ["مرحبا بالعالم (123) سلام ".repeat(12).trim()], indent: true },
-  { name: "direction controls", runs: ["Start \u2067مرحبا 123\u2069 end."] },
+  { name: "direction controls", runs: ["Start \u2067مرحبا 123\u2069 end."], extracted: "Start مرحبا 123 end." },
   { name: "vowel marks and ligatures", runs: ["السَّلَامُ عليكم"] }
 ];
 
@@ -45,7 +45,7 @@ for (const rtl of [true, false]) for (const archival of [false, true]) for (cons
         assert.equal(text.split(" ").join(""), entry.runs.join("").split(" ").join(""));
         const lines = pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity}).flatMap(page => page.blocks.flatMap(block => block.lines));
         assert.equal(lines.map(line => line.text).join(" "), entry.runs.join(""));
-      } else assert.equal(text, entry.runs.join(""));
+      } else assert.equal(text, entry.extracted ?? entry.runs.join(""));
       const lines = new Set(glyphs.map(glyph => glyph.baselineY));
       if (entry.indent) {
         assert.ok(lines.size > 3);

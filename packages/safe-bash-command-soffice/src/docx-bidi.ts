@@ -603,12 +603,14 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
       // Paint in logical order at visual coordinates, also helping readers that
       // use ToUnicode and content order without consulting ActualText.
       glyphs.sort((a, b) => a.index - b.index);
-      // Keep omitted direction controls and mirrored punctuation local to their
-      // glyph. Whole-line ActualText makes PDFium reorder logical Arabic again.
+      // Match the text that shaping actually consumed: omitted bidi controls do
+      // not belong to adjacent glyphs. Keep mirrored punctuation and clusters
+      // local; redundant ActualText makes PDFium reorder logical Arabic again.
       const sourceGlyphs = glyphs.filter(glyph => glyph.actualText === undefined);
       for (let i = 0; i < sourceGlyphs.length; i++) {
         const glyph = sourceGlyphs[i]!;
-        const source = text.slice(i ? glyph.index : first, sourceGlyphs[i + 1]?.index ?? logicalEnd).replaceAll("\ufffc", "");
+        const source = [...text.slice(i ? glyph.index : first, sourceGlyphs[i + 1]?.index ?? logicalEnd)]
+          .filter(char => char !== "\ufffc" && !control(char.codePointAt(0)!)).join("");
         const logical = tabs ? source.replaceAll("\t", "") : source;
         if (logical !== glyph.unicode) glyph.actualText = logical;
       }

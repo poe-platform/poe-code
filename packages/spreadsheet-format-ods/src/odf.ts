@@ -43,6 +43,7 @@ import { serialDate } from "@poe-code/spreadsheet-engine/formulas/functions/date
 import { readOdfFontFaces, createOdfTextReader, writeOdfRichText } from "./odf-rich-text.js";
 import { readOdfScriptPosition } from "./odf-text-position.js";
 import { readGnumericRichText } from "@poe-code/spreadsheet-engine/codecs/gnumeric-rich-text";
+import { readOdfViews, writeOdfSettings } from "./odf-views.js";
 
 const urn = "urn:oasis:names:tc:opendocument:xmlns:";
 const namespaces: Readonly<Record<string, readonly string[]>> = {
@@ -516,6 +517,7 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
       unsupportedRecords.push(record(node, { packagePart: r === preparseRoot ? "content.xml" : "styles.xml" }));
     if (manifest) unsupportedRecords.push(record(manifest));
     for (const name of ["meta.xml", "settings.xml"]) if (await pkg.entries.has(name)) unsupportedRecords.push(record(await pkg.document(name)));
+    const sheetViews = readOdfViews(odfObject(unsupportedRecords.find(record => record.kind === "document-settings")?.data)?.xml, pkg.charge);
     const resources = new Set<string>();
     async function embedded(parent: XmlElement, base = "") {
       for await (const node of childNodes(parent)) {
@@ -813,6 +815,13 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
       if (sheetStyle || print !== undefined) sheets[sheets.length - 1] = { ...sheets[sheets.length - 1]!, view: {
         ...(sheetStyle ? { odf: sheetStyle.style.odf ?? null, gnumeric: viewAttributes } : {}),
         ...(print !== undefined ? { odfPrint: print } : {}) } };
+      const settings = sheetViews.get(name);
+      if (settings) {
+        const sheet = sheets[sheets.length - 1]!;
+        sheets[sheets.length - 1] = { ...sheet, view: { ...sheet.view, ...settings.view,
+          gnumeric: { ...odfObject(sheet.view?.gnumeric), ...odfObject(settings.view?.gnumeric) } },
+          unsupportedRecords: [...records, ...(settings.unsupportedRecords ?? [])] };
+      }
     }
     async function readNames(parent: XmlElement, sheet?: string) {
       for await (const container of childNodes(parent)) if (container.localName === "named-expressions" && table.includes(container.namespace)) for (const n of container.children) {
@@ -1551,9 +1560,8 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
     }
     part("styles.xml", xml.documentStream("office:document-styles", styleSections()));
     part("meta.xml", xml.document("office:document-meta", e("office:meta", {}, e("meta:generator", {}, "Gnumeric/1.12.61"))));
-    part("settings.xml", xml.document("office:document-settings", e("office:settings", {}, e("config:config-item-set", { "config:name": "gnm:settings" },
-      e("config:config-item", { "config:name": "gnm:has_foreign", "config:type": "boolean" }, String(extended)) +
-      e("config:config-item", { "config:name": "gnm:active-sheet", "config:type": "string" }, xml.escape(book.sheets.find(s => s.id === book.activeSheet)?.name ?? book.sheets[0]!.name))))));
+    const settings = writeOdfSettings(book, extended, xml.charge);
+    part("settings.xml", xml.documentStream("office:document-settings", retainedChildren(settings)));
     for (const record of book.unsupportedRecords ?? []) {
       xml.charge(); const v = odfObject(record.data);
       if (record.source !== "Gnumeric_OpenCalc:openoffice" || !v) continue;
@@ -1575,8 +1583,8 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
           for (let i=0;i<bytes.length;i++) bytes[i] = parseInt(v.bytes.slice(i*2,i*2+2),16);
           parts.set(path,bytes);
         }
-      } else if (["document-meta", "document-settings"].includes(record.kind) && v.xml) {
-        part(record.kind === "document-meta" ? "meta.xml" : "settings.xml", xml.documentStream("office:" + record.kind, retainedChildren(v.xml)));
+      } else if (record.kind === "document-meta" && v.xml) {
+        part("meta.xml", xml.documentStream("office:" + record.kind, retainedChildren(v.xml)));
       }
     }
     const encryptionParts = encryptionProfile ? new Map<string, Uint8Array>() : undefined;

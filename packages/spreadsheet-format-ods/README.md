@@ -53,6 +53,8 @@ and preserves fractions that its ODS writer rounds. Named formulas
 resolve base-sheet names without regard to case, including quoted names.
 Iteration stays disabled unless explicitly enabled in the ODS file; XLSX exports
 preserve that setting along with the iteration count and tolerance.
+Frozen rows and columns, zoom and gridline visibility survive ODS and XLSX
+conversion for each sheet, while unrelated ODS view settings remain intact.
 Precision as displayed also survives ODS import and export, so dependent formulas
 keep using rounded cell values when that workbook setting is enabled.
 Number formats preserve percentage scaling, currency symbols, conditional

@@ -166,3 +166,39 @@ for (const [pattern, expected] of [
     } finally { await shell.dispose(); }
   });
 }
+
+
+test("terminal wildcard lookup cost is independent of the number of listed matches", async context => {
+  const cwd = "/a/b/c/d";
+  const { fs, shell } = setup({ cwd, env: { LC_ALL: "C" } });
+  await mkdirFusePath(fs, cwd, { recursive: true });
+  const names = Array.from({ length: 100 }, (_, index) => `f${index}`);
+  for (const name of names) await writeFuseFile(fs, `${cwd}/${name}`, new Uint8Array());
+  const lookup = context.mock.method(fs, "lookup");
+  const forget = context.mock.method(fs, "forget");
+  const readdir = context.mock.method(fs, "readdir");
+  const releasedir = context.mock.method(fs, "releasedir");
+  try {
+    const result = await shell.exec("args f*");
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(JSON.parse(result.stdout), names.sort());
+    assert.equal(readdir.mock.callCount(), 1);
+    assert.equal(releasedir.mock.callCount(), 1);
+    assert.equal(lookup.mock.callCount(), 8);
+    assert.equal(forget.mock.callCount(), lookup.mock.callCount());
+  } finally { await shell.dispose(); }
+});
+
+test("literal suffixes after wildcards still require existing paths", async () => {
+  const { fs, shell } = setup();
+  await mkdirFusePath(fs, "/group-one");
+  await mkdirFusePath(fs, "/group-two");
+  await writeFuseFile(fs, "/group-one/item", new Uint8Array());
+  try {
+    const result = await shell.exec("args group-*/item group-*/missing group-*//item");
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(JSON.parse(result.stdout), ["group-one/item", "group-*/missing", "group-one/item"]);
+  } finally { await shell.dispose(); }
+});

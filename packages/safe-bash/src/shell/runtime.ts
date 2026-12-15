@@ -11662,6 +11662,7 @@ export class Runtime {
     let candidates = [""];
     let separator = "";
     let wildcardPrefix = false;
+    let terminalWildcard = false;
     for (const segment of pattern.split("/")) {
       if (!segment) {
         if (!wildcardPrefix) separator += "/";
@@ -11708,6 +11709,7 @@ export class Runtime {
         } finally { scratch.close(); }
       }
       candidates = next;
+      terminalWildcard = wildcard;
       wildcardPrefix ||= wildcard;
       separator = "/";
     }
@@ -11715,6 +11717,11 @@ export class Runtime {
     const wantDir = value.endsWith("/");
     for (let ci = 0; ci < candidates.length; ci++) {
       const candidate = candidates[ci]!;
+      this.signal.throwIfAborted();
+      if (terminalWildcard && !wantDir) {
+        found.push(candidate);
+        continue;
+      }
       try {
         const path = pathOf(state, candidate);
         const pending = wantDir ? statFusePath(this.fs, path, { signal: this.signal }) : statFusePath(this.fs, path, { signal: this.signal, followFinal: false });

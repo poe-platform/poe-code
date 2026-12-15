@@ -60,7 +60,8 @@ test("unquoted URL glob retains its original argument when colon pathname probes
 
 const invalidProbeCases = [
   { name: "ordinary directory read", pattern: "bad:/*", method: "opendir" },
-  { name: "ordinary final lstat", pattern: "bad?", method: "lookup" },
+  { name: "ordinary literal suffix lstat", pattern: "bad?/leaf1", method: "lookup" },
+  { name: "ordinary final directory stat", pattern: "bad?/", method: "lookup" },
   { name: "recursive root stat", pattern: "bad:/**", method: "lookup" },
   { name: "recursive directory walk", pattern: "**/leaf?", method: "opendir" },
   { name: "recursive wildcard segment", pattern: "**/bad:/*", method: "opendir" },
@@ -146,7 +147,8 @@ test("unmatched expansion does not relax actual file access restrictions", async
 
 const siblingProbeCases = [
   { name: "ordinary directory read", pattern: "*/leaf?", method: "opendir", sibling: "good/leaf1" },
-  { name: "ordinary final lstat", pattern: "bad?", method: "lookup", sibling: "bad1" },
+  { name: "ordinary literal suffix lstat", pattern: "bad?/leaf1", method: "lookup", sibling: "bad1/leaf1" },
+  { name: "ordinary final directory stat", pattern: "bad?/", method: "lookup", sibling: "bad1/" },
   { name: "recursive root stat", pattern: "*/**/leaf?", method: "lookup", sibling: "good/leaf1" },
   { name: "recursive directory walk", pattern: "**/leaf?", method: "opendir", sibling: "good/leaf1" },
   { name: "recursive wildcard segment", pattern: "**/bad:/*", method: "opendir", sibling: "good/bad:/leaf1" },
@@ -260,7 +262,7 @@ test("unmatched URL expansion preserves exact separators, query and fragment byt
   } finally { await shell.dispose(); }
 });
 
-for (const pattern of ["bad?", "**/bad?"]) test(`invalid nonmatch cannot bypass subsequent actual redirection access: ${pattern}`, async () => {
+for (const pattern of ["bad?", "**/bad?"]) test(`glob expansion cannot bypass redirection checks: ${pattern}`, async () => {
   const accesses: string[] = [];
   const fs = probingFileSystem((method, path) => {
     if (method === "lookup" && path === "/work/bad:") throw new FsError("EINVAL", { path, syscall: method });
@@ -278,8 +280,13 @@ for (const pattern of ["bad?", "**/bad?"]) test(`invalid nonmatch cannot bypass 
     const result = await shell.exec(`shopt -s globstar; pass < ${pattern}`);
     assert.equal(result.exitCode, 1);
     assert.equal(result.stdout, "");
-    assert(result.stderr.includes("read access refused"), result.stderr);
-    assert.deepEqual(accesses, [`/work/${pattern}`]);
+    if (pattern === "bad?") {
+      assert(result.stderr.includes("Ambiguous redirect"), result.stderr);
+      assert.deepEqual(accesses, []);
+    } else {
+      assert(result.stderr.includes("read access refused"), result.stderr);
+      assert.deepEqual(accesses, [`/work/${pattern}`]);
+    }
   } finally { await shell.dispose(); }
 });
 

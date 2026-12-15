@@ -12115,6 +12115,7 @@ pub fn cmd_pdftoppm(
     let mut tiff_compression = String::from("none");
     let mut ext = if is_cairo { "png" } else { "ppm" };
     let mut fmt = if is_cairo { "PNG" } else { "PPM" };
+    let mut output_formats = std::collections::HashSet::new();
     let mut explicit_container = is_cairo;
     let mut singlefile = false;
     let mut first_p = 1usize;
@@ -12242,17 +12243,20 @@ pub fn cmd_pdftoppm(
             "-png" => {
                 ext = "png";
                 fmt = "PNG";
+                output_formats.insert(fmt);
                 explicit_container = true;
             }
             "-jpeg" | "-jpg" | "-jpegcmyk" => {
                 jpeg_cmyk |= arg == "-jpegcmyk";
                 ext = "jpg";
                 fmt = "JPEG";
+                output_formats.insert(fmt);
                 explicit_container = true;
             }
             "-tiff" => {
                 ext = "tif";
                 fmt = "TIFF";
+                output_formats.insert(fmt);
                 explicit_container = true;
             }
             "-ppm" => {
@@ -12276,21 +12280,25 @@ pub fn cmd_pdftoppm(
             "-svg" => {
                 ext = "svg";
                 fmt = "SVG";
+                output_formats.insert(fmt);
                 explicit_container = true;
             }
             "-eps" => {
                 ext = "eps";
                 fmt = "EPS";
+                output_formats.insert(fmt);
                 explicit_container = true;
             }
             "-ps" => {
                 ext = "ps";
                 fmt = "PS";
+                output_formats.insert(fmt);
                 explicit_container = true;
             }
             "-pdf" => {
                 ext = "pdf";
                 fmt = "PDF";
+                output_formats.insert(fmt);
                 explicit_container = true;
             }
             "-singlefile" => singlefile = true,
@@ -12517,6 +12525,12 @@ pub fn cmd_pdftoppm(
         i += 1;
     }
     if is_cairo {
+        if output_formats.is_empty() {
+            return err_out("Error: one of the output format options (-png, -jpeg, -ps, -eps, -pdf, -print, -printdlg, -svg) must be used.\n", 99);
+        }
+        if output_formats.len() > 1 {
+            return err_out("Error: use only one of the output format options (-png, -jpeg, -ps, -eps, -pdf, -printdlg, -print, -svg).\n", 99);
+        }
         if (level2 || level3) && !matches!(ext, "ps" | "eps" | "pdf" | "svg") {
             let flag = if level2 { "-level2" } else { "-level3" };
             return err_out(

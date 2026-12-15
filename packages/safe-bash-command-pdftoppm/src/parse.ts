@@ -381,6 +381,7 @@ export interface PdftocairoPlan {
 export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boolean): Generator<void, PdftocairoPlan | PdftoppmCliResult, void> {
     let cooperativeWork = 63;
     let format: "png" | "jpg" | "tif" | "svg" | "pdf" | "ps" | "eps" = "png";
+    const outputFormats = new Set<PdftocairoPlan["format"]>();
     let grayMode = false;
     let monoMode = false;
     let quiet = false;
@@ -425,27 +426,34 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
         }
         if (arg === "-png") {
             format = "png";
+            outputFormats.add(format);
             forwardedArgs.push("-png");
         }
         else if (arg === "-jpeg" || arg === "-jpg") {
             format = "jpg";
+            outputFormats.add(format);
             forwardedArgs.push("-jpeg");
         }
         else if (arg === "-tiff") {
             format = "tif";
+            outputFormats.add(format);
             forwardedArgs.push("-tiff");
         }
         else if (arg === "-svg") {
             format = "svg";
+            outputFormats.add(format);
         }
         else if (arg === "-pdf") {
             format = "pdf";
+            outputFormats.add(format);
         }
         else if (arg === "-ps") {
             format = "ps";
+            outputFormats.add(format);
         }
         else if (arg === "-eps") {
             format = "eps";
+            outputFormats.add(format);
         }
         else if (arg === "-gray") {
             grayMode = true;
@@ -572,6 +580,12 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
         else {
             positionals.push(arg);
         }
+    }
+    if (outputFormats.size === 0) {
+        return { exitCode: 99, stdout: "", stderr: "Error: one of the output format options (-png, -jpeg, -ps, -eps, -pdf, -print, -printdlg, -svg) must be used.\n" };
+    }
+    if (outputFormats.size > 1) {
+        return { exitCode: 99, stdout: "", stderr: "Error: use only one of the output format options (-png, -jpeg, -ps, -eps, -pdf, -printdlg, -print, -svg).\n" };
     }
     if ((level2 || level3) && (format === "png" || format === "jpg" || format === "tif")) {
         return { exitCode: 99, stdout: "", stderr: `Error: ${level2 ? "-level2" : "-level3"} may only be used with the -ps, -eps, -pdf, or -svg output options.\n` };

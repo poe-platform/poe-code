@@ -1983,15 +1983,23 @@ class CdLookup {
       if (++this.probes > this.limits.maxCdProbes) throw new PublicDiagnostic("cd: probe limit exceeded");
       await this.charge(1);
       this.signal.throwIfAborted();
-      const stat = await statFusePath(fs, operand, { signal: this.signal });
-      this.signal.throwIfAborted();
-      if (stat.type !== "directory") throw new FsError("ENOTDIR", { path });
-      await this.charge(1);
-      this.signal.throwIfAborted();
-      await accessFusePath(fs, operand, ACCESS_MODES.X_OK, { signal: this.signal });
-      this.signal.throwIfAborted();
-      await this.charge(1);
-      const physicalPath = await realpathFusePath(fs, operand, { signal: this.signal });
+      const entry = await resolveFusePath(fs, operand, { signal: this.signal });
+      let failed = false;
+      let physicalPath: string;
+      try {
+        this.signal.throwIfAborted();
+        if (entry.attr.type !== "directory") throw new FsError("ENOTDIR", { path });
+        await this.charge(1);
+        this.signal.throwIfAborted();
+        await fs.access(entry.ino, ACCESS_MODES.X_OK, { signal: this.signal });
+        this.signal.throwIfAborted();
+        await this.charge(1);
+        try { physicalPath = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(entry.canonicalPath.bytes()); }
+        catch (cause) { throw new FsError("ENOTSUP", { syscall: "realpath", cause, message: "path cannot be represented as UTF-8" }); }
+      } catch (error) { failed = true; throw error; }
+      finally {
+        await entry.forget().catch(error => { if (!failed) throw error; });
+      }
       this.signal.throwIfAborted();
       await this.scan(physicalPath);
       if (physical) path = physicalPath;

@@ -57,14 +57,12 @@ it(`preserves separate ${brackets} brackets with combine=${combine} in ODT`, asy
   assert.deepEqual(input, original);
   const runs = inspect(files.get("/source.odt")!);
   assert.equal(runs.map(run => run.text).join(""), "Before AB CD After");
-  if (pair || combine) {
-    assert.deepEqual(runs.map(run => run.text), ["Before ", "AB CD", " After"]);
-    assert.equal(runs[1]!.combine, combine ? "lines" : "none");
-    assert.equal(attr(runs[1]!.properties, "text-combine-start-char") ?? "", pair![0] ?? "");
-    assert.equal(attr(runs[1]!.properties, "text-combine-end-char") ?? "", pair![1] ?? "");
-  }
+  assert.deepEqual(runs.map(run => run.text), ["Before ", "AB CD", " After"]);
+  assert.equal(runs[1]!.combine, combine ? "lines" : "none");
+  assert.equal(attr(runs[1]!.properties, "text-combine-start-char") ?? "", pair![0] ?? "");
+  assert.equal(attr(runs[1]!.properties, "text-combine-end-char") ?? "", pair![1] ?? "");
   for (const run of runs.filter(run => run.text !== "AB CD")) {
-    assert.equal(run.combine, "none");
+    assert.equal(run.combine, undefined);
     assert.equal(attr(run.properties, "text-combine-start-char") ?? "", "");
     assert.equal(attr(run.properties, "text-combine-end-char") ?? "", "");
   }
@@ -79,7 +77,7 @@ it(`preserves ${kind} combined character layout in ODT`, async () => {
   assert.deepEqual(input, original);
   const runs = inspect(files.get("/source.odt")!);
   assert.deepEqual(runs.map(({text, combine}) => ({text, combine})), [
-    {text: "Before ", combine: "none"}, {text: "AB CD", combine}, {text: " After", combine: "none"}
+    {text: "Before ", combine: undefined}, {text: "AB CD", combine}, {text: " After", combine: undefined}
   ]);
   for (const run of runs) {
     assert.equal(attr(run.properties, "font-family"), "Arial");
@@ -90,14 +88,14 @@ it(`preserves ${kind} combined character layout in ODT`, async () => {
 it("keeps inherited combine, explicit resets and surrounding Unicode in streamed table cells", async () => {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   const cases = [
-    ["Before ", "", "none"],
+    ["Before ", "", undefined],
     [" café  🙂 ".repeat(2000), '<w:rStyle w:val="Child"/>', "lines"],
     ["Omitted", '<w:rStyle w:val="Child"/><w:eastAsianLayout/>', "none"],
-    ["Between", "", "none"],
+    ["Between", "", undefined],
     ["Reset", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combine="0"/>', "none"],
     ["No brackets", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combine="1" w:combineBrackets="none"/>', "lines"],
     ["Combined", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combine="1" w:combineBrackets="square"/>', "lines"],
-    [" After", "", "none"]
+    [" After", "", undefined]
   ] as const;
   const input = createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:tbl><w:tr><w:tc><w:p>${cases.map(([text, properties]) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:b/><w:i/><w:color w:val="123456"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p></w:tc></w:tr></w:tbl></w:body></w:document>`),
@@ -163,7 +161,7 @@ it(`keeps bracketed combine export bounded and publication atomic (${mode})`, as
       assert.equal(attr(runs[1]!.properties, "text-combine-start-char"), "<");
       assert.equal(attr(runs[1]!.properties, "text-combine-end-char"), ">");
       assert.deepEqual(runs.map(({text, combine}) => ({text, combine})), [
-        {text: "Before ", combine: "none"}, {text: "AB CD", combine: "lines"}, {text: " After", combine: "none"}
+        {text: "Before ", combine: undefined}, {text: "AB CD", combine: "lines"}, {text: " After", combine: undefined}
       ]);
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}

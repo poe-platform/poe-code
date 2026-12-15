@@ -645,8 +645,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const shadow = !reference && !math && !image && Boolean(await runProperties?.shadows.get(BigInt(run.name.start)));
         const retainedEmphasis = !reference && !math && !image ? await runProperties?.emphasis.get(BigInt(run.name.start)) : undefined;
         const emphasis = retainedEmphasis === 0n ? 5 : Number(retainedEmphasis ?? 0n);
-        const combineBrackets = Object.keys(docxCombineBrackets)[Number(await runProperties?.combineBrackets.get(BigInt(run.name.start)) ?? 0n)];
-        const combine = !reference && !math && !image && Boolean(inherited & (1n << 51n));
+        const combineLayout = await runProperties?.combineBrackets.get(BigInt(run.name.start));
+        const combineBrackets = Object.keys(docxCombineBrackets)[Number(combineLayout ?? 1n) - 1];
+        const combine = !reference && !math && !image && combineLayout !== undefined ? Boolean(inherited & (1n << 51n)) : undefined;
         const retainedRotation = !reference && !math && !image ? await runProperties?.rotations.get(BigInt(run.name.start)) : undefined;
         const rotation = retainedRotation === undefined ? undefined : retainedRotation === 2n;
         const horizontalScale = !reference && !math && !image ? Number((inherited >> 52n) & 1023n) : 0;
@@ -673,7 +674,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const characterStyleUnderline = underlineOwner === undefined ? undefined : underlineOwner === 1n;
         const characterStyleSize = characterStyle && Boolean(await runProperties?.characterStyleSizes.get(BigInt(run.name.start))) || undefined;
         const characterStyleColor = characterStyle && Boolean(await runProperties?.characterStyleColors.get(BigInt(run.name.start))) || undefined;
-        if (characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
+        if (characterStyle || language || documentField || hidden !== undefined || caps || ruby || combine !== undefined || rotation !== undefined || fontFamilyAsian || fontFamilyCs || boldCs || italicCs || sizeCs || runBorder || borderNone || imprint || shadow || shading !== undefined || emboss || emphasis || outline || horizontalScale || characterSpacing || inherited & (16n | 65536n) || fontFamily || bold || italic || strike || underline || color || highlight || verticalAlign || position !== undefined || size !== undefined || uri?.size || math || image !== undefined || pageField || reference) {
           const equation = math ? await literal(JSON.stringify(math)) : image;
           const endnote = name === "endnoteReference" ? await endnoteReferences.get(await literal(String(span.position))) : undefined;
           const bytes = new Uint8Array(120), view = new DataView(bytes.buffer);
@@ -694,9 +695,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           bytes[87] = underline;
           bytes[88] = image ? 3 : 0;
           const background = highlight || (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
-          if (!image && !math && (targetFrame || tooltip || baselineReset || characterStyle || shadingNone || language || documentField || hidden !== undefined || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
+          if (!image && !math && (targetFrame || tooltip || baselineReset || characterStyle || shadingNone || language || documentField || hidden !== undefined || combine === false || rotation === false || customMark || endnote || ruby || combine && combineBrackets !== "none" || runBorder || borderNone || sizeCs || italicCs || boldCs || fontFamilyAsian || fontFamilyCs || pageField === "PAGE" && background)) {
             bytes[118] |= 2;
-            const payload = await literal(JSON.stringify({targetFrame, tooltip, baselineReset, characterStyle, characterStyleColor, characterStyleSize, characterStyleFont, characterStyleUnderline, characterStyleBold, characterStyleItalic, language, documentField, hidden, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
+            const payload = await literal(JSON.stringify({targetFrame, tooltip, baselineReset, characterStyle, characterStyleColor, characterStyleSize, characterStyleFont, characterStyleUnderline, characterStyleBold, characterStyleItalic, language, documentField, hidden, combine, rotation, customNoteLabel: customMark?.text, endnote: endnote ? {...JSON.parse(new TextDecoder().decode(await storage.read(endnote.position, endnote.size))), source: run.first} : undefined, ruby, combineBrackets, fontFamilyAsian, fontFamilyCs, boldCs, italicCs, sizeCs: sizeCs || undefined, border: runBorder, borderNone: borderNone || undefined, shadingNone: shadingNone || undefined, shading: background, pageFieldSource: pageField === "PAGE" ? run.name.start : undefined}));
             view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
           }
           if (background && !image && !math && !(bytes[118] & 2)) {
@@ -1249,8 +1250,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                         const size = Number(((inherited ?? 0n) >> 5n) & 2047n) / 2;
                         if (size) style.size = size;
                         style.autoKerning = Boolean((inherited ?? 0n) & 65536n);
-                        style.combineBrackets = Object.keys(docxCombineBrackets)[Number(await storyRuns?.combineBrackets.get(BigInt(element.name.start)) ?? 0n)];
-                        style.combine = Boolean((inherited ?? 0n) & (1n << 51n));
+                        const combineLayout = await storyRuns?.combineBrackets.get(BigInt(element.name.start));
+                        style.combineBrackets = Object.keys(docxCombineBrackets)[Number(combineLayout ?? 1n) - 1];
+                        style.combine = combineLayout !== undefined ? Boolean((inherited ?? 0n) & (1n << 51n)) : undefined;
                         style.horizontalScale = Number(((inherited ?? 0n) >> 52n) & 1023n) || undefined;
                         style.characterSpacing = Number(await storyRuns?.spacing.get(BigInt(element.name.start)) ?? 2147483648n) - 2147483648;
                         const alignment = ((inherited ?? 0n) >> 48n & 3n);
@@ -1590,12 +1592,14 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                     boldCs: Boolean(await noteRuns?.boldsCs.get(BigInt(element.name.start))),
                     italicCs: Boolean(await noteRuns?.italicsCs.get(BigInt(element.name.start)))
                   };
-                  const combineBrackets = Object.keys(docxCombineBrackets)[Number(await noteRuns?.combineBrackets.get(BigInt(element.name.start)) ?? 0n)];
+                  const combineLayout = await noteRuns?.combineBrackets.get(BigInt(element.name.start));
+                  const combineBrackets = Object.keys(docxCombineBrackets)[Number(combineLayout ?? 1n) - 1];
+                  const combine = combineLayout !== undefined ? Boolean(properties & (1n << 51n)) : undefined;
                   const supportedBorder = border && border.style !== "thick" && border.style !== "dotDotDash" && border.style !== "dotDash" ? border : undefined;
                   const hidden = documentBlocks.preserveHiddenText ? properties & (1n << 50n) ? true : directHidden : undefined;
-                  if (hidden !== undefined || rotation === 1n || ruby || combineBrackets !== "none" || supportedBorder || complex.fontFamilyCs || complex.sizeCs || complex.boldCs || complex.italicCs) {
+                  if (hidden !== undefined || combine === false || rotation === 1n || ruby || combineBrackets !== "none" || supportedBorder || complex.fontFamilyCs || complex.sizeCs || complex.boldCs || complex.italicCs) {
                     bytes[118]! |= 2; bytes[88]! &= ~2;
-                    const payload = await literal(JSON.stringify({hidden, rotation: rotation === undefined ? undefined : rotation === 2n, ruby, combineBrackets, border: supportedBorder, shading: highlight, ...complex}));
+                    const payload = await literal(JSON.stringify({hidden, combine, rotation: rotation === undefined ? undefined : rotation === 2n, ruby, combineBrackets, border: supportedBorder, shading: highlight, ...complex}));
                     view.setFloat64(48, payload.position); view.setFloat64(56, payload.size);
                   }
                   if (name === "tab" && bytes[87]) bytes[88]! |= 8;

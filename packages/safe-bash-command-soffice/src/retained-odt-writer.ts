@@ -286,7 +286,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
             (active.characterSpacing ? ` fo:letter-spacing="${active.characterSpacing / 20}pt"` : "") +
             (active.horizontalScale ? ` style:text-scale="${active.horizontalScale}%"` : "") +
             (active.rotation !== undefined ? ` style:text-rotation-angle="${active.rotation ? 90 : 0}" style:text-rotation-scale="line-height"` : "") +
-            ` style:text-combine="${active.combine ? "lines" : "none"}"` +
+            (active.combine !== undefined ? ` style:text-combine="${active.combine ? "lines" : "none"}"` : "") +
             (brackets ? ` style:text-combine-start-char="${escape(brackets[0]!)}" style:text-combine-end-char="${escape(brackets[1]!)}"` : "") +
             (active.emphasis !== undefined ? ` style:text-emphasize="${["none", "dot above", "circle above", "accent above", "dot below"][active.emphasis]}"` : "") +
             (active.outline ? ' style:text-outline="true"' : "") +

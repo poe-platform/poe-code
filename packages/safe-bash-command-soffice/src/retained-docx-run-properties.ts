@@ -178,7 +178,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const property = pdf && await child(owner, properties, "eastAsianLayout");
       if (!property) return undefined;
       const value = await attribute(owner, property, "combineBrackets");
-      return BigInt(Math.max(0, Object.keys(docxCombineBrackets).indexOf(value ? await small(owner.text(value)) : "none")));
+      // Zero is absent; one-based bracket kinds retain an authored combine reset.
+      return BigInt(Math.max(0, Object.keys(docxCombineBrackets).indexOf(value ? await small(owner.text(value)) : "none")) + 1);
     };
     const combine = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {
       const property = pdf && await child(owner, properties, "eastAsianLayout");

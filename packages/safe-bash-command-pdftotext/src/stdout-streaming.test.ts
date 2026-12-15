@@ -3,7 +3,7 @@ import { test, type TestContext } from "node:test";
 import { PdfDocument, PdfError, PdfRetainedPage } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
 import type { FuseFileHandle, FuseFileSystem } from "@poe-code/safe-fs/contracts";
-import { mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { openFuseFile, mkdirFusePath, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createBytePipe } from "safe-bash-contracts/io";
 import { createPdftotextCommand, pdftotext } from "./index.js";
@@ -127,5 +127,96 @@ for (const execute of [createPdftotextCommand().execute, pdftotext]) test(`named
   assert.equal((await execute({ ...f.context, stdout: pipe.writable })).exitCode, 0);
   assert.deepEqual(f.pages, [0, 1]);
   assert.equal(new TextDecoder().decode(await readFuseFile(f.fs, "/output.txt")), "page 1: café\n\fpage 2: café\n\f");
+  await f.clean();
+});
+
+for (const encoding of ["UTF-8", "UTF-16"]) for (const eol of ["unix", "dos", "mac"]) {
+  test(`stdout batches tiny fragments at encoded line and page boundaries: ${encoding} ${eol}`, async t => {
+    const f = await fixture(t, ["-raw", "-enc", encoding, "-eol", eol]);
+    // These code points contain 0A/0C/0D in either UTF-16 byte, but are not separators.
+    const line = "ċĊč਀ఀഀ café ".repeat(20), tail = "tail";
+    let fragments = 0;
+    t.mock.method(PdfRetainedPage.prototype, "streamRawText", async function* () {
+      const reused = new Uint8Array(1);
+      for (const byte of new TextEncoder().encode(line + "\n" + tail)) {
+        reused[0] = byte; fragments++; yield reused;
+      }
+    });
+    let writes = 0, offset = 0n;
+    const file = await openFuseFile(f.fs, "/output.txt", { flag: "w" });
+    f.context.stdout.write = async bytes => {
+      writes++;
+      offset += BigInt(await f.fs.write!(file.ino, file.fh, offset, bytes));
+    };
+    try {
+      assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, 0);
+    } finally { await file.release(); }
+    const ending = eol === "unix" ? "\n" : eol === "dos" ? "\r\n" : "\r";
+    const expected = (line + ending + tail + "\f").repeat(2);
+    const bytes = await readFuseFile(f.fs, "/output.txt");
+    assert.equal(new TextDecoder(encoding === "UTF-16" ? "utf-16be" : "utf-8").decode(bytes), expected);
+    assert.equal(writes, 4);
+    assert.ok(fragments > writes * 100);
+    await f.clean();
+  });
+}
+
+test("stdout bounds a long unterminated line and waits before consuming more fragments", async t => {
+  const f = await fixture(t, ["-raw", "-nopgbrk", "-l", "1"]);
+  const text = "x".repeat(50_000);
+  let resumed = false;
+  t.mock.method(PdfRetainedPage.prototype, "streamRawText", async function* () {
+    yield new TextEncoder().encode(text);
+    resumed = true;
+    yield new TextEncoder().encode("tail");
+  });
+  f.context.stdout.write = async bytes => {
+    assert.ok(bytes.length <= 16 * 1024);
+    if (f.chunks.length === 0) {
+      await new Promise<void>(resolve => setImmediate(resolve));
+      assert.equal(resumed, false);
+    }
+    f.chunks.push(bytes.slice());
+  };
+  assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, 0);
+  assert.equal(Buffer.concat(f.chunks).toString(), text + "tail");
+  assert.equal(f.chunks.length, 4);
+  await f.clean();
+});
+
+test("stdout preserves a buffered partial line before an extraction error", async t => {
+  const f = await fixture(t, ["-raw"]);
+  t.mock.method(PdfRetainedPage.prototype, "streamRawText", async function* () {
+    yield new TextEncoder().encode("partial");
+    yield new TextEncoder().encode(" prefix");
+    throw new PdfError("E_PARSE", "broken mid-line");
+  });
+  assert.equal((await createPdftotextCommand().execute(f.context)).exitCode, 1);
+  assert.equal(Buffer.concat(f.chunks).toString(), "partial prefix");
+  assert.equal(f.chunks.length, 1);
+  assert.ok(Buffer.concat(f.errors).toString().includes("broken mid-line"));
+  await f.clean();
+});
+
+for (const failure of ["output limit", "sink failure"]) test(`stdout preserves accepted batches without retrying a ${failure}`, async t => {
+  const f = await fixture(t, ["-raw"]), reason = new Error(failure);
+  let produced = 0, closed = false, writes = 0;
+  t.mock.method(PdfRetainedPage.prototype, "streamRawText", async function* () {
+    try {
+      for (const text of ["first", " line", "\n", "second", " line", "\n", "unreachable"]) {
+        produced++; yield new TextEncoder().encode(text);
+      }
+    } finally { closed = true; }
+  });
+  f.context.stdout.write = async bytes => {
+    writes++;
+    if (failure === "output limit" ? Buffer.concat(f.chunks).length + bytes.length > 11 : writes === 2) throw reason;
+    f.chunks.push(bytes.slice());
+  };
+  await assert.rejects(async () => createPdftotextCommand().execute(f.context), error => error === reason);
+  assert.equal(Buffer.concat(f.chunks).toString(), "first line\n");
+  assert.equal(writes, 2);
+  assert.equal(produced, 6);
+  assert.equal(closed, true);
   await f.clean();
 });

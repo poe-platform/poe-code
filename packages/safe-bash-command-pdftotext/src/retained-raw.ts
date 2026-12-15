@@ -159,7 +159,45 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
     let producerFailed = false;
     try {
       if (outputPath === "-") {
-        for await (const bytes of producer) await writeBytes(stdout, bytes, signal);
+        const capacity = 16 * 1024;
+        const release = context.memoryBudget?.reserve(capacity);
+        try {
+          const buffer = new Uint8Array(capacity);
+          const width = plan.encoding === "UTF-16" ? 2 : 1;
+          const newline = !plan.htmlmeta && !plan.tsv && !plan.bbox && plan.eol === "mac" ? 13 : 10;
+          let used = 0;
+          for (;;) {
+            signal.throwIfAborted();
+            let next: IteratorResult<Uint8Array, void>;
+            try { next = await producer.next(); }
+            catch (failure) {
+              // Extraction may fail mid-line. Preserve the already produced prefix,
+              // but never retry a failed sink write or flush after cancellation.
+              if (used) await writeBytes(stdout, buffer.subarray(0, used), signal);
+              throw failure;
+            }
+            if (next.done) break;
+            const bytes = next.value;
+            for (let start = 0; start < bytes.length;) {
+              const limit = Math.min(bytes.length, start + capacity - used);
+              let end = start, boundary = false;
+              while (end < limit) {
+                // UTF-16 output is big-endian and each encoded fragment contains
+                // complete code units; a lone 0A/0C byte is not a separator.
+                const code = width === 2 ? bytes[end]! * 256 + bytes[end + 1]! : bytes[end]!;
+                end += width;
+                if (code === newline || code === 12) { boundary = true; break; }
+              }
+              buffer.set(bytes.subarray(start, end), used);
+              used += end - start; start = end;
+              if (boundary || used === capacity) {
+                await writeBytes(stdout, buffer.subarray(0, used), signal);
+                used = 0;
+              }
+            }
+          }
+          if (used) await writeBytes(stdout, buffer.subarray(0, used), signal);
+        } finally { release?.(); }
       } else {
         result = await PdfFileSource.fromStream(storage.fs, directory, producer, { signal, ...(memoryBudget ? { memoryBudget } : {}) });
       }

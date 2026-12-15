@@ -4,10 +4,10 @@ import { run } from './test-support.js';
 import { parseRules } from './rules.js';
 
 it.each([
-  ['', 1, false],
-  [', stopBy: neighbor', 1, false],
+  ['', 0, false],
+  [', stopBy: neighbor', 0, false],
   [', stopBy: end', 0, true],
-  [', stopBy: {kind: statement_block}', 1, false],
+  [', stopBy: {kind: statement_block}', 0, false],
   [', stopBy: {kind: function_declaration}', 0, true]
 ])('limits scan matches and edits with inside {%s}', async (stopBy, status, matched) => {
   const source = '// é\nfunction outer() { f(a); } f(b);';

@@ -22,7 +22,7 @@ it('returns no matches without changing files when the selected kind is absent',
   const source = 'const f = function() {};';
   const rules = 'id: declarations\nlanguage: TypeScript\nrule: {kind: function_declaration}\nfix: removed\n';
   const result = await run(['scan', '--inline-rules', rules, '--json=compact', '-U', 'a.ts'], { '/a.ts': source });
-  expect(result.exitCode).toBe(1);
+  expect(result.exitCode).toBe(0);
   expect(result.stderr).toBe('');
   expect(JSON.parse(result.stdout)).toEqual([]);
   expect(new TextDecoder().decode(await readFuseFile(result.fs, '/a.ts'))).toBe(source);

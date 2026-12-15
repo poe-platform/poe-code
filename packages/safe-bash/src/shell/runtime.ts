@@ -6153,7 +6153,7 @@ export class Runtime {
             }
           }
         }
-        if (functionCommand) {
+        if (words.length) {
           // Append uses the outer value's attributes before creating the temporary binding.
           if (assignment.append) value = await this.attributeValue(state, assignment.name, value, io);
           state.variableAttributes?.delete(assignment.name);

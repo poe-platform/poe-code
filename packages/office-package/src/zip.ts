@@ -408,343 +408,347 @@ export function createZipCodec(runtime: ZipRuntime = defaults, profile: ZipProfi
       async read(position, maximum) {return snapshot.subarray(position, position + maximum);}
     } : input as ZipSource;
     const view = new ZipWindow(source, chunkSize, signal, yieldTurn, fail);
-    let end = -1;
-    const lower = Math.max(0, length - 22 - 65535);
-    let windowStart = length;
-    for (let offset = length - 22; offset >= lower; offset--) {
-      if (offset < windowStart) {
-        windowStart = Math.max(lower, offset - chunkSize + 1);
-        // Include the preceding ZIP64 locator and the full candidate end record.
-        await view.load(Math.max(0, windowStart - 20), offset + 22);
+    try {
+      let end = -1;
+      const lower = Math.max(0, length - 22 - 65535);
+      let windowStart = length;
+      for (let offset = length - 22; offset >= lower; offset--) {
+        if (offset < windowStart) {
+          windowStart = Math.max(lower, offset - chunkSize + 1);
+          // Include the preceding ZIP64 locator and the full candidate end record.
+          await view.load(Math.max(0, windowStart - 20), offset + 22);
+        }
+        if ((length - offset) % 4096 === 0) await yieldTurn(signal);
+        if (
+          view.getUint32(offset, true) === 0x06054b50 &&
+          offset + 22 + view.getUint16(offset + 20, true) === length
+        ) {
+          const size = view.getUint32(offset + 12, true);
+          const start = view.getUint32(offset + 16, true);
+          const zip64 =
+            size === 0xffffffff ||
+            start === 0xffffffff ||
+            view.getUint16(offset + 10, true) === 65535 ||
+            (offset >= 20 && view.getUint32(offset - 20, true) === 0x07064b50);
+          if (!zip64 && start + size !== offset) continue;
+          if (end !== -1) fail("ZIP ambiguous end records");
+          end = offset;
+        }
       }
-      if ((length - offset) % 4096 === 0) await yieldTurn(signal);
+      if (end === -1) fail("ZIP truncated or missing end of central directory");
+      await view.load(Math.max(0, end - 20), end + 22);
+      let members = view.getUint16(end + 10, true);
+      let centralSize = view.getUint32(end + 12, true);
+      let centralStart = view.getUint32(end + 16, true);
+      let centralEnd = end;
+      const locator = end - 20;
+      const hasLocator = locator >= 0 && view.getUint32(locator, true) === 0x07064b50;
+      const diskMembers = view.getUint16(end + 8, true);
       if (
-        view.getUint32(offset, true) === 0x06054b50 &&
-        offset + 22 + view.getUint16(offset + 20, true) === length
+        view.getUint16(end + 4, true) ||
+        view.getUint16(end + 6, true) ||
+        (!hasLocator && diskMembers !== members)
+      )
+        fail("ZIP multi-disk or inconsistent member count is unsupported");
+      if (
+        members === 65535 ||
+        centralSize === 0xffffffff ||
+        centralStart === 0xffffffff ||
+        hasLocator
       ) {
-        const size = view.getUint32(offset + 12, true);
-        const start = view.getUint32(offset + 16, true);
-        const zip64 =
-          size === 0xffffffff ||
-          start === 0xffffffff ||
-          view.getUint16(offset + 10, true) === 65535 ||
-          (offset >= 20 && view.getUint32(offset - 20, true) === 0x07064b50);
-        if (!zip64 && start + size !== offset) continue;
-        if (end !== -1) fail("ZIP ambiguous end records");
-        end = offset;
+        if (!profile.zip64) fail("ZIP64 is unsupported");
+        if (
+          !hasLocator ||
+          view.getUint32(locator + 4, true) ||
+          view.getUint32(locator + 16, true) !== 1
+        )
+          fail("ZIP invalid or multi-disk ZIP64 locator");
+        const record = wide(view, locator + 8, length, "ZIP64 offset", true);
+        if (record + 56 > locator) fail("ZIP truncated ZIP64 end record");
+        await view.load(record, record + 56);
+        if (view.getUint32(record, true) !== 0x06064b50) fail("ZIP truncated ZIP64 end record");
+        const recordSize = wide(view, record + 4, length, "ZIP64 record", true);
+        if (recordSize < 44 || record + 12 + recordSize !== locator)
+          fail("ZIP inconsistent ZIP64 end span");
+        if (
+          view.getUint16(record + 14, true) !== 45 ||
+          view.getUint32(record + 16, true) ||
+          view.getUint32(record + 20, true)
+        )
+          fail("ZIP unsupported ZIP64 version or multi-disk record");
+        const count = wide(view, record + 32, limits.maxMembers, "member");
+        if (wide(view, record + 24, limits.maxMembers, "member") !== count)
+          fail("ZIP inconsistent ZIP64 member counts");
+        const size = wide(view, record + 40, length, "central byte", true);
+        const start = wide(view, record + 48, length, "central offset", true);
+        if (
+          (diskMembers !== 65535 && diskMembers !== count) ||
+          (members !== 65535 && members !== count) ||
+          (centralSize !== 0xffffffff && centralSize !== size) ||
+          (centralStart !== 0xffffffff && centralStart !== start)
+        )
+          fail("ZIP classic/ZIP64 end disagreement");
+        members = count;
+        centralSize = size;
+        centralStart = start;
+        centralEnd = record;
       }
-    }
-    if (end === -1) fail("ZIP truncated or missing end of central directory");
-    await view.load(Math.max(0, end - 20), end + 22);
-    let members = view.getUint16(end + 10, true);
-    let centralSize = view.getUint32(end + 12, true);
-    let centralStart = view.getUint32(end + 16, true);
-    let centralEnd = end;
-    const locator = end - 20;
-    const hasLocator = locator >= 0 && view.getUint32(locator, true) === 0x07064b50;
-    const diskMembers = view.getUint16(end + 8, true);
-    if (
-      view.getUint16(end + 4, true) ||
-      view.getUint16(end + 6, true) ||
-      (!hasLocator && diskMembers !== members)
-    )
-      fail("ZIP multi-disk or inconsistent member count is unsupported");
-    if (
-      members === 65535 ||
-      centralSize === 0xffffffff ||
-      centralStart === 0xffffffff ||
-      hasLocator
-    ) {
-      if (!profile.zip64) fail("ZIP64 is unsupported");
-      if (
-        !hasLocator ||
-        view.getUint32(locator + 4, true) ||
-        view.getUint32(locator + 16, true) !== 1
-      )
-        fail("ZIP invalid or multi-disk ZIP64 locator");
-      const record = wide(view, locator + 8, length, "ZIP64 offset", true);
-      if (record + 56 > locator) fail("ZIP truncated ZIP64 end record");
-      await view.load(record, record + 56);
-      if (view.getUint32(record, true) !== 0x06064b50) fail("ZIP truncated ZIP64 end record");
-      const recordSize = wide(view, record + 4, length, "ZIP64 record", true);
-      if (recordSize < 44 || record + 12 + recordSize !== locator)
-        fail("ZIP inconsistent ZIP64 end span");
-      if (
-        view.getUint16(record + 14, true) !== 45 ||
-        view.getUint32(record + 16, true) ||
-        view.getUint32(record + 20, true)
-      )
-        fail("ZIP unsupported ZIP64 version or multi-disk record");
-      const count = wide(view, record + 32, limits.maxMembers, "member");
-      if (wide(view, record + 24, limits.maxMembers, "member") !== count)
-        fail("ZIP inconsistent ZIP64 member counts");
-      const size = wide(view, record + 40, length, "central byte", true);
-      const start = wide(view, record + 48, length, "central offset", true);
-      if (
-        (diskMembers !== 65535 && diskMembers !== count) ||
-        (members !== 65535 && members !== count) ||
-        (centralSize !== 0xffffffff && centralSize !== size) ||
-        (centralStart !== 0xffffffff && centralStart !== start)
-      )
-        fail("ZIP classic/ZIP64 end disagreement");
-      members = count;
-      centralSize = size;
-      centralStart = start;
-      centralEnd = record;
-    }
-    if (centralStart + centralSize !== centralEnd)
-      fail("ZIP invalid central directory span or unsupported ZIP64/trailing records");
-    number(members, limits.maxMembers, "member");
-    number(length - end - 22, limits.maxTextBytes, "archive comment");
-    const comment = await view.read(end + 22, length - end - 22);
-    const entries: ZipStreamEntry[] = [];
-    const spans: Array<{ start: number; end: number }> = [];
-    const names = new Set<string>();
-    const diskNames = scan && profile.rejectDuplicateNames ? new ZipDirectoryIndex(scan.storage) : undefined;
-    const diskSpans = scan ? new ZipDirectoryIndex(scan.storage) : undefined;
-    let offset = centralStart;
-    let total = 0;
-    for (let index = 0; index < members; index++) {
-      await yieldTurn(signal);
-      if (offset + 46 > centralEnd) fail("ZIP truncated or invalid central header");
-      await view.load(offset, offset + 46);
-      if (view.getUint32(offset, true) !== 0x02014b50) fail("ZIP truncated or invalid central header");
-      const versionMadeBy = view.getUint16(offset + 4, true);
-      const version = view.getUint16(offset + 6, true);
-      const flags = view.getUint16(offset + 8, true);
-      const method = view.getUint16(offset + 10, true);
-      format(method, flags, version);
-      const dosTime = view.getUint16(offset + 12, true);
-      const dosDate = view.getUint16(offset + 14, true);
-      const checksum = view.getUint32(offset + 16, true);
-      let compressedSize = view.getUint32(offset + 20, true);
-      let size = view.getUint32(offset + 24, true);
-      const extendedSize = compressedSize === 0xffffffff || size === 0xffffffff;
-      const nameLength = view.getUint16(offset + 28, true);
-      const extraLength = view.getUint16(offset + 30, true);
-      const commentLength = view.getUint16(offset + 32, true);
-      const internalAttributes = view.getUint16(offset + 36, true);
-      if (internalAttributes & ~1) fail("ZIP unsupported internal attributes");
-      const externalAttributes = view.getUint32(offset + 38, true);
-      let local = view.getUint32(offset + 42, true);
-      const next = offset + 46 + nameLength + extraLength + commentLength;
-      if (next > centralEnd) fail("ZIP truncated central metadata");
-      number(commentLength, limits.maxTextBytes, "entry comment");
-      await view.load(offset, next);
-      const rawName = view.subarray(offset + 46, offset + 46 + nameLength);
-      let centralExtra = view.subarray(offset + 46 + nameLength, next - commentLength);
-      const comment = view.subarray(next - commentLength, next);
-      if (flags & 0x800) text(comment);
-      const centralMetadata = extras(centralExtra, rawName, comment, true, limits);
-      const centralWide = extendedFields(centralExtra, [
-        { value: size, sentinel: 0xffffffff, maximum: limits.maxEntryBytes, label: "entry byte" },
-        {
-          value: compressedSize,
-          sentinel: 0xffffffff,
-          maximum: limits.maxArchiveBytes,
-          label: "compressed byte"
-        },
-        {
-          value: local,
-          sentinel: 0xffffffff,
-          maximum: centralStart,
-          label: "local offset",
-          structural: true
-        },
-        {
-          value: view.getUint16(offset + 34, true),
-          sentinel: 65535,
-          maximum: 0xffffffff,
-          label: "disk"
-        }
-      ]);
-      if (centralWide.retained.length !== centralExtra.length && version < 45)
-        fail("ZIP64 requires extraction version 45");
-      [size, compressedSize, local] = centralWide.values as [number, number, number, number];
-      if (centralWide.values[3]) fail("ZIP multi-disk member is unsupported");
-      centralExtra = centralWide.retained;
-      number(size, limits.maxEntryBytes, "entry byte");
-      if (method === 0 && compressedSize !== size) fail("ZIP stored size mismatch");
-      total += size;
-      number(total, limits.maxTotalBytes, "total byte");
-      const name = nameFrom(rawName, flags, centralMetadata, limits);
-      if (diskNames) {
-        if (await diskNames.get(name) !== undefined) fail("ZIP duplicate member name");
-        await diskNames.set(name, 0);
-      } else if (!scan && profile.rejectDuplicateNames) {
-        if (names.has(name)) fail("ZIP duplicate member name");
-        names.add(name);
-      }
-      if (local + 30 > centralStart) fail("ZIP invalid local header span");
-      await view.load(local, local + 30);
-      if (view.getUint32(local, true) !== 0x04034b50) fail("ZIP invalid local header span");
-      if (
-        view.getUint16(local + 4, true) !== version ||
-        view.getUint16(local + 6, true) !== flags ||
-        view.getUint16(local + 8, true) !== method ||
-        view.getUint16(local + 10, true) !== dosTime ||
-        view.getUint16(local + 12, true) !== dosDate
-      )
-        fail("ZIP central/local metadata mismatch");
-      const localNameLength = view.getUint16(local + 26, true);
-      const localExtraLength = view.getUint16(local + 28, true);
-      const payloadStart = local + 30 + localNameLength + localExtraLength;
-      let payloadEnd = payloadStart + compressedSize;
-      if (payloadEnd > centralStart) fail("ZIP truncated or overlapping local payload");
-      await view.load(local, payloadStart);
-      const localName = view.subarray(local + 30, local + 30 + localNameLength);
-      if (!equal(rawName, localName)) fail("ZIP central/local filename mismatch");
-      let localExtra = view.subarray(local + 30 + localNameLength, payloadStart);
-      const localMetadata = extras(localExtra, localName, comment, false, limits);
-      const localWide = extendedFields(localExtra, [
-        {
-          value: view.getUint32(local + 22, true),
-          sentinel: 0xffffffff,
-          maximum: limits.maxEntryBytes,
-          label: "entry byte"
-        },
-        {
-          value: view.getUint32(local + 18, true),
-          sentinel: 0xffffffff,
-          maximum: limits.maxArchiveBytes,
-          label: "compressed byte"
-        }
-      ]);
-      if (localWide.retained.length !== localExtra.length && version < 45)
-        fail("ZIP64 requires extraction version 45");
-      localExtra = localWide.retained;
-      const localEffective = nameFrom(localName, flags, localMetadata, limits);
-      if (localMetadata.name !== undefined && localEffective !== name)
-        fail("ZIP central/local Unicode name mismatch");
-      if (
-        centralMetadata.modified !== undefined &&
-        localMetadata.modified !== undefined &&
-        centralMetadata.modified !== localMetadata.modified
-      )
-        fail("ZIP central/local timestamp mismatch");
-      for (const [position, expected] of [
-        [14, checksum],
-        [18, compressedSize],
-        [22, size]
-      ] as const) {
-        const actual =
-          position === 22
-            ? localWide.values[0]!
-            : position === 18
-              ? localWide.values[1]!
-              : view.getUint32(local + position, true);
-        if (actual !== expected && (!(flags & 8) || actual !== 0))
-          fail("ZIP central/local size or CRC mismatch");
-      }
-      if (flags & 8) {
-        const matches: number[] = [];
-        const descriptor64 =
-          extendedSize ||
-          view.getUint32(local + 18, true) === 0xffffffff ||
-          view.getUint32(local + 22, true) === 0xffffffff;
-        await view.load(payloadEnd, Math.min(centralStart, payloadEnd + 24));
-        for (const signed of [false, true]) {
-          const descriptor = payloadEnd + (signed ? 4 : 0);
-          const width = descriptor64 ? 20 : 12;
-          if (
-            descriptor + width <= centralStart &&
-            (!signed || view.getUint32(payloadEnd, true) === 0x08074b50) &&
-            view.getUint32(descriptor, true) === checksum
-          ) {
-            const actualCompressed = descriptor64
-              ? view.getBigUint64(descriptor + 4, true)
-              : BigInt(view.getUint32(descriptor + 4, true));
-            const actualSize = descriptor64
-              ? view.getBigUint64(descriptor + 12, true)
-              : BigInt(view.getUint32(descriptor + 8, true));
-            if (actualCompressed === BigInt(compressedSize) && actualSize === BigInt(size))
-              matches.push(descriptor + width);
-          }
-        }
-        if (matches.length !== 1) fail("ZIP truncated, ambiguous or mismatched data descriptor");
-        payloadEnd = matches[0]!;
-      }
-      const host = versionMadeBy >>> 8;
-      const unixMode = host === 3 || host === 19 ? externalAttributes >>> 16 : 0;
-      const directory = name.endsWith("/");
-      if (Boolean(externalAttributes & 16) && !directory)
-        fail("ZIP conflicting directory attributes");
-      const mode = unixMode || (directory ? 0o040755 : 0o100644);
-      const symlink = (mode & 0o170000) === 0o120000;
-      const modified = dosModified(dosDate, dosTime);
-      const timestamp = centralMetadata.modified ?? localMetadata.modified;
-      if (timestamp !== undefined) modified.setTime(timestamp);
-      const entry: ZipStreamEntry = {
-        name,
-        compressedSize,
-        dataOffset: payloadStart,
-        data: async function* (decodeSignal) {
-          const readSignal = decodeSignal === signal ? signal : AbortSignal.any([signal, decodeSignal]);
-          for (let offset = 0; offset < compressedSize; offset += chunkSize) {
-            yield await view.read(payloadStart + offset, Math.min(chunkSize, compressedSize - offset), readSignal);
-          }
-        },
-        size,
-        method,
-        crc32: checksum,
-        modified,
-        mode,
-        directory,
-        symlink,
-        rawName,
-        localName,
-        comment,
-        localExtra,
-        centralExtra,
-        centralHeaderBytes: next - offset,
-        flags,
-        versionMadeBy,
-        internalAttributes,
-        externalAttributes,
-        dosTime,
-        dosDate
-      };
-      entryBounds(entry, limits);
-      if (scan) {
-        if (await diskSpans!.get(String(local)) !== undefined) fail("ZIP overlapping spans, gaps or self-extracting prefix are unsupported");
-        await diskSpans!.set(String(local), payloadEnd);
-        await scan.onEntry(entry);
-        signal.throwIfAborted();
-      } else {
-        entries.push(entry);
-        spans.push({ start: local, end: payloadEnd });
-      }
-      offset = next;
-    }
-    if (offset !== centralEnd) fail("ZIP central directory size or member count mismatch");
-    spans.sort((first, second) => first.start - second.start);
-    let covered = 0;
-    for (const span of spans) {
-      if (span.start !== covered)
-        fail("ZIP overlapping spans, gaps or self-extracting prefix are unsupported");
-      covered = span.end;
-    }
-    if (diskSpans) {
+      if (centralStart + centralSize !== centralEnd)
+        fail("ZIP invalid central directory span or unsupported ZIP64/trailing records");
+      number(members, limits.maxMembers, "member");
+      number(length - end - 22, limits.maxTextBytes, "archive comment");
+      const comment = await view.read(end + 22, length - end - 22);
+      const entries: ZipStreamEntry[] = [];
+      const spans: Array<{ start: number; end: number }> = [];
+      const names = new Set<string>();
+      const diskNames = scan && profile.rejectDuplicateNames ? new ZipDirectoryIndex(scan.storage) : undefined;
+      const diskSpans = scan ? new ZipDirectoryIndex(scan.storage) : undefined;
+      let offset = centralStart;
+      let total = 0;
       for (let index = 0; index < members; index++) {
         await yieldTurn(signal);
-        const end = await diskSpans.get(String(covered));
-        if (end === undefined || end <= covered) fail("ZIP overlapping spans, gaps or self-extracting prefix are unsupported");
-        covered = end!;
+        if (offset + 46 > centralEnd) fail("ZIP truncated or invalid central header");
+        await view.load(offset, offset + 46);
+        if (view.getUint32(offset, true) !== 0x02014b50) fail("ZIP truncated or invalid central header");
+        const versionMadeBy = view.getUint16(offset + 4, true);
+        const version = view.getUint16(offset + 6, true);
+        const flags = view.getUint16(offset + 8, true);
+        const method = view.getUint16(offset + 10, true);
+        format(method, flags, version);
+        const dosTime = view.getUint16(offset + 12, true);
+        const dosDate = view.getUint16(offset + 14, true);
+        const checksum = view.getUint32(offset + 16, true);
+        let compressedSize = view.getUint32(offset + 20, true);
+        let size = view.getUint32(offset + 24, true);
+        const extendedSize = compressedSize === 0xffffffff || size === 0xffffffff;
+        const nameLength = view.getUint16(offset + 28, true);
+        const extraLength = view.getUint16(offset + 30, true);
+        const commentLength = view.getUint16(offset + 32, true);
+        const internalAttributes = view.getUint16(offset + 36, true);
+        if (internalAttributes & ~1) fail("ZIP unsupported internal attributes");
+        const externalAttributes = view.getUint32(offset + 38, true);
+        let local = view.getUint32(offset + 42, true);
+        const next = offset + 46 + nameLength + extraLength + commentLength;
+        if (next > centralEnd) fail("ZIP truncated central metadata");
+        number(commentLength, limits.maxTextBytes, "entry comment");
+        await view.load(offset, next);
+        const rawName = view.subarray(offset + 46, offset + 46 + nameLength);
+        let centralExtra = view.subarray(offset + 46 + nameLength, next - commentLength);
+        const comment = view.subarray(next - commentLength, next);
+        if (flags & 0x800) text(comment);
+        const centralMetadata = extras(centralExtra, rawName, comment, true, limits);
+        const centralWide = extendedFields(centralExtra, [
+          { value: size, sentinel: 0xffffffff, maximum: limits.maxEntryBytes, label: "entry byte" },
+          {
+            value: compressedSize,
+            sentinel: 0xffffffff,
+            maximum: limits.maxArchiveBytes,
+            label: "compressed byte"
+          },
+          {
+            value: local,
+            sentinel: 0xffffffff,
+            maximum: centralStart,
+            label: "local offset",
+            structural: true
+          },
+          {
+            value: view.getUint16(offset + 34, true),
+            sentinel: 65535,
+            maximum: 0xffffffff,
+            label: "disk"
+          }
+        ]);
+        if (centralWide.retained.length !== centralExtra.length && version < 45)
+          fail("ZIP64 requires extraction version 45");
+        [size, compressedSize, local] = centralWide.values as [number, number, number, number];
+        if (centralWide.values[3]) fail("ZIP multi-disk member is unsupported");
+        centralExtra = centralWide.retained;
+        number(size, limits.maxEntryBytes, "entry byte");
+        if (method === 0 && compressedSize !== size) fail("ZIP stored size mismatch");
+        total += size;
+        number(total, limits.maxTotalBytes, "total byte");
+        const name = nameFrom(rawName, flags, centralMetadata, limits);
+        if (diskNames) {
+          if (await diskNames.get(name) !== undefined) fail("ZIP duplicate member name");
+          await diskNames.set(name, 0);
+        } else if (!scan && profile.rejectDuplicateNames) {
+          if (names.has(name)) fail("ZIP duplicate member name");
+          names.add(name);
+        }
+        if (local + 30 > centralStart) fail("ZIP invalid local header span");
+        await view.load(local, local + 30);
+        if (view.getUint32(local, true) !== 0x04034b50) fail("ZIP invalid local header span");
+        if (
+          view.getUint16(local + 4, true) !== version ||
+          view.getUint16(local + 6, true) !== flags ||
+          view.getUint16(local + 8, true) !== method ||
+          view.getUint16(local + 10, true) !== dosTime ||
+          view.getUint16(local + 12, true) !== dosDate
+        )
+          fail("ZIP central/local metadata mismatch");
+        const localNameLength = view.getUint16(local + 26, true);
+        const localExtraLength = view.getUint16(local + 28, true);
+        const payloadStart = local + 30 + localNameLength + localExtraLength;
+        let payloadEnd = payloadStart + compressedSize;
+        if (payloadEnd > centralStart) fail("ZIP truncated or overlapping local payload");
+        await view.load(local, payloadStart);
+        const localName = view.subarray(local + 30, local + 30 + localNameLength);
+        if (!equal(rawName, localName)) fail("ZIP central/local filename mismatch");
+        let localExtra = view.subarray(local + 30 + localNameLength, payloadStart);
+        const localMetadata = extras(localExtra, localName, comment, false, limits);
+        const localWide = extendedFields(localExtra, [
+          {
+            value: view.getUint32(local + 22, true),
+            sentinel: 0xffffffff,
+            maximum: limits.maxEntryBytes,
+            label: "entry byte"
+          },
+          {
+            value: view.getUint32(local + 18, true),
+            sentinel: 0xffffffff,
+            maximum: limits.maxArchiveBytes,
+            label: "compressed byte"
+          }
+        ]);
+        if (localWide.retained.length !== localExtra.length && version < 45)
+          fail("ZIP64 requires extraction version 45");
+        localExtra = localWide.retained;
+        const localEffective = nameFrom(localName, flags, localMetadata, limits);
+        if (localMetadata.name !== undefined && localEffective !== name)
+          fail("ZIP central/local Unicode name mismatch");
+        if (
+          centralMetadata.modified !== undefined &&
+          localMetadata.modified !== undefined &&
+          centralMetadata.modified !== localMetadata.modified
+        )
+          fail("ZIP central/local timestamp mismatch");
+        for (const [position, expected] of [
+          [14, checksum],
+          [18, compressedSize],
+          [22, size]
+        ] as const) {
+          const actual =
+            position === 22
+              ? localWide.values[0]!
+              : position === 18
+                ? localWide.values[1]!
+                : view.getUint32(local + position, true);
+          if (actual !== expected && (!(flags & 8) || actual !== 0))
+            fail("ZIP central/local size or CRC mismatch");
+        }
+        if (flags & 8) {
+          const matches: number[] = [];
+          const descriptor64 =
+            extendedSize ||
+            view.getUint32(local + 18, true) === 0xffffffff ||
+            view.getUint32(local + 22, true) === 0xffffffff;
+          await view.load(payloadEnd, Math.min(centralStart, payloadEnd + 24));
+          for (const signed of [false, true]) {
+            const descriptor = payloadEnd + (signed ? 4 : 0);
+            const width = descriptor64 ? 20 : 12;
+            if (
+              descriptor + width <= centralStart &&
+              (!signed || view.getUint32(payloadEnd, true) === 0x08074b50) &&
+              view.getUint32(descriptor, true) === checksum
+            ) {
+              const actualCompressed = descriptor64
+                ? view.getBigUint64(descriptor + 4, true)
+                : BigInt(view.getUint32(descriptor + 4, true));
+              const actualSize = descriptor64
+                ? view.getBigUint64(descriptor + 12, true)
+                : BigInt(view.getUint32(descriptor + 8, true));
+              if (actualCompressed === BigInt(compressedSize) && actualSize === BigInt(size))
+                matches.push(descriptor + width);
+            }
+          }
+          if (matches.length !== 1) fail("ZIP truncated, ambiguous or mismatched data descriptor");
+          payloadEnd = matches[0]!;
+        }
+        const host = versionMadeBy >>> 8;
+        const unixMode = host === 3 || host === 19 ? externalAttributes >>> 16 : 0;
+        const directory = name.endsWith("/");
+        if (Boolean(externalAttributes & 16) && !directory)
+          fail("ZIP conflicting directory attributes");
+        const mode = unixMode || (directory ? 0o040755 : 0o100644);
+        const symlink = (mode & 0o170000) === 0o120000;
+        const modified = dosModified(dosDate, dosTime);
+        const timestamp = centralMetadata.modified ?? localMetadata.modified;
+        if (timestamp !== undefined) modified.setTime(timestamp);
+        const entry: ZipStreamEntry = {
+          name,
+          compressedSize,
+          dataOffset: payloadStart,
+          data: async function* (decodeSignal) {
+            const readSignal = decodeSignal === signal ? signal : AbortSignal.any([signal, decodeSignal]);
+            for (let offset = 0; offset < compressedSize; offset += chunkSize) {
+              yield await view.read(payloadStart + offset, Math.min(chunkSize, compressedSize - offset), readSignal);
+            }
+          },
+          size,
+          method,
+          crc32: checksum,
+          modified,
+          mode,
+          directory,
+          symlink,
+          rawName,
+          localName,
+          comment,
+          localExtra,
+          centralExtra,
+          centralHeaderBytes: next - offset,
+          flags,
+          versionMadeBy,
+          internalAttributes,
+          externalAttributes,
+          dosTime,
+          dosDate
+        };
+        entryBounds(entry, limits);
+        if (scan) {
+          if (await diskSpans!.get(String(local)) !== undefined) fail("ZIP overlapping spans, gaps or self-extracting prefix are unsupported");
+          await diskSpans!.set(String(local), payloadEnd);
+          await scan.onEntry(entry);
+          signal.throwIfAborted();
+        } else {
+          entries.push(entry);
+          spans.push({ start: local, end: payloadEnd });
+        }
+        offset = next;
       }
+      if (offset !== centralEnd) fail("ZIP central directory size or member count mismatch");
+      spans.sort((first, second) => first.start - second.start);
+      let covered = 0;
+      for (const span of spans) {
+        if (span.start !== covered)
+          fail("ZIP overlapping spans, gaps or self-extracting prefix are unsupported");
+        covered = span.end;
+      }
+      if (diskSpans) {
+        for (let index = 0; index < members; index++) {
+          await yieldTurn(signal);
+          const end = await diskSpans.get(String(covered));
+          if (end === undefined || end <= covered) fail("ZIP overlapping spans, gaps or self-extracting prefix are unsupported");
+          covered = end!;
+        }
+      }
+      if (covered !== centralStart) fail("ZIP unreferenced local data is unsupported");
+      if (scan) return {members, comment};
+      if (!snapshot) return {entries, comment};
+      const buffered: ZipEntry[] = [];
+      for (const entry of entries) {
+        const data = new Uint8Array(entry.compressedSize);
+        let offset = 0;
+        for await (const chunk of typeof entry.data === "function" ? entry.data(signal) : entry.data) {data.set(chunk, offset); offset += chunk.length;}
+        const {compressedSize: ignoredCompressedSize, dataOffset: ignoredDataOffset, ...metadata} = entry;
+        buffered.push({...metadata, data});
+        await yieldTurn(signal);
+      }
+      return { entries: buffered, comment };
+    } finally {
+      view.clear();
     }
-    if (covered !== centralStart) fail("ZIP unreferenced local data is unsupported");
-    if (scan) return {members, comment};
-    if (!snapshot) return {entries, comment};
-    const buffered: ZipEntry[] = [];
-    for (const entry of entries) {
-      const data = new Uint8Array(entry.compressedSize);
-      let offset = 0;
-      for await (const chunk of typeof entry.data === "function" ? entry.data(signal) : entry.data) {data.set(chunk, offset); offset += chunk.length;}
-      const {compressedSize: ignoredCompressedSize, dataOffset: ignoredDataOffset, ...metadata} = entry;
-      buffered.push({...metadata, data});
-      await yieldTurn(signal);
-    }
-    return { entries: buffered, comment };
   }
 
   async function* decodeZipEntry(

@@ -7,9 +7,10 @@ export interface ZipSource {
   read(position: number, maxBytes: number, options: {readonly signal: AbortSignal}): Promise<Uint8Array>;
 }
 
-/** One metadata record at a time; payload reads bypass the metadata window. */
+/** Four owned metadata pages (at most 64 KiB); payload reads bypass the cache. */
 export class ZipWindow {
   private pending: Promise<void> = Promise.resolve();
+  private readonly pages = new Map<number, Uint8Array>();
   private start = 0;
   private bytes: Uint8Array = new Uint8Array();
   private view = new DataView(this.bytes.buffer);
@@ -49,9 +50,35 @@ export class ZipWindow {
   }
 
   async load(start: number, end: number): Promise<void> {
-    this.bytes = await this.read(start, end - start);
+    this.signal.throwIfAborted();
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 0 || end < start || end > this.source.size)
+      this.fail("ZIP truncated archive range");
+    // Own just the requested record so escaped entry metadata cannot pin pages.
+    const bytes = new Uint8Array(end - start);
+    const pageSize = Math.min(this.chunkSize, 16384);
+    for (let offset = start; offset < end;) {
+      const position = Math.floor(offset / pageSize) * pageSize;
+      let page = this.pages.get(position);
+      if (page) this.pages.delete(position);
+      else {
+        if (this.pages.size === 4) this.pages.delete(this.pages.keys().next().value!);
+        page = await this.read(position, Math.min(pageSize, this.source.size - position));
+      }
+      this.pages.set(position, page);
+      const count = Math.min(end - offset, position + page.length - offset);
+      bytes.set(page.subarray(offset - position, offset - position + count), offset - start);
+      offset += count;
+    }
+    this.bytes = bytes;
     this.start = start;
     this.view = new DataView(this.bytes.buffer, this.bytes.byteOffset, this.bytes.byteLength);
+  }
+
+  clear(): void {
+    this.pages.clear();
+    this.bytes = new Uint8Array();
+    this.start = 0;
+    this.view = new DataView(this.bytes.buffer);
   }
 
   subarray(start: number, end: number): Uint8Array {

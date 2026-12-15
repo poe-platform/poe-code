@@ -38,7 +38,9 @@ Pandoc; the default profile remains strict. ZIP operations require `ZipLimits`:
 keep its retained filesystem handle open until all returned entries are consumed,
 then close it on success or failure. The codec reads metadata and streams member
 payloads on demand, handles short reads, and copies responses before another read
-can reuse the buffer. Range reads are capped by `chunkSize`. Directory metadata
+can reuse the buffer. Metadata scans reuse at most four pages of up to 16 KiB
+each and release them when scanning finishes or fails. Payload reads bypass this
+cache. Range reads are capped by `chunkSize`. Directory metadata
 is retained per member by the convenience overload. Pass a fourth argument,
 `{storage, onEntry}`, to scan with caller-backed name/span indexes and receive
 `{members, comment}` instead. `storage` allocates positive scratch addresses and

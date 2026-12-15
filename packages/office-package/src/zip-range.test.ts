@@ -105,7 +105,8 @@ it("finds the earliest legal end record with a maximum-length owned archive comm
   const reused = new Uint8Array(257);
   let firstRead = true;
   const parsed = await codec.readZipArchive({size: archive.length, async read(position, maximum) {
-    if (firstRead) {expect(position).toBeGreaterThanOrEqual(archive.length - limits.chunkSize - 42); firstRead = false;}
+    // Page alignment can start up to one chunk before the requested tail window.
+    if (firstRead) {expect(position).toBeGreaterThanOrEqual(archive.length - 2 * limits.chunkSize - 42); firstRead = false;}
     const count = Math.min(maximum, reused.length, archive.length - position);
     reused.fill(0);
     reused.set(archive.subarray(position, position + count));

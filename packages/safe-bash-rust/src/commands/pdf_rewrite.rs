@@ -838,7 +838,16 @@ pub(in super::super) fn rewrite(
         return pdf_qdf::finish(out, rows, &trailer_entries, limit);
     }
     if next > limit / 20 { return Err(TOO_LARGE.into()); }
-    objects.tokens.reserve(next.saturating_mul(512).saturating_add(out.len().saturating_mul(8))).ok_or(super::WORKING_MEMORY_LIMIT)?;
+    // Stream emission already retains its output capacity/reallocation allowance.
+    // Only packing and the reparsing/linearization path need body-sized scratch;
+    // plain xref output needs dense rows, xref text, and trailer growth instead.
+    let scratch = if packed.as_ref().is_some_and(|p| p.count != 0)
+        || out.windows(11).any(|w| w == b"/Linearized") {
+        out.len().saturating_mul(8)
+    } else {
+        trailer_entries.len().saturating_mul(2).saturating_add(256)
+    };
+    objects.tokens.reserve(next.saturating_mul(512).saturating_add(scratch)).ok_or(super::WORKING_MEMORY_LIMIT)?;
     let mut dense_rows = vec![(0u8, 0usize, 65535usize); next];
     for (id, row) in rows { dense_rows[id] = row; }
     if let Some(p) = packed

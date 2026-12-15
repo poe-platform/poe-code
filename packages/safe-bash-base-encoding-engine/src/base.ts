@@ -2,7 +2,8 @@ import {RustByteCodec, CodecFormat, CodecStatus} from "safe-bash-byte-codec-engi
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
 import type { CommandContext, CommandDefinition } from "safe-bash-contracts";
 import { define, options, output, requireOperands, UsageError } from "safe-bash-io-engine/internal";
-import { rows, sources, validatedOption } from "./shared.js";
+import { gnuInformationSync } from "safe-bash-io-engine/gnu-information";
+import { rows, sources } from "./shared.js";
 
 const formats: Record<string, CodecFormat> = {
   base64: CodecFormat.Base64,
@@ -61,18 +62,28 @@ function wrapWidth(text: string): number {
 
 export function createBaseCommand(name: "base64" | "base32" | "basenc", maxInputBytes: number): CommandDefinition {
   return define(name, async context => {
+    const information = { option: "" };
     try {
       let encoding = name === "basenc" ? "" : name;
       const encodings = Object.fromEntries(Object.keys(formats).map(key => [key, false as const]));
-      const parsed = options(context.args, "diw:", { decode: "d", "ignore-garbage": "i", wrap: "w", ...(name === "basenc" ? encodings : {}) }, context.env.POSIXLY_CORRECT !== undefined, undefined, undefined, key => {
+      let wrap = 76;
+      const parsed = options(context.args, "diw:", { help: false, version: false, decode: "d", "ignore-garbage": "i", wrap: "w", ...(name === "basenc" ? encodings : {}) }, context.env.POSIXLY_CORRECT !== undefined, undefined, undefined, (key, value) => {
+        if (key === "w") wrap = wrapWidth(value!);
+        if (key === "help" || key === "version") {
+          information.option = `--${key}`;
+          throw information;
+        }
         if (Object.hasOwn(encodings, key)) encoding = key;
       });
       if (!encoding) throw new PublicDiagnostic("missing encoding type");
       requireOperands(parsed.operands, 0, 1);
-      const wrap = validatedOption(parsed, "w", wrapWidth, 76);
       await convert(context, parsed.operands, formats[encoding]!, parsed.flags.has("d"), parsed.flags.has("d") ? parsed.flags.has("i") : wrap, maxInputBytes);
       return { exitCode: 0 };
     } catch (error) {
+      if (error === information) {
+        await output(context, gnuInformationSync(name, [information.option])!);
+        return { exitCode: 0 };
+      }
       if (error instanceof UsageError) throw new PublicDiagnostic(`${error.message}\nTry '${name} --help' for more information.`);
       throw error;
     }

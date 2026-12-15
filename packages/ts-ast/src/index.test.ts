@@ -33,7 +33,7 @@ describe('language trees', () => {
   });
   it('reports syntax errors and rejects unsupported languages', () => {
     expect(parseCode('f(', 'ts').errors.length).toBeGreaterThan(0);
-    expect(() => parseCode('', 'a.go')).toThrow('Unsupported');
+    expect(() => parseCode('', 'a.unknown')).toThrow('Unsupported');
   });
 });
 

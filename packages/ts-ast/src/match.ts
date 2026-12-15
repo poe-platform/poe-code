@@ -65,9 +65,8 @@ function capture(name: string, nodes: CodeNode[], owner: CodeNode, captures: Cap
 function structural(pattern: CodeNode, node: CodeNode, captures: Captures): Captures | undefined {
   const meta = variable(pattern);
   if (meta) {
-    // Lezer names syntax productions with initial capitals; punctuation/keywords
-    // remain concrete tokens and cannot satisfy a single AST-node capture.
-    if (node.trivia || node.kind === 'ERROR' || node.kind[0]! < 'A' || node.kind[0]! > 'Z') return undefined;
+    // Single captures match named syntax nodes, never punctuation or keywords.
+    if (node.trivia || node.kind === 'ERROR' || !node.named) return undefined;
     return capture(meta.name, [node], node, captures, meta.many);
   }
   if (pattern.kind !== node.kind) return undefined;

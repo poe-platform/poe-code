@@ -14,7 +14,7 @@ flowchart LR
 
 | API                                          | Use                                                      |
 | -------------------------------------------- | -------------------------------------------------------- |
-| `parseCode(source, languageOrFilename)`      | Parse TS, TSX, JS, JSX, JSON, YAML, HTML or CSS          |
+| `parseCode(source, languageOrFilename)`      | Parse all built-in ast-grep languages, including Python, Rust, Go and C/C++          |
 | `findMatches(tree, patternOrRule)`           | Find structural matches in source order                  |
 | `matchPattern(node, patternOrRule)`          | Match a particular syntax node                           |
 | `rewriteCode(tree, patternOrRule, template)` | Replace outermost matches, preserving surrounding source |
@@ -45,12 +45,12 @@ findMatches(tree, {
 
 ## Usage notes
 
-Search code by syntax and rewrite matched spans without reformatting the file. This private workspace engine runs entirely in JavaScript, with no native binaries, filesystem access, or runtime package dependencies.
+Search code by syntax and rewrite matched spans without reformatting the file. This private workspace engine runs in JavaScript and WebAssembly, with embedded parsers and no filesystem or network access.
 
 `$NAME` captures one node; `$_` matches without recording it. `$$$NAME` captures zero or more nodes in a sequence, and `$$$` is anonymous. Repeated names must have equal syntax, ignoring comments and optional separators. Variadics support arguments, arrays, properties, statements and JSX children. Captures contain `nodes`, `text`, and `range`, keyed by the name without dollars. Captured text includes original trivia between captured nodes. Empty captures have empty text and a zero-width range at the containing node's start.
 
 `kind` accepts the original Lezer names. JavaScript, JSX, TypeScript and TSX rules also accept these Tree-sitter names: `function_declaration`, `generator_function_declaration`, `function_expression`, `generator_function`, `arrow_function`, `call_expression`, `new_expression`, `statement_block`, `formal_parameters`, `arguments`, `expression_statement`, `return_statement`, `lexical_declaration` and `variable_declaration`. Function aliases distinguish generators; declaration aliases distinguish `let`/`const` from `var`. Other Tree-sitter kinds are not translated. `regex` uses JavaScript Unicode regular expressions, so Rust regex syntax from upstream ast-grep is not generally portable.
 
-Every node exposes `text`, `kind`, `children`, `parent`, `previousSibling`, `nextSibling`, `trivia`, `language`, `range`, `start`, and `end`. Ranges are half-open **UTF-8 byte offsets**; coordinates use zero-based lines and UTF-8 byte columns. Navigation includes punctuation and trivia. Leaf text concatenates to the original source. Use `tree.errors` before rewriting if your application requires syntactically valid input.
+Every node exposes `named`, `text`, `kind`, `children`, `parent`, `previousSibling`, `nextSibling`, `trivia`, `language`, `range`, `start`, and `end`. Ranges are half-open **UTF-8 byte offsets**; coordinates use zero-based lines and UTF-8 byte columns. Navigation includes punctuation and trivia. Leaf text concatenates to the original source. Use `tree.errors` before rewriting if your application requires syntactically valid input.
 
-The single ESM bundle includes the MIT-licensed Lezer grammars and runtime. It is intended for bundling into consumers, not independent publication.
+The ESM package embeds Lezer and Tree-sitter grammars and their runtime. Supported languages are Bash, C, C++, C#, CSS, Dart, Elixir, Go, Haskell, HCL, HTML, Java, JavaScript/JSX, JSON, Kotlin, Lua, Markdown, Nix, PHP, Python, Ruby, Rust, Scala, Solidity, Swift, TypeScript/TSX, and YAML. Filenames select their grammar by extension; language names and upstream aliases also work. Tree-sitter nodes retain their native kind names.

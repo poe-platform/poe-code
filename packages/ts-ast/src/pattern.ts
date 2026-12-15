@@ -1,4 +1,4 @@
-import { parseCode, type CodeNode, type Language } from './tree.js';
+import { parseCode, walk, type CodeNode, type Language } from './tree.js';
 
 interface Variable { name: string; many: boolean }
 const preparedVariables = new WeakMap<CodeNode, Variable>();
@@ -10,7 +10,7 @@ function parseVariable(text: string): Variable | undefined {
 export function variable(node: CodeNode): Variable | undefined {
   const prepared = preparedVariables.get(node);
   if (prepared) return prepared;
-  if (node.language === 'json' || node.language === 'css') return undefined;
+  if (!['typescript', 'tsx', 'javascript', 'jsx', 'yaml', 'html'].includes(node.language)) return undefined;
   let text = node.text.trim();
   if (node.kind === 'ExpressionStatement' && text.endsWith(';')) text = text.slice(0, -1).trimEnd();
   return parseVariable(text);
@@ -19,7 +19,7 @@ export function variable(node: CodeNode): Variable | undefined {
 /** Give grammars without dollar identifiers valid placeholder tokens. Strings stay literal. */
 function prepare(pattern: string, language: Language): { source: string; markers: Map<string, Variable> } {
   const markers = new Map<string, Variable>();
-  if (language !== 'json' && language !== 'css') return { source: pattern, markers };
+  if (['typescript', 'tsx', 'javascript', 'jsx', 'yaml', 'html'].includes(language)) return { source: pattern, markers };
   let prefix = '__ast_capture_';
   while (pattern.includes(prefix)) prefix += '_';
   let source = '', quote = '', escaped = false, comment = false, previous = '';
@@ -38,7 +38,7 @@ function prepare(pattern: string, language: Language): { source: string; markers
       previous = 'string';
       continue;
     }
-    if (char === '"' || (char === "'" && language === 'css')) { quote = char; source += char; i++; continue; }
+    if (char === '"' || (char === "'" && language !== 'json') || char === '`') { quote = char; source += char; i++; continue; }
     if (char === '/' && pattern[i + 1] === '*' && language === 'css') { comment = true; source += '/*'; i += 2; continue; }
     if (char === '$') {
       const token = /^(?:\$\$\$|\$)[A-Z_][A-Z_0-9]*|^\$\$\$/.exec(pattern.slice(i))?.[0];
@@ -62,11 +62,18 @@ function prepare(pattern: string, language: Language): { source: string; markers
   }
   return { source, markers };
 }
-const wrappers = new Set(['Script', 'JsonText', 'Stream', 'Document', 'ExpressionStatement', 'BlockMapping', 'StyleSheet']);
+const wrappers = new Set(['Script', 'JsonText', 'Stream', 'Document', 'ExpressionStatement', 'BlockMapping', 'StyleSheet',
+  'expression_statement', 'global_statement', 'declarations', 'top_splice']);
 export function patternNode(pattern: string, language: Language): CodeNode {
   const { source, markers } = prepare(pattern, language);
-  let tree = parseCode(source, language);
+  let tree = parseCode(language === 'c' && !source.trimEnd().endsWith(';') ? source + ';' :
+    language === 'php' && !source.includes('<?') ? '<?php ' + source + (source.trimEnd().endsWith(';') ? '' : ';') : source, language);
   let selected: CodeNode | undefined;
+  // These grammars interpret a standalone call as a declaration or an error.
+  if ((language === 'solidity' && tree.errors.length) || (language === 'dart' && tree.root.children.filter(n => !n.trivia).length === 1 && tree.root.children.some(n => n.kind === 'function_signature'))) {
+    tree = parseCode(`${language === 'dart' ? 'void' : 'function'} astPattern() { ${source}${source.trimEnd().endsWith(';') ? '' : ';'} }`, language);
+    selected = [...tree.walk()].find(node => node.kind === 'expression_statement');
+  }
   if (language === 'json' && tree.errors.length) {
     tree = parseCode(`{${source}}`, language);
     selected = [...tree.walk()].find(n => n.kind === 'Property');
@@ -75,16 +82,18 @@ export function patternNode(pattern: string, language: Language): CodeNode {
     tree = parseCode(`x{${source}}`, language);
     selected = [...tree.walk()].find(n => n.kind === 'Declaration');
   }
-  if (tree.errors.length) throw new Error(`Invalid ${language} pattern: ${pattern}`);
+
   for (const node of tree.walk()) {
     const meta = markers.get(node.text);
     if (meta) preparedVariables.set(node, meta);
   }
   let result = selected ?? tree.root;
-  while (wrappers.has(result.kind)) {
-    const significant = result.children.filter(n => !n.trivia && n.kind !== ';');
+  while (result === tree.root || wrappers.has(result.kind)) {
+    const significant = result.children.filter(n => !n.trivia && n.kind !== ';' && n.kind !== 'php_tag' && !(n.kind === 'ERROR' && !n.text));
     if (significant.length !== 1) break;
     result = significant[0]!;
   }
+  if ([...walk(result)].some(node => node.kind === 'ERROR'))
+    throw new Error(`Invalid ${language} pattern: ${pattern}`);
   return result;
 }

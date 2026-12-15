@@ -9950,7 +9950,11 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
             write_pdftk_output(doc.serialize(), output.unwrap_or("-"))
         }
         "cat" | "shuffle" | "rotate" => {
-            let specs = &operands;
+            let specs = if operands.is_empty() && op == "shuffle" {
+                &input_order
+            } else {
+                &operands
+            };
             let mut handle_keys: Vec<String> = handles.keys().cloned().collect();
             handle_keys.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
 
@@ -9999,13 +10003,17 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
             out_doc.page_w = primary.page_w;
             out_doc.page_h = primary.page_h;
             out_doc.info = primary.info.clone();
+            if operands.is_empty() {
+                for hk in &input_order {
+                    if out_doc.title.is_empty() {
+                        out_doc.title = handles[hk].title.clone();
+                    }
+                }
+            }
             let mut chosen = Vec::new();
             if specs.is_empty() {
                 for hk in &input_order {
                     let d = &handles[hk];
-                    if out_doc.title.is_empty() {
-                        out_doc.title = d.title.clone();
-                    }
                     for pno in 1..=d.pages.len() {
                         chosen.push((hk.clone(), pno, None));
                     }

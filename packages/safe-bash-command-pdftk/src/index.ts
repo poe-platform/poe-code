@@ -1457,7 +1457,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
         resultDoc = PdfDocument.create({ memoryBudget });
         copyPrimaryMetadata(primaryDoc, resultDoc);
         const selections: ExpandedPageSelection[] = [];
-        if (opArgs.length === 0) {
+        if (opArgs.length === 0 && operation !== "shuffle") {
             for (const item of orderedDocs) {
                 if (++cooperativeWork % 64 === 0)
                     yield;
@@ -1468,7 +1468,8 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             }
         }
         else if (operation === "shuffle") {
-            const groups = opArgs.map(arg => parsePdftkRangeToken(arg, handles, primaryHandle));
+            const ranges = opArgs.length ? opArgs : orderedDocs.filter(item => item.doc.pageCount > 0).map(item => item.handle);
+            const groups = ranges.map(arg => parsePdftkRangeToken(arg, handles, primaryHandle));
             const maxLen = Math.max(0, ...groups.map(g => g.length));
             for (let k = 0; k < maxLen; k++) {
                 if (++cooperativeWork % 64 === 0)

@@ -28,10 +28,11 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
     return current!;
   }
   function* selections(): Generator<ExpandedPageSelection> {
-    if (!options.opArgs.length) {
+    if (!options.opArgs.length && options.operation !== "shuffle") {
       for (const input of options.inputs) for (let pageNumber = 1; pageNumber <= counts.get(input)!; pageNumber++) yield { handle: input.handle, pageNumber };
     } else if (options.operation === "shuffle") {
-      const iterators = options.opArgs.map(arg => iteratePdftkRangeToken(arg, rangeHandles, options.inputs[0]!.handle));
+      const ranges = options.opArgs.length ? options.opArgs : options.inputs.filter(input => counts.get(input)! > 0).map(input => input.handle);
+      const iterators = ranges.map(arg => iteratePdftkRangeToken(arg, rangeHandles, options.inputs[0]!.handle));
       try { let pending = true; while (pending) { pending = false; for (const iterator of iterators) { const next = iterator.next(); if (!next.done) { pending = true; yield next.value; } } } }
       finally { for (const iterator of iterators) iterator.return(undefined); }
     } else for (const arg of options.opArgs) yield* iteratePdftkRangeToken(arg, rangeHandles, options.inputs[0]!.handle);

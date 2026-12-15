@@ -16,3 +16,4 @@ mod pdftk_radio_exports;
 mod pdftk_serialization;
 mod pdftk_update_encoding;
 mod pdftk_form_text_color;
+mod pdftk_default_shuffle;

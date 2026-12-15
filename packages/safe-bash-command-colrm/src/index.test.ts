@@ -87,7 +87,92 @@ for (const limits of [{ maxInputBytes: 2 }, { maxOutputBytes: 2 }, { maxSteps: 2
   });
 }
 
-test("colrm rejects malformed or excess operands", async () => {
-  for (const args of [["-1"], ["x"], ["1.5"], ["1", "2", "3"]]) assert.equal((await run(args, "")).exitCode, 1);
+test("colrm rejects malformed operands", async () => {
+  for (const args of [["-1"], ["x"], ["1.5"]]) assert.equal((await run(args, "")).exitCode, 1);
   assert.equal((await run(["--help"], "")).exitCode, 0);
 });
+
+// util-linux 2.41 colrm.c reads only two operands, using strtoul_or_err
+// (64-bit unsigned long on Linux). Expected results are recorded here.
+for (const [args, expected] of [
+  [["2", "4", "3"], "aef\n"],
+  [["2", "4", "ignored", "18446744073709551616"], "aef\n"],
+  [["+2", "+4"], "aef\n"],
+  [["9007199254740991"], "abcdef\n"],
+  [["9007199254740992"], "abcdef\n"],
+  [["9007199254740993"], "abcdef\n"],
+  [["18446744073709551615"], "abcdef\n"],
+  [["2", "9007199254740992"], "a\n"],
+  [["2", "+18446744073709551615"], "a\n"],
+  [["0", "18446744073709551615"], "abcdef\n"],
+] as const) test(`colrm accepts operands ${args.join(" ")}`, async () => {
+  assert.deepEqual(await run([...args], "abcdef\n"),
+    { exitCode: 0, stdout: Buffer.from(expected), stderr: "" });
+});
+
+for (const operand of ["18446744073709551616", "999999999999999999999", "", "+", "0x10", "2e1", "2 "]) {
+  test(`colrm rejects invalid column operand ${JSON.stringify(operand)} before reading input`, async () => {
+    let reads = 0;
+    const input: ByteSource = { async *[Symbol.asyncIterator]() { reads++; yield Buffer.from("unread\n"); } };
+    for (const args of [[operand], ["2", operand]]) {
+      const result = await run(args, input);
+      assert.equal(result.exitCode, 1);
+      assert.equal(result.stdout.length, 0);
+      assert.ok(result.stderr.startsWith("colrm: "));
+    }
+    assert.equal(reads, 0);
+  });
+}
+
+test("colrm counts ignored operands toward its argument limit", async () => {
+  const result = await run(["2", "4", "ignored"], "abcdef\n", { limits: { maxArgumentBytes: 2 } });
+  assert.equal(result.exitCode, 1);
+  assert.equal(result.stdout.length, 0);
+  assert.match(result.stderr, /limit exceeded/u);
+});
+
+// util-linux 2.41 text-utils/colrm.c exits inside getopt_long's h/V cases.
+// Keep Safe Bash's implementation-specific help and version text.
+for (const [args, option] of [
+  [["--help", "--bad"], "--help"],
+  [["--version", "--help"], "--version"],
+  [["--help", "--version"], "--help"],
+  [["--version", "--bad"], "--version"],
+  [["-hV"], "--help"],
+  [["-Vh"], "--version"],
+  [["-hZ"], "--help"],
+  [["-VZ"], "--version"],
+  [["--he", "--bad"], "--help"],
+  [["--ver", "--bad"], "--version"],
+  [["invalid", "--version"], "--version"],
+] as const) test(`colrm exits at the first information option: ${args.join(" ")}`, async () => {
+  let reads = 0;
+  const input: ByteSource = { async *[Symbol.asyncIterator]() {
+    reads++;
+    yield Buffer.from("unread\n");
+  } };
+  const expected = await run([option], "");
+  assert.equal(expected.exitCode, 0);
+  assert.equal(expected.stderr, "");
+  assert.ok(expected.stdout.toString().startsWith(option === "--help" ? "Usage: colrm " : "colrm (safe-bash"));
+  assert.deepEqual(await run([...args], input), expected);
+  assert.equal(reads, 0);
+});
+
+for (const args of [["--bad", "--help"], ["-Zh"], ["--help=value"], ["--", "--help"]]) {
+  test(`colrm still rejects ${args.join(" ")}`, async () => {
+    const result = await run(args, "");
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout.length, 0);
+    assert.ok(result.stderr.startsWith("colrm: "));
+  });
+}
+
+for (const limits of [{ maxArgumentBytes: 5 }, { maxOutputBytes: 1 }]) {
+  test(`colrm information preserves ${JSON.stringify(limits)}`, async () => {
+    const result = await run(["--help", "--bad"], "", { limits });
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout.length, 0);
+    assert.match(result.stderr, /limit exceeded/u);
+  });
+}

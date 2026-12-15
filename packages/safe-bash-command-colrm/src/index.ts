@@ -1,46 +1,62 @@
 import type { CommandDefinition, VirtualShellPlugin } from "safe-bash-contracts";
 import { portableWidth } from "safe-bash-command-fold";
-import { integer, options as parseOptions, UsageError } from "safe-bash-io-engine/internal";
+import { options as parseOptions, UsageError } from "safe-bash-io-engine/internal";
 import { command, settings, type StreamInspectionCommandsOptions, type StreamInspectionLimits } from "safe-bash-text-stream-engine/stream-inspection/shared";
 
 export type ColrmCommandsOptions = StreamInspectionCommandsOptions;
 export type ColrmLimits = StreamInspectionLimits;
 
+function columnOperand(text: string): bigint {
+  let index = text.startsWith("+") ? 1 : 0;
+  if (index === text.length) throw new UsageError(`invalid number '${text}'`);
+  let column = 0n;
+  for (; index < text.length; index++) {
+    const digit = text.charCodeAt(index) - 48;
+    if (digit < 0 || digit > 9) throw new UsageError(`invalid number '${text}'`);
+    column = column * 10n + BigInt(digit);
+    if (column > 18446744073709551615n) throw new UsageError(`invalid number '${text}'`);
+  }
+  return column;
+}
+
 export function createColrmCommand(options: ColrmCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
   return command("colrm", limits, async session => {
-    const parsed = parseOptions(session.context.args, "hV", { help: "h", version: "V" });
     const encoder = new TextEncoder();
-    if (parsed.flags.has("h") || parsed.flags.has("V")) {
-      await session.output(encoder.encode(parsed.flags.has("h")
+    let parsed;
+    try {
+      parsed = parseOptions(session.context.args, "hV", { help: "h", version: "V" },
+        false, undefined, undefined, flag => { throw flag; });
+    } catch (flag) {
+      if (flag !== "h" && flag !== "V") throw flag;
+      await session.output(encoder.encode(flag === "h"
         ? "Usage: colrm [startcol [endcol]]\nRemove inclusive, one-based display columns from standard input.\nOmit endcol to remove through the end of each line.\n  -h, --help\n  -V, --version\n"
         : "colrm (safe-bash virtual implementation)\n"));
       return;
     }
-    if (parsed.operands.length > 2) throw new UsageError("too many operands");
-    const start = parsed.operands[0] === undefined ? 0 : integer(parsed.operands[0], 0);
-    const end = parsed.operands[1] === undefined ? Infinity : integer(parsed.operands[1], 0) || Infinity;
-    let column = 0, cutting = false, finished = false;
+    const start = parsed.operands[0] === undefined ? 0n : columnOperand(parsed.operands[0]);
+    const end = parsed.operands[1] === undefined ? 0n : columnOperand(parsed.operands[1]);
+    let column = 0n, cutting = false, finished = false;
     const consume = async (text: string) => {
       for (const character of text) {
         const step = session.step(); if (step) await step;
         if (character === "\n") {
-          column = 0; cutting = false; finished = false;
+          column = 0n; cutting = false; finished = false;
           await session.output(Uint8Array.of(10));
           continue;
         }
         if (finished) { await session.output(encoder.encode(character)); continue; }
-        const width = character === "\t" ? 8 - column % 8
-          : character === "\b" ? (column > 0 ? -1 : 0) : Math.max(0, portableWidth(character.codePointAt(0)!));
+        const width = character === "\t" ? 8n - column % 8n
+          : character === "\b" ? (column > 0n ? -1n : 0n) : BigInt(Math.max(0, portableWidth(character.codePointAt(0)!)));
         const previous = column;
         column += width;
         if (!cutting && column < start) { await session.output(encoder.encode(character)); continue; }
         if (!cutting) {
           cutting = true;
-          if (width > 1 && previous < start - 1) await session.output(encoder.encode(" ".repeat(start - 1 - previous)));
+          if (width > 1n && previous < start - 1n) await session.output(encoder.encode(" ".repeat(Number(start - 1n - previous))));
         }
-        if (column >= end) {
-          if (column > end) await session.output(encoder.encode(" ".repeat(column - end)));
+        if (end !== 0n && column >= end) {
+          if (column > end) await session.output(encoder.encode(" ".repeat(Number(column - end))));
           finished = true;
         }
       }
@@ -48,10 +64,10 @@ export function createColrmCommand(options: ColrmCommandsOptions = {}): CommandD
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     await session.files(["-"], async source => {
       for await (const bytes of source) {
-        if (start === 0) await session.output(bytes);
+        if (start === 0n) await session.output(bytes);
         else await consume(decoder.decode(bytes, { stream: true }));
       }
-      if (start !== 0) await consume(decoder.decode());
+      if (start !== 0n) await consume(decoder.decode());
     });
   });
 }

@@ -431,7 +431,7 @@ export async function executePdfimages(context: CommandContext, options: Pdfimag
         let decoded: PdfRetainedDecodedImage | undefined;
         let imageFailed = false;
         try {
-          decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, deferJpxPixels: selection.listOnly || selection.useJp2, applyMasks: false, preserveCmyk: selection.useTiff, stencilAsBitmap: true,
+          decoded = await PdfRetainedDecodedImage.open(doc, occurrence, storage, { signal, metadataOnly: selection.listOnly, deferJpxPixels: selection.listOnly || selection.useJp2, applyMasks: false, preserveCmyk: selection.useTiff, stencilAsBitmap: true,
             ...(imageMemory ? { onAllocation: (bytes: number) => { imageMemory.reserve(bytes); } } : {}) });
           if (decoded.width < selection.minWidth || decoded.height < selection.minHeight) continue;
           const ref = occurrence.softMaskOf ?? occurrence.maskOf ?? occurrence.reference;

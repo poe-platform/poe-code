@@ -353,7 +353,7 @@ pub(super) fn append<'a>(
     }
     let mut keys = BTreeSet::new();
     if !pin {
-        for pair in pairs.chunks_exact(2) {
+        for pair in pairs.as_chunks::<2>().0 {
             if let Some(Value::String { bytes, .. }) = objects.resolve(&pair[0]) {
                 if let Some(memory) = &objects.tokens.memory { memory.reserve(bytes.len().saturating_add(64))?; }
                 keys.insert(bytes);

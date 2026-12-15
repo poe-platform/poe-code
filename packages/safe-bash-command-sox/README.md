@@ -2,7 +2,7 @@
 
 Prepare a WAV recording for the next audio step. `sox` can trim an excerpt, resample it, change gain, or combine recordings, so a script can produce the required clip without a manual audio-editing session.
 
-Use it for sample preparation, channel adjustments, or simple generated tones within the virtual workspace.
+Use it for sample preparation, equalization, tempo and pitch changes, silence removal, compression, reverberation, channel adjustments, and generated tones within the virtual workspace.
 
 ```mermaid
 flowchart LR
@@ -10,11 +10,19 @@ flowchart LR
     Action --> Result["Audio prepared for the next step"]
 ```
 
-| Task               | Command                                      |
-| ------------------ | -------------------------------------------- |
-| Trim and normalize | `sox input.wav output.wav trim 1 2 norm -3`  |
-| Join recordings    | `sox first.wav second.wav joined.wav`        |
-| Generate a tone    | `sox -r 8000 -n tone.wav synth 0.5 sine 440` |
+| Task                     | Command                                                                     |
+| ------------------------ | --------------------------------------------------------------------------- |
+| Trim and normalize       | `sox input.wav output.wav trim 1 2 norm -3`                                 |
+| Reduce gain              | `sox input.wav output.wav gain -6`                                          |
+| Shape the spectrum       | `sox input.wav output.wav highpass 80 equalizer 1k 1q 3 lowpass 6k`         |
+| Change tempo or pitch    | `sox input.wav output.wav tempo 1.25 pitch -100`                            |
+| Remove silence           | `sox input.wav output.wav silence 1 0.1 1% -1 0.1 1%`                       |
+| Compress and add reverb  | `sox input.wav output.wav compand 0.01,0.2 -60,-60,-20,-30,0,-10 reverb 30` |
+| Mix weighted channels    | `sox input.wav output.wav remix 1v0.7,2v0.3`                                |
+| Keep multiple excerpts   | `sox input.wav output.wav trim 1 =2 =4 =5`                                  |
+| Resample at high quality | `sox input.wav output.wav rate -h 16000`                                    |
+| Join recordings          | `sox first.wav second.wav joined.wav`                                       |
+| Generate a tone          | `sox -r 8000 -n tone.wav synth 0.5 sine 440`                                |
 
 ## Use in Safe Bash
 
@@ -31,5 +39,11 @@ console.log(result.stdout);
 ## Behavior and limits
 
 Audio effects operate on WAV PCM. WAV output retains the first input’s tags, bit depth, and integer or floating-point encoding unless output `-b` or `-e` options override the format. Inspection also supports AIFF/AIFC, AU, MP3, FLAC, Vorbis/Opus Ogg and M4A, but compressed transcoding is unsupported. `sox --i -e` reports sample encoding; `-T` totals `-s`, `-d`, or `-D` across files. The last information flag selects the value. Default reports include file size and sample encoding. Defaults bound input/output to 32 MiB each and interleaved samples to 4,194,304.
+
+Effect syntax follows SoX 14.4.2. `rate` supports `-q`, `-l`, `-m`, `-h` (default), and `-v`; quick mode uses cubic interpolation, and the other modes use a linear-phase FIR with increasing bandwidth or rejection. Pitch and resampling can have small filter-edge differences from native SoX. `tempo` supports quick search (`-q`), music/speech/linear profiles (`-m`/`-s`/`-l`), and segment/search/overlap durations. `gain` accepts a dB adjustment or `-n` normalization. Filters accept frequency suffix `k` and widths in Q, Hz (`h`/`k`), or octaves (`o`); highpass and lowpass support one or two poles.
+
+Remix supports channel ranges, linear (`v`), dB (`p`), and inverted (`i`) weights, plus `-a`, `-m`, and `-p` mixing modes. Trim positions can be relative to the previous position, absolute (`=`), or relative to the end (`-`). Silence uses a 20 ms RMS window with percentage or dB thresholds, optional retained silence (`-l`), and negative stop periods to remove internal gaps. Compand supports per-channel attack/decay pairs, soft knees, initial volume, and look-ahead delay. Reverb accepts wet-only output and reverberance, damping, room scale, stereo depth, pre-delay, and wet gain.
+
+Effects share a cumulative work budget (128 Mi sample operations by default). Output expansion, filter storage, and delays are checked before allocation. Invalid arguments or exceeded limits leave existing output files intact.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

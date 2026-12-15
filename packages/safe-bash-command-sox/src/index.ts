@@ -154,7 +154,7 @@ export function createSoxCommand(options: SoxCommandsOptions = {}): CommandDefin
         if (args[0] === "--help" || args[0] === "-h") {
           await writeText(
             context.stdout,
-            "Usage: sox [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-e|-a] FILE...\nFORMAT: -r RATE -c CHANNELS -b BITS -e ENCODING; -n is the null device. PCM processing reads and writes WAV.\nEffects: trim pad norm gain rate channels remix fade reverse equalizer highpass lowpass tempo pitch silence reverb compand stat stats synth\n"
+            "Usage: sox [FORMAT] INPUT... [FORMAT] OUTPUT [EFFECT ...]\n       sox --i [-T] [-t|-r|-c|-s|-d|-D|-b|-B|-e|-a] FILE...\nFORMAT: -r RATE -c CHANNELS -b BITS -e ENCODING\n        -n is the null device. PCM processing reads and writes WAV.\nEffects:\n  trim pad norm gain rate channels remix fade reverse\n  equalizer highpass lowpass tempo pitch silence reverb compand\n  stat stats synth\n"
           );
           return { exitCode: 0 };
         }

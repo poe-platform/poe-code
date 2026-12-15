@@ -461,7 +461,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       if (paragraph && inheritedOutline !== undefined) active = inheritedOutline ? active | (1n << 62n) : active & ~(1n << 62n);
       else if (inheritedOutline) active ^= 1n << 62n;
       else if (inheritedOutline === false) active &= ~(1n << 62n);
-      if (inheritedShadow) activeShadow = !activeShadow;
+      if (paragraph && inheritedShadow !== undefined) activeShadow = inheritedShadow;
+      else if (inheritedShadow) activeShadow = !activeShadow;
       if (inheritedHidden) active ^= 1n << 50n;
       // The nearest authored strike mode wins within a chain, including resets.
       if (inheritedStrike !== undefined) {

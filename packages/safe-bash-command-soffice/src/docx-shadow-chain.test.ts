@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { parseXml } from "@poe-code/safe-fs/xml";
+import { docxStyleFonts } from "./docx-style-fonts.js";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -27,11 +29,26 @@ for (const direct of [null, 0, 1]) cases.push({
   paragraph: "Paragraph", character: "Character", direct, expected: direct ?? 0
 });
 for (const direct of [0, 1]) cases.push({name: `direct control=${direct}`, styles: "", paragraph: "", character: "", direct, expected: direct});
+// Recorded LibreOffice WASM 2.7.2 controls: paragraph shadow replaces the
+// document default, while a separately applied character shadow still toggles.
+for (const font of ["Arial", "Times New Roman", "Courier New"])
+for (const [fallback, paragraph, character, direct, expected] of [
+  [0, null, null, null, 0], [0, 0, null, null, 0], [0, 1, null, null, 1],
+  [1, null, null, null, 1], [1, 0, null, null, 0], [1, 1, null, null, 1],
+  [0, 1, 1, null, 0], [1, 1, 1, null, 0],
+  [0, null, null, 0, 0], [0, null, null, 1, 1],
+  [1, 0, 1, 0, 0], [1, 0, 1, 1, 1], [1, 1, 1, 0, 0], [1, 1, 1, 1, 1]
+] as const) cases.push({
+  name: `${font} default=${fallback} paragraph=${paragraph} character=${character} direct=${direct}`,
+  styles: `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}"/>${shadow(fallback)}</w:rPr></w:rPrDefault></w:docDefaults>`
+    + style("paragraph", "Parent", "", paragraph) + style("paragraph", "Paragraph", "Parent", null) + style("character", "Character", "", character),
+  paragraph: "Paragraph", character: "Character", direct, expected
+});
 function fixture(test: typeof cases[number], control = false) {
   const encode = (text: string) => new TextEncoder().encode(text);
   return createStoredZipArchive({
     "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:pPr>${!control && test.paragraph ? `<w:pStyle w:val="${test.paragraph}"/>` : ""}</w:pPr><w:r><w:rPr>${!control && test.character ? `<w:rStyle w:val="${test.character}"/>` : ""}${shadow(control ? test.expected : test.direct)}</w:rPr><w:t>Mix Ab12</w:t></w:r></w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${control ? "" : test.styles}</w:styles>`)
+    "word/styles.xml": encode(`<w:styles xmlns:w="${namespace}">${test.styles}</w:styles>`)
   });
 }
 async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "async") {
@@ -62,13 +79,19 @@ async function convert(input: Uint8Array, route: "command" | "sync" | "file" | "
 for (const route of ["command", "sync"] as const) for (const test of cases) it(`resolves shadow ${test.name} (${route})`, async () => {
   const actual = await convert(fixture(test), route);
   assert.equal(actual.glyphs.filter(g => g.actualText !== "").map(glyph => glyph.unicode).join(""), "Mix Ab12");
-  const shadows = route === "sync"
-    ? actual.paths.filter(path => path.segments.length > 0 && path.fillColor && Object.values(path.fillColor).every(value => Math.round(value * 255) === 192))
-    : actual.glyphs.filter(glyph => glyph.actualText === "");
-  assert.equal(shadows.length, test.expected ? 7 : 0, "one decorative shadow per visible glyph");
+  const shadows = actual.glyphs.filter(glyph => glyph.actualText === "").length
+    + actual.paths.filter(path => path.segments.length > 0 && path.fillColor && Object.values(path.fillColor).every(value => Math.round(value * 255) === 192)).length;
+  assert.equal(shadows, test.expected ? 7 : 0, "one decorative shadow per visible glyph");
   assert.deepEqual(actual, await convert(fixture(test, true), route), "matches direct formatting glyphs, origins and geometry");
 });
-for (const route of ["file", "async"] as const) it(`preserves resolved shadow chains through ${route}`, async () => {
-  const input = fixture(cases[7]!);
+for (const route of ["file", "async"] as const)
+for (const test of [cases[7]!, ...cases.filter(test => test.name.startsWith("Arial default=1") && test.direct === null)]) it(`preserves resolved shadow ${test.name} through ${route}`, async () => {
+  const input = fixture(test);
   assert.deepEqual(await convert(input, route), await convert(input, "command"));
+});
+
+for (const test of cases) it(`resolves shadow ${test.name} (style API)`, () => {
+  const resolve = docxStyleFonts(new TextEncoder().encode(`<w:styles xmlns:w="${namespace}">${test.styles}</w:styles>`), true);
+  const paragraph = parseXml(`<w:p xmlns:w="${namespace}"><w:pPr><w:pStyle w:val="${test.paragraph}"/></w:pPr><w:r><w:rPr><w:rStyle w:val="${test.character}"/>${shadow(test.direct)}</w:rPr></w:r></w:p>`);
+  assert.equal(resolve(paragraph, paragraph.children[1]!).shadow, !!test.expected);
 });

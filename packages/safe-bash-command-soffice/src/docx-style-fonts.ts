@@ -55,7 +55,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
     // Resolve bold/italic/outline/shadow/hidden once per chain, then preserve toggling between style layers.
-    if (paragraph && (name === "b" || name === "i" || name === "outline") && inherited !== undefined) return inherited;
+    if (paragraph && (name === "b" || name === "i" || name === "outline" || name === "shadow") && inherited !== undefined) return inherited;
     if ((name === "b" || name === "i" || name === "outline") && inherited === false) return false;
     return inherited ? !active : active;
   };

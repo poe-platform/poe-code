@@ -1,5 +1,6 @@
 import type { ByteSink, ByteSource, CommandContext, CommandRegistry, CommandResult, FuseFileSystem } from "../contracts/index.js";
 import type { ShellExtension } from "./extensions.js";
+import type { GetoptsState } from "./getopts.js";
 import type { InternalErrorHandler, CommandArguments, InvocationCapabilities } from "../contracts/command.js";
 import type { BoundedRegexProvider } from "../commands/regex-execution/provider.js";
 import type { RegexExecutionOptions } from "../commands/regex-execution/protocol.js";
@@ -149,6 +150,8 @@ export interface ShellSessionOptionsSnapshot {
 }
 
 export interface ShellSessionState {
+  /** Argument index and intra-argument cursor for the next getopts call. */
+  readonly getopts?: GetoptsState | undefined;
   readonly disabledBuiltins?: readonly string[] | undefined;
   readonly positionalParams?: readonly string[] | undefined;
   readonly arg0?: string | undefined;

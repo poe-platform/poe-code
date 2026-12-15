@@ -5,6 +5,7 @@ import { IndexedBinding, valueToken } from "./arrays/bindings.js";
 import { arrayStore, requireArrays, trackState } from "./arrays/state.js";
 import type { InvocationScope } from "./cleanup.js";
 import { functionDisplay } from "./display.js";
+import { cloneGetoptsState } from "./getopts.js";
 import { parseShell, type Command, type CapturedShellSyntax } from "./parser.js";
 import type { Budget, State } from "./runtime.js";
 import type {
@@ -107,6 +108,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   };
 
   const snapshot: ShellSessionState = {
+    ...(state.getopts ? { getopts: cloneGetoptsState(state.getopts.cursor) } : {}),
     disabledBuiltins: [...state.disabledBuiltins ?? []],
     aliases: Object.fromEntries(state.aliases ?? []),
     positionalParams: [...state.positional],
@@ -147,6 +149,9 @@ export async function restoreShellSessionState(
   state.logicalCwd = resolvedCwd;
   if (snapshot.arg0 !== undefined) state.arg0 = snapshot.arg0;
   if (snapshot.bashArgv0Disabled !== undefined) state.bashArgv0Disabled = snapshot.bashArgv0Disabled;
+  if (snapshot.getopts) {
+    state.getopts = { cursor: cloneGetoptsState(snapshot.getopts) };
+  }
   if (snapshot.positionalParams) {
     let bytes = 0;
     for (const value of snapshot.positionalParams) {

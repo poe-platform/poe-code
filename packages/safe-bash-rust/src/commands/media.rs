@@ -587,6 +587,7 @@ struct PdfDoc {
     encrypted: Option<String>,
     linearized: bool,
     metadata_stream: bool,
+    tagged: bool,
     page_w: f64,
     page_h: f64,
     direct_media: BTreeMap<usize, [f64; 4]>,
@@ -833,6 +834,7 @@ impl PdfDoc {
             encrypted: None,
             linearized: false,
             metadata_stream: false,
+            tagged: false,
             page_w: 612.0,
             page_h: 792.0,
             direct_media: BTreeMap::new(),
@@ -10464,7 +10466,7 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
         "Metadata Stream:",
         if doc.metadata_stream { "yes" } else { "no" }
     ));
-    out.push_str(&format!("{:<17}no\n", "Tagged:"));
+    out.push_str(&format!("{:<17}{}\n", "Tagged:", if doc.tagged { "yes" } else { "no" }));
     out.push_str(&format!("{:<17}no\n", "UserProperties:"));
     out.push_str(&format!("{:<17}no\n", "Suspects:"));
     out.push_str(&format!("{:<17}none\n", "Form:"));

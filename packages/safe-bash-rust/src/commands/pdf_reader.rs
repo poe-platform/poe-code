@@ -1508,6 +1508,10 @@ fn read_pages<'a>(bytes: &[u8], objects: &mut Objects<'a>, trailer: Value<'a>) -
     let catalog = objects.object(trailer.get(b"Root")?.reference()?)?.0;
     let mut doc = PdfDoc::new();
     doc.version = header_version(bytes)?;
+    doc.tagged = catalog.get(b"MarkInfo")
+        .and_then(|node| objects.lookup_value(node))
+        .and_then(|(_, info)| info.get(b"Marked").and_then(|node| objects.lookup_value(node)))
+        .is_some_and(|(_, marked)| marked.word() == Some(b"true"));
     doc.metadata_stream = catalog
         .get(b"Metadata")
         .and_then(|node| objects.lookup_object(node))

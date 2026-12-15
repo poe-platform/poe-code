@@ -203,7 +203,15 @@ function* storyDisplayText(text: string, style: DocxStoryStyle): Generator<{text
 
 export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], width: number, height: number, page: number, total: number, pageNumberFormat = "decimal", fontMetrics = false, measure = docxRunWidth, paragraphSpacing = false, signal?: AbortSignal, addParaTableSpacing = false, docxPageStory = false): DocxStoryLine<Image>[] {
   const result: DocxStoryLine<Image>[] = [];
-  let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics, measure, docxPageStory && measure === docxRunWidth), usedHeight = 0;
+  // Keep U+2011 through wrapping, but fit the glyph Writer will paint.
+  const fit: typeof measure = docxPageStory ? (text, ...args) => measure(text.replaceAll("\u2011", "-"), ...args) : measure;
+  let lines = new DocxStoryLines<Image>(width, height, 0, fontMetrics, fit, docxPageStory && measure === docxRunWidth), usedHeight = 0;
+  const appendLines = () => {
+    // Only the completed PDF runs change; authored stories and table cells do not.
+    if (docxPageStory) for (const line of lines.lines) for (const run of line.runs)
+      if ("text" in run) run.text = run.text.replaceAll("\u2011", "-");
+    result.push(...lines.lines);
+  };
   let paragraphStart = 0, before = 0, after = 0;
   const finishParagraph = () => {
     if (!paragraphSpacing || lines.lines.length <= paragraphStart) return;
@@ -233,7 +241,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
         if (continuesRunKerning(previousStyle, style)) advance += runKerning(previous, char, !!previousStyle!.bold, !!previousStyle!.italic, previousStyle!.fontFamily) * (previousStyle!.layoutSize ?? previousStyle!.size ?? 11) * (previousStyle!.horizontalScale ?? 100) / 100;
         if (char === ".") decimal ??= advance;
         const tracking = docxCharacterSpacing(style.characterSpacing, style.size ?? 11);
-        advance += measure(char, style.layoutSize ?? style.size ?? 11, !!style.bold, !!style.italic, style.fontFamily) * (style.horizontalScale ?? 100) / 100
+        advance += fit(char, style.layoutSize ?? style.size ?? 11, !!style.bold, !!style.italic, style.fontFamily) * (style.horizontalScale ?? 100) / 100
           + (tracking >= 0 || previous && previousStyle && sameStoryRunProperties(previousStyle, style) ? docxPortionTracking(previous, char, tracking) : 0)
           + (char === " " ? style.spaceExpansion ?? 0 : 0);
         previous = char; previousStyle = style;
@@ -272,7 +280,7 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
     else if ("image" in part) lines.addImage(part.image, part.width, part.height);
     else {
       finishParagraph();
-      result.push(...lines.lines);
+      appendLines();
       usedHeight += lines.lines.reduce((sum, line) => sum + line.height, 0);
       const row: DocxStoryLine<Image>[] = [{height: 15, runs: []}];
       let x = 0;
@@ -292,12 +300,12 @@ export function renderDocxStory<Image>(parts: readonly DocxStoryPart<Image>[], w
       result.push(...row);
       usedHeight += row.reduce((sum, line) => sum + line.height, 0);
       if (usedHeight > height) throw new Error("DOCX header/footer does not fit on the page");
-      lines = new DocxStoryLines<Image>(width, height - usedHeight, 0, fontMetrics, measure, docxPageStory && measure === docxRunWidth);
+      lines = new DocxStoryLines<Image>(width, height - usedHeight, 0, fontMetrics, fit, docxPageStory && measure === docxRunWidth);
       paragraphStart = 0; before = 0; after = 0;
     }
   }
   finishParagraph();
-  result.push(...lines.lines);
+  appendLines();
   if (result.reduce((sum, line) => sum + line.height, 0) > height)
     throw new Error("DOCX header/footer does not fit on the page");
   return result;

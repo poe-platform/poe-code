@@ -46,7 +46,7 @@ try {
     fs.writeFileSync(path.join(consumer, "tsconfig.json"), JSON.stringify({ compilerOptions: {
       target: "ES2022", module: "NodeNext", moduleResolution: "NodeNext", noEmit: true, strict: true, skipLibCheck: true, types: []
     }, files: ["consumer.ts"] }));
-    execFileSync(process.execPath, [path.join(root, "node_modules/typescript/bin/tsc"), "-p", consumer], { cwd: consumer, stdio: "inherit" });
+    execFileSync(path.join(root, "node_modules/.bin/tsc"), ["-p", consumer], { cwd: consumer, stdio: "inherit" });
   }
   console.log(`${packed.name}@${packed.version}\nSource: ${revision}\n${packed.integrity}\n${packed.size} bytes; npm and Bun consumers verified`);
 } finally {

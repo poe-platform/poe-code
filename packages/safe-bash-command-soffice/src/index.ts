@@ -3720,7 +3720,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               ? Math.trunc(docxFitWidth(run.text, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily) * scale * 10 + 1e-9) / 10 : undefined;
             const underlineAdvance = deviceUnderlineWidth ?? advance + (run.breakSpace ?? 0)
               + ((run.underline === 2 || (run.underline === 1 || run.underline === true) && !run.outline) && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);
-            // Keep underline arithmetic local to the painted text origin.
+            // Keep arithmetic local; common underlines start at layout, not glyph paint.
             const localUnderline = !!run.underline && !!textOriginOffset;
             const underlineX = localUnderline ? 0 : x;
             const underlineBaseline = localUnderline ? 0 : baseline;
@@ -3745,7 +3745,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (localUnderline) {
               const content = page.getContentAst(), drawing = content.splice(underlineStart);
               content.push({kind: "graphics-group", ops: [
-                {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, paintX, baseline].map(value => cosNumber(value))}, ...drawing
+                {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, x + (line.commonUnderline ? 0 : textOriginOffset), baseline].map(value => cosNumber(value))}, ...drawing
               ]});
               page.setContentAst(content);
             }

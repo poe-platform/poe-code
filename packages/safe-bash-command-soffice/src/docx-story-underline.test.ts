@@ -6,6 +6,7 @@ import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import commonReference from "./fixtures/docx-story-common-underline/metrics.json" with {type: "json"};
 import widthReference from "./fixtures/docx-story-underline-width/metrics.json" with {type: "json"};
 import originReference from "./fixtures/docx-story-underline-origin/metrics.json" with {type: "json"};
 import wordReference from "./fixtures/docx-story-word-underline/metrics.json" with {type: "json"};
@@ -153,11 +154,11 @@ it(`preserves styled story underlines in ${kind}, wrapped=${wrapped} (${route})`
   });
 });
 
-for (const decoration of ["double", "words"] as const)
+for (const decoration of ["double", "words", "common"] as const)
 for (const route of ["command", "file"] as const)
 for (const failure of ["input limit", "output limit", "storage failure", "cancel conversion", "cancel publication"] as const)
 it(`keeps ${decoration} story underlines bounded and output atomic on ${failure} (${route})`, async t => {
-  const input = styled("header", decoration, true), saved = new TextEncoder().encode("existing PDF"), fs = createMemoryFuseFileSystem();
+  const input = decoration === "common" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-common-underline/header-mixed-color.docx", import.meta.url))) : styled("header", decoration, true), saved = new TextEncoder().encode("existing PDF"), fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), stopped = new Error(failure), scratch = new Set<unknown>();
   let created = 0, closed = 0;
   const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), publish = fs.publish!.bind(fs);
@@ -222,5 +223,56 @@ it(`aligns ${control.story} underline geometry for ${control.id} (${route})`, as
       assert.equal(path.dashPhase ?? 0, 0);
       assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
     }
+  }
+});
+
+// Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
+// b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Color boundaries select a
+// common underline origin; uniform runs retain the text-device correction.
+for (const route of ["sync", "file", "async", "command"] as const)
+for (const sample of commonReference.filter(row => route === "sync" || route === "file" || row.mode === "mixed-color"))
+it(`keeps ${sample.id} story underline origins and glyphs (${route})`, async () => {
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-story-common-underline/${sample.id}.docx`, import.meta.url)));
+  const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();
+  assert.equal(pdf.pageCount, 1);
+  assert.equal(page.width, 612); assert.equal(page.height, 792);
+  const glyphs = display.glyphs.filter(glyph => glyph.unicode.trim()).sort((a, b) => b.baselineY - a.baselineY || a.matrix[4] - b.matrix[4]);
+  assert.equal(glyphs.length, sample.glyphs.length);
+  for (const [index, glyph] of glyphs.entries()) {
+    const {text, font, size, color, x, y} = sample.glyphs[index]!;
+    assert.equal(glyph.unicode, text); assert.equal(glyph.fontName, font); assert.equal(glyph.fontSize, size);
+    assert.deepEqual(glyph.color, {r: color![0], g: color![1], b: color![2]});
+    close(glyph.matrix[4], x, 0.0001);
+    close(page.height - glyph.baselineY, y, 0.0001);
+  }
+  assert.equal(display.paths.length, sample.lines.length, "same-color portions coalesce; plain portions have no underline");
+  for (const [index, path] of display.paths.entries()) {
+    const expected = sample.lines[index]!, [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    close(start.x, expected.rect[0]!, 0.0001); close(end.x, expected.rect[2]!, 0.0001);
+    close(page.height - start.y, expected.rect[1]!, 0.0001); close(start.y, end.y, 0.0001);
+    close(path.strokeWidth, expected.width, 0.0001);
+    assert.deepEqual(path.strokeColor, {r: expected.color[0], g: expected.color[1], b: expected.color[2]});
+    assert.deepEqual(path.dashArray ?? [], []); assert.equal(path.dashPhase ?? 0, 0);
+  }
+});
+
+for (const route of ["sync", "file"] as const) for (const kind of ["header", "footer"] as const)
+it(`keeps explicit underline paint separate from mixed glyph colors in ${kind} (${route})`, async () => {
+  const tag = kind === "header" ? "hdr" : "ftr";
+  const input = (underlined: boolean) => createStoredZipArchive(Object.fromEntries(Object.entries({
+    "word/document.xml": `<w:document xmlns:w="${w}" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body><w:p/><w:sectPr><w:${kind}Reference w:type="default" r:id="story"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:left="1800" w:right="1800" w:top="1440" w:bottom="1440" w:header="720" w:footer="720"/></w:sectPr></w:body></w:document>`,
+    "word/_rels/document.xml.rels": `<Relationships><Relationship Id="story" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}" Target="${kind}.xml"/></Relationships>`,
+    [`word/${kind}.xml`]: `<w:${tag} xmlns:w="${w}"><w:p>${["000000", "FF0000", "000000"].map(color => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:color w:val="${color}"/>${underlined ? '<w:u w:val="single" w:color="0000FF"/>' : ""}</w:rPr><w:t>xxxx</w:t></w:r>`).join("")}</w:p></w:${tag}>`
+  }).map(([name, xml]) => [name, new TextEncoder().encode(xml)])));
+  const plain = (await convert(input(false), route)).getPage(0).evaluateDisplayList();
+  const display = (await convert(input(true), route)).getPage(0).evaluateDisplayList();
+  assert.deepEqual(display.glyphs.map(geometry), plain.glyphs.map(geometry));
+  assert.equal(display.paths.length, 3);
+  for (const [index, path] of display.paths.entries()) {
+    const [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    close(start.x, 90 + index * 24, 0.0001); close(end.x - start.x, 24, 0.0001);
+    assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
   }
 });

@@ -3123,11 +3123,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               ? Math.trunc(docxFitWidth(run.text, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily) * scale * 10 + 1e-9) / 10 : undefined;
             const underlineAdvance = deviceUnderlineWidth ?? advance + (run.breakSpace ?? 0)
               + ((run.underline === 2 || (run.underline === 1 || run.underline === true) && !run.outline) && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);
-            // Paint decorations in the text device's local coordinates, preserving layout widths.
+            // Keep arithmetic local; common underlines start at layout, not glyph paint.
             const localUnderline = !!run.underline && !!textOriginOffset;
             const underlineX = localUnderline ? 0 : finalLayout.left + run.x;
             const underlineBaseline = localUnderline ? 0 : baseline;
-            if (localUnderline) await pdf.append(`q\n1 0 0 1 ${paintX} ${baseline} cm\n`);
+            if (localUnderline) await pdf.append(`q\n1 0 0 1 ${finalLayout.left + run.x + (line.commonUnderline ? 0 : textOriginOffset)} ${baseline} cm\n`);
             if (run.shadow) {
               await pdf.append(serializeContentAst(docxUnderlineShadow(run, underlineX, underlineX + underlineAdvance, underlineBaseline, size)));
               await pdf.append("\n");

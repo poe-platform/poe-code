@@ -42,6 +42,8 @@ function sameStoryRunProperties(left: DocxStoryStyle, right: DocxStoryStyle): bo
 
 export type StoryBidiStyle = Omit<DocxStoryStyle, "underline" | "bold" | "italic"> & {image?: never; math?: never; start: number; length: number; end: number; bold: boolean; italic: boolean; underline: number};
 export interface DocxStoryLine<Image> {
+  /** Continuous color-split underlines use the layout origin, independently of glyph paint. */
+  commonUnderline?: boolean;
   /** Paragraph direction; combined table rows have no single text frame. */
   direction?: "ltr" | "rtl";
   /** Retain paragraph context once, then reshape its wrapped spans when painting. */
@@ -754,7 +756,13 @@ export class DocxStoryLines<Image = never> {
         }
       }
     }
-    this.lines.push({height, direction: this.direction, ...(ascent === undefined ? {} : {ascent}), runs: this.runs});
+    const first = this.runs[0];
+    const commonUnderline = !this.hasTab && this.runs.length > 1 && first && "text" in first && !!first.underline
+      && !first.border && !first.escapementSize && !first.baselineRise && !first.rotation
+      && !first.outline && !first.shadow && !first.emboss && !first.imprint
+      && this.runs.every(run => "text" in run && sameStoryRunProperties({...first, color: run.color, underlineColor: run.underlineColor}, run))
+      && this.runs.some(run => "text" in run && (run.color !== first.color || run.underlineColor !== first.underlineColor));
+    this.lines.push({height, direction: this.direction, ...(ascent === undefined ? {} : {ascent}), ...(commonUnderline ? {commonUnderline: true} : {}), runs: this.runs});
     this.usedHeight += height;
     this.hasTab = false;
     this.previousCharacter = "";

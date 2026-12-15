@@ -17,7 +17,7 @@ export function isMiffBytes(bytes: Uint8Array): boolean {
     return new TextDecoder().decode(bytes.subarray(0, 14)) === "id=ImageMagick";
 }
 
-function* miffFrameHeader(size: number): Generator<MiffRead, MiffHeader, Uint8Array> {
+export function* miffFrameHeader(size: number): Generator<MiffRead, MiffHeader, Uint8Array> {
     let offset = 0, text = "", quote = "";
     while (true) {
         const byte = (yield { offset: offset++, length: 1 })[0];
@@ -149,21 +149,16 @@ function* miffFrameHeader(size: number): Generator<MiffRead, MiffHeader, Uint8Ar
     return { metadata: { ...profiles, ...(montage ? { montage } : {}), metaChannelCount, ...(renderingIntent ? { renderingIntent } : {}), ...(Object.keys(chromaticity).length ? { chromaticity } : {}), ...(Number.isFinite(gamma) ? { gamma } : {}), disposal, ...(orientation ? { orientation } : {}), ...(virtualCanvas ? { virtualCanvas } : {}), delay: [delay * 1000 / ticksPerSecond], ticksPerSecond, ...(Object.keys(properties).length ? { properties } : {}), format: "miff", width, height, channels, hasAlpha, depth: floating ? "float" : depth === 32 ? "uint" : depth === 16 ? "ushort" : "uchar", bitsPerSample: depth, space: cmyk ? "cmyk" : gray ? "b-w" : "srgb", magickColorspace: colorspace, density: resolution ? x * (unit === "cm" ? 2.54 : 1) : 72, ...(resolution ? { resolution } : fields.has("units") ? { magickUnits: unit } : {}), size, ...(indexed ? { isPalette: true } : {}) }, offset, colors: indexed ? colors : 0, pixelBytes, compression };
 }
 
-/** Scan adjacent frames without retaining their rasters. */
-export function* miffHeader(size: number, page = 0, options?: SharpInputOptions): Generator<MiffRead | Uint8Array, MiffHeader, Uint8Array> {
-    if (!Number.isSafeInteger(page) || page < 0) throw new RangeError("MIFF page out of range");
-    let start = 0, pages = 0;
-    const delay: number[] = [];
-    let selected: ReturnType<typeof readMiffHeader> | undefined;
+/** Traverse and validate every frame, yielding headers without retaining rasters. */
+export function* miffFrames(size: number): Generator<MiffRead | Uint8Array | { start: number; header: MiffHeader }, void, Uint8Array> {
+    let start = 0;
     while (start < size) {
         const steps = miffFrameHeader(size - start);
         let next = steps.next();
         while (!next.done) next = steps.next(yield { offset: start + next.value.offset, length: next.value.length });
         const { metadata, offset, colors, pixelBytes, compression } = next.value;
-        if (pages === page) checkLimitInputPixels(metadata.width, metadata.height, options);
-        delay.push(metadata.delay![0]!);
-        if (pages++ === page) selected = { ...next.value, metadata: { ...metadata, size }, offset: start + offset };
         const header = { ...next.value, metadata: { ...metadata, size }, offset: start + offset };
+        yield { start, header };
         start += offset + colors * 3 * (metadata.depth === "ushort" ? 2 : 1);
         if (compression === "None") start += metadata.width * metadata.height * pixelBytes;
         else if (compression === "RLE") {
@@ -178,6 +173,26 @@ export function* miffHeader(size: number, page = 0, options?: SharpInputOptions)
             }
         } else start = yield* miffRaster(header);
     }
+}
+
+/** Scan adjacent frames without retaining their rasters. */
+export function* miffHeader(size: number, page = 0, options?: SharpInputOptions): Generator<MiffRead | Uint8Array, MiffHeader, Uint8Array> {
+    if (!Number.isSafeInteger(page) || page < 0) throw new RangeError("MIFF page out of range");
+    const steps = miffFrames(size), delay: number[] = [];
+    let selected: MiffHeader | undefined, next = steps.next(), pages = 0;
+    try {
+        while (!next.done) {
+            if (!(next.value instanceof Uint8Array) && "header" in next.value) {
+                const { header } = next.value;
+                if (pages++ === page) {
+                    checkLimitInputPixels(header.metadata.width, header.metadata.height, options);
+                    selected = header;
+                }
+                delay.push(header.metadata.delay![0]!);
+                next = steps.next();
+            } else next = steps.next(yield next.value);
+        }
+    } finally { steps.return(); }
     if (!selected) throw new RangeError("MIFF page out of range");
     return { ...selected, metadata: { ...selected.metadata, delay, ...(pages > 1 ? { pages } : {}) } };
 }

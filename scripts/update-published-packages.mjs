@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import semver from "semver";
 
-export async function updatePublishedPackages(root, metadata, refreshLock) {
+export async function updatePublishedPackages(root, metadata, refreshLock, dependencyName = "") {
   const manifests = new Map();
   const names = new Map();
   for (const directory of fs.readdirSync(path.join(root, "packages"))) {
@@ -23,12 +23,14 @@ export async function updatePublishedPackages(root, metadata, refreshLock) {
   const fields = ["dependencies", "devDependencies", "optionalDependencies"];
   const selected = [manifests.get("safe-bash")];
   assert.ok(selected[0], "Missing packages/safe-bash/package.json");
-  selected.push(...[...manifests.values()].filter(entry => entry.directory.startsWith("safe-bash-command-")));
+  if (!dependencyName) selected.push(...[...manifests.values()].filter(entry => entry.directory.startsWith("safe-bash-command-")));
+  if (dependencyName) assert.ok(names.has(dependencyName), "Unknown dependency: " + dependencyName);
   const requests = new Map();
   const edits = [];
   for (const entry of selected) for (const field of fields) {
     for (const [name, pin] of Object.entries(entry.manifest[field] ?? {})) {
       const dependency = names.get(name);
+      if (dependencyName && dependency !== names.get(dependencyName)) continue;
       if (!dependency || !dependency.manifest.private && !dependency.name.startsWith("@poe-platform/safe-")
         || ["file:", "link:", "workspace:"].some(prefix => pin.startsWith(prefix))) continue;
       const registry = ["safe-fs", "safe-js", "safe-bash"].includes(dependency.directory)
@@ -37,7 +39,8 @@ export async function updatePublishedPackages(root, metadata, refreshLock) {
       edits.push({ entry, field, name, pin, dependency, registry });
     }
   }
-  for (const directory of ["safe-fs", "safe-bash"]) {
+  const checkSafeVersions = !dependencyName || ["safe-fs", "safe-bash"].includes(names.get(dependencyName).directory);
+  for (const directory of checkSafeVersions ? ["safe-fs", "safe-bash"] : []) {
     const name = "@poe-platform/" + directory;
     requests.set(name, { name, registry: "https://registry.npmjs.org/" });
   }
@@ -51,8 +54,10 @@ export async function updatePublishedPackages(root, metadata, refreshLock) {
       releases.set(name, release);
     }
   }));
-  const safeVersions = ["safe-fs", "safe-bash"].map(name => releases.get("@poe-platform/" + name).version);
-  assert.equal(safeVersions[0], safeVersions[1], "SafeFS and Safe Bash must have matching versions; retry after the coordinated release finishes");
+  if (checkSafeVersions) {
+    const safeVersions = ["safe-fs", "safe-bash"].map(name => releases.get("@poe-platform/" + name).version);
+    assert.equal(safeVersions[0], safeVersions[1], "SafeFS and Safe Bash must have matching versions; retry after the coordinated release finishes");
+  }
   const changes = [];
   for (const { entry, field, name, pin, dependency, registry } of edits) {
     const release = releases.get(dependency.name);
@@ -68,7 +73,7 @@ export async function updatePublishedPackages(root, metadata, refreshLock) {
       // A nested public dependency otherwise inherits the private scope registry.
       // Keep its published version, even when the aggregate selects a newer one.
       for (const [child, version] of Object.entries(release.dependencies ?? {})) {
-        if (requests.get(child)?.registry !== registry) continue;
+        if (!["safe-fs", "safe-js", "safe-bash"].includes(names.get(child)?.directory)) continue;
         assert.ok(semver.valid(version), "Expected an exact public dependency pin: " + child);
         const overrides = entry.manifest.overrides ??= {};
         const parent = overrides[name] ??= {};
@@ -105,7 +110,7 @@ export async function updatePublishedPackages(root, metadata, refreshLock) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  assert.equal(process.argv.length, 2, "Usage: npm run update:safe-bash");
+  assert.ok(process.argv.length === 2 || process.argv.length === 3, "Usage: npm run update:safe-bash -- [dependency-name]");
   const root = fileURLToPath(new URL("../", import.meta.url));
   let githubToken;
   const changes = await updatePublishedPackages(root, async (name, registry) => {
@@ -126,7 +131,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     execFileSync("npm", ["install", "--package-lock-only", "--ignore-scripts", "--no-audit", "--no-fund"], {
       cwd: directory, stdio: "inherit", env: { ...process.env, ...(githubToken ? { GH_PACKAGES_TOKEN: githubToken, NODE_AUTH_TOKEN: githubToken } : {}) }
     });
-  });
+  }, process.argv[2]);
   console.log(changes.join("\n") || "Safe Bash package pins are already current.");
   if (changes.length) console.log("Updated Safe Bash package pins and affected locks. Run the affected package checks before pushing.");
 }

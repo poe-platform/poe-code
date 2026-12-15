@@ -1,6 +1,11 @@
 name: Prepare Safe Bash dependency update
 on:
   workflow_dispatch:
+    inputs:
+      dependency:
+        description: Single dependency to update; empty updates all pins
+        type: string
+        required: false
 permissions:
   contents: read
   packages: read
@@ -13,6 +18,7 @@ jobs:
     env:
       GH_PACKAGES_TOKEN: ${{ github.token }}
       NODE_AUTH_TOKEN: ${{ github.token }}
+      DEPENDENCY: ${{ inputs.dependency }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -24,7 +30,8 @@ jobs:
           registry-url: https://npm.pkg.github.com
           scope: "@poe-platform"
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm run update:safe-bash
+      - run: if [ -n "$DEPENDENCY" ]; then npm run update:safe-bash -- "$DEPENDENCY";
+          else npm run update:safe-bash; fi
       - name: Export dependency changes for local review and validation
         run: |
           mkdir -p out/safe-bash-dependencies

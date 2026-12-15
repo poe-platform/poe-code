@@ -125,3 +125,24 @@ it.each([false, true])("rejects mismatched Safe releases before editing, command
   await expect(updatePublishedPackages("/repo",async(name,registry)=>name.endsWith("safe-bash")?{name,version:"1.0.6"}:metadata(name,registry),refresh)).rejects.toThrow("matching versions");
   expect(vol.toJSON()).toEqual(before);expect(refresh).not.toHaveBeenCalled();
 });
+
+it("updates one private dependency without querying or changing unrelated public releases", async () => {
+  const file = "/repo/packages/safe-bash/package.json";
+  const before = read(file);
+  write("/repo/packages/safe-bash/package-lock.json", {});
+  const refresh = vi.fn();
+  metadata.mockClear();
+  await updatePublishedPackages("/repo", metadata, refresh, "engine");
+  expect(metadata.mock.calls).toEqual([["@poe-platform/engine", "https://npm.pkg.github.com/"]]);
+  expect(read(file).dependencies).toEqual({ ...before.dependencies, engine: "npm:@poe-platform/engine@0.0.2" });
+  expect(read(file).poeCode.integration.privateWorkspaces.engine.version).toBe("0.0.2");
+  expect(refresh).toHaveBeenCalledExactlyOnceWith("/repo/packages/safe-bash");
+});
+
+it("rejects an unknown selected dependency before querying or editing", async () => {
+  const before = vol.toJSON();
+  metadata.mockClear();
+  await expect(updatePublishedPackages("/repo", metadata, vi.fn(), "missing")).rejects.toThrow("Unknown");
+  expect(metadata).not.toHaveBeenCalled();
+  expect(vol.toJSON()).toEqual(before);
+});

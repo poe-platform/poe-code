@@ -105,7 +105,9 @@ for (const failure of ["output limit", "cancellation"] as const) it(`preserves i
 
 for (const convert of [runSofficeCliSync, runSofficeCli]) {
   it(`preserves non-Latin and supplementary Unicode outline titles (${convert.name})`, async () => {
-    const title = "Résumé 日本語 𠮷", files = new Map([["/input.docx", document(paragraph(title, '<w:pStyle w:val="Heading1"/>'))]]);
+    // Keep the title-encoding check on the supported unshaped CJK path.
+    const styles = '<w:docDefaults><w:rPrDefault><w:rPr><w:kern w:val="0"/></w:rPr></w:rPrDefault></w:docDefaults>';
+    const title = "Résumé 日本語 𠮷", files = new Map([["/input.docx", document(paragraph(title, '<w:pStyle w:val="Heading1"/>'), styles)]]);
     assert.equal((await convert(["--convert-to", "pdf", "/input.docx"], files)).exitCode, 0);
     assert.deepEqual(await outlines(files.get("/input.pdf")!), [{title, depth: 0, page: 0}]);
   });

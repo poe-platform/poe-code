@@ -1,4 +1,12 @@
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { mkdirFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { defaultStorageCacheBytes } from "@poe-code/safe-fs/storage";
+import { trackAnonymousFiles } from "../../testing/fuse.js";
+import { evaluateRetainedContentSteps, type PdfRetainedEvaluationOptions } from "../content/retained-evaluator.js";
+import { PdfFileSource } from "../source.js";
+import { PdfRetainedDocument } from "../retained-document.js";
+import { PdfMemoryBudget } from "../memory-budget.js";
 import { PdfDocument, parseTrueTypeFont, cosArray, cosDict, cosName, cosNumber, cosStream, dictGet, dictSet, embedTrueTypeFontInCos } from "../index.js";
 
 // Adobe CFF specification / PDF.js unit-test example, with glyph 1 replaced by
@@ -98,4 +106,76 @@ it("renders OpenType CFF through caller-backed program views", async () => {
   for await(const segment of backed!.glyphSegments(glyph))actual.push(segment);
   expect(actual).toEqual(parseTrueTypeFont(bytes).getGlyphOutlineByGid(glyph));
   expect(data.subarray(0,bytes.length)).toEqual(bytes);
+});
+
+async function retainedFontFixture(programBytes: number) {
+  const bytes = new Uint8Array(programBytes);
+  bytes.set(openTypeFont());
+  const original = PdfDocument.create(), page = original.addPage([100, 100]);
+  const program = original.cos.allocateObject(cosStream(bytes, { compress: true, dict: cosDict({ Subtype: cosName("OpenType") }) }));
+  const resources = cosDict({ Font: cosDict({ F: cosDict({
+    Type: cosName("Font"), Subtype: cosName("Type1"), BaseFont: cosName("TriangleOTF"),
+    Encoding: cosName("WinAnsiEncoding"), FirstChar: cosNumber(65), Widths: cosArray([cosNumber(600)]),
+    FontDescriptor: cosDict({ FontFile3: program })
+  }) }) });
+  const content = new TextEncoder().encode("BT /F 20 Tf 10 20 Td (AA) Tj ET");
+  dictSet(page.pageDict, "Resources", resources);
+  page.setRawContentStream(content);
+  const fs = createMemoryFuseFileSystem(), live = trackAnonymousFiles(fs);
+  await mkdirFusePath(fs, "/scratch");
+  await writeFuseFile(fs, "/input", original.save());
+  const source = await PdfFileSource.open(fs, "/input");
+  const storage = { fs, directory: "/scratch" };
+  const document = await PdfRetainedDocument.open(source, storage);
+  const write = vi.spyOn(fs, "write"), create = vi.spyOn(fs, "createAnonymous");
+  const decode = vi.spyOn(document.objects, "decodeStream");
+  return {
+    write, create, decode, expected: original.extractText(),
+    async text(options: PdfRetainedEvaluationOptions = {}, memoryBudget?: PdfMemoryBudget) {
+      let text = "";
+      for await (const { operation } of evaluateRetainedContentSteps(document, [content],
+        { pageIndex: 0, width: 100, height: 100, resourcesDict: resources },
+        { ...storage, ...(memoryBudget ? { memoryBudget } : {}) },
+        { skipGlyphOutlines: true, ...options })) {
+        if (operation.kind === "glyph") text += operation.value.unicode;
+      }
+      return text;
+    },
+    async close() { await document.close(); await source.close(); expect(live.size).toBe(0); }
+  };
+}
+
+it.each([8192, 65536, 65537])("extracts a %i-byte embedded font with scratch only beyond the font window", async programBytes => {
+  const f = await retainedFontFixture(programBytes), memory = new PdfMemoryBudget(512 * 1024);
+  try {
+    expect(await f.text({}, memory)).toBe(f.expected);
+    expect(memory.liveBytes).toBe(0);
+    expect(f.expected).toBe("AA");
+    const spilled = programBytes > 65536;
+    // This short content stream stays resident; only large fonts need scratch.
+    expect(f.create).toHaveBeenCalledTimes(spilled ? 1 : 0);
+    expect(f.write.mock.calls.reduce((total, call) => total + call[3].length, 0))
+      .toBe(spilled ? programBytes : 0);
+    for (const call of f.write.mock.calls) expect(call[3].length).toBeLessThanOrEqual(65536);
+  } finally { await f.close(); memory.close(); }
+});
+
+it("admits the independent font window to the evaluator before decoding", async () => {
+  const f = await retainedFontFixture(8192);
+  try {
+    await expect(f.text({ maxResourceBytes: defaultStorageCacheBytes + 128 * 1024 }))
+      .rejects.toMatchObject({ code: "E_LIMIT" });
+    expect(f.decode).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+  } finally { await f.close(); }
+});
+
+it("rejects an unadmitted font window and retires shared memory on failure", async () => {
+  const f = await retainedFontFixture(8192), memory = new PdfMemoryBudget(65535);
+  try {
+    await expect(f.text({}, memory)).rejects.toMatchObject({ code: "E_LIMIT" });
+    expect(f.decode).not.toHaveBeenCalled();
+    expect(memory.liveBytes).toBe(0);
+    expect(f.create).not.toHaveBeenCalled();
+  } finally { await f.close(); memory.close(); }
 });

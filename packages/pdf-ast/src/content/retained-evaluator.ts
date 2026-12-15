@@ -162,7 +162,9 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
   const work = evaluateContentSteps({...params,maxFormDepth:options.maxFormDepth ?? params.maxFormDepth,geometryStorage:options.imageStorage ?? options.pathStorage,geometrySignal:options.signal,skipImages:options.skipImages,skipGlyphOutlines:options.skipGlyphOutlines,glyphsAsPaths:options.glyphsAsPaths});
   const nested = new Map<PdfEvaluationContentSource, AsyncGenerator<PdfContentEvent, void, void>>();
   const fonts: { resources: PdfCosDict | undefined; name: string; font: ResolvedPageFont | undefined }[] = [];
-  const resourceOptions = { onWarning: options.onWarning, chunkBytes, maxStagingBytes: options.maxStagingBytes ?? Infinity, onAllocation: charge, ...(signal ? { signal } : {}) };
+  // Fonts use their own admitted 64 KiB window, independent of content tokens.
+  const fontOptions = { maxStagingBytes: options.maxStagingBytes ?? Infinity, onAllocation: charge, ...(signal ? { signal } : {}) };
+  const resourceOptions = { ...fontOptions, onWarning: options.onWarning, chunkBytes };
   const memberships = new StoredReferenceMembership(shared, signal, charge);
   // Share the same 128 descriptors across font runs. Weak font identities avoid
   // keeping evicted font programs alive; outlines remain in caller backing.
@@ -252,7 +254,7 @@ export async function* evaluateRetainedContentSteps(document: PdfRetainedReader,
           const index = fonts.findIndex(entry => entry.resources === request.resources && entry.name === request.name);
           if (index >= 0) { const entry = fonts.splice(index, 1)[0]!; fonts.push(entry); reply = entry.font; }
           else {
-            reply = await resolveRetainedFont(document, shared, request.resources, request.name, {...resourceOptions,...((options.imageStorage??options.pathStorage)?{resourceStorage:options.imageStorage??options.pathStorage}:{})});
+            reply = await resolveRetainedFont(document, shared, request.resources, request.name, {...fontOptions,...((options.imageStorage??options.pathStorage)?{resourceStorage:options.imageStorage??options.pathStorage}:{})});
             if (maxCachedFonts) { charge(128); if (fonts.length >= maxCachedFonts) fonts.shift(); fonts.push({ resources: request.resources, name: request.name, font: reply }); }
           }
           break;

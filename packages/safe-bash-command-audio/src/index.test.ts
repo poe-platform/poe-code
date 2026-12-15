@@ -195,3 +195,11 @@ it("uses corrected soxi totals through the combined audio plugin", async () => {
   expect(result.stderr).toBe("");
   expect(await readFuseFile(result.fs, "/in.wav")).toEqual(wav);
 });
+
+it("restricts FFprobe frame inspection and counts to read intervals", async () => {
+  const result = await run("ffprobe", ["-read_intervals", "%+#0", "-count_frames", "-show_frames",
+    "-show_entries", "frame=pts:stream=nb_read_frames", "-of", "json", "/in.wav"]);
+  expect(result.exitCode, result.stderr).toBe(0);
+  expect(result.stderr).toBe("");
+  expect(JSON.parse(result.stdout)).toMatchObject({ frames: [], streams: [{}] });
+});

@@ -62,7 +62,7 @@ export async function assembleRetainedPdftk(primary: PdfRetainedDocument, storag
       for await (const bookmark of source.streamOutlineDetails()) {
         await checkpoint();
         const parentLevel = bookmark.level > 1 ? await ancestorLevels.get(BigInt(bookmark.level - 1)) ?? 0n : 0n;
-        const page = await group.pages.get(BigInt(bookmark.pageIndex ?? 0));
+        const page = bookmark.pageIndex === undefined ? undefined : await group.pages.get(BigInt(bookmark.pageIndex));
         const level = parentLevel + (page === undefined ? 0n : 1n);
         await ancestorLevels.set(BigInt(bookmark.level), level);
         if (page !== undefined) yield { title: bookmark.title, level: Number(level), pageNumber: Number(page) };

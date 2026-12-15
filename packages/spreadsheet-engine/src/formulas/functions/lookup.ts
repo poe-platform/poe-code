@@ -529,13 +529,37 @@ export const lookupSpecialForms: Readonly<Record<string, SpecialForm>> = {
   },
   CHOOSE: (args, host) => {
     if (!args.length) return error("#VALUE!");
-    const index = host.scalar(host.evaluate(args[0]!, false));
-    if (index.kind === "error") return index;
-    if (index.kind !== "number" && index.kind !== "boolean") return error("#VALUE!");
-    const choice = Math.trunc(Number(index.value));
-    if (!(choice >= 1 && choice < args.length)) return error("#VALUE!");
-    const selected = args[choice]!;
-    return selected.kind === "omitted" ? numericResult(0) : host.evaluate(selected);
+    const indices = host.evaluate(args[0]!, false);
+    const array = host.array && (indices.kind === "matrix" || indices.kind === "range");
+    const choices = new Map<number, Value>();
+    const select = (index: CellValue): Value => {
+      if (index.kind === "error") return index;
+      if (index.kind !== "number" && index.kind !== "boolean") return error("#VALUE!");
+      const choice = Math.trunc(Number(index.value));
+      if (!(choice >= 1 && choice < args.length)) return error("#VALUE!");
+      if (!choices.has(choice)) {
+        const selected = args[choice]!;
+        const value = selected.kind === "omitted" ? numericResult(0) : host.evaluate(selected);
+        choices.set(choice, array ? host.matrix(value) : value);
+      }
+      return choices.get(choice)!;
+    };
+    if (!array) return select(host.scalar(indices));
+    const selectors = host.matrix(indices).rows;
+    let height = selectors.length, width = selectors[0]?.length ?? 0;
+    const selected = selectors.map(row => row.map(index => {
+      host.tick();
+      const value = host.matrix(select(index));
+      height = Math.max(height, value.rows.length);
+      width = Math.max(width, value.rows[0]?.length ?? 0);
+      return value;
+    }));
+    if (height * width > host.context.limits.cells) throw new SsconvertError("resource-limit", "ssconvert calculation array limit exceeded");
+    return admitMatrix(Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_, column) => {
+      host.tick();
+      const value = selected[selected.length === 1 ? 0 : row]?.[selected[0]?.length === 1 ? 0 : column];
+      return value?.rows[value.rows.length === 1 ? 0 : row]?.[value.rows[0]?.length === 1 ? 0 : column] ?? error("#N/A");
+    })), host);
   },
   AREAS: (args, host) => {
     if (args.length !== 1) return error("#VALUE!");

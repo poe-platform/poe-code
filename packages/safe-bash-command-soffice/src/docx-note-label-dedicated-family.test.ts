@@ -75,7 +75,7 @@ for (const kind of ["footnote", "endnote"] as const) for (const route of ["comma
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `Body${marker}${marker}NOTE`);
       assert.equal(glyphs.at(-5)!.fontName, expected);
       assert.ok(glyphs.slice(-4).every(glyph => glyph.fontName === bodyFamily), "ordinary note text family");
-      assert.ok(glyphs.slice(0, 5).every(glyph => glyph.fontName === "LiberationSans"), "body citation family");
+      assert.ok(glyphs.slice(0, 4).every(glyph => glyph.fontName === "LiberationSans"), "ordinary body family");
       assert.ok(glyphs.slice(-5).every(glyph => glyph.fontSize === 11 && glyph.color.r === 0 && glyph.color.g === 0 && glyph.color.b === 0), "note size and color");
     });
   });

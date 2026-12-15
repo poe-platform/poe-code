@@ -104,6 +104,9 @@ export class DocxRunFonts {
     return this.font(this.properties(level)) ?? this.font(this.inherit(levelId ? this.styles.get(levelId) : undefined))
       ?? this.font(this.properties(properties)) ?? this.font(this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph)) ?? this.font(this.properties(this.defaults)) ?? (this.defaults ? "Times New Roman" : "Carlito");
   }
+  anchorFamily(kind: "footnoteReference" | "endnoteReference"): DocxFontFamily | undefined {
+    return this.font(this.properties(this.noteStyles[kind === "footnoteReference" ? "footnote" : "endnote"]), true);
+  }
   resolve(paragraph: XmlElement, run: XmlElement, tableFonts?: XmlElement, noteKind?: "footnote" | "endnote"): DocxFontFamily | undefined {
     const selector = (node: XmlElement, properties: string, name: string) => node.children.find(child => child.localName === properties)?.children.find(child => child.localName === name)?.attributes.find(attr => attr.localName === "val")?.value;
     const paragraphId = selector(paragraph, "pPr", "pStyle"), runId = selector(run, "rPr", "rStyle");

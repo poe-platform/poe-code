@@ -980,7 +980,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             underlineColor = underline ? docxRunUnderlineColor(attribute(anchorUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(anchorUnderline, name) !== undefined)) : undefined;
           }
           const marker = resolveNotes.get(run.localName)!(run, customMark);
-          fontFamily = customMark?.fontFamily ?? fontFamily;
+          fontFamily = customMark?.fontFamily ?? fonts?.anchorFamily(run.localName === "footnoteReference" ? "footnoteReference" : "endnoteReference") ?? fontFamily;
           const citationSize = size ?? (kind === "heading" ? 18 : 11);
           styles.push({start: text.length, end: text.length + marker.length, bold, italic, fontFamily, strike, underline, underlineColor, color, highlight, uri, citationSize, sizeCs, fontFamilyCs, boldCs, italicCs, footnoteReference: run.localName === "footnoteReference",
             size: citationSize, verticalAlign: "superscript"});

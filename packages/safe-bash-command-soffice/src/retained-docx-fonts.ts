@@ -133,6 +133,10 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     }
     return resolved;
   };
+  const anchorSelections = {
+    footnoteReference: styles && noteStyles.footnote ? (await properties(styles, noteStyles.footnote)).western : undefined,
+    endnoteReference: styles && noteStyles.endnote ? (await properties(styles, noteStyles.endnote)).western : undefined
+  };
   let noteSelection: Western | undefined;
   if (pdf) for await (const root of xml.elements(0, xml.count, ["footnotes", "endnotes"], true)) {
     noteSelection = (await inherit(noteStyles[await xml.name(root.name) === "footnotes" ? "footnote" : "endnote"])).western;
@@ -226,6 +230,13 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
         if (label) await noteLabels.set(BigInt(marker.first), BigInt(docxFontFamilies.indexOf(label.family) + 1));
         break;
       }
+      if (anchorSelections.footnoteReference || anchorSelections.endnoteReference)
+        for await (const anchor of xml.elements(run.open + 1, run.end, ["footnoteReference", "endnoteReference"], true)) {
+          const selection = await xml.name(anchor.name) === "footnoteReference" ? anchorSelections.footnoteReference : anchorSelections.endnoteReference;
+          if (!selection) continue;
+          const font = await westernFont(selection, true);
+          if (font) await fonts.set(BigInt(anchor.first * 3), BigInt(docxFontFamilies.indexOf(font.family) + 1));
+        }
       // Keep CTL family independent of Western rFonts attributes. Only the
       // qualified ar-SA default resolves to the bundled Noto Sans regular face.
       const complex = resolved.complex ?? (resolved.language?.toLowerCase() === "ar-sa" ? fallbackCs ??= await key("Noto Sans") : undefined);

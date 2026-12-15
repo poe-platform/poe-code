@@ -756,7 +756,8 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             bytes[88] = 2;
             view.setUint32(48, parseInt(background, 16));
           }
-          bytes[89] = customMark?.fontFamily ? docxFontFamilies.indexOf(customMark.fontFamily) + 1 : fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
+          const anchorFamily = reference ? await fonts?.runs.get(BigInt(run.first * 3)) : undefined;
+          bytes[89] = customMark?.fontFamily ? docxFontFamilies.indexOf(customMark.fontFamily) + 1 : anchorFamily !== undefined ? Number(anchorFamily) : fontFamily ? docxFontFamilies.indexOf(fontFamily) + 1 : 0;
           bytes[90] = Number(Boolean(inherited & 16n) && !(inherited & 1n) && !reference);
           // Small caps keep source text and carry the language to measurement and paint.
           if (name === "t" && bytes[90] && await runProperties?.turkishCase.get(BigInt(run.name.start))) bytes[88] |= 128;

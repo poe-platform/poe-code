@@ -74,6 +74,8 @@ export function formatDate(format: string, instant: bigint, zone: TimeZone, limi
       case "x": value = `${number(fields.month)}/${number(fields.day)}/${number(Math.abs(fields.year % 100))}`; break;
       case "F": {
         const yearWidth = width === undefined && padding === undefined ? 4 : Math.max(0, (width ?? 0) - 6);
+        const yearLength = padding === "" ? String(fields.year).length : Math.max(String(fields.year).length, yearWidth);
+        checkSize(size + yearLength + 7, limits.maxOutputBytes, "output");
         const year = padding === "" ? String(fields.year) : number(fields.year, yearWidth, padding ?? "0");
         append(`${year}-${number(fields.month)}-${number(fields.day)}`); continue;
       }
@@ -121,6 +123,7 @@ export function formatDate(format: string, instant: bigint, zone: TimeZone, limi
     else if (upper || (swap && "aAbBh".includes(code))) value = value.toUpperCase();
     const fill = padding ?? (defaultWidth || code === "z" ? defaultPadding : " ");
     const minimum = width ?? defaultWidth;
+    checkSize(size + utf8ByteLength(value) + (fill ? Math.max(0, minimum - value.length) : 0) + 1, limits.maxOutputBytes, "output");
     if (fill && minimum > value.length) value = /^[+-]/.test(value) && fill === "0"
       ? `${value[0]}${value.slice(1).padStart(minimum - 1, fill)}` : value.padStart(minimum, fill);
     append(value);

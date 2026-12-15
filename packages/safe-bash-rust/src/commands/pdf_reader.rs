@@ -633,7 +633,7 @@ impl<'a> FlateRecovery<'a> {
         Ok(())
     }
 
-    const WARNING: &str = "Syntax Warning: Recovered complete Flate stream with missing zlib checksum\n";
+    const WARNING: &'static str = "Syntax Warning: Recovered complete Flate stream with missing zlib checksum\n";
 
     pub(super) fn warning(&self) -> &'static str {
         if self.recovered.get() && !self.quiet { Self::WARNING } else { "" }

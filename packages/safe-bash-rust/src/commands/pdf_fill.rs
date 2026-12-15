@@ -539,6 +539,9 @@ impl<'a> Fill<'_, 'a> {
         }
         self.objects.tokens.consume(1).ok_or(LIMIT)?;
         let Some((mut id, Value::Dict(mut d))) = self.resolve(node) else {
+            if matches!(edit, FieldEdit::Index(_)) {
+                return Err(BAD.into());
+            }
             return Ok(false);
         };
         if let Some(r) = id
@@ -579,13 +582,27 @@ impl<'a> Fill<'_, 'a> {
                     None
                 }
             });
+        if matches!(edit, FieldEdit::Index(_)) && get(&d, b"Kids").is_some() && kids.is_none() {
+            return Err(BAD.into());
+        }
+        let mut named_children = false;
+        if let Some((_, ks)) = &kids {
+            for kid in ks {
+                self.objects.tokens.consume(1).ok_or(LIMIT)?;
+                match self.resolve(kid) {
+                    Some((_, Value::Dict(child))) => {
+                        if get(&child, b"T").is_some() {
+                            named_children = true;
+                            break;
+                        }
+                    }
+                    _ if matches!(edit, FieldEdit::Index(_)) => return Err(BAD.into()),
+                    _ => {}
+                }
+            }
+        }
         let children = kids.as_ref().is_some_and(|(_, ks)| {
-            !ks.is_empty()
-                && (a.path.is_empty()
-                    || a.kind.is_empty()
-                    || ks
-                        .iter()
-                        .any(|v| self.resolve(v).is_some_and(|(_, v)| v.get(b"T").is_some())))
+            !ks.is_empty() && (a.path.is_empty() || a.kind.is_empty() || named_children)
         });
         let mut matched = false;
         if children {
@@ -937,6 +954,7 @@ impl<'a> Fill<'_, 'a> {
         let (id, mut form) = match existing {
             Some((id, Value::Dict(d))) => (id, d),
             _ if updates.is_empty() => return Ok(()),
+            _ if get(cat, b"AcroForm").is_some() => return Err(BAD.into()),
             _ => {
                 let id = self.allocate()?;
                 set(cat, b"AcroForm", Value::Ref(id));
@@ -959,6 +977,7 @@ impl<'a> Fill<'_, 'a> {
             set(&mut form, b"NeedAppearances", word(b"true"));
             let (fid, mut fields) = match get(&form, b"Fields").and_then(|v| self.resolve(v)) {
                 Some((r, Value::Array(a))) => (r, a),
+                _ if get(&form, b"Fields").is_some() => return Err(BAD.into()),
                 _ => (None, vec![]),
             };
             let mut index = BTreeMap::new();

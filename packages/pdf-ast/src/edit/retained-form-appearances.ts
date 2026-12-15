@@ -119,6 +119,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
     let form = await locate(formLocation);
     if (update && form?.value.kind !== "dict") {
       const catalog = await locate(root); if (catalog?.value.kind !== "dict") return;
+      if (dictGet(catalog.value, "AcroForm")) throw new PdfError("E_CAPABILITY", "invalid PDF form");
       dictSet(catalog.value, "AcroForm", await store.allocate(cosDict({ Fields: cosArray([]), NeedAppearances: cosBool(true) })));
       await store.set(catalog.owner); form = await locate(formLocation);
     }
@@ -126,7 +127,10 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
     if (update) {
       dictSet(form.value, "NeedAppearances", cosBool(true)); await store.set(form.owner);
       const fields = await locate(child(form.location, "Fields"));
-      if (fields?.value.kind !== "array") { dictSet(form.value, "Fields", cosArray([])); await store.set(form.owner); }
+      if (fields?.value.kind !== "array") {
+        if (dictGet(form.value, "Fields")) throw new PdfError("E_CAPABILITY", "invalid PDF form");
+        dictSet(form.value, "Fields", cosArray([])); await store.set(form.owner);
+      }
     }
     const need = await resolve(dictGet(form.value, "NeedAppearances")); force = need?.kind === "boolean" && need.value;
     const fields = await locate(child(form.location, "Fields"));
@@ -137,7 +141,11 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       const record = await readStoredRecord<{ frame: Frame; previous: number }>(backing, head, signal); head = record.value.previous; const frame = record.value.frame;
       if ("exit" in frame) { await active.set(BigInt(frame.exit), 0n); continue; }
       await checkpoint(frame.depth);
-      const field = await locate(frame.location); if (field?.value.kind !== "dict") continue;
+      const field = await locate(frame.location);
+      if (field?.value.kind !== "dict") {
+        if (indexing) throw new PdfError("E_CAPABILITY", "invalid PDF form");
+        continue;
+      }
       if (!field.location.path.length) {
         const id = field.location.reference.objectNumber; if (await active.get(BigInt(id)) === 1n) continue;
         await active.set(BigInt(id), 1n); await push({ exit: id });
@@ -149,9 +157,14 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       const isList = inherited.ft === "Ch" && !(inherited.ff & (1 << 17));
       const maxLen = await resolve(dictGet(field.value, "MaxLen")); if (maxLen?.kind === "number") inherited.maxLen = maxLen.value;
       const kids = await locate(child(field.location, "Kids"));
+      if (indexing && dictGet(field.value, "Kids") && kids?.value.kind !== "array") throw new PdfError("E_CAPABILITY", "invalid PDF form");
       if (kids?.value.kind === "array" && kids.value.items.length) {
         let namedKids = false;
-        for (let i = 0; i < kids.value.items.length; i++) { await checkpoint(); const kid = await locate(itemLocation(kids.location, i, kids.value.items[i]!)); if (kid?.value.kind === "dict" && dictGet(kid.value, "T")) { namedKids = true; break; } }
+        for (let i = 0; i < kids.value.items.length; i++) {
+          await checkpoint(); const kid = await locate(itemLocation(kids.location, i, kids.value.items[i]!));
+          if (indexing && kid?.value.kind !== "dict") throw new PdfError("E_CAPABILITY", "invalid PDF form");
+          if (kid?.value.kind === "dict" && dictGet(kid.value, "T")) { namedKids = true; break; }
+        }
         if (namedKids || !inherited.ft || !named) {
           for (let i = kids.value.items.length - 1; i >= 0; i--) { await checkpoint(); await push({ ...inherited, location: itemLocation(kids.location, i, kids.value.items[i]!), depth: frame.depth + 1 }); }
           continue;

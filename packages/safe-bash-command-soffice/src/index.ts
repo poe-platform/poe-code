@@ -970,6 +970,13 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               if (!customMark.text) throw new Error("Invalid DOCX custom note label");
             }
           }
+          // Dedicated anchor properties override surrounding run formatting only when authored.
+          const anchorUnderlines = styleFonts(element, run).noteAnchorUnderlines;
+          const anchorUnderline = run.localName === "footnoteReference" ? anchorUnderlines.footnoteReference : anchorUnderlines.endnoteReference;
+          if (anchorUnderline) {
+            underline = docxRunUnderline(attribute(anchorUnderline, "val"));
+            underlineColor = underline ? docxRunUnderlineColor(attribute(anchorUnderline, "color"), ["themeColor", "themeTint", "themeShade"].some(name => attribute(anchorUnderline, name) !== undefined)) : undefined;
+          }
           const marker = resolveNotes.get(run.localName)!(run, customMark);
           fontFamily = customMark?.fontFamily ?? fontFamily;
           const citationSize = size ?? (kind === "heading" ? 18 : 11);

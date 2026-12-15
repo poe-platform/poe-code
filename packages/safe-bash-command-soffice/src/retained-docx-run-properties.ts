@@ -495,6 +495,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       footnote: await inherit(footnoteStyle, 0n),
       endnote: await inherit(endnoteStyle, 0n)
     };
+    const footnoteAnchorUnderline = definitions ? await underline(definitions, await child(definitions, footnoteStyle, "rPr")) : undefined;
+    const endnoteAnchorUnderline = definitions ? await underline(definitions, await child(definitions, endnoteStyle, "rPr")) : undefined;
     // Source element names start after byte zero; reserve zero for the default paragraph font.
     await runProperties.set(0n, (await inherit(defaultStyle, defaults, true)).active);
     const story = await word(document, document.root, "hdr") || await word(document, document.root, "ftr");
@@ -706,6 +708,10 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         await runProperties.set(BigInt(node.name.start), active | 8n);
         if (activePosition) await positions.set(BigInt(node.name.start), activePosition);
         if (activeBrackets) await combineBrackets.set(BigInt(node.name.start), activeBrackets);
+        // Apply dedicated explicit properties at the anchor, leaving neighboring run text alone.
+        const anchorUnderline = footnoteAnchorUnderline !== undefined && await word(document, node, "footnoteReference") ? footnoteAnchorUnderline
+          : endnoteAnchorUnderline !== undefined && await word(document, node, "endnoteReference") ? endnoteAnchorUnderline : undefined;
+        if (anchorUnderline !== undefined) activeUnderline = inheritRetainedDocxUnderline(anchorUnderline, activeUnderline & (1n << 31n));
         if (activeUnderline) await underlines.set(BigInt(node.name.start), activeUnderline);
         if (activeBoldCs) await boldsCs.set(BigInt(node.name.start), 1n);
         if (activeItalicCs) await italicsCs.set(BigInt(node.name.start), 1n);

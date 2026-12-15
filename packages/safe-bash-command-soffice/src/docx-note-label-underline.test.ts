@@ -95,7 +95,7 @@ for (const kind of ["footnote", "endnote"] as const) {
     const plain = (await convert(fixture(kind), route)).getPage(0).evaluateDisplayList();
     const underlined = (await convert(fixture(kind, style("Dedicated", canonical, single)), route)).getPage(0).evaluateDisplayList();
     assert.deepEqual(underlined.glyphs, plain.glyphs);
-    assert.equal(underlined.paths.length, plain.paths.length + 1);
+    assert.equal(underlined.paths.length, plain.paths.length + 2);
     assert.deepEqual(underlined.paths.filter(path => plain.paths.some(control => JSON.stringify(path) === JSON.stringify(control))), plain.paths);
   });
 }

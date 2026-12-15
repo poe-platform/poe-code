@@ -41,6 +41,9 @@ class ReadFailure extends Error {
 }
 /** Native identify exposes source palettes and loaded HEIF metadata. */
 export function identifyDisplayMetadata(metadata: ImageMetadata, coder?: string, header?: Uint8Array): ImageMetadata {
+    // WebP source durations are milliseconds; native identify reports 1000 ticks/second.
+    if (metadata.format === "webp" && metadata.ticksPerSecond === undefined)
+        return { ...metadata, ticksPerSecond: 1000 };
     if (metadata.format === "tiff" && metadata.properties?.["tiff:photometric"] === "palette")
         return { ...metadata, isPalette: true, paletteSize: 2 ** (metadata.bitsPerSample ?? 8) };
     if (!["heic", "heif", "avif"].includes(metadata.format)) return pngInputMetadata(jpegPalette(metadata));
@@ -57,7 +60,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
     return withImageInputs(input, stdinBytes, signal, async (load) => {
         // Keep the loader callback alive so revision verification and handle cleanup
         // still bracket every inspection of the same input, including derived frames.
-        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; validated: boolean } | undefined;
+        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; webp?: RetainedImageMetadata; validated: boolean } | undefined;
         const retire = async () => {
             if (!owned) return;
             const previous = owned;
@@ -87,6 +90,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
             try {
                 const retained = await acquire(path);
                 const inspect = async (source: ImageByteSource): Promise<IdentifyInspection> => {
+                    signal.throwIfAborted();
                     const size = source.size;
                     const stat = verbose && path !== "-" ? await statFusePath(fs, resolvePath(cwd, path), io) : undefined;
                     const dates = stat ? { "date:create": new Date(Number(stat.ctimeNs??0n)/1_000_000).toISOString().slice(0, 19) + "+00:00", "date:modify": new Date(Number(stat.mtimeNs??0n)/1_000_000).toISOString().slice(0, 19) + "+00:00" } : undefined;
@@ -123,6 +127,8 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                         ? await retained.tiff(options)
                                         : !rawInput && retained.gif && (page !== undefined || retained.validated)
                                         ? await retained.gif(page ?? 0, options)
+                                        : !rawInput && !options.raw && !options.text && !options.create && options.limitInputPixels === undefined && retained.webp
+                                        ? retained.webp
                                         : await readImageMetadataFromSource(checked, signal, options, retained.storage);
                                     if (result.format === "gif") {
                                         // The delay table shares the retained input lifetime across frame inspections.
@@ -130,6 +136,10 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                         retained.gif ??= await indexIdentifyGif(checked, retained.storage, signal, { ...result, ...(delay ? { storedDelay: delay } : {}) });
                                         if (page === undefined) retained.validated = true;
                                     }
+                                    // WebP metadata is independent of the selected page. Keep one validated
+                                    // inventory (including delays and profiles), never encoded or pixel data,
+                                    // within the owned input whose revision is checked by the loader.
+                                    if (!rawInput && result.format === "webp") retained.webp ??= result;
                                     if (result.format === "tiff") retained.tiff ??= await createTiffMetadataReader(checked, retained.storage, signal);
                                     metadata = identifyDisplayMetadata(result, heifCoder, heifCoder ? await checked.read(0, Math.min(16, size), io) : undefined);
                                     if (page && ["pbm", "pgm", "ppm", "pam"].includes(metadata.format))

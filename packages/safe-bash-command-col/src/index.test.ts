@@ -62,7 +62,7 @@ for (const [args, input, expected] of [
   [["-b"], "abc\rX\n", "Xbc\n"],
   [["-b"], "a\nb\vc\n", "ac\nb\n"],
   [["-bx"], "a\nb\x1b7c\n", "ac\nb\n"],
-  [["-bx"], "a\x1b7b\n", " b\na\n"],
+  [["-bx"], "a\x1b7b\n", ""],
   [["-b"], "        x   \n", "\tx\n"],
   [["-b"], "plain", "plain\n"],
   [["-b"], "\n\n", "\n\n"],
@@ -77,13 +77,13 @@ for (const [args, input, expected] of [
   [["-bx"], "a\x1b9b\n", "a\n b\n"],
   [["-bx"], "a\x1b8b\n", "ab\n"],
   [["-bx"], "a\x1b9b\x1b9c\n", "a\n bc\n"],
-  [["-bx"], "a\x1b8b\x1b8c\n", "  c\nab\n"],
+  [["-bx"], "a\x1b8b\x1b8c\n", ""],
   [["-bx"], "a\x1b9b\x1b8c\n", "a c\n b\n"],
   [["-bx"], "\x1b8\na", "\na\n"],
   [["-bx"], "\x1b8\x1b8\x1b8a", "a\n"],
   [["-bx"], "a\x1b9b", "a\n b\n"],
   [["-bx"], "\x1b9\x1b9\x1b9", "\n\n"],
-  [["-bx"], "\x1b8\x1b8\x1b8", "\n"],
+  [["-bx"], "\x1b8\x1b8\x1b8", ""],
   [["-bfx"], "a\x1b9b\n", "a\x1b9\r b\n\x1b9"],
   [["-bfx"], "a\x1b9b", "a\x1b9\r b\x1b9\r"],
   [["-bfx"], "a\x1b8b\n", " b\x1b9\ra\n"],
@@ -175,3 +175,19 @@ test("col counts emitted character-set shifts against the output limit", async (
   assert.deepEqual(await run(["-bx"], "\x0ea\n", {limits: {maxOutputBytes: 4}}),
     {exitCode: 0, stdout: "\x0ea\x0f\n", stderr: ""});
 });
+
+// Recorded from util-linux col 2.39.3, LC_ALL=C.UTF-8.
+for (const args of [[], ["-f"]]) {
+  for (const [input, stdout] of [
+    ["", ""], ["\x07", ""], ["\r", ""], ["\0\b\v\x0e\x0f\x1b", ""],
+    [" \r", ""], ["\t\r", ""], ["x\r", ""], ["x\b", ""], ["\u0301", ""],
+    [" ", "\n"], ["\t", "\n"], ["x", "x\n"], ["\n\r", "\n"], ["x\n\r", "x\n"],
+  ] as const) test(`col end of input: ${JSON.stringify(args)} ${JSON.stringify(input)}`, async () => {
+    const expected = { exitCode: 0, stdout, stderr: "" };
+    assert.deepEqual(await run(args, input), expected);
+    const chunks: ByteSource = { async *[Symbol.asyncIterator]() {
+      for (const byte of new TextEncoder().encode(input)) yield Uint8Array.of(byte);
+    } };
+    assert.deepEqual(await run(args, chunks), expected);
+  });
+}

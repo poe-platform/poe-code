@@ -37,7 +37,7 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
     const noBackspaces = parsed.flags.has("b");
     const fine = parsed.flags.has("f");
     const rows = new Map<number, Map<number, { text: string; width: number; alternate: boolean }[]>>();
-    let row = 0, column = 0, lastLine = -Infinity, firstLine = 0, maxMotion = 0, retained = 0, escape = false, hasInput = false, alternate = false;
+    let row = 0, column = 0, lastLine = -Infinity, firstLine = 0, maxMotion = 0, retained = 0, escape = false, alternate = false;
     let lastWidth = 1;
     let flushedHalfLines = 0, warned = false;
     const scale = fine ? 1 : 2;
@@ -142,20 +142,20 @@ export function createColCommand(options: ColCommandsOptions = {}): CommandDefin
     const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
     await session.files(["-"], async source => {
       for await (const bytes of source) {
-        hasInput ||= bytes.length > 0;
         await consume(decoder.decode(bytes, { stream: true }));
       }
       await consume(decoder.decode());
     });
-    lastLine = Math.max(lastLine, firstLine + (hasInput ? 1 : 0));
+    if (maxMotion === 0 && column === 0) return;
+    lastLine = Math.max(lastLine, firstLine + 1);
     await flush(Infinity);
     if (outputAlternate) await session.output(Uint8Array.of(15));
     if (fine) {
       let trailing = maxMotion - Math.max(0, outputLine);
       if (maxMotion % 2) trailing++;
-      else if (!trailing && hasInput) trailing = 2;
+      else if (!trailing) trailing = 2;
       await advance(trailing);
-    } else await advance(Math.max(hasInput ? 1 : 0, lastLine - Math.max(0, outputLine)));
+    } else await advance(Math.max(1, lastLine - Math.max(0, outputLine)));
   });
 }
 

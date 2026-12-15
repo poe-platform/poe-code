@@ -452,7 +452,7 @@
       "-bx"
     ],
     "input": "\u000b\n\u000b\u000b",
-    "stdout": "\n",
+    "stdout": "",
     "stderr": ""
   },
   {
@@ -542,7 +542,7 @@
       "-bfx"
     ],
     "input": "\u000b\n\u000b\u000b",
-    "stdout": "\n",
+    "stdout": "",
     "stderr": ""
   },
   {

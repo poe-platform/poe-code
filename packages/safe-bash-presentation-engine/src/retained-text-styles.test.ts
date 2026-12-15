@@ -74,6 +74,7 @@ for (const files of [
   { ...fixture(''), slide: drawing('sld', shape('<a:p><a:pPr lvl="9"/></a:p>')) },
   { ...fixture(''), slide: drawing('sld', shape('<a:p><a:pPr/><a:pPr/></a:p>')) },
   { ...fixture(''), layout: drawing('sldLayout', shape('') + shape('')) },
+  { ...fixture(''), slide: drawing('sld', shape('<a:p/>').replace('idx="7"', 'idx="unused"') + shape('<a:p/>')), layout: drawing('sldLayout', shape('') + shape('')) },
   { ...fixture(''), master: drawing('sldMaster', shape('') + shape('')) },
   { ...fixture(''), slide: drawing('sld', shape('<a:p/>', '<p:style><a:fontRef idx="major"><a:srgbClr val="aabbcc"/></a:fontRef></p:style>')) },
   { ...fixture(''), slide: drawing('sld', shape('<a:p/>', '<p:style><a:fontRef idx="none"><a:schemeClr val="tx1"/></a:fontRef></p:style>')) },
@@ -157,4 +158,45 @@ it('spills shape traversal frames and list links separately from XML payload sto
   expect(records).toHaveLength(1); expect(records[0]).toMatchObject({ shapeId: '1023', properties: { language: { value: 'last' } } });
   expect(spilledStores).toBeGreaterThanOrEqual(2); expect(peak).toBeLessThanOrEqual(16384);
   await session.close(); expect(await readFuseDirectory(fs, '/')).toEqual([]);
+});
+
+for (const cacheBytes of [undefined, 16384]) it(`indexes placeholder keys once across admission and replay (${cacheBytes ?? 'default'} cache)`, async () => {
+  const { openRetainedXmlDocument } = await import('./retained-xml-document.js');
+  const { equal } = await import('./retained-values.js');
+  const count = 30, fs = createMemoryFuseFileSystem(), settings = { workingStorage: { fs, directory: '/', ...(cacheBytes === undefined ? {} : { cacheBytes }) } };
+  const slide = drawing('sld', Array.from({ length: count }, (_, i) => shape('<a:p><a:r><a:t>Text</a:t></a:r></a:p>').replace('idx="7"', `idx="${i}"`)).join(''));
+  const layout = drawing('sldLayout', Array.from({ length: count }, (_, i) => shape(`<a:lstStyle><a:lvl1pPr><a:defRPr sz="${1100 + i % 5 * 100}"/></a:lvl1pPr></a:lstStyle>`).replace('idx="7"', `idx="${i}"`)).join(''));
+  const document = await openRetainedXmlDocument(literal(layout), settings), keys = new Set<number>();
+  for await (const element of document.elements(document.root)) for await (const node of document.attributes(element)) if (await equal(document.raw(node.localName), literal('idx'))) keys.add(document.reference(node));
+  expect(keys.size).toBe(count);
+  let reads = 0, closes = 0;
+  const borrowed = { ...document, text(node: Parameters<typeof document.text>[0]) { if (keys.has(document.reference(node))) reads++; return document.text(node); }, async close() { closes++; await document.close(); } };
+  try {
+    const session = await openRetainedTextStyles({ slide: { part: '/slide.xml', source: () => literal(slide) }, layout: { part: '/layout.xml', document: borrowed } }, settings);
+    try {
+      const actual = []; for await (const record of session.records()) actual.push(await materialize(record));
+      const expected = resolveTextStyles({ slide: { part: '/slide.xml', root: parseXmlPart(new TextEncoder().encode(slide)).root }, layout: { part: '/layout.xml', root: parseXmlPart(new TextEncoder().encode(layout)).root } });
+      expect(actual).toEqual(expected);
+      expect(reads).toBe(count);
+    } finally { await session.close(); }
+    expect(closes).toBe(0);
+  } finally { await document.close(); }
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
+});
+
+for (const idx of [undefined, '', '01', '1', 'x'.repeat(32768)]) it('preserves streamed placeholder keys, defaults and unselected duplicates', async () => {
+  const keyed = (body: string, value: string | undefined) => shape(body).replace(' idx="7"', value === undefined ? '' : ` idx="${value}"`);
+  await parity({
+    slide: drawing('sld', keyed('<a:p/>', idx)),
+    layout: drawing('sldLayout', keyed('<a:lstStyle><a:lvl1pPr><a:defRPr lang="selected"/></a:lvl1pPr></a:lstStyle>', idx) + keyed('', 'unused') + keyed('', 'unused') + keyed('', idx === '1' ? '01' : '1'))
+  });
+});
+
+it('reports a selected duplicate before inspecting later malformed placeholders', async () => {
+  const fs = createMemoryFuseFileSystem();
+  await expect(openRetainedTextStyles({
+    slide: { part: '/slide.xml', source: () => literal(drawing('sld', shape('<a:p/>'))) },
+    layout: { part: '/layout.xml', source: () => literal(drawing('sldLayout', shape('') + shape('') + '<p:sp><p:nvSpPr/><p:nvSpPr/></p:sp>')) }
+  }, { workingStorage: { fs, directory: '/', cacheBytes: 16384 } })).rejects.toMatchObject({ code: 'ambiguous-selection', message: 'Ambiguous style placeholder.' });
+  expect(await readFuseDirectory(fs, '/')).toEqual([]);
 });

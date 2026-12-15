@@ -2,7 +2,7 @@ import { PagedStorage } from '@poe-code/safe-fs/storage';
 import type { ByteSource } from './contracts.js';
 import { OfficeError } from './errors.js';
 import { openRetainedXmlDocument, type RetainedXmlDocument, type RetainedXmlNode } from './retained-xml-document.js';
-import { equal, literal, characters } from './retained-values.js';
+import { RetainedValues, equal, literal, characters } from './retained-values.js';
 import type { RetainedPackageContext } from './retained-package.js';
 import { resourceContext } from './resource-limits.js';
 import type { EffectiveStyleValue, TextStyleRecord } from './text-style-resolution.js';
@@ -36,7 +36,7 @@ export interface RetainedTextStyleRecord extends Omit<TextStyleRecord, 'shapeId'
 }
 export interface RetainedTextStyles { records(): AsyncGenerator<RetainedTextStyleRecord>; close(): Promise<void> }
 type Node = { doc: RetainedXmlDocument; node: RetainedXmlNode };
-type Part = { part: string; root: Node; shapes: number };
+type Part = { part: string; root: Node; shapes: number; placeholders?: Partial<Record<'idx' | 'type', RetainedValues>> };
 type Layer = { node: Node; source: RetainedStyleSource; fontReference?: boolean };
 const attributes: Record<string, string> = { bold: 'b', italic: 'i', size: 'sz', language: 'lang', underline: 'u', strike: 'strike', baseline: 'baseline', capitalization: 'cap', spacing: 'spc' };
 const fonts: Record<string, string> = { latin: 'latin', eastAsia: 'ea', complex: 'cs' };
@@ -130,12 +130,31 @@ export async function openRetainedTextStyles(input: RetainedTextStyleContext, se
   async function* shapes(part: Part | undefined) { if (!part) return; if (part.shapes === -1) await indexShapes(part); for (let pointer = part.shapes; pointer;) { const [next, ref] = await load(pointer); yield { doc: part.root.doc, node: await part.root.doc.node(ref) }; pointer = next; } }
   async function placeholder(shape: Node | undefined) { return one(await one(await one(shape, 'nvSpPr'), 'nvPr'), 'ph'); }
   async function shapeId(shape: Node | undefined) { return await attr(await one(await one(shape, 'nvSpPr'), 'cNvPr'), 'id') ?? scalar(''); }
-  async function match(part: Part | undefined, field: string, value: Scalar, fallback: string) {
-    let found: Node | undefined;
-    for await (const shape of shapes(part)) { const ph = await placeholder(shape); if (ph && await equal((await attr(ph, field) ?? scalar(fallback))(), value())) {
-      if (found) throw new OfficeError('ambiguous-selection', 'Ambiguous style placeholder.', 'index'); found = shape;
-    } }
-    return found;
+  async function match(part: Part | undefined, field: 'idx' | 'type', value: Scalar, fallback: string) {
+    check(); if (!part) return undefined;
+    const indexes = part.placeholders ??= {};
+    let index = indexes[field];
+    if (!index) {
+      index = new RetainedValues(pages, check, signal);
+      // Keys, references and duplicate markers share the caller's bounded cache.
+      // Duplicate keys are rejected only when selected, just as in the scan.
+      for await (const shape of shapes(part)) { const ph = await placeholder(shape);
+        if (!ph) continue;
+        const key = await index.store((await attr(ph, field) ?? scalar(fallback))());
+        const previous = await index.find('', () => index!.read(key));
+        if (previous) {
+          if (await equal(index.read(key), value())) throw new OfficeError('ambiguous-selection', 'Ambiguous style placeholder.', 'index');
+          await pages.write(previous.start, new Uint8Array(16));
+        }
+        else await index.insert('', key, { start: await save(1, shape.doc.reference(shape.node)), length: 16 });
+      }
+      indexes[field] = index;
+    }
+    const selected = await index.find('', value);
+    if (!selected) return undefined;
+    const [unique, ref] = await load(selected.start);
+    if (!unique) throw new OfficeError('ambiguous-selection', 'Ambiguous style placeholder.', 'index');
+    return { doc: part.root.doc, node: await part.root.doc.node(ref) };
   }
   async function baseType(value: Scalar) {
     const type = await small(value); return type === 'ctrTitle' ? scalar('title') : type && ['subTitle', 'obj', 'chart', 'tbl', 'clipArt', 'dgm', 'media', 'pic'].includes(type) ? scalar('body') : value;

@@ -2,6 +2,7 @@ import type { FuseFileHandle, ResolvedFusePath } from "@poe-code/safe-fs/runtime
 import { readFuseFileStream, readFuseFile, statFusePath, accessFusePath, resolveFusePath } from "../contracts/filesystem.js";
 import { runYieldCheckpoint, yieldTurn } from "../contracts/yield.js";
 import { collectBytes, createBufferedOutput, createOutputOperation, FsError, type ByteSource, type CommandContext, type CommandDefinition } from "../contracts/index.js";
+import { openCommandFile } from "../contracts/filesystem-descriptor.js";
 import { openFileOutput, type FileOutput } from "../contracts/filesystem-output.js";
 import { outputFailure } from "../contracts/io.js";
 import { assertCommandRequirements, type CommandFileSystemRequirement } from "../contracts/command-requirements.js";
@@ -1018,6 +1019,33 @@ Concatenate FILEs to standard output. With no FILE, or FILE -, read standard inp
   } finally { try { await operation?.close(); } finally { await outputEntry?.forget(); } }
 }
 
+async function countFileBytes(context: CommandContext, name: string): Promise<number> {
+  const file = await openCommandFile(context, pathOf(context, name), { flag: "r", access: "read" });
+  try {
+    if (file.attr.type === "file" && (await file.fileInfo())?.seekable === true) {
+      // Inspect the opened inode, not the width prepass or a cached pathname.
+      // Live handles count the size at this observation; snapshots retain theirs.
+      const attr = await file.getattr();
+      if (attr.type === "file" && attr.size >= 0n && attr.size <= BigInt(Number.MAX_SAFE_INTEGER)) {
+        const size = Number(attr.size);
+        context.inputBudget?.check(size);
+        return size;
+      }
+    }
+    // Unsupported and special inputs keep the same read handle and byte budget.
+    let total = 0, sinceYield = 0;
+    while (true) {
+      if (sinceYield >= 4 * 1024 * 1024) { await yieldTurn(context.signal); sinceYield = 0; }
+      const chunk = await file.read(BigInt(total), 65536);
+      if (!(chunk instanceof Uint8Array) || chunk.length > 65536) throw new FsError("EIO", { syscall: "read" });
+      if (!chunk.length) return total;
+      total += chunk.length;
+      sinceYield += chunk.length;
+      context.inputBudget?.check(total);
+    }
+  } finally { await file.release(); }
+}
+
 async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0]) {
 
       if (context.args.length === 1 && (context.args[0] === "-l" || context.args[0] === "-c")) {
@@ -1129,6 +1157,9 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
           if (parsed.flags.has("L") && point !== undefined) lineWidth(point);
         }) : undefined;
         try {
+          if (name !== "-" && !needsText && !needsLines) {
+            counts.c = await countFileBytes(context, name);
+          } else {
           const iter = input(context, name)[Symbol.asyncIterator]() as AsyncIterator<Uint8Array> & {
             tryNextSync?: () => IteratorResult<Uint8Array> | undefined;
             syncReturn?: () => void;
@@ -1211,6 +1242,7 @@ async function executeWcSlow(context: Parameters<CommandDefinition["execute"]>[0
               if (typeof iter.syncReturn === "function") iter.syncReturn();
               else await iter.return?.();
             }
+          }
           }
           if (needsText && !singleByte) utf8!.finish();
           counts.L = Math.max(counts.L!, columns);

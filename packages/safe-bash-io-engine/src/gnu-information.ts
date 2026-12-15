@@ -7,6 +7,7 @@ const checksumInfo: PackedInfo = ["Compute or verify file digests.", "-b, --bina
 const sharedEncoder = new TextEncoder();
 
 export function gnuInformationSync(name: string, args: readonly string[], externalInvocation = false, posixlyCorrect = false): string | undefined {
+  const baseEncoding = ["base64", "base32", "basenc"].includes(name);
   const abbreviations = ["join", "paste", "comm", "basename", "dirname", "base64", "base32", "basenc"].includes(name);
   if (!args.some(arg => arg === "--help" || arg === "--version" ||
     (abbreviations && arg.startsWith("--") && arg.length > 2 && ("--help".startsWith(arg) || "--version".startsWith(arg))))) return undefined;
@@ -48,12 +49,15 @@ export function gnuInformationSync(name: string, args: readonly string[], extern
       const equal = arg.indexOf("=");
       const spelling = equal < 0 ? arg : arg.slice(0, equal);
       if (!flags.has(spelling)) return undefined;
+      // Wrap values must be validated before later help/version options.
+      if (baseEncoding && spelling === "--wrap") return undefined;
       if (flags.get(spelling) === "required" && equal < 0) index++;
       else if (flags.get(spelling) === "none" && equal >= 0) return undefined;
     } else {
       for (let offset = 1; offset < arg.length; offset++) {
         const spelling = `-${arg[offset]}`;
         if (!flags.has(spelling)) return undefined;
+        if (baseEncoding && spelling === "-w") return undefined;
         if (flags.get(spelling) === "required") {
           if (offset + 1 === arg.length) index++;
           break;

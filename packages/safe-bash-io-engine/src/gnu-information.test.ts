@@ -94,7 +94,7 @@ for (const name of ["base64", "base32", "basenc"]) {
       assert.ok(information);
       for (let length = 3; length <= option.length; length++) {
         const prefix = option.slice(0, length);
-        for (const preceding of [[], ["--dec"], ["--ignore-g"], ["--wr=0"], ["--wr", "0"], ["-di"]]) {
+        for (const preceding of [[], ["--dec"], ["--ignore-g"], ["-di"]]) {
           assert.equal(gnuInformationSync(name, [...preceding, prefix]), information);
         }
         assert.equal(gnuInformationSync(name, [prefix, "--unknown"]), information);
@@ -120,5 +120,14 @@ for (const name of ["base32", "base64", "basenc"]) {
       }
       assert.equal(gnuInformationSync(name, [option, "input"], false, true), gnuInformationSync(name, [option]));
     }
+  });
+}
+
+for (const name of ["base64", "base32", "basenc"]) {
+  test(`${name} defers information after wrap to the validating parser`, () => {
+    for (const args of [["-wno", "--help"], ["--wr=no", "--ver"], ["--wrap", "0", "--help"], ["-diw0", "--version"]]) {
+      assert.equal(gnuInformationSync(name, args), undefined);
+    }
+    assert.equal(gnuInformationSync(name, ["--version", "-wno"]), gnuInformationSync(name, ["--version"]));
   });
 }

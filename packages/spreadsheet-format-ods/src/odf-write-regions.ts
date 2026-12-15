@@ -37,7 +37,7 @@ export async function writeOdfRegion(node: ImportedValue, r: Range, id: string, 
     const a = odfAttributes(validation), type = (a.Type ?? "GNM_VALIDATION_TYPE_ANY").slice("GNM_VALIDATION_TYPE_".length), op = (a.Operator ?? "GNM_VALIDATION_OP_NONE").slice("GNM_VALIDATION_OP_".length);
     const first = expression(validation,"Expression0"), last = expression(validation,"Expression1");
     const prefixes: Readonly<Record<string,string>> = { ANY: "", AS_INT: "cell-content-is-whole-number() and ", AS_NUMBER: "cell-content-is-decimal-number() and ", AS_DATE: "cell-content-is-date() and ", AS_TIME: "cell-content-is-time() and " };
-    const operators: Readonly<Record<string,string>> = { EQUAL: " = ", NOT_EQUAL: " != ", GT: " > ", LT: " < ", GTE: " >= ", LTE: " <= " };
+    const operators: Readonly<Record<string,string>> = { EQUAL: "=", NOT_EQUAL: "!=", GT: ">", LT: "<", GTE: ">=", LTE: "<=" };
     const length = type === "TEXT_LENGTH";
     let condition = "";
     if (type === "CUSTOM") condition = `of:is-true-formula(${first})`;
@@ -51,8 +51,8 @@ export async function writeOdfRegion(node: ImportedValue, r: Range, id: string, 
     if (!condition) await context.diagnostic?.({ code: "odf-write-loss", severity: "warning", message: `ODF writer does not export sheet '${sheet.name}' validation type/operator '${type}/${op}'` });
     else {
       validationName = id + "v";
-      const inputAttributes = odfAttributes(input), content = (input ? e("table:help-message", { "table:display": "true", "table:title": inputAttributes.Title }, e("text:p", {}, xml.text(inputAttributes.Message ?? ""))) : "") +
-        (validation && a.Style !== "GNM_VALIDATION_STYLE_NONE" ? e("table:error-message", { "table:display": "true", "table:title": a.Title, "table:message-type": a.Style?.endsWith("WARNING") ? "warning" : a.Style?.endsWith("INFO") ? "information" : "stop" }, e("text:p", {}, xml.text(a.Message ?? ""))) : "");
+      const inputAttributes = odfAttributes(input), content = (input ? e("table:help-message", { "table:display": a.ShowInputMessage === "0" ? "false" : "true", "table:title": inputAttributes.Title }, e("text:p", {}, xml.text(inputAttributes.Message ?? ""))) : "") +
+        (validation && (a.Style !== "GNM_VALIDATION_STYLE_NONE" || a.ShowErrorMessage !== undefined) ? e("table:error-message", { "table:display": a.ShowErrorMessage === "0" ? "false" : "true", "table:title": a.Title, "table:message-type": a.ErrorStyle ?? (a.Style?.endsWith("WARNING") ? "warning" : a.Style?.endsWith("INFO") ? "information" : "stop") }, e("text:p", {}, xml.text(a.Message ?? ""))) : "");
       validationXml = e("table:content-validation", { "table:name": validationName, "table:condition": condition, "table:base-cell-address": baseAddress,
         "table:allow-empty-cell": a.AllowBlank === "1" ? "true" : "false", "table:display-list": a.UseDropdown === "1" ? "unsorted" : "none" }, content);
     }

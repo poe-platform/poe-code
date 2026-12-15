@@ -61,8 +61,8 @@ it.each([
 });
 
 it.each([
-  [2, "EQUAL", "AS_INT", "of:cell-content()=SUM(1;2)", "of:cell-content-is-whole-number() and cell-content() = SUM(1;2)"],
-  [4, "GT", "AS_INT", "of:cell-content()>SUM(1;2)", "of:cell-content-is-whole-number() and cell-content() > SUM(1;2)"],
+  [2, "EQUAL", "AS_INT", "of:cell-content()=SUM(1;2)", "of:cell-content-is-whole-number() and cell-content()=SUM(1;2)"],
+  [4, "GT", "AS_INT", "of:cell-content()>SUM(1;2)", "of:cell-content-is-whole-number() and cell-content()>SUM(1;2)"],
   [8, "NONE", "CUSTOM", "of:is-true-formula(SUM(1;2))", "of:is-true-formula(SUM(1;2))"],
   [8, "NONE", "IN_LIST", "of:is-true-formula(SUM(1;2))", "of:cell-content-is-in-list(SUM(1;2))"]
 ] as const)("preserves comparison and single-argument conditions %s/%s/%s", async (operator, validationOperator, type, condition, validation) => {

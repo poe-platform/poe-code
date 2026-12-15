@@ -66,7 +66,9 @@ quoted sheet names and blank selections outside populated cells. Sheet print fla
 survive ODS round trips; PDF export excludes unselected sheets when at least one
 sheet is selected, preserving Calc’s all-false fallback and all workbook data.
 XLSX-to-ODS exports preserve multi-section number formats, including red
-negatives, accounting formats and separate zero/text sections.
+negatives, accounting formats and separate zero/text sections. Whole-number validation
+keeps its ranges, formula bounds, blank-cell policy and enabled or disabled messages;
+unsupported XLSX validation rules fail explicitly instead of disappearing.
 ODS exports retain scientific notation and mixed, improper and fixed-denominator
 fraction formats as numeric cells. Numeric text-position offsets and explicit script
 scales that the automatic-script model cannot represent produce an

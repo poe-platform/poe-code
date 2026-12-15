@@ -1,3 +1,4 @@
+import { xlsxValidationRegions } from "@poe-code/xlsx-ast/xlsx-validations";
 import { readOdfStyleDefinitions } from "@poe-code/spreadsheet-engine/codecs/odf-read-styles";
 import { odfRangeAddresses } from "./odf-statistical.js";
 import { createOdfXmlStorage } from "./odf-xml-storage.js";
@@ -1356,7 +1357,9 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
       const originalAnnotations = new Map<string,{ signature?: string; textSignature?: string; xml: string; node: Readonly<Record<string,ImportedValue>> }>();
       const cellMetadata: { range: Range; style?: string | undefined; validation?: string | undefined; link?: OdfAttributes | undefined }[] = [];
       const links = new Map<string,OdfAttributes>();
-      for (const record of sheet.unsupportedRecords ?? []) {
+      const projectedValidations = xlsxValidationRegions(sheet, context, xml.charge);
+      const records = [{ kind: "Styles", source: "xlsx", data: { children: projectedValidations } }, ...sheet.unsupportedRecords ?? []];
+      for (const record of records) {
         xml.charge(); const v = odfObject(record.data), node = odfObject(v?.xml);
         if (record.source === "Gnumeric_OpenCalc:openoffice" && node && typeof v?.row === "number" && typeof v.column === "number") {
           coordinate(v.row, MAX_SHEET_SIZE.rows); coordinate(v.column, MAX_SHEET_SIZE.columns);
@@ -1398,7 +1401,7 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
           const metadata = await writeOdfRegion(style,r,`rg${index}_${cellMetadata.length}`,sheet,xml,cellStyles!,context,expression,sheetNames);
           await automatic.append(metadata.styleXml);
           await validations.append(metadata.validationXml);
-          cellMetadata.push({ range: r, style: metadata.styleName, validation: metadata.validationName, link: metadata.link });
+          cellMetadata.push({ range: r, style: record.source === "xlsx" ? undefined : metadata.styleName, validation: metadata.validationName, link: metadata.link });
         } else if (record.kind === "Objects") for (const object of odfChildren(record.data)) {
           xml.charge(); const n = odfObject(object), a = odfAttributes(object);
           if ((n?.name === "CellComment" || n?.name === "GnmCellComment") && a.ObjectBound) {

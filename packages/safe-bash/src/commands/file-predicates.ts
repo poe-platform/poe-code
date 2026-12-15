@@ -41,6 +41,26 @@ export async function filePredicateMetadata(context: FilePredicateContext, path:
 }
 
 export async function evaluateFilePredicate(context: FilePredicateContext, operator: string, left: string, right?: string, identity: PredicateIdentity = {}): Promise<boolean> {
+  if (operator === "-ef" && right !== undefined && fileDescriptorNumber(left) === undefined && fileDescriptorNumber(right) === undefined) {
+    assertCommandRequirements({ ...context, command: context.command ?? "[[" }, predicateRequirements, ["metadata"]);
+    const resolve = async (path: string) => {
+      try { return await resolveFusePath(context.fs, pathOf(context, path), { signal: context.signal }); }
+      catch (error) {
+        context.signal.throwIfAborted();
+        if (["ENOENT", "ENOTDIR", "EACCES", "ELOOP"].includes(codeOf(error) ?? "")) return undefined;
+        throw error;
+      }
+    };
+    const a = await resolve(left);
+    try {
+      context.signal.throwIfAborted();
+      const b = await resolve(right);
+      try {
+        context.signal.throwIfAborted();
+        return a !== undefined && b !== undefined && a.ino === b.ino;
+      } finally { await b?.forget(); }
+    } finally { await a?.forget(); }
+  }
   const first = await filePredicateMetadata(context, left);
   if (right !== undefined) {
     const second = await filePredicateMetadata(context, right);

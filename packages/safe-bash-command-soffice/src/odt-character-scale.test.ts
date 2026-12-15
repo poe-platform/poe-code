@@ -155,3 +155,14 @@ for (const route of ["command", "sync"] as const) it(`measures scaled word wrapp
   assert.ok(counts[1]! > counts[0]! && counts[2]! < counts[0]!, "width controls wrapping");
   assert.deepEqual(heights, [heights[0], heights[0], heights[0]]);
 });
+
+it("keeps the buffered heading font when a nested span only changes width", async () => {
+  const plain = (await convert(document('<text:h>aBc deF</text:h>', ""), "sync")).getPage(0).evaluateDisplayList().glyphs;
+  const scaled = (await convert(document('<text:h><text:span text:style-name="Scale">aBc deF</text:span></text:h>', style("Scale", "text", 'style:text-scale="150%"')), "sync")).getPage(0).evaluateDisplayList().glyphs;
+  assert.equal(scaled.length, plain.length);
+  for (const [index, glyph] of scaled.entries()) {
+    assert.equal(glyph.fontName, plain[index]!.fontName);
+    assert.equal(glyph.fontSize / 1.5, plain[index]!.fontSize);
+    assert.equal(glyph.matrix[3], plain[index]!.matrix[3]);
+  }
+});

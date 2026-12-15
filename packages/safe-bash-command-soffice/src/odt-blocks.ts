@@ -67,13 +67,13 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     if (element.localName === "notes") return;
     if (element.localName === "frame" && element.children.some(child => child.localName === "image")) { blocks.push(frame(element)!); return; }
     if (element.localName === "p" || element.localName === "h") {
-      const firstBlock = blocks.length;
+      const firstBlock = blocks.length, heading = element.localName === "h";
       let text = "", styles: NonNullable<DocBlock["styles"]> = [];
       const hasText = (element: XmlElement): boolean => element.localName !== "frame" && element.content.some(part => part.kind === "element" ? hasText(part) : (part.kind === "text" || part.kind === "cdata") && !!part.text.trim());
       const mixed = hasText(element);
       const flush = () => {
         const trim = text.length - text.trimStart().length;
-        if (text.trim()) blocks.push({kind: element.localName === "h" ? "heading" : "paragraph", text: text.trim(), styles: styles.map(style => ({...style, start: style.start - trim, end: style.end - trim}))});
+        if (text.trim()) blocks.push({kind: heading ? "heading" : "paragraph", text: text.trim(), styles: styles.map(style => ({...style, start: style.start - trim, end: style.end - trim}))});
         text = ""; styles = [];
       };
       const inline = (element: XmlElement, scale: number | undefined) => {
@@ -89,7 +89,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
             }
             else inline(part, part.localName === "span" ? horizontalScale(part, "text", scale) : scale);
           } else if (part.kind === "text" || part.kind === "cdata") {
-            if (scale !== undefined) styles.push({start: text.length, end: text.length + part.text.length, bold: false, italic: false, horizontalScale: scale});
+            if (scale !== undefined) styles.push({start: text.length, end: text.length + part.text.length, bold: heading, italic: false, horizontalScale: scale});
             text += part.text;
           }
         }

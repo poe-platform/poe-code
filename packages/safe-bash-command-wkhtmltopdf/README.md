@@ -30,7 +30,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-The default renderer handles static content and a limited CSS profile; it is not a browser. Unsupported layout features fail explicitly. Registration is opt-in, and `limits.maxPages` can cap the final page count. Flowing paragraphs paginate with supported font sizes, text colors, and links; tables can include embedded PNG images. Built-in fonts cover selectable WinAnsi text.
+The default renderer handles static content and a limited CSS profile; it is not a browser. Unsupported layout features fail explicitly. Registration is opt-in, and `limits.maxPages` can cap the final page count. Flowing paragraphs paginate with supported font sizes, text colors, and links; tables can include embedded PNG images. Ordered lists preserve `start`, `reversed`, and item `value` attributes, including nested lists. Integer attributes follow HTML decimal-prefix parsing and fallback rules; counters outside the safe integer range fail before replacing an existing output. Built-in fonts cover selectable WinAnsi text.
 
 The adapter extension `--font-file path.ttf` embeds a caller-supplied TrueType font from the shell filesystem. It supports searchable Simplified Chinese such as `中文` alongside ASCII when the font covers every character. The single supplied face is used for text, headings, tables, and page furniture, including text measurements; it does not provide CSS font selection, style variants, script shaping, or universal fallback. Missing glyphs fail explicitly before publication. Failed rendering preserves existing output files.
 

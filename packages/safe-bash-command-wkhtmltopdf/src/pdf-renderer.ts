@@ -174,6 +174,16 @@ function attribute(node: HtmlElement, name: string): string {
   return node.attrs.find(attr => attr.name === name)?.value ?? "";
 }
 
+// HTML integer parsing skips only ASCII whitespace, accepts a sign and reads
+// the decimal prefix. Number() and trim() accept different input grammars.
+function listInteger(value: string): number | undefined {
+  let start = 0;
+  while (start < value.length && " \t\n\r\f".includes(value[start]!)) start++;
+  const digit = value[start] === "+" || value[start] === "-" ? start + 1 : start;
+  if (digit >= value.length || value[digit]! < "0" || value[digit]! > "9") return;
+  return Number.parseInt(value.slice(start), 10);
+}
+
 function readPngImage(node: HtmlElement, css?: CssBox, memoryBudget?: PdfMemoryBudget): PngImage | undefined {
   const src = attribute(node, "src");
   if (!src.startsWith("data:image/png;base64,")) return;
@@ -398,16 +408,33 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
         const text = tag === "pre" ? nodeText(node).trim() : flowText(children(node));
         if (text) blocks.push({ textStyle, kind: tag === "pre" ? "code" : "blockquote", text, links: extractLinks(children(node)) });
       } else if (tag === "ul" || tag === "ol") {
-        let ordinal = 0;
+        const ordered = tag === "ol";
+        const step = ordered && node.attrs.some(attr => attr.name === "reversed") ? -1 : 1;
+        const start = ordered ? listInteger(attribute(node, "start")) : undefined;
+        let ordinal = start ?? (step === 1 ? 1 : 0);
+        if (start === undefined && step === -1) {
+          for (const child of children(node)) {
+            signal.throwIfAborted();
+            yield;
+            if (child.nodeName === "li") ordinal++;
+          }
+        }
         for (const item of children(node)) {
-          if (item.nodeName !== "li") continue;
-          ordinal++;
+          signal.throwIfAborted();
+          yield;
+          if (!("tagName" in item) || item.tagName !== "li") continue;
+          if (ordered) {
+            ordinal = listInteger(attribute(item, "value")) ?? ordinal;
+            if (!Number.isSafeInteger(ordinal)) {
+              throw new WkhtmltopdfError("UNSUPPORTED_CAPABILITY", "Ordered list counter exceeds the supported integer range");
+            }
+          }
           let marked = false;
           let fragment: HtmlNode[] = [];
           const flushItem = () => {
             const itemText = flowText(fragment);
             if (itemText || !marked) {
-              blocks.push({ kind: "list", textStyle, items: [itemText], ordered: tag === "ol", start: ordinal, depth, continuation: marked });
+              blocks.push({ kind: "list", textStyle, items: [itemText], ordered, start: ordinal, depth, continuation: marked });
               marked = true;
             }
             fragment = [];
@@ -419,6 +446,7 @@ function* parseHtmlDocumentSteps(rawHtml: string, replacements: readonly [string
             } else fragment.push(child);
           }
           if (fragment.length || !marked) flushItem();
+          ordinal += step;
         }
       } else if (tag === "dl") {
         const items: string[] = [];

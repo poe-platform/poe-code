@@ -1158,6 +1158,25 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
               ] };
             }) };
           }
+          if (node.name === "EXCEL.COUNT") {
+            // Native COUNT rejects invalid direct text; Excel ignores it. Count
+            // each argument separately so one rejected scalar cannot hide the
+            // numeric members of other arguments. References/arrays stay intact.
+            const counts = args.map(arg => ({ ...node, name: "IFERROR", spelling: "IFERROR", args: [
+              { ...node, name: "COUNT", spelling: "COUNT", args: [arg] },
+              { start: node.start, end: node.end, kind: "literal" as const, value: { kind: "number" as const, value: 0 } }
+            ] }));
+            return counts.length === 1 ? counts[0]! : { ...node, name: "SUM", spelling: "SUM", args: counts };
+          }
+          if (node.name === "EXCEL.AVERAGE") {
+            // Excel exposes intermediate sum overflow; native AVERAGE can
+            // return a finite mean. SUM/COUNT also retain direct vs referenced
+            // text/Boolean coercion, typed errors and the empty #DIV/0! result.
+            const total = { ...node, name: "SUM", spelling: "SUM", args };
+            const count = { ...node, name: "COUNT", spelling: "COUNT", args };
+            visitFormula(count, child => xml.charge(Math.max(1, child.end - child.start)));
+            return { start: node.start, end: node.end, kind: "binary", op: "/", left: total, right: count };
+          }
           if (node.name === "EXCEL.MMULT" && args.length === 2) {
             // Native MMULT coerces text, booleans and blanks. Guard each matrix
             // member while retaining typed errors and live numeric operands.

@@ -82,6 +82,10 @@ reference strings, quoted Unicode sheet names, and A1/R1C1 style. An explicitly
 empty Excel style argument exports as `FALSE()` to retain R1C1 behavior; an empty
 native style exports as `TRUE()` to retain A1 behavior in Calc.
 
+XLSX `COUNT` and `AVERAGE` export as standard OpenFormula expressions, preserving
+Excel's ignored invalid direct text in `COUNT` and intermediate sum overflow in
+`AVERAGE`. Native ODS aggregates retain their own behavior.
+
 XLSX `DMIN`, `DMAX` and `DAVERAGE` export as standard OpenFormula expressions.
 Empty numeric selections retain Excel's `0`, `0`, and `#DIV/0!` results, and
 selected cell errors still propagate. Native Gnumeric database calls retain

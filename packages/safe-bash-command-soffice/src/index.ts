@@ -1752,6 +1752,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         let space = columns ? docxColumnTextWidth(" ", heading) : 1, whitespace = false, gap = " ";
         let paintAdjustment = 0, wordPaintAdjustment = 0, gapPaintAdjustment = 0;
         let shrinkAllowance: number | undefined, shrinkLine = -1;
+        let forcedSpaceUnits: number | undefined;
+        let lastForcedSpaceUnits = 0, lastForcedSpaceAdjustment = 0;
         let previousStyle: typeof styles[number] | undefined, previousPaintSize = size, previousFitSize = size;
         let wordBorder: DocxRunBorder | undefined, firstBorder: DocxRunBorder | undefined, lastBorder: DocxRunBorder | undefined, gapBorder: DocxRunBorder | undefined;
         let discretionary: {length: number; units: number; paintAdjustment: number; width: number} | undefined;
@@ -1815,7 +1817,30 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             - measureScript(display, fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)) * ((active?.horizontalScale ?? 100) / 100) * unitScale : 0;
           previousPaintSize = paintSize; previousFitSize = fitSize;
           previousStyle = char === "\n" || char === "\t" ? undefined : active;
-          if (!rotation && !invisible && !docxTypographicSpaces.has(char) && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
+          // The forced glyph leaves its following blanks for the next line.
+          if (char !== " ") forcedSpaceUnits = undefined;
+          else if (bodyPaint && !bidi && !rotation && !active?.combine && !active?.ruby
+            && word && wordUnits > lineMaximum(lineIndex === 0 && !line)) {
+            yield* finishWord();
+            lineWidths[lineIndex++] = (units + paintAdjustment) / unitScale; yield line;
+            line = ""; units = 0; paintAdjustment = 0;
+            space = 0; gap = ""; gapPaintAdjustment = 0;
+            forcedSpaceUnits = 0;
+          }
+          let forcedSpace = false;
+          if (forcedSpaceUnits !== undefined) {
+            const previousSpaceUnits = forcedSpaceUnits;
+            forcedSpaceUnits += (measureScript(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) + trackingAdvance + markerAdvance) * unitScale;
+            forcedSpace = forcedSpaceUnits <= lineMaximum(lineIndex === 0);
+            // An overflowing blank group leaves its last fitting blank in the hole.
+            if (!forcedSpace && previousSpaceUnits <= lineMaximum(lineIndex === 0) && word.length > 1) {
+              word = word.slice(0, -1); wordUnits -= lastForcedSpaceUnits;
+              wordPaintAdjustment -= lastForcedSpaceAdjustment;
+            }
+            lastForcedSpaceUnits = forcedSpaceUnits - previousSpaceUnits;
+            lastForcedSpaceAdjustment = glyphAdjustment + trackingAdjustment;
+          }
+          if (!forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(char) && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
             yield* finishWord();
             if (char === "\t" && tabStops) {
               const span = measureTab(offset + 1, styleIndex);
@@ -1910,7 +1935,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         // Whitespace normalization does not change the ordering of equation placeholders.
         let end = start;
         for (const word of line.split(" ")) end = text.indexOf(word, end) + word.length;
-        if (singleSpace) end = start + 1;
+        if (line && !line.trim()) end = start + line.length;
         const shaped = bidi?.line(byteOffsets[start]!, byteOffsets[end]!, lineWidth(lineIndex === 0), tabStops ? tabPositions : undefined);
         const equations = [];
         // Layouts without page margins already anchor the default-font baseline.
@@ -2710,7 +2735,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           }
           // Soft-wrap spaces retain their decoration without participating in
           // line measurement and justification.
-          if (!lastLine && !manualBreaks.has(lineIndex)) {
+          if (!lastLine && !manualBreaks.has(lineIndex) && lineWidths[lineIndex]! <= lineWidth(lineIndex === 0)) {
             let gapWidth = 0, gapStyleIndex = styleIndex;
             for (let position = offset; text[position] === " "; position++) {
               while (styles[gapStyleIndex] && styles[gapStyleIndex]!.end <= position) gapStyleIndex++;

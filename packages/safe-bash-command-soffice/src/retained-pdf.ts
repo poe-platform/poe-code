@@ -1250,6 +1250,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     let wordPaintAdjustment = 0, gapPaintAdjustment = 0;
     let hasDiscretionaryBreaks = false;
     let pendingBreak: number | undefined;
+    let forcedSpaceUnits: number | undefined;
+    let lastForcedSpaceUnits = 0, lastForcedSpaceAdjustment = 0;
     let gapUnits = 0, gapPosition = 0, whitespace = false;
     let tab = -1, spanUnits = 0, decimalUnits: number | undefined, wordDecimal: number | undefined;
     let tabNumber = false;
@@ -1362,7 +1364,32 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         previousPaintSize = paintSize; previousFitSize = fitSize;
         previousCharacter = character === "\n" || character === "\t" ? "" : display;
         if (character === "\t" || character === "\u00ad") shrinkLines = false;
-        if (!rotation && !invisible && !docxTypographicSpaces.has(character) && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
+        // BreakCut consumes only an oversized first glyph. Its following spaces
+        // form a real text portion on the next line; discard only its overflow.
+        if (character !== " ") forcedSpaceUnits = undefined;
+        else if (bodyPaint && retainGaps && !rotation && !active?.combine && !active?.ruby && !active?.preserveSpace
+          && wordBytes && wordUnits > lineMaximum(count === 0)) {
+          await finishWord();
+          gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
+          forcedSpaceUnits = 0;
+        }
+        let forcedSpace = false;
+        if (forcedSpaceUnits !== undefined) {
+          const previousSpaceUnits = forcedSpaceUnits;
+          forcedSpaceUnits += measureScript(" ", fitSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) * ((active?.horizontalScale ?? 100) / 100) * unitScale + kernUnits;
+          forcedSpace = forcedSpaceUnits <= lineMaximum(false);
+          // An overflowing blank group leaves its last fitting blank in the hole.
+          if (!forcedSpace && previousSpaceUnits <= lineMaximum(false) && wordBytes > 1) {
+            wordBytes--; wordUnits -= lastForcedSpaceUnits;
+            wordPaintAdjustment -= lastForcedSpaceAdjustment;
+            await finishWord();
+            gapPosition = position - 1; gapUnits = lastForcedSpaceUnits;
+            gapPaintAdjustment = lastForcedSpaceAdjustment; whitespace = true;
+          }
+          lastForcedSpaceUnits = forcedSpaceUnits - previousSpaceUnits;
+          lastForcedSpaceAdjustment = glyphAdjustment + trackingAdjustment;
+        }
+        if (!forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(character) && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
           if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
           await finishWord();
           if (character === "\t" && tabLayout) {

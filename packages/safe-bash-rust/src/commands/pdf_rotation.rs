@@ -211,11 +211,19 @@ pub(super) fn visit_range(
     } else {
         (range, None)
     };
+    if groups.is_empty() {
+        return Ok(());
+    }
+    if range.ends_with(',') {
+        return Err(format!("error at * in numeric range {range}*: trailing comma"));
+    }
     let mut offset = 0;
     for raw in groups.split(',') {
         let at = offset;
         offset += raw.len() + 1;
-        if raw.is_empty() { continue; }
+        if raw.is_empty() {
+            return Err(format!("error at * in numeric range {}*{}: invalid range syntax", &range[..at], &range[at..]));
+        }
         let excluded = raw.starts_with('x');
         let part = raw.strip_prefix('x').unwrap_or(raw).trim();
         let (first, last) = if let Some((a, b)) = part.split_once('-') {

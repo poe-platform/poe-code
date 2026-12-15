@@ -20,12 +20,13 @@ export function* iterateQpdfPageRange(rangeSpec: string, totalPages: number, lab
   }
   if (rangeSpec.endsWith(":odd")) { groupParity = "odd"; rangeSpec = rangeSpec.slice(0, -4); }
   else if (rangeSpec.endsWith(":even")) { groupParity = "even"; rangeSpec = rangeSpec.slice(0, -5); }
+  if (!rangeSpec) return;
   const ranges: RangePart[] = [];
   let offset = 0;
   for (const raw of rangeSpec.split(",")) {
     const start = offset;
     offset += raw.length + 1;
-    if (!raw) continue;
+    if (!raw) throw new QpdfPageRangeError(`error at * in numeric range ${original.slice(0, start)}*${original.slice(start)}: invalid range syntax`);
     function page(token: string): number {
       const trimmed = token.trim();
       if (trimmed === "z") return totalPages;

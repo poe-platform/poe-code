@@ -138,3 +138,149 @@ fn page_range_diagnostics_match_qualified_expectations() {
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
+
+#[test]
+fn empty_comma_groups_preserve_files_and_valid_selections() {
+    use safe_bash_rust::document::pdf::{Page, PdfDocument, serialize_pdf};
+
+    let document = PdfDocument {
+        pages: (1..=6)
+            .map(|page| Page {
+                width: 100. + f64::from(page),
+                height: 200.,
+                paints: vec![],
+                links: vec![],
+            })
+            .collect(),
+        ..Default::default()
+    };
+    let input = serialize_pdf(&document, &Default::default()).unwrap();
+    // QPDF 12.4.3 range controls, plus the native command's accepted empty range.
+    let cases: &[(&str, Option<&[u8]>)] = &[
+        (",1", None),
+        ("1,,2", None),
+        ("1,,,2:even", None),
+        (",1-3:odd", None),
+        ("1-3,,x2", None),
+        ("1,2,", None),
+        ("1,:odd", None),
+        ("", Some(&[])),
+        (":odd", Some(&[])),
+        (":even", Some(&[])),
+        ("1-z", Some(&[1, 2, 3, 4, 5, 6])),
+        ("1,1,2:even", Some(&[1])),
+        ("1-3,x2", Some(&[1, 3])),
+        ("z-r3,1-2:even", Some(&[5, 1])),
+    ];
+    for &(spec, expected) in cases {
+        let fs = Arc::new(MemoryVfs::new());
+        for (path, bytes) in [
+            (b"/in.pdf".as_slice(), input.as_slice()),
+            (b"/out.pdf", b"KEEP"),
+        ] {
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                path,
+                bytes,
+                &Default::default(),
+            ))
+            .unwrap();
+        }
+        run_fuse_future(mkdir_fuse_path(
+            &fs.fuse(),
+            b"/scratch",
+            &Default::default(),
+        ))
+        .unwrap();
+        let before = read_fuse_directory(&fs.fuse(), b"/", &Default::default()).unwrap();
+        let mut shell = Shell::new(
+            Arc::new(fs.fuse()),
+            ShellOptions {
+                mode: BackendMode::NativeOnly,
+                ..Default::default()
+            },
+        );
+        let result = shell
+            .exec(&format!(
+                "TMPDIR=/scratch qpdf in.pdf --pages . '{spec}' -- out.pdf"
+            ))
+            .unwrap();
+        assert_eq!(
+            result.exit_code,
+            if expected.is_some() { 0 } else { 2 },
+            "{spec}: {}",
+            result.stderr
+        );
+        assert!(!result.used_typescript_bridge);
+        assert_eq!(result.stdout, "");
+        if let Some(expected) = expected {
+            assert_eq!(result.stderr, "");
+            let report = shell
+                .exec("qpdf out.pdf --json --json-key=pages --json-key=qpdf")
+                .unwrap();
+            assert_eq!(report.exit_code, 0, "{}", report.stderr);
+            let report = json::parse(report.stdout.as_bytes(), Default::default()).unwrap();
+            let Value::Array(pages) = report.get("pages").unwrap() else {
+                panic!()
+            };
+            let Value::Array(qpdf) = report.get("qpdf").unwrap() else {
+                panic!()
+            };
+            let widths: Vec<_> = pages
+                .iter()
+                .map(|page| {
+                    let Value::String(reference) = page.get("object").unwrap() else {
+                        panic!()
+                    };
+                    let key = format!("obj:{}", String::from_utf16(reference).unwrap());
+                    let page = qpdf[1].get(&key).unwrap().get("value").unwrap();
+                    let Value::Array(bounds) = page.get("/MediaBox").unwrap() else {
+                        panic!()
+                    };
+                    bounds[2].clone()
+                })
+                .collect();
+            assert_eq!(
+                widths,
+                expected
+                    .iter()
+                    .map(|page| Value::Number(100. + f64::from(*page)))
+                    .collect::<Vec<_>>(),
+                "{spec}"
+            );
+        } else {
+            assert!(
+                result.stderr.contains("numeric range"),
+                "{spec}: {}",
+                result.stderr
+            );
+            assert!(
+                result.stderr.contains(if spec.ends_with(',') {
+                    "trailing comma"
+                } else {
+                    "invalid range syntax"
+                }),
+                "{spec}: {}",
+                result.stderr
+            );
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/out.pdf", &Default::default()))
+                    .unwrap(),
+                b"KEEP"
+            );
+        }
+        assert_eq!(
+            run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
+            input
+        );
+        assert_eq!(
+            read_fuse_directory(&fs.fuse(), b"/", &Default::default()).unwrap(),
+            before
+        );
+        assert!(
+            read_fuse_directory(&fs.fuse(), b"/scratch", &Default::default())
+                .unwrap()
+                .is_empty()
+        );
+    }
+}

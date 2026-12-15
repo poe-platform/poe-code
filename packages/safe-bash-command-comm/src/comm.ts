@@ -1,6 +1,7 @@
 import { getCommandArguments, isFsError, type CommandDefinition } from "safe-bash-contracts";
 import { PublicDiagnostic } from "safe-bash-contracts/diagnostics";
-import { command, compare, encode, fail, Inputs, OrderCheck, settings, type OrderMode, type RecordReader, type TableTextCommandsOptions } from "safe-bash-table-text-engine/table-text/internal";
+import { escapeText, quoteShellOperand } from "safe-bash-contracts/escaping";
+import { command, compare, encode, Inputs, OrderCheck, settings, type OrderMode, type RecordReader, type TableTextCommandsOptions } from "safe-bash-table-text-engine/table-text/internal";
 
 function recordComparison(env: Readonly<Record<string, string>>): typeof compare {
   const locales = ["LC_CTYPE", "LC_COLLATE", "LC_MESSAGES", "LC_MONETARY", "LC_NUMERIC", "LC_TIME",
@@ -69,6 +70,9 @@ function recordComparison(env: Readonly<Record<string, string>>): typeof compare
 export function createCommCommand(options: TableTextCommandsOptions = {}): CommandDefinition {
   const limits = settings(options);
   return command("comm", limits, async (context, budget) => {
+    const usageError: (message: string) => never = message => {
+      throw new PublicDiagnostic(`${message}\nTry 'comm --help' for more information.`);
+    };
     const files: string[] = [], suppressed = new Set<number>();
     let separator = 10, delimiter: Uint8Array = Uint8Array.of(9), literal = false, total = false, mode: OrderMode = "default";
     let delimiterSet = false;
@@ -80,24 +84,38 @@ export function createCommCommand(options: TableTextCommandsOptions = {}): Comma
         continue;
       }
       if (token === "--") { literal = true; continue; }
-      if ("--check-order".startsWith(token)) { mode = "check"; continue; }
-      if ("--nocheck-order".startsWith(token)) { mode = "none"; continue; }
-      if ("--total".startsWith(token)) { total = true; continue; }
-      if ("--zero-terminated".startsWith(token)) { separator = 0; continue; }
-      const equal = token.indexOf("="), name = equal < 0 ? token : token.slice(0, equal);
-      if (name.length > 2 && "--output-delimiter".startsWith(name)) {
-        const args = getCommandArguments(context);
-        const value = equal >= 0 ? args.bytes(index)!.subarray(equal + 1) : args.bytes(++index);
-        if (value === undefined) fail(`option ${token} requires an argument`);
-        const candidate = value.length ? value : Uint8Array.of(0);
-        if (delimiterSet && compare(candidate, delimiter) !== 0) fail("multiple conflicting output delimiters");
-        delimiter = candidate; delimiterSet = true; continue;
+      if (token.startsWith("--")) {
+        const equal = token.indexOf("="), name = equal < 0 ? token : token.slice(0, equal);
+        const option = ["--check-order", "--nocheck-order", "--total", "--zero-terminated", "--output-delimiter", "--help", "--version"]
+          .find(option => name.length > 2 && option.startsWith(name));
+        if (!option) usageError(`unrecognized option '${token}'`);
+        if (option === "--output-delimiter") {
+          const args = getCommandArguments(context);
+          const value = equal >= 0 ? args.bytes(index)!.subarray(equal + 1) : args.bytes(++index);
+          if (value === undefined) usageError(`option '${option}' requires an argument`);
+          const candidate = value.length ? value : Uint8Array.of(0);
+          if (delimiterSet && compare(candidate, delimiter) !== 0) throw new PublicDiagnostic("multiple output delimiters specified");
+          delimiter = candidate; delimiterSet = true;
+        } else {
+          if (equal >= 0) usageError(`option '${option}' doesn't allow an argument`);
+          if (option === "--check-order") mode = "check";
+          else if (option === "--nocheck-order") mode = "none";
+          else if (option === "--total") total = true;
+          else if (option === "--zero-terminated") separator = 0;
+        }
+      } else {
+        for (const flag of token.slice(1)) {
+          if (flag === "z") separator = 0;
+          else if ("123".includes(flag)) suppressed.add(Number(flag) - 1);
+          else usageError(`invalid option -- '${flag}'`);
+        }
       }
-      if (/^-[123z]+$/u.test(token)) {
-        for (const flag of token.slice(1)) if (flag === "z") separator = 0; else suppressed.add(Number(flag) - 1);
-      } else fail(`unsupported option ${token}`);
     }
-    if (files.length !== 2) fail("comm requires exactly two files");
+    if (files.length < 2) {
+      const after = files.length ? ` after '${escapeText(files[0]!, "display").split("'").join("\\'")}'` : "";
+      usageError(`missing operand${after}`);
+    }
+    if (files.length > 2) usageError(`extra operand ${quoteShellOperand(files[2]!)}`);
     const compareRecords = recordComparison(context.env);
     const input = context.stdinInput;
     const stdin = input ? (async function* () {

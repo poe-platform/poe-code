@@ -24,7 +24,7 @@ const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 &&
   || cp >= 0x30a && cp <= 0x30c || cp === 0x323 || cp === 0x327 || cp === 0x328;
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
-  font: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;
+  font: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont | undefined; id: number; unicode: string; x: number; y: number; advance: number; size: number;
   style: T | undefined; skew: number; index: number; actualText?: string; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
 }
 
@@ -80,7 +80,7 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
   if (styles.length > 65536) throw new RangeError("Word PDF bidi style working limit exceeded");
   const byteOffsets: number[] = [], indices = new Map<number, number>();
   let rendered = "";
-  const selected: {font?: ParsedTrueTypeFont; style: T | undefined; size: number; skew: number; complexScript: boolean; attached?: boolean; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number}}[] = [];
+  const selected: {font?: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont | undefined; style: T | undefined; size: number; skew: number; complexScript: boolean; attached?: boolean; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number}}[] = [];
   let byte = 0, styleIndex = 0;
   let previousHebrew = false, previousStyle: T | undefined;
   for (let i = 0; i < text.length;) {
@@ -126,10 +126,13 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
     const size = attached?.size ?? docxScript((complex ? style?.sizeCs : undefined) ?? style?.size ?? (heading ? 18 : 11), style?.verticalAlign, bold, italic, style?.fontFamily).size * (display !== char ? 0.8 : 1);
     // Writer synthesizes complex-script italic on the regular Arabic face.
     const skew = complex && !hebrew && style?.italicCs ? 0.3462535606 : 0;
+    // Keep primary line metrics independent of the fallback used to draw glyphs.
+    const primaryFont = complexScript && style?.fontFamilyCs
+      ? docxEmbeddedFont(style.boldCs ? style.italicCs ? "BoldItalic" : "Bold" : style.italicCs ? "Italic" : "Regular", docxRunFont(style.fontFamilyCs)) : undefined;
     // Rendered capitals may expand; every rendered code unit keeps
     // its authored UTF-8 offset for style selection and line wrapping.
     indices.set(byte, rendered.length);
-    for (let j = 0; j < display.length; j++) {byteOffsets.push(byte); selected.push({font, style, size, skew, complexScript, attached: !!attached, ...(citation ? {citationSize: style!.citationSize!, baselineRise: citation.baselineRise} : {})});}
+    for (let j = 0; j < display.length; j++) {byteOffsets.push(byte); selected.push({font, primaryFont, style, size, skew, complexScript, attached: !!attached, ...(citation ? {citationSize: style!.citationSize!, baselineRise: citation.baselineRise} : {})});}
     rendered += display;
     if (rendered.length > 65536) throw new RangeError("Word PDF bidi paragraph working limit exceeded");
     byte += cp < 128 ? 1 : cp < 2048 ? 2 : cp < 65536 ? 3 : 4; i += char.length;
@@ -264,11 +267,7 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
         while (index < stop && control(text.codePointAt(index)!)) index++;
         glyph.index = index;
         glyph.style = selected[index]!.style;
-        // Retain the resolved CTL face independently of the glyph fallback.
-        if (selected[index]!.complexScript && glyph.style?.fontFamilyCs) {
-          const family = docxRunFont(glyph.style.fontFamilyCs);
-          glyph.primaryFont = docxEmbeddedFont(glyph.style.boldCs ? glyph.style.italicCs ? "BoldItalic" : "Bold" : glyph.style.italicCs ? "Italic" : "Regular", family);
-        }
+        glyph.primaryFont = selected[index]!.primaryFont;
         const decomposed = glyph.unicode.normalize("NFD");
         const original = text.slice(index, index + decomposed.length);
         index += latinMarks && original.normalize("NFC") === glyph.unicode.normalize("NFC") ? original.length : glyph.unicode.length;

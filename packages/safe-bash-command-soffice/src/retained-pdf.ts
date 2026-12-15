@@ -1321,13 +1321,15 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         hasPageFields ||= !!active?.pageField;
         // Writer TXT fallback glyphs keep the authored Courier line metrics.
         const bidiFont = text instanceof RetainedPlainText && text.stories ? undefined : bidi?.fontAt(position);
+        // Endnote line bands use the resolved primary face, independently of glyph fallback.
+        const metricFont = (endnoteSeparator === undefined ? undefined : bidiFont?.primaryFont) ?? bidiFont?.font;
         const runSize = active?.math ? docxMathSize : bidiFont?.size ?? active?.size ?? size;
         const lineSize = bidiFont?.citationSize ?? active?.citationSize ?? runSize;
         const frameMetrics = frame ? odpFontMetrics(runSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) : undefined;
         // Impress line boxes exclude external font leading.
         const runHeight = frameMetrics
           ? frameMetrics.height
-          : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, bidiFont?.font);
+          : docxFontHeight(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont);
         const softHyphen = discretionaryHyphens && character === "\u00ad";
         const zeroWidthBreak = discretionaryHyphens && character === "\u200b";
         const invisible = softHyphen || zeroWidthBreak || discretionaryHyphens && (character === "\u2060" || character === "\ufeff");
@@ -1436,13 +1438,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               natural = Math.max(natural, bidiFont.combineMetrics.ascent + bidiFont.combineMetrics.descent);
             } else if (active?.border && !math && !image) {
               const positioned = active.position === undefined ? undefined : docxPosition(active.position, runSize, active.bold ?? heading, !!active.italic, active.fontFamily);
-              const a = positioned?.ascent ?? docxParagraphAscent(lineSize, active.bold ?? heading, !!active.italic, active.fontFamily, bidiFont?.font);
+              const a = positioned?.ascent ?? docxParagraphAscent(lineSize, active.bold ?? heading, !!active.italic, active.fontFamily, metricFont);
               const d = positioned?.descent ?? runHeight - a;
               ascent = Math.max(ascent, a + borderClearance + ascentOffset);
               descent = Math.max(descent, d + borderClearance);
               natural = Math.max(natural, a + d + 2 * borderClearance);
             } else if (active?.emphasis && !math && !image) {
-              const bounds = docxEmphasisMetrics(active.emphasis, lineSize, active.bold ?? heading, !!active.italic, active.fontFamily, bidiFont?.font);
+              const bounds = docxEmphasisMetrics(active.emphasis, lineSize, active.bold ?? heading, !!active.italic, active.fontFamily, metricFont);
               ascent = Math.max(ascent, bounds.ascent + ascentOffset);
               descent = Math.max(descent, bounds.descent);
               natural = Math.max(natural, bounds.height);
@@ -1466,10 +1468,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             } else {
               // Ordinary text keeps its rounded total height; retain the band below
               // its baseline so another face can contribute a taller ascent.
-              descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, mathAscent, mathDescent)) : Math.round(runHeight * 20) / 20 - docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, bidiFont?.font));
+              descent = Math.max(descent, frameMetrics ? frameMetrics.descent : math ? Math.max(textDescent, math.descent * runSize - docxMathRise(math, mathAscent, mathDescent)) : Math.round(runHeight * 20) / 20 - docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont));
               natural = Math.max(natural, runHeight, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) + descent : 0, math ? Math.max(textAscent + textDescent, (math.ascent + math.descent) * runSize) : 0);
               ascent = Math.max(ascent, image ? image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0) : frameMetrics ? frameMetrics.ascent
-                : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, mathAscent, mathDescent)) : docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, bidiFont?.font) + ascentOffset);
+                : math ? Math.max(textAscent + ascentOffset, math.ascent * runSize + docxMathRise(math, mathAscent, mathDescent)) : docxParagraphAscent(lineSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, metricFont) + ascentOffset);
             }
           }
           if (!wordBytes) start = position;

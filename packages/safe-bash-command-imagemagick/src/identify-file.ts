@@ -1,3 +1,4 @@
+import { createTxtMetadataReader } from "@poe-code/image-ast/portable";
 import { createFloatmapMetadataReader } from "@poe-code/image-ast/portable";
 import { createMiffMetadataReader } from "@poe-code/image-ast/portable";
 import { indexIdentifyGif } from "./identify-gif.js";
@@ -63,7 +64,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
     return withImageInputs(input, stdinBytes, signal, async (load) => {
         // Keep the loader callback alive so revision verification and handle cleanup
         // still bracket every inspection of the same input, including derived frames.
-        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; floatmap?: Awaited<ReturnType<typeof createFloatmapMetadataReader>> | null; miff?: Awaited<ReturnType<typeof createMiffMetadataReader>> | null; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; netpbm?: Awaited<ReturnType<typeof createNetpbmMetadataReader>>; webp?: RetainedImageMetadata; ico?: ImageByteSource; validated: boolean } | undefined;
+        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; txt?: Awaited<ReturnType<typeof createTxtMetadataReader>> | null; floatmap?: Awaited<ReturnType<typeof createFloatmapMetadataReader>> | null; miff?: Awaited<ReturnType<typeof createMiffMetadataReader>> | null; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; netpbm?: Awaited<ReturnType<typeof createNetpbmMetadataReader>>; webp?: RetainedImageMetadata; ico?: ImageByteSource; validated: boolean } | undefined;
         const retire = async () => {
             if (!owned) return;
             const previous = owned;
@@ -132,13 +133,16 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     storedDelay = delay;
                                     metadata = result;
                                 } else try {
+                                    const txt = !rawInput && !options.raw && !options.text && !options.create
+                                        ? retained.txt === undefined ? retained.txt = await createTxtMetadataReader(checked, retained.storage, signal) ?? null : retained.txt
+                                        : undefined;
                                     const miff = !rawInput && !options.raw && !options.text && !options.create
                                         ? retained.miff === undefined ? retained.miff = await createMiffMetadataReader(checked, retained.storage, signal) ?? null : retained.miff
                                         : undefined;
                                     const floatmap = !rawInput && !options.raw && !options.text && !options.create
                                         ? retained.floatmap === undefined ? retained.floatmap = await createFloatmapMetadataReader(checked, retained.storage, signal) ?? null : retained.floatmap
                                         : undefined;
-                                    let { storedDelay: delay, ...result } = floatmap ? await floatmap(options) : miff ? await miff(options) : !rawInput && !options.raw && !options.text && !options.create && retained.netpbm
+                                    let { storedDelay: delay, ...result }: RetainedImageMetadata = txt ? await txt(options) : floatmap ? await floatmap(options) : miff ? await miff(options) : !rawInput && !options.raw && !options.text && !options.create && retained.netpbm
                                         ? await retained.netpbm.read(options)
                                         : !rawInput && retained.tiff
                                         ? await retained.tiff(options)

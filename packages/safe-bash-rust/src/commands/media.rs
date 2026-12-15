@@ -12462,7 +12462,7 @@ pub fn cmd_pdftoppm(
                 i += 1;
             }
             "-sep" => {
-                sep = args[i + 1].clone();
+                sep = args[i + 1].chars().take(1).collect();
                 i += 1;
             }
             "-setpageno" => {

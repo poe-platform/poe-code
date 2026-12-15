@@ -263,7 +263,7 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
                 setPageNo = n;
         }
         else if (arg === "-sep") {
-            sep = argv[++i] ?? "-";
+            sep = (argv[++i] ?? "-").slice(0, 1);
         }
         else if (arg === "-r") {
             dpi = Number(argv[++i]) || 0;

@@ -1,4 +1,6 @@
 import { calendarDay, calendarDays, historicalOptions } from "./calendar.js";
+import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
+import { calendarLocale } from "./locale.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import {
   commandRuntimeIdentity,
@@ -35,11 +37,6 @@ export function settings(options: CalCommandsOptions = {}): CalLimits {
   return limits;
 }
 
-const MONTH_NAMES = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-] as const;
-
 const HELP_TEXT = `Usage:
  cal [options] [[[day] month] year]
 
@@ -50,7 +47,7 @@ Options:
  -3, --three           show three months spanning the date
  -n, --months <num>    show num months starting with date's month
  -S, --span            span the date when displaying multiple months
- -s, --sunday          Sunday as first day of week (default)
+ -s, --sunday          Sunday as first day of week
  -m, --monday          Monday as first day of week (cal); -M also accepted
  -v, --vertical        use vertical weekday rows
  -c, --columns <num>   months per row; auto uses the non-terminal default
@@ -75,16 +72,16 @@ Options:
 const VERSION_TEXT = `cal (Sandbox VFS-ish/GNU util-linux) 2.40
 `;
 
-function parseMonthSpec(spec: string): number | undefined {
+function parseMonthSpec(spec: string, locale: ReturnType<typeof calendarLocale>): number | undefined {
   if (/^\d+$/.test(spec)) {
     const n = Number(spec);
     return n >= 1 && n <= 12 ? n : undefined;
   }
-  const lower = spec.toLowerCase();
-  if (lower.length < 3) return undefined;
-  for (let i = 0; i < MONTH_NAMES.length; i++) {
-    const m = MONTH_NAMES[i]!.toLowerCase();
-    if (m === lower || m.startsWith(lower)) return i + 1;
+  const lower = spec.toLocaleLowerCase(locale.name);
+  for (let i = 0; i < locale.months.length; i++) {
+    const m = locale.months[i]!.toLocaleLowerCase(locale.name);
+    const short = locale.shortMonths[i]!.toLocaleLowerCase(locale.name);
+    if (m === lower || short === lower || (lower.length >= 3 && m.startsWith(lower))) return i + 1;
   }
   return undefined;
 }
@@ -147,19 +144,18 @@ function centerText(text: string, width: number): string {
 function renderMonthGrid(
   year: number,
   month: number,
-  options: { reform: number; mondayFirst: boolean; julian: boolean; includeYearInHeader: boolean }
+  options: { reform: number; firstWeekday: number; locale: ReturnType<typeof calendarLocale>; julian: boolean; includeYearInHeader: boolean }
 ): { header: string; dayHeader: string; weeks: string[] } {
   const cellWidth = options.julian ? 3 : 2;
   const gridWidth = cellWidth * 7 + 6;
-  const title = options.includeYearInHeader ? `${MONTH_NAMES[month - 1]} ${year}` : MONTH_NAMES[month - 1]!;
+  const title = options.includeYearInHeader ? `${options.locale.months[month - 1]} ${year}` : options.locale.months[month - 1]!;
   const header = centerText(title, gridWidth);
-  const sunDays = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-  const orderedDays = options.mondayFirst ? [...sunDays.slice(1), sunDays[0]!] : sunDays;
+  const orderedDays = [...options.locale.weekdays.slice(options.firstWeekday), ...options.locale.weekdays.slice(0, options.firstWeekday)];
   const dayHeader = orderedDays.map((d) => d.padStart(cellWidth, " ")).join(" ");
 
   const days = calendarDays(year, month, options.reform);
   const firstDow = (calendarDay(year, month, days[0]!, options.reform)! + 1) % 7;
-  const startCol = options.mondayFirst ? (firstDow + 6) % 7 : firstDow;
+  const startCol = (firstDow - options.firstWeekday + 7) % 7;
 
   const weeks: string[] = [];
   let row: string[] = Array.from({ length: startCol }, () => " ".repeat(cellWidth));
@@ -186,17 +182,16 @@ function renderMonthGrid(
 function renderVerticalNcalMonth(
   year: number,
   month: number,
-  options: { reform: number; mondayFirst: boolean; julian: boolean; includeYearInHeader: boolean; showWeeks: boolean }
+  options: { reform: number; firstWeekday: number; locale: ReturnType<typeof calendarLocale>; julian: boolean; includeYearInHeader: boolean; showWeeks: boolean }
 ): string[] {
   const cellWidth = options.julian ? 3 : 2;
-  const title = options.includeYearInHeader ? `${MONTH_NAMES[month - 1]} ${year}` : MONTH_NAMES[month - 1]!;
+  const title = options.includeYearInHeader ? `${options.locale.months[month - 1]} ${year}` : options.locale.months[month - 1]!;
   const header = "    " + title.padEnd((cellWidth + 1) * 6, " ");
-  const sunDays = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
-  const orderedDays = options.mondayFirst ? [...sunDays.slice(1), sunDays[0]!] : sunDays;
+  const orderedDays = [...options.locale.weekdays.slice(options.firstWeekday), ...options.locale.weekdays.slice(0, options.firstWeekday)];
 
   const days = calendarDays(year, month, options.reform);
   const firstDow = (calendarDay(year, month, days[0]!, options.reform)! + 1) % 7;
-  const startRow = options.mondayFirst ? (firstDow + 6) % 7 : firstDow;
+  const startRow = (firstDow - options.firstWeekday + 7) % 7;
 
   const cols: (number | undefined)[][] = [];
   let curCol: (number | undefined)[] = Array.from({ length: 7 }, () => undefined);
@@ -280,7 +275,8 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
       const reform = history.reform;
       const isNcalDefault = context.command === "ncal";
       let verticalLayout = isNcalDefault;
-      let mondayFirst = false;
+      const locale = calendarLocale(context.env);
+      let firstWeekday = locale.firstWeekday;
       let julian = false;
       let wholeYear = false;
       let spanMonths = 1;
@@ -323,12 +319,11 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
             return { exitCode: 1 };
           }
         } else if (arg === "--sunday" || arg === "-s") {
-          mondayFirst = false;
+          firstWeekday = 0;
         } else if (arg === "--monday" || arg === "-M" || (arg === "-m" && !isNcalDefault)) {
-          mondayFirst = true;
+          firstWeekday = 1;
         } else if (arg === "-b" || arg === "-C") {
           verticalLayout = false;
-          mondayFirst = false;
         } else if (arg === "-N" || arg === "-v" || arg === "--vertical") {
           verticalLayout = true;
         } else if (arg === "--julian" || arg === "-j") {
@@ -337,7 +332,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
           wholeYear = true;
         } else if (arg === "--span" || arg === "-S") {
           if (isNcalDefault && verticalLayout) {
-            mondayFirst = false;
+            firstWeekday = 0;
           } else {
             spanAround = true;
           }
@@ -351,7 +346,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
             await writeText(context.stderr, "cal: option requires an argument -- 'm'\n");
             return { exitCode: 1 };
           }
-          const m = parseMonthSpec(val);
+          const m = parseMonthSpec(val, locale);
           if (m === undefined) {
             await writeText(context.stderr, `cal: '${val}' is neither a month number (1..12) nor a name\n`);
             return { exitCode: 1 };
@@ -398,14 +393,14 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
               }
               break;
             }
-            else if (ch === "s") mondayFirst = false;
-            else if (ch === "M" || (ch === "m" && !isNcalDefault)) mondayFirst = true;
-            else if (ch === "b" || ch === "C") { verticalLayout = false; mondayFirst = false; }
+            else if (ch === "s") firstWeekday = 0;
+            else if (ch === "M" || (ch === "m" && !isNcalDefault)) firstWeekday = 1;
+            else if (ch === "b" || ch === "C") { verticalLayout = false; }
             else if (ch === "N" || ch === "v") { verticalLayout = true; }
             else if (ch === "j") julian = true;
             else if (ch === "y") wholeYear = true;
             else if (ch === "S") {
-              if (isNcalDefault && verticalLayout) mondayFirst = false;
+              if (isNcalDefault && verticalLayout) firstWeekday = 0;
               else spanAround = true;
             }
             else if (ch === "h") { /* ignore */ }
@@ -416,7 +411,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
                 await writeText(context.stderr, "cal: option requires an argument -- 'm'\n");
                 return { exitCode: 1 };
               }
-              const m = parseMonthSpec(rest);
+              const m = parseMonthSpec(rest, locale);
               if (m === undefined) {
                 await writeText(context.stderr, `cal: '${rest}' is neither a month number (1..12) nor a name\n`);
                 return { exitCode: 1 };
@@ -468,8 +463,15 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
 
       const epoch = context.env.SOURCE_DATE_EPOCH;
       const now = options.clock ? options.clock() : epoch !== undefined ? new Date(Number(epoch) * 1000) : new Date();
-      let year = explicitYear ?? now.getUTCFullYear();
-      let month = explicitMonth ?? (now.getUTCMonth() + 1);
+      let current;
+      try {
+        current = new TimeZone(context.env.TZ ?? "UTC").fields(BigInt(now.getTime()) * 1000000n);
+      } catch (error) {
+        await writeText(context.stderr, `cal: ${error instanceof Error ? error.message : String(error)}\n`);
+        return { exitCode: 1 };
+      }
+      let year = explicitYear ?? current.year;
+      let month = explicitMonth ?? current.month;
 
       if (operands.length === 1) {
         const y = Number(operands[0]);
@@ -482,7 +484,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
           wholeYear = true;
         }
       } else if (operands.length === 2) {
-        const m = parseMonthSpec(operands[0]!);
+        const m = parseMonthSpec(operands[0]!, locale);
         if (m === undefined) {
           await writeText(context.stderr, `cal: '${operands[0]}' is neither a month number (1..12) nor a name\n`);
           return { exitCode: 1 };
@@ -495,7 +497,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
         month = m;
         year = y;
       } else if (operands.length === 3) {
-        const m = parseMonthSpec(operands[1]!);
+        const m = parseMonthSpec(operands[1]!, locale);
         const y = Number(operands[2]);
         if (m === undefined || !/^\d+$/.test(operands[2]!) || y < 1 || y > 9999 || !isValidDay(operands[0]!, y, m, reform)) {
           await writeText(context.stderr, "cal: invalid date arguments\n");
@@ -529,7 +531,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
           await yieldTurn(context.signal);
           const total = first + index;
           grids.push(renderVerticalNcalMonth(Math.floor(total / 12), ((total % 12) + 12) % 12 + 1, {
-            reform, mondayFirst, julian, includeYearInHeader: !wholeYear, showWeeks,
+            reform, firstWeekday, locale, julian, includeYearInHeader: !wholeYear, showWeeks,
           }));
         }
         const verticalPerRow = Math.min(count, columns ?? (wholeYear ? (julian ? 3 : 4) : perRow));
@@ -555,7 +557,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
           await yieldTurn(context.signal);
           const rowMonths = [];
           for (let k = 0; k < perRow && startM + k <= 12; k++) {
-            rowMonths.push(renderMonthGrid(year, startM + k, { reform, mondayFirst, julian, includeYearInHeader: false }));
+            rowMonths.push(renderMonthGrid(year, startM + k, { reform, firstWeekday, locale, julian, includeYearInHeader: false }));
           }
           lines.push(rowMonths.map(g => g.header.padEnd(gridWidth, " ")).join("  ") + "  ");
           lines.push(rowMonths.map(g => g.dayHeader.padEnd(gridWidth, " ")).join("  ") + "  ");
@@ -572,7 +574,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
       const startMonth = first % 12 + 1;
 
       if (spanMonths === 1) {
-        const g = renderMonthGrid(startYear, startMonth, { reform, mondayFirst, julian, includeYearInHeader: true });
+        const g = renderMonthGrid(startYear, startMonth, { reform, firstWeekday, locale, julian, includeYearInHeader: true });
         const lines = [
           g.header.padEnd(gridWidth, " ") + "  ",
           g.dayHeader.padEnd(gridWidth, " ") + "  ",
@@ -587,7 +589,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
       let curM = startMonth;
       for (let idx = 0; idx < spanMonths; idx++) {
         await yieldTurn(context.signal);
-        grids.push(renderMonthGrid(curY, curM, { reform, mondayFirst, julian, includeYearInHeader: true }));
+        grids.push(renderMonthGrid(curY, curM, { reform, firstWeekday, locale, julian, includeYearInHeader: true }));
         curM++;
         if (curM > 12) {
           curM = 1;
@@ -647,7 +649,8 @@ export function calCommands(options: CalCommandsOptions = {}): VirtualShellPlugi
 export function evalSyncCal(
   cmdName: "cal" | "ncal",
   rawArgs: readonly string[],
-  sourceDateEpoch?: string
+  sourceDateEpoch?: string,
+  env: Readonly<Record<string, string | undefined>> = {}
 ): string | undefined {
   const history = historicalOptions(cmdName, rawArgs);
   if (history.error) return undefined;
@@ -656,7 +659,8 @@ export function evalSyncCal(
   const reform = history.reform;
   const isNcalDefault = cmdName === "ncal";
   let verticalLayout = isNcalDefault;
-  let mondayFirst = false;
+  const locale = calendarLocale(env);
+  let firstWeekday = locale.firstWeekday;
   let julian = false;
   let wholeYear = false;
   let spanMonths = 1;
@@ -683,14 +687,14 @@ export function evalSyncCal(
       columns = parseColumnCount(arg.startsWith("--columns=") ? arg.slice(10) : rawArgs[++i]);
       if (columns === undefined) return undefined;
     }
-    else if (arg === "--sunday" || arg === "-s") { mondayFirst = false; }
-    else if (arg === "--monday" || arg === "-M" || (arg === "-m" && !isNcalDefault)) { mondayFirst = true; }
-    else if (arg === "-b" || arg === "-C") { verticalLayout = false; mondayFirst = false; }
+    else if (arg === "--sunday" || arg === "-s") { firstWeekday = 0; }
+    else if (arg === "--monday" || arg === "-M" || (arg === "-m" && !isNcalDefault)) { firstWeekday = 1; }
+    else if (arg === "-b" || arg === "-C") { verticalLayout = false; }
     else if (arg === "-N" || arg === "-v" || arg === "--vertical") { verticalLayout = true; }
     else if (arg === "--julian" || arg === "-j") { julian = true; }
     else if (arg === "--year" || arg === "-y") { wholeYear = true; }
     else if (arg === "--span" || arg === "-S") {
-      if (isNcalDefault && verticalLayout) mondayFirst = false;
+      if (isNcalDefault && verticalLayout) firstWeekday = 0;
       else spanAround = true;
     }
     else if (arg === "--no-highlight" || arg === "-h") { /* ignore */ }
@@ -698,7 +702,7 @@ export function evalSyncCal(
     else if ((arg === "-m" && isNcalDefault) || arg === "--month" || arg.startsWith("--month=")) {
       const val = arg.startsWith("--month=") ? arg.slice(8) : rawArgs[++i];
       if (!val) return undefined;
-      const m = parseMonthSpec(val);
+      const m = parseMonthSpec(val, locale);
       if (m === undefined) return undefined;
       explicitMonth = m;
     } else if (arg === "-n" || arg === "--months" || arg.startsWith("--months=")) {
@@ -729,14 +733,14 @@ export function evalSyncCal(
           if (columns === undefined) return undefined;
           break;
         }
-        else if (ch === "s") mondayFirst = false;
-        else if (ch === "M" || (ch === "m" && !isNcalDefault)) mondayFirst = true;
-        else if (ch === "b" || ch === "C") { verticalLayout = false; mondayFirst = false; }
+        else if (ch === "s") firstWeekday = 0;
+        else if (ch === "M" || (ch === "m" && !isNcalDefault)) firstWeekday = 1;
+        else if (ch === "b" || ch === "C") { verticalLayout = false; }
         else if (ch === "N" || ch === "v") { verticalLayout = true; }
         else if (ch === "j") julian = true;
         else if (ch === "y") wholeYear = true;
         else if (ch === "S") {
-          if (isNcalDefault && verticalLayout) mondayFirst = false;
+          if (isNcalDefault && verticalLayout) firstWeekday = 0;
           else spanAround = true;
         }
         else if (ch === "h") { /* ignore */ }
@@ -744,7 +748,7 @@ export function evalSyncCal(
         else if (ch === "m" && isNcalDefault) {
           const rest = arg.slice(j + 1) || rawArgs[++i];
           if (!rest) return undefined;
-          const m = parseMonthSpec(rest);
+          const m = parseMonthSpec(rest, locale);
           if (m === undefined) return undefined;
           explicitMonth = m;
           break;
@@ -776,9 +780,14 @@ export function evalSyncCal(
   }
 
   if (afterMonths > 0 || beforeMonths > 0) spanMonths = beforeMonths + 1 + afterMonths;
-  const now = sourceDateEpoch !== undefined ? new Date(Number(sourceDateEpoch) * 1000) : new Date();
-  let year = explicitYear ?? now.getUTCFullYear();
-  let month = explicitMonth ?? (now.getUTCMonth() + 1);
+  const epoch = sourceDateEpoch ?? env.SOURCE_DATE_EPOCH;
+  const now = epoch !== undefined ? new Date(Number(epoch) * 1000) : new Date();
+  let current;
+  try {
+    current = new TimeZone(env.TZ ?? "UTC").fields(BigInt(now.getTime()) * 1000000n);
+  } catch { return undefined; }
+  let year = explicitYear ?? current.year;
+  let month = explicitMonth ?? current.month;
 
   if (operands.length === 1) {
     const y = Number(operands[0]);
@@ -786,13 +795,13 @@ export function evalSyncCal(
     year = y;
     if (explicitMonth === undefined) wholeYear = true;
   } else if (operands.length === 2) {
-    const m = parseMonthSpec(operands[0]!);
+    const m = parseMonthSpec(operands[0]!, locale);
     const y = Number(operands[1]);
     if (m === undefined || !/^\d+$/.test(operands[1]!) || y < 1 || y > 9999) return undefined;
     month = m;
     year = y;
   } else if (operands.length === 3) {
-    const m = parseMonthSpec(operands[1]!);
+    const m = parseMonthSpec(operands[1]!, locale);
     const y = Number(operands[2]);
     if (m === undefined || !/^\d+$/.test(operands[2]!) || y < 1 || y > 9999 || !isValidDay(operands[0]!, y, m, reform)) return undefined;
     month = m;
@@ -813,7 +822,7 @@ export function evalSyncCal(
     for (let idx = 0; idx < count; idx++) {
       const total = first + idx;
       grids.push(renderVerticalNcalMonth(Math.floor(total / 12), ((total % 12) + 12) % 12 + 1, {
-        reform, mondayFirst, julian, includeYearInHeader: !wholeYear, showWeeks,
+        reform, firstWeekday, locale, julian, includeYearInHeader: !wholeYear, showWeeks,
       }));
     }
     const verticalPerRow = Math.min(count, columns ?? (wholeYear ? (julian ? 3 : 4) : perRow));
@@ -835,7 +844,7 @@ export function evalSyncCal(
     for (let startM = 1; startM <= 12; startM += perRow) {
       const rowMonths = [];
       for (let k = 0; k < perRow && startM + k <= 12; k++) {
-        rowMonths.push(renderMonthGrid(year, startM + k, { reform, mondayFirst, julian, includeYearInHeader: false }));
+        rowMonths.push(renderMonthGrid(year, startM + k, { reform, firstWeekday, locale, julian, includeYearInHeader: false }));
       }
       lines.push(rowMonths.map(g => g.header.padEnd(gridWidth, " ")).join("  ") + "  ");
       lines.push(rowMonths.map(g => g.dayHeader.padEnd(gridWidth, " ")).join("  ") + "  ");
@@ -851,7 +860,7 @@ export function evalSyncCal(
   const startMonth = first % 12 + 1;
 
   if (spanMonths === 1) {
-    const g = renderMonthGrid(startYear, startMonth, { reform, mondayFirst, julian, includeYearInHeader: true });
+    const g = renderMonthGrid(startYear, startMonth, { reform, firstWeekday, locale, julian, includeYearInHeader: true });
     return [
       g.header.padEnd(gridWidth, " ") + "  ",
       g.dayHeader.padEnd(gridWidth, " ") + "  ",
@@ -863,7 +872,7 @@ export function evalSyncCal(
   let curY = startYear;
   let curM = startMonth;
   for (let idx = 0; idx < spanMonths; idx++) {
-    grids.push(renderMonthGrid(curY, curM, { reform, mondayFirst, julian, includeYearInHeader: true }));
+    grids.push(renderMonthGrid(curY, curM, { reform, firstWeekday, locale, julian, includeYearInHeader: true }));
     curM++;
     if (curM > 12) { curM = 1; curY++; }
   }

@@ -2,7 +2,7 @@
 
 Put dates in context when a script or agent is planning work. `cal` supplies a text calendar for a month, nearby months, or a year, so a schedule can show which weekday each date falls on without a browser or calendar attachment.
 
-Choose the week start and rendered span to suit the report you are preparing.
+Choose the week start and rendered span to suit the report you are preparing. `LC_ALL`, `LC_TIME`, then `LANG` select localized month names, month operands, weekday labels, and the default week start. Unset or unsupported locales use English Sunday-first output. `TZ` selects the current local month and year using named or POSIX time zones; unset `TZ` uses UTC. These settings come from the virtual shell, not the host.
 
 ```mermaid
 flowchart LR

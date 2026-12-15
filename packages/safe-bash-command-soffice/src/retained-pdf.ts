@@ -3083,18 +3083,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const color = typeof highlight === "string" ? [0, 2, 4].map(i => parseInt(highlight.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0";
               await pdf.append(`q\n${color} rg\n${finalLayout.left + run.x} ${portionBaseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
             }
-            if (run.shadow && !run.emboss && !run.imprint) {
-              for (const shadow of docxTextShadow(run.text, paintX, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning, run.layoutSize, integerPaintWidths, !!stories?.bodyFontMetrics)) {
-                signal.throwIfAborted();
-                await pdf.append(serializeContentAst([shadow]));
-              }
-              await pdf.append("\n");
-            }
             await pdf.append(`q\n${(run.emboss || run.imprint) && rgb === "0 0 0" ? "1 1 1" : rgb} rg\nBT\n`);
             // Offset the text origin directly to retain PDF device rounding.
             const paintText = async (offset: number) => {
               await pdf.append(`${scale} 0 0 1 ${paintX + offset} ${baseline - offset} Tm\n`);
-              if (run.outline && !run.emboss && !run.imprint) await pdf.append(`2 Tr\n0.25 w\n${rgb} RG\n1 1 1 rg\n`);
               let advance = 0, previous = "", segment = "";
               for (const char of run.text) {
                 const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) / size : 0)
@@ -3111,12 +3103,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               advance += docxRunWidth(previous, (run.layoutSize ?? size) - size, !!run.bold, !!run.italic, run.fontFamily, false, 0, !!stories?.bodyFontMetrics);
               return advance;
             };
+            if (run.shadow && !run.emboss && !run.imprint) {
+              const shadow = docxShadowColor(color);
+              await pdf.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n${shadow} ${shadow} ${shadow} rg\nBT\n`);
+              await paintText(docxShadowOffset(size, !!run.bold, !!run.italic, run.fontFamily));
+              await pdf.append("ET\nQ\nEMC\nBT\n");
+            }
             if (run.emboss || run.imprint) {
               const relief = rgb === "0 0 0" || rgb === "1 1 1" ? "0 0 0" : "0.7529411764705882 0.7529411764705882 0.7529411764705882";
               await pdf.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n${relief} rg\nBT\n`);
               await paintText(run.imprint ? -0.3 : 0.3);
               await pdf.append("ET\nQ\nEMC\nBT\n");
             }
+            if (run.outline && !run.emboss && !run.imprint) await pdf.append(`2 Tr\n0.25 w\n${rgb} RG\n1 1 1 rg\n`);
             let advance = await paintText(0);
             // Decorations retain their layout widths after the glyph-only correction.
             advance += docxRunWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily, false, 0, !!stories?.bodyFontMetrics)

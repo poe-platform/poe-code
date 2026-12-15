@@ -3701,16 +3701,24 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               page.drawRect({x, y: portionBaseline - descent, width, height: ascent + descent,
                 fill: typeof run.highlight === "string" ? rgb(parseInt(run.highlight.slice(0, 2), 16) / 255, parseInt(run.highlight.slice(2, 4), 16) / 255, parseInt(run.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
             }
-            if (run.shadow && !run.emboss && !run.imprint) {
-              const content = page.getContentAst();
-              for (const shadow of docxTextShadow(run.text, paintX, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning, run.layoutSize, integerPaintWidths, !!stories?.bodyFontMetrics)) content.push(shadow);
-              page.setContentAst(content);
-            }
             let reliefStart = page.getContentAst().length;
             const foreground = (run.emboss || run.imprint) && color === "000000" ? rgb(1, 1, 1) : paint;
             // Replay the same font drawing behind the whole run. Offset its text
             // origin directly, preserving device rounding and the 0.3pt shift.
             const drawText = (text: string, advance: number) => {
+              if (run.shadow && !run.emboss && !run.imprint) {
+                const offset = docxShadowOffset(size, !!run.bold, !!run.italic, run.fontFamily);
+                const gray = docxShadowColor(color);
+                page.drawText(text, {x: paintX + advance + offset, y: baseline - offset, size, font: paintFont, color: rgb(gray, gray, gray)});
+                const content = page.getContentAst(), drawing = content.pop()!;
+                // Preserve the intended gray without rounding it in the path serializer.
+                if (drawing.kind === "graphics-group") for (const [index, op] of drawing.ops.entries())
+                  if (op.kind === "state-op" && op.operator === "rg") drawing.ops[index] = {...op, operands: [gray, gray, gray].map(value => ({...cosNumber(value), raw: String(value)}))};
+                content.splice(reliefStart++, 0, {kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
+                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (paintX + offset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                ]}]});
+                page.setContentAst(content);
+              }
               const options = {x: paintX + advance, y: baseline, size, font: paintFont, color: foreground};
               if (run.outline && !run.emboss && !run.imprint) drawOutlinedText(page, text, options);
               else page.drawText(text, options);

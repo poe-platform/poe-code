@@ -123,6 +123,9 @@ async function readNames(context: CommandContext, name: string, budget: SharedBu
 
 async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSignal, controller?: AbortController): Promise<{ bytes: Uint8Array; complete: boolean }> {
   const chunks: Uint8Array[] = [];
+  // PNG and PDF are conclusive within 33 bytes. Reuse the classifier, but
+  // never treat partial text, ZIP/Office or DOS/PE results as definitive.
+  const signature = new Uint8Array(33);
   let size = 0;
   let complete = true;
   try {
@@ -131,8 +134,17 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
       budget.input(chunk.length);
       const retained = new Uint8Array(chunk.subarray(0, budget.limits.maxSniffBytes - size));
       if (retained.length) chunks.push(retained);
+      let conclusive = false;
+      if (size < signature.length) {
+        signature.set(retained.subarray(0, signature.length - size), size);
+        if (size + retained.length >= signature.length) {
+          await budget.step(signature.length);
+          const { mime } = classify(signature, false);
+          conclusive = mime === "image/png" || mime === "application/pdf";
+        }
+      }
       size += retained.length;
-      if (size === budget.limits.maxSniffBytes) {
+      if (conclusive || size === budget.limits.maxSniffBytes) {
         complete = false;
         controller?.abort(new FsError("EPIPE", { message: "file prefix inspection ended" }));
         break;

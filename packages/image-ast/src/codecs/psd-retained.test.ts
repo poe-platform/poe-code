@@ -4,7 +4,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { createPsdReader, readPsdHeader, readPsdFromSource } from "./psd-input.js";
 import { encodePsdImage } from "./psd-output.js";
 import type { RgbaImage } from "../ast.js";
-import fixtures from "./psd-input-fixtures.json";
+import fixtures from "./psd-input-fixtures.json" with { type: "json" };
 
 function backing(controller = new AbortController()) {
     const fs = createMemoryFuseFileSystem(), signal = controller.signal;
@@ -16,7 +16,7 @@ function backing(controller = new AbortController()) {
 function document(format: "psd" | "psb", depth: 8 | 16, gray: boolean) {
     const layers: RgbaImage[] = Array.from({ length: 299 }, (_, page) => {
         const width = 1 + page % 3, height = 1 + page % 2, hasAlpha = page % 2 === 0;
-        return { width, height, hasAlpha, channels: gray ? hasAlpha ? 2 : 1 : hasAlpha ? 4 : 3,
+        return { format: "raw", depth: depth === 16 ? "ushort" : "uchar", density: 72, width, height, hasAlpha, channels: gray ? hasAlpha ? 2 : 1 : hasAlpha ? 4 : 3,
             space: gray ? "b-w" : "srgb", bitsPerSample: depth, data: new Uint8Array(width * height * 4).fill(255),
             virtualCanvas: { width: 4, height: 4, x: page % 4 - 2, y: page % 3 - 1 } };
     });

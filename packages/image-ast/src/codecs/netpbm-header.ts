@@ -124,26 +124,24 @@ export function parseNetpbmHeader(bytes:Uint8Array) {
 }
 
 /** Locate frames by raster length, never by searching binary pixels for a magic string. */
-export function* netpbmSequenceSteps(size: number, page?: number): Generator<number, {
+export function* netpbmFrameSteps(size: number): Generator<number | {
   header: ReturnType<typeof parseNetpbmHeader>;
-  pages: number;
-}, number | undefined> {
-  let offset = 0, pages = 0;
-  let first: ReturnType<typeof parseNetpbmHeader> | undefined;
+  offset: number;
+}, void, number | undefined> {
+  let offset = 0;
   while (offset < size) {
     const steps = netpbmHeaderSteps(size - offset);
     let next = steps.next();
     while (!next.done) next = steps.next(yield offset + next.value);
     const header = { ...next.value, dataOffset: offset + next.value.dataOffset };
     if (!["P1", "P2", "P3", "P4", "P5", "P6", "P7"].includes(header.magic)) throw new Error("Invalid Netpbm signature");
-    first ??= header;
-    const selected = pages++ === page;
+    const frame = { header, offset };
     const { width, height, magic, maxval } = header;
     const sampleBytes = maxval > 65535 ? 4 : maxval > 255 ? 2 : 1;
     if (!Number.isSafeInteger(width * height) || width <= 0 || height <= 0) throw new RangeError("Invalid Netpbm dimensions");
     if (magic === "P4" && size - header.dataOffset < Math.ceil(width / 8) * height) throw new Error("Truncated PBM raster");
     if (magic === "P5" && size - header.dataOffset < width * height * sampleBytes) throw new Error("Truncated PGM raster");
-    if (selected && magic !== "P1") return { header, pages };
+    if (magic !== "P1") yield frame;
     offset = header.dataOffset;
     if (magic === "P4") offset += Math.ceil(width / 8) * height;
     else if (magic === "P5" || magic === "P6" || magic === "P7") {
@@ -169,7 +167,7 @@ export function* netpbmSequenceSteps(size: number, page?: number): Generator<num
         }
       }
     }
-    if (selected) return { header, pages };
+    if (magic === "P1") yield frame;
     if (magic === "P1" || magic === "P2" || magic === "P3") {
       // P2/P3 consume the final sample delimiter; P1 reads single bits.
       // ImageMagick then discards through the next LF before probing a frame.
@@ -178,6 +176,24 @@ export function* netpbmSequenceSteps(size: number, page?: number): Generator<num
     }
     // Binary rasters must be adjacent. Whitespace is not a frame signature.
     if (offset < size && (yield offset) !== 0x50) break;
+  }
+}
+
+export function* netpbmSequenceSteps(size: number, page?: number): Generator<number, {
+  header: ReturnType<typeof parseNetpbmHeader>;
+  pages: number;
+}, number | undefined> {
+  const frames = netpbmFrameSteps(size);
+  let next = frames.next(), pages = 0;
+  let first: ReturnType<typeof parseNetpbmHeader> | undefined;
+  while (!next.done) {
+    if (typeof next.value === "number") next = frames.next(yield next.value);
+    else {
+      const { header } = next.value;
+      first ??= header;
+      if (pages++ === page) return { header, pages };
+      next = frames.next();
+    }
   }
   if (!first || page !== undefined) throw new RangeError("Netpbm page out of range");
   return { header: first, pages };

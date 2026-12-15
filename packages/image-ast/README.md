@@ -69,7 +69,11 @@ open; adapter-owned caches close on success, failure, and cancellation.
 For repeated TIFF page inspection, `createTiffMetadataReader(source, storage, signal)`
 returns a reader accepting `{ page }`. It validates the complete directory chain
 and retains offsets in supplied scratch storage; keep both source and storage
-open until all reads finish.
+open until all reads finish. For Netpbm sequences,
+`createNetpbmMetadataReader(source, storage, signal)` returns `{ format, read }`:
+`format` identifies the first frame, and `read({ page })` inspects a selected frame
+without rescanning preceding headers. Its offset index uses the same caller-owned
+scratch storage and preserves the existing ASCII and binary frame boundaries.
 
 This private workspace engine is bundled through Safe Bash and SafeJS consumers.
 A sharp-compatible API does not imply compatibility with every sharp operation

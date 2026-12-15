@@ -47,6 +47,7 @@ import {readImageMetadata} from "./index.js";
 import {isPngBytes} from "./png.js";
 import {isJpegBytes} from "./jpeg.js";
 import {isBmpBytes,isNetpbmBytes,isTiffBytes,readBmpHeaderMetadata} from "./netpbm.js";
+import {netpbmMetadata} from "./netpbm-metadata-storage.js";
 import {netpbmSequenceSteps} from "./netpbm-header.js";
 import {SourceBytes} from "./storage-source.js";
 import {UnsupportedStoredResource,rejectUnknownImage} from "./unsupported-storage.js";
@@ -103,8 +104,7 @@ export async function readImageMetadataFromSource(source:ImageByteSource,signal:
  else if(isNetpbmBytes(prefix)) {
   const reader=new SourceBytes(source,signal,"Netpbm"),steps=netpbmSequenceSteps(source.size,options?.page);let next=steps.next();
   while(!next.done)next=steps.next(await reader.at(next.value));
-  const {header:{format,width,height,maxval,channels,hasAlpha,cmyk,properties},pages}=next.value;
-  metadata={...(properties?{properties}:{}),format,width,height,space:cmyk?"cmyk":channels>=3?"srgb":"b-w",channels,depth:format==="pbm"?"bit":maxval>255?"ushort":"uchar",bitsPerSample:Math.ceil(Math.log2(maxval+1)),density:72,hasAlpha,size:source.size,...(pages>1?{pages}:{})};
+  metadata=netpbmMetadata(next.value.header,source.size,next.value.pages);
  } else if(isWbmpBytes(prefix))metadata=readWbmpHeader(prefix,source.size).metadata;
  else {
   const length=Math.min(1029,source.size),head=await source.read(0,length,{signal});signal.throwIfAborted();

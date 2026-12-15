@@ -1,3 +1,4 @@
+export {createMiffMetadataReader} from "./codecs/miff-metadata-storage.js";
 export { resolveMagickPageGeometry } from "./magick-page-geometry.js";
 export {tryImageFile,type StoredImageFileInput} from "./image-file.js";
 export {readSvgMetadataFromSource} from "./codecs/svg-metadata-source.js";
@@ -12,6 +13,7 @@ export {joinStoredImages} from "./ops/join-storage.js";
 export {readGifMetadataFromSource} from "./codecs/gif-metadata-storage.js";
 export {encodeRawFromStorage} from "./codecs/raw-storage.js";
 export {readWebpMetadataFromSource} from "./codecs/webp-input-storage.js";
+export {createNetpbmMetadataReader} from "./codecs/netpbm-metadata-storage.js";
 export {createTiffMetadataReader} from "./codecs/tiff-metadata-storage.js";
 export {readImageMetadataFromSource} from "./codecs/metadata-source.js";
 export {readJpegMetadataFromSource} from "./codecs/jpeg-input-storage.js";

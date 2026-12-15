@@ -2,7 +2,7 @@ import { createMemoryFuseFileSystem, createMountFuseFileSystem, createOverlayFus
 import {verifyLlmSqlImports} from './safe-packages-llm-sql.mjs';
 import { MockS3Client } from "@poe-platform/safe-fs/fs/s3";
 
-import { withLlmCollections, createLlmCollectionCommands, withCsvEmbeddingEntries, withJsonEmbeddingEntries, withJsonLinesEmbeddingEntries, withFileEmbeddingEntries, withEmbeddingFileGlob } from "@poe-platform/safe-bash/commands/llm/collections";
+import { withLlmCollections, createLlmCollectionCommands, withCsvEmbeddingEntries, withJsonEmbeddingEntries, withJsonLinesEmbeddingEntries, withFileEmbeddingEntries, withEmbeddingFileGlob, withSqlEmbeddingEntries } from "@poe-platform/safe-bash/commands/llm/collections";
 import { createLlmService, llmCommands } from "@poe-platform/safe-bash/commands/llm";
 import { legacyCollectionDatabases, jsonImportEncodingInputs, jsonImportRejectedInputs, singleByteFileInputs, multibyteFileInputs, iso2022FileInputs, utf7FileInputs } from "./safe-packages-llm-collections-reference.mjs";
 import { Shell } from "@poe-platform/safe-bash/shell";
@@ -260,11 +260,11 @@ export async function verifyLlmCollections() {
     await catalog.similarById('documents','one',{},()=>{throw new Error('Similarity included own ID');});
     await catalog.similar('documents',{service,input:input(),maxInputBytes:1048576},row=>{if(row.id!=='one')throw new Error('Query embedding mismatch');});
   });
-  const embeddingShell=new Shell({fs:fs}).use(sqlite3Commands());
-  try{
-    const result=await embeddingShell.exec('sqlite3 -readonly /embeddings.db "SELECT id,hex(embedding),content,metadata FROM embeddings;"');
-    if(result.exitCode!==0||result.stdout!=='one|0000803F0000003F000000C0|stored content|{"name":"fixture"}\n')throw new Error(`Embedding readback failed: ${result.stderr||result.stdout}`);
-  }finally{await embeddingShell.dispose();}
+  await withSqlEmbeddingEntries({...options,directory:'/',sql:"SELECT id,hex(embedding)||'|'||content||'|'||metadata FROM embeddings"},async entries=>{
+    const rows=[];
+    for await(const entry of entries){let value='';for await(const bytes of entry.input.bytes)value+=new TextDecoder().decode(bytes);rows.push(entry.id+'|'+value);}
+    if(JSON.stringify(rows)!==JSON.stringify(['one|0000803F0000003F000000C0|stored content|{"name":"fixture"}']))throw new Error(`Embedding readback failed: ${JSON.stringify(rows)}`);
+  });
   const cliShell=new Shell({fs:fs}).use(llmCommands({service,collections:createLlmCollectionCommands({maxFileBytes:1048576,maxIndexBytes:1048576,maxOpenFiles:8})}));
   try{
     const stored=await cliShell.exec('llm embed cli one -m embed -c hello --store -d /cli.db');
@@ -377,12 +377,12 @@ export async function verifyLlmCollections() {
       await catalog.list(row => { count++; if (row.count !== 1n) throw new Error("Legacy embedding disappeared"); });
       if (count !== 1) throw new Error("Legacy catalog changed");
     });
-    const shell = new Shell({fs:fs}).use(sqlite3Commands());
-    try {
-      const result = await shell.exec('sqlite3 -readonly /embeddings.db "SELECT hex(content_hash),updated,length(content),hex(embedding),metadata FROM embeddings;"');
-      const expected = `${version >= 4 ? "0102" : "1A03E1E9316B7EB389448E2EEDE26210"}|${version >= 3 ? 123 : 1790899200}|40000|0000803F|{}\n`;
-      if (result.exitCode !== 0 || result.stdout !== expected) throw new Error(`Legacy values changed: ${result.stderr || result.stdout}`);
-    } finally { await shell.dispose(); }
+    await withSqlEmbeddingEntries({...options,directory:'/',sql:"SELECT hex(content_hash),updated||'|'||length(content)||'|'||hex(embedding)||'|'||metadata FROM embeddings"},async entries=>{
+      const rows=[];
+      for await(const entry of entries){let value='';for await(const bytes of entry.input.bytes)value+=new TextDecoder().decode(bytes);rows.push(entry.id+'|'+value);}
+      const expected = `${version >= 4 ? "0102" : "1A03E1E9316B7EB389448E2EEDE26210"}|${version >= 3 ? 123 : 1790899200}|40000|0000803F|{}`;
+      if(JSON.stringify(rows)!==JSON.stringify([expected]))throw new Error(`Legacy values changed: ${JSON.stringify(rows)}`);
+    });
     // A second open exercises the persisted final layout, independently of the
     // in-transaction handles that performed migration.
     await withLlmCollections(options, async catalog => catalog.delete("documents"));

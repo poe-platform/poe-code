@@ -1152,7 +1152,7 @@ export class AwkRuntime {
     if (expression.pipe) {
       const command = textDecoder.decode(latin1Bytes(this.asText(await this.scalarExpression(expression.pipe))));
       await this.flushNamedOutput();
-      const result = await (this.pipes ??= new AwkPipes(this.context, this.budget, this.retention, this.flushStdout)).read(command, this.varText("RS"), this.ignoreCase);
+      const result = await (this.pipes ??= new AwkPipes(this.context, this.budget, this.retention, this.flushStdout)).read(command, this.varText("RS"), this.ignoreCase, expression.coprocess);
       if (result === undefined) return numeric(0);
       this.set("RT", string(result.terminator));
       if (expression.target) await (await this.reference(expression.target)).set(inputValue(result.record));
@@ -1598,7 +1598,9 @@ export class AwkRuntime {
       }
     }
     if (name === "close") {
-      const pipeStatus = await this.pipes?.close(textDecoder.decode(latin1Bytes(this.asText(first))));
+      const direction = values[1] === undefined ? undefined : this.asText(values[1]);
+      if (direction !== undefined && direction !== "to" && direction !== "from") throw new ProgramError("close: second argument must be 'to' or 'from'");
+      const pipeStatus = await this.pipes?.close(textDecoder.decode(latin1Bytes(this.asText(first))), direction);
       if (pipeStatus !== undefined) return numeric(pipeStatus);
       const path = virtualPath(this.context, textDecoder.decode(latin1Bytes(this.asText(first))));
       const reader = this.inputs?.get(path);
@@ -1916,7 +1918,7 @@ export class AwkRuntime {
         const destination = textDecoder.decode(latin1Bytes(this.asText(await this.scalarExpression(statement.redirect.destination))));
         if (statement.redirect.pipe) {
           await this.flushStdout();
-          await (this.pipes ??= new AwkPipes(this.context, this.budget, this.retention, this.flushStdout)).write(destination, output);
+          await (this.pipes ??= new AwkPipes(this.context, this.budget, this.retention, this.flushStdout)).write(destination, output, statement.redirect.coprocess);
           return;
         }
         if (destination === "/dev/stdout") {

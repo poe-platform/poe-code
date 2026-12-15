@@ -11,11 +11,11 @@ export type Expression = { kind: "number"; value: number } | { kind: "string"; v
   | { kind: "unary"; operator: string; operand: Expression; postfix: boolean }
   | { kind: "binary"; operator: string; left: Expression; right: Expression }
   | { kind: "conditional"; condition: Expression; yes: Expression; no: Expression }
-  | { kind: "getline"; target?: Expression; file?: Expression; pipe?: Expression }
+  | { kind: "getline"; target?: Expression; file?: Expression; pipe?: Expression; coprocess?: boolean }
   | { kind: "call"; name: string; args: Expression[]; indirect?: boolean };
 
 export type Statement = { kind: "switch"; value: Expression; cases: { value?: Expression; body: Statement[] }[] } | { kind: "block"; body: Statement[] } | { kind: "expression"; expression: Expression }
-  | { kind: "print"; formatted: boolean; args: Expression[]; redirect?: { append: boolean; destination: Expression; pipe?: boolean } }
+  | { kind: "print"; formatted: boolean; args: Expression[]; redirect?: { append: boolean; destination: Expression; pipe?: boolean; coprocess?: boolean } }
   | { kind: "if"; condition: Expression; yes: Statement; no?: Statement }
   | { kind: "while"; condition: Expression; body: Statement }
   | { kind: "do"; condition: Expression; body: Statement }
@@ -88,7 +88,7 @@ class Lexer {
       return { kind: "string", text: value, offset };
     }
     if (rest[0] === "@") { this.offset++; return { kind: "operator", text: "@", offset }; }
-    const operator = /^(?:\+\+|--|\+=|-=|\*=|\/=|%=|\^=|==|!=|<=|>=|&&|\|\||!~|>>|[{}()[\],;\n$+*/%^=!<>~?:|-])/u.exec(rest)?.[0];
+    const operator = /^(?:\+\+|--|\+=|-=|\*=|\/=|%=|\^=|==|!=|<=|>=|&&|\|\||\|&|!~|>>|[{}()[\],;\n$+*/%^=!<>~?:|-])/u.exec(rest)?.[0];
     if (!operator) throw new ProgramError(`unsupported token '${rest[0]}' at byte ${offset}`);
     this.offset += operator.length;
     return { kind: "operator", text: operator, offset };
@@ -116,7 +116,7 @@ class Lexer {
 export const builtinArities: Readonly<Record<string, readonly [number, number]>> = {
   isarray: [1, 1], typeof: [1, 1], patsplit: [2, 4], length: [0, 1], substr: [2, 3], index: [2, 2], split: [2, 4], match: [2, 3], strtonum: [1, 1],
   sub: [2, 3], gsub: [2, 3], sprintf: [1, Infinity], tolower: [1, 1], toupper: [1, 1],
-  int: [1, 1], sqrt: [1, 1], exp: [1, 1], log: [1, 1], sin: [1, 1], cos: [1, 1], atan2: [2, 2], close: [1, 1],
+  int: [1, 1], sqrt: [1, 1], exp: [1, 1], log: [1, 1], sin: [1, 1], cos: [1, 1], atan2: [2, 2], close: [1, 2],
   rand: [0, 0], srand: [0, 1], fflush: [0, 1], system: [1, 1],
   gensub: [3, 4], systime: [0, 0], strftime: [0, 3], mktime: [1, 2],
   asort: [1, 3], asorti: [1, 3], and: [2, Infinity], or: [2, Infinity], xor: [2, Infinity],
@@ -323,7 +323,7 @@ export class AwkParser {
     if (this.at("print") || this.at("printf")) {
       const formatted = this.advance().text === "printf";
       const args: Expression[] = [];
-      if (![";", "\n", "}", ">", ">>", "|"].some(token => this.at(token)) && this.token.kind !== "end") {
+      if (![";", "\n", "}", ">", ">>", "|", "|&"].some(token => this.at(token)) && this.token.kind !== "end") {
         do { args.push(this.expression(0, true)); } while (this.accept(",") && (this.newlines(), true));
       }
       if (args.length === 1 && args[0]?.kind === "tuple") args.splice(0, 1, ...args[0].items);
@@ -331,7 +331,7 @@ export class AwkParser {
       if (formatted && args[0]?.kind === "string") validateFormat(args[0].value);
       let redirect: Extract<Statement, { kind: "print" }>["redirect"];
       if (this.at(">") || this.at(">>")) { const append = this.advance().text === ">>"; redirect = { append, destination: this.expression() }; }
-      if (this.accept("|")) redirect = { append: false, pipe: true, destination: this.expression() };
+      if (this.at("|") || this.at("|&")) { const coprocess = this.advance().text === "|&"; redirect = { append: false, pipe: true, coprocess, destination: this.expression() }; }
       return { kind: "print", formatted, args, ...(redirect ? { redirect } : {}) };
     }
     return { kind: "expression", expression: this.expression() };
@@ -355,13 +355,13 @@ export class AwkParser {
         this.advance(); const yes = this.expression(); this.expect(":"); const no = this.expression(2, print);
         left = { kind: "conditional", condition: left, yes, no }; continue;
       }
-      if (print && (token === ">" || token === ">>" || token === "|")) break;
-      if (token === "|" && minimum <= 7) {
+      if (print && (token === ">" || token === ">>" || token === "|" || token === "|&")) break;
+      if ((token === "|" || token === "|&") && minimum <= 7) {
         this.advance();
         if (!this.at("getline")) throw new ProgramError("expected getline after command pipe");
         const read = this.prefix();
         if (read.kind !== "getline" || read.file) throw new ProgramError("invalid command pipe getline");
-        left = { ...read, pipe: left }; continue;
+        left = { ...read, pipe: left, coprocess: token === "|&" }; continue;
       }
       const precedence = Object.hasOwn(precedences, token) ? precedences[token] : undefined;
       if (precedence !== undefined) {

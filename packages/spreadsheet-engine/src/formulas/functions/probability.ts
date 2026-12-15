@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 import { SsconvertError } from "../../contracts.js";
+import { exactBinomialQuantile } from "./binomial-quantile.js";
 import { gamma, logGamma } from "./scientific.js";
 import { normalProbability, normalQuantile } from "./normal-distribution.js";
 import type { FunctionHost } from "./types.js";
@@ -204,6 +205,10 @@ export function distributionValue(family: string, operation: string, x: number, 
   const lo = typeof d.minimum === 'number' ? d.minimum : d.minimum(p), hi = typeof d.maximum === 'number' ? d.maximum : d.maximum(p);
   if (x === (log ? -Infinity : 0)) return lower ? lo : hi;
   if (x === (log ? 0 : 1)) return lower ? hi : lo;
+  if (family === 'binom' && !log) {
+    const exact = exactBinomialQuantile(x,p[0]!,p[1]!,lower,host);
+    if (exact !== undefined) return exact;
+  }
   if (family === 't' && p[0] === 1) {
     // The Cauchy inverse avoids squaring a finite quantile in the beta CDF.
     // Use the smaller tail so upper and logarithmic probabilities retain precision.

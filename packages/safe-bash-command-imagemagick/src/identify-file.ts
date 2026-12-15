@@ -133,9 +133,9 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     if (result.format === "gif") {
                                         // The delay table shares the retained input lifetime across frame inspections.
                                         storedDelay = delay;
-                                        if (!retained.gif) {
-                                            retained.gif = await indexIdentifyGif(checked, retained.storage, signal, { ...result, ...(delay ? { storedDelay: delay } : {}) });
-                                            // The index carries inherited GCE disposal for the first selected frame too.
+                                        if (!retained.gif || page === undefined && !retained.validated) {
+                                            retained.gif ??= await indexIdentifyGif(checked, retained.storage, signal, { ...result, ...(delay ? { storedDelay: delay } : {}) });
+                                            // Reattach inherited disposal after initial admission or full-source revalidation.
                                             ({ storedDelay: delay, ...result } = await retained.gif(page ?? 0, options));
                                         }
                                         if (page === undefined) retained.validated = true;

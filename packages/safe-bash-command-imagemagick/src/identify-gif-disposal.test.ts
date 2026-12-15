@@ -107,3 +107,14 @@ it.each(["cancellation", "revision"])("checks %s during disposal inspection and 
     expect(open.mock.calls.length).toBeGreaterThan(0);
     expect(release.mock.calls.length).toBe(open.mock.calls.length);
 });
+
+it("keeps disposal metadata after a selected input is followed by the whole animation", async () => {
+    const filesystem = createMemoryFuseFileSystem();
+    onTestFinished(() => filesystem.destroy());
+    await writeFuseFile(filesystem, "/input.gif", animation);
+    const pixels = vi.spyOn(raster, "decodeFileImage");
+    onTestFinished(() => pixels.mockRestore());
+    expect(await runIdentifyCli(["-ping", "-format", "%D\\n", "/input.gif[3]", "/input.gif"], { filesystem, cwd: "/" }))
+        .toEqual({ exitCode: 0, stdout: ["Previous", ...names].join("\n") + "\n", stderr: "" });
+    expect(pixels.mock.calls.length).toBe(0);
+});

@@ -263,7 +263,8 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
                 }
                 if (run.image) {
                   const {position, size, width, height} = run.image;
-                  yield encoder.encode('<img src="data:image/png;base64,');
+                  const signature = await storage.read(position, 1);
+                  yield encoder.encode(`<img src="data:image/${signature[0] === 255 ? "jpeg" : "png"};base64,`);
                   // Multiples of three keep padding confined to the final bounded chunk.
                   for (let offset = 0; offset < size; offset += 12288) {
                     await yieldTurn(signal);

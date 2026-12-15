@@ -9,7 +9,7 @@ export type RtfTextStep =
   | { readonly kind: "group-write"; readonly index: number; readonly value: number }
   | { readonly kind: "uri-text"; readonly value: string }
   | { readonly kind: "uri-end"; readonly index: number; readonly valid: boolean }
-  | { readonly kind: "picture"; readonly position: number; readonly length: number; readonly binary: boolean; readonly width: number; readonly height: number; readonly scaleX: number; readonly scaleY: number; readonly crop: readonly [number, number, number, number] }
+  | { readonly kind: "picture"; readonly format: "png" | "jpeg"; readonly position: number; readonly length: number; readonly binary: boolean; readonly width: number; readonly height: number; readonly scaleX: number; readonly scaleY: number; readonly crop: readonly [number, number, number, number] }
   | { readonly kind: "page-break" }
   | { readonly kind: "page-number-start"; readonly value: number }
   | { readonly kind: "page-size"; readonly value: { width: number; height: number; orientation: "portrait" | "landscape" } }
@@ -74,7 +74,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
     if (uriText) yield {kind: "uri-text", value: encodeURI(uriText).replaceAll("%25", "%")};
     yield {kind: "uri-end", index: field, valid: instructionState === "done" || instructionState === "unquoted"};
   }
-  let picture: {depth: number; png: boolean; position: number; end: number; binary: boolean; width: number; height: number; scaleX: number; scaleY: number; crop: [number, number, number, number]} | undefined;
+  let picture: {depth: number; format: "png" | "jpeg" | undefined; position: number; end: number; binary: boolean; width: number; height: number; scaleX: number; scaleY: number; crop: [number, number, number, number]} | undefined;
   let resultDepth = 0, resultEmitted = false;
   let pending: Extract<RtfTextStep, { kind: "text" }> | undefined;
   let pendingSpace: Extract<RtfTextStep, {kind: "text"}> | undefined;
@@ -145,9 +145,9 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
         generatorDepth = 0;
       }
       if (picture?.depth === depth) {
-        if (picture.png) {
+        if (picture.format) {
           if (pending) { yield pending; pending = undefined; }
-          yield {kind: "picture", position: picture.position, length: picture.end - picture.position, binary: picture.binary, width: picture.width, height: picture.height, scaleX: picture.scaleX, scaleY: picture.scaleY, crop: picture.crop};
+          yield {kind: "picture", format: picture.format, position: picture.position, length: picture.end - picture.position, binary: picture.binary, width: picture.width, height: picture.height, scaleX: picture.scaleX, scaleY: picture.scaleY, crop: picture.crop};
         }
         picture = undefined;
       }
@@ -245,9 +245,10 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
           if (field === 2) { resultDepth = depth; resultEmitted = false; }
           else if (field === 1) { yield* text("1", "NUMPAGES"); hidden = true; }
         }
-        if (word === "pict" && !hidden) picture = {depth, png: false, position: -1, end: -1, binary: false, width: 0, height: 0, scaleX: 100, scaleY: 100, crop: [0, 0, 0, 0]};
+        if (word === "pict" && !hidden) picture = {depth, format: undefined, position: -1, end: -1, binary: false, width: 0, height: 0, scaleX: 100, scaleY: 100, crop: [0, 0, 0, 0]};
         if (picture?.depth === depth) {
-          if (word === "pngblip") picture.png = true;
+          if (word === "pngblip") picture.format = "png";
+          if (word === "jpegblip") picture.format = "jpeg";
           const cropEdge = ["piccropl", "piccropt", "piccropr", "piccropb"].indexOf(word);
           if (cropEdge >= 0) {
             if (!hasParameter || !Number.isSafeInteger(parameter)) throw new Error("Invalid RTF picture crop");
@@ -395,7 +396,7 @@ export function* rtfTextSteps(size: number, pdf = false): Generator<RtfTextStep,
     } else if ((!hidden || uriInstructionDepth) && byte !== undefined && byte !== 13 && byte !== 10) yield* text(latin1[byte]!);
   }
   yield* finishSpace();
-  if (picture?.png) throw new Error("Truncated RTF picture group");
+  if (picture?.format) throw new Error("Truncated RTF picture group");
   if (pending) yield pending;
   // Document paper controls keep their authored axes, including in landscape.
   yield {kind: "page-size", value: {width, height, orientation: landscape ? "landscape" : "portrait"}};

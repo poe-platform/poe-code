@@ -3855,7 +3855,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", man
       if (style.uri && !uri) { uri = style.uri; text += `<a href="${escapeHtmlText(uri)}">`; }
       if (style.image) {
         const {bytes, width, height} = style.image;
-        text += '<img src="data:image/png;base64,';
+        text += `<img src="data:image/${bytes[0] === 255 ? "jpeg" : "png"};base64,`;
         for (let at = 0; at < bytes.length; at += 12288) text += btoa(String.fromCharCode(...bytes.subarray(at, at + 12288)));
         text += `" width="${width * 96 / 72}" height="${height * 96 / 72}">`;
         offset = style.end;
@@ -4018,12 +4018,12 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
       else if (step.kind === "picture") {
         const inline = pdf || html && !inRow;
         if (!inline) paragraph();
-        if (step.position < 0 || !step.length) throw new Error("Empty RTF PNG picture");
+        if (step.position < 0 || !step.length) throw new Error("Empty RTF picture");
         const payload = rtfBytes.subarray(step.position, step.position + step.length);
         const decoded = step.binary ? {bytes: payload, nibble: -1} : rtfPictureHex(payload, -1);
-        if (decoded.nibble >= 0) throw new Error("Truncated RTF PNG picture");
-        decodePngImage(decoded.bytes);
-        const dimensions = rtfPictureSize(decoded.bytes, step.width, step.height, step.scaleX, step.scaleY, step.crop);
+        if (decoded.nibble >= 0) throw new Error("Truncated RTF picture");
+        const pixels = step.format === "jpeg" ? decodeJpegImage(decoded.bytes) : decodePngImage(decoded.bytes);
+        const dimensions = rtfPictureSize(pixels, step.width, step.height, step.scaleX, step.scaleY, step.crop);
         styles.push({bold: false, italic: false, ...styles.at(-1), start: text.length, end: text.length + 1,
           image: {bytes: decoded.bytes, ...dimensions}});
         text += "\ufffc";

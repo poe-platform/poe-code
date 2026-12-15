@@ -1,3 +1,4 @@
+import { readJpegMetadataFromSource } from "@poe-code/image-ast";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { yieldTurn } from "safe-bash-contracts/yield";
@@ -217,7 +218,7 @@ export class RetainedRtfText {
       else if (step.kind === "picture") {
         const inline = pdf || html && !inRow;
         if (inline) await finishRun(); else await paragraph();
-        if (step.position < 0 || !step.length) throw new Error("Empty RTF PNG picture");
+        if (step.position < 0 || !step.length) throw new Error("Empty RTF picture");
         const imagePosition = storage.allocate(step.binary ? step.length : Math.floor(step.length / 2));
         let imageSize = 0, nibble = -1;
         for (let offset = 0; offset < step.length; offset += 4096) {
@@ -227,8 +228,17 @@ export class RetainedRtfText {
           const decoded = rtfPictureHex(bytes, nibble); nibble = decoded.nibble;
           await storage.write(imagePosition + imageSize, decoded.bytes); imageSize += decoded.bytes.length;
         }
-        if (nibble >= 0 || imageSize < 24) throw new Error("Truncated RTF PNG picture");
-        const {width, height, crop} = rtfPictureSize(await storage.read(imagePosition, 24), step.width, step.height, step.scaleX, step.scaleY, step.crop);
+        if (nibble >= 0 || imageSize < 24) throw new Error("Truncated RTF picture");
+        let pixels: {width: number; height: number};
+        if (step.format === "jpeg") {
+          pixels = await readJpegMetadataFromSource({size: imageSize, read: (offset, length) => storage.read(imagePosition + offset, length)}, signal);
+        } else {
+          const header = await storage.read(imagePosition, 24);
+          if (![137, 80, 78, 71, 13, 10, 26, 10].every((byte, index) => header[index] === byte)) throw new Error("Invalid RTF PNG signature");
+          const dimensions = new DataView(header.buffer, header.byteOffset, header.byteLength);
+          pixels = {width: dimensions.getUint32(16), height: dimensions.getUint32(20)};
+        }
+        const {width, height, crop} = rtfPictureSize(pixels, step.width, step.height, step.scaleX, step.scaleY, step.crop);
         const images = inline ? this.inlineImages : this.images;
         const row = BigInt((inline ? this.runCount : this.count) * 5);
         await images.set(row, BigInt(imagePosition)); await images.set(row + 1n, BigInt(imageSize));

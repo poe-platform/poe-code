@@ -868,9 +868,10 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       await runs.add(await literal((style ? `<span style="${style}">` : "") + (verticalAlign === "superscript" ? "<sup>" : verticalAlign === "subscript" ? "<sub>" : "") + (bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "") + (strike === true ? "<s>" : "")));
       // Split text at drawings and wrapping breaks to retain their authored order.
       let open = run.open;
-      for await (const content of xml.elements(run.open + 1, run.end, ["br", "drawing"], true)) {
-        if (await xml.name(content.name) === "br") {
-          const type = await fieldValue(await xml.attribute(content, "type"));
+      for await (const content of xml.elements(run.open + 1, run.end, ["br", "cr", "drawing"], true)) {
+        const name = await xml.name(content.name);
+        if (name === "br" || name === "cr") {
+          const type = name === "br" ? await fieldValue(await xml.attribute(content, "type")) : undefined;
           if (type && type !== "textWrapping") continue;
           await runs.add(await escaped(await text({...run, open, end: content.first})));
           await runs.add(await literal("<br>"));

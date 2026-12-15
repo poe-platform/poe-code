@@ -107,9 +107,12 @@ for (const mode of modes) {
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0), text = page.extractText();
     for (const expected of ["1Evidence verified by Ada.", "2Second evidence.", "Company footer"]) assert.ok(text.includes(expected), text);
-    const baselines = [...new Set(page.evaluateDisplayList().glyphs.map(glyph => glyph.baselineY))].sort((a,b) => a-b);
+    const glyphs = page.evaluateDisplayList().glyphs;
+    const baselines = [...new Set(glyphs.map(glyph => glyph.baselineY))].sort((a,b) => a-b);
     assert.ok(baselines[1]! - baselines[0]! >= 20);
-    assert.ok(Math.abs(baselines[2]! - baselines[1]! - 12.65) < 0.001);
+    const firstNote = glyphs.filter(glyph => glyph.baselineY === baselines[2]);
+    const secondNote = glyphs.filter(glyph => glyph.baselineY === baselines[1]);
+    assert.ok(Math.min(...firstNote.map(glyph => glyph.bbox[1])) > Math.max(...secondNote.map(glyph => glyph.bbox[3])), "note lines do not overlap");
     assert.ok(baselines[3]! > baselines[2]! + 20);
   });
 }

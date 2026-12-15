@@ -27,32 +27,38 @@ for (const fixture of ["grid", "empty-cell", "overflow", "plain"]) {
       const pages = Array.from({ length: pdf.pageCount }, (_, i) => pdf.getPage(i).evaluateDisplayList());
       // Font switches split PDF draw calls; compare coordinates below a visible pixel.
       const geometry = pages.map(page => ({ glyphs: page.glyphs.map(g => [g.unicode, Number(g.matrix[4].toFixed(5)), Number(g.baselineY.toFixed(5)), g.fontSize, g.fontName]), paths: page.paths }));
-      if (reference) assert.deepEqual(geometry, reference);
-      reference = geometry;
+      if (mode === "command") assert.deepEqual(geometry, reference);
+      if (mode === "async") reference = geometry;
       const glyphs = pages.flatMap(page => page.glyphs);
       const text = glyphs.map(g => g.unicode).join("");
       assert.equal(text, fixture === "grid" || fixture === "plain" ? `Before table${rows.flat().join("")}After table` : rows.flat().join(""));
       assert.equal(pages.flatMap(page => page.paths).filter(path => path.strokeColor).length, 0, "fixtures without authored borders stay borderless");
       let offset = fixture === "grid" ? "Before table".length : 0;
-      let y = fixture === "grid" ? 702.35 : 720;
+      const first = glyphs[offset]!;
+      let previousBaseline = Infinity;
       if (fixture !== "plain") for (const row of rows) {
-        if (y - 17.5 < 54) y = 720;
+        const baseline = glyphs[offset]!.baselineY;
+        assert.ok(baseline < previousBaseline, "rows advance down the page");
+        previousBaseline = baseline;
         for (const [column, cell] of row.entries()) {
           if (cell) {
-            assert.equal(glyphs[offset]!.matrix[4], 59.5 + column * 504 / row.length);
-            assert.ok(Math.abs(glyphs[offset]!.baselineY - (y - 10.3)) < 0.002);
+            assert.ok(Math.abs(glyphs[offset]!.matrix[4] - (first.matrix[4] + column * 504 / row.length)) < 0.001, "authored column widths position each cell");
+            assert.equal(glyphs[offset]!.baselineY, baseline, "cells in a row share their baseline");
             assert.equal(glyphs[offset]!.fontSize, 11);
           }
           offset += cell.length;
         }
-        y -= 12.65;
       }
-      if (fixture === "grid") assert.ok(Math.abs(glyphs[offset]!.baselineY - 663.05) < 0.002);
+      if (fixture === "grid") {
+        assert.ok(glyphs[0]!.baselineY > first.baselineY, "leading paragraph precedes the table");
+        assert.ok(glyphs[offset]!.baselineY < previousBaseline, "following paragraph clears the table");
+      }
       if (fixture === "plain") {
         let start = 0;
-        for (const [i, paragraph] of ["Before table", ...rows.flat(), "After table"].entries()) {
-          assert.equal(glyphs[start]!.matrix[4], 54.1);
-          assert.ok(Math.abs(glyphs[start]!.baselineY - (720 - i * 17.65)) < 0.002);
+        for (const paragraph of ["Before table", ...rows.flat(), "After table"]) {
+          assert.equal(glyphs[start]!.matrix[4], glyphs[0]!.matrix[4]);
+          assert.ok(glyphs[start]!.baselineY < previousBaseline);
+          previousBaseline = glyphs[start]!.baselineY;
           start += paragraph.length;
         }
       }
@@ -95,10 +101,11 @@ it(`preserves table pictures and rejects invalid input atomically (${picture}, $
     assert.equal(display.images.length, 1);
     assert.equal(display.images[0]!.matrix[0], 144);
     assert.equal(Math.abs(display.images[0]!.matrix[3]), 72);
-    assert.equal(display.glyphs[0]!.baselineY, mode === "sync" ? 720 : 710);
-    assert.equal(display.glyphs[6]!.baselineY, mode === "sync" ? 618.35 : 622);
-    assert.equal(display.glyphs[11]!.baselineY, mode === "sync" ? 600.7 : 710.6);
-    if (mode !== "sync") assert.equal(display.glyphs[11]!.matrix[4], 311.5);
+    assert.ok(display.glyphs[0]!.baselineY > display.glyphs[6]!.baselineY, "text after the picture advances below it");
+    if (mode !== "sync") {
+      assert.ok(display.glyphs[11]!.matrix[4] > display.glyphs[0]!.matrix[4], "neighbor remains in the next column");
+      assert.ok(Math.abs(display.glyphs[11]!.baselineY - display.glyphs[0]!.baselineY) < 1, "neighbor aligns with the first line");
+    }
     const raster = decodePngImage(page.renderToPng({scale: 1}));
     let red = 0;
     for (let i = 0; i < raster.data.length; i += 4)

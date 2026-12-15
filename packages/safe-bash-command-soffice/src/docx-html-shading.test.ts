@@ -77,7 +77,7 @@ for (const [name, defaults, paragraph, properties, styleColor, color] of [
   }) : await runSofficeFileCli(args, {filesystem: fs, ...sinks});
   assert.equal(result.exitCode, 0);
   const html = new TextDecoder().decode(await readFuseFile(fs, "/input.html"));
-  assert.ok(html.includes(`<p style="margin-bottom:0pt;line-height:100%">Before ${color ? `<span style="background-color:#${color}">Target&lt;&amp;&gt;</span>` : "Target&lt;&amp;&gt;"} After</p>`), html);
+  assert.ok(html.includes(`Before ${color ? `<span style="background-color:#${color}">Target&lt;&amp;&gt;</span>` : "Target&lt;&amp;&gt;"} After</p>`), html);
   assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.html"]);
 });

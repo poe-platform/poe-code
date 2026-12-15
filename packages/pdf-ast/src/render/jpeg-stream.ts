@@ -1,4 +1,8 @@
 import { readBytes } from "@poe-code/safe-fs/contracts";
+import type { PdfMemoryBudget } from "../memory-budget.js";
+import { optimizedHuffmanTable } from "./jpeg-huffman.js";
+import { PdfFileSource } from "../source.js";
+import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfError } from "../errors.js";
 
 const STD_LUMINANCE_QUANT = new Uint8Array([
@@ -111,7 +115,7 @@ function *bitLengthAndMagSteps(val: number): Generator<void, { size: number; bit
   return { size, bits };
 }
 
-export function *jpegEncodingProgram(width: number, height: number, quality = 90, colorSpace: "rgb" | "cmyk" | "gray" = "rgb", dpi = 72, dpiY = dpi): Generator<Uint8Array | { rowStart: number; rowCount: number } | undefined, void, Uint8Array | undefined> {
+export function *jpegEncodingProgram(width: number, height: number, quality = 90, colorSpace: "rgb" | "cmyk" | "gray" = "rgb", dpi = 72, dpiY = dpi, progressive = false, optimize = false): Generator<Uint8Array | { rowStart: number; rowCount: number } | undefined, void, Uint8Array | undefined> {
   let work = 0;
   const w = Math.max(1, width);
   const h = Math.max(1, height);
@@ -147,29 +151,10 @@ export function *jpegEncodingProgram(width: number, height: number, quality = 90
   dqt[4] = 0x00;
   dqt.set(qZigZag, 5);
 
-  const dhtLen = 2 + (1 + 16 + STD_DC_LUMA_VALUES.length) + (1 + 16 + STD_AC_LUMA_VALUES.length);
-  const dht = new Uint8Array(2 + dhtLen);
-  let dPos = 0;
-  dht[dPos++] = 0xff;
-  dht[dPos++] = 0xc4;
-  dht[dPos++] = (dhtLen >> 8) & 0xff;
-  dht[dPos++] = dhtLen & 0xff;
-  // DC table 0
-  dht[dPos++] = 0x00;
-  dht.set(STD_DC_LUMA_NRCODES, dPos);
-  dPos += 16;
-  dht.set(STD_DC_LUMA_VALUES, dPos);
-  dPos += STD_DC_LUMA_VALUES.length;
-  // AC table 0
-  dht[dPos++] = 0x10;
-  dht.set(STD_AC_LUMA_NRCODES, dPos);
-  dPos += 16;
-  dht.set(STD_AC_LUMA_VALUES, dPos);
-
   const cmyk = colorSpace === "cmyk";
   const components = cmyk ? 4 : colorSpace === "gray" ? 1 : 3;
   const sof0 = Uint8Array.from([
-    0xff, 0xc0, 0x00, 8 + components * 3, 8,
+    0xff, progressive ? 0xc2 : 0xc0, 0x00, 8 + components * 3, 8,
     (h >> 8) & 0xff, h & 0xff,
     (w >> 8) & 0xff, w & 0xff,
     components,
@@ -183,11 +168,10 @@ export function *jpegEncodingProgram(width: number, height: number, quality = 90
     1, 0x00,
     ...(components === 1 ? [] : [2, 0x00, 3, 0x00]),
     ...(cmyk ? [4, 0x00] : []),
-    0, 63, 0,
+    0, progressive ? 0 : 63, 0,
   ]);
 
   const adobe = Uint8Array.from([0xff, 0xee, 0, 14, 65, 100, 111, 98, 101, 0, 100, 0, 0, 0, 0, 0]);
-  for (const header of [app0, ...(cmyk ? [adobe] : []), dqt, dht, sof0, sosHeader]) yield header;
   const entropyBytes: number[] = [];
   let bitBuf = 0;
   let bitCnt = 0;
@@ -214,43 +198,81 @@ export function *jpegEncodingProgram(width: number, height: number, quality = 90
   const coeffs = new Float64Array(64);
   const zz = new Int32Array(64);
 
+  // Progressive scans reuse the exact baseline quantization, without a second DCT.
+  const retained = progressive ? new Int16Array(mcusX * mcusY * components * 64) : undefined;
+  let retainedOffset = 0;
+  const encodeAc = (values: Int16Array | Int32Array): void => {
+    let zeroRun = 0;
+    for (let k = 1; k < 64; k++) {
+      const acVal = values[k]!;
+      if (acVal === 0) {
+        zeroRun++;
+      } else {
+        while (zeroRun >= 16) {
+          symbol(1, 0xf0);
+          zeroRun -= 16;
+        }
+        const acInfo = bitLengthAndMag(acVal);
+        const sym = (zeroRun << 4) | acInfo.size;
+        symbol(1, sym);
+        if (!collecting) writeBits(acInfo.bits, acInfo.size);
+        zeroRun = 0;
+      }
+    }
+    if (zeroRun > 0) {
+      symbol(1, 0);
+    }
+  };
+  let dcTable = DC_ENC_TABLE, acTable = AC_ENC_TABLE;
+  let collecting = optimize;
+  const frequencies = [new Float64Array(256), new Float64Array(256)];
+  const symbol = (ac: number, value: number) => {
+    if (collecting) frequencies[ac]![value]!++;
+    else {
+      const entry = (ac ? acTable : dcTable).get(value)!;
+      writeBits(entry.code, entry.len);
+    }
+  };
   const encodeBlock = (spatial: Float64Array, prevDc: number): number => {
     fdct8x8(spatial, coeffs);
     for (let k = 0; k < 64; k++) {
       zz[k] = Math.round(coeffs[ZIGZAG_ORDER[k]!]! / qZigZag[k]!);
     }
-    const dcDiff = zz[0]! - prevDc;
-    const dcInfo = bitLengthAndMag(dcDiff);
-    const dcHuff = DC_ENC_TABLE.get(dcInfo.size)!;
-    writeBits(dcHuff.code, dcHuff.len);
-    if (dcInfo.size > 0) writeBits(dcInfo.bits, dcInfo.size);
-
-    let zeroRun = 0;
-    for (let k = 1; k < 64; k++) {
-      const acVal = zz[k]!;
-      if (acVal === 0) {
-        zeroRun++;
-      } else {
-        while (zeroRun >= 16) {
-          const zrl = AC_ENC_TABLE.get(0xf0)!;
-          writeBits(zrl.code, zrl.len);
-          zeroRun -= 16;
-        }
-        const acInfo = bitLengthAndMag(acVal);
-        const sym = (zeroRun << 4) | acInfo.size;
-        const acHuff = AC_ENC_TABLE.get(sym)!;
-        writeBits(acHuff.code, acHuff.len);
-        writeBits(acInfo.bits, acInfo.size);
-        zeroRun = 0;
-      }
-    }
-    if (zeroRun > 0) {
-      const eob = AC_ENC_TABLE.get(0x00)!;
-      writeBits(eob.code, eob.len);
-    }
+    const dcInfo = bitLengthAndMag(zz[0]! - prevDc);
+    symbol(0, dcInfo.size);
+    if (!collecting && dcInfo.size > 0) writeBits(dcInfo.bits, dcInfo.size);
+    if (retained && !collecting) { retained.set(zz, retainedOffset); retainedOffset += 64; }
+    else encodeAc(zz);
     return zz[0]!;
   };
 
+  for (let pass = optimize ? 0 : 1; pass < 2; pass++) {
+    collecting = pass === 0;
+    if (!collecting) {
+      const dc = optimize ? optimizedHuffmanTable(frequencies[0]!) : { counts: STD_DC_LUMA_NRCODES, values: STD_DC_LUMA_VALUES };
+      const ac = optimize ? optimizedHuffmanTable(frequencies[1]!) : { counts: STD_AC_LUMA_NRCODES, values: STD_AC_LUMA_VALUES };
+      if (optimize) { dcTable = buildCanonicalEncoderTable(dc.counts, dc.values); acTable = buildCanonicalEncoderTable(ac.counts, ac.values); }
+  const dhtLen = 2 + (1 + 16 + dc.values.length) + (1 + 16 + ac.values.length);
+  const dht = new Uint8Array(2 + dhtLen);
+  let dPos = 0;
+  dht[dPos++] = 0xff;
+  dht[dPos++] = 0xc4;
+  dht[dPos++] = (dhtLen >> 8) & 0xff;
+  dht[dPos++] = dhtLen & 0xff;
+  // DC table 0
+  dht[dPos++] = 0x00;
+  dht.set(dc.counts, dPos);
+  dPos += 16;
+  dht.set(dc.values, dPos);
+  dPos += dc.values.length;
+  // AC table 0
+  dht[dPos++] = 0x10;
+  dht.set(ac.counts, dPos);
+  dPos += 16;
+  dht.set(ac.values, dPos);
+
+  for (const header of [app0, ...(cmyk ? [adobe] : []), dqt, dht, sof0, sosHeader]) yield header;
+    }
   let dcY = 0;
   let dcCb = 0;
   let dcCr = 0;
@@ -298,11 +320,26 @@ export function *jpegEncodingProgram(width: number, height: number, quality = 90
     }
   }
 
+  }
+
   if (bitCnt > 0) {
     writeBits((1 << (8 - bitCnt)) - 1, 8 - bitCnt);
   }
 
-  if (entropyBytes.length) yield Uint8Array.from(entropyBytes);
+  if (entropyBytes.length) { yield Uint8Array.from(entropyBytes); entropyBytes.length = 0; }
+  if (retained) {
+    // AC scans contain one component, spectral positions 1..63, no refinement.
+    for (let component = 0; component < components; component++) {
+      yield Uint8Array.of(0xff, 0xda, 0, 8, 1, component + 1, 0, 1, 63, 0);
+      for (let block = component * 64; block < retained.length; block += components * 64) {
+        encodeAc(retained.subarray(block, block + 64));
+        if (entropyBytes.length) { yield Uint8Array.from(entropyBytes); entropyBytes.length = 0; }
+        if (++work % 256 === 0) yield;
+      }
+      if (bitCnt > 0) writeBits((1 << (8 - bitCnt)) - 1, 8 - bitCnt);
+      if (entropyBytes.length) { yield Uint8Array.from(entropyBytes); entropyBytes.length = 0; }
+    }
+  }
   yield Uint8Array.from([0xff, 0xd9]);
 }
 
@@ -317,6 +354,11 @@ function bitLengthAndMag(
 
 export interface PdfJpegChunkOptions {
   readonly quality?: number;
+  readonly optimize?: boolean;
+  /** Required for optimized coding: replay pixels from caller-owned temporary storage. */
+  readonly storage?: PdfIndexStorage;
+  readonly progressive?: boolean;
+  readonly memoryBudget?: PdfMemoryBudget;
   readonly colorSpace?: "rgb" | "cmyk" | "gray";
   readonly dpi?: number;
   readonly dpiX?: number;
@@ -324,7 +366,8 @@ export interface PdfJpegChunkOptions {
   readonly dpiY?: number;
   readonly chunkBytes?: number;
   /** Eight RGBA rows, one output chunk and conservative codec scratch. The
-   * caller's current input chunk and shared static tables are additional. */
+   * progressive output also retains 64 signed 16-bit coefficients per component
+   * per 8x8 block. Input chunks and shared static tables are additional. */
   readonly maxWorkingBytes?: number;
   readonly maxOutputBytes?: number;
   readonly signal?: AbortSignal;
@@ -342,12 +385,34 @@ export async function* encodeJpegChunks(width: number, height: number, input: As
   const chunkBytes = options.chunkBytes ?? 65536;
   if (!Number.isSafeInteger(chunkBytes) || chunkBytes < 1) throw new RangeError("Invalid JPEG chunk size");
   const working = maximum(options.maxWorkingBytes, "maxWorkingBytes"), outputLimit = maximum(options.maxOutputBytes, "maxOutputBytes");
-  if (width * Math.min(8, height) * 4 + chunkBytes + 65536 > working) throw new PdfError("E_LIMIT", "JPEG working byte limit exceeded");
-  if (outputLimit < (options.grayscale || options.colorSpace === "gray" ? 318 : 328)) throw new PdfError("E_LIMIT", "JPEG output byte limit exceeded");
+  const components = options.grayscale || options.colorSpace === "gray" ? 1 : options.colorSpace === "cmyk" ? 4 : 3;
+  const workingBytes = width * Math.min(8, height) * 4 + chunkBytes + 65536
+    + (options.progressive ? Math.ceil(width / 8) * Math.ceil(height / 8) * components * 128 : 0);
+  if (workingBytes > working) throw new PdfError("E_LIMIT", "JPEG working byte limit exceeded");
+  if (!options.optimize && outputLimit < (options.grayscale || options.colorSpace === "gray" ? 318 : 328)) throw new PdfError("E_LIMIT", "JPEG output byte limit exceeded");
+  if (options.optimize && !options.storage) throw new RangeError("Optimized JPEG requires temporary storage");
+  let staged: PdfFileSource | undefined;
   const { signal } = options; signal?.throwIfAborted();
-  const source = readBytes(input, signal)[Symbol.asyncIterator](); const program = jpegEncodingProgram(width, height, options.quality, options.grayscale ? "gray" : options.colorSpace, options.dpiX ?? options.dpi, options.dpiY);
+  const release = options.memoryBudget?.reserve(workingBytes);
+  const source = readBytes(input, signal)[Symbol.asyncIterator](); const program = jpegEncodingProgram(width, height, options.quality, options.grayscale ? "gray" : options.colorSpace, options.dpiX ?? options.dpi, options.dpiY, options.progressive, options.optimize);
   let pending: Uint8Array | undefined; let cursor = 0; let ended = false; let emitted = 0; let failed = false;
   try {
+    if (options.optimize) {
+      const storage = options.storage!;
+      async function* boundedInput() {
+        let remaining = width * height * 4;
+        while (remaining > 0) {
+          const next = await source.next();
+          if (next.done) break;
+          const take = Math.min(remaining, next.value.length);
+          yield next.value.subarray(0, take); remaining -= take;
+        }
+      }
+      staged = await PdfFileSource.fromStream(storage.fs, storage.directory, boundedInput(), {
+        ...(storage.memoryBudget ? { memoryBudget: storage.memoryBudget } : {}),
+        chunkBytes: 16384, cacheBytes: 16384, maxInputBytes: width * height * 4, ...(signal ? { signal } : {})
+      });
+    }
     let step = program.next();
     while (!step.done) {
       signal?.throwIfAborted();
@@ -358,6 +423,15 @@ export async function* encodeJpegChunks(width: number, height: number, input: As
         step = program.next();
       } else if (step.value) {
         const band = new Uint8Array(width * step.value.rowCount * 4); let written = 0;
+        if (staged) {
+          const start = step.value.rowStart * width * 4;
+          while (written < band.length && start + written < staged.size) {
+            const bytes = await staged.read(start + written, Math.min(16384, band.length - written), signal);
+            band.set(bytes, written); written += bytes.length;
+          }
+          step = program.next(band);
+          continue;
+        }
         while (written < band.length && !ended) {
           signal?.throwIfAborted();
           if (!pending || cursor === pending.length) {
@@ -374,6 +448,8 @@ export async function* encodeJpegChunks(width: number, height: number, input: As
   } catch (error) { failed = true; throw error; }
   finally {
     program.return();
-    try { await source.return?.(undefined); } catch (error) { if (!failed) await Promise.reject(error); }
+    release?.();
+    const cleanup = await Promise.allSettled([source.return?.(undefined), staged?.close()]);
+    if (!failed) for (const result of cleanup) if (result.status === "rejected") await Promise.reject(result.reason);
   }
 }

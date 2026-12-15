@@ -155,9 +155,9 @@ export interface RenderToPngOptions {
   readonly thinLineMode?: "none" | "solid" | "shape" | undefined;
 }
 
-export function *encodeJpegSteps(bitmap: RgbaBitmap, quality = 90, colorSpace: "rgb" | "cmyk" | "gray" = "rgb", dpi = 72, dpiY = dpi): Generator<void, Uint8Array, void> {
+export function *encodeJpegSteps(bitmap: RgbaBitmap, quality = 90, colorSpace: "rgb" | "cmyk" | "gray" = "rgb", dpi = 72, dpiY = dpi, progressive = false, optimize = false): Generator<void, Uint8Array, void> {
   const width = Math.max(1, bitmap.width);
-  const program = jpegEncodingProgram(width, bitmap.height, quality, colorSpace, dpi, dpiY);
+  const program = jpegEncodingProgram(width, bitmap.height, quality, colorSpace, dpi, dpiY, progressive, optimize);
   const chunks: Uint8Array[] = []; let length = 0;
   let step = program.next();
   while (!step.done) {
@@ -2525,9 +2525,11 @@ export function encodeJpeg(
   quality = 90,
   colorSpace: "rgb" | "cmyk" | "gray" = "rgb",
   dpi = 72,
-  dpiY = dpi
+  dpiY = dpi,
+  progressive = false,
+  optimize = false
 ): Uint8Array {
-  const steps = encodeJpegSteps(bitmap, quality, colorSpace, dpi, dpiY);
+  const steps = encodeJpegSteps(bitmap, quality, colorSpace, dpi, dpiY, progressive, optimize);
   let next = steps.next();
   while (!next.done) next = steps.next();
   return next.value;

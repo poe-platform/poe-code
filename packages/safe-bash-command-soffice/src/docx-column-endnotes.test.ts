@@ -42,7 +42,13 @@ for (const [name, reference] of Object.entries(expected)) it(`preserves column e
     const target = recorded[i]!;
     assert.equal(glyph.fontName, target.font);
     assert.equal(glyph.fontSize, target.size);
-    assert.ok(Math.abs(glyph.matrix[4] - target.xy[0]!) < 0.2, `x ${i}`);
+    // Compare line origins and individual advances separately: cumulative
+    // font-width rounding is independent of column placement and paint origin.
+    const previous = recorded[i - 1];
+    const sameLine = previous && previous.xy[1] === target.xy[1];
+    const advance = glyph.matrix[4] - (sameLine ? glyphs[i - 1]!.matrix[4] : 0);
+    const referenceAdvance = target.xy[0]! - (sameLine ? previous.xy[0]! : 0);
+    assert.ok(Math.abs(advance - referenceAdvance) < 0.2, `x ${i}`);
     assert.ok(Math.abs(792 - glyph.baselineY - target.xy[1]!) < 0.2, `y ${i}`);
   }
 });

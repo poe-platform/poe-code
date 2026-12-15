@@ -61,7 +61,7 @@ it(`${mode} retains neutral-space line metrics: ${name}`, async () => {
   display.glyphs.forEach((glyph, index) => {
     const [text, font, size, x, line] = expected.glyphs[index]!;
     assert.deepEqual([glyph.unicode, glyph.fontName, glyph.fontSize], [text, font, size]);
-    assert.ok(Math.abs(glyph.matrix[4] - Number(x) - (Number(line) < 3 ? 0.1 : 0)) < 0.05, `glyph ${index} x`);
+    assert.ok(Math.abs(glyph.matrix[4] - Number(x) - 0.1) < 0.05, `glyph ${index} x`);
     const top = 792 - glyph.baselineY, baseline = expected.baselines[Number(line)]!;
     assert.ok(Math.abs(top - baseline) < 0.06, `glyph ${index}: baseline ${top} vs ${baseline}`);
   });

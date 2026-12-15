@@ -1691,7 +1691,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
       const bodyPaint = bodyFit && !bidi;
       // Writer's 720dpi PDF device moves LTR glyph paint by one pixel.
       // Layout and backgrounds retain their authored positions.
-      const textOriginOffset = bodyFit && block.direction !== "rtl" ? bodyTextOriginOffset : 0;
+      const textOriginOffset = !block.pagePosition && block.direction !== "rtl" ? bodyTextOriginOffset : 0;
       const underlineStyle = styles[0];
       const localUnderline = bodyPaint && !!textOriginOffset && !!underlineStyle && !text.includes("\t")
         && (underlineStyle.underline === 1 || underlineStyle.underline === 5)

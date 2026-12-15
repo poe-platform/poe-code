@@ -1198,7 +1198,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const indent = await text.indent?.(snapshot, block);
     const rtl = await text.direction?.(snapshot, block) === "rtl";
     // Apply the PDF device's glyph origin separately from layout and decoration.
-    const bodyTextOriginOffset = bodyFit && !rtl ? text.bodyTextOriginOffset ?? 0 : 0;
+    const bodyTextOriginOffset = !frame && !rtl ? text.bodyTextOriginOffset ?? 0 : 0;
     const paragraphFill = await text.paragraphFill?.(snapshot, block);
     const paragraphBox = await text.paragraphBox?.(snapshot, block);
     // Retain only two side runs so dashes stay continuous across text lines.

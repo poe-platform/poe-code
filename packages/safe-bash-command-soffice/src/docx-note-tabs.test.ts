@@ -70,7 +70,7 @@ for (const kind of ["footnote", "endnote"] as const) {
       const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(glyph => glyph.unicode).join(""), `Body${marker}${marker}${expected}`);
       const note = glyphs.slice(5);
-      for (const [character, x] of positions) assert.equal(note.find(glyph => glyph.unicode === character)!.matrix[4], x);
+      for (const [character, x] of positions) assert.equal(note.find(glyph => glyph.unicode === character)!.matrix[4], x + 0.1);
       if (name.startsWith("paragraph reset")) assert.ok(note.at(-1)!.baselineY < note[0]!.baselineY);
       else assert.equal(new Set(note.map(glyph => glyph.baselineY)).size, 1);
       if (name === "successive tabs across runs") {

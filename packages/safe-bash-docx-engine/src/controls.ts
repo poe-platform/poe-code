@@ -313,8 +313,16 @@ export function prepareControlValue(xml: DocumentXmlEditor, node: XmlElement, it
       parseStoredDateTime(canonical, "xsd");
       value = format === "MM-dd-yyyy" ? date.slice(5, 7) + "-" + date.slice(8) + "-" + date.slice(0, 4) : format === "dd/MM/yyyy" ? date.slice(8) + "/" + date.slice(5, 7) + "/" + date.slice(0, 4) : format === "M/d/yyyy" ? Number(date.slice(5, 7)) + "/" + Number(date.slice(8)) + "/" + date.slice(0, 4) : date;
       if (attr(stored, "fullDate") !== null) stages.push(() => xml.setAttribute(stored, { namespace: node.namespace, localName: "fullDate" }, canonical));
-      else { const prefix = stored.name.includes(":") ? stored.name.slice(0, stored.name.indexOf(":") + 1) : "";
-        const replacement = opening(stored).slice(0, -1) + ` ${prefix}fullDate="${canonical}">` + xml.sourceXml(stored, new Map(), true) + `</${stored.name}>`;
+      else {
+        let prefix = [...stored.namespaces].find(([prefix, namespace]) => prefix && namespace === node.namespace)?.[0];
+        let declaration = "";
+        if (!prefix) {
+          prefix = "w";
+          while (stored.namespaces.has(prefix)) { budget.charge("work", 1); prefix += "w"; }
+          declaration = ` xmlns:${prefix}="${xmlValue(node.namespace)}"`;
+        }
+        const [head, tail] = xml[nativeElementSourceTokens](stored), end = head.endsWith("/>") ? "/>" : ">";
+        const replacement = head.slice(0, -end.length) + declaration + ` ${prefix}:fullDate="${canonical}"` + end + xml.sourceXml(stored, new Map(), true) + tail;
         stages.push(() => xml.replaceElement(stored, replacement)); }
     } else throw new UnsupportedEditError("The explicit value does not match the control type.");
     if (value !== undefined) { const replacement = textReplacement(xml, content, value, budget, font, cursorMarkers); stages.push(() => xml.replaceElement(content, replacement)); }

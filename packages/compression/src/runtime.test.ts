@@ -27,25 +27,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it("gives each concurrent yield a task and releases its ports before continuation", async () => {
+it("gives each concurrent yield a task and releases the queue and ports when drained", async () => {
   const completed: number[] = [];
   const turns = [0, 1, 2].map(index => yieldEventLoop().then(() => {
-    expect(channels[index]!.port1.onmessage).toBeNull();
-    expect(channels[index]!.port1.close).toHaveBeenCalledOnce();
-    expect(channels[index]!.port2.close).toHaveBeenCalledOnce();
+    if (index === 2) {
+      expect(channels[0]!.port1.onmessage).toBeNull();
+      expect(channels[0]!.port1.close).toHaveBeenCalledOnce();
+      expect(channels[0]!.port2.close).toHaveBeenCalledOnce();
+    } else {
+      expect(channels[0]!.port1.close).not.toHaveBeenCalled();
+      expect(channels[0]!.port2.close).not.toHaveBeenCalled();
+    }
     completed.push(index);
   }));
   await Promise.resolve();
   expect(completed).toEqual([]);
-  expect(channels).toHaveLength(3);
+  expect(channels).toHaveLength(1);
   expect(tasks).toHaveLength(3);
   for (const index of [0, 1, 2]) {
     tasks.shift()!();
     await turns[index];
     expect(completed).toEqual([0, 1, 2].slice(0, index + 1));
-    for (const pending of channels.slice(index + 1)) {
-      expect(pending.port1.close).not.toHaveBeenCalled();
-    }
   }
   expect(tasks).toHaveLength(0);
   expect(setTimeout).not.toHaveBeenCalled();
@@ -57,6 +59,19 @@ it("does not allocate or schedule for an already cancelled signal", async () => 
   await expect(defaultRuntime.yieldTurn(AbortSignal.abort(reason))).rejects.toBe(reason);
   expect(channels).toHaveLength(0);
   expect(tasks).toHaveLength(0);
+});
+
+it("preserves registration order when the host selects another port's task queue first", async () => {
+  const completed: number[] = [];
+  const turns = [0, 1, 2].map(index => yieldEventLoop().then(() => { completed.push(index); }));
+  // Independent MessagePorts have independent task queues. The host need not
+  // choose those queues in the order in which their messages were posted.
+  tasks.pop()!();
+  await Promise.resolve();
+  expect(completed).toEqual([0]);
+  while (tasks.length) tasks.pop()!();
+  await Promise.all(turns);
+  expect(completed).toEqual([0, 1, 2]);
 });
 
 it("observes a queued cancellation task and closes both ports on rejection", async () => {
@@ -84,11 +99,11 @@ it("does not let one cancelled caller affect another pending yield", async () =>
   controller.abort(reason);
   tasks.shift()!();
   await rejected;
-  expect(channels[1]!.port1.close).not.toHaveBeenCalled();
+  expect(channels[0]!.port1.close).not.toHaveBeenCalled();
   tasks.shift()!();
   await active;
-  expect(channels[1]!.port1.close).toHaveBeenCalledOnce();
-  expect(channels[1]!.port2.close).toHaveBeenCalledOnce();
+  expect(channels[0]!.port1.close).toHaveBeenCalledOnce();
+  expect(channels[0]!.port2.close).toHaveBeenCalledOnce();
 });
 
 it("keeps task opportunities and releases ports with frozen clocks", async () => {

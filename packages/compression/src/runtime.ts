@@ -22,6 +22,9 @@ export interface CodecRuntime {
   diagnostic(error: unknown): unknown;
 }
 
+let taskChannel: MessageChannel | undefined;
+const pendingTurns: (() => void)[] = [];
+
 /** Yield a task turn without nested timer clamping in Node or browsers. */
 export function yieldEventLoop(): Promise<void> {
   return new Promise<void>(resolve => {
@@ -30,16 +33,22 @@ export function yieldEventLoop(): Promise<void> {
     }).setImmediate;
     if (typeof immediate === "function") immediate(resolve);
     else if (typeof MessageChannel === "function") {
-      // One channel per turn keeps concurrent callers independent and owns no
-      // persistent queue or ports. Close before resuming, including on abort.
-      const channel = new MessageChannel();
-      channel.port1.onmessage = () => {
-        channel.port1.onmessage = null;
-        channel.port1.close();
-        channel.port2.close();
-        resolve();
-      };
-      channel.port2.postMessage(undefined);
+      if (!taskChannel) {
+        // One port queue preserves registration order across concurrent callers.
+        const channel = taskChannel = new MessageChannel();
+        channel.port1.onmessage = () => {
+          const resume = pendingTurns.shift()!;
+          if (!pendingTurns.length) {
+            channel.port1.onmessage = null;
+            channel.port1.close();
+            channel.port2.close();
+            taskChannel = undefined;
+          }
+          resume();
+        };
+      }
+      pendingTurns.push(resolve);
+      taskChannel.port2.postMessage(undefined);
     } else setTimeout(resolve, 0);
   });
 }

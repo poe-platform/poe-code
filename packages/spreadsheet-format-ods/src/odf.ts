@@ -849,7 +849,10 @@ export async function readOdf(bytes: Uint8Array | RangeSource, context: Capabili
       }
     }
     for (const n of spreadsheet.children) if (!["table", "named-expressions", "calculation-settings", "label-ranges"].includes(n.localName)) unsupportedRecords.push(record(n));
-    if (calculation) unsupportedRecords.push(record(calculation));
+    // Remember ODF defaults even when the source omits calculation-settings.
+    unsupportedRecords.push(calculation ? record(calculation) : {
+      source: "Gnumeric_OpenCalc:openoffice", kind: "calculation-settings", disposition: "retained", data: {}
+    });
     if (!sheets.length) invalid("no sheets");
     const iteration = children(calculation, "iteration")[0];
     const iterationMaximum = Number(attr(iteration, "steps") ?? "100");
@@ -1143,9 +1146,16 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
       yield* xml.stream("table:named-expressions", {}, entries());
     }
     const iteration = book.iteration;
+    const calculation = book.unsupportedRecords?.find(record =>
+      record.source === "Gnumeric_OpenCalc:openoffice" && record.kind === "calculation-settings");
+    const matching = calculation ? odfAttributes(odfObject(calculation.data)?.xml, odfNamespaces.table) : {
+      "case-sensitive": "false", "search-criteria-must-apply-to-whole-cell": "true",
+      "use-regular-expressions": "false", "use-wildcards": "true"
+    };
     const prelude = e("table:calculation-settings", { "table:null-year": 1930, "table:automatic-find-labels": String(book.automaticLabelLookup ?? false),
-      "table:case-sensitive": "false", "table:precision-as-shown": String(book.fullPrecision === false), "table:search-criteria-must-apply-to-whole-cell": "true",
-      "table:use-regular-expressions": "false", "table:use-wildcards": "false" },
+      "table:case-sensitive": matching["case-sensitive"], "table:precision-as-shown": String(book.fullPrecision === false),
+      "table:search-criteria-must-apply-to-whole-cell": matching["search-criteria-must-apply-to-whole-cell"],
+      "table:use-regular-expressions": matching["use-regular-expressions"], "table:use-wildcards": matching["use-wildcards"] },
     e("table:null-date", { "table:date-value": book.dateSystem === "1904" ? "1904-1-1" : "1899-12-30", "table:value-type": "date" }) +
       e("table:iteration", { "table:status": iteration?.enabled ? "enable" : "disable", "table:steps": iteration?.maximum ?? 100,
         "table:maximum-difference": iteration?.tolerance ?? 0.001 }));

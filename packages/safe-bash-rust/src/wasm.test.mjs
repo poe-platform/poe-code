@@ -12919,19 +12919,22 @@ test("qpdf imports and updates JSON object graphs without losing streams or unre
   const input = await readFile(new URL("../tests/fixtures/qpdf-json-primary.pdf", import.meta.url));
   const recorded = await readFile(new URL("../tests/fixtures/qpdf-json-primary.json", import.meta.url));
   const json = objects => Buffer.from(JSON.stringify({ objects }));
-  const files = {"/in":input,"/json":recorded,"/data":Buffer.from([0,13,255]),"/update":json({"obj:9 2 R":{value:{"/Title":"u:更新😀",N:"n:Token",Binary:"b:00ff",Array:[true,null,1.25]}},"obj:10 0 R":{stream:{dict:{Filter:"/FlateDecode"},datafile:"data"}},trailer:{value:{"/Info":"9 2 R"}}}),"/more":json({"obj:11 0 R":{value:"u:keep"},"obj:10 0 R":{stream:{dict:{Type:"/Example"}}}}),"/bad":Buffer.from('{"objects":'),"/noroot":json({})};
+  const files = {"/in":input,"/json":recorded,"/data":Buffer.from([0,13,255]),"/update":json({"obj:9 2 R":{value:{"/Title":"u:更新😀",N:"n:Token",Binary:"b:00ff",Array:[true,null,1.25]}},"obj:10 0 R":{stream:{dict:{Filter:"/FlateDecode"},datafile:"data"}},trailer:{value:{"/Info":"9 2 R"}}}),"/more":json({"obj:11 0 R":{value:"u:keep"},"obj:10 0 R":{stream:{dict:{Type:"/Example"}}}}),"/more-new":json({"obj:11 0 R":{value:"u:keep"},"obj:10 0 R":{stream:{dict:{Type:"/Example"},datafile:"data"}}}),"/bad":Buffer.from('{"objects":'),"/noroot":json({})};
   const rs = new RustWasmBash({ cwd:"/", files, forceNative:true });
   try {
-    for (const args of ["--json-input json out","--json-input json --show-xref","--json-input - --json --json-stream-data=inline < json","in --update-from-json=update --update-from-json=more out","--empty --update-from-json=update out","--json-input json --update-from-json=more --rotate=90:1 out","--json-input json --pages . 1,1 -- out","--json-input bad out","--json-input noroot out","in --update-from-json=missing out"]) {
+    for (const args of ["--json-input json out","--json-input json --show-xref","--json-input - --json --json-stream-data=inline < json","in --update-from-json=update --update-from-json=more out","--empty --update-from-json=update out","--json-input json --update-from-json=more-new --rotate=90:1 out","--json-input json --update-from-json=more out","--json-input json --pages . 1,1 -- out","--json-input bad out","--json-input noroot out","in --update-from-json=missing out"]) {
       const before = await readFuseFile(rs.fs,"/out").catch(()=>undefined), internalErrors=[];
       const result = await rs.exec("qpdf "+args,{onInternalError:error=>internalErrors.push(error)});
       assert.deepEqual(internalErrors,[],args);
-      const invalid = args.includes(" bad ") || args.includes(" noroot ") || args.includes("=missing");
-      assert.equal(result.exitCode,invalid?2:0,result.stderr);
+      const missingStreamData = args === "--json-input json --update-from-json=more out";
+      const invalid = missingStreamData || args.includes(" bad ") || args.includes(" noroot ") || args.includes("=missing");
+      assert.equal(result.exitCode,invalid?2:0,args+": "+result.stderr);
       for(const [path,bytes] of Object.entries(files))assert.deepEqual(Buffer.from(await readFuseFile(rs.fs,path)),bytes,args);
       if(invalid) {
         assert.equal(result.stdout,"");
-        if(args.includes(" bad ")) {
+        if(missingStreamData) {
+          assert.equal(result.stderr,'qpdf: more: new "stream" must have exactly one of "data" or "datafile"\n');
+        } else if(args.includes(" bad ")) {
           let error;try{JSON.parse(files["/bad"].toString());}catch(e){error=e.message;}
           assert.equal(result.stderr,"qpdf: bad: "+error+"\n");
         } else assert.equal(result.stderr,args.includes(" noroot ")?"qpdf: noroot: missing trailer /Root\n":"qpdf: cannot open missing\n");

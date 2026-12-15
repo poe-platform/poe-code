@@ -96,7 +96,9 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
     const outChunks: Uint8Array[] = [];
     const outputs = new Map<string, Uint8Array>();
     const progressLines: string[] = [];
-    for (let p = firstPage; p <= endPage; p++) {
+    // Splash limits singlefile to the requested first page before parity filtering.
+    const lastSelectedPage = singleFile && !cairo ? firstPage : endPage;
+    for (let p = firstPage; p <= lastSelectedPage; p++) {
         yield;
         if (oddOnly && p % 2 === 0)
             continue;

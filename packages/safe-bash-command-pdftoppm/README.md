@@ -33,6 +33,6 @@ console.log(result.stdout);
 
 The plugin registers `pdftoppm` and `pdftocairo`. Input files and output prefixes belong to the shell filesystem. Set input, output and rendering limits for large documents; rendering support is the PDF engine’s supported profile, not a promise of complete Poppler parity.
 
-Use `-f` / `-l` to select pages, `-scale-to` to constrain dimensions, and `-singlefile` to omit the page suffix. A configured filesystem supplies scratch and output storage. Memory-backed storage still holds those files in RAM. Image caches inherit SafeFS’s storage-cache budget and spill through the filesystem. Exhausted filesystem space returns status 1; failed publication preserves an existing destination.
+Use `-f` / `-l` to select pages, `-scale-to` to constrain dimensions, and `-singlefile` to omit the page suffix. With `-singlefile`, `pdftoppm` considers only the requested first page: if `-e` / `-o` excludes it, no image is written and an existing destination is preserved. `pdftocairo` instead selects the first matching page in the range. A configured filesystem supplies scratch and output storage. Memory-backed storage still holds those files in RAM. Image caches inherit SafeFS’s storage-cache budget and spill through the filesystem. Exhausted filesystem space returns status 1; failed publication preserves an existing destination.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command registration.

@@ -12627,8 +12627,10 @@ pub fn cmd_pdftoppm(
     if is_cairo && fmt == "SVG" {
         singlefile = true;
     }
+    // Splash limits singlefile to the requested first page before parity filtering.
+    let last_selected_page = if singlefile && !is_cairo { first_p } else { end_p };
     let mut selected_pages: Vec<usize> = Vec::new();
-    for pno in first_p..=end_p {
+    for pno in first_p..=last_selected_page {
         if odd_only && pno % 2 == 0 {
             continue;
         }

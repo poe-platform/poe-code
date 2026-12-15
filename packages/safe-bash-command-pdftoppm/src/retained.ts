@@ -48,7 +48,9 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
     const totalPages = count, endPage = plan.lastPage > 0 ? Math.min(totalPages, plan.lastPage) : totalPages;
     if (plan.firstPage > totalPages || plan.firstPage > endPage) return await diagnostic(`Command Line Error: Wrong page range given: the first page (${plan.firstPage}) can not be after the last page (${endPage}).\n`, 99);
     const prefix = plan.positionals[1], toStdout = !prefix || prefix === "-", retained = document;
-    const selected = (number: number) => number >= plan.firstPage && number <= endPage && !(plan.oddOnly && number % 2 === 0) && !(plan.evenOnly && number % 2 === 1);
+    // Splash limits singlefile to the requested first page before parity filtering.
+    const lastSelectedPage = plan.singleFile && !cairo ? plan.firstPage : endPage;
+    const selected = (number: number) => number >= plan.firstPage && number <= lastSelectedPage && !(plan.oddOnly && number % 2 === 0) && !(plan.evenOnly && number % 2 === 1);
     function name(number: number) {
       if (toStdout) return String(number);
       const effective = plan.setPageNo !== undefined ? plan.setPageNo + number - plan.firstPage : number;
@@ -56,7 +58,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
     }
     async function* entries(): AsyncGenerator<PdfOutputEntry> {
       for await (const page of retained.pages()) {
-        signal.throwIfAborted(); const number = page.index + 1; if (number > endPage) break; if (!selected(number)) continue;
+        signal.throwIfAborted(); const number = page.index + 1; if (number > lastSelectedPage) break; if (!selected(number)) continue;
         const attributes = await page.attributes(), media = attributes.mediaBox;
         const width = Math.abs(media[2] - media[0]), height = Math.abs(media[3] - media[1]), ox = Math.min(media[0], media[2]), oy = Math.min(media[1], media[3]);
         const box = plan.useCropBox ? getDisplayListCropBox({ width, height, cropBox: [attributes.cropBox[0] - ox, attributes.cropBox[1] - oy, attributes.cropBox[2] - ox, attributes.cropBox[3] - oy] }) : [0, 0, width, height];
@@ -128,7 +130,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
     let producerFailed = false;
     async function report() {
       for (const message of warnings) await writeBytes(context.stderr, encoder.encode(`Syntax Error: ${message}\n`), signal);
-      if (plan.progress && !plan.quiet) for (let number = plan.firstPage; number <= endPage; number++) {
+      if (plan.progress && !plan.quiet) for (let number = plan.firstPage; number <= lastSelectedPage; number++) {
         if (!selected(number)) continue;
         await writeBytes(context.stderr, encoder.encode(`${number} ${endPage} ${toStdout ? "-" : name(number)}\n`), signal); if (plan.singleFile) break;
       }

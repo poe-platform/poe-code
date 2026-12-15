@@ -34,9 +34,9 @@ export class CompareInputFailure extends Error {
     constructor(readonly reason: unknown) { super("Comparison input failed"); }
 }
 export async function withCompareFiles<T>(input: CompareFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, run: (session: CompareFileSession) => Promise<T>): Promise<T> {
-    const { filesystem: fs, cwd, stdout, registerCleanup } = input, context = { signal, ...(registerCleanup ? { registerCleanup } : {}) }, io = { signal };
+    const { filesystem: fs, cwd, env = {}, stdout, registerCleanup } = input, context = { signal, ...(registerCleanup ? { registerCleanup } : {}) }, io = { signal };
     // Coalesce scratch writes into object-sized pages within the shared byte budget.
-    const storage = new PixelStorage({ fs, cwd, env: {}, signal }, undefined, new PagedStorageCache(undefined, 65536));
+    const storage = new PixelStorage({ fs, cwd, env, signal }, undefined, new PagedStorageCache(undefined, 65536));
     const snapshots = new EncodedSnapshots(storage, signal, cwd);
     let failed = true;
     const materialize = async (source: ImageByteSource) => { const bytes = new Uint8Array(source.size); for (let offset = 0; offset < source.size; offset += 16384) {

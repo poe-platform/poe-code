@@ -52,14 +52,14 @@ export function identifyDisplayMetadata(metadata: ImageMetadata, coder?: string,
     return { ...metadata, space: "srgb", channels: metadata.hasAlpha ? 4 : 3, width: swap ? height : width, height: swap ? width : height, orientation: 1 };
 }
 export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes: Uint8Array | undefined, signal: AbortSignal, run: (reader: IdentifyFileReader, load: ImageInputReader) => Promise<T>): Promise<T> {
-    const { filesystem: fs, cwd } = input, io = { signal };
+    const { filesystem: fs, cwd, env = {} } = input, io = { signal };
     return withImageInputs(input, stdinBytes, signal, async (load) => {
         const read: IdentifyFileReader = async (path, inputOptions, verbose, custom, hullPrecision, momentsPrecision, statisticsPrecision, rawInput, transform, describe, fullRead) => {
             const { page, ...readOptions } = inputOptions;
             const apng = path.toLowerCase().startsWith("apng:");
             const heifCoder = (["heic", "heif", "avif"] as const).find(coder => path.toLowerCase().startsWith(`${coder}:`));
             if (apng || heifCoder) path = path.slice(5);
-            const storage = new PagedStorage({ fs, cwd: cwd, env: {}, signal });
+            const storage = new PagedStorage({ fs, cwd, env, signal });
             let failed = true;
             try {
                 const inspect = async (source: ImageByteSource): Promise<IdentifyInspection> => {

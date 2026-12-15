@@ -13,7 +13,7 @@ export default defineConfig({
         test: {
           name: "image-operations",
           include: ["src/**/*.test.ts"],
-          exclude: ["src/cache-defaults.test.ts"],
+          exclude: ["src/cache-defaults.test.ts", "src/tmpdir.test.ts"],
           isolate: false
         }
       },
@@ -21,7 +21,7 @@ export default defineConfig({
         extends: true,
         test: {
           name: "storage-defaults",
-          include: ["src/cache-defaults.test.ts"]
+          include: ["src/cache-defaults.test.ts", "src/tmpdir.test.ts"]
         }
       }
     ]

@@ -2092,7 +2092,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // Ordinary untracked body decorations use the PDF1 integer device span,
       // independently of glyph paint and line-fitting advances.
       const deviceUnderline = localUnderline && (underlineStyle?.underline === 1 || underlineStyle?.underline === 2 || underlineStyle?.underline === 3 || underlineStyle?.underline === 5 || underlineStyle?.underline === 6)
-        && !underlineStyle?.characterSpacing && !underlineStyle?.autoKerning
+        && !underlineStyle?.characterSpacing && (!underlineStyle?.autoKerning || underlineStyle.underline === 1 || underlineStyle.underline === 5)
         && !underlineStyle?.verticalAlign && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
       let singleUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; size: number; offset: number; thickness: number; paint: string; local: boolean} | undefined;
       const finishSingleUnderline = async () => {
@@ -2140,7 +2140,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         patternUnderline = undefined;
       };
       const addPatternUnderline = async (active: NonNullable<typeof paragraphStyle>, left: number, right: number, rise: number, paint: string, width = right - left) => {
-        if (patternUnderline && (patternUnderline.active !== active || patternUnderline.rise !== rise || patternUnderline.paint !== paint || Math.abs(patternUnderline.right - left) > 0.001)) await finishPatternUnderline();
+        if (patternUnderline && ((deviceUnderline && active.autoKerning ? !sameDocxRunProperties(patternUnderline.active, active) : patternUnderline.active !== active) || patternUnderline.rise !== rise || patternUnderline.paint !== paint || Math.abs(patternUnderline.right - left) > 0.001)) await finishPatternUnderline();
         if (patternUnderline) { patternUnderline.right = right; patternUnderline.width += width; }
         else patternUnderline = {active, left, right, width, rise, paint};
       };
@@ -2694,8 +2694,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                       if (firstCharacter && active.underline === 3) runLeft += kern;
                       if (firstWaveCharacter) {
                         // A continued word moves the shared endpoint with its first glyph.
-                        if (patternUnderline?.active === active && !part.text.startsWith("\u00a0")
-                          && Math.abs(patternUnderline.right - patternLeft) < 0.001) patternUnderline.right += kern;
+                        if (patternUnderline && (deviceUnderline && active.autoKerning ? sameDocxRunProperties(patternUnderline.active, active) : patternUnderline.active === active)
+                          && !part.text.startsWith("\u00a0") && Math.abs(patternUnderline.right - patternLeft) < 0.001) {
+                          patternUnderline.right += kern;
+                          if (deviceUnderline) patternUnderline.width += kern;
+                        }
                         patternLeft += kern;
                       }
                       firstWaveCharacter = false;
@@ -2751,7 +2754,17 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     }
                   }
                   if (typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) {
-                    const widths = deviceUnderline ? patternUnderlineRanges(part.text, value => docxFitWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily) * scale) : undefined;
+                    const widths = deviceUnderline ? patternUnderlineRanges(part.text, value => {
+                      let width = docxFitWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily);
+                      if (active.autoKerning) {
+                        let previous = "";
+                        for (const character of value) {
+                          width += runKerning(previous, character, active.bold ?? heading, !!active.italic, active.fontFamily) * part.size;
+                          previous = character;
+                        }
+                      }
+                      return width * scale;
+                    }) : undefined;
                     for (const [left, right] of patternUnderlineRanges(part.text, value => (!frame && active.verticalAlign ? docxFitWidth(value, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning, 0, bodyPaint)) * scale, tracking)) {
                       if (left || part.text.startsWith("\u00a0")) await finishPatternUnderline();
                       const measured = widths?.next().value;

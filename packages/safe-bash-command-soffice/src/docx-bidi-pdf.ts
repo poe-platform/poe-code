@@ -20,6 +20,18 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
   // Qualify the whole line so bidi, marks and fallback fonts retain their path.
   const latinBody = bodyBidiOrigin && glyphs.every(glyph => glyph.unicode.length === 1
     && glyph.unicode >= " " && glyph.unicode <= "~" && !glyph.bidiOriginOffset && !glyph.cluster);
+  const first = glyphs[0], underlineStyle = first?.style;
+  // Uniform kerning-enabled Latin body underlines share one layout-device span.
+  // Sum shaped advances, including real pair adjustments, without changing glyph paint.
+  const deviceUnderline = latinBody && !!first && !!textOriginOffset && underlineStyle?.autoKerning
+    && (underlineStyle.underline === 1 || underlineStyle.underline === 5)
+    && !underlineStyle.characterSpacing && !underlineStyle.spaceExpansion && !underlineStyle.verticalAlign
+    && !underlineStyle.escapementSize && !underlineStyle.smallCaps && !underlineStyle.emphasis && !underlineStyle.border
+    && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint
+    && glyphs.every((glyph, index) => sameDocxRunProperties(underlineStyle, glyph.style) && glyph.font === first.font
+      && glyph.size === first.size && glyph.y === first.y && glyph.baselineRise === first.baselineRise && !glyph.rotation
+      && (!index || glyph.index === glyphs[index - 1]!.index + glyphs[index - 1]!.unicode.length
+        && Math.abs(glyph.x - glyphs[index - 1]!.x - glyphs[index - 1]!.advance) < 0.001));
   let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, painted = 0, origin = 0;
   let strikeEnd = -1, strikeLeft = 0, strikeWidth = 0;
   for (const [index, glyph] of glyphs.entries()) {
@@ -106,10 +118,10 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
       const underline = (style.underline === 1 || style.underline === 3) && style.underlineOffset === undefined ? docxSingleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
       const strike = style.fontStrike ? docxFontStrike(glyph.size, false, false, style.fontFamily, glyph.font) : style.strike === true ? docxSingleStrike(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
       const doubleUnderline = style.underline === 2 ? docxDoubleUnderline(glyph.size, false, false, style.fontFamily, glyph.font) : undefined;
-      if (style.underline && style.underline >= 4) drawDocxPatternUnderline(page,
+      if (!deviceUnderline && style.underline && style.underline >= 4) drawDocxPatternUnderline(page,
         docxPatternUnderline(style.underline, left, left + glyph.advance, bottom, glyph.size, false, false, style.fontFamily, glyph.font), {r: rgb[0]!, g: rgb[1]!, b: rgb[2]!});
       for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : style.underline && style.underline < 4 && !(style.underline === 3 && !glyph.unicode.trim()) ? [underline ? -underline.offset : (style.underlineOffset ?? -0.1) * glyph.size] : []), ...(doubleStrike?.offsets ?? (style.strike ? [glyph.size * 0.3] : []))]) {
-        if (offset > 0 && deviceStrike && index < strikeEnd) continue;
+        if (offset < 0 && deviceUnderline || offset > 0 && deviceStrike && index < strikeEnd) continue;
         const paint = offset < 0 && style.underlineColor ? [0, 2, 4].map(i => parseInt(style.underlineColor!.slice(i, i + 2), 16) / 255) : rgb;
         const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : glyph.size * 0.05;
         const lineY = bottom + (offset > 0 && strike ? Math.round(strike.offset * 20) / 20 : offset);
@@ -137,6 +149,22 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
     }
     if (glyph.cluster && glyph.cluster !== glyphs[index + 1]?.cluster)
       content.push({kind: "state-op", operator: "EMC", operands: []});
+  }
+  if (deviceUnderline) {
+    const metrics = docxSingleUnderline(first.size, false, false, underlineStyle.fontFamily, first.font);
+    const width = Math.trunc(Math.round(glyphs.reduce((sum, glyph) => sum + glyph.advance, 0) * 120) / 12) / 10;
+    const baseline = y + first.y + (first.baselineRise ?? underlineStyle.baselineRise ?? 0);
+    const color = underlineStyle.underlineColor ?? underlineStyle.color ?? "000000";
+    content.push({kind: "graphics-group", ops: [
+      {kind: "state-op", operator: "cm", operands: [1, 0, 0, 1, x + first.x + textOriginOffset, baseline].map(value => cosNumber(value))},
+      {kind: "state-op", operator: "RG", operands: [0, 2, 4].map(i => cosNumber(parseInt(color.slice(i, i + 2), 16) / 255))},
+      {kind: "state-op", operator: "w", operands: [cosNumber(metrics.width)]},
+      ...(underlineStyle.underline === 5 ? [
+        {kind: "state-op" as const, operator: "d", operands: [cosArray([cosNumber(metrics.width)]), cosNumber(0)]},
+        {kind: "state-op" as const, operator: "J", operands: [cosNumber(0)]}
+      ] : []),
+      {kind: "path-op", segments: [{kind: "move", x: 0, y: -metrics.offset}, {kind: "line", x: width, y: -metrics.offset}], paint: "S"}
+    ]});
   }
   const resources = cosDict({Font: cosDict(Object.fromEntries([...fonts].map(([font, entry]) => [entry.name, embedTrueTypeFontInCos(page.cosDoc, font, entry.glyphs)])))});
   const form = page.cosDoc.allocateObject(cosStream(serializeContentAst(content), {dict: cosDict({

@@ -4,6 +4,7 @@ import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import { docxShading } from "./docx-shading.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 function document(shading: string, repeated = false, selected = 0, styles = "") {
@@ -11,6 +12,15 @@ function document(shading: string, repeated = false, selected = 0, styles = "") 
   return createStoredZipArchive({"word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblPr><w:tblStyle w:val="Grid"/></w:tblPr>${rows}</w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p><w:sectPr>${repeated ? '<w:pgSz w:w="12240" w:h="4800"/>' : ""}<w:pgMar w:left="1080" w:right="1080" w:top="1220" w:bottom="1440"/></w:sectPr></w:body></w:document>`), "word/styles.xml": encode(`<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${styles}</w:styles>`)});
 }
 const red = '<w:shd w:val="clear" w:fill="FF0000" w:color="auto"/>';
+
+it("keeps nil explicit auto, theme, paragraph and run shading separate from cell inheritance", () => {
+  for (const foreground of [undefined, "auto", "FF0000", "0000FF"]) {
+    assert.equal(docxShading("nil", "auto", foreground, false, "cell", "00FFFF", "D9D9D9"), undefined);
+    assert.equal(docxShading("nil", undefined, foreground, true, "cell", "00FFFF"), undefined);
+    assert.equal(docxShading("nil", undefined, foreground, false, "paragraph", "00FFFF"), undefined);
+    assert.equal(docxShading("nil", undefined, foreground, false, "run", "00FFFF"), undefined);
+  }
+});
 
 for (const mode of ["sync", "async", "file", "command"] as const) {
   // The authored 1220-twip top margin places every route at 792 - 61 pt.
@@ -119,6 +129,29 @@ for (const mode of ["sync", "async", "file", "command"] as const) {
     }
   });
 
+  // Recorded LibreOffice WASM 2.7.2: foreground-only nil equals bare nil in each style.
+  for (const format of mode === "sync" ? ["pdf"] : ["pdf", "odt"])
+  for (const style of ["none", "base", "conditional"])
+  it(`retains inherited nil background regardless of foreground (${mode}, ${format}, ${style})`, async () => {
+    const properties = '<w:tcPr><w:shd w:val="clear" w:fill="00FFFF"/></w:tcPr>';
+    const styles = style === "none" ? "" : `<w:style w:type="table" w:styleId="Grid">${style === "base" ? properties : `<w:tblPr><w:tblLook w:firstRow="1"/></w:tblPr><w:tblStylePr w:type="firstRow">${properties}</w:tblStylePr>`}</w:style>`;
+    const control = await convert(document('<w:shd w:val="nil"/>', false, 0, styles), format);
+    assert.equal(control.exitCode, 0, control.stderr);
+    if (format === "pdf") {
+      const fills = PdfDocument.load(control.output).getPage(0).evaluateDisplayList().paths.filter(path => path.fillColor);
+      assert.equal(fills.length, style === "none" ? 0 : style === "base" ? 4 : 2);
+      for (const path of fills) assert.deepEqual(path.fillColor, {r: 0, g: 1, b: 1});
+    } else {
+      assert.equal(new TextDecoder().decode(readZipArchiveEntries(control.output).get("content.xml")).toLowerCase().includes("#00ffff"), style !== "none");
+    }
+    for (const foreground of ["auto", "FF0000", "0000FF"]) {
+      const actual = await convert(document(`<w:shd w:val="nil" w:color="${foreground}"/>`, false, 0, styles), format);
+      assert.equal(actual.exitCode, 0, actual.stderr);
+      if (format === "odt") assert.deepEqual(readZipArchiveEntries(actual.output).get("content.xml"), readZipArchiveEntries(control.output).get("content.xml"));
+      else assert.deepEqual(PdfDocument.load(actual.output).getPage(0).evaluateDisplayList(), PdfDocument.load(control.output).getPage(0).evaluateDisplayList(), "foreground preserves all cell paint, text and geometry");
+    }
+  });
+
   it(`repeats shaded table headers on each page (${mode})`, async () => {
     const result = await convert(document(red, true));
     assert.equal(result.exitCode, 0, result.stderr);
@@ -147,10 +180,11 @@ for (const mode of ["sync", "async", "file", "command"] as const) {
 }
 
 for (const format of ["pdf", "odt"])
+for (const shading of ['<w:shd w:val="nil" w:fill="FF0000"/>', '<w:shd w:val="nil" w:color="FF0000"/>'])
 for (const failure of ["input limit", "output limit", "cancel"] as const)
-it(`preserves shaded source and existing output on ${failure} (${format})`, async () => {
+it(`preserves shaded source and existing output on ${failure} (${format}, ${shading})`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document('<w:shd w:val="nil" w:fill="FF0000"/>'), previous = encode("previous PDF"), reason = new Error("cancel shaded PDF");
+  const input = document(shading, false, 0, `<w:style w:type="table" w:styleId="Grid"><w:tcPr>${red}</w:tcPr></w:style>`), previous = encode("previous PDF"), reason = new Error("cancel shaded PDF");
   await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, `/doc.${format}`, previous);
   const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
   await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {},

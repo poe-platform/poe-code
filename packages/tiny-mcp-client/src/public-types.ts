@@ -50,11 +50,10 @@ export type {
   ModelPreferences,
   OAuthAuthorizationServerMetadata,
   OAuthClientProvider,
-  OAuthClientProviderOptions,
   OAuthDiscoveryCache,
   OAuthDiscoveryResult,
+  OAuthErrorShape,
   OAuthMetadataFetch,
-  OAuthSessionStore,
   OAuthProtectedResourceMetadata,
   OAuthUnauthorizedChallenge,
   PaginatedParams,
@@ -88,7 +87,7 @@ export type {
   ToolExecution,
   Icon,
   ContentAnnotations,
-  StoredOAuthSession,
+  StoredOAuthTokens,
 } from "./internal.js";
 export type { StdioSpawn, StdioTransportOptions } from "./stdio-transport.js";
 export type { OAuthMetadataFailure, OAuthMetadataFailureCategory, OAuthMetadataFailureReason } from "./oauth-discovery.js";

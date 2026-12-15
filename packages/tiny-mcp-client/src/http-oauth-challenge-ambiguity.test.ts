@@ -18,7 +18,7 @@ it.each([401, 403, "retried 401"] as const)("releases an ambiguous %s response b
     "WWW-Authenticate": 'Bearer resource_metadata="https://original.invalid/metadata", RESOURCE_METADATA="https://replacement.invalid/private-value"'
   } });
   let posts = 0, metadata = 0;
-  const transport = new HttpTransport({ url: "https://resource.invalid/mcp", oauth: { provider: { handleUnauthorized: authorize } }, fetch: async (url, init) => {
+  const transport = new HttpTransport({ url: "https://resource.invalid/mcp", oauth: { handleUnauthorized: authorize }, fetch: async (url, init) => {
     if (init?.method === "POST") {
       if (++posts === 1 && mode === "retried 401") return new Response(null, { status: 401, headers: { "WWW-Authenticate": 'Bearer resource_metadata="https://resource.invalid/metadata"' } });
       return ambiguous;

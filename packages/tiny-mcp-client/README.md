@@ -114,26 +114,25 @@ reporting ready. Completion failures reject the connection and expose
 
 ## OAuth HTTP support
 
-`HttpTransport` accepts `oauth` options from `mcp-oauth`. On HTTP 401, the transport calls the OAuth provider before fetching metadata. Custom providers can reject the presented token and return `{ action: "fail" }` without discovery or request replay. The handler receives a memoized `discover()` callback for validated protected-resource and authorization-server metadata when recovery needs it. The built-in provider invokes this callback and requests a retry when credentials are available.
+`HttpTransport` accepts an `OAuthClientProvider` via `oauth`. Providers live outside `tiny-mcp-client` (for example `createDefaultOAuthClientProvider` from `mcp-oauth`, or any custom host-owned implementation). On HTTP 401, the transport calls `oauth.handleUnauthorized(...)` before fetching metadata. Providers can reject the presented token and return `{ action: "fail" }` without discovery or request replay. The handler receives a memoized `discover()` callback for validated protected-resource and authorization-server metadata when recovery needs it.
 
 ```ts
-import { HttpTransport } from "tiny-mcp-client";
+import { HttpTransport, type OAuthClientProvider } from "tiny-mcp-client";
+
+const oauth: OAuthClientProvider = {
+  authorizeRequest({ headers }) {
+    headers.set("Authorization", `Bearer ${currentAccessToken}`);
+  },
+  async handleUnauthorized({ discover }) {
+    const metadata = await discover?.();
+    await refreshAccessToken(metadata);
+    return { action: "retry" };
+  }
+};
 
 const transport = new HttpTransport({
   url: "https://mcp.example.com/mcp",
-  oauth: {
-    client: {
-      mode: "dynamic",
-      metadata: {
-        clientName: "tiny-client"
-      }
-    },
-    browser: {
-      openBrowser: async (url) => {
-        console.log(`Open ${url}`);
-      }
-    }
-  }
+  oauth
 });
 ```
 
@@ -189,7 +188,7 @@ without reflecting parameter values in the diagnostic.
 | `url`                 | `string`                              | MCP HTTP endpoint URL.                                                                                                     |
 | `headers`             | `HeadersInit`                         | Static headers added to requests.                                                                                          |
 | `fetch`               | `(input, init?) => Promise<Response>` | Custom fetch implementation.                                                                                               |
-| `oauth`               | `OAuthClientProviderOptions`          | Enables OAuth authorization handling.                                                                                      |
+| `oauth`               | `OAuthClientProvider`                 | Enables OAuth authorization handling with an injected provider.                                                            |
 | `oauthDiscoveryCache` | `OAuthDiscoveryCache`                 | Optional shared metadata cache.                                                                                            |
 | `maxResponseBytes`    | `number`                              | Maximum JSON/error body or retained SSE event bytes; defaults to 16 MiB and accepts a positive safe integer or `Infinity`. |
 

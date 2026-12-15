@@ -18,7 +18,7 @@ it("rejects a host-authorized tool call once without metadata discovery or write
     return Response.json({ jsonrpc: "2.0", id: request.id, result: {} });
   });
   const transport = new HttpTransport({ url: "https://resource.example/mcp", fetch,
-    oauth: { provider: { handleUnauthorized: rejectAccessToken } } });
+    oauth: { handleUnauthorized: rejectAccessToken } });
   const layer = new JsonRpcMessageLayer(transport.readable, transport.writable, 30_000, transport.closed.then(event => event.reason));
   const params = { _meta: { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} } };
   try {
@@ -32,14 +32,14 @@ it("rejects a host-authorized tool call once without metadata discovery or write
 
 it("discovers metadata only on provider demand and shares the lookup within the rejected request", async () => {
   let metadataFetches = 0;
-  const transport = new HttpTransport({ url: "https://resource.example/mcp", oauth: { provider: {
+  const transport = new HttpTransport({ url: "https://resource.example/mcp", oauth: {
     async handleUnauthorized(input) {
       const first = input.discover!();
       expect(input.discover!()).toBe(first);
       expect((await first).resource).toBe("https://resource.example/mcp");
       return { action: "fail", error: new Error("Recovery declined") };
     }
-  } }, fetch: async (url, init) => {
+  }, fetch: async (url, init) => {
     if (init?.method === "POST") return new Response(null, { status: 401, headers: {
       "WWW-Authenticate": 'Bearer resource_metadata="https://resource.example/metadata"'
     } });

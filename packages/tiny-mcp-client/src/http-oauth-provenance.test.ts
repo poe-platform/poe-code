@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { HttpTransport, JsonRpcMessageLayer } from "./internal.js";
-import type { StoredOAuthTokens } from "mcp-oauth";
+import type { StoredOAuthTokens } from "./oauth.js";
 
 const resource = "https://resource.example/mcp";
 const metadata = { "io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {} };
@@ -38,7 +38,7 @@ it.each([false, true])("correlates concurrent 401 handlers with exact request pr
       ? { resource, authorization_servers: ["https://auth.example"] }
       : { issuer: "https://auth.example", authorization_endpoint: "https://auth.example/authorize", token_endpoint: "https://auth.example/token", response_types_supported: ["code"], code_challenge_methods_supported: ["S256"] });
   });
-  const transport = new HttpTransport({ url: resource, oauth: { provider }, fetch });
+  const transport = new HttpTransport({ url: resource, oauth: provider, fetch });
   const layer = new JsonRpcMessageLayer(transport.readable, transport.writable, 30_000, transport.closed.then(event => event.reason));
   const first = layer.sendRequest("first", { _meta: metadata });
   try {

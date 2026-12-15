@@ -301,7 +301,7 @@ it("does not dispatch a prepared request after disposal", async () => {
   const authorizeRequest = vi.fn(async () => { transport.dispose(); });
   const transport = new HttpTransport({
     url: "https://mcp.invalid/closed",
-    oauth: { provider: { authorizeRequest, handleUnauthorized: () => ({ action: "fail" }) } },
+    oauth: { authorizeRequest, handleUnauthorized: () => ({ action: "fail" }) },
     fetch,
   });
   transport.writable.write('{"jsonrpc":"2.0","id":1,"method":"ping"}\n');

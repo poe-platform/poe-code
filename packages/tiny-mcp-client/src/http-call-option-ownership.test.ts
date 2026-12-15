@@ -6,10 +6,10 @@ const url = "https://resource.invalid/mcp";
 function fixture(mutate: () => void) {
   const progress = vi.fn(), opened = Promise.withResolvers<ReadableStreamDefaultController<Uint8Array>>();
   const calls: unknown[] = []; let posts = 0;
-  const transport = new HttpTransport({ url, oauth: { provider: {
+  const transport = new HttpTransport({ url, oauth: {
     authorizeRequest(input) { if (input.headers.get("Content-Type") !== null && ++posts === 3) mutate(); },
     handleUnauthorized: () => ({ action: "fail" })
-  } }, fetch: async (_url, init) => {
+  }, fetch: async (_url, init) => {
     if (init?.method === "GET") return new Response(new ReadableStream({ start: controller => opened.resolve(controller) }), { headers: { "Content-Type": "text/event-stream" } });
     if (init?.method === "DELETE") return new Response(null, { status: 204 });
     const request = JSON.parse(String(init?.body));

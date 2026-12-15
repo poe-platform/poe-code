@@ -1,6 +1,6 @@
 {
   "name": "tiny-mcp-client",
-  "version": "0.1.2",
+  "version": "1.0.0",
   "license": "MIT",
   "type": "module",
   "main": "./dist/index.js",
@@ -34,8 +34,7 @@
   },
   "poeCode": {
     "inlinedDependencies": [
-      "tiny-stdio-mcp-server",
-      "mcp-oauth"
+      "tiny-stdio-mcp-server"
     ],
     "scriptTests": [
       "scripts/workerd-tiny-mcp-client.test.ts",

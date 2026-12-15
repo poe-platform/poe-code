@@ -8,14 +8,12 @@ import { isBase64, isJsonValue, isValidUri, isValidMetadata, validateCacheMetada
 import { readBoundedResponseText } from "./http-response.js";
 import type { JSONRPCMessage as SdkJsonRpcMessage } from "@modelcontextprotocol/sdk/types.js";
 import {
-  createOAuthClientProvider,
   fetchMcpResponse,
   OAuthError,
   type OAuthClientProvider,
-  type OAuthClientProviderOptions,
   type StoredOAuthTokens,
-} from "mcp-oauth";
-export { fetchMcpResponse } from "mcp-oauth";
+} from "./oauth.js";
+export { fetchMcpResponse, OAuthError } from "./oauth.js";
 import type { Tool as CoreTool, ContentItem as CoreContentItem, ResourceContents as CoreResourceContents } from "tiny-stdio-mcp-server/types";
 import type { Server as TinyStdioMcpServer } from "tiny-stdio-mcp-server";
 export type { Implementation, ResourceLink, Resource, ResourceTemplate, Prompt, PromptArgument, ToolAnnotations, Icon, ContentAnnotations, ToolExecution } from "tiny-stdio-mcp-server/types";
@@ -42,21 +40,15 @@ export {
   resolveAuthorizationServerMetadataUrl,
   resolveProtectedResourceMetadataUrl,
 } from "./oauth-discovery.js";
-export {
-  createAuthStoreSessionStore,
-  createDefaultOAuthClientProvider,
-} from "mcp-oauth";
 export type {
   OAuthDiscoveryCache,
 } from "./oauth-discovery.js";
 export type { OAuthAuthorizationServerMetadata, OAuthDiscoveryResult, OAuthMetadataFetch, OAuthProtectedResourceMetadata, OAuthUnauthorizedChallenge } from "./oauth-discovery.js";
 export type {
-  DefaultOAuthClientProviderOptions,
   OAuthClientProvider,
-  OAuthClientProviderOptions,
-  OAuthSessionStore,
-  StoredOAuthSession,
-} from "mcp-oauth";
+  OAuthErrorShape,
+  StoredOAuthTokens,
+} from "./oauth.js";
 
 function isValidParamsMetadata(params: unknown): boolean {
   const property = isObjectRecord(params) ? Object.getOwnPropertyDescriptor(params, "_meta") : undefined;
@@ -2550,7 +2542,7 @@ export interface HttpTransportOptions {
   mode?: "streamable-http" | "sse";
   headers?: RequestInit["headers"];
   fetch?: HttpTransportFetch;
-  oauth?: OAuthClientProviderOptions;
+  oauth?: OAuthClientProvider;
   oauthDiscoveryCache?: OAuthDiscoveryCache;
   onWarning?: (message: string) => void;
   /** Maximum JSON response bytes or individual SSE event bytes; not a stream lifetime cap. */
@@ -2629,9 +2621,7 @@ export class HttpTransport implements McpTransport {
     this.headers = snapshotHttpTransportHeaders(headers);
     this.fetchImpl = fetchImpl;
     this.onWarning = onWarning;
-    this.oauthProvider = oauth === undefined
-      ? undefined
-      : createOAuthClientProvider(oauth);
+    this.oauthProvider = oauth;
     this.oauthMetadataDiscovery = oauth === undefined
       ? undefined
       : new OAuthMetadataDiscovery({

@@ -15,6 +15,7 @@ export {
   McpClient,
   McpError,
   MCP_PROTOCOL_VERSIONS,
+  OAuthError,
   OAuthMetadataDiscovery,
   OAuthMetadataError,
   snapshotHttpTransportHeaders,

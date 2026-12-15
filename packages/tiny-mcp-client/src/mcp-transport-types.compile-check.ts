@@ -4,7 +4,6 @@ import {
   HttpTransport,
   type HttpTransportFetch,
   type OAuthClientProvider,
-  type OAuthClientProviderOptions,
   type OAuthDiscoveryCache,
   type OAuthDiscoveryResult,
 } from "./index.js";
@@ -31,9 +30,6 @@ const customFetch: HttpTransportFetch = async () => new Response(null, { status:
 const oauthProvider: OAuthClientProvider = {
   authorizeRequest: async () => {},
   handleUnauthorized: async () => ({ action: "retry" }),
-};
-const oauthOptions: OAuthClientProviderOptions = {
-  provider: oauthProvider,
 };
 const oauthDiscoveryResult: OAuthDiscoveryResult = {
   resource: "https://example.com/mcp",
@@ -63,7 +59,7 @@ const httpTransport: McpTransport = new HttpTransport({
     Authorization: "Bearer test",
   },
   fetch: customFetch,
-  oauth: oauthOptions,
+  oauth: oauthProvider,
   oauthDiscoveryCache,
 });
 

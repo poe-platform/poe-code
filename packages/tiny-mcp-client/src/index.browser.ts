@@ -1,5 +1,5 @@
 export { fetchMcpResponse, HttpTransport, HttpTransportError, McpClient, McpError, MCP_PROTOCOL_VERSIONS,
-  OAuthMetadataDiscovery, OAuthMetadataError, snapshotHttpTransportHeaders } from "./internal.js";
+  OAuthError, OAuthMetadataDiscovery, OAuthMetadataError, snapshotHttpTransportHeaders } from "./internal.js";
 export type * from "./public-types.js";
 
 export { discoverOAuthMetadata } from "./oauth-discovery.js";

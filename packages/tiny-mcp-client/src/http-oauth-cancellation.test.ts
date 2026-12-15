@@ -37,7 +37,7 @@ it.each(["authorize", "unauthorized", "metadata"] as const)("cancels originating
       : { issuer: "https://auth.invalid", authorization_endpoint: "https://auth.invalid/authorize", token_endpoint: "https://auth.invalid/token",
           response_types_supported: ["code"], code_challenge_methods_supported: ["S256"] });
   });
-  const transport = new HttpTransport({ url: resource, oauth: { provider }, fetch });
+  const transport = new HttpTransport({ url: resource, oauth: provider, fetch });
   const layer = new JsonRpcMessageLayer(transport.readable, transport.writable, 30_000, transport.closed.then(event => event.reason));
   let id!: number | string;
   const reason = new Error("cancel originating call");

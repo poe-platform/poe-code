@@ -22,7 +22,7 @@ it.each(["index", "index.browser"])("ships %s protocol types without a server de
 });
 
 // Both JavaScript entrypoints and their types must work without private auth packages.
-it.each(["index.js", "index.browser.js", "index.d.ts", "index.browser.d.ts"])("bundles auth helpers in %s", entry => {
+it.each(["index.js", "index.browser.js", "index.d.ts", "index.browser.d.ts"])("has no auth-provider dependency in %s", entry => {
   const filename = new URL(`../packages/tiny-mcp-client/dist/${entry}`, import.meta.url);
   const source = ts.createSourceFile(filename.pathname, readFileSync(filename, "utf8"), ts.ScriptTarget.Latest, true);
   const imports: string[] = [];
@@ -37,8 +37,9 @@ it.each(["index.js", "index.browser.js", "index.d.ts", "index.browser.d.ts"])("b
   expect(imports.filter(specifier => ["mcp-oauth", "auth-store"].some(name => specifier === name || specifier.startsWith(name + "/")))).toEqual([]);
 });
 
-it("includes bundled third-party license notices", () => {
-  for (const [file, author] of [["LICENSE.jose", "Filip Skokan"], ["LICENSE.noble-hashes", "Paul Miller"]]) {
-    expect(readFileSync(new URL(`../packages/tiny-mcp-client/dist/${file}`, import.meta.url), "utf8")).toContain(author);
-  }
+it.each(["index.js", "index.browser.js"])("does not bundle default OAuth providers into %s", entry => {
+  const contents = readFileSync(new URL(`../packages/tiny-mcp-client/dist/${entry}`, import.meta.url), "utf8");
+  expect(contents).not.toContain("createDefaultOAuthClientProvider");
+  expect(contents).not.toContain("createAuthStoreSessionStore");
+  expect(contents).not.toContain("poe-code:mcp-oauth");
 });

@@ -1,12 +1,13 @@
 import { readBoundedResponseText } from "./http-response.js";
-import type {
-  OAuthAuthorizationServerMetadata,
-  OAuthDiscoveryResult,
-  OAuthMetadataFetch,
-  OAuthProtectedResourceMetadata,
-  OAuthUnauthorizedChallenge,
-} from "mcp-oauth";
-import { canonicalizeResourceIndicator, fetchMcpResponse } from "mcp-oauth";
+import {
+  canonicalizeResourceIndicator,
+  fetchMcpResponse,
+  type OAuthAuthorizationServerMetadata,
+  type OAuthDiscoveryResult,
+  type OAuthMetadataFetch,
+  type OAuthProtectedResourceMetadata,
+  type OAuthUnauthorizedChallenge,
+} from "./oauth.js";
 
 export type {
   OAuthAuthorizationServerMetadata,

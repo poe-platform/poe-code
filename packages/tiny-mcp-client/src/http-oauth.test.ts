@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { installInMemoryHttp, nodeFetch } from "tiny-oauth-test-server/test-support";
-import type { OAuthSessionStore, StoredOAuthSession } from "mcp-oauth";
+import { createDefaultOAuthClientProvider, type OAuthSessionStore, type StoredOAuthSession } from "mcp-oauth";
 import {
   HttpTransport,
   type OAuthDiscoveryCache,
@@ -708,7 +708,7 @@ describe("HttpTransport OAuth authorization", () => {
     const transport = new HttpTransport({
       url: requestUrl,
       fetch: fetchMock,
-      oauth: {
+      oauth: createDefaultOAuthClientProvider({
         client: {
           mode: "dynamic",
           metadata: {
@@ -719,7 +719,7 @@ describe("HttpTransport OAuth authorization", () => {
           openBrowser
         },
         sessionStore
-      }
+      })
     });
 
     transport.writable.write('{"jsonrpc":"2.0","id":1,"method":"ping"}\n');
@@ -886,7 +886,7 @@ describe("HttpTransport OAuth authorization", () => {
     const transport = new HttpTransport({
       url: requestUrl,
       fetch: fetchMock,
-      oauth: {
+      oauth: createDefaultOAuthClientProvider({
         client: {
           mode: "dynamic",
           metadata: {
@@ -897,7 +897,7 @@ describe("HttpTransport OAuth authorization", () => {
           openBrowser
         },
         sessionStore
-      }
+      })
     });
 
     transport.writable.write('{"jsonrpc":"2.0","id":1,"method":"ping"}\n');

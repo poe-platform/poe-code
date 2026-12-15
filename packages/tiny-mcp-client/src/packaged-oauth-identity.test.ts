@@ -14,7 +14,7 @@ it.each([
       status: 403,
       headers: { "WWW-Authenticate": 'Bearer error="insufficient_scope", error_description="insufficient scope"' }
     }),
-    oauth: { provider: { handleUnauthorized: async () => ({ action: "fail" }) } }
+    oauth: { handleUnauthorized: async () => ({ action: "fail" }) }
   });
   try {
     const error = await client.connect(transport).then(() => undefined, error => error);

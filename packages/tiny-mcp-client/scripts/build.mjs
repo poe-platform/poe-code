@@ -51,9 +51,6 @@ try {
     bundle: true, format: "esm", platform: "neutral", target: "es2022",
     mainFields: ["module", "main"], conditions: ["workerd", "browser"], external: ["@poe-code/safe-fs", "@poe-code/safe-fs/*"]
   });
-  const oauthRequire = createRequire(import.meta.resolve("mcp-oauth"));
-  await cp(path.join(path.dirname(oauthRequire.resolve("jose/package.json")), "LICENSE.md"), path.join(distDir, "LICENSE.jose"));
-  await cp(path.join(path.dirname(oauthRequire.resolve("@noble/hashes")), "LICENSE"), path.join(distDir, "LICENSE.noble-hashes"));
   for (const entry of ["index", "index.browser"])
     await cp(path.join(temporaryDir, entry + ".d.ts"), path.join(distDir, entry + ".d.ts"));
 } finally {

@@ -19,19 +19,17 @@ function remote() {
   return { fetch, requests };
 }
 
-it.each(["record", "tuples", "Headers"] as const)("owns configured %s headers before native OAuth clocks run", async representation => {
+it.each(["record", "tuples", "Headers"] as const)("owns configured %s headers before OAuth authorization runs", async representation => {
   const headers: HeadersInit = representation === "record" ? { "X-Tenant": "original-tenant" }
     : representation === "tuples" ? [["X-Tenant", "original-tenant"]] : new Headers({ "X-Tenant": "original-tenant" });
-  const f = remote(), now = vi.fn(() => {
+  const f = remote(), authorizeRequest = vi.fn(() => {
     if (headers instanceof Headers) headers.set("X-Tenant", "replacement-tenant");
     else if (Array.isArray(headers)) headers[0][1] = "replacement-tenant";
     else headers["X-Tenant"] = "replacement-tenant";
-    return 1000;
   });
   const transport = new HttpTransport({ url: resource, headers, fetch: f.fetch, oauth: {
-    client: { mode: "static", clientId: "original-app" }, browser: {}, now,
-    initialGrant: { resource, tokens: { accessToken: "original-access", tokenType: "Bearer", expiresIn: 3600 } },
-    sessionStore: { load: async () => null, save: async () => {}, clear: async () => {} }
+    authorizeRequest,
+    handleUnauthorized: () => ({ action: "fail" })
   } });
   const client = new McpClient({ clientInfo: { name: "headers-test", version: "1" }, protocolVersion: "2025-03-26" });
   try {
@@ -39,7 +37,7 @@ it.each(["record", "tuples", "Headers"] as const)("owns configured %s headers be
     expect(await client.callTool({ name: "find", arguments: { query: "005930" } })).toEqual({
       content: [{ type: "text", text: "complete" }], structuredContent: { query: "005930" }, _meta: { exact: "005930" }
     });
-    expect(now).toHaveBeenCalled();
+    expect(authorizeRequest).toHaveBeenCalled();
     expect(f.requests).toEqual(["initialize", "notifications/initialized", "tools/call"]);
   } finally { await client.close(); transport.dispose(); await transport.closed; }
   expect(f.fetch.mock.calls.filter(([, init]) => init?.method === "DELETE")).toHaveLength(1);

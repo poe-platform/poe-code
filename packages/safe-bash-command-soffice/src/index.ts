@@ -2418,7 +2418,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (singleUnderline && !sameDocxRunProperties(singleUnderline.style, active)) finishSingleUnderline();
               const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
               const preciseLayout = preciseTracking && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
-              trackedGlyphs = undefined;
+              const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
+              if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
               const gridSpaces = bodyFit && wordSpacing > 0 && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
                 && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
                 && (active?.horizontalScale ?? 100) === 100;
@@ -2496,7 +2497,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
-              const textOptions = {x: x + beforeSpace + expansion + (rotation ? 0 : textOriginOffset), y: y + rise, size: spaceSize, font, color: spaceColor};
+              if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0);
+              const paintOffset = quantizedTracking ? trackedGlyphs!(" ") : 0;
+              const textOptions = {x: x + beforeSpace + expansion + (rotation ? 0 : textOriginOffset) + paintOffset, y: y + rise, size: spaceSize, font, color: spaceColor};
               if (active?.outline) drawOutlinedText(page, " ", textOptions);
               else page.drawText(" ", textOptions);
               if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {

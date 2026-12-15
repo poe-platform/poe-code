@@ -2275,7 +2275,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
             const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
             const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
-            if (!quantizedTracking || range.space || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
+            if (!quantizedTracking || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
             const gridSpaces = roundBodySpaces && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
               && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
               && (active?.horizontalScale ?? 100) === 100;
@@ -2356,7 +2356,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 ? (docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
                   - docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint)) * scale : 0;
               if ((typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && tracking < 0 && sameDocxRunProperties(previousPaintedStyle, active)) runLeft += tracking;
-              if (tracking) {
+              if (tracking || quantizedTracking) {
+                // Ordinary gaps share the surrounding portion's cumulative glyph rounding.
+                if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0);
                 let previous = previousPaintedStyle;
                 const drawSpaces = async (value: string) => {
                   for (const character of value) {
@@ -2364,11 +2366,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     const trackingLoss = Math.max(0, layoutTracking) - Math.max(0, tracking)
                       + (tracking < 0 && sameDocxRunProperties(previous, active) ? layoutTracking - tracking : 0);
                     if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : (preciseLayout ? docxFitWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint))) * scale + before + Math.max(0, tracking) + trackingLoss, active, paintSize, rise);
-                    x += before;
-                    await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+                    const expansion = -Math.trunc(-(active?.spaceExpansion ?? 0) / paintSize * 1000 + 0.5) * paintSize / 1000;
+                    x += before + expansion;
+                    const paintOffset = quantizedTracking ? trackedGlyphs!(character) : 0;
+                    await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset + paintOffset} ${y} Tm\n`);
                     x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint)) * scale;
                     if (tracking > 0) x += tracking;
-                    layoutLoss += spaceLayoutLoss + trackingLoss;
+                    layoutLoss += spaceLayoutLoss + trackingLoss + (active?.spaceExpansion ?? 0) - expansion;
                     previous = active;
                   }
                   await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);

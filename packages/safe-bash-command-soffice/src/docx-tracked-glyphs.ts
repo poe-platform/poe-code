@@ -5,9 +5,14 @@ import type { DocxFontFamily } from "./docx-run-font.js";
 /** Paint offsets from Writer's layout positions; the portion's layout cursor stays independent. */
 export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, twips: number): (character: string) => number {
   const spacing = docxFitSpacing(twips, size), paintedSpacing = docxCharacterSpacing(twips, size);
+  let painted = 0, blankMapping = "", previousCollision = false;
   let layout = 0, previousLayout = 0, previousWidth = 0, previousPaintWidth = 0, previous = "", offset = 0;
   return character => {
+    const syntheticSpace = family === "Courier" && (character === "\u2002" || character === "\u2003" || character === "\u2009");
+    if (family === "Courier" && (character === " " || syntheticSpace)) blankMapping ||= character;
+    const collision = syntheticSpace && blankMapping !== character;
     if (previous) {
+      painted += previousPaintWidth + docxPortionTracking(previous, character, paintedSpacing);
       // Writer's MSO reference device has 6 subunits per twip (8640 DPI).
       const advance = (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 120
         + docxPortionTracking(previous, character, spacing);
@@ -16,10 +21,14 @@ export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, 
       const adjustment = Math.trunc((previousWidth - advance) * 1000 / size + 0.5);
       offset += previousWidth - previousPaintWidth - adjustment * size / 1000 - docxPortionTracking(previous, character, paintedSpacing);
     }
+    // Reusing the blank for another codepoint splits Writer's ActualText run.
+    // Its new matrix rounds the cumulative subpixel origin to whole twips;
+    // ordinary glyphs and the first blank mapping keep their TJ adjustments.
+    if (collision || previousCollision) offset = Math.round(Math.round(layout * 120) / 6) / 20 - painted;
+    previousCollision = collision;
     const selected = docxPdfFont(character, bold, italic, family);
     previousLayout = layout;
     previousPaintWidth = previousWidth = docxRunWidth(character, size, bold, italic, family, false, 0, true);
-    const syntheticSpace = family === "Courier" && (character === "\u2002" || character === "\u2003" || character === "\u2009");
     if (selected === "standard" || syntheticSpace) {
       const font = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family);
       // Synthesized spaces keep the native blank glyph's PDF width, while

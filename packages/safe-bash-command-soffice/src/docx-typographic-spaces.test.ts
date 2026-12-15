@@ -11,6 +11,8 @@ import { RetainedOfficeBlocks } from "./retained-office-blocks.js";
 import reference from "./fixtures/docx-typographic-spaces.json" with {type: "json"};
 import courierSpaces from "./fixtures/docx-courier-synthetic-spaces.json" with {type: "json"};
 
+import boundaries from "./fixtures/docx-courier-space-boundaries.json" with {type: "json"};
+
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM; no live reference runtime.
 const source = await readFile(new URL("./fixtures/docx-soft-hyphen/body.docx", import.meta.url));
 function fixture(sample: {xml: string}) {
@@ -18,6 +20,25 @@ function fixture(sample: {xml: string}) {
   entries.set("word/document.xml", new TextEncoder().encode(sample.xml));
   return createStoredZipArchive(Object.fromEntries(entries));
 }
+
+for (const route of ["sync", "async", "file", "command"] as const)
+for (const sample of boundaries)
+if (route === "sync" || sample.id === "courier-actualtext-position-35")
+it(`matches Courier blank reuse boundaries: ${sample.id} (${route})`, async () => {
+  const glyphs = await convert(fixture(sample), route);
+  assert.equal(glyphs.map(glyph => glyph.unicode).join(""), sample.text.trimEnd());
+  const visible = glyphs.filter(glyph => glyph.unicode.trim());
+  assert.equal(visible.length, sample.glyphs.length);
+  for (const [index, glyph] of visible.entries()) {
+    const [character, font, size, origin] = sample.glyphs[index]!;
+    assert.equal(glyph.unicode, character);
+    assert.equal(glyph.fontName.split("+").at(-1), font);
+    assert.equal(glyph.fontSize, size);
+    const [x, y] = origin as number[];
+    assert.ok(Math.abs(glyph.matrix[4] - x!) < 0.00015, `${sample.id} glyph ${index}: ${glyph.matrix[4]}, expected ${x}`);
+    assert.ok(Math.abs(792 - glyph.baselineY - y!) < 0.00015);
+  }
+});
 
 for (const route of ["sync", "async", "file", "command"] as const)
 for (const sample of courierSpaces)

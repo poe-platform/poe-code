@@ -41,7 +41,7 @@ it("preserves DOCX inline fonts across words and wrapped lines through the publi
     ["<w:i w:val=\"true\"/>", "wrapped ".repeat(25)], ["", "end"]
   ];
   await writeFuseFile(fs, "/input.docx", createStoredZipArchive({
-    "word/document.xml": new TextEncoder().encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>' + runs.map(([properties, text]) => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("") + '</w:p></w:body></w:document>')
+    "word/document.xml": new TextEncoder().encode('<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p>' + runs.map(([properties, text]) => `<w:r><w:rPr><w:rFonts w:ascii="Helvetica"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("") + '</w:p></w:body></w:document>')
   }));
   const result = await createSofficeCommand().execute({ command: "soffice", cwd: "/", env: {}, fs,
     ...createCommandArguments(["--headless", "--convert-to", "pdf", "/input.docx"]),

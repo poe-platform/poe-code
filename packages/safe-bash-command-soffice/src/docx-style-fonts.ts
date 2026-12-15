@@ -40,7 +40,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     }
     if (attribute(style, "type") === "paragraph" && ["1", "true", "on"].includes(attribute(style, "default") ?? "")) defaultStyle = style;
   }
-  const defaults = child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr");
+  const runDefaults = child(child(styles, "docDefaults"), "rPrDefault");
+  const defaults = child(runDefaults, "rPr");
   const inherit = (style: XmlElement | undefined, name: string, active: boolean) => {
     let inherited: boolean | undefined;
     for (let count = 0; style; count++) {
@@ -151,7 +152,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     // Writer lets table styles replace only the default paragraph style's 11/12pt,
     // unless overrideTableStyleFontSizeAndJustification disables that exception.
     const useTableSize = pdf && tableSize !== undefined && (paragraphSize === undefined || paragraphStyle === defaultStyle && !overrideTableStyleFontSize && (paragraphSize === 11 || paragraphSize === 12));
-    const size = inheritSize(characterStyle) ?? (useTableSize ? docxRunSize(tableSize) : paragraphSize) ?? (fallbackSize ? docxRunSize(attribute(fallbackSize, "val") ?? "") : undefined);
+    const size = inheritSize(characterStyle) ?? (useTableSize ? docxRunSize(tableSize) : paragraphSize) ?? (fallbackSize ? docxRunSize(attribute(fallbackSize, "val") ?? "") : pdf && runDefaults ? 10 : undefined);
     const inheritedProperty = (style: XmlElement | undefined, name: string, field?: string): XmlElement | undefined => {
       for (let count = 0; style; count++) {
         if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");

@@ -49,7 +49,7 @@ async function enabled(document: RetainedXmlDocument, node: RetainedXmlNode): Pr
 export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, pdf = false, tableBolds?: IntegerTable, tableColors?: IntegerTable, tableSizes?: IntegerTable, overrideTableStyleFontSize = false, tableItalics?: IntegerTable, tableStrikes?: IntegerTable, tableUnderlines?: IntegerTable, tableDoubleStrikes?: IntegerTable, tableShadows?: IntegerTable, tableSmallCaps?: IntegerTable, tableOutlines?: IntegerTable, tableVerticalAligns?: IntegerTable, tableCaps?: IntegerTable, tableSpacings?: IntegerTable, tableScales?: IntegerTable, tableHighlights?: IntegerTable, tableImprints?: IntegerTable, tableEmbosses?: IntegerTable, tableShadings?: IntegerTable, tableEmphases?: IntegerTable): Promise<{noteLabelFonts: {footnote: bigint; endnote: bigint}; storyInheritedSizes: IntegerTable; characterStyles: IntegerTable; characterStyleColors: IntegerTable; characterStyleSizes: IntegerTable; characterStyleFonts: IntegerTable; characterStyleUnderlines: IntegerTable; characterStyleBolds: IntegerTable; characterStyleItalics: IntegerTable; characterStyleDefinitions: SofficeSnapshot; positions: IntegerTable; rotations: IntegerTable; combineBrackets: IntegerTable; underlines: IntegerTable; runs: IntegerTable; paragraphStyles: IntegerTable; spacing: IntegerTable; shadows: IntegerTable; imprints: IntegerTable; emphasis: IntegerTable; shading: IntegerTable; borders: IntegerTable; doubleStrikes: IntegerTable; turkishCase: IntegerTable; languages: IntegerTable; sizesCs: IntegerTable; italicsCs: IntegerTable; boldsCs: IntegerTable} | undefined> {
   let found = false;
   for (const source of [xml, styles]) {
-    if (source) for await (const ignored of source.elements(0, source.count, ["rStyle", "caps", "smallCaps", "b", "i", "strike", "sz", "vanish", "vertAlign", "color", "shd", ...(pdf ? ["position", "eastAsianLayout", "lang", "iCs", "bCs", "szCs", "dstrike", "bdr", "outline", "em", "kern", "highlight", "u", "spacing", "w", "emboss", "shadow", "imprint"] : [])], true, true)) { found = true; break; }
+    if (source) for await (const ignored of source.elements(0, source.count, ["rStyle", "caps", "smallCaps", "b", "i", "strike", "sz", "vanish", "vertAlign", "color", "shd", ...(pdf ? ["rPrDefault", "position", "eastAsianLayout", "lang", "iCs", "bCs", "szCs", "dstrike", "bdr", "outline", "em", "kern", "highlight", "u", "spacing", "w", "emboss", "shadow", "imprint"] : [])], true, true)) { found = true; break; }
   }
   if (!found) return undefined;
   const open = (source: OfficeXml) => openRetainedXmlDocument(source.xml.read({start: 0, length: source.xml.byteLength}), {
@@ -260,7 +260,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
     let footnoteStyle: RetainedXmlNode | undefined, endnoteStyle: RetainedXmlNode | undefined;
     if (definitions) {
       const documentDefaults = await child(definitions, definitions.root, "docDefaults");
-      const properties = await child(definitions, await child(definitions, documentDefaults, "rPrDefault"), "rPr");
+      const runDefaults = await child(definitions, documentDefaults, "rPrDefault");
+      const properties = await child(definitions, runDefaults, "rPr");
       defaultBrackets = await brackets(definitions, properties) ?? 0n;
       defaultSizeCs = await size(definitions, properties, "szCs") ?? 0n;
       const boldCs = pdf && await child(definitions, properties, "bCs");
@@ -278,7 +279,8 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const imprint = pdf && await child(definitions, properties, "imprint");
       defaultImprint = !!imprint && await enabled(definitions, imprint);
       defaultEmphasis = await emphasisKind(definitions, properties) ?? -1;
-      defaults = (await size(definitions, properties) ?? 0n) << 5n;
+      // Writer applies its 10pt Western default only when rPrDefault is present.
+      defaults = (await size(definitions, properties) ?? (pdf && runDefaults ? 20n : 0n)) << 5n;
       for (const [name, bit] of [["caps", 1n], ["b", 2n], ["i", 4n], ["smallCaps", 16n], ["vanish", 1n << 50n], ["strike", 1n << 42n], ["outline", pdf ? 1n << 62n : 0n], ["emboss", pdf ? 1n << 63n : 0n]] as const) {
         const value = await child(definitions, properties, name);
         if (value && await enabled(definitions, value)) defaults |= bit;

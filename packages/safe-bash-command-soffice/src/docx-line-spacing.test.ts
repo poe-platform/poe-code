@@ -32,7 +32,7 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 const document = (body: string) => createStoredZipArchive({"word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`)});
-const paragraph = (text: string, properties = "", runProperties = "") => `<w:p><w:pPr><w:widowControl w:val="0"/>${properties}</w:pPr><w:r><w:rPr>${runProperties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
+const paragraph = (text: string, properties = "", runProperties = "") => `<w:p><w:pPr><w:widowControl w:val="0"/>${properties}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Helvetica"/>${runProperties}</w:rPr><w:t>${text}</w:t></w:r></w:p>`;
 
 for (const route of ["bytes", "file", "libreoffice"] as const) it(`preserves multipage line spacing through the ${route} wrapper`, async () => {
   const input = document(paragraph("A</w:t><w:br/><w:t>B", '<w:spacing w:line="480"/>')

@@ -7,7 +7,7 @@ import {createMemoryFuseFileSystem, readFuseFile, writeFuseFile} from "@poe-code
 import {createCommandArguments, toByteSource} from "safe-bash-contracts";
 import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCliSync} from "./index.js";
 
-const run = (text: string, size?: number, properties = "") => `<w:r><w:rPr>${size === undefined ? "" : `<w:sz w:val="${size * 2}"/>`}${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const run = (text: string, size?: number, properties = "") => `<w:r><w:rPr><w:rFonts w:ascii="Helvetica"/>${size === undefined ? "" : `<w:sz w:val="${size * 2}"/>`}${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const paragraph = (text: string, properties = "") => `<w:p><w:pPr>${properties}</w:pPr>${text}</w:p>`;
 function fixture(content: string, styles = "", width = 8000) {
   const encode = (value: string) => new TextEncoder().encode(value);

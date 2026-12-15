@@ -257,6 +257,7 @@ function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes:
           : undefined;
     let rawStreamBytes: Uint8Array | undefined;
     let streamEnd = streamStart;
+    let endobj: number | undefined;
     if (resolvedLength !== undefined && resolvedLength >= 0 && streamStart + resolvedLength <= bytes.length) {
       const candidateEnd = streamStart + resolvedLength;
       const tailLexer = new CosByteLexer(bytes, candidateEnd, undefined, undefined, undefined, memory?.retain.bind(memory));
@@ -271,24 +272,28 @@ function parseDictionaryStream(dictNode: PdfCosDict, lexer: CosByteLexer, bytes:
       if (endToken?.kind === "keyword" && endToken.value === "endstream") {
         rawStreamBytes = bytes.subarray(streamStart, candidateEnd);
         streamEnd = tailLexer.offset;
+      } else if (endToken?.kind === "keyword" && endToken.value === "endobj") {
+        // Bound recovery at the declared boundary, before any later object.
+        endobj = endToken.span.start;
       }
     }
     if (!rawStreamBytes) {
       onWarning?.(`Recovered stream length at byte offset ${streamStart}`);
+      const search = endobj === undefined ? bytes : bytes.subarray(0, endobj + "endobj".length);
       const marker = streamRecovery === "qpdf"
-        ? findSubsequence(bytes, ENDSTREAM_BYTES, streamStart)
-        : findEndstreamBeforeEndobj(bytes, streamStart, memory);
-      if (marker < 0) {
+        ? findSubsequence(search, ENDSTREAM_BYTES, streamStart)
+        : findEndstreamBeforeEndobj(search, streamStart, memory);
+      if (marker < 0 && endobj === undefined) {
         throw new PdfError("E_PARSE", "Missing endstream keyword in PDF stream object");
       }
-      let dataEnd = marker;
-      if (bytes[dataEnd - 2] === 0x0d && bytes[dataEnd - 1] === 0x0a) {
+      let dataEnd = marker < 0 ? endobj! : marker;
+      if (marker >= 0 && bytes[dataEnd - 2] === 0x0d && bytes[dataEnd - 1] === 0x0a) {
         dataEnd -= 2;
-      } else if (bytes[dataEnd - 1] === 0x0a || bytes[dataEnd - 1] === 0x0d) {
+      } else if (marker >= 0 && (bytes[dataEnd - 1] === 0x0a || bytes[dataEnd - 1] === 0x0d)) {
         dataEnd -= 1;
       }
       rawStreamBytes = bytes.subarray(streamStart, Math.max(streamStart, dataEnd));
-      streamEnd = marker + ENDSTREAM_BYTES.length;
+      streamEnd = marker < 0 ? endobj! : marker + ENDSTREAM_BYTES.length;
     }
     lexer.offset = streamEnd;
     return {

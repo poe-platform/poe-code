@@ -68,13 +68,13 @@ async function keywordAt(source: RangeSource, offset: number, word: string, sign
   } finally { lexer.close(); }
 }
 
-async function findEndstream(source: RangeSource, start: number, signal?: AbortSignal, streamRecovery?: ParseCosRangeOptions["streamRecovery"]): Promise<number> {
+async function findEndstream(source: RangeSource, start: number, end: number, signal?: AbortSignal, streamRecovery?: ParseCosRangeOptions["streamRecovery"]): Promise<number> {
   const marker = "endstream";
   let matched = 0;
   let position = start;
   let first = -1;
   let turns = 0;
-  for await (const bytes of source.stream(start, source.size - start, signal)) {
+  for await (const bytes of source.stream(start, end - start, signal)) {
     for (const byte of bytes) {
       matched = byte === marker.charCodeAt(matched) ? matched + 1 : byte === marker.charCodeAt(0) ? 1 : 0;
       position++;
@@ -204,21 +204,29 @@ export async function parseCosRangeObject(source: RangeSource, offset: number, o
         try { entry=value.storedEntries ? await readPdfDictionaryValue(value,"Length",signal,{preserveDeferred:true}) : dictGet(value,"Length"); }
         catch(error){options.onBackingError?.(error);throw error;}
         const length = await resolveStreamLength(entry, options);
+        let endobj: number | undefined;
         signal?.throwIfAborted();
         if (length !== undefined && Number.isSafeInteger(length) && length >= 0 && length <= source.size - start) {
           const candidate = await keywordAt(source, start + length, "endstream", signal);
           if (candidate !== undefined) { stream = { start, end: start + length }; end = candidate; }
+          else {
+            // Probe only the declared boundary; never search later objects for endobj.
+            const objectEnd = await keywordAt(source, start + length, "endobj", signal);
+            if (objectEnd !== undefined) {
+              endobj = objectEnd - "endobj".length;
+            }
+          }
         }
         if (!stream) {
           options.onWarning?.(`Recovered stream length at byte offset ${start}`);
-          const marker = await findEndstream(source, start, signal, options.streamRecovery);
-          if (marker < 0) throw new PdfError("E_PARSE", "Missing endstream keyword in PDF stream object");
-          let dataEnd = marker;
-          const last = await byteAt(source, marker - 1, signal);
+          const marker = await findEndstream(source, start, endobj ?? source.size, signal, options.streamRecovery);
+          if (marker < 0 && endobj === undefined) throw new PdfError("E_PARSE", "Missing endstream keyword in PDF stream object");
+          let dataEnd = marker < 0 ? endobj! : marker;
+          const last = marker < 0 ? undefined : await byteAt(source, marker - 1, signal);
           if (last === 10 && await byteAt(source, marker - 2, signal) === 13) dataEnd -= 2;
           else if (last === 10 || last === 13) dataEnd--;
           stream = { start, end: Math.max(start, dataEnd) };
-          end = marker + 9;
+          end = marker < 0 ? endobj! : marker + 9;
         }
       }
     }

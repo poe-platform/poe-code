@@ -924,14 +924,22 @@ impl<'a> Objects<'a> {
             Some(r) => uint(self.object(r)?.0.word()?),
             None => uint(v.word()?),
         });
+        let mut endobj = None;
         if let Some(n) = length
             && let Some(tail) = payload.get(n..)
-            && Cursor(tail).keyword(b"endstream", &mut self.remaining_bytes)?
         {
-            return Some(&payload[..n]);
+            if Cursor(tail).keyword(b"endstream", &mut self.remaining_bytes)? {
+                return Some(&payload[..n]);
+            }
+            // A missing endstream is recoverable at the declared boundary.
+            // Bound the existing marker search here so it cannot eat later objects.
+            let mut end = Cursor(tail);
+            if end.keyword(b"endobj", &mut self.remaining_bytes)? {
+                endobj = Some(payload.len() - end.0.len() - b"endobj".len());
+            }
         }
         let mut first = None;
-        for (offset, window) in payload.windows(9).enumerate() {
+        for (offset, window) in payload[..endobj.unwrap_or(payload.len())].windows(9).enumerate() {
             self.remaining_bytes = self.remaining_bytes.checked_sub(1)?;
             if window != b"endstream" {
                 continue;
@@ -942,7 +950,7 @@ impl<'a> Objects<'a> {
                 break;
             }
         }
-        let data = &payload[..first?];
+        let data = &payload[..first.or(endobj)?];
         let offset = self.bytes.len().checked_sub(payload.len())?;
         if !self.recovered_streams.contains(&offset) {
             self.remaining_bytes = self
@@ -950,7 +958,7 @@ impl<'a> Objects<'a> {
                 .checked_sub(std::mem::size_of::<usize>() * 4)?;
             self.recovered_streams.insert(offset);
         }
-        // QPDF recovery counts every byte up to endstream, including line endings.
+        // QPDF recovery counts every byte up to the terminator, including line endings.
         Some(data)
     }
 
@@ -1688,6 +1696,35 @@ mod tests {
                         Some(if length == payload.len() { payload.as_slice() } else { b" \t\0\r\nBYTES\n" }),
                         "{padding:?}{eol:?}, length {length}"
                     );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn missing_endstream_recovery_is_bounded_and_budgeted() {
+        for qpdf in [false, true] {
+            for (bytes, length, expected) in [
+                (b"stream\nq Q\nendobj\n6 0 obj << /Length 1 >> stream\nZ\nendstream endobj".as_slice(), b"3".as_slice(), Some(b"q Q\n".as_slice())),
+                (b"stream\nq Q\r\n% note\nendobj", b"3", Some(b"q Q\r\n% note\n")),
+                // An excessive Length can include a real endstream: keep its old recovery.
+                (b"stream\nq Q\nendstream\nendobj", b"13", Some(b"q Q\n")),
+                (b"stream\nq Q\nendob", b"3", None),
+                (b"stream\nq Q\nendobject", b"3", None),
+                (b"stream\nq Q\n6 0 obj 42 endobj", b"3", None),
+                (b"stream\nq Q", b"30", None),
+            ] {
+                let dict = Value::Dict(vec![(b"Length".as_slice().into(), Value::Word(length.into()))]);
+                let mut objects = Objects::new(bytes, &Default::default());
+                objects.qpdf = qpdf;
+                assert_eq!(objects.stream(&dict, Cursor(bytes)), expected, "{bytes:?}/{qpdf}");
+                if expected.is_some() {
+                    assert_eq!(objects.recovered_streams.len(), 1);
+                    let mut low = Objects::new(bytes, &Default::default());
+                    low.qpdf = qpdf;
+                    low.remaining_bytes = 8;
+                    assert!(low.stream(&dict, Cursor(bytes)).is_none());
+                    assert!(low.recovered_streams.is_empty());
                 }
             }
         }

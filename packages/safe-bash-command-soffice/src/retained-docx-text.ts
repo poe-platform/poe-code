@@ -927,7 +927,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       if (prefix.length < 8) prefix += text.slice(0, 8 - prefix.length);
       section ||= (tail + text).includes("section"); tail = text.slice(-6);
     }
-    return { heading: prefix.startsWith("heading"), title: span.size === 5 && prefix === "title", subtitle: span.size === 8 && prefix === "subtitle", normal: span.size === 6 && prefix === "normal", section };
+    return { heading: prefix.startsWith("heading"), title: !html && span.size === 5 && prefix === "title", subtitle: span.size === 8 && prefix === "subtitle", normal: span.size === 6 && prefix === "normal", section };
   };
   const attributeIn = async (owner: OfficeXml, element: OfficeElement, tag: string, insensitive = false) => {
     for await (const child of owner.elements(element.open + 1, element.end, [tag], true, true, insensitive)) {
@@ -2026,6 +2026,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     const heading = async (block: OfficeElement) => {
       if (!markup && !documentBlocks) return false;
+      if (html && await outlineLevels?.get(BigInt(block.first))) return true;
       const style = await attributeIn(xml, block, "pstyle", true);
       if (style) {
         const key = await retainLower(storage, xml.xml.read(style), signal), kind = await classify(key);

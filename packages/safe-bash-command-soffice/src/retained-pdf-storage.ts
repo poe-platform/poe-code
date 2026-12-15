@@ -75,6 +75,8 @@ export class RetainedPdf {
   private annotationCount = 0;
   private pageAnnotationFirst = 0;
   private readonly pageAnnotations: IntegerTable;
+  private shadings: ByteChain;
+  private readonly pageShadings: IntegerTable;
   private graphicsStates: ByteChain;
   private readonly pageGraphicsStates: IntegerTable;
   private readonly unicodeCharacters: IntegerTable;
@@ -97,6 +99,8 @@ export class RetainedPdf {
     this.page = new ByteChain(storage, this.signal);
     this.annotations = new IntegerTable(storage);
     this.pageAnnotations = new IntegerTable(storage);
+    this.shadings = new ByteChain(storage, this.signal);
+    this.pageShadings = new IntegerTable(storage);
     this.graphicsStates = new ByteChain(storage, this.signal);
     this.pageGraphicsStates = new IntegerTable(storage);
     this.unicodeCharacters = new IntegerTable(storage);
@@ -174,6 +178,16 @@ export class RetainedPdf {
     const name = `Alpha${this.graphicsStates.size}`;
     await this.graphicsStates.append(this.encoder.encode(`/${name} << /ca ${formatPdfNumber(opacity)} >> `));
     await this.append(`/${name} gs\n`);
+  }
+  async shading(dictionary: AsyncIterable<string>): Promise<void> {
+    const name = `Shading${this.shadings.size}`;
+    await this.shadings.append(this.encoder.encode(`/${name} `));
+    for await (const part of dictionary) {
+      this.signal.throwIfAborted();
+      await this.shadings.append(this.encoder.encode(part));
+    }
+    await this.shadings.append(this.encoder.encode("\n"));
+    await this.append(`/${name} sh\n`);
   }
   async strokeOpacity(opacity: number): Promise<void> {
     const name = `Alpha${this.graphicsStates.size}`;
@@ -414,6 +428,8 @@ export class RetainedPdf {
     await this.pageAnnotations.set(BigInt(this.pageCount * 2), BigInt(this.pageAnnotationFirst));
     await this.pageAnnotations.set(BigInt(this.pageCount * 2 + 1), BigInt(this.annotationCount));
     this.pageAnnotationFirst = this.annotationCount;
+    await this.pageShadings.set(BigInt(this.pageCount), BigInt(this.shadings.first));
+    this.shadings = new ByteChain(this.storage, this.signal);
     await this.pageGraphicsStates.set(BigInt(this.pageCount), BigInt(this.graphicsStates.first));
     this.graphicsStates = new ByteChain(this.storage, this.signal);
     await this.pageImages.set(BigInt(this.pageCount * 4), BigInt(this.pageImageFirst));
@@ -469,7 +485,7 @@ export class RetainedPdf {
   async save(options: {subject?: {position: number; size: number} | undefined; keywords?: {position: number; size: number} | undefined; author?: {position: number; size: number} | undefined; title?: string | { position: number; size: number } | undefined; creator: string; width?: number; height?: number; filterOptions?: string | undefined; slidesAndNotes?: boolean | undefined}): Promise<{size: number; read(): AsyncGenerator<Uint8Array>}> {
     const pageSize = this.pageSize.bind(this);
     const {destinations, links, pageLinks} = this;
-    const {storage, context, signal, encoder, pages, forms, formCount, images, pageImages, imageCount, pageCount, unicodeMappings, annotations, pageAnnotations, pageGraphicsStates, standardFonts, embeddedFonts, outlines, tags} = this;
+    const {storage, context, signal, encoder, pages, forms, formCount, images, pageImages, imageCount, pageCount, unicodeMappings, annotations, pageAnnotations, pageGraphicsStates, pageShadings, standardFonts, embeddedFonts, outlines, tags} = this;
     let {outlineCount} = this;
     const unicode = unicodeMappings.size > 0;
     const {title, subject, keywords, author, creator, filterOptions, width = 612, height = 792} = options;
@@ -701,6 +717,12 @@ export class RetainedPdf {
           for (let line = first; line < first + count; line++) yield encoder.encode(`/Form${line} ${firstForm + line} 0 R `);
         }
         yield encoder.encode('>>');
+        const shadings = Number(await pageShadings.get(BigInt(page)));
+        if (shadings) {
+          yield encoder.encode(' /Shading << ');
+          yield* readChain(storage, shadings, signal);
+          yield encoder.encode('>>');
+        }
         const graphicsStates = Number(await pageGraphicsStates.get(BigInt(page)));
         if (graphicsStates || watermark) {
           yield encoder.encode(' /ExtGState << ');

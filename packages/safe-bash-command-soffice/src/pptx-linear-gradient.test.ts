@@ -1,0 +1,125 @@
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { PdfDocument } from "@poe-code/pdf-ast";
+import { decodePngImage } from "@poe-code/image-ast";
+import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
+import { createCommandArguments, toByteSource } from "safe-bash-contracts";
+import { createSofficeCommand, createStoredZipArchive, runSofficeFileCli } from "./index.js";
+
+function gradient(angle = 0, stops: readonly (readonly [number, string])[] = [[0, "FF0000"], [100000, "0000FF"]], scaled = true) {
+  return `<a:gradFill><a:gsLst>${stops.map(([position, color]) => `<a:gs pos="${position}"><a:srgbClr val="${color}"/></a:gs>`).join("")}</a:gsLst><a:lin ang="${angle}" scaled="${Number(scaled)}"/></a:gradFill>`;
+}
+function deck(fill: string, geometry = "rect", rotation = 0) {
+  const encode = (text: string) => new TextEncoder().encode(text);
+  const shape = (x: number, paint: string, text: string) => `<p:sp><p:spPr><a:xfrm rot="${rotation}"><a:off x="${x * 12700}" y="914400"/><a:ext cx="3657600" cy="1828800"/></a:xfrm><a:prstGeom prst="${geometry}"/>${paint}<a:ln><a:noFill/></a:ln></p:spPr><p:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="2400"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:rPr><a:t>${text}</a:t></a:r></a:p></p:txBody></p:sp>`;
+  return createStoredZipArchive({
+    "ppt/presentation.xml": encode('<p:presentation><p:sldSz cx="12192000" cy="6858000"/></p:presentation>'),
+    "ppt/slides/slide1.xml": encode(`<p:sld xmlns:p="p" xmlns:a="a"><p:cSld><p:spTree>${shape(72, fill, "Gradient")}${shape(500, '<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>', "Solid")}</p:spTree></p:cSld></p:sld>`)
+  });
+}
+
+for (const route of ["command", "file"] as const) it(`paints an explicit linear PPTX gradient and preserves its solid control (${route})`, async () => {
+  const fs = createMemoryFuseFileSystem(), input = deck(gradient());
+  try {
+    await writeFuseFile(fs, "/input.pptx", input);
+    let diagnostic = "";
+    const args = ["--headless", "--convert-to", "pdf", "--outdir", "/", "/input.pptx"];
+    const stdout = {async write() {}}, stderr = {async write(bytes: Uint8Array) { diagnostic += new TextDecoder().decode(bytes); }};
+    const result = route === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout, stderr})
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal, stdin: toByteSource(""), stdout, stderr});
+    assert.equal(result.exitCode, 0, diagnostic);
+    assert.equal(diagnostic, "");
+    const page = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0);
+    const raster = decodePngImage(page.renderToPng({scale: 1}));
+    const pixel = (x: number, y: number) => [...raster.data.subarray((y * raster.width + x) * 4, (y * raster.width + x) * 4 + 3)];
+    assert.ok(pixel(90, 170)[0]! > 220 && pixel(90, 170)[2]! < 35, "gradient starts red");
+    assert.ok(pixel(340, 170)[2]! > 220 && pixel(340, 170)[0]! < 35, "gradient ends blue");
+    assert.deepEqual(pixel(650, 170), [255, 0, 0], "solid control stays red");
+    assert.deepEqual(pixel(50, 170), [255, 255, 255], "fill respects shape placement");
+    const text = page.extractText();
+    assert.ok(text.includes("Gradient") && text.includes("Solid"));
+    assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.pdf", "input.pptx"]);
+  } finally { await fs.destroy(); }
+});
+
+for (const [name, fill, points] of [
+  ["vertical", gradient(5400000), [[216, 80, [240, 0, 15]], [216, 205, [18, 0, 237]]]],
+  ["reversed", gradient(10800000), [[90, 170, [16, 0, 239]], [340, 170, [238, 0, 17]]]],
+  ["upward", gradient(16200000), [[216, 80, [15, 0, 240]], [216, 205, [237, 0, 18]]]],
+  ["scaled diagonal", gradient(2700000), [[288, 108, [128, 0, 128]], [144, 180, [128, 0, 128]]]],
+  ["unscaled diagonal", gradient(2700000, undefined, false), [[288, 108, [106, 0, 149]], [144, 180, [149, 0, 106]]]],
+  ["interior and intermediate stops", gradient(0, [[20000, "FF0000"], [50000, "00FF00"], [80000, "0000FF"]]),
+    [[90, 170, [255, 0, 0]], [173, 170, [127, 128, 0]], [216, 170, [0, 254, 1]], [340, 170, [0, 0, 255]]]]
+] as const) it(`paints ${name} gradient colors at their authored positions`, async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.pptx", deck(fill));
+    const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
+    assert.equal(result.exitCode, 0);
+    const raster = decodePngImage(PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).renderToPng({scale: 1}));
+    for (const [x, y, expected] of points) {
+      const actual = [...raster.data.subarray((y * raster.width + x) * 4, (y * raster.width + x) * 4 + 3)];
+      assert.ok(actual.every((value, channel) => Math.abs(value - expected[channel]!) <= 4), `${name} at (${x},${y}): ${actual} != ${expected}`);
+    }
+  } finally { await fs.destroy(); }
+});
+
+it("clips gradients to the rotated shape while keeping text readable", async () => {
+  const fs = createMemoryFuseFileSystem();
+  try {
+    await writeFuseFile(fs, "/input.pptx", deck(gradient(), "ellipse", 5400000));
+    const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write() {}}});
+    assert.equal(result.exitCode, 0);
+    const page = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0), raster = decodePngImage(page.renderToPng({scale: 1}));
+    const pixel = (x: number, y: number) => [...raster.data.subarray((y * raster.width + x) * 4, (y * raster.width + x) * 4 + 3)];
+    assert.ok(pixel(216, 20)[0]! > 220 && pixel(216, 20)[2]! < 35);
+    assert.ok(pixel(216, 270)[2]! > 220 && pixel(216, 270)[0]! < 35);
+    assert.deepEqual(pixel(150, 10), [255, 255, 255], "ellipse clip excludes the rotated bounding-box corner");
+    assert.ok(page.extractText().includes("Gradient"));
+  } finally { await fs.destroy(); }
+});
+
+for (const [name, fill, geometry] of [
+  ["shape geometry", gradient(), "star5"],
+  ["path", '<a:gradFill><a:gsLst/><a:path path="circle"/></a:gradFill>'],
+  ["theme color", '<a:gradFill><a:gsLst><a:gs pos="0"><a:schemeClr val="accent1"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>'],
+  ["alpha transform", '<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"><a:alpha val="50000"/></a:srgbClr></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>'],
+  ["missing stops", gradient(0, [])],
+  ["one stop", gradient(0, [[0, "FF0000"]])],
+  ["reversed stops", gradient(0, [[100000, "FF0000"], [0, "0000FF"]])],
+  ["duplicate stops", gradient(0, [[0, "FF0000"], [0, "0000FF"]])],
+  ["invalid position", gradient(0, [[0, "FF0000"], [100001, "0000FF"]])],
+  ["invalid color", gradient(0, [[0, "GG0000"], [100000, "0000FF"]])],
+  ["invalid angle", gradient(21600000)],
+  ["oversized attribute", gradient(1e30)]
+]) it(`rejects ${name} without publishing a misleading PDF`, async () => {
+  const fs = createMemoryFuseFileSystem(), previous = Uint8Array.of(1, 2, 3), input = deck(fill!, geometry);
+  try {
+    await writeFuseFile(fs, "/input.pptx", input); await writeFuseFile(fs, "/input.pdf", previous);
+    let diagnostic = "";
+    const result = await runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes) { diagnostic += new TextDecoder().decode(bytes); }}});
+    assert.notEqual(result.exitCode, 0);
+    assert.ok(diagnostic.includes("PPTX gradient"), diagnostic);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.pdf", "input.pptx"]);
+  } finally { await fs.destroy(); }
+});
+
+for (const mode of ["cancel", "budget"] as const) it(`keeps gradient output atomic on ${mode}`, async () => {
+  const backing = createMemoryFuseFileSystem(), controller = new AbortController(), previous = Uint8Array.of(1, 2, 3);
+  const input = deck(gradient());
+  const fs = {...backing, async publish(...args: Parameters<NonNullable<typeof backing.publish>>) {
+    if (mode === "cancel") controller.abort(new Error("cancel gradient publication"));
+    return backing.publish!(...args);
+  }};
+  try {
+    await writeFuseFile(fs, "/input.pptx", input); await writeFuseFile(fs, "/input.pdf", previous);
+    await assert.rejects(runSofficeFileCli(["--convert-to", "pdf", "/input.pptx"], {filesystem: fs, signal: controller.signal,
+      limits: mode === "budget" ? {maxOutputBytes: 8} : {}, stdout: {async write() {}}, stderr: {async write() {}}}));
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual(await readFuseFile(fs, "/input.pptx"), input);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.pdf", "input.pptx"]);
+  } finally { await backing.destroy(); }
+});

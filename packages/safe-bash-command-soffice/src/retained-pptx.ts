@@ -1,3 +1,4 @@
+import { retainPptxGradient } from "./pptx-linear-gradient.js";
 import { docxImageCrop } from "./docx-image-crop.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
@@ -662,6 +663,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
         }
         if(presentation){
           let fill = -1, opacity = 1, geometryKind = 0, stroke = -1, strokeWidth = 0, strokePattern = 0, strokeOpacity = 1, strokeJoin = 1, miterLimit = 10;
+          let gradient: Awaited<ReturnType<typeof retainPptxGradient>> | undefined;
           let themeEffect: OfficeElement | undefined, themeLine: OfficeElement | undefined;
           if (themeEffects || themeLines) for await (const style of index.elements(shape.open+1,shape.end,['style'])) {
             if (themeLines) for await (const reference of index.elements(style.open+1,style.end,['lnRef'],true)) {
@@ -691,7 +693,11 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             let preset: string | undefined;
             for await (const geometry of index.elements(properties.open+1,properties.end,['prstGeom'],true,true))
               preset = await attributeText(index,geometry,'prst');
-            if (preset !== 'rect' && preset !== 'ellipse' && preset !== 'triangle' && preset !== 'roundRect' && preset !== 'diamond') break;
+            if (preset !== 'rect' && preset !== 'ellipse' && preset !== 'triangle' && preset !== 'roundRect' && preset !== 'diamond') {
+              for await (const paint of index.elements(properties.open+1,properties.end,['gradFill','ln','effectLst','effectDag'],true))
+                if (await index.name(paint.name) === 'gradFill') throw new Error('Unsupported PPTX gradient shape geometry');
+              break;
+            }
             geometryKind = preset === 'ellipse' ? 1 : preset === 'triangle' ? 2 : preset === 'roundRect' ? 3 : preset === 'diamond' ? 4 : 0;
             let directLine: OfficeElement | undefined;
             for await (const line of index.elements(properties.open+1,properties.end,['ln'],true)) {
@@ -777,9 +783,10 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 break;
               }
             }
-            for await (const solid of index.elements(properties.open+1,properties.end,['solidFill','noFill','ln','effectLst','effectDag'],true)) {
+            for await (const solid of index.elements(properties.open+1,properties.end,['solidFill','gradFill','noFill','ln','effectLst','effectDag'],true)) {
               const kind = await index.name(solid.name);
               if (kind === 'noFill') break;
+              if (kind === 'gradFill') { gradient = await retainPptxGradient(index,solid,presentation.gradientStops); break; }
               if (kind !== 'solidFill') continue;
               for await (const color of index.elements(solid.open+1,solid.end,['srgbClr','schemeClr'],true)) {
                 const paint = await textStyles!.paintColor(index,color);
@@ -795,7 +802,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
             }
             break;
           }
-          if (paragraphs === first && (fill < 0 || opacity === 0) && (stroke < 0 || strokeWidth === 0 || strokeOpacity === 0)) continue;
+          if (!gradient && paragraphs === first && (fill < 0 || opacity === 0) && (stroke < 0 || strokeWidth === 0 || strokeOpacity === 0)) continue;
           let leftInset=91440,topInset=45720,rightInset=91440,bottomInset=45720,anchor=0,wrap=true,autoFit=false;
           for await(const body of index.elements(shape.open+1,shape.end,['bodyPr'],true)){
             wrap=await attributeText(index,body,'wrap')!=='none';
@@ -831,7 +838,7 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
               // Reflect the frame, then lay out readable text with its authored alignment.
               const x=groupX+cos*centerX-sin*centerY-Math.abs(width)/2;
               const y=groupY+sin*centerX+cos*centerY-height/2;
-              if (shadow && fill >= 0 && opacity > 0) {
+              if (shadow && (gradient || fill >= 0) && opacity > 0) {
                 const direction = (shadow.direction + (shadow.rotate ? (groupScaleX<0?-angle:angle)+groupAngle : 0))*Math.PI/180;
                 const dx = shadow.distance*Math.cos(direction), dy = shadow.distance*Math.sin(direction);
                 const shadowWidth = Math.abs(width)/12700*shadow.scaleX;
@@ -840,6 +847,13 @@ export async function retainPptxText(storage: PagedStorage, source: SofficeSnaps
                 const anchorY = ['t','tl','tr'].includes(shadow.alignment) ? 0 : ['b','bl','br'].includes(shadow.alignment) ? 1 : 0.5;
                 // Scale around the authored anchor before normalizing reflected bounds.
                 await presentation.boxes.add([first,0,x/12700+dx+(Math.abs(width)/12700-shadowWidth)*anchorX+Math.min(0,shadowWidth),(slideCy-y)/12700-dy-(height/12700-shadowHeight)*anchorY-Math.min(0,shadowHeight),Math.abs(shadowWidth),Math.abs(shadowHeight),18,((groupScaleX<0?-angle:angle)+groupAngle)%360,0,0,0,1,0,shadow.color,shadow.opacity,0,0,geometryKind,shadow.blur,-1,0,0,1,0,1,10]);
+              }
+              if (gradient) {
+                const flipHRange = await index.attribute(transform,'flipH');
+                if (flipHRange && flipHRange.length > 16) throw new Error('Invalid PPTX gradient reflection');
+                const flipH = await attributeText(index,transform,'flipH');
+                if (flipH !== undefined && !['0','1','false','true'].includes(flipH)) throw new Error('Invalid PPTX gradient reflection');
+                await presentation.gradients.add([presentation.boxes.count,gradient.first,gradient.count,gradient.angle,Number(gradient.scaled),Number((flipH === '1' || flipH === 'true') !== (groupScaleX < 0))]);
               }
               await presentation.boxes.add([first,paragraphs-first,x/12700,(slideCy-y)/12700,Math.abs(width)/12700,height/12700,18,((groupScaleX<0?-angle:angle)+groupAngle)%360,leftInset/12700,topInset/12700,rightInset/12700,Number(wrap),Number(autoFit),fill,opacity,bottomInset/12700,anchor,geometryKind,0,stroke,strokeWidth,strokePattern,strokeOpacity,Number(flipV),strokeJoin,miterLimit]);
               break;

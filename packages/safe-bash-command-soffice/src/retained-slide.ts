@@ -1,6 +1,7 @@
 import { decodeJpegToStorage } from "@poe-code/image-ast";
 import { IntegerTable, type PagedStorage } from "@poe-code/safe-fs/storage";
 import { formatPdfNumber } from "@poe-code/pdf-ast";
+import { paintPptxGradient } from "./pptx-linear-gradient.js";
 import { renderSlideShadow } from "./retained-slide-shadow.js";
 import { runKerning } from "./pptx-kerning.js";
 import { docxFontFamilies, type DocxFontFamily } from "./docx-run-font.js";
@@ -51,6 +52,8 @@ export class RetainedSlide {
   readonly paragraphs: SlideRecords;
   readonly runs: SlideRecords;
   readonly boxes: SlideRecords;
+  readonly gradients: SlideRecords;
+  readonly gradientStops: SlideRecords;
   readonly images: SlideRecords;
   readonly tables: SlideRecords;
   readonly rowHeights: SlideRecords;
@@ -62,6 +65,8 @@ export class RetainedSlide {
   readonly cellBorders: SlideRecords;
   readonly cellSpans: SlideRecords;
   constructor(storage: PagedStorage, signal: AbortSignal) {
+    this.gradients = new SlideRecords(storage, 6);
+    this.gradientStops = new SlideRecords(storage, 2);
     this.colors = new SlideRecords(storage, 3);
     this.background = new SlideRecords(storage, 6);
     this.runs = new SlideRecords(storage, 11);
@@ -257,9 +262,13 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
     if(image.jpeg)await decodeJpegToStorage({size:size!,read:(offset,length)=>storage.read(position!+offset,length)},storage,signal);
     await pdf.image(image,{x:x!+(flipH?width!:0),y:y!+(flipV?height!:0),width:flipH?-width!:width!,height:flipV?-height!:height!,rotation:rotation!},[left!,top!,right!,bottom!]);
   }
+  let nextGradient = 0;
   if(slide.boxes.count){
     for(let index=0;index<slide.boxes.count;index++){
       const [first,count,x,topY,width,height,fontSize,rotation,leftInset,topInset,rightInset,wrapping,autoFit,fill,opacity,bottomInset,anchor,geometryKind,blur,stroke,strokeWidth,strokePattern,strokeOpacity,flipV,strokeJoin,miterLimit]=await slide.boxes.get(index);
+      const candidate = nextGradient < slide.gradients.count ? await slide.gradients.get(nextGradient) : undefined;
+      const gradient = candidate?.[0] === index ? candidate : undefined;
+      if (gradient) nextGradient++;
       // Impress rounds outline transparency to percent, then its PDF metafile
       // path rounds to a gray byte and truncates back to percent. Keep the
       // authored alpha in slide storage; quantize only this PPTX paint boundary.
@@ -270,7 +279,7 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
       await pdf.append(`q\n${[cos,-sin,sin,cos,cx-cos*cx-sin*cy,cy+sin*cx-cos*cy].map(formatPdfNumber).join(' ')} cm\n`);
       if (blur! > 0 && fill! >= 0 && opacity! > 0) {
         await renderSlideShadow(pdf, storage, signal, x!, topY!, width!, height!, geometryKind!, fill!, opacity!, blur!);
-      } else if ((fill! >= 0 && opacity! > 0) || (stroke! >= 0 && strokeWidth! > 0 && outlineOpacity > 0)) {
+      } else if (gradient || (fill! >= 0 && opacity! > 0) || (stroke! >= 0 && strokeWidth! > 0 && outlineOpacity > 0)) {
         await pdf.append('q\n');
         if (opacity! < 1) await pdf.fillOpacity(opacity!);
         await pdf.append(`${[16,8,0].map(shift => formatPdfNumber((fill! >> shift & 255)/255)).join(' ')} rg\n`);
@@ -287,7 +296,8 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
         }
         // PDF combined fill/stroke painting knocks the fill out beneath a translucent
         // stroke. Paint separately so the outline composites over the authored fill.
-        for (const paint of hasFill && hasStroke && outlineOpacity < 1 ? ['f', 'S'] : [hasFill ? (hasStroke ? 'B' : 'f') : 'S']) {
+        for (const paint of gradient ? (hasStroke ? ['W n', 'S'] : ['W n']) : hasFill && hasStroke && outlineOpacity < 1 ? ['f', 'S'] : [hasFill ? (hasStroke ? 'B' : 'f') : 'S']) {
+          if (paint === 'W n') await pdf.append('q\n');
           if (geometryKind === 1) {
             // Four cubic Bezier arcs on a unit circle, scaled to the authored bounds.
             const k = 4 * (Math.sqrt(2) - 1) / 3;
@@ -324,6 +334,11 @@ export async function renderRetainedSlide(pdf: RetainedPdf, storage: PagedStorag
               await pdf.append(`${point.map(formatPdfNumber).join(' ')} l\n`);
             await pdf.append(`h ${paint}\n`);
           } else await pdf.append(`${[x!,topY!-height!,width!,height!].map(formatPdfNumber).join(' ')} re ${paint}\n`);
+          if (paint === 'W n') {
+            const [,first,count,angle,scaled,flipH] = gradient!;
+            await paintPptxGradient(pdf, slide.gradientStops, first!, count!, angle!, Boolean(scaled), x!, topY!, width!, height!, Boolean(flipH), Boolean(flipV));
+            await pdf.append('Q\n');
+          }
         }
         await pdf.append('Q\n');
       }

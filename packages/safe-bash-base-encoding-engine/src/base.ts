@@ -8,11 +8,11 @@ import { rows, sources } from "./shared.js";
 const formats: Record<string, CodecFormat> = {
   base64: CodecFormat.Base64,
   base64url: CodecFormat.Base64Url,
-  base16: CodecFormat.Base16,
+  base32: CodecFormat.Base32,
   base32hex: CodecFormat.Base32Hex,
+  base16: CodecFormat.Base16,
   base2msbf: CodecFormat.Base2Msbf,
   base2lsbf: CodecFormat.Base2Lsbf,
-  base32: CodecFormat.Base32,
   z85: CodecFormat.Z85,
 };
 
@@ -75,7 +75,7 @@ export function createBaseCommand(name: "base64" | "base32" | "basenc", maxInput
         }
         if (Object.hasOwn(encodings, key)) encoding = key;
       });
-      if (!encoding) throw new PublicDiagnostic("missing encoding type");
+      if (!encoding) throw new UsageError("missing encoding type");
       requireOperands(parsed.operands, 0, 1);
       await convert(context, parsed.operands, formats[encoding]!, parsed.flags.has("d"), parsed.flags.has("d") ? parsed.flags.has("i") : wrap, maxInputBytes);
       return { exitCode: 0 };

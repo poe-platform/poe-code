@@ -7,12 +7,14 @@ import { textProgramCommands } from "../../src/commands/text-programs/index.js";
 import { CommandRegistry } from "../../src/contracts/index.js";
 
 const cases = [
+  ["abc", 'BEGIN { a["z"]=1; a["a"]=3; print asorti(a,b,"@val_num_desc"),b[1],b[2] }', "2 a z"],
+  ["abc", 'function cmp(i1,v1,i2,v2) { return v2-v1 } BEGIN { a["z"]=1; a["a"]=3; PROCINFO["sorted_in"]="cmp"; for(i in a) print i }', "a\nz"],
   ["abc", 'BEGIN { a[1][2]=7; print a[1][2], isarray(a[1]), typeof(a) }', "7 1 array"],
   ["abc", 'function twice(x) { return x*2 } BEGIN { f="twice"; switch (@f(3)) { case 6: print "six"; break; default: print "wrong" } }', "six"],
   ["abc", 'BEGIN { print patsplit("a12b", a, /[a-z]+/), a[2] }', "2 b"],
   ["abc", '{ print index($1, "") }', "1"],
   ["😀b", '{ print length($1), index($1, "b") }', "5 5"],
-  ["éB", '{ print toupper($1), tolower($1) }', "éB éb"],
+  ["éB", '{ print toupper($1), tolower($1) }', "ÉB éb"],
   ["😀b", '{ print substr($1, 5, 1) }', "b"],
   ["😀b", '{ print substr($1, 2, 1) }', "�"],
   ["bé", '{ print index($1, "é") }', "2"],

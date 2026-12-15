@@ -9,7 +9,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
   const attribute = (element: XmlElement, name: string) => element.attributes.find(item => item.localName === name)?.value;
   const styles = new Map<string, XmlElement>();
   const collect = (element: XmlElement) => {
-    if ((element.localName === "style" || element.localName === "default-style") && attribute(element, "family") === "graphic") styles.set(attribute(element, "name") ?? "", element);
+    if ((element.localName === "style" || element.localName === "default-style") && ["graphic", "paragraph", "text"].includes(attribute(element, "family") ?? "")) styles.set(`${attribute(element, "family")}:${attribute(element, "name") ?? ""}`, element);
     for (const child of element.children) collect(child);
   };
   const commonStyles = resources.get("styles.xml");
@@ -19,14 +19,32 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
     let result: OdtImageMargins = {}, remaining = styles.size + 1;
     while (name !== undefined) {
       if (!remaining--) throw new Error("Cyclic ODT graphic style inheritance");
-      const style = styles.get(name);
+      const style = styles.get(`graphic:${name}`);
       if (!style) break;
       const properties = style.children.find(child => child.localName === "graphic-properties");
       result = {...odtGraphicMargins(new Map(properties?.attributes.map(item => [item.localName, item.value]))), ...result};
       name = attribute(style, "parent-style-name");
     }
-    const defaults = styles.get("")?.children.find(child => child.localName === "graphic-properties");
+    const defaults = styles.get("graphic:")?.children.find(child => child.localName === "graphic-properties");
     return {...odtGraphicMargins(new Map(defaults?.attributes.map(item => [item.localName, item.value]))), ...result};
+  };
+  const horizontalScale = (element: XmlElement, family: "paragraph" | "text", inherited?: number): number | undefined => {
+    const percent = (style: XmlElement | undefined) => {
+      const properties = style?.children.find(child => child.localName === "text-properties");
+      const raw = properties && attribute(properties, "text-scale");
+      const value = raw?.endsWith("%") ? Number(raw.slice(0, -1)) : NaN;
+      return Number.isInteger(value) && value > 0 && value <= 32767 ? value : undefined;
+    };
+    let name = attribute(element, "style-name"), remaining = styles.size + 1;
+    while (name !== undefined) {
+      if (!remaining--) throw new Error("Invalid ODT font style inheritance cycle");
+      const style = styles.get(`${family}:${name}`);
+      if (!style) break;
+      const scale = percent(style);
+      if (scale !== undefined) return scale;
+      name = attribute(style, "parent-style-name");
+    }
+    return inherited ?? (family === "paragraph" ? percent(styles.get("paragraph:")) : undefined);
   };
   const frame = (element: XmlElement): DocBlock | undefined => {
     const image = element.children.find(child => child.localName === "image");
@@ -58,7 +76,7 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
         if (text.trim()) blocks.push({kind: element.localName === "h" ? "heading" : "paragraph", text: text.trim(), styles: styles.map(style => ({...style, start: style.start - trim, end: style.end - trim}))});
         text = ""; styles = [];
       };
-      const inline = (element: XmlElement) => {
+      const inline = (element: XmlElement, scale: number | undefined) => {
         for (const part of element.content) {
           if (part.kind === "element") {
             if (part.localName === "frame") {
@@ -69,11 +87,14 @@ export function odtPdfBlocks(content: Uint8Array, resources: ReadonlyMap<string,
                 text += "\ufffc";
               } else { flush(); if (image) blocks.push(image); }
             }
-            else inline(part);
-          } else if (part.kind === "text" || part.kind === "cdata") text += part.text;
+            else inline(part, part.localName === "span" ? horizontalScale(part, "text", scale) : scale);
+          } else if (part.kind === "text" || part.kind === "cdata") {
+            if (scale !== undefined) styles.push({start: text.length, end: text.length + part.text.length, bold: false, italic: false, horizontalScale: scale});
+            text += part.text;
+          }
         }
       };
-      inline(element); flush();
+      inline(element, horizontalScale(element, "paragraph")); flush();
       for (let at = firstBlock; at + 1 < blocks.length; at++) {
         if (blocks[at]!.kind === "image" && !blocks[at]!.pagePosition && blocks[at + 1]!.kind === "image" && !blocks[at + 1]!.pagePosition) blocks[at]!.imageContinues = true;
       }

@@ -12,9 +12,11 @@ import { gnumericNumber } from "./gnumeric-number.js";
 import { sylkMergeStyle, sylkOutputStyle, sylkStyleNode, type SylkStyle } from "./sylk-styles.js";
 import type { FormulaNode } from "../formulas/ast.js";
 import { functionDescriptors } from "../formulas/function-descriptors.js";
+import { gnumericFunctionNames } from "./formula-semantics.js";
 
 const writerGrammar = { ...sylkWriterGrammar, quoteSheetName: quoteNativeSheet,
-  functionExportAliases: Object.fromEntries([...Object.keys(functionDescriptors), "IF", "SUM", "PRODUCT", "RAND", "TABLE", "GNUMERIC_VERSION"].map(name => [name, name.toLowerCase()])) };
+  functionExportAliases: { ...Object.fromEntries([...Object.keys(functionDescriptors), "IF", "SUM", "PRODUCT", "RAND", "TABLE", "GNUMERIC_VERSION"].map(name => [name, name.toLowerCase()])),
+    ...gnumericFunctionNames } };
 
 /** Semicolons double even inside unquoted fields; quotation does not tokenize. */
 function tokens(text: string): string[] {

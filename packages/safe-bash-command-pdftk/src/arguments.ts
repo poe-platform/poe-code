@@ -57,6 +57,7 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
         }
     }
     const inputs: { handle: string; file: string; password: string }[] = [];
+    const explicitHandles = new Map<string, string>();
     let idx = 0;
     let autoHandleCharCode = 65;
     while (idx < argv.length) {
@@ -72,6 +73,11 @@ export function* parsePdftkArgumentsSteps(argv: readonly string[]) {
         if (eqIdx > 0) {
             handleName = token.slice(0, eqIdx);
             filePath = token.slice(eqIdx + 1);
+            const previousFile = explicitHandles.get(handleName);
+            if (previousFile !== undefined) {
+                return { result: { exitCode: 1, stdout: "", stderr: `Error: Handle given here:\n      ${token}\n   is already associated with:\n      ${previousFile}\n   Exiting.\n` } };
+            }
+            explicitHandles.set(handleName, filePath);
         }
         else {
             handleName = String.fromCharCode(autoHandleCharCode++);

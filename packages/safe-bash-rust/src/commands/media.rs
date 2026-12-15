@@ -9267,6 +9267,7 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
     let mut handles: BTreeMap<String, PdfDoc> = BTreeMap::new();
     let mut inputs = BTreeMap::new();
     let mut input_order = Vec::new();
+    let mut explicit_handles = BTreeMap::new();
     let mut source_sizes = BTreeMap::new();
     let mut auto = 65;
     let mut passwords = BTreeMap::new();
@@ -9317,7 +9318,15 @@ fn cmd_pdftk(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse:
             continue;
         }
         let (handle, path) = match a.split_once('=') {
-            Some((h, path)) if !h.is_empty() => (h.to_owned(), path),
+            Some((h, path)) if !h.is_empty() => {
+                if let Some(previous_path) = explicit_handles.insert(h, path) {
+                    return err_out(
+                        &format!("Error: Handle given here:\n      {a}\n   is already associated with:\n      {previous_path}\n   Exiting.\n"),
+                        1,
+                    );
+                }
+                (h.to_owned(), path)
+            }
             _ => {
                 let h = char::from_u32(auto).unwrap_or('?').to_string();
                 auto += 1;

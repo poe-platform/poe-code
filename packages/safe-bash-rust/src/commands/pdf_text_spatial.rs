@@ -395,6 +395,14 @@ impl PageSource<'_> {
                 {
                     return Some(());
                 }
+                // Ordinary crops select each baseline advance, including either
+                // edge. Spatial output retains its whole-word center contract.
+                if !options.spatial && cropping
+                    && (x.max(ex) < min_x || x.min(ex) > max_x
+                        || y.max(ey) < min_y || y.min(ey) > max_y)
+                {
+                    return Some(());
+                }
                 let mut text = if let Some(value)=unicode {std::borrow::Cow::Borrowed(value)}
                     else if matches!(program,super::pdf_text_layout::Program::CidTrueType{..}) {return None;}
                     else {std::borrow::Cow::Owned(super::super::text(&[u8::try_from(code).ok()?]))};
@@ -701,11 +709,11 @@ impl PageSource<'_> {
                 lines: vec![line],
             });
         }
-        // Select whole words by their centers, then rebuild every enclosing box.
+        // Spatial output selects whole words, then rebuilds enclosing boxes.
         for block in &mut blocks {
             for line in &mut block.lines {
                 line.words.retain(|w| {
-                    !cropping || {
+                    !options.spatial || !cropping || {
                         let x = (w.bounds[0] + w.bounds[2]) / 2.;
                         let y = (w.bounds[1] + w.bounds[3]) / 2.;
                         x >= min_x && x <= max_x && y >= min_y && y <= max_y

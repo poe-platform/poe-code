@@ -2,7 +2,7 @@ import { encodeBase64 } from "safe-bash-byte-codec-engine";
 import { htmlImageGeometry } from "./html-image-geometry.js";
 import { htmlTextRuns } from "./html-style-runs.js";
 import { htmlCreationDate } from "./html-metadata.js";
-import { textPageGeometry } from "./text-geometry.js";
+import { ordinaryTextBounds, textPageGeometry } from "./text-geometry.js";
 import { htmlNavigationBody, htmlPageHref } from "./complex-html.js";
 import { executeRetainedHtml } from "./retained-html.js";
 import { parseHtmlArguments, SUPPORTED_ENCODINGS } from "./html-arguments.js";
@@ -661,7 +661,7 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
     }
     const geometry = textPageGeometry(page.getMediaBox(), page.getRotation(), pageCropBoxPt);
     const rawExtracted = page.extractPage({
-      pageBounds: geometry.pageBounds,
+      pageBounds: args.bbox || args.tsv ? geometry.pageBounds : ordinaryTextBounds(geometry, args),
       textTransform: geometry.textTransform,
       splitReversedGlyphs: args.bbox || args.tsv,
       mode,
@@ -672,12 +672,13 @@ argv: readonly string[] = []): Generator<void, PdftotextCliResult> {
       fixedPitch: args.fixed,
       lineSpacing: args.linespacing
     });
+    const extracted = { ...rawExtracted, width: geometry.width, height: geometry.height };
     pages.push({
       pageNumber: p,
       reportedWidth: geometry.reportedWidth,
       reportedHeight: geometry.reportedHeight,
-      extracted: filterExtractedPageByCrop({ ...rawExtracted, width: geometry.width, height: geometry.height }, args,
-        pageCropBoxPt ? [0, 0, geometry.width, geometry.height] : undefined)
+      extracted: args.bbox || args.tsv ? filterExtractedPageByCrop(extracted, args,
+        pageCropBoxPt ? [0, 0, geometry.width, geometry.height] : undefined) : extracted
     });
   }
 

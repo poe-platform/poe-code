@@ -17,3 +17,21 @@ export function textPageGeometry(mediaBox: PdfRect, rotation: number, cropBox?: 
   return { textTransform, pageBounds, reportedWidth, reportedHeight,
     width: sideways ? reportedHeight : reportedWidth, height: sideways ? reportedWidth : reportedHeight };
 }
+
+/** Select baseline advances before grouping ordinary text into words. */
+export function ordinaryTextBounds(
+  geometry: ReturnType<typeof textPageGeometry>,
+  args: { resolution: number; cropX?: number; cropY?: number; cropW?: number; cropH?: number }
+): PdfRect {
+  const bounds = geometry.pageBounds;
+  if (args.cropX === undefined && args.cropY === undefined && args.cropW === undefined && args.cropH === undefined) return bounds;
+  const scale = args.resolution / 72;
+  const left = (args.cropX ?? 0) / scale, top = geometry.height - (args.cropY ?? 0) / scale;
+  const right = args.cropW !== undefined && args.cropW > 0 ? left + args.cropW / scale : geometry.width;
+  const bottom = args.cropH !== undefined && args.cropH > 0 ? top - args.cropH / scale : 0;
+  const x0 = Math.max(bounds[0], left), y0 = Math.max(bounds[1], bottom);
+  const x1 = Math.min(bounds[2], right), y1 = Math.min(bounds[3], top);
+  // PDF AST accepts either rectangle orientation. Represent an empty
+  // intersection outside all finite glyphs instead of reversing its edges.
+  return x0 > x1 || y0 > y1 ? [Infinity, Infinity, Infinity, Infinity] : [x0, y0, x1, y1];
+}

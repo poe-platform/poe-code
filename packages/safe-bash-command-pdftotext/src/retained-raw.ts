@@ -1,5 +1,5 @@
 import { mkdirFusePath } from "@poe-code/safe-fs/runtime-core";
-import { textPageGeometry } from "./text-geometry.js";
+import { ordinaryTextBounds, textPageGeometry } from "./text-geometry.js";
 import { publishPdfOutput } from "./retained-output.js";
 import { streamTextGeometryPage, type RawTextGeometry } from "./retained-bbox.js";
 import { streamTextHtml, streamTextHtmlStart } from "./text-markup.js";
@@ -124,8 +124,7 @@ export async function executeRetainedText(context: CommandContext, plan: RawText
             yield encoder.encode(`1\t${page.index + 1}\t0\t0\t0\t0\t0.000000\t0.000000\t${geometry.reportedWidth.toFixed(6)}\t${geometry.reportedHeight.toFixed(6)}\t-1\t###PAGE###\n`);
             continue;
           }
-          const crop = geometry?.crop;
-          const textOptions={...allocation,pageBounds:geometry.pageBounds,textTransform:geometry.textTransform,...(crop?{crop}:{}),rejoinHyphens:!plan.raw&&plan.removeHyphens,discardDiagonal:plan.nodiag,clipText:plan.clip,colSpacing:plan.colspacing,fixedPitch:plan.fixed,lineSpacing:plan.linespacing,signal};
+          const textOptions={...allocation,pageBounds:ordinaryTextBounds(geometry, plan),textTransform:geometry.textTransform,rejoinHyphens:!plan.raw&&plan.removeHyphens,discardDiagonal:plan.nodiag,clipText:plan.clip,colSpacing:plan.colspacing,fixedPitch:plan.fixed,lineSpacing:plan.linespacing,signal};
           const raw = plan.raw?page.streamRawText(storage,textOptions):plan.layout?page.streamLayoutText(storage,textOptions):page.streamLogicalText(storage,textOptions);
           let lastByte: number | undefined;
           if (!plan.urls) { for await(const bytes of raw){lastByte=bytes.at(-1)??lastByte;yield bytes;} }

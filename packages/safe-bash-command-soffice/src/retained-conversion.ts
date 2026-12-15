@@ -21,6 +21,7 @@ import { retainTextDocx, retainOfficeXml } from "./retained-docx.js";
 import { resolvePath } from "@poe-code/safe-fs/core";
 import { FsError } from "@poe-code/safe-fs/contracts";
 import { writeBytes, type ByteSink } from "safe-bash-contracts/io";
+import { yieldTurn } from "safe-bash-contracts/yield";
 import { writeFileOutput } from "safe-bash-contracts/filesystem-output-budget";
 import type { CommandContext } from "safe-bash-contracts/command";
 import { escapeHtmlText } from "./html.js";
@@ -259,6 +260,18 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
                     yield encoder.encode(escapeHtmlText(decoder.decode(await storage.read(uri.position + offset, Math.min(16384, uri.size - offset)), {stream: true})));
                   }
                   yield encoder.encode(escapeHtmlText(decoder.decode()) + '">');
+                }
+                if (run.image) {
+                  const {position, size, width, height} = run.image;
+                  yield encoder.encode('<img src="data:image/png;base64,');
+                  // Multiples of three keep padding confined to the final bounded chunk.
+                  for (let offset = 0; offset < size; offset += 12288) {
+                    await yieldTurn(signal);
+                    const bytes = await storage.read(position + offset, Math.min(12288, size - offset));
+                    yield encoder.encode(btoa(String.fromCharCode(...bytes)));
+                  }
+                  yield encoder.encode(`" width="${width * 96 / 72}" height="${height * 96 / 72}">`);
+                  continue;
                 }
                 yield encoder.encode(`<span style="color:#${run.color};font-size:${run.size}pt${run.fontFamily ? `;font-family:&quot;${escapeHtmlText(run.fontFamily)}&quot;` : ""}">` + (run.bold ? "<b>" : "") + (run.italic ? "<i>" : "") + (run.underline === 1 ? "<u>" : "") + (run.strike === true ? "<s>" : ""));
                 for await (const bytes of rtf.streamBlock(snapshot, block, run)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })).replaceAll("\n", "<br>"));

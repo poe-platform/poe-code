@@ -215,7 +215,8 @@ export class RetainedRtfText {
       }
       else if (step.kind === "page-break") { tableBlock = undefined; await paragraph(); await paragraph(true); next = steps.next(); }
       else if (step.kind === "picture") {
-        if (pdf) await finishRun(); else await paragraph();
+        const inline = pdf || html && !inRow;
+        if (inline) await finishRun(); else await paragraph();
         if (step.position < 0 || !step.length) throw new Error("Empty RTF PNG picture");
         const imagePosition = storage.allocate(step.binary ? step.length : Math.floor(step.length / 2));
         let imageSize = 0, nibble = -1;
@@ -228,8 +229,8 @@ export class RetainedRtfText {
         }
         if (nibble >= 0 || imageSize < 24) throw new Error("Truncated RTF PNG picture");
         const {width, height, crop} = rtfPictureSize(await storage.read(imagePosition, 24), step.width, step.height, step.scaleX, step.scaleY, step.crop);
-        const images = pdf ? this.inlineImages : this.images;
-        const row = BigInt((pdf ? this.runCount : this.count) * 5);
+        const images = inline ? this.inlineImages : this.images;
+        const row = BigInt((inline ? this.runCount : this.count) * 5);
         await images.set(row, BigInt(imagePosition)); await images.set(row + 1n, BigInt(imageSize));
         await images.set(row + 2n, BigInt(Math.round(width * 20))); await images.set(row + 3n, BigInt(Math.round(height * 20)));
         const cropBytes = new Uint8Array(32), cropView = new DataView(cropBytes.buffer);
@@ -237,7 +238,7 @@ export class RetainedRtfText {
         const cropPosition = storage.allocate(cropBytes.length);
         await storage.write(cropPosition, cropBytes);
         await images.set(row + 4n, BigInt(cropPosition));
-        if (pdf) {
+        if (inline) {
           start ??= length;
           for (const byte of encoder.encode("\ufffc")) { buffer[used++] = byte; length++; if (used === buffer.length) await flush(); }
           end = length;

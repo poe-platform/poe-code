@@ -3846,10 +3846,18 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", man
   for (const b of blocks) {
     let text = "", offset = 0, uri: string | undefined;
     for (const style of b.styles ?? []) {
-      if (!style.uri && !style.fontFamily && !style.size && !style.color && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
+      if (!style.image && !style.uri && !style.fontFamily && !style.size && !style.color && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
       if (uri && (style.start > offset || style.uri !== uri)) { text += "</a>"; uri = undefined; }
       text += escapeText((b.text ?? "").slice(offset, style.start));
       if (style.uri && !uri) { uri = style.uri; text += `<a href="${escapeHtmlText(uri)}">`; }
+      if (style.image) {
+        const {bytes, width, height} = style.image;
+        text += '<img src="data:image/png;base64,';
+        for (let at = 0; at < bytes.length; at += 12288) text += btoa(String.fromCharCode(...bytes.subarray(at, at + 12288)));
+        text += `" width="${width * 96 / 72}" height="${height * 96 / 72}">`;
+        offset = style.end;
+        continue;
+      }
       const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
       text += (css ? `<span style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
         escapeText((b.text ?? "").slice(style.start, style.end)) +
@@ -3936,7 +3944,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
   let row: string[] = [], rowStyles: NonNullable<DocBlock["styles"]>[] = [], widths: number[] = [];
   const paragraph = () => {
     const value = pdf ? text : text.trimEnd();
-    const image = value === "\ufffc" ? styles[0]?.image : undefined;
+    const image = !html && value === "\ufffc" ? styles[0]?.image : undefined;
     if (image) {
       const previous = blocks.at(-1);
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
@@ -4005,7 +4013,8 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
       }
       else if (step.kind === "page-break") { table = undefined; paragraph(); blocks.push({kind: "pageBreak", pageSize}); }
       else if (step.kind === "picture") {
-        if (!pdf) paragraph();
+        const inline = pdf || html && !inRow;
+        if (!inline) paragraph();
         if (step.position < 0 || !step.length) throw new Error("Empty RTF PNG picture");
         const payload = rtfBytes.subarray(step.position, step.position + step.length);
         const decoded = step.binary ? {bytes: payload, nibble: -1} : rtfPictureHex(payload, -1);
@@ -4015,7 +4024,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
         styles.push({bold: false, italic: false, ...styles.at(-1), start: text.length, end: text.length + 1,
           image: {bytes: decoded.bytes, ...dimensions}});
         text += "\ufffc";
-        if (!pdf) paragraph();
+        if (!inline) paragraph();
       }
       else if (step.kind === "text" && step.value === "\n" && (!(pdf || html) || step.paragraphEnd) && !inRow) { table = undefined; paragraph(); }
       else if (step.kind === "text" && (text.length || step.value.trim() || (pdf || html) && step.value === "\n")) {

@@ -266,3 +266,35 @@ test("built discovery and end-of-options retain common names and real failure ca
     await assert.rejects(sdk.extractDocumentText(bytes, context(), { limit: [{ name: "compressedInput", value: 1 }] }), sdk.ResourceLimitError);
   } finally { try { await shell.dispose(); } finally { await fs.destroy(); } }
 });
+
+test("built shell repeats prefixed relationships through the installed DOCX command", async () => {
+  const { shell, fs } = await fixture();
+  const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+  const r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+  const relationships = `<pkg:Relationships xmlns:pkg="http://schemas.openxmlformats.org/package/2006/relationships"><pkg:Relationship Id="link" Type="${r}/hyperlink" Target="https://example.test/harbor" TargetMode="External"/></pkg:Relationships>`;
+  const document = `<w:document xmlns:w="${w}" xmlns:r="${r}" xmlns:v="http://schemas.microsoft.com/office/word/2012/wordml"><w:body><w:sdt><w:sdtPr><w:tag w:val="items"/><v:repeatingSection/></w:sdtPr><w:sdtContent><w:sdt><w:sdtPr><v:repeatingSectionItem/></w:sdtPr><w:sdtContent><w:p><w:hyperlink r:id="link"><w:r><w:t>Harbor</w:t></w:r></w:hyperlink></w:p></w:sdtContent></w:sdt></w:sdtContent></w:sdt></w:body></w:document>`;
+  try {
+    const created = await shell.exec("docx create --content-file content.json -o seed.docx");
+    assert.equal(created.exitCode, 0, created.stderr);
+    const archive = await sdk.readDocumentArchive(new Uint8Array(await readFuseFile(fs, "/work/seed.docx") as Uint8Array), context());
+    const replacement = new Map([
+      ["word/document.xml", document], ["word/_rels/document.xml.rels", relationships]
+    ]);
+    assert.ok([...replacement.keys()].every(name => archive.members.some(member => member.name === name)));
+    await sdk.writeDocumentArchive({ ...archive, members: archive.members.map(member => replacement.has(member.name)
+      ? { ...member, bytes: new TextEncoder().encode(replacement.get(member.name)!) } : member) }, {
+      async write(chunk) { await writeFuseFile(fs, "/work/input.docx", chunk, { flag: "a" }); }
+    }, { order: "input", compression: "store" }, context());
+    const original = await readFuseFile(fs, "/work/input.docx");
+    await writeFuseFile(fs, "/work/records.json", new TextEncoder().encode('[{"values":[]},{"values":[]}]'));
+    for (const operation of ["controls repeat --control 1", "template apply"]) {
+      const result = await shell.exec(`docx ${operation} input.docx --data-file records.json --force -o repeated.docx --json`);
+      assert.equal(result.exitCode, 0, result.stdout + result.stderr);
+      assert.equal(JSON.parse(result.stdout).ok, true);
+      const output = new Uint8Array(await readFuseFile(fs, "/work/repeated.docx") as Uint8Array);
+      assert.equal(sdk.validateDocumentArchive(await sdk.readDocumentArchive(output, context())).valid, true);
+      assert.equal((await sdk.extractDocumentText(output, context())).text, "Harbor\nHarbor");
+      assert.deepEqual(await readFuseFile(fs, "/work/input.docx"), original);
+    }
+  } finally { try { await shell.dispose(); } finally { await fs.destroy(); } }
+});

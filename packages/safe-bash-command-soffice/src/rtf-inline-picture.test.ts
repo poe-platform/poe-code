@@ -96,10 +96,12 @@ for (const route of ["command", "file", "async", "sync"] as const) {
   it(`wraps a large RTF picture and advances following lines without overlap (${route})`, async () => {
     const pdf = await convert(inline.replace("\\picwgoal1600\\pichgoal800", "\\picwgoal9000\\pichgoal2400"));
     const display = pdf.getPage(0).evaluateDisplayList(), image = display.images[0]!;
-    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "BeforeAfter");
+    // RTF keeps the authored spaces even when the picture forces line wrapping.
+    assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "Before  After");
     assert.equal(image.matrix[4], 72); assert.equal(image.matrix[0], 450); assert.equal(image.matrix[3], 120);
-    assert.ok(display.glyphs[0]!.baselineY > image.matrix[5] + image.matrix[3]);
-    assert.ok(display.glyphs[6]!.baselineY + 12 < image.matrix[5]);
+    const text = display.glyphs.filter(glyph => glyph.unicode.trim());
+    assert.ok(text[0]!.baselineY > image.matrix[5] + image.matrix[3]);
+    assert.ok(text[6]!.baselineY + 12 < image.matrix[5]);
   });
 
   it(`reserves the tall inline image height before the next paragraph (${route})`, async () => {

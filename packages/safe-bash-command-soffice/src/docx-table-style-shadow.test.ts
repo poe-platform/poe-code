@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { PdfDocument, type PdfPlacedGlyph, type PdfEvaluatedPath } from "@poe-code/pdf-ast";
+import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -28,26 +28,19 @@ async function convert(input: Uint8Array, route: Route) {
 function geometry(glyph: PdfPlacedGlyph) {
   return {text: glyph.unicode, matrix: glyph.matrix, size: glyph.fontSize, font: glyph.fontName, color: glyph.color, width: glyph.advanceWidth};
 }
-function shadowContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, offset: number, color = 192) {
-  assert.deepEqual(Object.values(path.fillColor!).map(value => Math.round(value * 255)), [color, color, color]);
-  const foreground = glyph.outline!;
-  assert.equal(path.segments.length, foreground.segments.length);
-  for (const [index, segment] of path.segments.entries()) {
-    const original = foreground.segments[index]!;
-    assert.equal(segment.kind, original.kind);
-    for (const key of ["x", "x1", "x2", "y", "y1", "y2"] as const) {
-      if (key in segment && key in original) {
-        const value = (segment as unknown as Record<string, number>)[key]!;
-        const expected = (original as unknown as Record<string, number>)[key]! + (key.startsWith("x") ? offset : -offset);
-        assert.ok(Math.abs(value - expected) < 0.001, `${index}/${key}: ${value} != ${expected}`);
-      }
-    }
-  }
+function shadowGlyph(shadow: PdfPlacedGlyph, glyph: PdfPlacedGlyph, offset: number, color = 192) {
+  assert.deepEqual(shadow.color, {r: color / 255, g: color / 255, b: color / 255});
+  assert.equal(shadow.fontName, glyph.fontName);
+  assert.equal(shadow.fontSize, glyph.fontSize);
+  assert.equal(shadow.unicode, glyph.unicode);
+  assert.deepEqual(shadow.matrix.slice(0, 4), glyph.matrix.slice(0, 4));
+  assert.ok(Math.abs(shadow.matrix[4] - glyph.matrix[4] - offset) < 0.001);
+  assert.ok(Math.abs(shadow.baselineY - glyph.baselineY + offset) < 0.001);
 }
 
 // Recorded controls: @matbee/libreoffice-converter 2.7.2, LibreOffice WASM.
 // Shadows paint RGB(192,192,192), 0.5pt right/down at 12pt. Compare visible
-// contours within this renderer; the reference represents shadows as glyphs.
+// font glyphs and exact shadow colors against the foreground layout.
 for (const route of ["command", "sync"] as const)
 it(`inherits supplied table-style shadow controls (${route})`, async () => {
   const pages = new Map<string, ReturnType<ReturnType<PdfDocument["getPage"]>["evaluateDisplayList"]>>();
@@ -56,12 +49,12 @@ it(`inherits supplied table-style shadow controls (${route})`, async () => {
     const pdf = await convert(input, route);
     assert.equal(pdf.pageCount, 1);
     const page = pdf.getPage(0).evaluateDisplayList();
-    assert.equal(page.glyphs.map(g => g.unicode).join(""), "Mix Ab12".repeat(8));
-    const glyphs = page.glyphs.filter((g, i) => (selected as readonly number[]).includes(Math.floor(i / 8)) && g.unicode !== " ");
-    const paths = page.paths.filter(p => p.fillColor);
+    assert.equal(page.glyphs.filter(g => g.actualText !== "").map(g => g.unicode).join(""), "Mix Ab12".repeat(8));
+    const glyphs = page.glyphs.filter(g => g.actualText !== "").filter((g, i) => (selected as readonly number[]).includes(Math.floor(i / 8)) && g.unicode !== " ");
+    const paths = page.glyphs.filter(g => g.actualText === "" && g.unicode !== " ");
     assert.equal(paths.length, glyphs.length, variant);
-    paths.forEach((path, index) => shadowContour(path, glyphs[index]!, 0.5));
-    if (variant !== "plain") assert.deepEqual(page.glyphs.map(geometry), pages.get("plain")!.glyphs.map(geometry), "foreground and layout preserved");
+    paths.forEach((path, index) => shadowGlyph(path, glyphs[index]!, 0.5));
+    if (variant !== "plain") assert.deepEqual(page.glyphs.filter(g => g.actualText !== "").map(geometry), pages.get("plain")!.glyphs.map(geometry), "foreground and layout preserved");
     pages.set(variant, page);
   }
   assert.deepEqual(pages.get("whole")!.paths, pages.get("direct-all")!.paths);
@@ -78,11 +71,11 @@ function authored({base = '<w:rPr><w:shadow/></w:rPr>', derived = '', look = 'w:
 function selectedShadows(pdf: PdfDocument, selected: readonly number[], otherTable = false) {
   assert.equal(pdf.pageCount, 1);
   const page = pdf.getPage(0).evaluateDisplayList();
-  assert.equal(page.glyphs.map(g => g.unicode).join(""), `Before${"H".repeat(8)}${otherTable ? "Other" : ""}After`);
-  const glyphs = page.glyphs.filter(g => g.unicode === "H");
-  const paths = page.paths.filter(p => p.fillColor);
+  assert.equal(page.glyphs.filter(g => g.actualText !== "").map(g => g.unicode).join(""), `Before${"H".repeat(8)}${otherTable ? "Other" : ""}After`);
+  const glyphs = page.glyphs.filter(g => g.actualText !== "" && g.unicode === "H");
+  const paths = page.glyphs.filter(g => g.actualText === "" && g.unicode !== " ");
   assert.equal(paths.length, selected.length, "only selected cells paint shadows");
-  selected.forEach((cell, index) => shadowContour(paths[index]!, glyphs[cell]!, 0.5));
+  selected.forEach((cell, index) => shadowGlyph(paths[index]!, glyphs[cell]!, 0.5));
 }
 const conditional = (value: string, region = "firstRow") => `<w:tblStylePr w:type="${region}"><w:rPr><w:shadow w:val="${value}"/></w:rPr></w:tblStylePr>`;
 for (const route of ["command", "sync"] as const) {

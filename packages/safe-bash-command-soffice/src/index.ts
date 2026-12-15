@@ -10,7 +10,7 @@ import { docxFitWidth, docxTypographicSpaces } from "./docx-pdf-font.js";
 import { docxFitSpacing, sameDocxRunProperties } from "./docx-run-size.js";
 import { sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
-import { docxShadowColor, docxTextShadow, docxUnderlineShadow } from "./docx-shadow.js";
+import { docxShadowColor, docxUnderlineShadow } from "./docx-shadow.js";
 import {docxReliefUnderline} from "./docx-emboss.js";
 import { drawOutlinedText } from "./docx-text-outline.js";
 import { docxScript, docxPosition } from "./docx-font-height.js";
@@ -3417,17 +3417,23 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               page.drawRect({x, y: baseline - descent, width: advance, height: ascent + descent, fill: typeof active.highlight === "string" ? rgb(parseInt(active.highlight.slice(0, 2), 16) / 255, parseInt(active.highlight.slice(2, 4), 16) / 255, parseInt(active.highlight.slice(4, 6), 16) / 255) : rgb(1, 1, 0)});
               draws++;
             }
-            if (active?.shadow && !active.emboss && !active.imprint) {
-              const shadowX = x + leadingTracking;
-              const content = page.getContentAst();
-              for (const shadow of docxTextShadow(value, shadowX, y, size, !!active.bold, !!active.italic, active.fontFamily, active.color, scale, spacing, false, size, integerPaintWidths)) {
-                content.push(shadow); draws++;
-              }
-              page.setContentAst(content);
-            }
             const foreground = (active?.emboss || active?.imprint) && (!active.color || active.color === "000000") ? "FFFFFF" : active?.color;
             let reliefStart = page.getContentAst().length;
             const paintCellText = (text: string, characterX: number) => {
+              if (active?.shadow && !active.emboss && !active.imprint) {
+                const offset = docxShadowOffset(size, !!active.bold, !!active.italic, active.fontFamily);
+                const gray = docxShadowColor(active.color ?? "000000");
+                const shadowX = characterX + textOriginOffset + offset;
+                page.drawText(text, {x: shadowX, y: y - offset, size, font, color: rgb(gray, gray, gray)});
+                const content = page.getContentAst(), drawing = content.pop()!;
+                // Keep the intended gray at full precision, as in the story painter.
+                if (drawing.kind === "graphics-group") for (const [index, op] of drawing.ops.entries())
+                  if (op.kind === "state-op" && op.operator === "rg") drawing.ops[index] = {...op, operands: [gray, gray, gray].map(value => ({...cosNumber(value), raw: String(value)}))};
+                content.splice(reliefStart++, 0, {kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
+                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, shadowX * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                ]}]});
+                page.setContentAst(content); draws++;
+              }
               const textOptions = {x: characterX + textOriginOffset, y, size, font, color: foreground
                 ? rgb(parseInt(foreground.slice(0, 2), 16) / 255, parseInt(foreground.slice(2, 4), 16) / 255, parseInt(foreground.slice(4, 6), 16) / 255) : rgb(0, 0, 0)};
               if (active?.outline && !active.emboss && !active.imprint) drawOutlinedText(page, text, textOptions);

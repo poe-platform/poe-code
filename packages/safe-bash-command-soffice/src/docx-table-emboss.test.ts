@@ -34,32 +34,30 @@ it(`preserves table emboss ${name} (${route})`, async () => {
   const pdf = await convert(await input(name), route), display = pdf.getPage(0).evaluateDisplayList();
   const enabled = ["direct", "inherited", "small"].includes(name);
   assert.equal(pdf.pageCount, 1);
-  assert.equal(display.glyphs.map(g => g.unicode).join(""), "Before HH HH AfterSecond body paragraph.");
-  assert.equal(display.paths.length, enabled ? 4 : 0);
-  const letters = display.glyphs.filter(g => g.unicode === "H");
-  for (const [index, glyph] of display.glyphs.entries()) {
+  const glyphs = display.glyphs.filter(g => g.actualText !== "");
+  const shadows = display.glyphs.filter(g => g.actualText === "" && g.unicode !== " ");
+  assert.equal(pdf.extractText().split("HH HH").length, 2);
+  assert.equal(glyphs.map(g => g.unicode).join(""), "Before HH HH AfterSecond body paragraph.");
+  assert.equal(display.paths.length, 0);
+  assert.equal(shadows.length, enabled ? 4 : 0);
+  const letters = glyphs.filter(g => g.unicode === "H");
+  for (const [index, glyph] of glyphs.entries()) {
     assert.deepEqual(glyph.color, enabled && index >= 7 && index <= 11 ? {r: 1, g: 1, b: 1} : {r: 0, g: 0, b: 0});
   }
   assert.ok(letters.every(g => g.fontSize === (name === "small" ? 12 : 24)));
-  const painted = display.operations!.flatMap(op => op.kind === "path" ? [op.value] : op.kind === "glyph" && op.value.outline ? [op.value.outline] : []);
-  for (const [i, path] of display.paths.entries()) {
-    const foreground = letters[i]!.outline!;
-    assert.deepEqual(path.fillColor, {r: 0, g: 0, b: 0});
-    assert.equal(path.segments.length, foreground.segments.length);
-    for (const [j, point] of path.segments.entries()) {
-      const main = foreground.segments[j]!;
-      assert.equal(point.kind, main.kind);
-      if ("x" in point && "x" in main) {
-        assert.ok(Math.abs(point.x - main.x - 0.3) < 0.00001);
-        assert.ok(Math.abs(point.y - main.y + 0.3) < 0.00001);
-      }
-    }
-    assert.ok(painted.indexOf(path) < painted.indexOf(foreground));
+  for (const [i, shadow] of shadows.entries()) {
+    const foreground = letters[i]!;
+    assert.deepEqual(shadow.color, {r: 0, g: 0, b: 0});
+    assert.equal(shadow.fontName, foreground.fontName);
+    assert.equal(shadow.fontSize, foreground.fontSize);
+    assert.ok(Math.abs(shadow.matrix[4] - foreground.matrix[4] - 0.3) < 0.00001);
+    assert.ok(Math.abs(shadow.baselineY - foreground.baselineY + 0.3) < 0.00001);
+    assert.ok(display.operations!.findIndex(op => op.value === shadow) < display.operations!.findIndex(op => op.value === foreground));
   }
   if (enabled && name !== "small") {
     const plain = (await convert(await input("plain"), route)).getPage(0).evaluateDisplayList();
     const geometry = (glyphs: typeof display.glyphs) => glyphs.map(g => ({text: g.unicode, matrix: g.matrix, font: g.fontName, size: g.fontSize, outline: g.outline?.segments}));
-    assert.deepEqual(geometry(display.glyphs), geometry(plain.glyphs));
+    assert.deepEqual(geometry(glyphs), geometry(plain.glyphs));
   }
 });
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage"] as const)

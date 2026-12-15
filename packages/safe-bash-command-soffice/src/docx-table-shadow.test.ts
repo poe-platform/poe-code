@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { CosByteLexer, parseContentOperators, PdfDocument, type PdfPlacedGlyph, type PdfEvaluatedPath } from "@poe-code/pdf-ast";
+import { CosByteLexer, parseContentOperators, PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
@@ -28,21 +28,14 @@ async function convert(input: Uint8Array, route: Route) {
 function geometry(glyph: PdfPlacedGlyph) {
   return {text: glyph.unicode, matrix: glyph.matrix, size: glyph.fontSize, font: glyph.fontName, color: glyph.color, width: glyph.advanceWidth};
 }
-function shadowContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, offset: number, color = 192) {
-  assert.deepEqual(Object.values(path.fillColor!).map(value => Math.round(value * 255)), [color, color, color]);
-  const foreground = glyph.outline!;
-  assert.equal(path.segments.length, foreground.segments.length);
-  for (const [index, segment] of path.segments.entries()) {
-    const original = foreground.segments[index]!;
-    assert.equal(segment.kind, original.kind);
-    for (const key of ["x", "x1", "x2", "y", "y1", "y2"] as const) {
-      if (key in segment && key in original) {
-        const value = (segment as unknown as Record<string, number>)[key]!;
-        const expected = (original as unknown as Record<string, number>)[key]! + (key.startsWith("x") ? offset : -offset);
-        assert.ok(Math.abs(value - expected) < 0.001, `${index}/${key}: ${value} != ${expected}`);
-      }
-    }
-  }
+function shadowGlyph(shadow: PdfPlacedGlyph, glyph: PdfPlacedGlyph, offset: number, color = 192) {
+  assert.deepEqual(shadow.color, {r: color / 255, g: color / 255, b: color / 255});
+  assert.equal(shadow.fontName, glyph.fontName);
+  assert.equal(shadow.fontSize, glyph.fontSize);
+  assert.equal(shadow.unicode, glyph.unicode);
+  assert.deepEqual(shadow.matrix.slice(0, 4), glyph.matrix.slice(0, 4));
+  assert.ok(Math.abs(shadow.matrix[4] - glyph.matrix[4] - offset) < 0.001);
+  assert.ok(Math.abs(shadow.baselineY - glyph.baselineY + offset) < 0.001);
 }
 
 // Recorded LibreOffice WASM 24.8.8.0, converter 2.7.2, core
@@ -55,7 +48,7 @@ for (const variant of route === "command" || route === "sync"
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-table-shadow/shadow-context-next-table-${variant}.docx`, import.meta.url)));
     const pdf = await convert(input, route);
     assert.equal(pdf.pageCount, 1);
-    const page = pdf.getPage(0), display = page.evaluateDisplayList(), {glyphs} = display;
+    const page = pdf.getPage(0), display = page.evaluateDisplayList(), glyphs = display.glyphs.filter(g => g.actualText !== "");
     assert.equal(glyphs.map(g => g.unicode).join(""), "Before HH HH AfterSecond body paragraph.");
     assert.equal(page.extractText().split("HH HH").length, 2, "authored text occurs once");
     assert.ok(Math.abs(glyphs[7]!.matrix[4] - 128.8) < 0.11);
@@ -70,10 +63,10 @@ for (const variant of route === "command" || route === "sync"
       assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
       if (glyph.unicode === "H") assert.equal(glyph.fontSize, variant === "small" ? 12 : 24);
     }
-    const shadows = display.paths.filter(path => path.fillColor);
+    const shadows = display.glyphs.filter(g => g.actualText === "" && g.unicode !== " ");
     assert.equal(shadows.length, ["plain", "off", "reset"].includes(variant) ? 0 : 4);
     for (const [index, path] of shadows.entries()) {
-      shadowContour(path, target[index]!, variant === "small" ? 0.5 : 1.1);
+      shadowGlyph(path, target[index]!, variant === "small" ? 0.5 : 1.1);
       const operations = display.operations!;
       assert.ok(operations.findIndex(op => op.value === path) < operations.findIndex(op => op.value === target[index]), "shadow paints before foreground");
     }
@@ -104,11 +97,11 @@ it(`preserves table shadow geometry with tracking ${spacing}, scaling, position 
   assert.equal(actual.pageCount, plain.pageCount);
   assert.ok(actual.extractText().includes("Note"));
   const display = actual.getPage(0).evaluateDisplayList(), control = plain.getPage(0).evaluateDisplayList();
-  assert.deepEqual(display.glyphs.map(geometry), control.glyphs.map(geometry));
-  const target = display.glyphs.filter(g => g.unicode === "H"), shadows = display.paths.filter(p => p.fillColor && p.segments.some(segment => segment.kind === "move"));
+  assert.deepEqual(display.glyphs.filter(g => g.actualText !== "").map(geometry), control.glyphs.map(geometry));
+  const target = display.glyphs.filter(g => g.actualText !== "" && g.unicode === "H"), shadows = display.glyphs.filter(g => g.actualText === "" && g.unicode !== " ");
   assert.ok(new Set(target.map(g => g.baselineY)).size > 1, "wrapped table text");
   assert.equal(shadows.length, 12, "reset and adjacent text have no shadow");
-  for (const [index, path] of shadows.entries()) shadowContour(path, target[index]!, 1.1, 0);
+  for (const [index, path] of shadows.entries()) shadowGlyph(path, target[index]!, 1.1, 0);
 });
 
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage"] as const)
@@ -158,4 +151,43 @@ it(`keeps table shadow conversion bounded and atomic (${failure})`, async t => {
     if (failure !== "none") assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
   } finally { await fs.destroy(); }
+});
+
+for (const route of ["command", "sync"] as const)
+for (const direction of ["", "tbRl", "btLr"])
+it(`reuses mixed cell fonts, styles, colors and decorations (${route}, ${direction || "horizontal"})`, async () => {
+  const input = (shadow: boolean) => createStoredZipArchive({
+    "word/document.xml": encode(`<w:document xmlns:w="${namespace}"><w:body><w:p><w:r><w:t>Before</w:t></w:r></w:p>
+      <w:tbl><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="4000" w:hRule="exact"/></w:trPr><w:tc>
+      <w:tcPr>${direction ? `<w:textDirection w:val="${direction}"/>` : ""}</w:tcPr><w:p>${[
+        ['Arial', '<w:b/>', '000000', '<w:u w:val="single"/>'],
+        ['Times New Roman', '<w:i/>', '3466A3', '<w:strike/>'],
+        ['Courier New', '<w:b/><w:i/>', 'CC0000', '<w:outline/>']
+      ].map(([font, style, color, decoration]) => `<w:r><w:rPr><w:rFonts w:ascii="${font}"/><w:sz w:val="22"/>${style}${decoration}<w:color w:val="${color}"/><w:w w:val="125"/><w:spacing w:val="-10"/><w:position w:val="4"/>${shadow ? '<w:shadow/>' : ''}</w:rPr><w:t>tt</w:t></w:r>`).join('')}</w:p>
+      </w:tc></w:tr></w:tbl><w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>`)
+  });
+  const pdf = await convert(input(true), route), plain = await convert(input(false), route);
+  assert.equal(pdf.extractText(), plain.extractText());
+  const display = pdf.getPage(0).evaluateDisplayList(), control = plain.getPage(0).evaluateDisplayList();
+  const foreground = display.glyphs.filter(g => g.actualText !== "");
+  assert.deepEqual(foreground.map(geometry), control.glyphs.map(geometry));
+  assert.deepEqual(display.paths, control.paths, "decorations unchanged");
+  const targets = foreground.filter(g => g.unicode === "t" && g.fontName.includes("Liberation"));
+  const shadows = display.glyphs.filter(g => g.actualText === "");
+  assert.equal(targets.length, 6);
+  assert.equal(shadows.length, 6);
+  assert.equal(new Set(shadows.map(g => g.fontName)).size, 3);
+  for (const [index, shadow] of shadows.entries()) {
+    const target = targets[index]!;
+    assert.equal(shadow.fontName, target.fontName);
+    assert.equal(shadow.fontSize, target.fontSize);
+    assert.equal(shadow.unicode, target.unicode);
+    assert.deepEqual(shadow.matrix.slice(0, 4), target.matrix.slice(0, 4));
+    const gray = index < 2 ? 192 / 255 : 0;
+    assert.deepEqual(shadow.color, {r: gray, g: gray, b: gray});
+    const dx = direction === "tbRl" ? -0.5 : 0.5, dy = direction === "btLr" ? 0.5 : -0.5;
+    assert.ok(Math.abs(shadow.matrix[4] - target.matrix[4] - dx) < 0.001);
+    assert.ok(Math.abs(shadow.matrix[5] - target.matrix[5] - dy) < 0.001);
+    assert.ok(display.operations!.findIndex(op => op.value === shadow) < display.operations!.findIndex(op => op.value === target));
+  }
 });

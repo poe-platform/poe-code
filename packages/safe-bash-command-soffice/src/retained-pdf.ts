@@ -7,7 +7,7 @@ import { docxFitWidth, docxTypographicSpaces } from "./docx-pdf-font.js";
 import { docxFitSpacing, sameDocxRunProperties } from "./docx-run-size.js";
 import { packRunBorder, unpackRunBorder, sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
-import { docxShadowColor, docxTextShadow, docxUnderlineShadow } from "./docx-shadow.js";
+import { docxShadowColor, docxUnderlineShadow } from "./docx-shadow.js";
 import {docxReliefUnderline} from "./docx-emboss.js";
 import { rectanglePdfPath } from "./rectangle-pdf-path.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
@@ -910,16 +910,6 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   : docxHighlightMetrics(portionSize, bold, italic, family);
                 await pdf.append(`ET\nq\n${matrix} cm\n${typeof highlighted === "string" ? [0, 2, 4].map(i => parseInt(highlighted.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${runX} ${runY - descent} ${width} ${ascent + descent} re f\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
-              if (shadow && !emboss && !imprint) {
-                const shadowX = runX + leadingTracking;
-                await pdf.append(`ET\nq\n${matrix} cm\n`);
-                for (const path of docxTextShadow(chunk, shadowX, runY + rise, size, bold, italic, family, color, scale, spacing, false, size, integerPaintWidths)) {
-                  signal.throwIfAborted();
-                  await pdf.append(serializeContentAst([path]));
-                }
-                await pdf.append(`\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
-              }
-              if (outlined && !emboss && !imprint) await pdf.append(`2 Tr\n0.25 w\n${textPaint} RG\n1 1 1 rg\n`);
               const startX = runX;
               const paintText = async (relief = false) => {
                 if (characterSpacing || emphasis) {
@@ -952,17 +942,20 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   }
                 } else { runX += await pdf.text(chunk, bold, size, italic, family, 0, undefined, integerPaintWidths) * scale; previousSpacing = 0; previousCharacter = chunk.at(-1)!; }
               };
-              if (emboss || imprint) {
-                const offset = imprint ? -0.3 : 0.3;
-                const relief = textPaint === "0 0 0" || textPaint === "1 1 1" ? "0 0 0" : "0.7529411764705882 0.7529411764705882 0.7529411764705882";
+              if (shadow || emboss || imprint) {
+                const ordinaryShadow = shadow && !emboss && !imprint;
+                const offset = ordinaryShadow ? docxShadowOffset(size, bold, italic, family) : imprint ? -0.3 : 0.3;
+                const gray = docxShadowColor(color ?? "000000");
+                const relief = ordinaryShadow ? `${gray} ${gray} ${gray}` : textPaint === "0 0 0" || textPaint === "1 1 1" ? "0 0 0" : "0.7529411764705882 0.7529411764705882 0.7529411764705882";
                 const [a, b, c, d, e, f] = transform;
                 const reliefMatrix = [a, b, c, d, e! + textOriginOffset + (a! - c!) * offset, f! + (b! - d!) * offset].join(" ");
                 const savedSpacing = previousSpacing, savedCharacter = previousCharacter;
                 await pdf.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n${relief} rg\nBT\n${reliefMatrix} Tm\n${runX} ${runY} Td\n`);
                 await paintText(true);
                 runX = startX; previousSpacing = savedSpacing; previousCharacter = savedCharacter;
-                await pdf.append(`ET\nQ\nEMC\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n${textPaint === "0 0 0" ? "1 1 1" : textPaint} rg\n`);
+                await pdf.append(`ET\nQ\nEMC\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n${!ordinaryShadow && textPaint === "0 0 0" ? "1 1 1" : textPaint} rg\n`);
               }
+              if (outlined && !emboss && !imprint) await pdf.append(`2 Tr\n0.25 w\n${textPaint} RG\n1 1 1 rg\n`);
               await paintText();
               // Keep formatting portions and decorations on the existing layout grid.
               // Only the glyphs within each portion use the embedded paint advances.

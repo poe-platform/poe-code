@@ -53,13 +53,13 @@ export function docxEmbeddedFont(style: keyof typeof calcFontData | "UnicodeBold
     return font;
   }
   const data = family === "Arial" ? calcFontData : family === "Times New Roman" ? calcSerifFontData : family === "Courier" ? calcMonoFontData : family === "NotoSerif" ? docxNotoSerifFontData : family === "Carlito" ? pptxCarlitoFontData : family === "Caladea" ? docxCaladeaFontData : undefined;
-  const integerWidths = bodyPaint && (family === "Arial" || family === "Times New Roman") && style !== "Unicode" && style !== "UnicodeBold";
+  const integerWidths = bodyPaint && (family === "Arial" || family === "Times New Roman" || family === "Carlito") && style !== "Unicode" && style !== "UnicodeBold";
   const key = (style === "UnicodeBold" ? style : data && (style !== "Unicode" || family === "Courier") ? `${family}${style}` : style) + (integerWidths ? "Body" : "");
   let font = fonts.get(key);
   if (!font) {
     const bytes = readZipArchiveEntries(Uint8Array.from(atob((style === "UnicodeBold" ? docxBoldUnicodeFontData : style === "Unicode" && family === "Courier" ? docxMonoUnicodeFontData : data && style !== "Unicode" ? data[style] : calcFontData[style]).zip), char => char.charCodeAt(0))).get("font.ttf")!;
     font = parseTrueTypeFont(bytes);
-    if ((family === "Arial" || family === "Times New Roman") && style !== "Unicode" && style !== "UnicodeBold") {
+    if (integerWidths || (family === "Arial" || family === "Times New Roman") && style !== "Unicode" && style !== "UnicodeBold") {
       // Simple-script painting can use Writer's integer division of embedded
       // hmtx advances. Layout and shaping retain their existing metrics.
       const parsed = font, widths = new Map<number, number>();

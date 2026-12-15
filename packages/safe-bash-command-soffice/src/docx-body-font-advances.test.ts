@@ -127,7 +127,7 @@ it(`preserves mixed-face paint positions and decoration at 9 and 18pt (${route})
   }
 });
 
-for (const fixture of ["docx-body-font-advances/arial-t-c1", "docx-body-tracking-layout/body"])
+for (const fixture of ["docx-body-font-advances/arial-t-c1", "docx-body-tracking-layout/body", "docx-carlito-widths/bold"])
 for (const failure of ["none", "input limit", "output limit", "cancellation", "storage", "publication"] as const)
 it(`keeps ${fixture} painting bounded and atomic on ${failure}`, async t => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/${fixture}.docx`, import.meta.url)));

@@ -1,8 +1,9 @@
 import { utf8ByteLength, bytesFrom } from "safe-bash-byte-engine";
+import type { ColumnDefinition } from "./options.js";
 import type { Cell } from "./display.js";
 import { ColumnBudget } from "./internal.js";
 
-export async function jsonOutput(rows: readonly Cell[][], names: readonly string[], tableName: string, budget: ColumnBudget, columns: readonly number[] = names.map((_, index) => index)): Promise<void> {
+export async function jsonOutput(rows: readonly Cell[][], names: readonly string[], tableName: string, budget: ColumnBudget, columns: readonly number[] = names.map((_, index) => index), definitions: readonly ColumnDefinition[] = []): Promise<void> {
   const lower = (value: string): string => Array.from(value, character => character >= "A" && character <= "Z" ? character.toLowerCase() : character).join("");
   { const w = budget.work(names.length); if (w) await w; }
   const keys = columns.map(index => JSON.stringify(lower(names[index] ?? "")));
@@ -15,7 +16,14 @@ export async function jsonOutput(rows: readonly Cell[][], names: readonly string
     for (let index = 0; index < keys.length; index++) {
       { const s = budget.step(); if (s) await s; }
       const entry = row[columns[index]!];
-      const value = entry?.text ? JSON.stringify(entry.text) : "null";
+      const text = entry?.text ?? "";
+      const type = definitions[columns[index]!]?.jsonType ?? "string";
+      let value = text ? JSON.stringify(text) : "null";
+      if (type === "number") value = text || "null";
+      else if (type === "boolean") value = !text || "0Nn".includes(text[0]!) ? "false" : "true";
+      // column does not install a custom wrap callback: upstream emits a
+      // single string element for both array types, even array-number.
+      else if (type === "array-string" || type === "array-number") value = `[\n             ${value}\n         ]`;
       await budget.text(`         ${keys[index]}: ${value}${index + 1 < keys.length ? "," : ""}\n`);
     }
     await budget.text(`      }${rowIndex + 1 < rows.length ? "," : "\n"}`);

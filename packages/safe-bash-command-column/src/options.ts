@@ -73,7 +73,10 @@ export interface ParsedOptions {
   readonly definitions: readonly ColumnDefinition[];
 }
 
+export type ColumnJsonType = "string" | "number" | "boolean" | "array-string" | "array-number";
+
 export interface ColumnDefinition {
+  readonly jsonType: ColumnJsonType;
   readonly name: string;
   readonly named: boolean;
   readonly flags: readonly string[];
@@ -125,8 +128,14 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
       if (definitions.length >= limits.maxFields) usage("column definitions exceed configured field limit");
       let name = "", named = false, width = 0;
       const flags: string[] = [];
+      let jsonType: ColumnJsonType = "string";
       for (const property of value.split(",")) {
         if (property.startsWith("name=")) { name = property.slice(5); named = true; }
+        else if (property.startsWith("json=")) {
+          const type = property.slice(5);
+          if (type !== "string" && type !== "number" && type !== "boolean" && type !== "array-string" && type !== "array-number") usage(`unsupported JSON type: ${type}`);
+          jsonType = type;
+        }
         else if (property.startsWith("width=")) {
           const value = property.slice(6);
           if (!value || value.split(".").length > 2 || Array.from(value).some(character => character !== "." && (character < "0" || character > "9"))) usage("invalid column width");
@@ -139,7 +148,7 @@ export function parse(args: readonly string[], limits: ColumnLimits): ParsedOpti
         else if (["right", "trunc", "wrap"].includes(property)) flags.push(property);
         else usage(`unsupported column property: ${property}`);
       }
-      definitions.push({ name, named, flags, width });
+      definitions.push({ name, named, flags, width, jsonType });
     }
     else {
       if (value === "unlimited") { width = 0; return; }

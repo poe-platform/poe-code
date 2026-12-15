@@ -154,7 +154,7 @@ export async function configuredTable(rows: readonly Cell[][], naturalWidths: re
   for (let index = 0; index < count; index++) if (!included.has(index)) ordered.push(index);
   const columns = ordered.filter(index => !flags[index]!.has("hide"));
   if (options.json) {
-    await jsonOutput(rows, options.names, options.tableName, budget, columns);
+    await jsonOutput(rows, options.names, options.tableName, budget, columns, options.definitions);
     return;
   }
   if (!columns.length) {

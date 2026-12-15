@@ -40,4 +40,6 @@ Use `-C name=ITEM,width=12 -C name=COUNT,right` to add column width hints. Absol
 
 Use `-c 0` or `-c unlimited` to remove the table output-width restriction, including with wrapping and truncation options. In list mode these values print one record per line. Configured resource limits still apply.
 
+Use `-J -C name=COUNT,json=number` for typed JSON. Column definitions accept `json=string` (the default), `number`, `boolean`, `array-string`, and `array-number`. Numbers retain their input spelling and precision. Booleans are false for empty values or values beginning with `0`, `N`, or `n`; other values are true. Like util-linux 2.39.3 column, both array types contain a single string value (or null for an empty cell).
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

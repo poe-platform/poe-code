@@ -250,7 +250,8 @@ fn fdf(
 ) -> Result<(), String> {
     let mut cur = Cursor(bytes);
     let mut roots = Vec::new();
-    let mut ids = BTreeMap::new();
+    let mut trailer = None;
+    let mut after_trailer = false;
     let mut tokens = Tokens::new(bytes.len() + 1);
     loop {
         cur.skip();
@@ -263,10 +264,12 @@ fn fdf(
             cur = next;
         }
         if let Some(v) = cur.value(0, &mut tokens, false) {
-            if let Value::Dict(_) = v {
-                if let Some((n, _)) = id {
-                    ids.insert(n, roots.len());
-                }
+            if after_trailer && v.get(b"Root").is_some() {
+                trailer = Some(roots.len());
+            }
+            after_trailer =
+                id.is_none() && matches!(&v, Value::Word(w) if w.as_ref() == b"trailer");
+            if id.is_some() || matches!(v, Value::Dict(_)) {
                 roots.push((id, v));
             }
         } else if tokens.remaining == 0 {
@@ -275,15 +278,47 @@ fn fdf(
             return Err("Failed to open form data file: malformed FDF. No output created.".into());
         }
     }
+    // References include their generation; indirect arrays are objects too.
+    let objects: BTreeMap<_, _> = roots
+        .iter()
+        .filter_map(|(id, v)| id.map(|id| (id, v)))
+        .collect();
+    fn resolve<'a, 'b>(
+        v: &'a Value<'b>,
+        objects: &BTreeMap<(usize, usize), &'a Value<'b>>,
+    ) -> Option<&'a Value<'b>> {
+        match v {
+            Value::Ref(id) => objects.get(id).copied(),
+            _ => Some(v),
+        }
+    }
+    let fields = if let Some(index) = trailer {
+        // A declared root is authoritative even if missing, empty or unresolved.
+        roots[index]
+            .1
+            .get(b"Root")
+            .and_then(|v| resolve(v, &objects))
+            .and_then(|v| v.get(b"FDF"))
+            .and_then(|v| resolve(v, &objects))
+            .and_then(|v| v.get(b"Fields"))
+    } else {
+        roots.iter().find_map(|(_, v)| {
+            v.get(b"FDF")
+                .and_then(|v| resolve(v, &objects))
+                .and_then(|v| v.get(b"Fields"))
+                .or_else(|| v.get(b"Fields"))
+        })
+    };
+    let structured = trailer.is_some() || fields.is_some();
     let mut children = BTreeSet::new();
-    fn mark(v: &Value, children: &mut BTreeSet<usize>) {
+    fn mark(v: &Value, children: &mut BTreeSet<(usize, usize)>) {
         match v {
             Value::Dict(d) => {
                 for (k, v) in d {
                     if k.as_ref() == b"Kids"
                         && let Value::Array(a) = v
                     {
-                        children.extend(a.iter().filter_map(|x| x.reference().map(|r| r.0)));
+                        children.extend(a.iter().filter_map(Value::reference));
                     }
                     mark(v, children)
                 }
@@ -296,71 +331,77 @@ fn fdf(
             _ => (),
         }
     }
-    for (_, v) in &roots {
-        mark(v, &mut children);
+    let mut stack = Vec::new();
+    if structured {
+        if let Some(v @ Value::Array(_)) = fields.and_then(|v| resolve(v, &objects)) {
+            stack.push((v, Rc::new(String::new()), 0));
+        }
+    } else {
+        // Preserve standalone dictionaries when no catalog selects a field graph.
+        for (_, v) in &roots {
+            mark(v, &mut children);
+        }
+        for (id, v) in roots.iter().rev() {
+            if !id.is_some_and(|id| children.contains(&id)) {
+                stack.push((v, Rc::new(String::new()), 0));
+            }
+        }
     }
     let mut seen = BTreeSet::new();
-    let mut stack = Vec::new();
-    for (id, v) in &roots {
-        if id.is_some_and(|id| children.contains(&id.0) || seen.contains(&id.0)) {
-            continue;
+    while let Some((v, prefix, depth)) = stack.pop() {
+        if depth > 64 {
+            return Err("PDF form field depth limit exceeded".into());
         }
-        stack.push((v, Rc::new(String::new()), 0));
-        while let Some((v, prefix, depth)) = stack.pop() {
-            if depth > 64 {
-                return Err("PDF form field depth limit exceeded".into());
+        match v {
+            Value::Ref(id) => {
+                if seen.insert(*id)
+                    && let Some(v) = objects.get(id)
+                {
+                    stack.push((v, prefix, depth + 1));
+                }
             }
-            match v {
-                Value::Ref((n, _)) => {
-                    if seen.insert(*n)
-                        && let Some(&idx) = ids.get(n)
-                    {
-                        stack.push((&roots[idx].1, prefix, depth + 1));
-                    }
+            Value::Array(a) => {
+                for child in a.iter().rev() {
+                    stack.push((child, prefix.clone(), depth + 1));
                 }
-                Value::Array(a) => {
-                    for child in a.iter().rev() {
-                        stack.push((child, prefix.clone(), depth + 1));
-                    }
-                }
-                Value::Dict(d) => {
-                    let mut name = prefix;
-                    if let Some(part) = v.get(b"T").and_then(text).filter(|x| !x.is_empty()) {
-                        if !name.is_empty() {
-                            Rc::make_mut(&mut name).push('.');
-                        }
-                        Rc::make_mut(&mut name).push_str(&part);
-                    }
-                    if !name.is_empty()
-                        && let Some(v) = v.get(b"V")
-                    {
-                        let input = match v {
-                            Value::Array(a) => {
-                                Some(Input::Values(a.iter().filter_map(text).collect()))
-                            }
-                            Value::Word(w) if w.as_ref() == b"true" || w.as_ref() == b"false" => {
-                                Some(Input::Check(w.as_ref() == b"true"))
-                            }
-                            Value::Word(_) if v.number().is_some() => {
-                                Some(Input::Text(v.number().unwrap().to_string()))
-                            }
-                            Value::Word(_) => text(v).map(Input::state),
-                            _ => text(v).map(|s| Input::Values(vec![s])),
-                        };
-                        if let Some(input) = input {
-                            put(&name, input, false)?;
-                        }
-                    }
-                    for (k, child) in d.iter().rev() {
-                        if matches!(k.as_ref(), b"FDF" | b"Fields" | b"Kids")
-                            || matches!(child, Value::Dict(_))
-                        {
-                            stack.push((child, name.clone(), depth + 1));
-                        }
-                    }
-                }
-                _ => (),
             }
+            Value::Dict(d) => {
+                let mut name = prefix;
+                if let Some(part) = v.get(b"T").and_then(text).filter(|x| !x.is_empty()) {
+                    if !name.is_empty() {
+                        Rc::make_mut(&mut name).push('.');
+                    }
+                    Rc::make_mut(&mut name).push_str(&part);
+                }
+                if !name.is_empty()
+                    && let Some(v) = v.get(b"V")
+                {
+                    let input = match v {
+                        Value::Array(a) => Some(Input::Values(a.iter().filter_map(text).collect())),
+                        Value::Word(w) if w.as_ref() == b"true" || w.as_ref() == b"false" => {
+                            Some(Input::Check(w.as_ref() == b"true"))
+                        }
+                        Value::Word(_) if v.number().is_some() => {
+                            Some(Input::Text(v.number().unwrap().to_string()))
+                        }
+                        Value::Word(_) => text(v).map(Input::state),
+                        _ => text(v).map(|s| Input::Values(vec![s])),
+                    };
+                    if let Some(input) = input {
+                        put(&name, input, false)?;
+                    }
+                }
+                for (k, child) in d.iter().rev() {
+                    if k.as_ref() == b"Kids"
+                        || !structured
+                            && (matches!(k.as_ref(), b"FDF" | b"Fields")
+                                || matches!(child, Value::Dict(_)))
+                    {
+                        stack.push((child, name.clone(), depth + 1));
+                    }
+                }
+            }
+            _ => (),
         }
     }
     Ok(())

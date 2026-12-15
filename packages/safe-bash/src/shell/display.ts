@@ -33,7 +33,7 @@ export function commandText(command: Command, indent: string): string {
     if (redirect.implicitPipeline) continue;
     const defaultDescriptor = redirect.operator.startsWith("<") ? 0 : 1;
     const descriptor = typeof redirect.descriptor === "string" ? `{${redirect.descriptor}}` : redirect.descriptor;
-    text += ` ${descriptor === defaultDescriptor ? "" : descriptor}${redirect.operator} ${spelling(redirect.target)}${redirect.move ? "-" : ""}`;
+    text += ` ${descriptor === defaultDescriptor ? "" : descriptor}${redirect.operator} ${spelling(redirect.target)}`;
     if (redirect.document) text += `\n${redirect.document.body}${redirect.document.delimiter}\n`;
   }
   return text;

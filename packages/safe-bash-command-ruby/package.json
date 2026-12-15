@@ -17,6 +17,7 @@
   },
   "files": [
     "dist",
+    "!dist/runtime/sha256",
     "LICENSE",
     "README.md",
     "THIRD_PARTY_LICENSES.txt"
@@ -34,6 +35,7 @@
   "devDependencies": {
     "tar": "7.5.22",
     "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz",
-    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22"
+    "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.22",
+    "binaryen": "https://registry.npmjs.org/binaryen/-/binaryen-132.0.0.tgz"
   }
 }

@@ -22,7 +22,7 @@ try {
   // Rescue and ensure must not catch or postpone host interruption.
   const loop = '$stdout.sync=true; puts "loop-started"; begin; loop {}; rescue Exception; retry; ensure; loop {}; end';
   const scenario = process.argv[2];
-  assert.ok(['deadline', 'abort', 'filesystem', 'stdin', 'shared'].includes(scenario));
+  assert.ok(['deadline', 'abort', 'filesystem', 'stdin', 'shared', 'repeated'].includes(scenario));
   if (scenario === 'deadline') {
     const deadline = await execute(loop, { command: createRubyCommand({ limits: { timeoutMs: 3000 } }) });
     assert.equal(deadline.exitCode, 1);
@@ -105,6 +105,8 @@ puts JSON.generate([6*7, File.exist?("/etc/passwd"), ENV.key?("RUBY_HOST_SECRET_
         }
       } });
       assert.equal(shared.exitCode, 0, shared.stderr);
+      // Leave room for the other language runtimes in a 2 GiB host process.
+      assert.ok(process.resourceUsage().maxRSS < 1024 * 1024, 'tiny Ruby workload must stay below 1 GiB RSS');
       assert.equal(shared.stdout, 'ready\nselected source\nwritten\nhost write\nreadonly\n[42,false,false]\n');
       assert.ok(ready && observed && reads > 0);
       assert.equal(decoder.decode(await readFuseFile(source, '/target.rb')), 'selected source');
@@ -112,6 +114,30 @@ puts JSON.generate([6*7, File.exist?("/etc/passwd"), ENV.key?("RUBY_HOST_SECRET_
       delete process.env.RUBY_HOST_SECRET_SENTINEL;
       await fs.destroy(); await target.forget(); await source.destroy();
     }
+  }
+  if (scenario === 'repeated') {
+    const isolated = createMemoryFuseFileSystem();
+    const command = createRubyCommand();
+    let opened = 0, released = 0;
+    try {
+      for (const [iteration, core] of [memory, isolated].entries()) {
+        await writeFuseFile(core, '/owned', encoder.encode('initial'));
+        const fs = { ...core,
+          async open(...args) { const result = await core.open(...args); opened++; return result; },
+          async release(...args) { await core.release(...args); released++; },
+        };
+        const result = await execute(`
+puts defined?($private_state) || "fresh"; $private_state = 42
+puts File.exist?("/private"); Dir.mkdir("/private")
+$held = File.open("/owned", "w"); $held.write("${iteration}"); $held.flush
+exit ${iteration}
+`, { command, fs });
+        assert.deepEqual(result, { exitCode: iteration, stdout: 'fresh\nfalse\n', stderr: '' });
+        assert.equal(decoder.decode(await readFuseFile(core, '/owned')), String(iteration));
+        assert.ok(opened > iteration);
+        assert.equal(released, opened, 'command completion releases every owned filesystem handle');
+      }
+    } finally { await isolated.destroy(); }
   }
   console.log(`Ruby ${scenario} passed`);
 } finally { await memory.destroy(); }

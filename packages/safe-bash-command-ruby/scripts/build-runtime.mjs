@@ -8,9 +8,11 @@ import { stripWasmDebug } from '../../../scripts/strip-wasm-debug.mjs';
 
 const target = new URL('../dist/runtime/', import.meta.url);
 const digest = '6c24914c201019e8b39ee132d02dd96ff79e50a515621a6927b44cbcde5d9766';
+const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'));
+const revision = createHash('sha256').update(digest).update(manifest.devDependencies.binaryen).update('O2').digest('hex');
 let current;
 try { current = await readFile(new URL('sha256', target), 'utf8'); } catch (error) { if (error.code !== 'ENOENT') throw error; }
-if (current !== digest) {
+if (current !== revision) {
   const response = await fetch('https://github.com/ruby/ruby.wasm/releases/download/2.10.1/ruby-4.0-wasm32-unknown-wasip1-full.tar.gz');
   if (!response.ok) throw new Error(`Ruby runtime download failed: ${response.status}`);
   const bytes = new Uint8Array(await response.arrayBuffer());
@@ -21,14 +23,23 @@ if (current !== digest) {
   await pipeline(Readable.from([bytes]), x({ cwd: fileURLToPath(target), strip: 1,
     filter: path => path.startsWith(prefix + 'lib/') || path === prefix + 'bin/ruby' }));
   await rename(new URL('usr/local/bin/ruby', target), new URL('ruby.wasm', target));
-  await writeFile(new URL('sha256', target), digest);
+  // Keep installed libraries and gem specifications, not download or linker inputs.
+  for (const path of ['usr/local/lib/libruby-static.a', 'usr/local/lib/ruby/gems/4.0.0/cache']) {
+    await rm(new URL(path, target), { recursive: true, force: true });
+  }
+  const wasm = new URL('ruby.wasm', target);
+  const original = await readFile(wasm);
+  const stripped = stripWasmDebug(original);
+  // Optimize before publication: Bun's background Wasm compiler otherwise
+  // allocates large parallel optimization graphs even for a tiny Ruby script.
+  const { default: binaryen } = await import('binaryen');
+  const module = binaryen.readBinary(stripped);
+  try {
+    binaryen.setOptimizeLevel(2);
+    binaryen.setShrinkLevel(0);
+    module.optimize();
+    if (!module.validate()) throw new Error('Invalid optimized Ruby runtime');
+    await writeFile(wasm, module.emitBinary());
+  } finally { module.dispose(); }
+  await writeFile(new URL('sha256', target), revision);
 }
-
-// Keep installed libraries and gem specifications, not download or linker inputs.
-for (const path of ['usr/local/lib/libruby-static.a', 'usr/local/lib/ruby/gems/4.0.0/cache']) {
-  await rm(new URL(path, target), { recursive: true, force: true });
-}
-const wasm = new URL('ruby.wasm', target);
-const original = await readFile(wasm);
-const stripped = stripWasmDebug(original);
-if (stripped !== original) await writeFile(wasm, stripped);

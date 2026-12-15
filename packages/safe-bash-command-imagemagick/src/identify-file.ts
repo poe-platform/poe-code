@@ -123,7 +123,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                 let metadata: ImageMetadata, apngImage: StoredRgbaImage | undefined;
                                 let storedDelay: RetainedImageMetadata["storedDelay"];
                                 const pixels = async (): Promise<StoredRgbaImage> => {
-                                    if (!apng) return decodeFileImage(checked, storage, fs, cwd, signal, options);
+                                    if (!apng) return decodeFileImage(checked, storage, fs, cwd, signal, options, rawInput ? undefined : retained.webp);
                                     if (!apngImage) await readApng(checked, storage, signal, async (image, index, pages) => {
                                         if (index === (page ?? 0)) apngImage = { ...image, format: "apng", pages };
                                     });

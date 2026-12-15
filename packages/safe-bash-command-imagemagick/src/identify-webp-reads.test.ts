@@ -166,3 +166,118 @@ it("retires the WebP metadata when switching inputs within an invocation", async
     expect(open).toHaveBeenCalledTimes(3);
     expect(release).toHaveBeenCalledTimes(3);
 });
+
+// Exceed the input's 4 KiB cache so a complete metadata rescan costs real I/O.
+it("reuses WebP metadata while decoding 100 frames for channel means", async () => {
+    const count = 100, bytes = animation(count), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.webp", bytes);
+    const read = vi.spyOn(fs, "read"), open = vi.spyOn(fs, "open"), release = vi.spyOn(fs, "release"), write = vi.spyOn(fs, "write");
+    const charges: number[] = [];
+    const result = await runIdentifyCli(["+ping", "-format", "%s %[fx:mean.r] %[fx:mean.g] %[fx:mean.b] %T\\n", "/in.webp"], {
+        filesystem: fs, cwd: "/", inputBudget: { check(total) { charges.push(total); } }
+    });
+    expect(result).toEqual({ exitCode: 0, stderr: "", stdout: Array.from({ length: count }, (_, i) =>
+        `${i} ${i % 2 ? "0 0 1 130" : "1 0 0 70"}\n`).join("") });
+    // Frame locating still reads earlier headers; redundant full scans must not.
+    expect(read.mock.calls.reduce((sum, call) => sum + call[3], 0)).toBeLessThan(bytes.length * 50);
+    expect(charges).toEqual([bytes.length]);
+    expect(open).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+    expect(write).not.toHaveBeenCalled();
+    expect(bytes.equals(await readFuseFile(fs, "/in.webp"))).toBe(true);
+});
+
+// Expected colors and timing come from the independently authored red/blue pair.
+it.each(["file", "stdin", "sequential"])("decodes retained WebP selectors from %s", async route => {
+    const bytes = animation(100), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.webp", bytes);
+    if (route === "sequential") vi.spyOn(fs, "fileInfo").mockResolvedValue({ seekable: false });
+    for (const frames of [[99], [99, 0, 42, 99], [4, 3, 2, 1]]) {
+        const selector = frames.length === 4 && frames[0] === 4 ? "4-1" : frames.join(",");
+        const result = await runIdentifyCli(["+ping", "-format", "%s %[fx:mean.r] %[fx:mean.b] %T\\n", `${route === "stdin" ? "webp:-" : "/in.webp"}[${selector}]`],
+            { filesystem: fs, cwd: "/" }, route === "stdin" ? bytes : undefined);
+        expect(result).toEqual({ exitCode: 0, stderr: "", stdout: frames.map((frame, i) =>
+            `${i} ${frame % 2 ? "0 1 130" : "1 0 70"}\n`).join("") });
+    }
+});
+
+it.each(["truncated", "canvas", "index"])("rejects a %s selected WebP frame after metadata admission", async fault => {
+    const bytes = animation(100), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    if (fault === "truncated") bytes.writeUInt32LE(80, 44 + 99 * 48 + 28);
+    if (fault === "canvas") bytes[44 + 99 * 48 + 8] = 2;
+    await writeFuseFile(fs, "/in.webp", bytes);
+    const open = vi.spyOn(fs, "open"), release = vi.spyOn(fs, "release");
+    const result = await runIdentifyCli(["+ping", "-format", "%[fx:mean.r]", `/in.webp[${fault === "index" ? 100 : 99}]`], { filesystem: fs, cwd: "/" });
+    expect(result).toMatchObject({ exitCode: 1, stdout: "" });
+    expect(result.stderr).toContain(fault === "canvas" ? "WebP frame exceeds canvas" : fault === "truncated" ? "Invalid WebP dimensions" : "invalid image index");
+    expect(open).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+});
+
+it.each(["partial", "error", "overread", "cancellation"])("preserves %s during pixels after the WebP metadata scan", async fault => {
+    const bytes = animation(100), fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("WebP pixel read failed");
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.webp", bytes);
+    const original = fs.read.bind(fs), open = vi.spyOn(fs, "open"), release = vi.spyOn(fs, "release");
+    const run = withIdentifyFiles({ filesystem: fs, cwd: "/" }, undefined, controller.signal, async read => {
+        expect(await read("/in.webp", {}, false)).toHaveProperty("metadata.pages", 100);
+        const reads = vi.spyOn(fs, "read").mockImplementation(async (ino, fh, offset, size, options) => {
+            if (fault === "error") throw reason;
+            if (fault === "overread") return new Uint8Array(size + 1);
+            const result = await original(ino, fh, offset, fault === "partial" ? Math.min(size, 7) : size, options);
+            if (fault === "cancellation") controller.abort(reason);
+            return result;
+        });
+        const result = await read("/in.webp", { page: 99 }, false, async (_metadata, _size, pixels) => {
+            const { image, storage } = await pixels();
+            expect(await storage.read(image.position, 4)).toEqual(new Uint8Array([0, 0, 255, 255]));
+            return "blue";
+        });
+        expect(reads).toHaveBeenCalled();
+        return result;
+    });
+    if (fault === "partial") expect(await run).toHaveProperty("formatted", "blue");
+    else if (fault === "overread") await expect(run).rejects.toMatchObject({ code: "EIO" });
+    else await expect(run).rejects.toBe(reason);
+    expect(open).toHaveBeenCalledOnce();
+    expect(release).toHaveBeenCalledOnce();
+});
+
+it("honors changed raw, create and pixel-limit options after admitting WebP metadata", async () => {
+    const fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.webp", pair);
+    await withIdentifyFiles({ filesystem: fs, cwd: "/" }, undefined, new AbortController().signal, async read => {
+        expect(await read("/in.webp", {}, false)).toHaveProperty("metadata.format", "webp");
+        const inspect = async (_metadata: unknown, _size: number, pixels: () => Promise<{ image: { format: string } }>) => (await pixels()).image.format;
+        expect(await read("/in.webp", { raw: { width: 1, height: 1, channels: 3 } }, false, inspect)).toHaveProperty("formatted", "raw");
+        expect(await read("/in.webp", { create: { width: 1, height: 1, channels: 3, background: "red" } }, false, inspect)).toHaveProperty("formatted", "raw");
+        expect(await read("/in.webp", { page: 1, limitInputPixels: 1 }, false, inspect)).toHaveProperty("error.message", "Input image exceeds pixel limit (2x1 > 1)");
+        expect(await read("/in.webp", { page: 1, limitInputPixels: 2 }, false, inspect)).toHaveProperty("formatted", "webp");
+    });
+});
+
+it.each(["mutation", "budget"])("preserves %s checks for WebP pixel inspection", async mode => {
+    const bytes = animation(100), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/in.webp", bytes);
+    const open = vi.spyOn(fs, "open"), release = vi.spyOn(fs, "release"), reason = new Error("input budget exceeded");
+    let changed = false;
+    const result = runIdentifyCli(["+ping", "/in.webp"], { filesystem: fs, cwd: "/",
+        inputBudget: { check(total) { if (mode === "budget" && total > bytes.length - 1) throw reason; } },
+        stdout: { async write() {
+            if (mode === "mutation" && !changed) {
+                changed = true;
+                const replacement = Buffer.from(bytes); replacement[68] = replacement[68]! ^ 1;
+                await writeFuseFile(fs, "/in.webp", replacement);
+            }
+        } }
+    });
+    if (mode === "mutation") await expect(result).rejects.toMatchObject({ code: "EAGAIN" });
+    else await expect(result).rejects.toBe(reason);
+    expect(open).toHaveBeenCalledTimes(mode === "mutation" ? 2 : 1);
+    expect(release).toHaveBeenCalledTimes(open.mock.calls.length);
+});

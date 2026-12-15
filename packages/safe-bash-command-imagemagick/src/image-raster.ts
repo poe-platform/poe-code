@@ -1,4 +1,4 @@
-import { decodeImage, type RgbaImage, type ImageMetadata, decodeImageToStorage, tryPdfDecode, UnsupportedStoredResource, UnsupportedImageFormat, type ImageByteSource, type ImageByteStorage, type SharpInputOptions, type StoredRgbaImage } from "@poe-code/image-ast/portable";
+import { decodeWebpToStorage, decodeImage, type RgbaImage, type ImageMetadata, decodeImageToStorage, tryPdfDecode, UnsupportedStoredResource, UnsupportedImageFormat, type ImageByteSource, type ImageByteStorage, type SharpInputOptions, type StoredRgbaImage } from "@poe-code/image-ast/portable";
 import { magickInput } from "./stored-stack.js";
 import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import type { HueMetadata } from "./colorspace-hue.js";
@@ -27,9 +27,11 @@ export function pngInputMetadata<T extends ImageMetadata & Pick<HueMetadata, "ma
 }
 
 /** Raster file adapters keep PDF indexes and pixels in the caller's storage. */
-export async function decodeFileImage(source: ImageByteSource, storage: ImageByteStorage, filesystem: FuseFileSystem, cwd: string, signal: AbortSignal, options: SharpInputOptions): Promise<StoredRgbaImage> {
+export async function decodeFileImage(source: ImageByteSource, storage: ImageByteStorage, filesystem: FuseFileSystem, cwd: string, signal: AbortSignal, options: SharpInputOptions, webpMetadata?: ImageMetadata): Promise<StoredRgbaImage> {
     try {
-        const image = pngInputMetadata(jpegPalette(await decodeImageToStorage(source, storage, signal, { ...options, hdrPreserveScanlineOrder: true })));
+        const image = pngInputMetadata(jpegPalette(webpMetadata && !options.raw && !options.text && !options.create
+            ? await decodeWebpToStorage(source, storage, signal, options, webpMetadata)
+            : await decodeImageToStorage(source, storage, signal, { ...options, hdrPreserveScanlineOrder: true })));
         // Native WBMP admission compares each dimension with the entire file size.
         if (image.format === "wbmp" && (image.width > source.size || image.height > source.size)) throw new Error("insufficient image data in file");
         // ImageMagick imports WebP milliseconds as centisecond ticks.

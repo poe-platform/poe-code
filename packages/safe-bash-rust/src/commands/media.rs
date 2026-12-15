@@ -7154,7 +7154,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     let mut decode_level = "generalized";
     let mut json_stream_data = "none".to_string();
     let mut json_input = false;
-    let mut update_from_json = Vec::new();
+    let mut update_from_json = None;
     let mut list_att = false;
     let mut show_att: Option<String> = None;
     let mut remove_atts: Vec<String> = Vec::new();
@@ -7402,7 +7402,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             continue;
         }
         if let Some(uf) = a.strip_prefix("--update-from-json=") {
-            update_from_json.push(uf);
+            update_from_json = Some(uf);
             i += 1;
             continue;
         }
@@ -7865,7 +7865,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     let range_error = if (!edits.selections.is_empty() || !edits.layers.is_empty())
         && !check_mode && !show_lin && !check_lin && !show_pages && !show_npages
         && !show_xref && !show_enc && !list_att && show_att.is_none()
-        && show_object.is_none() && json_version.is_none() && !json_input && update_from_json.is_empty()
+        && show_object.is_none() && json_version.is_none() && !json_input && update_from_json.is_none()
     {
         original_bytes.as_deref().filter(|bytes| !is_legacy_pdf(bytes) && pdf_reader::header_version(bytes).is_some())
             .and_then(|bytes| pdf_reader::validate_page_ranges(bytes, primary_arg.as_deref(), &edits, read, &budget.limits).err())
@@ -7913,7 +7913,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
     let mut public_encryption_report = false;
     let mut result = (|| {
         if let Some(error) = range_error { return err_out(&format!("qpdf: {error}\n"), 2); }
-        let mut rebuilt = if json_input && !empty_input || !update_from_json.is_empty() {
+        let mut rebuilt = if json_input && !empty_input || update_from_json.is_some() {
             let name = primary_arg.as_deref().unwrap_or("empty");
             let Some(mut bytes) = original() else {
                 return if primary_arg.is_none() {
@@ -7954,7 +7954,7 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                     Err(e) => return err_out(&format!("qpdf: {name}: {e}\n"), 2),
                 };
             }
-            if !update_from_json.is_empty() {
+            if let Some(path) = update_from_json {
                 if pdf_reader::header_version(&bytes).is_none() {
                     return err_out(
                         &format!("qpdf: {name}: Invalid PDF header: missing %PDF- signature\n"),
@@ -7982,19 +7982,17 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
                         );
                     }
                 };
-                for path in update_from_json {
-                    let source = match acquire(path) {
-                        Ok(Some(b)) => b,
-                        Ok(None) => return err_out(&format!("qpdf: cannot open {path}\n"), 2),
-                        Err(e) => return err_out(&format!("qpdf: {e}\n"), 2),
-                    };
-                    if let Err(e) = graph.apply(&source, &mut acquire, limits.max_output_bytes) {
-                        return err_out(&format!("qpdf: {path}: {e}\n"), 2);
-                    }
+                let source = match acquire(path) {
+                    Ok(Some(b)) => b,
+                    Ok(None) => return err_out(&format!("qpdf: cannot open {path}\n"), 2),
+                    Err(e) => return err_out(&format!("qpdf: {e}\n"), 2),
+                };
+                if let Err(e) = graph.apply(&source, &mut acquire, limits.max_output_bytes) {
+                    return err_out(&format!("qpdf: {path}: {e}\n"), 2);
                 }
                 bytes = match graph.save(limits.max_output_bytes) {
                     Ok(b) => b,
-                    Err(_) => return err_out("shell: line 1: internal error\n", 1),
+                    Err(e) => return err_out(&format!("qpdf: {path}: {e}\n"), 2),
                 };
             }
             Some(bytes)

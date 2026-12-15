@@ -1,0 +1,62 @@
+[
+  {
+    "name": "dangling",
+    "records": "BookmarkBegin\nBookmarkTitle: UNFINISHED\n",
+    "replacement": false
+  },
+  {
+    "name": "missing-page",
+    "records": "BookmarkBegin\nBookmarkTitle: UNFINISHED\nBookmarkLevel: 1\n",
+    "replacement": false
+  },
+  {
+    "name": "missing-level",
+    "records": "BookmarkBegin\nBookmarkTitle: UNFINISHED\nBookmarkPageNumber: 1\n",
+    "replacement": false
+  },
+  {
+    "name": "bad-level",
+    "records": "BookmarkBegin\nBookmarkTitle: UNFINISHED\nBookmarkLevel: nope\nBookmarkPageNumber: 1\n",
+    "replacement": false
+  },
+  {
+    "name": "zero-level",
+    "records": "BookmarkBegin\nBookmarkTitle: UNFINISHED\nBookmarkLevel: 0\nBookmarkPageNumber: 1\n",
+    "replacement": false
+  },
+  {
+    "name": "negative-level",
+    "records": "BookmarkBegin\nBookmarkTitle: UNFINISHED\nBookmarkLevel: -1\nBookmarkPageNumber: 1\n",
+    "replacement": false
+  },
+  {
+    "name": "bad-page",
+    "records": "BookmarkBegin\nBookmarkTitle: UNFINISHED\nBookmarkLevel: 1\nBookmarkPageNumber: nope\n",
+    "replacement": false
+  },
+  {
+    "name": "negative-page",
+    "records": "BookmarkBegin\nBookmarkTitle: UNFINISHED\nBookmarkLevel: 1\nBookmarkPageNumber: -1\n",
+    "replacement": false
+  },
+  {
+    "name": "complete",
+    "records": "BookmarkBegin\nBookmarkTitle: NEW ROOT\nBookmarkLevel: 1\nBookmarkPageNumber: 1\nBookmarkBegin\nBookmarkTitle: NEW CHILD\nBookmarkLevel: 2\nBookmarkPageNumber: 2\n",
+    "replacement": true
+  },
+  {
+    "name": "complete-plus-incomplete",
+    "records": "BookmarkBegin\nBookmarkTitle: NEW ROOT\nBookmarkLevel: 1\nBookmarkPageNumber: 1\nBookmarkBegin\nBookmarkTitle: NEW CHILD\nBookmarkLevel: 2\nBookmarkPageNumber: 2\nBookmarkBegin\nBookmarkTitle: UNFINISHED\n",
+    "replacement": true
+  },
+  {
+    "name": "incomplete-plus-complete",
+    "records": "BookmarkBegin\nBookmarkTitle: UNFINISHED\nBookmarkBegin\nBookmarkTitle: NEW ROOT\nBookmarkLevel: 1\nBookmarkPageNumber: 1\nBookmarkBegin\nBookmarkTitle: NEW CHILD\nBookmarkLevel: 2\nBookmarkPageNumber: 2\n",
+    "replacement": true
+  },
+  {
+    "name": "heading",
+    "records": "BookmarkBegin\nBookmarkTitle: NEW ROOT\nBookmarkLevel: 1\nBookmarkPageNumber: 0\nBookmarkBegin\nBookmarkTitle: NEW CHILD\nBookmarkLevel: 2\nBookmarkPageNumber: 2\n",
+    "replacement": true
+  }
+]

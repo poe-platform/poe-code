@@ -37,10 +37,10 @@ fn rectangle<const N: usize>(s: &str) -> Option<[f64; N]> {
     }
     Some(v)
 }
-fn integer(s: &str) -> f64 {
+fn integer(s: &str) -> Option<f64> {
     let n = s.trim_start_matches(['+', '-']);
     let digits = n.len() - n.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-    s[..s.len() - n.len() + digits].parse().unwrap_or(0.)
+    s[..s.len() - n.len() + digits].parse().ok()
 }
 impl Updates {
     pub(in super::super) fn parse(input: &str, utf8: bool) -> Self {
@@ -56,16 +56,30 @@ impl Updates {
         let mut fields = BTreeMap::new();
         let mut flush = |stanza: &str, f: &mut BTreeMap<&str, &str>| {
             let get = |key| f.get(key).copied().unwrap_or("");
-            let pos = |key| integer(get(key)).clamp(1., 9_007_199_254_740_991.) as usize;
+            let pos = |key| {
+                integer(get(key))
+                    .unwrap_or(0.)
+                    .clamp(1., 9_007_199_254_740_991.) as usize
+            };
             match stanza {
-                "BookmarkBegin" if !get("BookmarkTitle").is_empty() => edits.bookmarks.push((
-                    pos("BookmarkLevel"),
-                    text(get("BookmarkTitle")),
-                    pos("BookmarkPageNumber"),
-                )),
+                "BookmarkBegin" => {
+                    if let (Some(level), Some(page)) = (
+                        integer(get("BookmarkLevel")),
+                        integer(get("BookmarkPageNumber")),
+                    ) && !get("BookmarkTitle").is_empty()
+                        && level > 0.
+                        && page >= 0.
+                    {
+                        edits.bookmarks.push((
+                            level.min(9_007_199_254_740_991.) as usize,
+                            text(get("BookmarkTitle")),
+                            page.min(9_007_199_254_740_991.) as usize,
+                        ));
+                    }
+                }
                 "PageLabelBegin"
-                    if integer(get("PageLabelNewIndex")) > 0.
-                        && integer(get("PageLabelStart")) > 0.
+                    if integer(get("PageLabelNewIndex")).is_some_and(|v| v > 0.)
+                        && integer(get("PageLabelStart")).is_some_and(|v| v > 0.)
                         && matches!(
                             get("PageLabelNumStyle"),
                             "DecimalArabicNumerals"
@@ -85,10 +99,10 @@ impl Updates {
                         ),
                     );
                 }
-                "PageMediaBegin" if integer(get("PageMediaNumber")) >= 1. => {
+                "PageMediaBegin" if integer(get("PageMediaNumber")).unwrap_or(0.) >= 1. => {
                     let g = edits.pages.entry(pos("PageMediaNumber")).or_default();
                     if let Some(v) = f.get("PageMediaRotation") {
-                        let v = integer(v);
+                        let v = integer(v).unwrap_or(0.);
                         g.rotation = Some(if v.is_finite() {
                             (((v / 90. + 0.5).floor() * 90.).rem_euclid(360.)) as i32
                         } else {
@@ -413,7 +427,13 @@ impl Updates {
             let outlines = self
                 .bookmarks
                 .iter()
-                .map(|(l, t, p)| (*l, t.clone(), pages[(*p).min(pages.len()) - 1]))
+                .map(|(l, t, p)| {
+                    (
+                        *l,
+                        t.clone(),
+                        p.checked_sub(1).map(|i| pages[i.min(pages.len() - 1)]),
+                    )
+                })
                 .collect();
             let mut bodies = vec![];
             pdf_render::write_outlines(next, &mut bodies, outlines).map_err(|_| invalid)?;

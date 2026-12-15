@@ -6,7 +6,7 @@ import { runPdftkCli } from "./index.js";
 
 it.each([[], [1], [1, 2, 3, 1, 3, 2, 4, 1], [8, 8, 8, 1, 2], [1, 1, 1, 1]].map(levels => ({ levels })))("retained bookmark edits preserve pdftk hierarchy and bytes for $levels", async ({ levels }) => {
   const original = PdfDocument.create(); original.addPage(); original.addPage(); original.addPage();
-  const bytes = original.save(), bookmarks = levels.map((level, index) => ({ title: `Chapter ${index}`, level, pageNumber: index - 1 }));
+  const bytes = original.save(), bookmarks = levels.map((level, index) => ({ title: `Chapter ${index}`, level, pageNumber: index }));
   const text = bookmarks.map(item => `BookmarkBegin\nBookmarkTitle: ${item.title}\nBookmarkLevel: ${item.level}\nBookmarkPageNumber: ${item.pageNumber}\n`).join("");
   const files = new Map([["in.pdf", bytes], ["info", new TextEncoder().encode(text)]]);
   expect((await runPdftkCli(["in.pdf", "update_info", "info", "output", "out.pdf"], files)).exitCode).toBe(0);

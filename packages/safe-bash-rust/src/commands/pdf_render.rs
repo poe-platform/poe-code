@@ -1079,9 +1079,17 @@ pub(in super::super) fn render_html(
                 PageResource::Font(font) => {
                     fonts += 1;
                     write!(resources, "\n/F{fonts} {id} 0 R").unwrap();
-                    let widths = (32..=255).map(|code| {
-                        if *font == "Courier" { 600 } else { super::pdf_copy::WIDTHS[usize::from(font.contains("Bold"))][code] }
-                    }).map(|width| width.to_string()).collect::<Vec<_>>().join(" ");
+                    let widths = (32..=255)
+                        .map(|code| {
+                            if *font == "Courier" {
+                                600
+                            } else {
+                                super::pdf_copy::WIDTHS[usize::from(font.contains("Bold"))][code]
+                            }
+                        })
+                        .map(|width| width.to_string())
+                        .collect::<Vec<_>>()
+                        .join(" ");
                     bodies.push(format!("<<\n/Type /Font\n/Subtype /Type1\n/BaseFont /{font}\n/Encoding /WinAnsiEncoding\n/FirstChar 32\n/LastChar 255\n/Widths [ {widths} ]\n>>").into_bytes());
                 }
                 PageResource::Link(body) => {
@@ -1110,7 +1118,7 @@ pub(in super::super) fn render_html(
             outlines.extend(
                 headings
                     .iter()
-                    .map(|(level, title)| (*level, title.clone(), (page, 0))),
+                    .map(|(level, title)| (*level, title.clone(), Some((page, 0)))),
             );
         }
         pages.push(format!("{page} 0 R"));
@@ -1127,13 +1135,15 @@ pub(in super::super) fn render_html(
         bodies[0] =
             format!("<<\n/Type /Catalog\n/Pages 2 0 R\n/Outlines {root} 0 R\n>>").into_bytes();
     }
-    write_objects("1.7", &bodies, limit).map(Some).ok_or(OUTPUT_LIMIT)
+    write_objects("1.7", &bodies, limit)
+        .map(Some)
+        .ok_or(OUTPUT_LIMIT)
 }
 
 pub(super) fn write_outlines(
     root: usize,
     bodies: &mut Vec<Vec<u8>>,
-    outlines: Vec<(usize, String, super::ObjectId)>,
+    outlines: Vec<(usize, String, Option<super::ObjectId>)>,
 ) -> Result<(), ()> {
     use super::{
         Value,
@@ -1161,8 +1171,11 @@ pub(super) fn write_outlines(
         let mut dict = vec![
             (b"Title".as_slice().into(), pdf_string::encode(&title)),
             (b"Parent".into(), Value::Ref((root + *parent, 0))),
-            (
-                b"Dest".into(),
+        ];
+        if let Some(page) = page {
+            set(
+                &mut dict,
+                b"Dest",
                 Value::Array(vec![
                     Value::Ref(page),
                     Value::Word(b"/XYZ".as_slice().into()),
@@ -1170,8 +1183,8 @@ pub(super) fn write_outlines(
                     null.clone(),
                     null,
                 ]),
-            ),
-        ];
+            );
+        }
         if *last != 0 {
             set(&mut dicts[*last], b"Next", reference.clone());
             dict.push((b"Prev".into(), Value::Ref((root + *last, 0))));

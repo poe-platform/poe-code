@@ -45,7 +45,13 @@ it.each(["stdin", "encrypted", "empty", "overwrite", "report", "forms", "nested"
     stdin: (async function* () { const buffer = new Uint8Array(97); for (let offset = 0; offset < input.length; offset += buffer.length) { const length = Math.min(buffer.length, input.length - offset); buffer.set(input.subarray(offset, offset + length)); yield buffer.subarray(0, length); } })(),
     stdout: { async write() { throw new Error("unexpected stdout"); } }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
   expect(result.exitCode).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr);
-  for (const [name, bytes] of files) if (name !== "-") expect(await readFuseFile(fs, `/${name}`), name).toEqual(bytes);
+  for (const [name, bytes] of files) if (name !== "-") {
+    const output = await readFuseFile(fs, `/${name}`);
+    if (mode === "encrypted" && name.startsWith("pg_")) {
+      expect(output.subarray(0, 8)).toEqual(input.subarray(0, 8));
+      expect(output.subarray(8), name).toEqual(bytes.subarray(8));
+    } else expect(output, name).toEqual(bytes);
+  }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 

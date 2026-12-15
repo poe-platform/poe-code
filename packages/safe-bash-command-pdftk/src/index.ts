@@ -675,13 +675,11 @@ function setDocumentBookmarks(
       }
     }
     const parentState = stack[stack.length - 1]!;
-    const pageIdx = Math.max(0, Math.min(doc.pageCount - 1, bm.pageNumber - 1));
-    const pageRef = doc.getPage(pageIdx).ref;
-    const itemDict = cosDict({
-      Title: cosString(bm.title),
-      Parent: parentState.ref,
-      Dest: cosArray([pageRef, cosName("XYZ"), { kind: "null" }, { kind: "null" }, { kind: "null" }]),
-    });
+    const itemDict = cosDict({ Title: cosString(bm.title), Parent: parentState.ref });
+    if (bm.pageNumber !== 0) {
+      const pageIdx = Math.max(0, Math.min(doc.pageCount - 1, bm.pageNumber - 1));
+      dictSet(itemDict, "Dest", cosArray([doc.getPage(pageIdx).ref, cosName("XYZ"), { kind: "null" }, { kind: "null" }, { kind: "null" }]));
+    }
     const itemRef = doc.cos.allocateObject(itemDict);
     const prevSibling = parentState.children[parentState.children.length - 1];
     if (prevSibling) {
@@ -701,8 +699,8 @@ function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): voi
   let mode: "none" | "info" | "bookmark" | "pagelabel" | "pagemedia" = "none";
   let curKey = "";
   let bmTitle = "";
-  let bmLevel = 1;
-  let bmPage = 1;
+  let bmLevel: number | undefined;
+  let bmPage: number | undefined;
   const bookmarks: Array<{ title: string; level: number; pageNumber: number }> = [];
 
   let plNewIndex: number | undefined;
@@ -724,8 +722,8 @@ function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): voi
   let pdfId1Hex: string | undefined;
 
   const flushStanza = () => {
-    if (mode === "bookmark" && bmTitle) {
-      bookmarks.push({ title: bmTitle, level: Math.max(1, bmLevel), pageNumber: Math.max(1, bmPage) });
+    if (mode === "bookmark" && bmTitle && bmLevel !== undefined && bmLevel > 0 && bmPage !== undefined && bmPage >= 0) {
+      bookmarks.push({ title: bmTitle, level: bmLevel, pageNumber: bmPage });
     } else if (mode === "pagelabel" && plNewIndex !== undefined && plNewIndex > 0 && plStart !== undefined && plStart > 0 && (plStyle === "NoNumber" || Object.hasOwn(PAGE_LABEL_STYLE_TO_PDF, plStyle))) {
       pageLabels.set(plNewIndex - 1, {
         start: plStart,
@@ -739,8 +737,8 @@ function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): voi
       if (pmCropBox !== undefined) pageCropBoxes.set(pmNumber, pmCropBox);
     }
     bmTitle = "";
-    bmLevel = 1;
-    bmPage = 1;
+    bmLevel = undefined;
+    bmPage = undefined;
     plNewIndex = undefined;
     plStart = undefined;
     plPrefix = "";
@@ -800,9 +798,9 @@ function applyUpdateInfoText(doc: PdfDocument, text: string, utf8: boolean): voi
       bmTitle = line.slice("BookmarkTitle:".length).trim();
       if (!utf8) bmTitle = decodePdftkEntities(bmTitle);
     } else if (mode === "bookmark" && line.startsWith("BookmarkLevel:")) {
-      bmLevel = Number.parseInt(line.slice("BookmarkLevel:".length).trim(), 10) || 1;
+      bmLevel = Number.parseInt(line.slice("BookmarkLevel:".length).trim(), 10);
     } else if (mode === "bookmark" && line.startsWith("BookmarkPageNumber:")) {
-      bmPage = Number.parseInt(line.slice("BookmarkPageNumber:".length).trim(), 10) || 1;
+      bmPage = Number.parseInt(line.slice("BookmarkPageNumber:".length).trim(), 10);
     } else if (mode === "pagelabel" && line.startsWith("PageLabelNewIndex:")) {
       plNewIndex = Number.parseInt(line.slice("PageLabelNewIndex:".length).trim(), 10);
     } else if (mode === "pagelabel" && line.startsWith("PageLabelStart:")) {

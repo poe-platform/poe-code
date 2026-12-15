@@ -1105,7 +1105,7 @@ impl PageOutput {
                 ancestor_levels[level] = parent_level + usize::from(page.is_some());
                 if let Some(&id) = page {
                     source.objects.tokens.reserve(title.len().saturating_add(64)).ok_or(INVALID)?;
-                    outlines.push((parent_level + 1, title.clone(), (id, 0)));
+                    outlines.push((parent_level + 1, title.clone(), Some((id, 0))));
                 }
             }
         }

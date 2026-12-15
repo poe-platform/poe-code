@@ -26,7 +26,25 @@ it.each(["plain", "page", "end", "duplicates", "missing", "stdin", "empty", "com
   const guarded = new Proxy(fs, { get(owner, key) { if (key === "readFile" || key === "writeFile") return () => { throw new Error("whole-file I/O forbidden"); }; const value = Reflect.get(owner, key); return typeof value === "function" ? value.bind(owner) : value; } });
   const carrier = createCommandArguments(args); let stderr = "";
   const result = await createPdftkCommand({ limits: { maxInputBytes: input.length + payload.length } }).execute({ command: "pdftk", args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded, signal: new AbortController().signal, stdin: (async function* () { yield payload; })(), stdout: { async write() {} }, stderr: { async write(bytes) { stderr += new TextDecoder().decode(bytes); } } });
-  expect(result.exitCode).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr); expect(await readFuseFile(fs, "/out.pdf")).toEqual(files.get("out.pdf")); expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
+  expect(result.exitCode).toBe(expected.exitCode); expect(stderr).toBe(expected.stderr);
+  const output = await readFuseFile(fs, "/out.pdf");
+  if (mode === "direct" || mode === "indirect") {
+    // The retained writer sorts existing keys and may inline the Names array.
+    const updated = PdfDocument.load(output);
+    const names = updated.cos.resolveDict(dictGet(updated.cos.resolveDict(updated.cos.rootRef)!, "Names"))!;
+    const tree = updated.cos.resolveDict(dictGet(names, "EmbeddedFiles"))!;
+    const pairs = updated.cos.resolveArray(dictGet(tree, "Names"))!.items;
+    expect(pairs).toHaveLength(4);
+    expect(pairs[0]).toMatchObject({ kind: "string", bytes: cosString("data.bin").bytes });
+    expect(pairs[2]).toMatchObject({ kind: "string", bytes: cosString("existing").bytes });
+    expect(updated.cos.resolveDict(pairs[3])!.entries).toEqual([]);
+    const unpacked = new Map([["out.pdf", output]]);
+    expect((await runPdftkCli(["out.pdf", "unpack_files"], unpacked)).exitCode).toBe(0);
+    expect(unpacked.get("data.bin")).toEqual(payload);
+    expect(updated.pageCount).toBe(doc.pageCount);
+    for (let i = 0; i < doc.pageCount; i++) expect(updated.getPage(i).getRawContentStream()).toEqual(doc.getPage(i).getRawContentStream());
+  } else expect(output).toEqual(files.get("out.pdf"));
+  expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);
 });
 
 it.each(["api", "command"])("sorts embedded file keys by PDF string bytes through the %s", async mode => {

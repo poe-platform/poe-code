@@ -93,8 +93,8 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
   let mode: "none" | "info" | "bookmark" | "pagelabel" | "pagemedia" = "none";
   let curKey: string | (() => AsyncIterable<string>) = "";
   let bmTitle: string | (() => AsyncIterable<string>) = "";
-  let bmLevel = 1;
-  let bmPage = 1;
+  let bmLevel: number | undefined;
+  let bmPage: number | undefined;
   const pending: RetainedInfoUpdate[] = [];
 
   let plNewIndex: number | undefined;
@@ -109,8 +109,8 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
   let pmCropBox: [number, number, number, number] | undefined;
 
   const flushStanza = async () => {
-    if (mode === "bookmark" && bmTitle) {
-      pending.push({ kind: "bookmark", title: bmTitle, level: Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, bmLevel)), pageNumber: Math.min(Number.MAX_SAFE_INTEGER, Math.max(1, bmPage)) });
+    if (mode === "bookmark" && bmTitle && bmLevel !== undefined && bmLevel > 0 && bmPage !== undefined && bmPage >= 0) {
+      pending.push({ kind: "bookmark", title: bmTitle, level: Math.min(Number.MAX_SAFE_INTEGER, bmLevel), pageNumber: Math.min(Number.MAX_SAFE_INTEGER, bmPage) });
     } else if (mode === "pagelabel" && plNewIndex !== undefined && plNewIndex > 0 && plStart !== undefined && plStart > 0 && (plStyle === "NoNumber" || Object.hasOwn(styles, plStyle))) {
       // Caller-backed identities sort labels by page and replace earlier stanzas.
       const prefix = await texts.append(typeof plPrefix === "string" ? plPrefix : plPrefix());
@@ -124,8 +124,8 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
       if (pmCropBox !== undefined) pending.push({ kind: "page", pageNumber: pmNumber, property: "crop", values: pmCropBox });
     }
     bmTitle = "";
-    bmLevel = 1;
-    bmPage = 1;
+    bmLevel = undefined;
+    bmPage = undefined;
     plNewIndex = undefined;
     plStart = undefined;
     plPrefix = "";
@@ -156,8 +156,8 @@ export async function* retainedInfoUpdates(chunks: AsyncIterable<Uint8Array>, si
         continue;
       }
       if ("integer" in raw) {
-        if (mode === "bookmark" && raw.integer === "BookmarkLevel:") bmLevel = raw.value || 1;
-        else if (mode === "bookmark" && raw.integer === "BookmarkPageNumber:") bmPage = raw.value || 1;
+        if (mode === "bookmark" && raw.integer === "BookmarkLevel:") bmLevel = raw.value;
+        else if (mode === "bookmark" && raw.integer === "BookmarkPageNumber:") bmPage = raw.value;
         else if (mode === "pagelabel" && raw.integer === "PageLabelNewIndex:") plNewIndex = raw.value;
         else if (mode === "pagelabel" && raw.integer === "PageLabelStart:") plStart = raw.value;
         else if (mode === "pagemedia" && raw.integer === "PageMediaNumber:") pmNumber = raw.value || 0;

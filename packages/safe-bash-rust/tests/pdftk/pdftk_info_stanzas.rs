@@ -150,3 +150,127 @@ fn pdftk_info_keys_flush_bookmark_label_and_page_media_stanzas() {
         );
     }
 }
+
+#[test]
+fn pdftk_incomplete_bookmarks_skip_records_without_losing_other_updates() {
+    use mcp_protocol_rust::json::{self, Value};
+    let Value::Array(cases) = json::parse(
+        include_bytes!("../../../safe-bash-command-pdftk/src/fixtures/incomplete-bookmarks.json"),
+        Default::default(),
+    )
+    .unwrap() else {
+        panic!("expected cases");
+    };
+    let (mut shell, fs) = Shell::with_memory_fs();
+    let source = document();
+    run_fuse_future(write_fuse_file(
+        &fs.fuse(),
+        b"/in",
+        &source,
+        &Default::default(),
+    ))
+    .unwrap();
+    for operation in ["update_info", "update_info_utf8"] {
+        for case in &cases {
+            let text = |key| {
+                let Value::String(value) = case.get(key).unwrap() else {
+                    panic!("expected string");
+                };
+                String::from_utf16(value).unwrap()
+            };
+            let name = text("name");
+            let replacement = case.get("replacement") == Some(&Value::Bool(true));
+            let data = format!(
+                "InfoBegin\nInfoKey: Title\nInfoValue: NEW\n{}",
+                text("records")
+            );
+            run_fuse_future(write_fuse_file(
+                &fs.fuse(),
+                b"/info",
+                data.as_bytes(),
+                &Default::default(),
+            ))
+            .unwrap();
+            let result = shell
+                .exec(&format!("pdftk /in {operation} /info output /out"))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{operation} {name}: {}", result.stderr);
+            let report = shell.exec("pdftk /out dump_data_utf8").unwrap();
+            assert_eq!(report.exit_code, 0);
+            for expected in [
+                "InfoKey: Title\nInfoValue: NEW\n",
+                "InfoKey: Author\nInfoValue: Preserved author\n",
+                "PageLabelPrefix: Original label\n",
+            ] {
+                assert!(
+                    report.stdout.contains(expected),
+                    "{operation} {name}: {}",
+                    report.stdout
+                );
+            }
+            assert!(
+                !report.stdout.contains("UNFINISHED"),
+                "{operation} {name}: {}",
+                report.stdout
+            );
+            if replacement {
+                assert!(
+                    report
+                        .stdout
+                        .contains("BookmarkTitle: NEW ROOT\nBookmarkLevel: 1\n")
+                );
+                assert!(report.stdout.contains(
+                    "BookmarkTitle: NEW CHILD\nBookmarkLevel: 2\nBookmarkPageNumber: 1\n"
+                ));
+                assert!(!report.stdout.contains("Original chapter"));
+                let parent = shell.exec("qpdf /out --show-object=10").unwrap();
+                assert_eq!(parent.exit_code, 0);
+                assert!(parent.stdout.contains("/First 11 0 R"));
+                assert_eq!(
+                    parent.stdout.contains("/Dest"),
+                    name != "heading",
+                    "{}",
+                    parent.stdout
+                );
+                assert!(!parent.stdout.contains("/A "));
+            } else {
+                assert!(report.stdout.contains(
+                    "BookmarkTitle: Original chapter\nBookmarkLevel: 1\nBookmarkPageNumber: 1\n"
+                ));
+                let before = shell.exec("qpdf /in --show-object=1").unwrap();
+                let after = shell.exec("qpdf /out --show-object=1").unwrap();
+                assert_eq!(before.stdout, after.stdout);
+            }
+            for object in ["2", "3", "4 --filtered-stream-data", "5", "6", "7"] {
+                let before = shell
+                    .exec(&format!("qpdf /in --show-object={object}"))
+                    .unwrap();
+                let after = shell
+                    .exec(&format!("qpdf /out --show-object={object}"))
+                    .unwrap();
+                assert_eq!((before.exit_code, after.exit_code), (0, 0));
+                assert_eq!(
+                    before.stdout, after.stdout,
+                    "{operation} {name}: object {object}"
+                );
+            }
+            let info = shell.exec("qpdf /out --show-object=8").unwrap();
+            for expected in [
+                "/Count 42",
+                "/Flag true",
+                "/Kind /Custom",
+                "/Values [ 1 (two) ]",
+            ] {
+                assert!(
+                    info.stdout.contains(expected),
+                    "{operation} {name}: {}",
+                    info.stdout
+                );
+            }
+            assert_eq!(
+                run_fuse_future(read_fuse_file(&fs.fuse(), b"/in", &Default::default())).unwrap(),
+                source
+            );
+        }
+    }
+}

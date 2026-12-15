@@ -62,7 +62,14 @@ it.each(["cat", "shuffle"].flatMap(operation => ["bookmarks", "name-title", "mis
   if (expectedError) await expect(execution).rejects.toMatchObject({ message: (expectedError as Error).message });
   else {
     const result = await execution; expect(result.exitCode, stderr).toBe(expected!.exitCode); expect(stderr).toBe(expected!.stderr);
-    if (result.exitCode === 0) expect(await readFuseFile(fs, "/out.pdf")).toEqual(files.get("out.pdf"));
+    if (result.exitCode === 0) {
+      const output = await readFuseFile(fs, "/out.pdf");
+      if (mode === "encrypted") {
+        // Retained copies preserve the encrypted source's PDF 2.0 header.
+        expect(new TextDecoder().decode(output.subarray(0, 8))).toBe("%PDF-2.0");
+        expect(output.subarray(8)).toEqual(files.get("out.pdf")!.subarray(8));
+      } else expect(output).toEqual(files.get("out.pdf"));
+    }
     else { expect(files.has("out.pdf")).toBe(false); await expect(statFusePath(fs, "/out.pdf")).rejects.toMatchObject({ code: "ENOENT" }); }
   }
   expect(await readFuseDirectory(fs, "/scratch")).toEqual([]);

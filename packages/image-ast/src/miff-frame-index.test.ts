@@ -1,3 +1,4 @@
+import { defaultRuntime } from "@poe-code/compression";
 import { deflateSync } from "node:zlib";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/core";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
@@ -162,4 +163,15 @@ it.each(["cancel", "malformed"])("releases spilled MIFF backing after a later %s
         expect(created).toHaveBeenCalledOnce();
     } finally { await storage.close(); }
     expect(released).toHaveBeenCalledOnce();
+});
+
+
+it("yields cooperatively while reading large MIFF profiles", async () => {
+    const bytes = frame(0), start = bytes.indexOf(Buffer.from([58, 26])) + 2;
+    const profile = Buffer.alloc(32768), size = Buffer.alloc(4); size.writeUInt32BE(profile.length);
+    const input = source(Buffer.concat([bytes.subarray(0, start), size, profile, bytes.subarray(start + 7)]));
+    const controller = new AbortController(), reason = new Error("cancel profile work");
+    const turn = vi.spyOn(defaultRuntime, "yieldTurn").mockImplementation(async () => { controller.abort(reason); throw reason; });
+    try { await expect(createMiffMetadataReader(input, backing(), controller.signal)).rejects.toBe(reason); }
+    finally { turn.mockRestore(); }
 });

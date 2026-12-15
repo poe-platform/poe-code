@@ -33,6 +33,7 @@ export async function createMiffMetadataReader(source: ImageByteSource, storage:
                 const { offset, length } = next.value;
                 const bytes = length === 1 ? offset < source.size ? Uint8Array.of((await reader.at(offset))!) : new Uint8Array() : length <= 4096 ? await reader.read(offset, length) : await source.read(offset, length, io);
                 signal.throwIfAborted();
+                if (length > 1) await defaultRuntime.yieldTurn(signal);
                 next = steps.next(bytes);
             }
         }
@@ -72,6 +73,7 @@ export async function createMiffMetadataReader(source: ImageByteSource, storage:
                 const { offset, length } = next.value;
                 const bytes = length === 1 ? start + offset < source.size ? Uint8Array.of((await reader.at(start + offset))!) : new Uint8Array() : length <= 4096 ? await reader.read(start + offset, length) : await source.read(start + offset, length, io);
                 signal.throwIfAborted();
+                if (length > 1) await defaultRuntime.yieldTurn(signal);
                 next = steps.next(bytes);
             }
             const { delay: ignoredDelay, ...metadata } = next.value.metadata;

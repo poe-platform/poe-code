@@ -13,6 +13,7 @@ import { shellValueByteLength } from "safe-bash-contracts/value";
 import { decodeBytes,encodeBytes,latin1Bytes,latin1Text } from "safe-bash-io-engine/byte-encoding";
 import { Budget,ProgramError,byteString,bytes,input,virtualPath,write } from "safe-bash-io-engine/commands/text-programs/shared";
 import { BytePattern as Pattern,substitute } from "safe-bash-regex-engine/text/regex";
+import { decodeByteText,encodeByteText } from "safe-bash-regex-engine/text/byte-text";
 import { TimeZone, nanosecondsPerSecond } from "safe-bash-calendar-engine/time-env/calendar";
 import { formatDate } from "safe-bash-calendar-engine/time-env/format";
 import { AwkPipes } from "./awk-pipes.js";
@@ -1521,8 +1522,31 @@ export class AwkRuntime {
       }
       return numeric(source.length === 0 ? 0 : source.indexOf(needle) + 1);
     }
-    if (name === "tolower") return string(this.asText(first).replace(/[A-Z]/gu, character => character.toLowerCase()));
-    if (name === "toupper") return string(this.asText(first).replace(/[a-z]/gu, character => character.toUpperCase()));
+    if (name === "tolower" || name === "toupper") {
+      const source = this.asText(first), upper = name === "toupper";
+      const env = this.context.env, locale = env.LC_ALL || env.LC_CTYPE || env.LANG;
+      const unicode = !this.budget.regexByteMode && locale !== "C" && locale !== "POSIX";
+      this.budget.step(source.length);
+      const characters = unicode ? decodeByteText(source, this.budget).text : source;
+      let result = "";
+      for (const character of characters) {
+        this.budget.step();
+        const code = character.codePointAt(0)!;
+        let converted = character;
+        if (unicode || code < 128) {
+          converted = upper ? character.toUpperCase() : character.toLowerCase();
+          // AWK uses one-character mappings, without full-case expansions or
+          // contextual final sigma. Unicode's simple exceptions are dotted I
+          // and Greek letters with iota subscript.
+          if (!upper && character === "İ") converted = "i";
+          else if (upper && code >= 0x1f80 && code <= 0x1fa7 && (code & 15) < 8) converted = String.fromCodePoint(code + 8);
+          else if (upper && (code === 0x1fb3 || code === 0x1fc3 || code === 0x1ff3)) converted = String.fromCodePoint(code + 9);
+          else if ([...converted].length !== 1) converted = character;
+        }
+        result = this.budget.check(result + (unicode ? encodeByteText(converted) : converted));
+      }
+      return string(result);
+    }
     if (name === "system") {
       if (!this.context.invoke) throw new ProgramError("system requires virtual command invocation");
       const command = textDecoder.decode(latin1Bytes(this.asText(first)));

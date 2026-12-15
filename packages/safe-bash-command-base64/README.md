@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 ## Behavior and limits
 
-Use `-d` to decode, `-i` to ignore non-alphabet characters, and `-w0` to disable line wrapping. Set `limits.maxInputBytes` to bound input consumption. Base64 is a reversible representation, not encryption.
+Use `-d` to decode, `-i` to ignore non-alphabet characters, and `-w0` to disable line wrapping. Invalid options, wrap sizes, and extra operands return exit status `1`, matching GNU coreutils. Set `limits.maxInputBytes` to bound input consumption. Base64 is a reversible representation, not encryption.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

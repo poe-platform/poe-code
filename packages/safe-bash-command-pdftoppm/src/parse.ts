@@ -58,7 +58,9 @@ export interface PdftoppmPlan {
   readonly transparent: boolean;
   readonly progress: boolean;
   readonly quiet: boolean;
+  readonly jpegOptimize: boolean;
   readonly jpegQuality: number;
+  readonly jpegProgressive: boolean;
   readonly jpegColorSpace: "rgb" | "cmyk";
   readonly tiffCompression: "none" | "packbits" | "deflate" | "lzw" | "jpeg";
   readonly antialiasText: boolean;
@@ -100,6 +102,8 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
     let progress = false;
     let quiet = false;
     let jpegQuality = 75;
+    let jpegOptimize = false;
+    let jpegProgressive = false;
     let jpegColorSpace: "rgb" | "cmyk" = "rgb";
     let tiffCompression: "none" | "packbits" | "deflate" | "lzw" | "jpeg" = "none";
     let antialiasText = true;
@@ -198,6 +202,13 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
                 if (++cooperativeWork % 64 === 0)
                     yield;
                 const eqIdx = part.indexOf("=");
+                if (eqIdx > 0 && part.slice(0, eqIdx).trim().toLowerCase() === "optimize") {
+                    const value = part.slice(eqIdx + 1).trim();
+                    if (value === "y" || value === "n") jpegOptimize = value === "y";
+                }
+                if (eqIdx > 0 && part.slice(0, eqIdx).trim().toLowerCase() === "progressive") {
+                    jpegProgressive = part.slice(eqIdx + 1).trim() === "y";
+                }
                 if (eqIdx > 0 && part.slice(0, eqIdx).trim().toLowerCase() === "quality") {
                     const qVal = Number(part.slice(eqIdx + 1).trim());
                     if (part.slice(eqIdx + 1).trim() !== "" && Number.isFinite(qVal) && qVal >= 0 && qVal <= 100) {
@@ -332,7 +343,7 @@ export function* parsePdftoppmArgsSteps(argv: readonly string[], hasStdin: boole
     if (dpi !== 0 && (dpiX === 150 || dpiY === 150)) dpiX = dpiY = dpi;
     // Signed origins apply to raster slices; preserve SVG geometry.
     if (format === "svg") { cropX = Math.max(0, cropX); cropY = Math.max(0, cropY); }
-    return { format, colorMode, dpiX: dpiX < 0 ? 1 : dpiX, dpiY: dpiY < 0 ? 1 : dpiY, scaleTo, scaleToX, scaleToY, scaleDimensionBeforeRotation, firstPage, lastPage, oddOnly, evenOnly, singleFile, forceNum, sep, setPageNo, cropX, cropY, cropW, cropH, hasCrop, useCropBox, hideAnnotations, transparent, progress, quiet, jpegQuality, jpegColorSpace, tiffCompression, antialiasText, antialiasVector, thinLineMode, password, positionals, inputPath };
+    return { format, colorMode, dpiX: dpiX < 0 ? 1 : dpiX, dpiY: dpiY < 0 ? 1 : dpiY, scaleTo, scaleToX, scaleToY, scaleDimensionBeforeRotation, firstPage, lastPage, oddOnly, evenOnly, singleFile, forceNum, sep, setPageNo, cropX, cropY, cropW, cropH, hasCrop, useCropBox, hideAnnotations, transparent, progress, quiet, jpegOptimize, jpegQuality, jpegProgressive, jpegColorSpace, tiffCompression, antialiasText, antialiasVector, thinLineMode, password, positionals, inputPath };
 }
 
 const VALID_CAIRO_ANTIALIAS = new Set([

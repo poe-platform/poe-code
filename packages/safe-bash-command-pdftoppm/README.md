@@ -14,6 +14,7 @@ flowchart LR
 | -------------------------- | ------------------------------------------------------ |
 | Render PNG pages           | `pdftoppm -png -r 150 report.pdf page`                 |
 | Render just the first page | `pdftoppm -png -f 1 -l 1 -singlefile report.pdf cover` |
+| Render progressive JPEG   | `pdftoppm -jpeg -jpegopt quality=90,progressive=y -singlefile report.pdf cover` |
 | Render grayscale pages     | `pdftoppm -gray report.pdf page`                       |
 | Keep transparency in TIFF  | `pdftocairo -tiff -transp -singlefile report.pdf cover` |
 
@@ -32,6 +33,8 @@ console.log(result.stdout);
 ## Behavior and limits
 
 The plugin registers `pdftoppm` and `pdftocairo`. Input files and output prefixes belong to the shell filesystem. Set input, output and rendering limits for large documents; rendering support is the PDF engine’s supported profile, not a promise of complete Poppler parity.
+
+Use `-jpegopt progressive=y` for progressive JPEG scans in either command; `progressive=n` (the default) keeps baseline output. Quality, color mode, and resolution apply to both formats. Add `optimize=y` to compute Huffman tables from the image without changing decoded samples; `optimize=n` keeps the default tables. Optimized output uses temporary filesystem storage for its pixel passes.
 
 Use `-f` / `-l` to select pages, `-scale-to` to constrain dimensions, and `-singlefile` to omit the page suffix. With `-singlefile`, `pdftoppm` considers only the requested first page: if `-e` / `-o` excludes it, no image is written and an existing destination is preserved. `pdftocairo` instead selects the first matching page in the range. A configured filesystem supplies scratch and output storage. Memory-backed storage still holds those files in RAM. Image caches inherit SafeFS’s storage-cache budget and spill through the filesystem. Exhausted filesystem space returns status 1; failed publication preserves an existing destination.
 

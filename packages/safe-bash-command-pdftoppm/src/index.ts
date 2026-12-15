@@ -190,8 +190,13 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
                 renderedBytes = (yield* encodePngSteps(bitmap, effDpiX, effDpiY, cairo ? colorMode : "rgb"));
             else if (format === "tif")
                 renderedBytes = (yield* encodeTiffSteps(bitmap, effDpiX, tiffCompression, effDpiY, colorMode === "gray" && !transparent, colorMode === "mono", false, transparent));
-            else if (format === "jpg")
-                renderedBytes = (yield* encodeJpegSteps(bitmap, jpegQuality, grayscaleJpeg ? "gray" : parsed.jpegColorSpace, effDpiX, effDpiY));
+            else if (format === "jpg") {
+                if (parsed.jpegProgressive) {
+                    const components = grayscaleJpeg ? 1 : parsed.jpegColorSpace === "cmyk" ? 4 : 3;
+                    options.onAllocateBytes?.(Math.ceil(bitmap.width / 8) * Math.ceil(bitmap.height / 8) * components * 128);
+                }
+                renderedBytes = (yield* encodeJpegSteps(bitmap, jpegQuality, grayscaleJpeg ? "gray" : parsed.jpegColorSpace, effDpiX, effDpiY, parsed.jpegProgressive, parsed.jpegOptimize));
+            }
             else if (format === "pgm")
                 renderedBytes = (yield* encodePgmSteps(bitmap));
             else if (format === "pbm")

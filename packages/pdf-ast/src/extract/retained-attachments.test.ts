@@ -6,16 +6,19 @@ import { cosArray, cosDict, cosName, cosString, cosStream, dictSet } from "../as
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
+import { walkRetainedAttachments } from "./retained-attachments.js";
 
-async function fixture(count = 3) {
+async function fixture(count = 3, duplicateNames = false, nested = false) {
   const original = PdfDocument.create(); const page = original.addPage();
   const specs = Array.from({ length: count }, (_, i) => original.cos.allocateObject(cosDict({
-    F: cosString(`file-${i}`), EF: cosDict({ Unix: original.cos.allocateObject(cosStream(new TextEncoder().encode(`payload-${i}`), { compress: true })) }),
+    F: cosString(duplicateNames ? "same.txt" : `file-${i}`), EF: cosDict({ Unix: original.cos.allocateObject(cosStream(new TextEncoder().encode(`payload-${i}`), { compress: true })) }),
   })));
-  const tree = original.cos.allocateObject(cosDict({ Names: cosArray([cosString("first"), specs[0]!]) }));
-  dictSet(original.cos.resolveDict(tree)!, "Kids", cosArray([tree]));
+  const pairs = (duplicateNames ? specs : specs.slice(0, 1)).flatMap((spec, i) => [cosString(`key-${i}`), spec]);
+  const kids = nested ? specs.map((spec, i) => original.cos.allocateObject(cosDict({ Names: cosArray([cosString(`key-${i}`), spec]) }))) : [];
+  const tree = original.cos.allocateObject(cosDict(nested ? {} : { Names: cosArray(pairs) }));
+  dictSet(original.cos.resolveDict(tree)!, "Kids", cosArray([...kids, tree]));
   dictSet(original.cos.resolveDict(original.cos.rootRef)!, "Names", cosDict({ EmbeddedFiles: tree }));
-  dictSet(original.cos.resolveDict(original.cos.rootRef)!, "AF", cosArray(specs));
+  dictSet(original.cos.resolveDict(original.cos.rootRef)!, "AF", duplicateNames && nested ? specs[0]! : cosArray(specs));
   dictSet(page.pageDict, "AF", cosArray([specs[0]!]));
   dictSet(page.pageDict, "Annots", cosArray([cosDict({ Subtype: cosName("FileAttachment"), FS: specs[1]! })]));
   const bytes = original.save(); const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/scratch");
@@ -25,6 +28,18 @@ async function fixture(count = 3) {
 }
 
 describe("retained attachment discovery", () => {
+  it.each([false, true])("keeps same-named filespecs and suppresses AF/annotation aliases (nested=%s)", async nested => {
+    const f = await fixture(3, true, nested);
+    const files = [];
+    for await (const attachment of f.document.attachments()) {
+      const bytes = [];
+      for await (const chunk of attachment.contents()) bytes.push(...chunk);
+      files.push([attachment.index, attachment.name, new TextDecoder().decode(new Uint8Array(bytes))]);
+    }
+    expect(files).toEqual([0, 1, 2].map(index => [index, "same.txt", `payload-${index}`]));
+    await f.close();
+  });
+
   it("preserves name-tree, associated-file and annotation order without decoding payloads", async () => {
     const f = await fixture(); const decode = vi.spyOn(f.document.objects, "decodeStream");
     const names = [];
@@ -42,7 +57,15 @@ describe("retained attachment discovery", () => {
 
   it("cleans suspended attachment indexes when the document closes", async () => {
     const f = await fixture(80); const iterator = f.document.attachments();
-    for (let i = 0; i < 50; i++) await iterator.next();
+    for (let i = 0; i < 70; i++) await iterator.next();
     await f.close(); expect((await iterator.next()).done).toBe(true);
+  });
+
+  it("refuses identity-index spills above the staging allowance and cleans scratch", async () => {
+    const f = await fixture(80);
+    await expect(async () => {
+      for await (const ignored of walkRetainedAttachments(f.document, { fs: f.fs, directory: "/scratch" }, { maxDepth: 64, maxStagingBytes: 0 })) { /* enumerate */ }
+    }).rejects.toThrow(/limit/i);
+    await f.close();
   });
 });

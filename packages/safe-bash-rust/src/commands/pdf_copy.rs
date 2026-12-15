@@ -102,6 +102,7 @@ pub(in super::super) struct PageSource<'a> {
 struct Attachment {
     key: String,
     filename: Vec<u8>,
+    filespec: Option<ObjectId>,
     stream: ObjectId,
 }
 
@@ -415,7 +416,8 @@ impl<'a> PageSource<'a> {
                           dict: &Value<'a>,
                           prefix: String,
                           specs: &mut Vec<(Vec<u8>, Value<'a>)>| {
-            match dict.get(b"AF").and_then(|v| objects.resolve(v)) {
+            let Some(af) = dict.get(b"AF") else { return; };
+            match objects.resolve(af) {
                 Some(Value::Array(items)) => {
                     for (i, spec) in items.into_iter().enumerate() {
                         specs.push((
@@ -428,7 +430,7 @@ impl<'a> PageSource<'a> {
                         ));
                     }
                 }
-                Some(spec) if !qpdf => specs.push((format!("{prefix}_af").into_bytes(), spec)),
+                Some(_) if !qpdf => specs.push((format!("{prefix}_af").into_bytes(), af.clone())),
                 _ => {}
             }
         };
@@ -483,6 +485,7 @@ impl<'a> PageSource<'a> {
             files.push(Attachment {
                 key,
                 filename: name,
+                filespec: spec.reference(),
                 stream,
             });
         }
@@ -539,19 +542,24 @@ impl<'a> PageSource<'a> {
 
     pub(in super::super) fn read_attachments(&mut self,pdftk:bool,include_pages:bool) -> Option<Vec<(String, Vec<u8>)>> {
         let mut locations = BTreeMap::new();
+        let mut filespecs = BTreeSet::new();
         let mut result: Vec<(String,Vec<u8>)> = Vec::new();
         for file in self.attachments(false, include_pages)? {
-            let mut name = super::pdf_string::decode(&file.filename);
-            if pdftk {name = super::super::pdftk_attachment_leaf(&name)?.to_owned();}
+            let name = super::pdf_string::decode(&file.filename);
+            if !pdftk {
+                if file.filespec.is_some_and(|id| !filespecs.insert(id)) { continue; }
+                result.push((name, self.objects.decoded_stream(file.stream)?.into_owned()));
+                continue;
+            }
+            let name = super::super::pdftk_attachment_leaf(&name)?.to_owned();
             match locations.entry(name.clone()) {
                 std::collections::btree_map::Entry::Vacant(e) => {
                     e.insert(result.len());
                     result.push((name,self.objects.decoded_stream(file.stream)?.into_owned()));
                 }
-                std::collections::btree_map::Entry::Occupied(e) if pdftk => {
+                std::collections::btree_map::Entry::Occupied(e) => {
                     result[*e.get()].1 = self.objects.decoded_stream(file.stream)?.into_owned();
                 }
-                _ => (),
             }
         }
         Some(result)

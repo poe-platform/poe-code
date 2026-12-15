@@ -1,7 +1,6 @@
 import { decodePdfString, dictGet, type PdfCosNode } from "../ast.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import { PdfReferenceSet } from "../cos/reference-set.js";
-import { PdfNameIndex } from "../cos/name-index.js";
 import { PdfError } from "../errors.js";
 import type { PdfRetainedDocument } from "../retained-document.js";
 
@@ -15,7 +14,7 @@ export interface PdfRetainedAttachment {
 export async function* walkRetainedAttachments(document: PdfRetainedDocument, storage: PdfIndexStorage, options: {
   maxDepth: number; maxStagingBytes?: number; signal?: AbortSignal;
 }): AsyncGenerator<PdfRetainedAttachment, void, void> {
-  const names = new PdfNameIndex(storage, options.maxStagingBytes, options.signal);
+  const filespecs = new PdfReferenceSet(storage, options.maxStagingBytes, options.signal);
   const visited = new PdfReferenceSet(storage, options.maxStagingBytes, options.signal);
   let count = 0; let failed = false;
   async function* filespec(node: PdfCosNode | undefined, fallback: string): AsyncGenerator<PdfRetainedAttachment> {
@@ -26,7 +25,10 @@ export async function* walkRetainedAttachments(document: PdfRetainedDocument, st
     const ef = (await document.lookup(dictGet(spec, "EF")))?.value;
     if (ef?.kind !== "dict") return;
     const data = await document.lookup(dictGet(ef, "UF") ?? dictGet(ef, "F") ?? dictGet(ef, "DOS") ?? dictGet(ef, "Mac") ?? dictGet(ef, "Unix"));
-    if (!data?.stream || !data.reference || !(await names.intern(name)).added) return;
+    if (!data?.stream || !data.reference) return;
+    // Names are labels, not identity. Only repeated references to one filespec
+    // (for example through AF and an annotation) describe the same attachment.
+    if (resolved.reference && !await filespecs.add(resolved.reference.objectNumber)) return;
     const reference = data.reference;
     yield { index: count++, name, contents: () => document.objects.decodeStream(reference.objectNumber, reference.generationNumber) };
   }
@@ -34,7 +36,7 @@ export async function* walkRetainedAttachments(document: PdfRetainedDocument, st
     const resolved = (await document.lookup(node))?.value;
     if (resolved?.kind === "array") {
       for (let i = 0; i < resolved.items.length; i++) yield* filespec(resolved.items[i], `${prefix}_af_${i + 1}`);
-    } else if (resolved) yield* filespec(resolved, `${prefix}_af`);
+    } else if (resolved) yield* filespec(node, `${prefix}_af`);
   }
   async function* tree(node: PdfCosNode | undefined, depth: number): AsyncGenerator<PdfRetainedAttachment> {
     options.signal?.throwIfAborted();
@@ -69,7 +71,7 @@ export async function* walkRetainedAttachments(document: PdfRetainedDocument, st
     }
   } catch (error) { failed = true; throw error; }
   finally {
-    const results = await Promise.allSettled([names.close(), visited.close()]);
+    const results = await Promise.allSettled([filespecs.close(), visited.close()]);
     if (!failed) for (const result of results) if (result.status === "rejected") await Promise.reject(result.reason);
   }
 }

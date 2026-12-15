@@ -3,25 +3,31 @@ import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { PdfDocument, cosArray, cosDict, cosName, cosString, cosStream, dictSet } from "@poe-code/pdf-ast";
+import { PdfDocument, PdfRetainedDocument, cosArray, cosDict, cosName, cosString, cosStream, dictSet, type PdfCosNode } from "@poe-code/pdf-ast";
 import { createCommandArguments, type CommandContext } from "safe-bash-contracts/command";
 import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output-budget";
 import { createPdfdetachCommand, executePdfdetach, runPdfdetachCli, runPdfdetachCliSync } from "./index.js";
 
-function pdf(attachments: readonly (readonly [string, string, string?])[]) {
-  const doc = PdfDocument.create(); doc.addPage([8, 8]);
-  const names = [];
+function pdf(attachments: readonly (readonly [string, string, string?])[], nested = false) {
+  const doc = PdfDocument.create(); const page = doc.addPage([8, 8]);
+  const names: PdfCosNode[] = [];
   for (const [name, text, filter] of attachments) {
     const stream = doc.cos.allocateObject(cosStream(cosDict({ Type: cosName("EmbeddedFile"), ...(filter ? { Filter: cosName(filter) } : {}) }), new TextEncoder().encode(text)));
     const spec = doc.cos.allocateObject(cosDict({ Type: cosName("Filespec"), F: cosString(name), EF: cosDict({ F: stream }) }));
-    names.push(cosString(name), spec);
+    names.push(cosString(`key-${names.length / 2}`), spec);
   }
-  dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "Names", cosDict({ EmbeddedFiles: cosDict({ Names: cosArray(names) }) }));
+  const tree = nested ? cosDict({ Kids: cosArray(names.filter((_, i) => i % 2 === 0).map((_, i) =>
+    doc.cos.allocateObject(cosDict({ Names: cosArray(names.slice(i * 2, i * 2 + 2)) })))) }) : cosDict({ Names: cosArray(names) });
+  dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "Names", cosDict({ EmbeddedFiles: tree }));
+  if (names.length) {
+    dictSet(doc.cos.resolveDict(doc.cos.rootRef)!, "AF", cosArray([names[1]!]));
+    dictSet(page.pageDict, "Annots", cosArray([cosDict({ Subtype: cosName("FileAttachment"), FS: names[1]! })]));
+  }
   return doc.save();
 }
-async function fixture(attachments: readonly (readonly [string, string, string?])[], args = ["-saveall", "-o", "/work", "in.pdf"]) {
+async function fixture(attachments: readonly (readonly [string, string, string?])[], args = ["-saveall", "-o", "/work", "in.pdf"], nested = false) {
   const fs = createMemoryFuseFileSystem(); await mkdirFusePath(fs, "/work"); await mkdirFusePath(fs, "/tmp");
-  const bytes = pdf(attachments); await writeFuseFile(fs, "/work/in.pdf", bytes);
+  const bytes = pdf(attachments, nested); await writeFuseFile(fs, "/work/in.pdf", bytes);
   const published: string[] = []; let reads = 0; let peakRead = 0;
   const injected = new Proxy(fs, { get(target, key) {
     if (key === "publish") return async (...args: Parameters<NonNullable<FuseFileSystem["publish"]>>) => {
@@ -41,6 +47,47 @@ async function fixture(attachments: readonly (readonly [string, string, string?]
     stdout: { async write(data: Uint8Array) { stdout += new TextDecoder().decode(data); } }, stderr: { async write(data: Uint8Array) { errors += new TextDecoder().decode(data); } },
   } as unknown as CommandContext;
   return { fs, context, bytes, published, controller, get errors() { return errors; }, get stdout() { return stdout; }, get reads() { return reads; }, get peakRead() { return peakRead; } };
+}
+
+for (const mode of ["async", "sync", "retained"] as const) {
+  for (const nested of [false, true]) {
+    it(`${mode} preserves distinct same-name attachments in ${nested ? "nested" : "flat"} trees`, async t => {
+      // Isolate command selection from the parser's filespec identity tests.
+      if (mode === "retained") {
+        const attachments = PdfRetainedDocument.prototype.attachments;
+        t.mock.method(PdfRetainedDocument.prototype, "attachments", async function* (this: PdfRetainedDocument) {
+          for await (const attachment of attachments.call(this)) {
+            yield { ...attachment, name: "same.txt" };
+          }
+        });
+      }
+      for (const [selection, payload] of [
+        [["-list"], undefined],
+        [["-save", "1", "-o", "/work/saved"], "FIRST\n"],
+        [["-save", "2", "-o", "/work/saved"], "SECOND\n"],
+        [["-savefile", "same.txt", "-o", "/work/saved"], "FIRST\n"],
+        [["-saveall", "-o", "/work"], "SECOND\n"],
+        [["-save", "3", "-o", "/work/saved"], "KEEP"],
+      ] as const) {
+        const args = [...selection, "in.pdf"];
+        const f = await fixture([["same.txt", "FIRST\n"], [mode === "retained" ? "second.txt" : "same.txt", "SECOND\n"]], args, nested);
+        const original = new TextEncoder().encode("KEEP");
+        await writeFuseFile(f.fs, "/work/saved", original);
+        const files = new Map([["in.pdf", f.bytes], ["/work/saved", original]]);
+        const result = mode === "retained" ? await executePdfdetach(f.context)
+          : await (mode === "async" ? runPdfdetachCli : runPdfdetachCliSync)(args, files);
+        assert.equal(result.exitCode, selection[1] === "3" ? 99 : 0, f.errors);
+        if (selection[0] === "-list") {
+          assert.equal("stdout" in result ? result.stdout : f.stdout, "2 embedded files\n1: same.txt\n2: same.txt\n");
+        } else {
+          const path = selection[0] === "-saveall" ? "/work/same.txt" : "/work/saved";
+          assert.deepEqual(mode === "retained" ? await readFuseFile(f.fs, path) : files.get(path), new TextEncoder().encode(payload));
+        }
+        assert.deepEqual(await readFuseFile(f.fs, "/work/in.pdf"), f.bytes);
+        assert.deepEqual(await readFuseDirectory(f.fs, "/tmp"), []);
+      }
+    });
+  }
 }
 
 it("extracts colliding attachments through retained reads and atomic streamed publication", async () => {

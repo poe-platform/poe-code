@@ -10148,7 +10148,7 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
     let mut outputs = Vec::new();
     for (i,(name,bytes)) in attachments.into_iter().enumerate() {
         let selected = if save_idx > 0.0 { (i + 1) as f64 == save_idx }
-            else if !save_file.is_empty() { name == save_file } else { save_all };
+            else if !save_file.is_empty() { outputs.is_empty() && name == save_file } else { save_all };
         if !selected { continue; }
         let path = if !dest.is_empty() && !directory && (save_idx > 0.0 || !save_file.is_empty()) {
             dest.to_string()

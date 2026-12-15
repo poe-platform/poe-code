@@ -1796,7 +1796,7 @@ interface DetachedEmbeddedFile {
 function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
   const cos = doc.cos;
   const results: DetachedEmbeddedFile[] = [];
-  const seenNames = new Set<string>();
+  const seenFilespecs = new Set<PdfCosDict>();
 
   const extractFromFilespec = (fsDict: PdfCosDict | undefined, fallbackName: string) => {
     if (!fsDict) return;
@@ -1812,8 +1812,8 @@ function collectEmbeddedAttachments(doc: PdfDocument): DetachedEmbeddedFile[] {
             dictGet(efDict, "Unix")
         )
       : undefined;
-    if (streamNode?.kind === "stream" && !seenNames.has(name)) {
-      seenNames.add(name);
+    if (streamNode?.kind === "stream" && !seenFilespecs.has(fsDict)) {
+      seenFilespecs.add(fsDict);
       results.push({ name, data: cos.decodeStream(streamNode) });
     }
   };
@@ -2199,7 +2199,7 @@ export async function executePdfdetach(context: CommandContext, options: Pdfinfo
       const selection = plan;
       async function* entries(): AsyncGenerator<PdfOutputEntry> {
         for (const [index, attachment] of attachments.entries()) {
-          const matches = selection.saveNumber > 0 ? index === selection.saveNumber - 1 : selection.saveFileName ? attachment.name === selection.saveFileName : selection.saveAll;
+          const matches = selection.saveNumber > 0 ? index === selection.saveNumber - 1 : selection.saveFileName ? !selected && attachment.name === selection.saveFileName : selection.saveAll;
           if (!matches) { for await (const ignored of attachment.contents()) { signal.throwIfAborted(); } continue; }
           selected = true;
           const explicit = (selection.saveNumber > 0 || selection.saveFileName) && destination && !destination.endsWith("/");

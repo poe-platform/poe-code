@@ -1,0 +1,96 @@
+[
+  {
+    "name": "right",
+    "args": [
+      "-t",
+      "-R",
+      "1"
+    ],
+    "input": "000000\talpha\t0\n000001\talpha\t17\n000002\talpha\t34\n000003\talpha\t51\n000004\talpha\t68\n000005\talpha\t85\n000006\talpha\t2\n000007\talpha\t19\n000008\talpha\t36\n000009\talpha\t53\n",
+    "stdout": "000000  alpha  0\n000001  alpha  17\n000002  alpha  34\n000003  alpha  51\n000004  alpha  68\n000005  alpha  85\n000006  alpha  2\n000007  alpha  19\n000008  alpha  36\n000009  alpha  53\n"
+  },
+  {
+    "name": "right-values",
+    "args": [
+      "-t",
+      "-R",
+      "3"
+    ],
+    "input": "000000\talpha\t0\n000001\talpha\t17\n000002\talpha\t34\n000003\talpha\t51\n000004\talpha\t68\n000005\talpha\t85\n000006\talpha\t2\n000007\talpha\t19\n000008\talpha\t36\n000009\talpha\t53\n",
+    "stdout": "000000  alpha   0\n000001  alpha  17\n000002  alpha  34\n000003  alpha  51\n000004  alpha  68\n000005  alpha  85\n000006  alpha   2\n000007  alpha  19\n000008  alpha  36\n000009  alpha  53\n"
+  },
+  {
+    "name": "ordered",
+    "args": [
+      "-t",
+      "-O",
+      "3,1"
+    ],
+    "input": "000000\talpha\t0\n000001\talpha\t17\n000002\talpha\t34\n000003\talpha\t51\n000004\talpha\t68\n000005\talpha\t85\n000006\talpha\t2\n000007\talpha\t19\n000008\talpha\t36\n000009\talpha\t53\n",
+    "stdout": "0   000000  alpha\n17  000001  alpha\n34  000002  alpha\n51  000003  alpha\n68  000004  alpha\n85  000005  alpha\n2   000006  alpha\n19  000007  alpha\n36  000008  alpha\n53  000009  alpha\n"
+  },
+  {
+    "name": "hidden",
+    "args": [
+      "-t",
+      "-H",
+      "2"
+    ],
+    "input": "000000\talpha\t0\n000001\talpha\t17\n000002\talpha\t34\n000003\talpha\t51\n000004\talpha\t68\n000005\talpha\t85\n000006\talpha\t2\n000007\talpha\t19\n000008\talpha\t36\n000009\talpha\t53\n",
+    "stdout": "000000  0\n000001  17\n000002  34\n000003  51\n000004  68\n000005  85\n000006  2\n000007  19\n000008  36\n000009  53\n"
+  },
+  {
+    "name": "named",
+    "args": [
+      "-t",
+      "-N",
+      "ID,NAME,VALUE",
+      "-R",
+      "VALUE"
+    ],
+    "input": "000000\talpha\t0\n000001\talpha\t17\n000002\talpha\t34\n000003\talpha\t51\n000004\talpha\t68\n000005\talpha\t85\n000006\talpha\t2\n000007\talpha\t19\n000008\talpha\t36\n000009\talpha\t53\n",
+    "stdout": "ID      NAME   VALUE\n000000  alpha   0\n000001  alpha  17\n000002  alpha  34\n000003  alpha  51\n000004  alpha  68\n000005  alpha  85\n000006  alpha   2\n000007  alpha  19\n000008  alpha  36\n000009  alpha  53\n"
+  },
+  {
+    "name": "unicode",
+    "args": [
+      "-t",
+      "-R",
+      "2",
+      "-o",
+      "界·"
+    ],
+    "input": "é\t界\nx\t😀\n界\té\n",
+    "stdout": "é 界·界\nx 界·😀\n界界· é\n"
+  },
+  {
+    "name": "wrap",
+    "args": [
+      "-t",
+      "-W",
+      "2",
+      "-c",
+      "12"
+    ],
+    "input": "a abcdefghijklmnop\nb xyz\n",
+    "stdout": "a  abcdefghi\n   jklmnop\nb  xyz\n"
+  },
+  {
+    "name": "overflow",
+    "args": [
+      "-t",
+      "-s",
+      "|",
+      "-o",
+      "::",
+      "-N",
+      "A,B,C",
+      "-O",
+      "C,A,B",
+      "-c",
+      "8"
+    ],
+    "input": "x|1|1234\n",
+    "stdout": "C ::A::B\n1234\n  ::x::1\n"
+  }
+]

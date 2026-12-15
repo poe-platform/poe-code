@@ -6453,7 +6453,7 @@ export class Runtime {
     if (typeof nameValue !== "string") Object.defineProperty(context, "command", {
       configurable: true, enumerable: true, get: readName, set(replacement: string) { currentName = replacement; }, });
     bindCommandIO(context, io, this.budget.limits);
-    bindFileOutputBudget(context, sink => this.budget.sink(sink, getScopedSignal()), (chunk, write) => this.budget.writeCounted(chunk, write, getScopedSignal()));
+    bindFileOutputBudget(context, sink => this.budget.sink(sink, getScopedSignal()), (chunk, write) => this.budget.writeCounted(chunk, write, getScopedSignal()), () => this.budget.limits.maxOutputBytes - this.budget.bytes);
     const middleware = hasMiddleware ? this.middleware.map<Middleware>((handler) => (context, next) => {
       scope.assertOpen();
       this.budget.pathLookup.suspendUntilClosed(scope);
@@ -7332,7 +7332,7 @@ export class Runtime {
       Reflect.deleteProperty(context, invocationScope);
       Reflect.deleteProperty(context, valueScope);
       bindCommandIO(context, { ...io, [invocationScope]: scope }, this.budget.limits);
-      bindFileOutputBudget(context, sink => this.budget.sink(sink, runtime.signal), (chunk, write) => this.budget.writeCounted(chunk, write, runtime.signal));
+      bindFileOutputBudget(context, sink => this.budget.sink(sink, runtime.signal), (chunk, write) => this.budget.writeCounted(chunk, write, runtime.signal), () => this.budget.limits.maxOutputBytes - this.budget.bytes);
       if (argumentValues.values.every(value => typeof value === "string")) Reflect.deleteProperty(context, "argumentValues");
       const child = await runtime.shebangState(context, state);
       workerRuntimeContexts.set(context, {

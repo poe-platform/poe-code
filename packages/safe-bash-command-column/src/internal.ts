@@ -118,7 +118,8 @@ export class ColumnInputs {
       get(target, key) {
         if (Object.hasOwn(target, key)) return Reflect.get(target, key, target);
         const value: unknown = Reflect.get(context, key, context);
-        return typeof value === "function" ? value.bind(context) : value;
+        // Output admission is keyed by the original invocation cleanup callback.
+        return typeof value === "function" && key !== "registerCleanup" ? value.bind(context) : value;
       },
     });
     this.budget = new ColumnBudget(scoped, limits);

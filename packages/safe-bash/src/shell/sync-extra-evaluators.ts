@@ -2841,7 +2841,7 @@ export class FastShellCommandContext {
       const scope = self._scope;
       const runtime = self._runtime;
       self._registerCleanup = cleanup => scope.register(cleanup);
-      bindFileOutputBudget( self as unknown as Pick<CommandContext, "registerCleanup">, sink => runtime.budget.sink(sink, self._getScopedSignal()), (chunk, write) => runtime.budget.writeCounted(chunk, write, self._getScopedSignal()), );
+      bindFileOutputBudget( self as unknown as Pick<CommandContext, "registerCleanup">, sink => runtime.budget.sink(sink, self._getScopedSignal()), (chunk, write) => runtime.budget.writeCounted(chunk, write, self._getScopedSignal()), () => runtime.budget.limits.maxOutputBytes - runtime.budget.bytes, );
     }
     return self._registerCleanup;
   }

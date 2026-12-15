@@ -6,6 +6,9 @@ import { createDateCommand } from "./index.js";
 import { evalSyncDate } from "./date.js";
 
 for (const [input, format, expected] of [
+  ["1/5", "%m-%d", "01-05\n"],
+  ["next monday 10:00", "%u %H:%M", "1 10:00\n"],
+  ["next monday", "%u %H:%M", "1 00:00\n"],
   ["Jan 5", "%m-%d", "01-05\n"],
   ["5 Jan", "%m-%d", "01-05\n"],
   ["Dec 25 10:30", "%m-%d %H:%M", "12-25 10:30\n"],

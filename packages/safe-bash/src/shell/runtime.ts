@@ -2489,7 +2489,7 @@ export class Runtime {
   declare readonly outcomeFrame: RuntimeOutcomeFrame | undefined;
   declare readonly sourceFs: FuseFileSystem;
   declare private readonly _rawFs: FuseFileSystem;
-  private directoryReferences = new WeakMap<State, { path: string; entry: ResolvedFusePath }>();
+  private directoryReferences = new WeakMap<State, { path: string; entry: ResolvedFusePath; borrowed?: boolean }>();
   private directoryFileSystem: ReturnType<typeof scopeFuseFileSystem> | undefined;
   declare private _fs: FuseFileSystem | undefined;
   declare private _contextFsMask: number;
@@ -4963,7 +4963,7 @@ export class Runtime {
       const raw = stateMonitor(state)?.raw ?? state;
       let held = this.directoryReferences.get(raw);
       if (held && held.path !== state.cwd) {
-        await held.entry.forget();
+        if (!held.borrowed) await held.entry.forget();
         this.directoryReferences.delete(raw);
         held = undefined;
       }
@@ -5023,7 +5023,7 @@ export class Runtime {
     this.signal.throwIfAborted();
     const fastCmdRes = this.tryFastExecuteCommandSync(command, state, originalIO, fileShortcut, terminal, diagnosticLine);
     if (fastCmdRes !== undefined) return await fastCmdRes;
-    if (retainedCwd && !((command.kind === "arithmetic" || command.kind === "conditional" && isLiteralStringConditional(command.expression))
+    if (retainedCwd && !((command.kind === "arithmetic" || command.kind === "subshell" || command.kind === "conditional" && isLiteralStringConditional(command.expression))
       && command.redirects.length === 0 && !fileShortcut
       && this.middleware.length === 0 && !state.xtrace && !hasActiveExtensions(state))) await this.refreshCwd(state);
     const hasRedirects = command.redirects.length > 0 || fileShortcut || command.kind === "subshell";
@@ -5214,6 +5214,10 @@ export class Runtime {
         }
       } else if (command.kind === "subshell") {
         const child = tryCloneStateSync(state) ?? await cloneState(state, this.signal);
+        const directory = this.directoryReferences.get(stateMonitor(state)?.raw ?? state);
+        // The parent keeps the lookup alive while this child runs. Its pathname
+        // must remain separate so child cd/rename handling cannot mutate it.
+        if (directory) this.directoryReferences.set(stateMonitor(child)?.raw ?? child, { ...directory, borrowed: true });
         child.extensions = undefined;
         let started = false;
         try {

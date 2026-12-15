@@ -82,12 +82,13 @@ for (const shaped of [false, true]) for (const bold of [false, true]) for (const
   it(`uses selected OpenType double-strike metrics (bold=${bold}, italic=${italic}, shaped=${shaped})`, async () => {
     const pdf = await convert("Cambria", 24, shaped, true, `${bold ? "<w:b/>" : ""}${italic ? "<w:i/>" : ""}`, "Face");
     const page = pdf.getPage(0).evaluateDisplayList();
-    // Caladea has 1000 units/em, strike size 50, position 280 regular/italic
-    // or 290 bold/bold-italic. Writer's 720 dpi stroke centers include half-width.
-    const offsets = bold ? [7.2, 4.8] : [6.9, 4.5];
+    // cros-extra Caladea has 1000 units/em: regular/italic strike size 57,
+    // position 280; bold/bold-italic size 76, position 290. Writer's 720 dpi
+    // stroke centers include half-width and advance the second by three widths.
+    const offsets = bold ? [7.3, 3.4] : [6.9, 3.9];
     assert.equal(page.paths.length, shaped ? 8 : 2);
     for (const [index, path] of page.paths.entries()) {
-      assert.equal(path.strokeWidth, 0.8);
+      assert.equal(path.strokeWidth, bold ? 1.3 : 1);
       const point = path.segments[0]!;
       assert.ok("y" in point);
       assert.ok(Math.abs(point.y - page.glyphs[0]!.baselineY - offsets[index % 2]!) < 0.001);

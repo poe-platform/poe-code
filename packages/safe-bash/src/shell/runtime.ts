@@ -7735,6 +7735,7 @@ export class Runtime {
     if (state.depth >= this.budget.limits.maxSubstitutionDepth) this.budget.fail("maxSubstitutionDepth");
     let target = filename;
     let source: string;
+    let selected: ResolvedFusePath | undefined;
     try {
       const options = { signal: this.signal };
       const pathList = searchPath ?? (state.sourcepath !== false ? state.variables.PATH : undefined);
@@ -7744,11 +7745,14 @@ export class Runtime {
           const path = pathOf(state, candidate);
           try {
             if (!await interruptible(this.budget.pathLookup.isFile(this.fs, path, this.signal), this.signal)) continue;
-            await interruptible(accessFusePath(this.fs, path, ACCESS_MODES.R_OK, options), this.signal);
+            selected = await resolveFusePath(this.fs, path, options);
+            await this.fs.access(selected.ino, ACCESS_MODES.R_OK, options);
             target = candidate;
             found = true;
             break;
           } catch (error) {
+            await selected?.forget();
+            selected = undefined;
             this.signal.throwIfAborted();
             if (!["ENOENT", "ENOTDIR", "EACCES", "EPERM"].includes(errorCode(error) ?? "")) throw error;
           }
@@ -7766,16 +7770,52 @@ export class Runtime {
         bytes = await collectBytes(input, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) });
       } else {
         const path = pathOf(state, target);
-        const stat = await interruptible(statFusePath(this.fs, path, options), this.signal);
+        const validated = selected !== undefined;
+        selected ??= await resolveFusePath(this.fs, path, options);
+        const stat = selected.attr;
         if (stat.type === "directory") throw new CommandFailure(`${context.command}: ${target}: is a directory`, 1);
         if (stat.type !== "file" && stat.type !== "character" && (stat.type as string) !== "fifo") throw new CommandFailure(`${target}: not a regular file`, 1);
-        await interruptible(accessFusePath(this.fs, path, ACCESS_MODES.R_OK, options), this.signal);
-        if (stat.size > maxBytes) this.budget.fail("maxSourceBytes");
-        bytes = await interruptible(readFuseFile(this.fs, path, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) }), this.signal);
+        if (!validated) await this.fs.access(selected.ino, ACCESS_MODES.R_OK, options);
+        if (maxBytes !== Infinity && stat.size > BigInt(maxBytes)) this.budget.fail("maxSourceBytes");
+        let snapshot;
+        if (stat.type === "file" && this.fs.openSnapshot) {
+          try { snapshot = await this.fs.openSnapshot(selected.ino, options); }
+          catch (error) {
+            this.signal.throwIfAborted();
+            if (errorCode(error) !== "ENOTSUP") throw error;
+          }
+        }
+        if (snapshot === undefined) {
+          bytes = await interruptible(readFuseFile(this.fs, path, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) }), this.signal);
+        } else {
+          const fs = this.fs, ino = selected.ino, handle = snapshot, signal = this.signal;
+          let failed = false;
+          try {
+            bytes = await collectBytes({ async *[Symbol.asyncIterator]() {
+              let offset = 0n;
+              while (true) {
+                signal.throwIfAborted();
+                const length = Math.min(65536, maxBytes === Infinity ? Infinity : maxBytes - Number(offset) + 1);
+                const chunk = await fs.read(ino, handle, offset, length, options);
+                signal.throwIfAborted();
+                if (!(chunk instanceof Uint8Array) || chunk.byteLength > length) throw new FsError("EIO");
+                if (!chunk.byteLength) return;
+                offset += BigInt(chunk.byteLength);
+                yield chunk;
+              }
+            } }, { ...options, ...(maxBytes === Infinity ? {} : { maxBytes }) });
+          } catch (error) { failed = true; throw error; }
+          finally {
+            await fs.release(ino, handle).catch(error => { if (!failed) throw error; });
+          }
+        }
       }
       this.budget.source(bytes.byteLength);
       source = this.sourceText(bytes, target);
+      await selected?.forget();
+      selected = undefined;
     } catch (error) {
+      try { await selected?.forget(); } catch { /* Preserve the load failure. */ }
       this.signal.throwIfAborted();
       if (error instanceof ShellLimitError) throw error;
       if (errorCode(error) === "EFBIG") this.budget.fail("maxSourceBytes");

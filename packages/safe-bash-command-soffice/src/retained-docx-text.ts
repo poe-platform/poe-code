@@ -828,17 +828,6 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     }
     return undefined;
   };
-  const fontSize = async (owner: OfficeXml, element: OfficeElement, insensitive = false) => {
-    for await (const child of owner.elements(element.open + 1, element.end, ["sz"], true, true, insensitive)) {
-      const range = await owner.attribute(child, "val", insensitive); if (!range?.length) continue;
-      let value = 0, valid = true;
-      for await (const bytes of owner.xml.read(range)) for (const byte of bytes) {
-        if (byte < 48 || byte > 57) { valid = false; break; } value = value * 10 + byte - 48;
-      }
-      if (valid) return value;
-    }
-    return 0;
-  };
   const sections = xml.elements(0, xml.count, ["sectPr"])[Symbol.asyncIterator]();
   let currentSection: IteratorResult<OfficeElement>, sectionIndex = 0;
   const sectionSize = async (section: OfficeElement | undefined) => {
@@ -1902,9 +1891,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             const key = await retainLower(storage, owner.xml.read(id), signal), idKind = await classify(key);
             if (idKind.normal) continue;
             const name = await attributeIn(owner, style, "name"), nameKind = name ? await classify(await retainLower(storage, owner.xml.read(name), signal)) : undefined;
-            const size = await fontSize(owner, style); let bold = false;
-            for await (const ignoredElement of owner.elements(style.open + 1, style.end, ["b"], true, true)) { bold = true; break; }
-            if (idKind.heading || idKind.title || nameKind?.heading || nameKind?.section || nameKind?.title || nameKind?.subtitle || size >= 26 || bold && size >= 24)
+            if (idKind.heading || idKind.title || nameKind?.heading || nameKind?.section || nameKind?.title || nameKind?.subtitle)
               await headingStyles.set(key, { position: 0, size: 0 });
           }
           styleFailed = false;

@@ -192,9 +192,6 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
     for (const st of stylesXml.matchAll(/<((?:[A-Za-z0-9_-]+:)?style)\b([^>]*?)>([\s\S]*?)<\/\1>/g)) {
       const idMatch = /\b(?:[A-Za-z0-9_-]+:)?styleId="([^"]+)"/.exec(st[2] ?? "");
       const nameMatch = /<(?:[A-Za-z0-9_-]+:)?name\b[^>]*?\b(?:[A-Za-z0-9_-]+:)?val="([^"]+)"/.exec(st[3] ?? "");
-      const szMatch = /<(?:[A-Za-z0-9_-]+:)?sz\b[^>]*?\b(?:[A-Za-z0-9_-]+:)?val="(\d+)"/.exec(st[3] ?? "");
-      const szVal = szMatch ? Number.parseInt(szMatch[1]!, 10) : 0;
-      const isBold = /<(?:[A-Za-z0-9_-]+:)?b(?:\s|\/>|>)/.test(st[3] ?? "");
       const styleId = idMatch?.[1] ?? "";
       const styleName = (nameMatch?.[1] ?? "").toLowerCase();
       if (
@@ -205,9 +202,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           styleName === "title" ||
           styleName === "subtitle" ||
           /^heading/i.test(styleId) ||
-          /^title$/i.test(styleId) ||
-          szVal >= 26 ||
-          (isBold && szVal >= 24))
+          /^title$/i.test(styleId))
       ) {
         headingStyleIds.add(styleId.toLowerCase());
       }

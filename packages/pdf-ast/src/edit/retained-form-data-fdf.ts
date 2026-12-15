@@ -5,6 +5,7 @@ import { CosRangeLexer, type CosToken } from "../cos/lexer.js";
 import { PdfNameIndex } from "../cos/name-index.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
 import type { PdfFileSource } from "../source.js";
+import { PdfError } from "../errors.js";
 
 type Value = string | boolean | string[];
 type Frame = { index: number; end: number; prefix: string };
@@ -62,16 +63,28 @@ export async function parseRetainedFdf(source: PdfFileSource, storage: PdfIndexS
   try {
     for (let next = await lexer.nextToken(); next; next = await lexer.nextToken()) {
       await checkpoint();
+      if ((next.kind === "string" || next.kind === "hex-string") && next.truncated) throw new PdfError("E_PARSE", "Failed to open form data file: unterminated FDF string. No output created.");
       const at = await appendStoredRecord(backing, next, -1, signal);
       await tokens.set(BigInt(count), BigInt(at + 1));
       if (next.kind === "dict-start" || next.kind === "array-start") await nesting.set(BigInt(depth++), BigInt(count));
-      else if ((next.kind === "dict-end" || next.kind === "array-end") && depth > 0) await ends.set((await nesting.get(BigInt(--depth)))!, BigInt(count + 1));
+      else if (next.kind === "dict-end" || next.kind === "array-end") {
+        const start = depth > 0 ? Number(await nesting.get(BigInt(--depth))) : -1;
+        if ((await token(start))?.kind !== (next.kind === "dict-end" ? "dict-start" : "array-start")) throw new PdfError("E_PARSE", "Failed to open form data file: mismatched FDF container. No output created.");
+        await ends.set(BigInt(start), BigInt(count + 1));
+      }
       count++;
     }
+    if (depth) throw new PdfError("E_PARSE", "Failed to open form data file: unterminated FDF container. No output created.");
     for (let i = 0; i < count; i++) {
       await checkpoint();
       const a = await token(i), b = await token(i + 1), c = await token(i + 2);
       if (a?.kind === "number" && b?.kind === "number" && c?.kind === "keyword" && c.value === "obj") await objects.set(BigInt((await names.intern(`${a.value}:${b.value}`)).index), BigInt(i + 4));
+      if (a?.kind === "dict-start") {
+        for (let j = i + 1, end = await skip(i) - 1; j < end; j = await skip(j + 1)) {
+          await checkpoint();
+          if ((await token(j))?.kind !== "name" || j + 1 >= end) throw new PdfError("E_PARSE", "Failed to open form data file: incomplete FDF dictionary entry. No output created.");
+        }
+      }
     }
     // A selected trailer is authoritative, including missing or empty Fields.
     let root = -1, fields = -1;

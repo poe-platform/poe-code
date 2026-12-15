@@ -121,7 +121,7 @@ export async function executeRetainedPdftk(context: CommandContext, options: Pdf
   } catch (error) {
     failed = true;
     signal.throwIfAborted();
-    if (options.operation !== "fill_form" || !(error instanceof PdfError) || error.code !== "E_CAPABILITY") throw error;
+    if (options.operation !== "fill_form" || !(error instanceof PdfError) || (error.code !== "E_CAPABILITY" && error.code !== "E_PARSE")) throw error;
     return await diagnostic(`Error: ${error.message}\n`);
   }
   finally {

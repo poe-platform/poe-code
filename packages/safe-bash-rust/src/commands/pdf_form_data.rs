@@ -235,7 +235,7 @@ fn fdf(
         } else if tokens.remaining == 0 {
             return Err("PDF form data limit exceeded".into());
         } else {
-            cur.byte();
+            return Err("Failed to open form data file: malformed FDF. No output created.".into());
         }
     }
     let mut children = BTreeSet::new();

@@ -30,6 +30,7 @@ export type CosToken =
     }
   | {
       readonly kind: "string";
+      readonly truncated?: true;
       readonly bytes: Uint8Array;
       readonly byteLength?: number;
       readonly storedBytes?: PdfStoredBytes;
@@ -37,6 +38,7 @@ export type CosToken =
     }
   | {
       readonly kind: "hex-string";
+      readonly truncated?: true;
       readonly bytes: Uint8Array;
       readonly byteLength?: number;
       readonly storedBytes?: PdfStoredBytes;
@@ -528,11 +530,11 @@ class CosLexerState {
       "hex",
       this.onTokenAllocation
     );
-    let high = -1;
+    let high = -1, closed = false;
     while (this.pos < this.end) {
       const at = this.pos++;
       const b = this.window[at - this.windowStart] ?? (yield* this.byte(at))!;
-      if (b === 0x3e) break;
+      if (b === 0x3e) { closed = true; break; }
       if (isPdfWhitespace(b)) continue;
       const h = hexValue(b);
       if (h < 0) continue;
@@ -551,6 +553,7 @@ class CosLexerState {
     }
     return {
       kind: "hex-string",
+      ...(!closed ? { truncated: true as const } : {}),
       bytes: yield* out.finish(),
       ...(this.stringMode === "buffer" ? {} : { byteLength: out.length }),
       span: { start, end: this.pos }
@@ -668,6 +671,7 @@ class CosLexerState {
     }
     return {
       kind: "string",
+      ...(depth > 0 ? { truncated: true as const } : {}),
       bytes: yield* out.finish(),
       ...(this.stringMode === "buffer" ? {} : { byteLength: out.length }),
       span: { start, end: this.pos }

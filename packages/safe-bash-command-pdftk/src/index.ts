@@ -1453,8 +1453,8 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
         if (!dataBytes) {
             return { exitCode: 1, stdout: "", stderr: `Error: Unable to open form data file '${dataFile}'\n` };
         }
-        const fieldValues = parseFormDataBytes(dataBytes);
         try {
+            const fieldValues = parseFormDataBytes(dataBytes);
             for (const [k, v] of fieldValues.entries()) {
                 if (++cooperativeWork % 64 === 0)
                     yield;
@@ -1462,7 +1462,7 @@ function* runPdftkCliSteps(argv: readonly string[], files: Map<string, Uint8Arra
             }
         } catch (error) {
             signal?.throwIfAborted();
-            if (!(error instanceof PdfError) || error.code !== "E_CAPABILITY") throw error;
+            if (!(error instanceof PdfError) || (error.code !== "E_CAPABILITY" && error.code !== "E_PARSE")) throw error;
             return { exitCode: 1, stdout: "", stderr: `Error: ${error.message}\n` };
         }
         if (shouldFlatten) {

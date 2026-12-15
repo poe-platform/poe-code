@@ -22,6 +22,7 @@ import {
   type PdfCosNode,
 } from "../ast.js";
 import { tokenizeCos, type CosToken } from "../cos/lexer.js";
+import { PdfError } from "../errors.js";
 import type { ParsedCosDocument } from "../cos/parser.js";
 
 export interface PdfFormFieldInfo {
@@ -877,13 +878,16 @@ function parseFdfCosNodes(bytes: Uint8Array, out: Map<string, string | boolean |
   const nesting: number[] = [];
   for (let i = 0; i < tokens.length; i++) {
     const a = tokens[i]!, b = tokens[i + 1], c = tokens[i + 2];
+    if ((a.kind === "string" || a.kind === "hex-string") && a.truncated) throw new PdfError("E_PARSE", "Failed to open form data file: unterminated FDF string. No output created.");
     if (a.kind === "number" && b?.kind === "number" && c?.kind === "keyword" && c.value === "obj") objects.set(`${a.value}:${b.value}`, i + 3);
     if (a.kind === "dict-start" || a.kind === "array-start") nesting.push(i);
     else if (a.kind === "dict-end" || a.kind === "array-end") {
       const start = nesting.pop();
-      if (start !== undefined) ends.set(start, i + 1);
+      if (start === undefined || tokens[start]!.kind !== (a.kind === "dict-end" ? "dict-start" : "array-start")) throw new PdfError("E_PARSE", "Failed to open form data file: mismatched FDF container. No output created.");
+      ends.set(start, i + 1);
     }
   }
+  if (nesting.length) throw new PdfError("E_PARSE", "Failed to open form data file: unterminated FDF container. No output created.");
   function reference(index: number): string | undefined {
     const a = tokens[index], b = tokens[index + 1], c = tokens[index + 2];
     return a?.kind === "number" && b?.kind === "number" && c?.kind === "keyword" && c.value === "R" ? `${a.value}:${b.value}` : undefined;
@@ -895,6 +899,12 @@ function parseFdfCosNodes(bytes: Uint8Array, out: Map<string, string | boolean |
   function resolve(index: number): number {
     const ref = reference(index);
     return ref === undefined ? index : objects.get(ref) ?? -1;
+  }
+  for (const [start, end] of ends) {
+    if (tokens[start]!.kind !== "dict-start") continue;
+    for (let i = start + 1; i < end - 1; i = skip(i + 1)) {
+      if (tokens[i]!.kind !== "name" || i + 1 >= end - 1) throw new PdfError("E_PARSE", "Failed to open form data file: incomplete FDF dictionary entry. No output created.");
+    }
   }
   function entry(index: number, key: string): number {
     index = resolve(index);

@@ -3,7 +3,7 @@ import { it } from "node:test";
 import { PdfDocument } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync } from "./index.js";
+import { createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 function document(shading: string, repeated = false, selected = 0, styles = "") {
@@ -12,21 +12,22 @@ function document(shading: string, repeated = false, selected = 0, styles = "") 
 }
 const red = '<w:shd w:val="clear" w:fill="FF0000" w:color="auto"/>';
 
-for (const mode of ["sync", "async", "command"] as const) {
+for (const mode of ["sync", "async", "file", "command"] as const) {
   // The authored 1220-twip top margin places every route at 792 - 61 pt.
   const top = 731;
-  async function convert(input: Uint8Array) {
-    const original = input.slice(), previous = encode("previous PDF"), files = new Map([["/doc.docx", input], ["/doc.pdf", previous]]);
+  async function convert(input: Uint8Array, format = "pdf") {
+    const original = input.slice(), previous = encode("previous PDF"), files = new Map([["/doc.docx", input], [`/doc.${format}`, previous]]);
     const fs = createMemoryFuseFileSystem();
     for (const [path, bytes] of files) await writeFuseFile(fs, path, bytes);
-    const args = ["--headless", "--convert-to", "pdf:writer_pdf_Export", "/doc.docx"];
+    const args = ["--headless", "--convert-to", format, "/doc.docx"];
     let stderr = "";
     const result = mode === "sync" ? runSofficeCliSync(args, files) : mode === "async" ? await runSofficeCli(args, files)
+      : mode === "file" ? await runSofficeFileCli(args, {filesystem: fs, stdout: {async write() {}}, stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}})
       : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args), signal: new AbortController().signal,
         stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write(bytes) { stderr += new TextDecoder().decode(bytes); }}});
-    const output = mode === "command" ? await readFuseFile(fs, "/doc.pdf") : files.get("/doc.pdf")!;
-    assert.deepEqual(mode === "command" ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx"), original);
-    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
+    const output = (mode === "command" || mode === "file") ? await readFuseFile(fs, `/doc.${format}`) : files.get(`/doc.${format}`)!;
+    assert.deepEqual((mode === "command" || mode === "file") ? await readFuseFile(fs, "/doc.docx") : files.get("/doc.docx"), original);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", `doc.${format}`]);
     if (result.exitCode) assert.deepEqual(output, previous);
     return {exitCode: result.exitCode, stderr: "stderr" in result ? result.stderr : stderr, output};
   }
@@ -55,7 +56,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "TargetNeighborBelowOtherAfter");
   });
 
-  for (const shading of [red, '<w:shd w:val="solid" w:color="FF0000" w:fill="00FF00"/>'])
+  for (const shading of [red, '<w:shd w:val="nil" w:fill="FF0000"/>', '<w:shd w:val="solid" w:color="FF0000" w:fill="00FF00"/>'])
   it(`paints direct cell shading behind text within only the selected cell (${mode}, ${shading})`, async () => {
     const control = await convert(document("")), actual = await convert(document(shading));
     assert.equal(control.exitCode, 0, control.stderr);
@@ -86,6 +87,38 @@ for (const mode of ["sync", "async", "command"] as const) {
     assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), "TargetNeighborBelowOtherAfter");
   });
 
+  // Recorded LibreOffice WASM 2.7.2 controls: nil and clear preserve the same RGB and automatic white text.
+  for (const format of mode === "sync" ? ["pdf"] : ["pdf", "odt"]) for (const styled of [false, true])
+  for (const [fill, foreground] of [["FF0000", ""], ["0000FF", ' w:color="auto"']])
+  it(`preserves explicit nil fill ${fill} in an interior row (${mode}, ${format}, styled=${styled})`, async () => {
+    const styles = styled ? '<w:style w:type="table" w:styleId="Grid"><w:tcPr><w:shd w:val="clear" w:fill="D9D9D9"/></w:tcPr></w:style>' : "";
+    const actual = await convert(document(`<w:shd w:val="nil" w:fill="${fill}"${foreground}/>`, true, 3, styles), format);
+    const control = await convert(document(`<w:shd w:val="clear" w:fill="${fill}"${foreground}/>`, true, 3, styles), format);
+    assert.equal(actual.exitCode, 0, actual.stderr);
+    assert.equal(control.exitCode, 0, control.stderr);
+    if (format === "odt") {
+      const content = readZipArchiveEntries(actual.output).get("content.xml");
+      assert.deepEqual(content, readZipArchiveEntries(control.output).get("content.xml"));
+      assert.ok(new TextDecoder().decode(content).toUpperCase().includes(`#${fill}`));
+    } else {
+      const pdf = PdfDocument.load(actual.output), baseline = PdfDocument.load(control.output);
+      assert.equal(pdf.pageCount, baseline.pageCount);
+      for (let page = 0; page < pdf.pageCount; page++)
+        assert.deepEqual(pdf.getPage(page).evaluateDisplayList(), baseline.getPage(page).evaluateDisplayList(), "cell fills, neighbors, text and geometry match clear");
+      const display = pdf.getPage(0).evaluateDisplayList();
+      const target = display.paths.filter(path => fill === "FF0000" ? path.fillColor?.r === 1 && path.fillColor.g === 0 : path.fillColor?.b === 1 && path.fillColor.r === 0);
+      assert.equal(target.length, 1);
+      const bounds = target[0]!.segments[0]!;
+      assert.equal(bounds.kind, "rect");
+      if (bounds.kind === "rect") {
+        assert.equal(bounds.x, 306);
+        assert.ok(Math.abs(bounds.y - (240 - 61 - 44)) < 0.02);
+        assert.equal(bounds.width, 252);
+        assert.equal(bounds.height, 22);
+      }
+    }
+  });
+
   it(`repeats shaded table headers on each page (${mode})`, async () => {
     const result = await convert(document(red, true));
     assert.equal(result.exitCode, 0, result.stderr);
@@ -98,7 +131,7 @@ for (const mode of ["sync", "async", "command"] as const) {
     }
   });
 
-  for (const shading of ['<w:shd w:val="nil" w:fill="FF0000"/>', '<w:shd w:val="clear" w:fill="auto"/>'])
+  for (const shading of ['<w:shd w:val="nil"/>', '<w:shd w:val="nil" w:fill="auto"/>', '<w:shd w:val="clear" w:fill="auto"/>'])
   it(`keeps absent cell shading unpainted (${mode}, ${shading})`, async () => {
     const control = await convert(document("")), result = await convert(document(shading));
     assert.equal(result.exitCode, 0, result.stderr);
@@ -113,18 +146,19 @@ for (const mode of ["sync", "async", "command"] as const) {
   });
 }
 
+for (const format of ["pdf", "odt"])
 for (const failure of ["input limit", "output limit", "cancel"] as const)
-it(`preserves shaded source and existing PDF on ${failure}`, async () => {
+it(`preserves shaded source and existing output on ${failure} (${format})`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController();
-  const input = document(red), previous = encode("previous PDF"), reason = new Error("cancel shaded PDF");
-  await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, "/doc.pdf", previous);
+  const input = document('<w:shd w:val="nil" w:fill="FF0000"/>'), previous = encode("previous PDF"), reason = new Error("cancel shaded PDF");
+  await writeFuseFile(fs, "/doc.docx", input); await writeFuseFile(fs, `/doc.${format}`, previous);
   const command = createSofficeCommand({limits: failure === "input limit" ? {maxInputBytes: 1} : failure === "output limit" ? {maxOutputBytes: 1} : {}});
   await assert.rejects(async () => command.execute({command: "soffice", cwd: "/", env: {},
     fs: {...fs, async publish(...args) { controller.abort(reason); return fs.publish!(...args); }},
-    ...createCommandArguments(["--convert-to", "pdf", "/doc.docx"]), signal: controller.signal,
+    ...createCommandArguments(["--convert-to", format, "/doc.docx"]), signal: controller.signal,
     stdin: toByteSource(""), stdout: {async write() {}}, stderr: {async write() {}}}),
     error => failure === "cancel" ? error === reason : error instanceof Error && error.message.toLowerCase().includes("limit"));
   assert.deepEqual(await readFuseFile(fs, "/doc.docx"), input);
-  assert.deepEqual(await readFuseFile(fs, "/doc.pdf"), previous);
-  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", "doc.pdf"]);
+  assert.deepEqual(await readFuseFile(fs, `/doc.${format}`), previous);
+  assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["doc.docx", `doc.${format}`]);
 });

@@ -25,8 +25,11 @@ export function docxShading(value: string | undefined, fill: string | undefined,
     const paint = (value === "solid" ? color : fill) ?? "auto";
     return value !== "solid" && paint === "auto" ? undefined : docxRunColor(paint, false);
   }
-  // A bare direct-cell nil emits no background property; explicit attributes still reset it.
-  if (value === "nil") return scope === "cell" && fill === undefined && color === undefined && !themed ? inherited : undefined;
+  // Cell nil has no pattern, but an explicit RGB background still paints like clear.
+  if (value === "nil") {
+    if (scope === "cell" && !themed && fill !== undefined && fill !== "auto") value = "clear";
+    else return scope === "cell" && fill === undefined && color === undefined && !themed ? inherited : undefined;
+  }
   // Clear cell fills already contain the resolved theme RGB; do not tint/shade it again.
   const cachedFill = scope === "cell" && (value === undefined || value === "clear") && fill !== undefined && fill !== "auto";
   if (themed && !cachedFill || value !== undefined && value !== "clear" && value !== "solid" && weight === undefined)

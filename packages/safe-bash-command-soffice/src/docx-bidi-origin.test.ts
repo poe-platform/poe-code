@@ -11,8 +11,8 @@ import {drawDocxBidiLine} from "./docx-bidi-pdf.js";
 import measurements from "./fixtures/docx-bidi-origin/metrics.json" with {type: "json"};
 
 // Recorded Matbee LibreOffice WASM 2.7.2, wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0.
-// Keep the 18pt Hebrew rounding and mixed-run advance residuals separate from
-// the direction-dependent 720dpi paint origin. No reference runtime in tests.
+// Direction and width rounding share the body paint offset. Mixed-run advance
+// residuals remain independent. No reference runtime in tests.
 for (const route of ["file", "sync", "command", "async"] as const)
 for (const sample of measurements) {
   if ((route === "command" || route === "async") && !sample.name.endsWith("arial-12") && !sample.name.endsWith("latin-first-tab")) continue;
@@ -36,7 +36,7 @@ for (const sample of measurements) {
       for (const [i, before] of sample.before.entries()) {
         const glyph = glyphs[i]!, reference = sample.reference[i]!;
         const shift = ((before.char === "א" ? 1 : 0) - (sample.direction === "rtl" ? 1 : 0)) * 0.1;
-        const expected = before.xy[0]! + shift;
+        const expected = before.xy[0]! + shift + (before.char === "א" && before.size === 18 ? 0.05 : 0);
         assert.equal(glyph.unicode, before.char);
         assert.equal(glyph.fontName.replaceAll("-", ""), before.font);
         assert.equal(glyph.fontSize, before.size);
@@ -45,7 +45,7 @@ for (const sample of measurements) {
         // Exact single-glyph controls and LTR tabs agree with the oracle. The
         // other cases retain the independently measured advance/rounding delta.
         const residual = expected - reference.xy[0]!;
-        assert.ok(Math.abs(residual) < (sample.name.includes("hebrew") && before.size === 18 ? 0.051 : sample.name.includes("mixed") ? 0.022 : 0.00003));
+        assert.ok(Math.abs(residual) < (sample.name.includes("mixed") ? 0.022 : 0.00003));
       }
       assert.deepEqual(files.get("/input.docx"), original);
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
@@ -78,4 +78,33 @@ test(`paint adjustment preserves layout and is opt-in for shared hosts (${direct
     assert.equal(glyph.baselineY, old.baselineY);
     if (!rotation) assert.ok(Math.abs(old.matrix[4] - 72 - shaped.x) < 0.000001, "other hosts keep their unadjusted glyph origin");
   }
+});
+
+for (const direction of ["ltr", "rtl"] as const)
+test(`width rounding shifts only the RTL paint origin in a mixed line (${direction})`, () => {
+  const text = "A" + "א".repeat(12) + "B", length = new TextEncoder().encode(text).length;
+  const paragraph = docxBidiText<NonNullable<DocBlock["styles"]>[number] & {length: number}>(text, [{start: 0, end: length, length, bold: false, italic: false, size: 12, fontFamily: "Arial", fontFamilyCs: "DejaVu Sans"}], false, new AbortController().signal, direction)!;
+  const line = paragraph.line(0, length);
+  const before = structuredClone({width: line.width, positions: line.glyphs.map(g => [g.x, g.y, g.advance]), anchors: [line.anchor(0), line.anchor(1), line.anchor(25)]});
+  const doc = PdfDocument.create(), control = doc.addPage(), body = doc.addPage();
+  drawDocxBidiLine(doc, control, line, 72, 700, 12);
+  drawDocxBidiLine(doc, body, line, 72, 700, 12, 0, true);
+  const old = control.evaluateDisplayList().glyphs, painted = body.evaluateDisplayList().glyphs;
+  for (const [i, glyph] of painted.entries()) {
+    const shift = (glyph.unicode === "א" ? 0.15 : 0) - (direction === "rtl" ? 0.1 : 0);
+    assert.ok(Math.abs(glyph.matrix[4] - old[i]!.matrix[4] - shift) < 0.000001);
+    assert.equal(glyph.fontName, old[i]!.fontName);
+    assert.equal(glyph.fontSize, old[i]!.fontSize);
+    assert.equal(glyph.baselineY, old[i]!.baselineY);
+    assert.ok(Math.abs(glyph.advanceWidth - old[i]!.advanceWidth) < 0.000001);
+  }
+  assert.deepEqual({width: line.width, positions: line.glyphs.map(g => [g.x, g.y, g.advance]), anchors: [line.anchor(0), line.anchor(1), line.anchor(25)]}, before);
+  assert.equal(line.width, 112.265625, "neighboring Latin runs keep their raw fitting positions");
+});
+
+for (const properties of [{characterSpacing: 1}, {horizontalScale: 80}, {rotation: true}, {autoKerning: true}])
+test(`keeps specialized RTL positioning separate: ${JSON.stringify(properties)}`, () => {
+  const text = "א".repeat(12), length = new TextEncoder().encode(text).length;
+  const paragraph = docxBidiText(text, [{start: 0, length, bold: false, italic: false, size: 12, fontFamilyCs: "DejaVu Sans", ...properties}], false, new AbortController().signal)!;
+  for (const glyph of paragraph.line(0, length).glyphs) assert.equal(glyph.bidiOriginOffset, 0.1);
 });

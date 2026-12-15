@@ -320,6 +320,14 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
           && (style?.horizontalScale ?? 100) === 100
           && shaped.glyphs.every(glyph => glyph.codePoints.length === 1)
           && shaped.positions.every(position => position.xAdvance > 0 && !position.xOffset && !position.yOffset)) {
+        // Writer rounds the portion width to twips, but its RTL DrawOffset
+        // truncates the negative width to integer 720-DPI pixels. This is a
+        // body paint correction, independent of the direction pixel above;
+        // keep raw widths and relative glyph positions for fitting and anchors.
+        if (level % 2 && !style?.border) {
+          const origin = Math.round(x * 20) / 20 - Math.floor(x * 10) / 10;
+          for (const glyph of glyphs) glyph.bidiOriginOffset = bidiOriginOffset + origin;
+        }
         let previousLayout = glyphs[0]?.x ?? 0;
         let painted = previousLayout;
         for (let i = 1; i < glyphs.length; i++) {

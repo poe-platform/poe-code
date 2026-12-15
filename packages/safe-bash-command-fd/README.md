@@ -32,6 +32,8 @@ console.log(result.exitCode, result.stdout);
 
 Hidden files and applicable ignore rules are skipped by default. `-H` includes hidden entries; `-I` disables automatic ignore files. Patterns can be regular expressions, `-g` globs, or `-F` literals. `-x` and `-X` invoke registered virtual commands.
 
+Name and ordinary type searches use directory entries without fetching metadata for each file. Size, age, executable and empty-file filters fetch the attributes they need; `-L` resolves symlink targets before filtering.
+
 Ignore files come from the virtual filesystem, not host Git configuration. Limits cover traversal, patterns, input/output, and work. Use explicit roots and depth limits for large trees.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

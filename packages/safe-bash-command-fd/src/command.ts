@@ -147,24 +147,33 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
     for (const rule of rules) if (rule.priority>=priority && await matcher.glob(rule.pattern,path.slice(rule.base==='/' ? 1 : rule.base.length+1),directory,true)) { ignored=!rule.include; priority=rule.priority; }
     return !ignored;
   };
-  const selected=async(path: string,name: string,stat: FuseStat,depth: number): Promise<boolean> => {
+  const selected=async(path: string,name: string,type: FuseStat['type'],depth: number,stat?: FuseStat): Promise<boolean> => {
     if (depth<a.minDepth || depth>a.maxDepth) return false;
-    const ordinary=a.types.filter(t=>t!=='empty' && t!=='executable');
-    if (a.types.includes('executable') && stat.type==='file' && stat.mode===undefined) throw new FsError('ENOTSUP',{path,syscall:'getattr',message:'executable mode is unavailable'});
-    if ((ordinary.length || a.types.includes('executable')) && !ordinary.includes(stat.type) && !(a.types.includes('executable') && stat.type==='file' && stat.mode!==undefined && (stat.mode&0o111))) return false;
-    if (a.types.includes('empty')) {
-      if (stat.type==='file') { if (stat.size!==0n) return false; }
-      else if (stat.type==='directory') {
-        for await (const entry of iterateFuseDirectory(fs,path,io)) { void entry; return false; }
-      } else return false;
-    }
     if (a.extensions.length && !a.extensions.some(e=>name.length>e.length+1 && name.toLowerCase().endsWith('.'+e.toLowerCase()))) return false;
-    if (sizes.length && (stat.type!=='file' || !sizes.every(filter=>filter(stat.size)))) return false;
-    if (a.within!==undefined || a.before!==undefined) {
-      if (stat.mtimeNs===undefined) throw new FsError('ENOTSUP',{path,syscall:'getattr',message:'modification time is unavailable'});
-      if (Number.isFinite(within) && stat.mtimeNs<=BigInt(Math.trunc(within*1e6)) || Number.isFinite(before) && stat.mtimeNs>=BigInt(Math.trunc(before*1e6))) return false;
-    }
     for (const pattern of a.patterns) if (pattern && !await matcher.pattern(pattern,a.fullPath ? path : name,a.mode,a.caseMode)) return false;
+    const ordinary=a.types.filter(t=>t!=='empty' && t!=='executable');
+    const executable=a.types.includes('executable') && type==='file';
+    if ((ordinary.length || a.types.includes('executable')) && !ordinary.includes(type) && !executable) return false;
+    if (sizes.length && type!=='file') return false;
+    if (a.types.includes('empty')) {
+      if (type==='directory') {
+        for await (const entry of iterateFuseDirectory(fs,path,io)) { void entry; return false; }
+      } else if (type!=='file') return false;
+    }
+    if (executable || (a.types.includes('empty') && type==='file') || sizes.length || a.within!==undefined || a.before!==undefined) {
+      assertCommandRequirements(context,requirements,['metadata']);
+      const metadata=stat ?? await statFusePath(fs,path,{...io,followFinal:false});
+      if (executable) {
+        if (metadata.mode===undefined) throw new FsError('ENOTSUP',{path,syscall:'getattr',message:'executable mode is unavailable'});
+        if (!ordinary.includes(type) && !(metadata.mode&0o111)) return false;
+      }
+      if (a.types.includes('empty') && type==='file' && metadata.size!==0n) return false;
+      if (!sizes.every(filter=>filter(metadata.size))) return false;
+      if (a.within!==undefined || a.before!==undefined) {
+        if (metadata.mtimeNs===undefined) throw new FsError('ENOTSUP',{path,syscall:'getattr',message:'modification time is unavailable'});
+        if (Number.isFinite(within) && metadata.mtimeNs<=BigInt(Math.trunc(within*1e6)) || Number.isFinite(before) && metadata.mtimeNs>=BigInt(Math.trunc(before*1e6))) return false;
+      }
+    }
     return true;
   };
   const walk=async(dir: string,label: string,depth: number,rules: Rule[],repository: boolean,ancestors: Set<string>,prefixCwd: boolean,searchRoot: string): Promise<boolean> => {
@@ -188,15 +197,15 @@ async function find(context: CommandContext, a: FdArguments, matcher: FdMatcher,
         if ((visited&1023)===0) { await new Promise<void>(resolve=>setTimeout(resolve,0)); signal.throwIfAborted(); }
         const path=posixPath.join(dir,entry.name), display=label ? label+(label.endsWith('/') ? '' : '/')+entry.name : entry.name;
         try {
-        assertCommandRequirements(context,requirements,['metadata']);
-        let stat=await statFusePath(fs,path,{...io,followFinal:false});
-        if (stat.type==='symlink' && a.follow) {
-          try { stat=await statFusePath(fs,path,io); } catch(error) { signal.throwIfAborted(); if (!(isFsErrorInstance(error) && error.code==='ENOENT')) throw error; }
-          if (stat.type==='directory' && ancestors.has(await realpathFusePath(fs,path,io))) continue;
+        let type=entry.type, stat: FuseStat | undefined;
+        if (type==='symlink' && a.follow) {
+          assertCommandRequirements(context,requirements,['metadata']);
+          try { stat=await statFusePath(fs,path,io); type=stat.type; } catch(error) { signal.throwIfAborted(); if (!(isFsErrorInstance(error) && error.code==='ENOENT')) throw error; }
+          if (type==='directory' && ancestors.has(await realpathFusePath(fs,path,io))) continue;
         }
-        const directory=stat.type==='directory';
+        const directory=type==='directory';
         if (!await accepted(path,entry.name,directory,local,searchRoot)) continue;
-        if (await selected(path,entry.name,stat,depth+1)) {
+        if (await selected(path,entry.name,type,depth+1,stat)) {
           found++; const rawOut=a.absolute ? path : !a.stripCwdPrefix && prefixCwd && (a.exec.length || a.print0 || a.details) && !display.startsWith('/') && rootPrefixNeeded(display) ? './'+display : display;
           const out=a.pathSeparator!==undefined ? rawOut.replaceAll('/',a.pathSeparator) : rawOut;
           if (!a.quiet) {

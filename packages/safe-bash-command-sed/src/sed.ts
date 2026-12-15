@@ -48,10 +48,7 @@ async function flushFile(file: SedFile): Promise<void> {
   const pending = file.pending;
   file.pending = [];
   file.length = 0;
-  // Preserve the output budget and partial writes at record boundaries.
-  for (const text of pending) {
-    await file.output.sink.write(bytes(text));
-  }
+  await file.output.writeRecords(pending.map(bytes));
 }
 
 interface CachedSedProgram {
@@ -620,18 +617,19 @@ async function execute(program: readonly Instruction[], context: CommandContext,
     state.unterminated = !record.terminated;
     const text = prefix + pattern + suffix;
     if (!text.length) return;
-    let tail = 0;
-    if (!outputState.unbuffered) {
-      // GNU sed writes the pattern and separators separately into a 4 KiB file buffer.
-      tail = state.length;
-      for (const size of [prefix.length, pattern.length, suffix.length]) {
-        if (size) tail = tail && tail + size <= 4096 ? tail + size : (tail + size) % 4096;
-      }
+    if (outputState.unbuffered) {
+      await state.output.sink.write(bytes(text));
+      return;
+    }
+    // GNU sed writes the pattern and separators separately into a 4 KiB file buffer.
+    let tail = state.length;
+    for (const size of [prefix.length, pattern.length, suffix.length]) {
+      if (size) tail = tail && tail + size <= 4096 ? tail + size : (tail + size) % 4096;
     }
     if (state.length + text.length > tail) {
-      if (state.length) await flushFile(state);
       const visible = text.length - tail;
-      if (visible) await state.output.sink.write(bytes(text.slice(0, visible)));
+      if (visible) state.pending.push(text.slice(0, visible));
+      await flushFile(state);
       if (tail) state.pending.push(text.slice(visible));
     } else state.pending.push(text);
     state.length = tail;

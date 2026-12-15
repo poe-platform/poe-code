@@ -7,8 +7,8 @@ export interface ApngFrame {
 }
 export type ApngStep = { kind: "read"; position: number; length: number } | { kind: "chunk"; bytes: Uint8Array } | { kind: "frame"; frame: ApngFrame };
 
-/** Demultiplex into ordinary PNGs, without buffering compressed frames or pixel data. */
-export function* apngSteps(size: number): Generator<ApngStep, void, Uint8Array> {
+/** Demultiplex into ordinary PNGs; metadata traversal skips encoded pixel ranges. */
+export function* apngSteps(size: number, metadataOnly = false): Generator<ApngStep, void, Uint8Array> {
   function* read(position: number, length: number): Generator<ApngStep, Uint8Array, Uint8Array> {
     if (position + length > size) throw new Error("Truncated APNG input");
     const bytes = yield { kind: "read", position, length };
@@ -70,7 +70,7 @@ export function* apngSteps(size: number): Generator<ApngStep, void, Uint8Array> 
       // IDAT before the first fcTL is the nonanimated default image.
       if (frame) {
         if (!data) for (const bytes of shared) yield { kind: "chunk", bytes };
-        for (; offset < length; offset += 16384) {
+        for (; !metadataOnly && offset < length; offset += 16384) {
           const bytes = yield* read(start + offset, Math.min(16384, length - offset));
           yield { kind: "chunk", bytes: makeChunk("IDAT", bytes) };
         }

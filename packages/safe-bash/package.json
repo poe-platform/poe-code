@@ -180,17 +180,17 @@
           "portable": true
         },
         "safe-bash-command-base64": {
-          "version": "0.0.15",
+          "version": "0.0.16",
           "dependencies": {
-            "safe-bash-base-encoding-engine": "npm:@poe-platform/safe-bash-base-encoding-engine@0.0.14",
-            "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.16",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
+            "safe-bash-base-encoding-engine": "npm:@poe-platform/safe-bash-base-encoding-engine@0.0.26",
+            "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.17",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32"
           },
           "devDependencies": {
-            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.43.tgz",
-            "safe-bash-base-encoding-engine": "npm:@poe-platform/safe-bash-base-encoding-engine@0.0.14",
-            "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.16",
-            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.20"
+            "@poe-code/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.148.tgz",
+            "safe-bash-base-encoding-engine": "npm:@poe-platform/safe-bash-base-encoding-engine@0.0.26",
+            "safe-bash-byte-input-engine": "npm:@poe-platform/safe-bash-byte-input-engine@0.0.17",
+            "safe-bash-contracts": "npm:@poe-platform/safe-bash-contracts@0.0.32"
           },
           "portable": true
         },
@@ -5158,7 +5158,7 @@
     "safe-bash-line-ending-engine": "npm:@poe-platform/safe-bash-line-ending-engine@0.0.21",
     "safe-bash-docx-engine": "npm:@poe-platform/safe-bash-docx-engine@0.0.55",
     "safe-bash-command-truncate": "npm:@poe-platform/safe-bash-command-truncate@0.0.17",
-    "safe-bash-command-base64": "npm:@poe-platform/safe-bash-command-base64@0.0.15",
+    "safe-bash-command-base64": "npm:@poe-platform/safe-bash-command-base64@0.0.16",
     "safe-bash-command-xan": "npm:@poe-platform/safe-bash-command-xan@0.0.15",
     "safe-bash-command-fmt": "npm:@poe-platform/safe-bash-command-fmt@0.0.16",
     "safe-bash-command-csplit": "npm:@poe-platform/safe-bash-command-csplit@0.0.21",

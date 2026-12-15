@@ -53,7 +53,8 @@ for (const sample of measurements) it(`preserves background glyph scaling: ${sam
   assert.ok(backgrounds.length > 0);
   const rects = backgrounds.flatMap(p => p.segments.flatMap(s => s.kind === "rect" ? [s] : [])).sort((a, b) => a.x - b.x);
   assert.equal(rects.length, backgrounds.length);
-  const layoutOrigin = anchor.matrix[4] - (sample.name.includes("endnote") ? 0 : 0.1);
+  // LTR body and endnote glyphs paint 0.1pt after the layout origin.
+  const layoutOrigin = anchor.matrix[4] - 0.1;
   const body = !sample.name.includes("endnote");
   let right = body ? Math.ceil(Math.round(layoutOrigin * 20) / 2) / 10 : layoutOrigin;
   for (const rect of rects) {
@@ -68,7 +69,7 @@ for (const sample of measurements) it(`preserves background glyph scaling: ${sam
   const expectedRight = body ? (Math.floor((Math.round(layoutOrigin * 20) + Math.round(width * scale * 20) - 1) / 2) * 2 + 1) / 20 : layoutOrigin + width * scale;
   assert.ok(Math.abs(right - expectedRight) < 0.001, "background retains scaled portion width on its paint grid");
   assert.ok(Math.abs(right - layoutOrigin - sample.origins[last + 1]![0]! + origin[0]!) < 0.06, "background span matches recorded WASM portion");
-  assert.ok(Math.abs(right + (sample.name.includes("endnote") ? 0 : 0.1) - glyphs[last + 1]!.matrix[4]) < (body ? 0.1 : 0.001), "background ends before the unscaled neighbor");
+  assert.ok(Math.abs(right + 0.1 - glyphs[last + 1]!.matrix[4]) < (body ? 0.1 : 0.001), "background ends before the unscaled neighbor");
   const entries = readZipArchiveEntries(input);
   for (const path of ["word/document.xml", "word/endnotes.xml"]) {
     const bytes = entries.get(path);

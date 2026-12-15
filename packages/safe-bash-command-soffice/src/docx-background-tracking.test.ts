@@ -60,7 +60,8 @@ it(`covers tracked spaces and the final advance in ${context} at ${spacing} twip
       .sort((a, b) => a.x - b.x);
     assert.ok(rects.length > 0);
     const first = rects[0]!, target = page.glyphs.find(g => g.unicode === "H")!;
-    const origin = target.matrix[4] - (context === "body" ? 0.1 : 0);
+    // LTR body and endnote glyphs paint 0.1pt after the layout origin.
+    const origin = target.matrix[4] - 0.1;
     const expectedLeft = context === "body" ? Math.ceil(Math.round(origin * 20) / 2) / 10 : origin;
     assert.ok(Math.abs(first.x - expectedLeft) < 1e-9, "starts at the shaded portion's paint-grid edge");
     let right = first.x;
@@ -71,7 +72,7 @@ it(`covers tracked spaces and the final advance in ${context} at ${spacing} twip
     }
     assert.ok(Math.abs(right - first.x - width) < 0.06, `background width ${right - first.x}, expected ${width}`);
     const lastH = page.glyphs.map(g => g.unicode).lastIndexOf("H");
-    const end = page.glyphs[lastH + 1]!.matrix[4] - (context === "body" ? 0.1 : 0);
+    const end = page.glyphs[lastH + 1]!.matrix[4] - 0.1;
     const expectedRight = context === "body" ? (Math.floor((Math.round(origin * 20) + Math.round((end - origin) * 20) - 1) / 2) * 2 + 1) / 20 : end;
     assert.ok(Math.abs(right - expectedRight) < 1e-9, "ends at the portion's paint-grid edge, including final positive tracking");
   }

@@ -58,6 +58,8 @@ export interface RetainedTextBlocks {
   pageBackgroundAt?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
   notesPageSizeAt?(snapshot: RetainedTextSnapshot, index: number): Promise<{width: number; height: number} | undefined>;
   readonly pageSize?: DocxPageSize;
+  readonly pageNumberStart?: number | undefined;
+  readonly pageNumberFormat?: string | undefined;
   pageSizeAt?(snapshot: RetainedTextSnapshot, index: number): Promise<DocxPageSize>;
   pageNumberFormatAt?(snapshot: RetainedTextSnapshot, index: number): Promise<string | undefined>;
   pageNumberStartAt?(snapshot: RetainedTextSnapshot, index: number): Promise<number | undefined>;

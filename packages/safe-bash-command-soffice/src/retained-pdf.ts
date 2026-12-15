@@ -109,9 +109,9 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
   let {width, height} = initialSize;
   let pageBlock = 0;
   const pageBlocks = new IntegerTable(storage);
-  const initialPageNumber = snapshot.count ? await text.pageNumberStartAt?.(snapshot, 0) ?? 1 : 1;
+  const initialPageNumber = (snapshot.count ? await text.pageNumberStartAt?.(snapshot, 0) : text.pageNumberStart) ?? 1;
   const pageNumbers = new IntegerTable(storage), sectionPages = new IntegerTable(storage), pageNumberFormats = new IntegerTable(storage);
-  const initialPageNumberFormat = snapshot.count ? await text.pageNumberFormatAt?.(snapshot, 0) ?? "decimal" : "decimal";
+  const initialPageNumberFormat = (snapshot.count ? await text.pageNumberFormatAt?.(snapshot, 0) : text.pageNumberFormat) ?? "decimal";
   let pageNumberFormat = initialPageNumberFormat;
   let sectionIndex = initialSize.sectionIndex ?? 0, sectionStart = 1;
   let stories = text.sectionStories ? await text.sectionStories(sectionIndex) : text.stories;
@@ -287,7 +287,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     await pageNumberFormats.set(BigInt(page), BigInt(Math.max(0, docxPageNumberFormats.indexOf(pageNumberFormat))));
     await pageBlocks.set(BigInt(page), BigInt(pageBlock));
     await sectionPages.set(BigInt(page), BigInt(page + 1 - sectionStart));
-    await pdf.finishPage(await text.notesPageSizeAt?.(snapshot, pageBlock) ?? {width, height});
+    await pdf.finishPage((snapshot.count ? await text.notesPageSizeAt?.(snapshot, pageBlock) : undefined) ?? {width, height});
     layout = docxStoryLayout(width, height, stories, ++page, storyPageCount, ++pageNumber, currentSize.margins, page + 1 - sectionStart, pageNumberFormat, signal);
     ({contentWidth, left} = layout);
     y = layout.top; columnTop = layout.top; columnBottom = layout.top; column = 0; previousAfter = 0; previousLeading = 0; pageFootnoteCount = 0;
@@ -2618,7 +2618,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (!await sectionPages.get(BigInt(page))) continue;
     const number = Number(await pageNumbers.get(BigInt(page)));
     const pageNumberFormat = docxPageNumberFormats[Number(await pageNumberFormats.get(BigInt(page)))]!;
-    const size = await text.pageSizeAt?.(snapshot, Number(await pageBlocks.get(BigInt(page))));
+    const size = snapshot.count ? await text.pageSizeAt?.(snapshot, Number(await pageBlocks.get(BigInt(page)))) : initialSize;
     const stories = text.sectionStories ? await text.sectionStories(size?.sectionIndex ?? 0) : text.stories;
     const sectionPage = Number(await sectionPages.get(BigInt(page)));
     const before = docxStoryLayout(width, height, stories, page, storyPageCount, number, size?.margins, sectionPage, pageNumberFormat, signal);
@@ -2631,7 +2631,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     if (!await sectionPages.get(BigInt(page))) return;
     let {width, height} = (await pdf.pageSize(page - 1))!;
     const block = Number(await pageBlocks.get(BigInt(page)));
-    if (await text.notesPageSizeAt?.(snapshot, block)) {
+    if (snapshot.count && await text.notesPageSizeAt?.(snapshot, block)) {
       const slide = await text.pageSizeAt!(snapshot, block);
       // Impress's default notes master has a 16:9 page object. Its recorded
       // 612 x 792 layout is 42.009,60.18 through 569.934,357.137 points.
@@ -2645,12 +2645,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       await pdf.append(`q\n0.752941 0.752941 0.752941 RG\n0.1 w\n${[x, bottom, previewWidth, previewHeight].map(formatPdfNumber).join(" ")} re S\nQ\n${[dx, dy, slide.width * scale, slide.height * scale].map(formatPdfNumber).join(" ")} re W n\n${[scale, 0, 0, scale, dx, dy].map(formatPdfNumber).join(" ")} cm\n`);
       ({width, height} = slide);
     }
-    const background = text.pageBackgroundAt ? await text.pageBackgroundAt(snapshot, Number(await pageBlocks.get(BigInt(page)))) : text.pageBackground;
+    const background = snapshot.count && text.pageBackgroundAt ? await text.pageBackgroundAt(snapshot, block) : text.pageBackground;
     if (background) {
       const color = [0, 2, 4].map(offset => Number.parseInt(background.slice(offset, offset + 2), 16) / 255).join(" ");
       await pdf.append(`q\n${color} rg\n0 0 ${width} ${height} re f\nQ\n`);
     }
-    const size = await text.pageSizeAt?.(snapshot, Number(await pageBlocks.get(BigInt(page))));
+    const size = snapshot.count ? await text.pageSizeAt?.(snapshot, block) : initialSize;
     const stories = text.sectionStories ? await text.sectionStories(size?.sectionIndex ?? 0) : text.stories;
     const sectionPage = Number(await sectionPages.get(BigInt(page)));
     if (imageSection !== size?.sectionIndex) {

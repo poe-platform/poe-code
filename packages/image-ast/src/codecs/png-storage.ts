@@ -131,9 +131,12 @@ export async function decodePngToStorage(source: ImageByteSource, storage: Image
   const samples = color === 6 ? 4 : color === 4 ? 2 : color === 2 ? 3 : 1;
   const bits = samples * depth, pixelBytes = Math.max(1, Math.ceil(bits / 8));
   let work = 0;
-  const cooperate = async (): Promise<void> => {
+  const cooperate = async (bytes: number): Promise<void> => {
     signal.throwIfAborted();
-    if (++work % 64 === 0) await defaultRuntime.yieldTurn(signal);
+    // Charge bounded byte work, not rows: narrow images must not pay a task per
+    // handful of pixels. A byte budget also keeps periodic turns with a frozen clock.
+    work += bytes;
+    if (work >= 16384) {work = 0; await defaultRuntime.yieldTurn(signal);}
   };
   const readStorage = async (offset: number, length: number): Promise<Uint8Array> => {
     signal.throwIfAborted();
@@ -177,7 +180,7 @@ export async function decodePngToStorage(source: ImageByteSource, storage: Image
             const count = Math.min(4096, rowBytes - offset), data = await take(count);
             const previous = y ? await readStorage(rawPosition + (y - 1) * rowBytes + offset, count) : new Uint8Array(count);
             decoder.push(data, previous);
-            await cooperate(); await storage.write(rawPosition + y * rowBytes + offset, data, {signal});
+            await cooperate(count); await storage.write(rawPosition + y * rowBytes + offset, data, {signal});
           }
         } finally { decoder.close(); }
         const pixelWindow = storedData16 ? 64 : 128;
@@ -190,14 +193,16 @@ export async function decodePngToStorage(source: ImageByteSource, storage: Image
           const bytes16 = storedData16 ? dx === 1 ? new Uint8Array(output.length * 2) : await readStorage(target16, output.length * 2) : undefined;
           const output16 = bytes16 ? new Uint16Array(bytes16.buffer, bytes16.byteOffset, bytes16.byteLength / 2) : undefined;
           writePngPixels(data, output, depth, color, palette, transparency, output16, dx);
+          let outputBytes = output.length + (bytes16?.length ?? 0);
           if (storedPngIndices) {
             const indexTarget = storedPngIndices.position + (target - position) / 4;
             const indices = dx === 1 ? new Uint8Array(count) : await readStorage(indexTarget, (count - 1) * dx + 1);
             for (let index = 0; index < count; index++) indices[index * dx] = (data[(index * depth) >>> 3]! >>> (8 - depth - index * depth % 8)) & ((1 << depth) - 1);
+            outputBytes += indices.length;
             await storage.write(indexTarget, indices, {signal});
           }
           if (bytes16) await storage.write(target16, bytes16, {signal});
-          await cooperate(); await storage.write(target, output, {signal});
+          await cooperate(outputBytes); await storage.write(target, output, {signal});
         }
       }
     }

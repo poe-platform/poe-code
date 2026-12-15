@@ -93,6 +93,8 @@ DOCX-to-DOCX saves validate the input and preserve its original package, includi
 headers, images, tables, styles, relationships, and content types.
 Asynchronous ODT PDF export preserves outlined text from paragraph and span styles,
 including inherited defaults and explicit resets, with the authored font, size, and contour color.
+Expanded and condensed `fo:letter-spacing` survives paragraph and span inheritance,
+including nested spans and explicit `normal` resets, while preserving fonts, sizes, and text colors.
 ODT PDF tables honor authored minimum row heights, including inherited and default styles;
 rows expand for taller content and following paragraphs stay below the table.
 ODT PDF body paragraphs honor physical and percentage `fo:line-height`, including

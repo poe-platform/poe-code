@@ -43,7 +43,7 @@ export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, 
     // the PDF font size. Only glyph origins use quantized device advances.
     previousPaintWidth = layoutSize === undefined ? previousWidth : docxFitWidth(character, layoutSize, bold, italic, family);
     if (selected === "standard" || syntheticSpace) {
-      const font = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family);
+      const font = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family === "Times-Roman" ? "Times New Roman" : family);
       // Synthesized spaces keep the native blank glyph's PDF width, while
       // shaping rounds their requested advance to whole font units.
       layout += (syntheticSpace

@@ -56,7 +56,7 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     }
     // Resolve bold/italic/outline/shadow/hidden once per chain, then preserve toggling between style layers.
     if (paragraph && (name === "b" || name === "i" || name === "outline" || name === "shadow") && inherited !== undefined) return inherited;
-    if ((name === "b" || name === "i" || name === "outline") && inherited === false) return false;
+    if ((name === "b" || name === "i" || name === "outline" || name === "shadow") && inherited === false) return false;
     return inherited ? !active : active;
   };
   const noteLabelFonts = {

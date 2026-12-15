@@ -30,18 +30,21 @@ for (const direct of [null, 0, 1]) cases.push({
 });
 for (const direct of [0, 1]) cases.push({name: `direct control=${direct}`, styles: "", paragraph: "", character: "", direct, expected: direct});
 // Recorded LibreOffice WASM 2.7.2 controls: paragraph shadow replaces the
-// document default, while a separately applied character shadow still toggles.
+// document default; character false resets it and character true toggles it.
 for (const font of ["Arial", "Times New Roman", "Courier New"])
 for (const [fallback, paragraph, character, direct, expected] of [
   [0, null, null, null, 0], [0, 0, null, null, 0], [0, 1, null, null, 1],
   [1, null, null, null, 1], [1, 0, null, null, 0], [1, 1, null, null, 1],
+  [0, 1, 0, null, 0], [1, null, 0, null, 0], [1, null, 1, null, 0],
   [0, 1, 1, null, 0], [1, 1, 1, null, 0],
+  [0, 1, 0, 0, 0], [0, 1, 0, 1, 1],
   [0, null, null, 0, 0], [0, null, null, 1, 1],
   [1, 0, 1, 0, 0], [1, 0, 1, 1, 1], [1, 1, 1, 0, 0], [1, 1, 1, 1, 1]
 ] as const) cases.push({
   name: `${font} default=${fallback} paragraph=${paragraph} character=${character} direct=${direct}`,
   styles: `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}"/>${shadow(fallback)}</w:rPr></w:rPrDefault></w:docDefaults>`
-    + style("paragraph", "Parent", "", paragraph) + style("paragraph", "Paragraph", "Parent", null) + style("character", "Character", "", character),
+    + style("paragraph", "Parent", "", paragraph) + style("paragraph", "Paragraph", "Parent", null) + style("character", "CharacterParent", "", 1) + style("character", "CharacterChild", "CharacterParent", character)
+    + style("character", "Character", character === null ? "" : "CharacterChild", null),
   paragraph: "Paragraph", character: "Character", direct, expected
 });
 function fixture(test: typeof cases[number], control = false) {

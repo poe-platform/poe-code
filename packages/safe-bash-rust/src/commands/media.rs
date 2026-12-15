@@ -10373,6 +10373,15 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
             Err(error) => err_out(&format!("{error}\n"), 1),
         };
     }
+    if show_struct {
+        return match pdf_reader::PageSource::open(&b, supplied, false, None, &budget.limits, Some(&recovery))
+            .ok()
+            .and_then(|mut source| source.structure_report(show_struct_text, budget.limits.max_output_bytes))
+        {
+            Some(out) => recovery.outcome(&crate::vfs::bytes_to_stream_string(&pdf_output_encoding::encode(&out, encoding))),
+            None => err_out("Unable to read PDF structure within resource limits\n", 1),
+        };
+    }
     if show_dests {
         let last = if last_p.is_none() { page_count } else { lp };
         return match pdf_reader::PageSource::open(&b, supplied, false, None, &budget.limits, Some(&recovery))
@@ -10555,11 +10564,7 @@ fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fus
         if doc.linearized { "yes" } else { "no" }
     ));
     out.push_str(&format!("{:<17}{}\n", "PDF version:", doc.version));
-    let _ = (
-        show_js,
-        show_struct,
-        show_struct_text,
-    );
+    let _ = show_js;
     if show_url {
         out.push_str("\nPage  Type          URL\n");
         for (p_idx, pg) in doc.pages.iter().enumerate() {

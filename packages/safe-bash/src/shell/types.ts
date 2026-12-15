@@ -152,6 +152,7 @@ export interface ShellSessionOptionsSnapshot {
 }
 
 export interface ShellSessionState {
+  readonly hashedCommands?: Readonly<Record<string, { readonly path: string; readonly hits: number; readonly checkDot?: boolean }>> | undefined;
   /** Argument index and intra-argument cursor for the next getopts call. */
   readonly getopts?: GetoptsState | undefined;
   readonly disabledBuiltins?: readonly string[] | undefined;

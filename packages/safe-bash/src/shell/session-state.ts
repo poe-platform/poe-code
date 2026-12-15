@@ -111,6 +111,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   };
 
   const snapshot: ShellSessionState = {
+    hashedCommands: Object.fromEntries([...state.hashedCommands ?? []].map(([name, entry]) => [name, { ...entry }])),
     ...(state.getopts ? { getopts: cloneGetoptsState(state.getopts.cursor) } : {}),
     disabledBuiltins: [...state.disabledBuiltins ?? []],
     aliases: Object.fromEntries(state.aliases ?? []),
@@ -230,6 +231,17 @@ export async function restoreShellSessionState(
     }
   }
   state.variables.PWD = resolvedCwd;
+
+  if (snapshot.hashedCommands && !Object.hasOwn(explicitOptions.env ?? {}, "PATH")) {
+    let bytes = 0;
+    state.hashedCommands = new Map();
+    for (const [name, entry] of Object.entries(snapshot.hashedCommands)) {
+      budget.signal.throwIfAborted();
+      bytes += shellValueByteLength(name) + shellValueByteLength(entry.path);
+      if (bytes > budget.limits.maxExpansionBytes) budget.fail("maxExpansionBytes");
+      state.hashedCommands.set(name, { ...entry });
+    }
+  }
 
   if (snapshot.readonlyVariables && snapshot.readonlyVariables.length > 0) {
     state.readonlyVariables ??= new Set();

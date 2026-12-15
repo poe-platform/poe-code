@@ -128,7 +128,9 @@ it(`preserves wrapping and scaled, spaced glyph geometry with engraving (${route
     assert.ok(Math.abs(shadow.baselineY - foreground.baselineY - 0.3) < 0.001);
   }
   assert.ok(new Set(engraved.glyphs.map(g => g.baselineY)).size > 2, "fixture wraps");
-  assert.ok(engraved.glyphs.slice(-5).every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
+  const after = engraved.glyphs.filter(g => g.baselineY === engraved.glyphs.at(-1)!.baselineY);
+  assert.equal(after.map(g => g.unicode).join(""), "After");
+  assert.ok(after.every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
 });
 
 it("preserves engraving in a shaped body paragraph with bounded storage", async t => {

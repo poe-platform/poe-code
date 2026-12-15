@@ -854,6 +854,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             }
             return factor ? (cellWidth - (vertical?.left ?? 6) - (vertical?.right ?? 6) - Number(await cellLines!.widths.get(BigInt(line))) / 1_000_000) * factor : 0;
           };
+          const integerPaintWidths = !!text.bodyTextOriginOffset;
           let runX = await lineOffset(), runY = 0, textPaint = "0 0 0", previousSpacing = 0;
           let previousCharacter = "";
           const comments = exportNotes ? table.comments?.(row, cell)[Symbol.asyncIterator]() : undefined;
@@ -913,7 +914,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               if (shadow && !emboss && !imprint) {
                 const shadowX = runX + leadingTracking;
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
-                for (const path of docxTextShadow(chunk, shadowX, runY + rise, size, bold, italic, family, color, scale, spacing)) {
+                for (const path of docxTextShadow(chunk, shadowX, runY + rise, size, bold, italic, family, color, scale, spacing, false, size, integerPaintWidths)) {
                   signal.throwIfAborted();
                   await pdf.append(serializeContentAst([path]));
                 }
@@ -942,7 +943,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} rg\n${path}f*\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
                       }
                     }
-                    runX += await pdf.text(character, bold, size, italic, family) * scale;
+                    runX += await pdf.text(character, bold, size, italic, family, 0, undefined, integerPaintWidths) * scale;
                     if (tracking > 0) {
                       await pdf.append(`[${formatPdfNumber(-tracking / size / scale * 1000)}] TJ\n`);
                       runX += tracking;
@@ -950,7 +951,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     previousSpacing = characterSpacing;
                     previousCharacter = character;
                   }
-                } else { runX += await pdf.text(chunk, bold, size, italic, family) * scale; previousSpacing = 0; previousCharacter = chunk.at(-1)!; }
+                } else { runX += await pdf.text(chunk, bold, size, italic, family, 0, undefined, integerPaintWidths) * scale; previousSpacing = 0; previousCharacter = chunk.at(-1)!; }
               };
               if (emboss || imprint) {
                 const offset = imprint ? -0.3 : 0.3;
@@ -964,6 +965,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.append(`ET\nQ\nEMC\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n${textPaint === "0 0 0" ? "1 1 1" : textPaint} rg\n`);
               }
               await paintText();
+              // Keep formatting portions and decorations on the existing layout grid.
+              // Only the glyphs within each portion use the embedded paint advances.
+              const layoutX = startX + docxRunWidth(chunk, size, bold, italic, family) * scale + docxTextTracking(chunk, spacing) + leadingTracking;
+              if (integerPaintWidths && runX !== layoutX) {
+                runX = layoutX;
+                await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
+              }
               if (outlined && !emboss && !imprint) await pdf.append(`0 Tr\n${textPaint} rg\n`);
               if (emboss || imprint) await pdf.append(`${textPaint} rg\n`);
               if (underline === 1 || underline === 2 || underline === 3) {

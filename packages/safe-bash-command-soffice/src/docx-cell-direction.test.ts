@@ -9,10 +9,11 @@ import { createSofficeCommands, createStoredZipArchive, runSofficeCli, runSoffic
 const routes = ["sync", "bytes", "file", "soffice", "libreoffice"] as const;
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t>${text}</w:t></w:r>`;
 const document = (directions: (string | undefined)[], content = run("ABCDEF"), height: number | null = 3000) => createStoredZipArchive({
+  "word/styles.xml": new TextEncoder().encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Helvetica" w:hAnsi="Helvetica"/><w:sz w:val="20"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>'),
   "word/document.xml": new TextEncoder().encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>
-  <w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${directions.map(() => '<w:gridCol w:w="2400"/>').join("")}</w:tblGrid>
+  <w:tblPr><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="120" w:type="dxa"/><w:bottom w:w="120" w:type="dxa"/><w:left w:w="120" w:type="dxa"/><w:right w:w="120" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>${directions.map(() => '<w:gridCol w:w="2400"/>').join("")}</w:tblGrid>
   <w:tr><w:trPr>${height === null ? "" : `<w:trHeight w:val="${height}" w:hRule="exact"/>`}</w:trPr>${directions.map(direction => `<w:tc><w:tcPr>${direction === undefined ? "" : `<w:textDirection w:val="${direction}"/>`}</w:tcPr><w:p>${content}</w:p></w:tc>`).join("")}</w:tr>
-  </w:tbl><w:p>${run("After")}</w:p></w:body></w:document>`)
+  </w:tbl><w:p>${run("After")}</w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1080" w:right="1080"/></w:sectPr></w:body></w:document>`)
 });
 async function convert(input: Uint8Array, route: typeof routes[number]) {
   const original = input.slice(), previous = Uint8Array.of(1, 2, 3), files = new Map([["/input.docx", input], ["/input.pdf", previous]]);
@@ -96,7 +97,7 @@ for (const route of ["sync", "soffice"] as const)
 for (const scenario of ["selected", "default", "style reset", "cell reset"] as const)
 it(`resolves inherited tbRlV and horizontal resets (${route}, ${scenario})`, async () => {
   const parts = readZipArchiveEntries(document([scenario === "cell reset" ? "lrTb" : undefined, "lrTb"]));
-  const styles = `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="table" w:styleId="Base"><w:tcPr><w:textDirection w:val="tbRlV"/></w:tcPr></w:style><w:style w:type="table" w:styleId="Child"${scenario === "default" ? ' w:default="1"' : ""}><w:basedOn w:val="Base"/>${scenario === "style reset" ? '<w:tcPr><w:textDirection w:val="lrTb"/></w:tcPr>' : ""}</w:style></w:styles>`;
+  const styles = `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Helvetica" w:hAnsi="Helvetica"/><w:sz w:val="20"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="table" w:styleId="Base"><w:tcPr><w:textDirection w:val="tbRlV"/></w:tcPr></w:style><w:style w:type="table" w:styleId="Child"${scenario === "default" ? ' w:default="1"' : ""}><w:basedOn w:val="Base"/>${scenario === "style reset" ? '<w:tcPr><w:textDirection w:val="lrTb"/></w:tcPr>' : ""}</w:style></w:styles>`;
   const xml = new TextDecoder().decode(parts.get("word/document.xml")).replace("<w:tblPr>", `<w:tblPr>${scenario === "default" ? "" : '<w:tblStyle w:val="Child"/>'}`);
   const result = await convert(createStoredZipArchive({"word/document.xml": new TextEncoder().encode(xml), "word/styles.xml": new TextEncoder().encode(styles)}), route);
   const control = await convert(document([scenario.endsWith("reset") ? "lrTb" : "tbRl", "lrTb"]), route);
@@ -170,7 +171,7 @@ for (const route of ["sync", "soffice"] as const) it(`retains cell directions in
   const first = xml.indexOf("<w:tr>"), end = xml.indexOf("</w:tr>") + "</w:tr>".length;
   const row = xml.slice(first, end), header = row.replace("<w:trPr>", "<w:trPr><w:tblHeader/>");
   xml = xml.slice(0, first) + header + row.replace('w:val="1500"', 'w:val="6000"').repeat(2) + xml.slice(end);
-  const result = await convert(createStoredZipArchive({"word/document.xml": new TextEncoder().encode(xml)}), route);
+  const result = await convert(createStoredZipArchive({...Object.fromEntries(parts), "word/document.xml": new TextEncoder().encode(xml)}), route);
   assert.equal(result.exitCode, 0, result.stderr);
   const pdf = PdfDocument.load(result.output);
   assert.equal(pdf.pageCount, 2);

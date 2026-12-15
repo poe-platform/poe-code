@@ -3372,7 +3372,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             const source = active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : active?.image ? "" : cellText.slice(offset, end);
             for (const {text: value, size} of active?.smallCaps && !active.pageField ? docxSmallCaps(source, active.size ?? 10, active.turkishCase) : [{text: source, size: active?.size ?? 10}]) {
             const bodyPaint = block.htmlCellPadding !== undefined;
-            const font = runFont(active?.fontFamily, active?.bold, active?.italic, value, bodyPaint);
+            const integerPaintWidths = bodyPaint || !!bodyTextOriginOffset;
+            const font = runFont(active?.fontFamily, active?.bold, active?.italic, value, integerPaintWidths);
             const y = (direction ? -(paragraph.top ?? 0) : paragraph.top !== undefined ? rowTop - 16 - paragraph.top - offsetY : vertical ? rowTop - 16 - offsetY : exact || cellParagraphs?.[rIdx]?.some(cell => cell.length) ? rowTop - 16 : rowBottom + 6) + (active?.baselineRise ?? 0);
             if (!sameRunBorder(runBox?.border, active?.border)) finishCellBorder();
             if (active?.border) {
@@ -3410,7 +3411,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             if (active?.shadow && !active.emboss && !active.imprint) {
               const shadowX = x + leadingTracking;
               const content = page.getContentAst();
-              for (const shadow of docxTextShadow(value, shadowX, y, size, !!active.bold, !!active.italic, active.fontFamily, active.color, scale, spacing, false, size, bodyPaint)) {
+              for (const shadow of docxTextShadow(value, shadowX, y, size, !!active.bold, !!active.italic, active.fontFamily, active.color, scale, spacing, false, size, integerPaintWidths)) {
                 content.push(shadow); draws++;
               }
               page.setContentAst(content);
@@ -3453,7 +3454,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   const path = docxEmphasisPath(character, active.emphasis, characterX, y, size, !!active.bold, !!active.italic, active.fontFamily, scale);
                   if (path.length) {page.drawPath(path, {fill: textColor, fillRule: "evenodd"}); draws++;}
                 }
-                characterX += docxRunWidth(character, size, !!active.bold, !!active.italic, active.fontFamily, false, 0, bodyPaint) * scale + docxCharacterSpacing(Math.max(0, active.characterSpacing ?? 0), size);
+                characterX += docxRunWidth(character, size, !!active.bold, !!active.italic, active.fontFamily, false, 0, integerPaintWidths) * scale + docxCharacterSpacing(Math.max(0, active.characterSpacing ?? 0), size);
                 previousSpacing = active.characterSpacing ?? 0;
                 previousCharacter = character;
                 draws++;

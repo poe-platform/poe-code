@@ -143,6 +143,7 @@ export interface ShellExtensionInstance {
   readonly shoptOptions?: readonly ShellExtensionOption[];
   readonly listTerminators?: readonly ShellListTerminatorHook[];
   readonly specialParameters?: readonly ShellSpecialParameterHook[];
+  processSubstitution?(child: PreparedShellChild): void | Promise<void>;
   start?(context: ShellExtensionContext): void | Promise<void>;
   fork?(scope: ShellExtensionScope): ShellExtensionInstance;
   event?(event: ShellExtensionEvent, context: ShellExtensionContext): ShellExtensionEventResult | Promise<ShellExtensionEventResult>;

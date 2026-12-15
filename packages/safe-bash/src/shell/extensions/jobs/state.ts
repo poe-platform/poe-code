@@ -43,7 +43,7 @@ export interface JobStateOptions {
 }
 
 export interface JobState {
-  start(prepare: (context: JobTaskContext) => PreparedJob | Promise<PreparedJob>): Promise<JobHandle>;
+  start(prepare: (context: JobTaskContext) => PreparedJob | Promise<PreparedJob>, listed?: boolean): Promise<JobHandle>;
   snapshot(): readonly JobSnapshot[];
   retireNotified(): void;
   savedStatus(handle: JobHandle): number | undefined;
@@ -99,7 +99,7 @@ class JobRegistry implements JobState {
     else this.#owner?.addEventListener("abort", this.#abortOwner, { once: true });
   }
 
-  async start(prepare: (context: JobTaskContext) => PreparedJob | Promise<PreparedJob>): Promise<JobHandle> {
+  async start(prepare: (context: JobTaskContext) => PreparedJob | Promise<PreparedJob>, listed = true): Promise<JobHandle> {
     this.#owner?.throwIfAborted();
     if (!this.#accepting) throw new Error("job state is closed to admission");
     if (typeof prepare !== "function") throw new TypeError("job preparation must be a function");
@@ -141,9 +141,9 @@ class JobRegistry implements JobState {
       throw (record.outcome as Extract<JobOutcome, { kind: "failure" }>).reason;
     }
     this.retireNotified();
-    record.listed = true;
+    record.listed = listed;
     this.#latest = handle;
-    this.#jobs.set(jobId, record);
+    if (listed) this.#jobs.set(jobId, record);
     this.#notify();
     queueMicrotask(() => { void this.#execute(record, run!); });
     return handle;

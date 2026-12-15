@@ -4475,6 +4475,25 @@ export class Runtime {
     }
     return script.lists.length ? state.status : 0;
   }
+  private childProcessId(): number {
+    const identityOwner = this.budget.session ?? this.budget;
+    const processId = (childIdentities.get(identityOwner) ?? 1000) + 1;
+    if (!Number.isSafeInteger(processId)) throw new RangeError("Shell child identity exhausted");
+    childIdentities.set(identityOwner, processId);
+    return processId;
+  }
+  private async processSubstitutionJob(state: State, io: IO): Promise<{ resolve(status: number): void; reject(reason: unknown): void } | undefined> {
+    const entries = state.extensions?.entries.filter(entry => entry.instance.processSubstitution);
+    if (!entries?.length) return undefined;
+    if (!this.tryStartExtensionsSync(state)) await this.startExtensions(state, io);
+    let resolve!: (status: number) => void;
+    let reject!: (reason: unknown) => void;
+    const completion = new Promise<number>((accept, fail) => { resolve = accept; reject = fail; });
+    void completion.catch(() => undefined);
+    const child = { processId: this.childProcessId(), run: () => completion };
+    for (const entry of entries) await entry.instance.processSubstitution!(child);
+    return { resolve, reject };
+  }
   private async prepareListChild(list: AndOr, script: Script, state: State, io: IO, options: ShellChildPreparation): Promise<PreparedShellChild> {
     this.signal.throwIfAborted();
     if (!options || !(options.signal instanceof AbortSignal) || typeof options.registerCleanup !== "function"
@@ -4524,10 +4543,7 @@ export class Runtime {
         Object.assign(childIO, { asyncDefaultInput: input });
       }
       runtime = new Runtime(this.sourceFs, this.commands, this.middleware, this.budget, signal, this.fileWrites, this.outputFiles, signal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth);
-      const identityOwner = this.budget.session ?? this.budget;
-      const processId = (childIdentities.get(identityOwner) ?? 1000) + 1;
-      if (!Number.isSafeInteger(processId)) throw new RangeError("Shell child identity exhausted");
-      childIdentities.set(identityOwner, processId);
+      const processId = this.childProcessId();
       const childScript: Script = { ...script, lists: [{ pipelines: list.pipelines, operators: list.operators }] };
       return Object.freeze({ processId, run: (): Promise<number> => {
         if (closed || execution) return Promise.reject(new TypeError("Prepared shell child run is single-use"));
@@ -10487,8 +10503,13 @@ export class Runtime {
         const captureIO = isolateIO({
           ...io, stdout: this.budget.sink(capture, this.signal), processSubstitutions: undefined, }, references);
         (captureIO.descriptors as Map<number, Descriptor>).set(1, { output: captureIO.stdout, lifetime });
+        const job = await this.processSubstitutionJob(state, io);
         try {
-          await this.run(part.script, child, captureIO);
+          const status = await this.run(part.script, child, captureIO);
+          job?.resolve(status);
+        } catch (reason) {
+          job?.reject(reason);
+          throw reason;
         } finally {
           try {
             if (!references.closeSyncIfEmpty()) await references.close();
@@ -10545,6 +10566,7 @@ export class Runtime {
       const inheritedDescriptors = new PreparedDescriptorFrame(references, this.budget);
       inheritedDescriptors.acquire(inheritedIO.descriptors!);
       const runtime = new Runtime(this.sourceFs, this.commands, this.middleware, this.budget, this.commandSignal, this.fileWrites, this.outputFiles, this.commandSignal, this.cancellation, this.cancellationState, this.cancellationOwner, this.cancellationDepth, this.cancellationMaxDepth, this.outcomeFrame);
+      const job = await this.processSubstitutionJob(state, io);
       const substitution = new DescriptorLifetime(async () => {
         const signal = this.commandSignal;
         const source = (async function* () {
@@ -10563,7 +10585,11 @@ export class Runtime {
         const childIO = { ...inheritedIO, stdin: input };
         (childIO.descriptors as Map<number, Descriptor>).set(0, { input, stdinIsDefault: false, lifetime });
         try {
-          await runtime.run(part.script, child, childIO);
+          const status = await runtime.run(part.script, child, childIO);
+          job?.resolve(status);
+        } catch (reason) {
+          job?.reject(reason);
+          throw reason;
         } finally {
           try {
             await inheritedDescriptors.close();

@@ -18,6 +18,27 @@ function createShell(): Shell {
 }
 
 describe("process substitution", () => {
+  // GNU Bash 5.2.21 recorded statuses; also verify the transferred bytes.
+  for (const script of [
+    'read x < <(echo data; exit 3); jobs; wait "$!"; echo $?; echo "$x" >result',
+    '(exit 7) & previous=$!; read x < <(echo data; exit 3); current=$!; wait "$previous"; echo $?; wait "$current"; echo $?; echo "$x" >result',
+    'echo data > >(read x; echo "$x" >result; exit 3); wait "$!"; echo $?',
+    'exec 3> >(read x; echo "$x" >result; exit 3); producer=$!; echo data >&3; exec 3>&-; wait "$producer"; echo $?',
+  ]) {
+    it(`exposes process substitution status to wait: ${script}`, async () => {
+      const fs = createMemoryFuseFileSystem();
+      await mkdirFusePath(fs, "/work");
+      const shell = new Shell({ backgroundJobs: true, fs, cwd: "/work" }).use(agentCommands());
+      try {
+        const result = await shell.exec(script);
+        assert.equal(result.stderr, "");
+        assert.equal(result.stdout, script.startsWith("(exit 7)") ? "7\n3\n" : "3\n");
+        assert.equal(result.exitCode, 0);
+        assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/result")), "data\n");
+      } finally { await shell.dispose(); }
+    });
+  }
+
   for (const [script, stdout] of [
     ["exec 3> >(tr a-z A-Z); echo via3 >&3; exec 3>&-", "VIA3\n"],
     ["exec > >(tr a-z A-Z) 2>&1; echo hello; echo err >&2", "HELLO\nERR\n"],

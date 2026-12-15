@@ -400,6 +400,16 @@ function instance(inherited?: number, getParent?: () => { jobs: JobState | undef
       const listed = new Set(jobs!.snapshot().filter(entry => entry.listed).map(entry => entry.handle));
       for (const handle of commands.keys()) if (!listed.has(handle)) commands.delete(handle);
     },
+    async processSubstitution(child) {
+      const handle = await jobs!.start(() => child, false);
+      children.set(child.processId, handle);
+      if (session) {
+        owned.push(handle);
+        session.owner.retain(handle.completion);
+        session.latest = child.processId;
+      }
+      latest = child.processId;
+    },
     listTerminators: [{ operator: "&", async execute(context) {
       let processId: number | undefined;
       const handle = await jobs!.start(async task => {

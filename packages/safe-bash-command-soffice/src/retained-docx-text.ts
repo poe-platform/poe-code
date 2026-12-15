@@ -229,15 +229,24 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
       yield encoder.encode(escape(decoder.decode()));
     })());
   };
-  const htmlAlignment = async (element?: OfficeElement) => {
+  const htmlParagraphStyle = async (element?: OfficeElement) => {
     const alignment = element ? await paragraphProperties?.alignments.get(BigInt(element.first)) : undefined;
-    return alignment === 1n ? ' style="text-align:center"' : alignment === 2n ? ' style="text-align:right"' : alignment === 3n ? ' style="text-align:justify"' : "";
+    const styles: string[] = [];
+    if (alignment === 1n || alignment === 2n || alignment === 3n)
+      styles.push(`text-align:${alignment === 1n ? "center" : alignment === 2n ? "right" : "justify"}`);
+    const pointer = element ? await paragraphProperties?.indents.get(BigInt(element.first)) : undefined;
+    if (pointer !== undefined) {
+      const bytes = await storage.read(Number(pointer), 8);
+      const left = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getFloat64(0);
+      if (left) styles.push(`margin-left:${left}pt`);
+    }
+    return styles.length ? ` style="${styles.join(";")}"` : "";
   };
   const addBlock = async (span: SofficeSnapshot, heading = false, image = false, element?: OfficeElement) => {
     if (documentBlocks) { if (!image) await documentBlocks.paragraph(span, heading); return; }
     if (!markup) { if (blocks++) await output.add(gap); await output.add(span); return; }
     if (html && image) return;
-    await output.add(await literal(html ? `<${heading ? "h1" : "p"}${await htmlAlignment(element)}>` : "<w:p>" + (heading ? '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : "") + "<w:r><w:t>"));
+    await output.add(await literal(html ? `<${heading ? "h1" : "p"}${await htmlParagraphStyle(element)}>` : "<w:p>" + (heading ? '<w:pPr><w:pStyle w:val="Heading1"/></w:pPr>' : "") + "<w:r><w:t>"));
     await output.add(html && element ? await inlineHtml(element) : await escaped(span));
     await output.add(await literal(html ? heading ? "</h1>\n" : "</p>\n" : "</w:t></w:r></w:p>"));
   };
@@ -2410,7 +2419,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               if (html) {
                 for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) {
                   const content = await inlineHtml(paragraph);
-                  await table.add(await literal(`<p${await htmlAlignment(paragraph)}>`));
+                  await table.add(await literal(`<p${await htmlParagraphStyle(paragraph)}>`));
                   await table.add(content.size ? content : await literal("<br>"));
                   await table.add(await literal("</p>"));
                 }

@@ -102,6 +102,8 @@ export interface ShellParseOptions {
 export interface ShellSessionArraySnapshot {
   readonly kind: "indexed" | "associative";
   readonly elements: Readonly<Record<string, string>>;
+  /** Associative traversal order; older snapshots use elements property order. */
+  readonly keyOrder?: readonly string[] | undefined;
   readonly assigned?: boolean | undefined;
 }
 

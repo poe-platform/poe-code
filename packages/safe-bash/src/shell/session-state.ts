@@ -29,11 +29,13 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
   if (store) {
     for (const [name, { binding }] of store.bindings.entries()) {
       const elements: Record<string, string> = {};
+      const keyOrder: string[] = [];
       if (binding.associative) {
         for (const entry of binding.keys.values()) {
           const val = binding.values.get(entry.index);
           if (val !== undefined) {
             elements[entry.text.value] = val.text.value;
+            keyOrder.push(entry.text.value);
           }
         }
       } else {
@@ -44,6 +46,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
       arrays[name] = {
         kind: binding.associative ? "associative" : "indexed",
         elements,
+        ...(binding.associative ? { keyOrder } : {}),
         assigned: binding.assigned,
       };
     }
@@ -325,7 +328,9 @@ export async function restoreShellSessionState(
         const binding = IndexedBinding.create(store.owner, isAssoc);
         binding.assigned = arr.assigned !== false;
         if (isAssoc) {
-          for (const [key, val] of Object.entries(arr.elements)) {
+          for (const key of arr.keyOrder ?? Object.keys(arr.elements)) {
+            const val = arr.elements[key];
+            if (typeof val !== "string") continue;
             const index = await binding.keyIndex(key, operation, budget.signal, true);
             if (index !== undefined) {
               const token = await valueToken(binding.owner, val, budget.signal);

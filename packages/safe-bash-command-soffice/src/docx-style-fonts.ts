@@ -36,19 +36,19 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
   }
   const defaults = child(child(child(styles, "docDefaults"), "rPrDefault"), "rPr");
   const inherit = (style: XmlElement | undefined, name: string, active: boolean) => {
-    let inheritedBold: boolean | undefined;
+    let inherited: boolean | undefined;
     for (let count = 0; style; count++) {
       if (count >= definitions.size) throw new Error("Invalid DOCX style inheritance cycle");
       const property = child(child(style, "rPr"), name);
       if (property) {
         const on = enabled(property);
-        if (name === "b") inheritedBold ??= on;
+        if (name === "b" || name === "i") inherited ??= on;
         else if (on) active = !active;
       }
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
-    // Resolve bold once per chain, then preserve toggling between style layers.
-    return inheritedBold ? !active : active;
+    // Resolve bold/italic once per chain, then preserve toggling between style layers.
+    return inherited ? !active : active;
   };
   const inheritCase = (style: XmlElement | undefined): "caps" | "smallCaps" | "none" | undefined => {
     for (let count = 0; style; count++) {

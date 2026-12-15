@@ -28,7 +28,7 @@ import type { CommandArguments } from "../contracts/command.js";
 import { ValueArena, ValueScope } from "./value-state.js";
 import type { HeldValue, ValueStore } from "./value-state.js";
 import type { AndOr, Command, HereDocument, Pipeline, Redirect, Script, Word, WordPart } from "./parser.js";
-import { parseArithmeticExpansion, parseArraySubscript, compoundEntryWords, HereDocumentSyntaxError, functionReprintedLines, hereDocumentWords, parseCompoundArrayValue, parseShellInputUnit, parseShellUnit } from "./parser.js";
+import { parseArithmeticExpansion, parseArraySubscript, parseIndexedDeclaration, compoundEntryWords, HereDocumentSyntaxError, functionReprintedLines, hereDocumentWords, parseCompoundArrayValue, parseShellInputUnit, parseShellUnit } from "./parser.js";
 import { ShellLimitError, ShellSyntaxError } from "./types.js";
 import type { ShellCommandContext, ShellInvokeOptions, ShellLimits } from "./types.js";
 import { resolveCommandLimits } from "../commands/limits.js";
@@ -9345,12 +9345,16 @@ export class Runtime {
           continue;
         }
         const match = /^([a-zA-Z_][a-zA-Z_0-9]*)(?:\+?=(.*))?$/su.exec(arg);
-        if (!match) { await this.diagnostic(context, `${command}: \`${arg}': not a valid identifier`); status = 1; continue; }
-        const name = match[1]!;
+        const indexed = !match && (command === "declare" || command === "local")
+          ? parseIndexedDeclaration(arg, this.budget.parsing, byteLocale(state.variables), state.depth, state.extensions?.syntax, !!state.extglob) : undefined;
+        if (!match && !indexed) { await this.diagnostic(context, `${command}: \`${arg}': not a valid identifier`); status = 1; continue; }
+        const name = indexed?.name ?? match![1]!;
+        const valueOffset = indexed ? indexed.valueOffset : match![2] === undefined ? undefined : name.length + (arg[name.length] === "+" ? 2 : 1);
+        const assignedText = valueOffset === undefined ? undefined : arg.slice(valueOffset);
         // A global hidden by locals or call assignments lives in the oldest saved binding.
         // Temporarily expose it so declarations use the same attributes, array
         // ownership and assignment rules as an unshadowed global.
-        const globalFrame = command === "declare" && enabled.has("g") ? stateMonitor(state)!.globalVariableFrame(name) : undefined;
+        const globalFrame = command === "declare" && enabled.has("g") && !indexed ? stateMonitor(state)!.globalVariableFrame(name) : undefined;
         let visibleLocal: SavedVariable | undefined;
         if (globalFrame) {
           visibleLocal = saveVariable(state, name);
@@ -9362,21 +9366,24 @@ export class Runtime {
         try {
         const syntax = context[declarationArrays]?.get(declarationOffset + declarationIndex);
         let compound = syntax?.name === name ? syntax : undefined;
-        const reference = match[2] ?? state.variables[name];
+        if (indexed && namerefDeclaration) {
+          await this.diagnostic(context, `${command}: ${name}[${indexed.index.source ?? indexed.index.decimal}]: reference variable cannot be an array`); status = 1; continue;
+        }
+        const reference = assignedText ?? state.variables[name];
         if (namerefDeclaration && reference !== undefined && (reference === name || !variableTarget(reference))) {
           await this.diagnostic(context, `${command}: ${reference}: invalid name reference`); status = 1; continue;
         }
-        const append = arg[name.length] === "+";
+        const append = indexed?.append ?? arg[name.length] === "+";
         const assignedValue = (): ShellValue => {
           const original = declarationValues[declarationOffset + declarationIndex]!;
-          return typeof original === "string" ? match[2]! : shellValueFromBytes(shellValueBytes(original, context[valueScope]).subarray(name.length + (append ? 2 : 1)), context[valueScope]);};
-        if (state.readonlyVariables?.has(name) && (match[2] !== undefined || localDeclaration)) {
+          return typeof original === "string" ? assignedText! : shellValueFromBytes(shellValueBytes(original, context[valueScope]).subarray(shellValueByteLength(arg.slice(0, valueOffset!))), context[valueScope]);};
+        if (state.readonlyVariables?.has(name) && (assignedText !== undefined || localDeclaration)) {
           const provenance = readonlySyntax && (command === "readonly" && indexedReadonly || command === "local" && indexedLocal) ? `${command}: ` : "";
           await this.diagnostic(context, `${provenance}${name}: readonly variable`); status = 1; continue;
         }
-        if (command === "readonly" && readonlySyntax && (indexedReadonly || match[2]?.startsWith("("))) {
-          const assigned = match[2] !== undefined ? assignedValue() : undefined;
-          if (match[2]?.startsWith("(")) {
+        if (command === "readonly" && readonlySyntax && (indexedReadonly || assignedText?.startsWith("("))) {
+          const assigned = assignedText !== undefined ? assignedValue() : undefined;
+          if (assignedText?.startsWith("(")) {
             this.budget.source(shellValueByteLength(assigned!));
             const source = typeof assigned === "string" ? assigned : latin1Text(shellValueBytes(assigned!, context[valueScope]));
             const entries = parseCompoundArrayValue(source, byteLocale(state.variables), typeof assigned !== "string", state.extensions?.syntax, this.budget.parsing, !!state.extglob);
@@ -9395,8 +9402,8 @@ export class Runtime {
           assignments.delete(name);
           continue;
         }
-        if ((localDeclaration || command === "declare") && (indexedLocal || compound)) {
-          if (!compound && match[2]?.startsWith("(") && match[2].endsWith(")")) {
+        if ((localDeclaration || command === "declare") && (indexedLocal || compound || indexed)) {
+          if (!compound && (!indexed || indexedLocal) && assignedText?.startsWith("(") && assignedText.endsWith(")")) {
             const assigned = assignedValue();
             this.budget.source(shellValueByteLength(assigned));
             const source = typeof assigned === "string" ? assigned : latin1Text(shellValueBytes(assigned, context[valueScope]));
@@ -9438,18 +9445,25 @@ export class Runtime {
               const tickets = operation.reserve({ generation: true, version: true, epoch: true, work: 8 });
               const prepared = await store.prepareName(name, operation, this.signal);
               const current = store.get(name);
-              if (!saved && current && current.associative !== associativeDeclaration) throw new ArrayFailure("cannot convert array kind");
-              shadow = !saved && current ? await current.copy(this.signal) : IndexedBinding.create(store.owner, associativeDeclaration);
-              let value = match[2] !== undefined ? assignedValue() : !saved && !current && Object.hasOwn(state.variables, name) ? stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name] : undefined;
-              if (value !== undefined) {
-                const index = associativeDeclaration ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
+              const associative = indexedLocal ? associativeDeclaration : !saved && current?.associative === true;
+              if (!saved && current && current.associative !== associative) throw new ArrayFailure("cannot convert array kind");
+              shadow = !saved && current ? await current.copy(this.signal) : IndexedBinding.create(store.owner, associative);
+              if (indexed && assignedText !== undefined && !saved && !current && Object.hasOwn(state.variables, name)) {
+                const initial = stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name]!;
+                const token = await textToken(shadow.owner, initial, this.signal);
+                try { shadow.insert(0, token); } catch (error) { token.release(); throw error; }
+              }
+              let assigned = assignedText !== undefined ? assignedValue() : !saved && !current && Object.hasOwn(state.variables, name) ? stateMonitor(state)?.values.get(name, state.variables[name]!) ?? state.variables[name] : undefined;
+              if (assigned !== undefined) {
+                const index = indexed && assignedText !== undefined ? (await this.arrayIndex(shadow, indexed.index, state, context, operation, true))!
+                  : associative ? (await shadow.keyIndex("0", operation, this.signal, true))! : 0;
                 if (append) {
                   const previous = shadow.getValue(index) ?? "";
-                  value = state.variableAttributes?.get(name)?.includes("i")
-                    ? concatShellValues([`(${shellValueText(previous) || "0"})+(`, value, ")"], context[valueScope])
-                    : concatShellValues([previous, value], context[valueScope]);
+                  assigned = state.variableAttributes?.get(name)?.includes("i")
+                    ? concatShellValues([`(${shellValueText(previous) || "0"})+(`, assigned, ")"], context[valueScope])
+                    : concatShellValues([previous, assigned], context[valueScope]);
                 }
-                const token = await textToken(shadow.owner, await this.attributeValue(state, name, value, context), this.signal);
+                const token = await textToken(shadow.owner, await this.attributeValue(state, name, assigned, context), this.signal);
                 try { shadow.insert(index, token); } catch (error) { token.release(); throw error; }
               }
               this.signal.throwIfAborted();
@@ -9498,7 +9512,7 @@ export class Runtime {
             const holding = store.owner.hold();
             try {
               const tickets = operation.reserve({ generation: true, version: true, epoch: true, work: 8 });
-              const value = match[2] ?? "";
+              const value = assignedText ?? "";
               await textToken(operation, value, this.signal);
               this.signal.throwIfAborted();
               if (state.readonlyVariables?.has(name)) throw new ArrayFailure("readonly binding");
@@ -9536,7 +9550,7 @@ export class Runtime {
           locals!.set(name, saved);
           if (!enabled.has("I")) state.variableAttributes?.delete(name);
           // Function-call assignments remain visible through nested local declarations.
-          if (!assignments.has(name) && (match[2] === undefined || append) && !enabled.has("I")
+          if (!assignments.has(name) && (assignedText === undefined || append) && !enabled.has("I")
             && !state.locals.some(frame => frame.get(name)?.functionPrefix)) {
             if (name === "PIPESTATUS") state.variables[name] = "";
             else {
@@ -9548,9 +9562,9 @@ export class Runtime {
         const attributeName = namerefDeclaration || disabled.has("n") ? name : variableTarget(this.referenceName(state, name))!.name;
         if (command === "declare" || command === "local") this.declareAttributes(state, attributeName, enabled, disabled);
         if (disabled.has("x")) state.exported.delete(attributeName);
-        if (match[2] !== undefined && arrayStore(state)?.get(name)) {
+        if (assignedText !== undefined && arrayStore(state)?.get(name)) {
           await this.arrayZero(state, name, context, async () => assignedValue(), append, command === "readonly");
-        } else if (match[2] !== undefined) {
+        } else if (assignedText !== undefined) {
           if ((command === "declare" || command === "local") && enabled.has("n")) publishVariable(state, name, assignedValue());
           else {
             let value = assignedValue();
@@ -11132,7 +11146,7 @@ export class Runtime {
         }
       } else if (part.kind === "variable" && (split || io.nameExpansionContext === "case" && part.quoted && selector && selector.kind !== "element" && selector.separator === "@") && expandMembers && (part.quoted || this.ifs(state) === "" || !memberPatternOperators.includes(part.operator ?? "")) && (selector && selector.kind !== "element" && !part.length && (selector.kind === "members" ? !part.quoted || selector.separator === "@" : selector.separator === "@" && (part.quoted || this.ifs(state) === "")) || (part.transform || memberPatternOperators.includes(part.operator ?? "")) && part.name === "@" || (defaultMembers && part.name === "@" || part.substring || ["#", "##", "%", "%%"].includes(part.operator ?? "") || !part.operator && !part.transform && !part.length) && !part.quoted && this.ifs(state) === "" && (part.name === "@" || part.name === "*"))) {
         const members = selector && selector.kind !== "element" ? await this.arrayMembers(part.name, state, io, selector.kind === "keys" || part.keys === true, part.substring) : part.substring ? await this.positionalSlice(part, state, partIO) : this.positionalValues(state);
-        if (selector?.kind === "members" && !part.quoted && this.ifs(state) !== "" && !part.transform && !part.operator) {
+        if (selector?.kind === "members" && !part.quoted && this.ifs(state) !== "" && !part.transform && (!part.operator || defaultMembers)) {
           await appendSplit(await this.arrayJoin(requireArrays(state).owner, members, this.ifsSeparator(state, partIO)), true);
           continue;
         }

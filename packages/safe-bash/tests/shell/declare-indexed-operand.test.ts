@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { basicCommands } from "../../src/commands/basic.js";
+import { setup } from "./helpers.js";
+
+// Recorded GNU Bash 5.2 results, with LC_ALL=C.
+for (const [source, stdout] of [
+  ["a=(old); declare 'a[0]=new'; echo \"${a[0]}\"", "new\n"],
+  ['a=(old keep); entry="a[3]=two words"; declare "$entry"; declare -p a', 'declare -a a=([0]="old" [1]="keep" [3]="two words")\n'],
+  ["a=(old keep); declare 'a[1]+=new'; declare -p a", 'declare -a a=([0]="old" [1]="keepnew")\n'],
+  ["declare -ai 'a[2]=2+3'; declare -p a", 'declare -ai a=([2]="5")\n'],
+  ["declare -a 'a[2]=(literal)'; declare -p a", 'declare -a a=([0]="literal")\n'],
+  ["a=(old keep); i=0; declare 'a[i+=1]=new'; declare -p a; echo \"$i\"", 'declare -a a=([0]="old" [1]="new")\n1\n'],
+  ["a=(outer); f(){ declare 'a[2]=inner'; declare -p a; }; f; declare -p a", 'declare -a a=([2]="inner")\ndeclare -a a=([0]="outer")\n'],
+  ["a=(outer); f(){ local 'a[2]=inner'; declare -p a; }; f; declare -p a", 'declare -a a=([2]="inner")\ndeclare -a a=([0]="outer")\n'],
+  ["typeset 'a[2]=new'; declare -p a", 'declare -a a=([2]="new")\n'],
+  ["a=old; declare 'a[2]=new'; declare -p a", 'declare -a a=([0]="old" [2]="new")\n'],
+  ["a=old; declare 'a[2]'; declare -p a", 'declare -a a=([0]="old")\n'],
+  ["declare 'a[2]'; declare -p a", 'declare -a a\n'],
+  ["a=(old keep); declare 'a[-1]=new'; declare -p a", 'declare -a a=([0]="old" [1]="new")\n'],
+  ["declare -ai a=([2]=5); declare 'a[2]+=2+3'; declare -p a", 'declare -ai a=([2]="10")\n'],
+  ["indexes=(2); declare 'a[indexes[0]]=new'; declare -p a", 'declare -a a=([2]="new")\n'],
+  ["declare -A a; declare 'a[key]=new'; declare -p a", 'declare -A a=([key]="new" )\n'],
+  ["a=(outer); f(){ local a=(inner); declare -g 'a[2]=new'; declare -p a; }; f; declare -p a", 'declare -a a=([0]="inner" [2]="new")\ndeclare -a a=([0]="outer")\n'],
+] as const) {
+  test(`indexed declaration operand: ${source}`, async t => {
+    const { shell, commands } = setup({ env: { LC_ALL: "C" } });
+    t.after(() => shell.dispose());
+    for (const command of basicCommands()) commands.register(command);
+    const result = await shell.exec(source);
+    assert.equal(result.stdout, stdout);
+    assert.equal(result.stderr, "");
+    assert.equal(result.exitCode, 0);
+  });
+}
+
+for (const [declaration, diagnostic] of [
+  ["declare 'a[]=new'", "not a valid identifier"],
+  ["declare -n 'a[0]=target'", "reference variable cannot be an array"],
+  ["declare 'a[0]tail=new'", "not a valid identifier"],
+  ["export 'a[0]=new'", "not a valid identifier"],
+  ["readonly 'a[0]=new'", "not a valid identifier"],
+  ["readonly a; declare 'a[0]=new'", "readonly variable"],
+] as const) {
+  test(`invalid indexed declaration preserves state: ${declaration}`, async t => {
+    const { shell, commands } = setup();
+    t.after(() => shell.dispose());
+    for (const command of basicCommands()) commands.register(command);
+    const result = await shell.exec(`a=(old); ${declaration}; status=$?; declare -p a; exit "$status"`);
+    assert.equal(result.exitCode, 1);
+    assert.ok(result.stderr.includes(diagnostic), result.stderr);
+    assert.equal(result.stdout, `declare -${declaration.startsWith("readonly a;") ? "ar" : "a"} a=([0]="old")\n`);
+  });
+}
+
+test("indexed declaration operands preserve assigned bytes", async t => {
+  const { shell, commands } = setup({ env: { LC_ALL: "C" } });
+  t.after(() => shell.dispose());
+  for (const command of basicCommands()) commands.register(command);
+  const result = await shell.exec("declare $'a[2]=\\xff'; printf %s \"${a[2]}\"");
+  assert.deepEqual(result.stdoutBytes, new Uint8Array([255]));
+  assert.equal(result.stderr, "");
+  assert.equal(result.exitCode, 0);
+});

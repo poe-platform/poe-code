@@ -1,3 +1,4 @@
+import { isShellIdentifier } from "./variable-target.js";
 import { latin1Bytes } from "../byte-encoding.js";
 import { ShellSyntaxError } from "./types.js";
 import type { ShellParseOptions } from "./types.js";
@@ -5,7 +6,7 @@ import { ParseBudget } from "./parse-budget.js";
 import { SourceLineIndex } from "./source-line-index.js";
 import { arithmeticEnd, prepareArithmetic } from "./arithmetic.js";
 import type { ArithmeticProgram } from "./arithmetic.js";
-import { arraySelector, compoundEntry, compoundHead, elementAssignment, getArrayAssignment, getArraySelector, isQuoteMarker, prefixNameQuoteGroups, scalarAssignmentName, setArrayAssignment, setArraySelector, setQuoteMarker } from "./arrays/syntax.js";
+import { arraySelector, compoundEntry, compoundHead, elementAssignment, getArrayAssignment, getArraySelector, isQuoteMarker, prefixNameQuoteGroups, scalarAssignmentName, setArrayAssignment, setArraySelector, setQuoteMarker, stringIndex } from "./arrays/syntax.js";
 import type { ArrayEntry, ArraySelector } from "./arrays/syntax.js";
 import { conditionalBinary, conditionalUnary } from "./conditional.js";
 import type { ConditionalExpression } from "./conditional.js";
@@ -1906,6 +1907,25 @@ export function parseShell(source: string, depth = 0, options: ShellParseOptions
   const script = parseSource(source, depth, warnings, 0, false, budget, false, undefined, false, captured, undefined, "extglob" in options && !!options.extglob);
   budget.admit();
   return { ...script, ...(warnings.length ? { warnings } : {}) };
+}
+
+export function parseIndexedDeclaration(source: string, budget: ParseBudget, byteLocale: boolean, depth: number, syntax: CapturedShellSyntax = defaultSyntax, extglob = false) {
+  const bracket = source.indexOf("[");
+  if (bracket < 0 || !isShellIdentifier(source.slice(0, bracket))) return undefined;
+  const lexer = new Lexer(budget, source, depth, [], 0, byteLocale, undefined, false, undefined, 0, false, undefined, false, syntax, undefined, extglob);
+  lexer.position = bracket + 1;
+  const word = lexer.word("]");
+  const end = lexer.position;
+  if (source[end] !== "]" || end === bracket + 1) return undefined;
+  const append = source[end + 1] === "+";
+  const equals = end + (append ? 2 : 1);
+  if (end + 1 !== source.length && source[equals] !== "=") return undefined;
+  return {
+    name: source.slice(0, bracket),
+    index: stringIndex(source.slice(bracket + 1, end), budget, word),
+    append,
+    valueOffset: source[equals] === "=" ? equals + 1 : undefined,
+  };
 }
 
 export function parseArraySubscript(source: string, budget: ParseBudget, byteLocale = false, depth = 0, byteSource = false, syntax: CapturedShellSyntax = defaultSyntax, extglob = false): Word {

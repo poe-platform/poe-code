@@ -4,6 +4,7 @@ import { setImmediate } from 'node:timers/promises';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { readFuseFile, writeFuseFile } from '@poe-code/safe-fs/runtime-core';
 import { registerYieldCheckpoint } from 'safe-bash-contracts/yield';
+import { filesystemOutputBudgets } from 'safe-bash-contracts/filesystem-output-budget';
 import { run } from './test-helpers.js';
 
 function deferred() {
@@ -22,6 +23,35 @@ const expected = Array.from({ length: input.length / 16 }, (_, row) => {
 }).join('') + '00004000\n';
 
 const ampleLimits = [{ maxOutputBytes: 1048576 }, { maxBufferedBytes: 8388608 }, { maxWork: 100000000 }];
+for (const limits of ampleLimits) {
+  for (const quota of [158, 159, 237, 246, 16353, 16354, expected.length]) {
+    test(`parent budget retains rows and batches: ${quota}, ${JSON.stringify(limits)}`, async () => {
+      const registerCleanup = () => {};
+      const refused = new Error('parent quota');
+      const chunks: Uint8Array[] = [];
+      let written = 0;
+      const parent = { sinkBudget: (sink: import('safe-bash-contracts').ByteSink) => sink, remainingBytes: () => quota - written };
+      filesystemOutputBudgets.set(registerCleanup, parent);
+      const execution = run(['-C', '-v'], input, { limits }, {
+        registerCleanup,
+        stdout: { async write(chunk) {
+          if (chunk.length > parent.remainingBytes()) throw refused;
+          chunks.push(chunk.slice());
+          written += chunk.length;
+        } },
+        stderr: { async write() { assert.fail('parent refusal must propagate'); } },
+      });
+      if (quota < expected.length) await assert.rejects(execution, error => error === refused);
+      else {
+        assert.equal((await execution).exitCode, 0);
+        assert.ok(chunks.length <= 12, `expected batches, got ${chunks.length} writes`);
+      }
+      assert.equal(Buffer.concat(chunks).toString(), expected.slice(0, quota === expected.length ? quota : Math.floor(quota / 79) * 79));
+      assert.equal(chunks[0]!.length, 79);
+    });
+  }
+}
+
 for (const limits of ampleLimits) {
   test(`ample finite limits coalesce canonical rows: ${JSON.stringify(limits)}`, async () => {
     const fs = createMemoryFuseFileSystem();

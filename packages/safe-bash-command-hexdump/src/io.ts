@@ -1,6 +1,7 @@
 import { resolveFusePath, scopeFuseFileSystem, type FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 import { FsError, resolvePath, type ByteSink, type ByteSource } from "safe-bash-contracts";
 import type { OutputOperation } from "safe-bash-contracts/output";
+import { filesystemOutputBudgets } from "safe-bash-contracts/filesystem-output-budget";
 import { Budget, HexdumpError, bytes, pathText } from "./internal.js";
 
 const typedArrayPrototype = Object.getPrototypeOf(Uint8Array.prototype) as object;
@@ -65,7 +66,13 @@ export class Lifecycle {
   write(value: string, diagnostic = false, buffer = false): void | Promise<void> {
     if (!diagnostic) {
       this.assertOpen();
-      if (this.bufferedOutput && (this.bufferedOutput.length + value.length > 16384 || !this.budget.canRetain(value.length * 3))) {
+      const cleanup = this.budget.context.registerCleanup;
+      const shellBudget = cleanup && filesystemOutputBudgets.get(cleanup);
+      // Flush complete records before the counted sink must refuse the next one.
+      // Older budgets without a remaining-byte capability retain per-record writes.
+      const availableOutput = !shellBudget ? Infinity
+        : "remainingBytes" in shellBudget && typeof shellBudget.remainingBytes === "function" ? shellBudget.remainingBytes() : 0;
+      if (this.bufferedOutput && (this.bufferedOutput.length + value.length > Math.min(16384, availableOutput) || !this.budget.canRetain(value.length * 3))) {
         return this.flush().then(() => this.write(value, false, buffer));
       }
       this.budget.emitted(value.length, false);
@@ -74,7 +81,7 @@ export class Lifecycle {
       this.budget.charge();
       this.budget.retain(value.length * 3);
       this.bufferedOutput += value;
-      if (!buffer || this.bufferedOutput.length >= 16384) return this.flush();
+      if (!buffer || this.bufferedOutput.length >= Math.min(16384, availableOutput)) return this.flush();
       return;
     }
     this.budget.emitted(value.length, true);

@@ -167,8 +167,9 @@ test("retained story forms share pages with body forms at each section's page si
     assert.equal(pdf.pageCount, 2);
     for (const index of [0, 1]) {
       const page = pdf.getPage(index), glyphs = page.evaluateDisplayList().glyphs;
-      // Writer snaps 20000 twips to the 353mm paper edge, then to layout twips.
-      assert.equal(page.height, index ? 1000.65 : 792);
+      // Writer snaps to the paper edge and layout twips; the PDF exporter
+      // converts that layout height back through integer hundredths of a mm.
+      assert.equal(page.height, index ? 35301 * 72 / 2540 : 792);
       assert.equal(glyphs.filter(g => g.baselineY > page.height - 60).map(g => g.unicode).join(""), "אבג");
       assert.equal(glyphs.filter(g => g.baselineY < page.height - 60).map(g => g.unicode).join(""), "שלום");
       const forms = page.cosDoc.resolveDict(dictGet(page.getResourcesDict(), "XObject"));
@@ -179,7 +180,7 @@ test("retained story forms share pages with body forms at each section's page si
         if (form?.kind !== "stream") continue;
         const box = dictGet(form.dict, "BBox");
         assert.equal(box?.kind, "array");
-        if (box?.kind === "array") assert.deepEqual(box.items.map(item => item.kind === "number" ? item.value : undefined), [0, 0, page.width, page.height]);
+        if (box?.kind === "array") assert.deepEqual(box.items.map(item => item.kind === "number" ? item.value : undefined), [0, 0, page.width, index ? 1000.65 : 792]);
       }
     }
   } finally {await fs.destroy();}

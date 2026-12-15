@@ -1411,7 +1411,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (math && units > maximum) throw new Error("Unsupported DOCX equation: wider than the text column");
           const clearance = measuredBorder ? measuredBorder.width + measuredBorder.space : 0;
           const transition = sameRunBorder(wordBorder, measuredBorder) ? 0 : (wordBorder ? wordBorder.width + wordBorder.space : 0) + clearance;
-          if ((columns || sized) && wordBytes && wordUnits + units + (transition + clearance) * unitScale > maximum) {
+          // The initial fragment occupies the first line. Later words must be
+          // able to wrap to a continuation line, as in the buffered renderer.
+          const wordMaximum = lineMaximum(count === 0);
+          if ((columns || sized) && wordBytes && wordUnits + units + (transition + clearance) * unitScale > wordMaximum) {
             await finishWord(); gapUnits = 0; gapPaintAdjustment = 0; gapPosition = position;
             if (!afterSpace) units -= kernUnits;
           }

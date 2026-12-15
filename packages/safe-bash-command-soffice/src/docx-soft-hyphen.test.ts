@@ -45,7 +45,7 @@ it(`fits discretionary body breaks: ${sample.id} (${route})`, async () => {
   if (sample.mode === "plain") xml = xml.replace("&#173;", "");
   const glyphs = await convert(fixture({...wide, xml}), route);
   // Writer retains a trailing space text operator on the plain control's first line.
-  const expectedGlyphs = sample.glyphs.filter(glyph => sample.mode !== "plain" || glyph[0] !== " ");
+  const expectedGlyphs = sample.glyphs;
   assert.equal(glyphs.map(glyph => glyph.unicode).join(""), expectedGlyphs.map(glyph => glyph[0]).join(""));
   for (const [index, glyph] of glyphs.entries()) {
     const expected = expectedGlyphs[index]!;

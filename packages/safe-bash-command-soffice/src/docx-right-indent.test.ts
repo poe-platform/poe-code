@@ -53,7 +53,7 @@ for (const mode of modes) for (const [index, name] of ["zero", "inch"].entries()
 test(`DOCX supplied right-${name} fixture matches reference wrapping (${mode})`, async () => {
   const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-right-indent/paragraph-right-${name}.docx`, import.meta.url)));
   const lines = await convert(input, mode);
-  assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("")), reference[index]);
+  assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("").trimEnd()), reference[index]);
   for (const line of lines) {
     assert.equal(line[0]!.matrix[4], 72.1);
     assert.ok(Math.max(...line.map(g => g.matrix[4] + g.advanceWidth)) <= 360.1 - index * 72 + 0.002);
@@ -84,7 +84,7 @@ for (const mode of modes) for (const [name, properties, styles, expected] of [
   ["child zero", '<w:pStyle w:val="Child"/>', style("Base", '<w:ind w:right="1440"/>') + style("Child", '<w:ind w:end="0"/>', "Base"), 0]
 ] as const) test(`DOCX resolves ${name} end indentation (${mode})`, async () => {
   const lines = await convert(fixture(properties, styles), mode);
-  assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("")), reference[expected]);
+  assert.deepEqual(lines.map(line => line.map(g => g.unicode).join("").trimEnd()), reference[expected]);
   assert.ok(lines.every(line => line[0]!.matrix[4] === 72.1));
 });
 

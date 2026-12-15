@@ -547,6 +547,12 @@ impl PageSource<'_> {
             let mut pieces: Vec<Vec<Glyph>> = vec![];
             for glyph in group {
                 if let Some(piece) = pieces.last_mut()
+                    // Raw draws wholly behind the previous glyph start a line.
+                    // Keep overlapping kerning, reflections and diagonals intact.
+                    && !(options.raw && !glyph.reversed && !piece.last()?.reversed
+                        && !glyph.diagonal && !piece.last()?.diagonal
+                        && glyph.along + glyph.advance
+                            < piece.last()?.along - glyph.size.min(piece.last()?.size) * 0.2)
                     // Group diagonal runs on their true baseline first, then
                     // retain the projected bands used by spatial output.
                     && (options.raw || !glyph.diagonal

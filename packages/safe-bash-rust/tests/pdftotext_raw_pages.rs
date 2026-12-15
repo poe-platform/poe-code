@@ -216,3 +216,80 @@ fn raw_page_separator_obeys_limits_and_cancellation_before_publication() {
         }
     }
 }
+
+#[test]
+fn raw_backward_draw_boundaries_preserve_source_order() {
+    // Recorded raw text excludes Poppler's separately handled final newline.
+    for (name, content, expected) in [
+        (
+            "backward Tm",
+            "200 60 Tm (ALPHA) Tj 1 0 0 1 20 60 Tm (BRAVO) Tj",
+            "ALPHA\nBRAVO",
+        ),
+        (
+            "backward BT",
+            "200 60 Tm (ALPHA) Tj ET BT /F1 10 Tf 1 0 0 1 20 60 Tm (BRAVO) Tj",
+            "ALPHA\nBRAVO",
+        ),
+        (
+            "forward gap",
+            "20 60 Tm (ALPHA) Tj 1 0 0 1 200 60 Tm (BRAVO) Tj",
+            "ALPHA BRAVO",
+        ),
+        (
+            "adjacent Tj",
+            "20 60 Tm (ALPHA) Tj (BRAVO) Tj",
+            "ALPHABRAVO",
+        ),
+        (
+            "contiguous Tm",
+            "20 60 Tm (ALPHA) Tj 1 0 0 1 52.79 60 Tm (BRAVO) Tj",
+            "ALPHABRAVO",
+        ),
+        (
+            "negative kerning",
+            "20 60 Tm [(ALPHA) 50 (BRAVO)] TJ",
+            "ALPHABRAVO",
+        ),
+        (
+            "next baseline",
+            "20 60 Tm (ALPHA) Tj 1 0 0 1 20 40 Tm (BRAVO) Tj",
+            "ALPHA\nBRAVO",
+        ),
+    ] {
+        let (mut shell, fs) = setup(&[&format!("BT /F1 10 Tf 1 0 0 1 {content} ET")]);
+        let input = run_fuse_future(read_fuse_file(
+            &fs.fuse(),
+            b"/input.pdf",
+            &Default::default(),
+        ))
+        .unwrap();
+        for (eol, separator) in [("unix", "\n"), ("dos", "\r\n"), ("mac", "\r")] {
+            let result = shell
+                .exec(&format!("pdftotext -raw -eol {eol} /input.pdf -"))
+                .unwrap();
+            assert_eq!(result.exit_code, 0, "{name}/{eol}: {result:?}");
+            assert!(result.stderr.is_empty(), "{result:?}");
+            assert!(!result.used_typescript_bridge);
+            assert_eq!(
+                result.stdout,
+                format!("{}\x0c", expected.replace('\n', separator)),
+                "{name}/{eol}"
+            );
+        }
+        if name.starts_with("backward") {
+            let result = shell.exec("pdftotext -layout /input.pdf -").unwrap();
+            assert_eq!(result.exit_code, 0, "{result:?}");
+            assert_eq!(result.stdout, "BRAVO   ALPHA\n\x0c", "{name}");
+        }
+        assert_eq!(
+            run_fuse_future(read_fuse_file(
+                &fs.fuse(),
+                b"/input.pdf",
+                &Default::default()
+            ))
+            .unwrap(),
+            input
+        );
+    }
+}

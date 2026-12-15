@@ -383,3 +383,38 @@ for (const runtime of ["TypeScript", "Rust"])
       }
     }
   );
+
+for (const [name, content, expected] of [
+  ["backward Tm", "200 60 Tm (ALPHA) Tj 1 0 0 1 20 60 Tm (BRAVO) Tj", "ALPHA\nBRAVO"],
+  ["backward BT", "200 60 Tm (ALPHA) Tj ET BT /F1 10 Tf 1 0 0 1 20 60 Tm (BRAVO) Tj", "ALPHA\nBRAVO"],
+  ["forward gap", "20 60 Tm (ALPHA) Tj 1 0 0 1 200 60 Tm (BRAVO) Tj", "ALPHA BRAVO"],
+  ["adjacent Tj", "20 60 Tm (ALPHA) Tj (BRAVO) Tj", "ALPHABRAVO"],
+  ["contiguous Tm", "20 60 Tm (ALPHA) Tj 1 0 0 1 50 60 Tm (BRAVO) Tj", "ALPHABRAVO"],
+  ["negative kerning", "20 60 Tm [(ALPHA) 50 (BRAVO)] TJ", "ALPHABRAVO"],
+  ["next baseline", "20 60 Tm (ALPHA) Tj 1 0 0 1 20 40 Tm (BRAVO) Tj", "ALPHA\nBRAVO"]
+]) test(`Rust raw text preserves draw boundaries: ${name}`, { skip: !WebAssembly.Suspending }, async () => {
+  const doc = PdfDocument.create();
+  const page = doc.addPage([300, 100]);
+  page.drawText("", { x: 20, y: 60, size: 10, font: "Courier" });
+  page.setRawContentStream(`BT /F1 10 Tf 1 0 0 1 ${content} ET`);
+  const pdf = doc.save();
+  const shell = new RustWasmBash({ cwd: "/", forceNative: true });
+  try {
+    await writeFuseFile(shell.fs, "/in.pdf", pdf);
+    for (const [eol, separator] of [["unix", "\n"], ["dos", "\r\n"], ["mac", "\r"]]) {
+      const result = await shell.exec(`pdftotext -raw -eol ${eol} /in.pdf -`);
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stderr, "");
+      assert.equal(result.stdout, expected.replaceAll("\n", separator) + "\f", eol);
+    }
+    if (name.startsWith("backward")) {
+      const result = await shell.exec("pdftotext -layout /in.pdf -");
+      assert.equal(result.exitCode, 0, result.stderr);
+      assert.equal(result.stdout, "BRAVO   ALPHA\n\f");
+    }
+    assert.equal(shell._companion, null);
+    assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), pdf);
+  } finally {
+    await shell.dispose();
+  }
+});

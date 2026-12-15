@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ByteInputBudget } from "./index.js";
+import { ByteInputBudget, resolveInputLimit } from "./index.js";
 import { toByteSource } from "safe-bash-contracts";
 test("all source chunks share one admission budget", async () => { const budget = new ByteInputBudget(3); await assert.rejects(async () => { for await (const chunk of budget.read(toByteSource("four"), new AbortController().signal)) void chunk; }); });
 
@@ -55,3 +55,37 @@ test("local failures stay latched and successful reads retain cumulative account
   }, { code: "EFBIG" });
   assert.deepEqual(checked, [2, 3]);
 });
+
+for (const limit of [NaN, -Infinity, -1, -0.5, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+  test(`invalid input limit ${String(limit)} is rejected before reading`, () => {
+    const expected = {
+      name: "RangeError",
+      message: "maxInputBytes must be a nonnegative safe integer or Infinity",
+    };
+    assert.throws(() => resolveInputLimit({ limits: { maxInputBytes: limit } }), expected);
+    assert.throws(() => new ByteInputBudget(limit), expected);
+  });
+}
+
+for (const limit of [0, 1, Number.MAX_SAFE_INTEGER, Infinity]) {
+  test(`valid input limit ${String(limit)} preserves byte admission`, async () => {
+    assert.equal(resolveInputLimit({ limits: { maxInputBytes: limit } }), limit);
+    const budget = new ByteInputBudget(limit);
+    assert.equal(budget.maxInputBytes, limit);
+    const signal = new AbortController().signal;
+    const admitted: number[] = [];
+    for await (const chunk of budget.read(toByteSource(""), signal)) admitted.push(...chunk);
+    assert.equal(admitted.length, 0);
+    if (limit === 0) {
+      await assert.rejects(async () => {
+        for await (const chunk of budget.read(toByteSource("a"), signal)) {
+          admitted.push(...chunk);
+        }
+      }, { code: "EFBIG" });
+      assert.equal(admitted.length, 0);
+    } else {
+      for await (const chunk of budget.read(toByteSource("a"), signal)) admitted.push(...chunk);
+      assert.deepEqual(admitted, [97]);
+    }
+  });
+}

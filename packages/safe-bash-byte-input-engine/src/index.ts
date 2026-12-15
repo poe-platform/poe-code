@@ -13,17 +13,23 @@ export interface ByteInputOptions {
 export function resolveInputLimit(options: ByteInputOptions): number {
   const maxInputBytes = options.limits?.maxInputBytes;
   if (maxInputBytes === undefined) return Infinity;
+  validateInputLimit(maxInputBytes);
+  return maxInputBytes;
+}
+
+function validateInputLimit(maxInputBytes: number): void {
   if (maxInputBytes !== Infinity && (!Number.isSafeInteger(maxInputBytes) || maxInputBytes < 0)) {
     throw new RangeError("maxInputBytes must be a nonnegative safe integer or Infinity");
   }
-  return maxInputBytes;
 }
 
 export class ByteInputBudget {
   #bytes = 0;
   #failure: { error: unknown } | undefined;
 
-  constructor(readonly maxInputBytes: number, readonly inputBudget?: CommandContext["inputBudget"]) {}
+  constructor(readonly maxInputBytes: number, readonly inputBudget?: CommandContext["inputBudget"]) {
+    validateInputLimit(maxInputBytes);
+  }
 
   assertOpen(signal: AbortSignal): void {
     signal.throwIfAborted();

@@ -13,7 +13,7 @@ flowchart LR
 ```
 
 - `resolveInputLimit` validates the configured maximum.
-- `ByteInputBudget` counts bytes across reads.
+- `ByteInputBudget` validates its maximum at construction and counts bytes across reads.
 - A failed budget stays failed even when a caller catches the original error.
 
 ## Use it
@@ -35,6 +35,6 @@ for await (const chunk of budget.read(source, signal)) {
 
 ## Behavior and limits
 
-Omitted limits are unlimited. Zero allows empty input; finite values must be nonnegative safe integers. Exceeding the limit raises `EFBIG`. This budget covers encoding/checksum admission, not compression output or every shell resource.
+Omitted limits are unlimited. Zero allows empty input; finite values must be nonnegative safe integers. Invalid limits raise `RangeError` before input is read. Exceeding the limit raises `EFBIG`. This budget covers encoding/checksum admission, not compression output or every shell resource.
 
 See [base encodings](../safe-bash-base-encoding-engine/README.md) and [checksums](../safe-bash-checksum-engine/README.md).

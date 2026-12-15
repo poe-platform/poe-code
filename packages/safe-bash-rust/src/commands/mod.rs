@@ -1529,13 +1529,20 @@ where
         )));
     }
     if cmd == "pdfinfo" {
-        return Ok(Some(archive::cmd_pdfinfo(
+        let mut result = archive::cmd_pdfinfo(
             args,
             CommandInput { text: stdin, file },
             cwd,
             fs,
             budget,
-        )));
+        );
+        if result.exit_code == 1
+            && result.stderr == "shell: line 1: internal error\n"
+            && let Some(line) = env.get("\0lineno")
+        {
+            result.stderr = format!("shell: line {line}: internal error\n");
+        }
+        return Ok(Some(result));
     }
     if cmd == "pdffonts" {
         return Ok(Some(archive::cmd_pdffonts(

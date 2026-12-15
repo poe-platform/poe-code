@@ -63,6 +63,38 @@ fn metadata_handling_matches_javascript() {
             failures.push(format!("{name}/{flags}: {actual:?} != {expected:?}"));
         }
         assert!(!result.used_typescript_bridge);
+        if fixture.get("commandError") == Some(&Value::Bool(true)) {
+            for (prefix, line) in [
+                ("\n\n", 3),
+                ("# first\n# second\n", 3),
+                ("true\n\n", 3),
+                ("\n# comment\ntrue\n\n", 5),
+            ] {
+                for input in ["in.pdf", "- < in.pdf"] {
+                    let command = format!("{prefix}pdfinfo -meta {input}");
+                    let later = shell.exec(&command).unwrap();
+                    assert_eq!(
+                        (later.exit_code, later.stdout, later.stderr),
+                        (
+                            1,
+                            String::new(),
+                            format!("shell: line {line}: internal error\n")
+                        ),
+                        "{command}"
+                    );
+                    assert!(!later.used_typescript_bridge);
+                    assert_eq!(
+                        run_fuse_future(read_fuse_file(
+                            &fs.fuse(),
+                            b"/in.pdf",
+                            &Default::default()
+                        ))
+                        .unwrap(),
+                        bytes
+                    );
+                }
+            }
+        }
         assert_eq!(
             run_fuse_future(read_fuse_file(&fs.fuse(), b"/in.pdf", &Default::default())).unwrap(),
             bytes

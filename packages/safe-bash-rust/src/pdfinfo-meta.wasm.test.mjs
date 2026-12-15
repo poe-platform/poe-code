@@ -15,8 +15,14 @@ for (const fixture of fixtures) test(`pdfinfo metadata handling matches JavaScri
     assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
     if (fixture.args.length === 2 && fixture.args[0] === "-meta") {
       if (fixture.commandError) {
-        const later = await shell.exec("\n\npdfinfo -meta in.pdf");
-        assert.deepEqual([later.exitCode, later.stdout, later.stderr], [1, "", "shell: line 3: internal error\n"]);
+        for (const [prefix, line] of [["\n\n", 3], ["# first\n# second\n", 3], ["true\n\n", 3], ["\n# comment\ntrue\n\n", 5]]) {
+          for (const input of ["in.pdf", "- < in.pdf"]) {
+            const command = `${prefix}pdfinfo -meta ${input}`;
+            const later = await shell.exec(command);
+            assert.deepEqual([later.exitCode, later.stdout, later.stderr], [1, "", `shell: line ${line}: internal error\n`], command);
+            assert.deepEqual(await readFuseFile(shell.fs, "/in.pdf"), new Uint8Array(bytes));
+          }
+        }
       } else if (result.stdoutBytes.length > 1) {
         const exact = await shell.exec("pdfinfo -meta in.pdf", {limits: {maxOutputBytes: result.stdoutBytes.length}});
         assert.deepEqual([exact.exitCode, exact.stdout, exact.stderr], [result.exitCode, result.stdout, result.stderr]);

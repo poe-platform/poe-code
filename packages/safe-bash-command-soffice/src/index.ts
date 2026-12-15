@@ -462,7 +462,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
               const direct = run.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "sz");
               const inherited = styleFonts(paragraph, run);
               const size = direct ? docxRunSize(attribute(direct, "val") ?? "") : inherited.size;
-              lines.addParagraphText(text, {noteLabel: true, fontFamilyCs: inherited.fontFamilyCs, sizeCs: inherited.sizeCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, autoKerning: inherited.autoKerning, highlight: inherited.highlight, ...inherited.noteLabelFonts[kind], color: run.children.find(child => child.localName === "rPr")?.children.some(child => child.localName === "color") ? inherited.color : inherited.noteLabelFonts[kind].color ?? inherited.color, strike: inherited.strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run), ...(size === undefined ? {} : {size})});
+              lines.addParagraphText(text, {noteLabel: true, fontFamilyCs: inherited.fontFamilyCs, sizeCs: inherited.sizeCs, boldCs: inherited.boldCs, italicCs: inherited.italicCs, autoKerning: inherited.autoKerning, highlight: inherited.highlight, ...inherited.noteLabelFonts[kind], color: run.children.find(child => child.localName === "rPr")?.children.some(child => child.localName === "color") ? inherited.color : inherited.noteLabelFonts[kind].color ?? inherited.color, strike: inherited.strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run, undefined, kind), ...(size === undefined ? {} : {size})});
             }
           }
           noteLineSpacing = docxLineSpacing(spacing?.[2], spacing?.[3]);
@@ -484,7 +484,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             const highlight = inherited.highlight || inherited.shading;
             for (const node of run.children) {
               if (kind === "endnote" && node.localName === "endnoteRef") {
-                styles.push({noteLabel: true, start: text.length, end: text.length + marker.length, highlight, ...inherited.noteLabelFonts[kind], color: run.children.find(child => child.localName === "rPr")?.children.some(child => child.localName === "color") ? inherited.color : inherited.noteLabelFonts[kind].color ?? inherited.color, strike: inherited.strike, fontFamily: customMark?.fontFamily ?? fontFamily, size, ...runMetrics});
+                styles.push({noteLabel: true, start: text.length, end: text.length + marker.length, highlight, ...inherited.noteLabelFonts[kind], color: run.children.find(child => child.localName === "rPr")?.children.some(child => child.localName === "color") ? inherited.color : inherited.noteLabelFonts[kind].color ?? inherited.color, strike: inherited.strike, fontFamily: customMark?.fontFamily ?? fonts?.resolve(paragraph, run, undefined, kind), size, ...runMetrics});
                 text += marker; continue;
               }
               if (kind === "endnote" && node.localName === "br" && attribute(node, "type") === "page") { flush(); destination.push({kind: "pageBreak"}); continue; }

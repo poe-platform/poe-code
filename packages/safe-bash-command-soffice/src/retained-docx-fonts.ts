@@ -6,12 +6,13 @@ import { OfficeXml, SpanMap, type OfficeElement } from "./retained-office-xml.js
 import type { RetainedSofficeContext } from "./retained-input.js";
 
 /** Retain the rendering family and source-name span per run in caller storage. */
-export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering, tableFonts?: IntegerTable, eastAsiaThemeLanguage?: string, complexThemeLanguage?: string, pdf = false): Promise<{defaultFontFamily(): Promise<string | undefined>; inheritedFamilies: IntegerTable; runs: IntegerTable; runsCs: IntegerTable; runsAsian: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
+export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefined, storage: PagedStorage, context: RetainedSofficeContext, theme?: OfficeXml, numbering?: DocxNumbering, tableFonts?: IntegerTable, eastAsiaThemeLanguage?: string, complexThemeLanguage?: string, pdf = false): Promise<{defaultFontFamily(): Promise<string | undefined>; inheritedFamilies: IntegerTable; noteLabels: IntegerTable; runs: IntegerTable; runsCs: IntegerTable; runsAsian: IntegerTable; paragraphStyles: IntegerTable; markers: IntegerTable} | undefined> {
   let found = false;
   if (!pdf) for (const source of [xml, styles]) if (source) {
     for await (const ignored of source.elements(0, source.count, ["rFonts", "lang"], true, true)) { found = true; break; }
   }
   if (!found && !numbering && !pdf) return undefined;
+  const noteLabels = new IntegerTable(storage);
   const inheritedFamilies = new IntegerTable(storage), markers = new IntegerTable(storage), fonts = new IntegerTable(storage), runsCs = new IntegerTable(storage), runsAsian = new IntegerTable(storage), paragraphStyles = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   const value = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
@@ -87,6 +88,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     }
     return result;
   };
+  const noteStyles: {footnote?: OfficeElement; endnote?: OfficeElement} = {};
   let defaults: Properties = {}, paragraphStyle: OfficeElement | undefined, characterStyle: OfficeElement | undefined, count = 0;
   if (styles) {
     for await (const fallback of styles.elements(0, styles.count, ["rPrDefault"], true)) {
@@ -97,6 +99,13 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     for await (const style of styles.elements(0, styles.count, ["style"])) {
       const id = await value(styles, style, "styleId");
       if (id) { await names.set(await key(id), {position: style.first, size: style.end + 1 - style.first}); count++; }
+      if (pdf && await value(styles, style, "type") === "character") {
+        for await (const name of styles.elements(style.open + 1, style.end, ["name"], true)) {
+          const label = await value(styles, name, "val");
+          if (label === "footnote reference" || label === "Footnote Reference") noteStyles.footnote = style;
+          if (label === "endnote reference" || label === "Endnote Reference") noteStyles.endnote = style;
+        }
+      }
       if (["1", "true", "on"].includes(await value(styles, style, "default") ?? "")) {
         const type = await value(styles, style, "type");
         if (type === "paragraph") paragraphStyle = style;
@@ -124,6 +133,11 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
     }
     return resolved;
   };
+  let noteSelection: Western | undefined;
+  if (pdf) for await (const root of xml.elements(0, xml.count, ["footnotes", "endnotes"], true)) {
+    noteSelection = (await inherit(noteStyles[await xml.name(root.name) === "footnotes" ? "footnote" : "endnote"])).western;
+    break;
+  }
   // Slot zero supplies note-separator metrics, not ordinary paragraph runs.
   for await (const ignored of xml.elements(0, xml.count, ["footnoteReference", "endnoteReference"], true, true)) {
     const defaultFont = (await inherit(paragraphStyle)).western ?? defaults.western;
@@ -169,6 +183,10 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       await paragraphStyles.set(BigInt(paragraph.first * 3 + 1), BigInt(paragraphFont.source.position));
       await paragraphStyles.set(BigInt(paragraph.first * 3 + 2), BigInt(paragraphFont.source.size));
     }
+    if (noteSelection) {
+      const label = await westernFont({...paragraphSelection, ...noteSelection}, true);
+      if (label) await noteLabels.set(BigInt(paragraph.first), BigInt(docxFontFamilies.indexOf(label.family) + 1));
+    }
     const paragraphCs = paragraphProperties.complex ?? (paragraphProperties.language?.toLowerCase() === "ar-sa" ? fallbackCs ??= await key("Noto Sans") : undefined);
     if (paragraphCs) {
       await runsCs.set(BigInt(paragraph.first * 2), BigInt(paragraphCs.position));
@@ -203,6 +221,11 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       const resolved = {...paragraphProperties, ...character, ...direct,
         western: {...paragraphProperties.western, ...character.western, ...direct.western}};
       const font = await westernFont(resolved.western, asciiOnly || await isAscii(run));
+      if (noteSelection) for await (const marker of xml.elements(run.open + 1, run.end, ["footnoteRef", "endnoteRef"], true)) {
+        const label = await westernFont({...resolved.western, ...noteSelection, ...direct.western}, true);
+        if (label) await noteLabels.set(BigInt(marker.first), BigInt(docxFontFamilies.indexOf(label.family) + 1));
+        break;
+      }
       // Keep CTL family independent of Western rFonts attributes. Only the
       // qualified ar-SA default resolves to the bundled Noto Sans regular face.
       const complex = resolved.complex ?? (resolved.language?.toLowerCase() === "ar-sa" ? fallbackCs ??= await key("Noto Sans") : undefined);
@@ -223,7 +246,7 @@ export async function retainDocxFonts(xml: OfficeXml, styles: OfficeXml | undefi
       }
     }
   }
-  return {inheritedFamilies, runs: fonts, runsCs, runsAsian, paragraphStyles, markers,
+  return {inheritedFamilies, noteLabels, runs: fonts, runsCs, runsAsian, paragraphStyles, markers,
     // Editable export needs the authored default even without notes. Resolve it
     // on demand so unused defaults do not affect other conversion paths.
     async defaultFontFamily() {

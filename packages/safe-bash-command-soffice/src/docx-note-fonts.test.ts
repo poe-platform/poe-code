@@ -31,7 +31,7 @@ for (const mode of ["sync", "command"] as const) for (const kind of ["footnote",
     assert.ok(text.indexOf("SansMonoReset") < text.indexOf("Default"), text);
     const mono = text.indexOf("Mono"), reset = text.indexOf("Reset");
     for (let index = mono; index < reset; index++)
-      assert.ok(Math.abs(glyphs[index + 1]!.matrix[4] - glyphs[index]!.matrix[4] - 6.6) < 0.002, "Courier advances must determine the next run position");
+      assert.ok(Math.abs(glyphs[index + 1]!.matrix[4] - glyphs[index]!.matrix[4] - glyphs[index]!.fontSize * 0.6) < 0.002, "Courier advances must determine the next run position");
     for (const [word, family] of [["Sans", "LiberationSans"], ["Mono", "LiberationMono"], ["Reset", "LiberationSans"], ["Default", "LiberationSerif"]]) {
       const start = text.indexOf(word!);
       assert.ok(start >= 0, text);

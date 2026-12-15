@@ -1594,6 +1594,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const fontPosition = Number(await noteFonts?.paragraphStyles.get(BigInt(paragraph.first * 3 + 1)) ?? 0n);
               const fontLength = Number(await noteFonts?.paragraphStyles.get(BigInt(paragraph.first * 3 + 2)) ?? 0n);
               if (fontLength) labelFamily = docxFontFamilies.indexOf(docxRunFont(new TextDecoder().decode(await storage.read(fontPosition, fontLength)))!) + 1;
+              labelFamily = Number(await noteFonts?.noteLabels.get(BigInt(paragraph.first)) ?? labelFamily);
               // Insert after paragraph properties (including pageBreakBefore), before any text.
               const run = (await noteXml.elements(paragraph.open + 1, paragraph.end, ["r"], true).next()).value;
               generatedMarker = run?.first ?? (paragraph.open === paragraph.end ? paragraph.first : paragraph.end);
@@ -1679,7 +1680,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   ?? (shading ? Number(shading - 1n).toString(16).padStart(6, "0") : undefined);
                 const halfPoints = Number((properties >> 5n) & 2047n);
                 if (name === `${kind}Ref`) {
-                  markers++; labelRun = properties; labelFamily = family; labelDoubleStrike = Boolean(await noteRuns?.doubleStrikes.get(BigInt(element.name.start)));
+                  markers++; labelRun = properties; labelFamily = Number(await noteFonts?.noteLabels.get(BigInt(element.first)) ?? family); labelDoubleStrike = Boolean(await noteRuns?.doubleStrikes.get(BigInt(element.name.start)));
                   if (dedicatedColor && !directColor) labelRun = (labelRun & ~(33554431n << 17n)) | dedicatedColor;
                   labelComplex = {fontFamilyCs, sizeCs: Number(await noteRuns?.sizesCs.get(BigInt(element.name.start)) ?? 0n) / 2 || undefined,
                     boldCs: Boolean(await noteRuns?.boldsCs.get(BigInt(element.name.start))),

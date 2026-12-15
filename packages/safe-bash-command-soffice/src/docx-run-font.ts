@@ -50,6 +50,7 @@ export class DocxRunFonts {
   private readonly defaults: XmlElement | undefined;
   private paragraph: XmlElement | undefined;
   private character: XmlElement | undefined;
+  private readonly noteStyles: {footnote?: XmlElement; endnote?: XmlElement} = {};
   private readonly theme: {major?: string | undefined; minor?: string | undefined} = {};
   constructor(root?: XmlElement, theme?: XmlElement) {
     const scheme = theme?.children.find(node => node.localName === "themeElements")?.children.find(node => node.localName === "fontScheme");
@@ -61,6 +62,11 @@ export class DocxRunFonts {
       const attribute = (name: string) => style.attributes.find(attr => attr.localName === name)?.value;
       const id = attribute("styleId");
       if (id) this.styles.set(id, style);
+      if (attribute("type") === "character") {
+        const name = style.children.find(child => child.localName === "name")?.attributes.find(attr => attr.localName === "val")?.value;
+        if (name === "footnote reference" || name === "Footnote Reference") this.noteStyles.footnote = style;
+        if (name === "endnote reference" || name === "Endnote Reference") this.noteStyles.endnote = style;
+      }
       if (["1", "true", "on"].includes(attribute("default") ?? "")) {
         if (attribute("type") === "paragraph") this.paragraph = style;
         if (attribute("type") === "character") this.character = style;
@@ -98,7 +104,7 @@ export class DocxRunFonts {
     return this.font(this.properties(level)) ?? this.font(this.inherit(levelId ? this.styles.get(levelId) : undefined))
       ?? this.font(this.properties(properties)) ?? this.font(this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph)) ?? this.font(this.properties(this.defaults)) ?? (this.defaults ? "Times New Roman" : "Carlito");
   }
-  resolve(paragraph: XmlElement, run: XmlElement, tableFonts?: XmlElement): DocxFontFamily | undefined {
+  resolve(paragraph: XmlElement, run: XmlElement, tableFonts?: XmlElement, noteKind?: "footnote" | "endnote"): DocxFontFamily | undefined {
     const selector = (node: XmlElement, properties: string, name: string) => node.children.find(child => child.localName === properties)?.children.find(child => child.localName === name)?.attributes.find(attr => attr.localName === "val")?.value;
     const paragraphId = selector(paragraph, "pPr", "pStyle"), runId = selector(run, "rPr", "rStyle");
     const isAscii = (node: XmlElement): boolean => {
@@ -110,6 +116,7 @@ export class DocxRunFonts {
     const inherited = this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph);
     return this.font({...this.properties(tableFonts) ?? (inherited ? undefined : this.properties(this.defaults)), ...inherited,
       ...this.inherit(runId ? this.styles.get(runId) ?? this.character : this.character),
+      ...this.inherit(noteKind ? this.noteStyles[noteKind] : undefined),
       ...this.properties(run)}, asciiOnly) ?? (this.defaults ? "Times New Roman" : "Carlito");
   }
 }

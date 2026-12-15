@@ -10943,13 +10943,18 @@ test("qpdf splits real page objects with their resources, rotations and document
       ["--split-pages=2junk --rotate=90:1 --remove-info with-edits.pdf",["/with-edits-1-2.pdf","/with-edits-3-3.pdf"],[[0,1],[2]],[90,90,270]],
       ["--split-pages=3 --remove-acroform noform.pdf",["/noform-1-3.pdf"],[[0,1,2]],[270,90,270]],
       ["--split-pages 2 ignored.pdf",["/2-1","/2-2","/2-3"],[[0],[1],[2]],[270,90,270]],
-      ["--split-pages --replace-input",["/in-1.pdf","/in-2.pdf","/in-3.pdf"],[[0],[1],[2]],[270,90,270]],
     ]) {
       const got=await wasm.exec("qpdf in.pdf "+args);
       assert.deepEqual([got.exitCode,got.stderr,got.stdout],[0,"",""],args);
       for(const [i,path] of files.entries())await inspect(path,groups[i],groups[i].map(index=>rotations[index]),args.includes("--remove-info"),args.includes("--remove-acroform"));
       assert.deepEqual(await readFuseFile(wasm.fs,"/in.pdf"),input,args);
     }
+    // Native QPDF rejects combining split output with replacement of the input.
+    const beforeRejectedSplit = await readFuseDirectory(wasm.fs, "/");
+    const rejectedSplit = await wasm.exec("qpdf in.pdf --split-pages --replace-input");
+    assert.deepEqual([rejectedSplit.exitCode, rejectedSplit.stdout, rejectedSplit.stderr], [2, "", "qpdf: --split-pages may not be used with --replace-input\n"]);
+    assert.deepEqual(await readFuseFile(wasm.fs, "/in.pdf"), input);
+    assert.deepEqual(await readFuseDirectory(wasm.fs, "/"), beforeRejectedSplit);
     const merge=await wasm.exec("pdfunite chunks/x-%02d-3.pdf chunks/x-%02d-1.pdf chunks/x-%02d-2.pdf merged.pdf");
     assert.deepEqual([merge.exitCode,merge.stdout,merge.stderr],[0,"",""]);
     await inspect("/merged.pdf",[2,0,1],[270,270,90]);
@@ -24133,9 +24138,9 @@ test("qpdf split options match JavaScript parsing and preserve files on errors",
       assert.deepEqual(await readFuseDirectory(bash.fs, "/"),before,args);
     } finally {await bash.dispose();}
   }
-  for(const [flags,names,counts] of [
-    ["--split-pages --replace-input",["in-1.pdf","in-2.pdf","in-3.pdf"],[1,1,1]],
-    ["--replace-input --split-pages=2",["in-1-2.pdf","in-3-3.pdf"],[2,1]],
+  for(const [flags,names,counts,code=0] of [
+    ["--split-pages --replace-input",[],[],2],
+    ["--replace-input --split-pages=2",[],[],2],
     ["--split-pages 2 ignored.pdf",["2-1","2-2","2-3"],[1,1,1]],
     ["out.pdf ignored.pdf",["out.pdf"],[3]],
     ["--split-pages --split-pages=0 --replace-input",[],[]],
@@ -24146,7 +24151,7 @@ test("qpdf split options match JavaScript parsing and preserve files on errors",
     try {
       const before=new Set((await readFuseDirectory(bash.fs, "/")).map(entry=>Buffer.from(entry.name).toString()));
       const result=await bash.exec("qpdf in.pdf "+flags);
-      assert.deepEqual([result.exitCode,result.stdout,result.stderr],[0,"",""],flags);
+      assert.deepEqual([result.exitCode,result.stdout,result.stderr],[code,"",code ? "qpdf: --split-pages may not be used with --replace-input\n" : ""],flags);
       assert.deepEqual((await readFuseDirectory(bash.fs, "/")).map(entry=>Buffer.from(entry.name).toString()).filter(name=>!before.has(name)).sort(),names,flags);
       for(const [i,name] of names.entries())assert.equal(PdfDocument.load(await readFuseFile(bash.fs, "/"+name)).pageCount,counts[i],flags);
       if(flags==="--split-pages --split-pages=0 --replace-input")

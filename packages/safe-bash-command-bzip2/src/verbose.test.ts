@@ -55,7 +55,7 @@ test('verbose output failures do not report successful compression', async () =>
   const result = await run('bzip2', ['-vc'], chunks(input), {
     stdout: { async write() { throw new Error('sink failure'); } },
   });
-  assert.equal(result.exitCode, 1);
+  assert.equal(result.exitCode, 3);
   assert.doesNotMatch(result.stderr, /saved|done|ok/);
 });
 

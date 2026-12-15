@@ -1,4 +1,4 @@
-import { PublicDiagnostic, UsageError, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
+import { PublicDiagnostic, publicDiagnosticMessage } from "safe-bash-contracts/diagnostics";
 import { writeDiagnostic } from "safe-bash-contracts/escaping";
 import {
   FsError,
@@ -103,7 +103,8 @@ function createNamedBzip2Command(
                 `${operand === "-" ? "(stdin)" : operand}: ${publicDiagnosticMessage(detail, context.onInternalError)}`
               ));
             }
-            exitCode = Math.max(exitCode, error instanceof CompressedDataError ? 2 : 1);
+            exitCode = Math.max(exitCode, error instanceof CompressedDataError ? 2
+              : error instanceof PublicDiagnostic || error instanceof FsError ? 1 : 3);
             if (decodedBudget.exceeded) break;
             if (parsed.decompress && !parsed.test && error instanceof CompressedDataError &&
                 !(error instanceof UnrecognizedCompressionFormatError)) break;
@@ -113,7 +114,7 @@ function createNamedBzip2Command(
       } catch (error) {
         context.signal.throwIfAborted();
         await diagnostic(context, error);
-        return { exitCode: error instanceof UsageError ? 2 : 1 };
+        return { exitCode: error instanceof PublicDiagnostic || error instanceof FsError ? 1 : 3 };
       }
     }),
   };

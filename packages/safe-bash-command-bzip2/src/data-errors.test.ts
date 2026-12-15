@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createMemoryFuseFileSystem } from '@poe-code/safe-fs';
 import { chunks, run } from './helpers.js';
+import { FsError } from 'safe-bash-contracts';
 
 for (const command of ['bzip2', 'bunzip2', 'bzcat']) {
   test(`${command} reports data errors as 2 and file errors as 1`, async () => {
@@ -30,7 +31,7 @@ test('bzip2 streams complete output buffers but discards a truncated final buffe
 test('bzip2 output failures retain status 1', async () => {
   const encoded = await run('bzip2', ['-c'], chunks(Buffer.from('valid')));
   const result = await run('bzip2', ['-dc'], chunks(encoded.stdout), {
-    stdout: { async write() { throw new Error('sink failure'); } },
+    stdout: { async write() { throw new FsError('EIO'); } },
   });
   assert.equal(result.exitCode, 1);
 });
@@ -118,7 +119,7 @@ test('bzcat names CRC failures without exposing internal error details', async (
     stdout: { async write() { throw failure; } },
     onInternalError(error) { seen.push(error); },
   });
-  assert.equal(failed.exitCode, 1);
+  assert.equal(failed.exitCode, 3);
   assert.equal(failed.stderr, 'bzcat: (stdin): internal error\n');
   assert.deepEqual(seen, [failure]);
 });

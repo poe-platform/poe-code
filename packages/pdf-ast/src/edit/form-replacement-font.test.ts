@@ -36,7 +36,7 @@ for (const retained of [false, true]) {
     const normal = cos.resolve(dictGet(cos.resolveDict(dictGet(actual, "AP"))!, "N"));
     if (normal?.kind !== "stream") throw new Error("Missing appearance");
     const content = new TextDecoder().decode(cos.decodeStream(normal));
-    expect(content).toContain(mode === "list" ? "<6969696969> Tj" : "144 4 Td (iiiii) Tj");
+    expect(content).toContain(mode === "list" ? "<6969696969> Tj" : "144 13.226 Td (iiiii) Tj");
     const fonts = cos.resolveDict(dictGet(cos.resolveDict(dictGet(normal.dict, "Resources"))!, "Font"))!;
     expect(dictGet(cos.resolveDict(dictGet(fonts, "F1"))!, "BaseFont")).toMatchObject({ kind: "name", decoded: "Courier" });
     expect(dictGet(cos.resolveDict(font)!, "Widths")).toMatchObject({ kind: "array", items: [{ kind: "number", value: 200 }] });

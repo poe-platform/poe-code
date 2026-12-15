@@ -47,12 +47,13 @@ for (const retained of [false, true]) for (const alignment of [0, 1, 2]) {
     if (comb) {
       for (let i = 0; i < text.length; i++) {
         const units = text[i] === "W" ? custom ? 1000 : 944 : custom ? 200 : 222;
-        expect(content).toContain(`1 0 0 1 ${Number((i * 50 + (50 - units * size / 1000) / 2).toFixed(2))} 4 Tm (`);
+        expect(content).toContain(`1 0 0 1 ${Number((i * 50 + (50 - units * size / 1000) / 2).toFixed(2))} `);
       }
     } else {
       const width = units * size / 1000;
       const x = alignment === 1 ? (200 - width) / 2 : alignment === 2 ? Math.max(0, 198 - width) : 2;
-      expect(content).toContain(`${Number(x.toFixed(2))} 4 Td (`);
+      const tokens = content.split(" ");
+      expect(Number(tokens[tokens.indexOf("Td") - 2])).toBe(Number(x.toFixed(2)));
       if (alignment !== 0) expect(x + width).toBeLessThanOrEqual(200);
     }
     expect(output.getPageCount()).toBe(2);

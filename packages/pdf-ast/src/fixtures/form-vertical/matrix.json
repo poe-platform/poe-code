@@ -1,0 +1,140 @@
+{
+  "oracle": "PDFtk-java 3.3.3; mutool draw -F stext at 72 DPI; x/y in PDF page coordinates",
+  "cases": [
+    {
+      "height": 30,
+      "font": "Helvetica",
+      "rotation": 0,
+      "border": 1,
+      "style": "S",
+      "baselines": {
+        "plain": 51.41,
+        "comb": 111.41
+      },
+      "axis": "y"
+    },
+    {
+      "height": 20,
+      "font": "Helvetica",
+      "rotation": 0,
+      "border": 1,
+      "style": "S",
+      "baselines": {
+        "plain": 46.41,
+        "comb": 106.41
+      },
+      "axis": "y"
+    },
+    {
+      "height": 12,
+      "font": "Helvetica",
+      "rotation": 0,
+      "border": 1,
+      "style": "S",
+      "baselines": {
+        "plain": 43.07,
+        "comb": 103.07
+      },
+      "axis": "y"
+    },
+    {
+      "height": 30,
+      "font": "Helvetica",
+      "rotation": 90,
+      "border": 1,
+      "style": "S",
+      "baselines": {
+        "plain": 38.59,
+        "comb": 38.59
+      },
+      "axis": "x"
+    },
+    {
+      "height": 30,
+      "font": "Helvetica",
+      "rotation": 180,
+      "border": 1,
+      "style": "S",
+      "baselines": {
+        "plain": 58.59,
+        "comb": 118.59
+      },
+      "axis": "y"
+    },
+    {
+      "height": 30,
+      "font": "Helvetica",
+      "rotation": 270,
+      "border": 1,
+      "style": "S",
+      "baselines": {
+        "plain": 31.41,
+        "comb": 31.41
+      },
+      "axis": "x"
+    },
+    {
+      "height": 30,
+      "font": "Courier",
+      "rotation": 0,
+      "border": 1,
+      "style": "S",
+      "baselines": {
+        "plain": 51.85,
+        "comb": 111.85
+      },
+      "axis": "y"
+    },
+    {
+      "height": 30,
+      "font": "Times-Roman",
+      "rotation": 0,
+      "border": 1,
+      "style": "S",
+      "baselines": {
+        "plain": 51.59,
+        "comb": 111.59
+      },
+      "axis": "y"
+    },
+    {
+      "height": 16,
+      "font": "Helvetica",
+      "rotation": 0,
+      "border": 2,
+      "style": "S",
+      "baselines": {
+        "plain": 44.41,
+        "comb": 104.41
+      },
+      "axis": "y"
+    },
+    {
+      "height": 16,
+      "font": "Helvetica",
+      "rotation": 0,
+      "border": 2,
+      "style": "B",
+      "baselines": {
+        "plain": 44.82,
+        "comb": 104.82
+      },
+      "axis": "y"
+    },
+    {
+      "height": 16,
+      "font": "Helvetica",
+      "rotation": 0,
+      "border": 2,
+      "style": "I",
+      "baselines": {
+        "plain": 44.82,
+        "comb": 104.82
+      },
+      "axis": "y"
+    }
+  ],
+  "fillCommand": "pdftk matrix.pdf fill_form matrix.xfdf output matrix-native.pdf flatten",
+  "coordinateCommand": "mutool draw -q -F stext -o matrix-native.xml matrix-native.pdf",
+  "coordinateSystem": "PDF page coordinates; MuPDF top-origin y subtracted from the 300-point page height"
+}

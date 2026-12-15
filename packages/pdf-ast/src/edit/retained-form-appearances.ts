@@ -94,7 +94,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       list = next.value;
     }
     const font = list?.font ?? (da.font.kind === "ref" ? da.font : await store.allocate(da.font));
-    let fontMetrics: { encodeCharacter: (character: string) => number; characterWidth: (character: string) => number } | undefined;
+    let fontMetrics: { encodeCharacter: (character: string) => number; characterWidth: (character: string) => number; ascent: number; descent: number } | undefined;
     if (!list) {
       const encoding = formAppearanceFontSteps(da.font);
       let nextEncoding = encoding.next();
@@ -102,7 +102,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
       fontMetrics = nextEncoding.value;
     }
     const ap = await stream(cosDict({ Type: cosName("XObject"), Subtype: cosName("Form"), FormType: cosNumber(1), BBox: cosArray(step.value.bbox.map(v => cosNumber(v))), Matrix: cosArray(step.value.matrix.map(v => cosNumber(v))), Resources: cosDict({ Font: cosDict({ F1: font }) }) }),
-      list?.chunks ?? serializeFormAppearanceChunks(text, { width, height, frame: step.value.content, fontSize: da.automatic ? 0 : da.fontSize, ...fontMetrics, ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: frame.q, ...(frame.maxLen === undefined ? {} : { maxLength: frame.maxLen }), comb: !!(frame.ff & (1 << 24)), password: !!(frame.ff & (1 << 13)), multiline: !!(frame.ff & (1 << 12)), signal }));
+      list?.chunks ?? serializeFormAppearanceChunks(text, { width, height, frame: step.value.content, borderInset: step.value.borderInset, fontSize: da.automatic ? 0 : da.fontSize, ...fontMetrics, ...(da.colorOp ? { colorOp: da.colorOp } : {}), alignment: frame.q, ...(frame.maxLen === undefined ? {} : { maxLength: frame.maxLen }), comb: !!(frame.ff & (1 << 24)), password: !!(frame.ff & (1 << 13)), multiline: !!(frame.ff & (1 << 12)), signal }));
     dictSet(target.value, "AP", cosDict({ N: ap })); await store.set(target.owner);
   }
   async function onValue(location: Location): Promise<string> {

@@ -1,12 +1,12 @@
 import { expect, it } from "vitest";
 import { serializeFormAppearanceChunks } from "./form-appearance-chunks.js";
 
-// Preserve left-aligned serialization while alignment/comb geometry uses font metrics.
-function legacy(text: string, options: { width: number; height: number; fontSize: number; colorOp: string; password: boolean }) {
+// Check chunked serialization against compact expected operators, including fractional baselines.
+function expected(text: string, options: { width: number; height: number; fontSize: number; colorOp: string; password: boolean }) {
   const escape = (s: string) => s.replaceAll("\\", "\\\\").replaceAll("(", "\\(").replaceAll(")", "\\)");
   const lines = (options.password ? "*".repeat(text.length) : text).replaceAll("\r\n", "\n").split("\n");
-  const y = lines.length > 1 ? Math.max(4, options.height - 13) : 4;
-  const ops = lines.map((line, i) => `${i ? 0 : 2} ${i ? -13 : Math.round(y)} Td (${escape(line)}) Tj`).join(" ");
+  const y = lines.length > 1 ? Math.max(4, options.height - 13) : 16.769;
+  const ops = lines.map((line, i) => `${i ? 0 : 2} ${i ? -13 : y} Td (${escape(line)}) Tj`).join(" ");
   return Buffer.from(`/Tx BMC q BT ${options.colorOp} /F1 ${options.fontSize} Tf ${ops} ET Q EMC\n`);
 }
 
@@ -15,7 +15,7 @@ for (const text of ["", "one", "one\r\ntwo\n", "\r\n\n", "(a)\\", "A".repeat(163
     it(`preserves ${mode} appearance bytes for ${text.length} code units`, () => {
       const options = { width: 120, height: 40, fontSize: 9, colorOp: "0.1 0.2 0.3 rg", password: mode === "password" };
       const chunks = [...serializeFormAppearanceChunks(text, options)];
-      expect(Buffer.concat(chunks)).toEqual(legacy(text, options));
+      expect(Buffer.concat(chunks)).toEqual(expected(text, options));
       for (const chunk of chunks) expect(chunk.buffer.byteLength).toBeLessThanOrEqual(16384);
     });
   }
@@ -60,7 +60,7 @@ it.each(["漢", "😀", "\ud800"])("rejects unsupported character %s instead of 
 
 it("keeps accented comb cells, blank lines and password masking", () => {
   const content = (text: string, options: { comb?: boolean; password?: boolean; maxLength?: number }) => Buffer.concat([...serializeFormAppearanceChunks(text, { width: 120, height: 40, ...options })]).toString("ascii");
-  expect(content("ëí", { comb: true, maxLength: 2 })).toContain(String.raw`(\353) Tj 1 0 0 1 88.47 4 Tm (\355) Tj`);
+  expect(content("ëí", { comb: true, maxLength: 2 })).toContain(String.raw`(\353) Tj 1 0 0 1 88.47 16.051 Tm (\355) Tj`);
   expect(content("Zoë\r\n\nLucía", {})).toContain(String.raw`(Zo\353) Tj 0 -13 Td () Tj 0 -13 Td (Luc\355a) Tj`);
   expect(content("é😀漢", { password: true })).toContain("(****) Tj");
 });
@@ -68,7 +68,7 @@ it("keeps accented comb cells, blank lines and password masking", () => {
 
 it("measures masked glyphs and relative multiline offsets", () => {
   const content = (text: string, password = false) => Buffer.concat([...serializeFormAppearanceChunks(text, { width: 200, height: 70, fontSize: 24, alignment: 1, password })]).toString("ascii");
-  expect(content("Wi", true)).toContain("90.66 4 Td (**) Tj");
+  expect(content("Wi", true)).toContain("90.66 26.384 Td (**) Tj");
   expect(content("WW\nii")).toContain("77.34 57 Td (WW) Tj 17.33 -13 Td (ii) Tj");
 });
 

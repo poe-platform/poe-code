@@ -1,6 +1,6 @@
 import { dictGet, type PdfCosNode } from "../ast.js";
 import { PdfError } from "../errors.js";
-import { decodeWinAnsiByte, encodeWinAnsiChar, resolveGlyphNameOptional, STANDARD_14_FONTS } from "../fonts/standard14.js";
+import { decodeWinAnsiByte, encodeWinAnsiChar, resolveGlyphNameOptional, STANDARD_14_FONTS, normalizeStandard14FontName } from "../fonts/standard14.js";
 import { getEncoding, getMetrics } from "../vendor/pdfjs-fonts.mjs";
 
 export function encodeFormWinAnsi(character: string): number {
@@ -12,7 +12,7 @@ export function encodeFormWinAnsi(character: string): number {
 }
 
 /** Invert a simple font's encoding without changing its resources or metrics. */
-export function* formAppearanceFontSteps(font: PdfCosNode): Generator<PdfCosNode | undefined, { encodeCharacter: (character: string) => number; characterWidth: (character: string) => number }, PdfCosNode | undefined> {
+export function* formAppearanceFontSteps(font: PdfCosNode): Generator<PdfCosNode | undefined, { encodeCharacter: (character: string) => number; characterWidth: (character: string) => number; ascent: number; descent: number }, PdfCosNode | undefined> {
   const dict = yield font;
   if (dict?.kind !== "dict") throw new PdfError("E_CAPABILITY", "Form font resource is not a font dictionary");
   const subtype = yield dictGet(dict, "Subtype"), baseFont = yield dictGet(dict, "BaseFont");
@@ -53,6 +53,9 @@ export function* formAppearanceFontSteps(font: PdfCosNode): Generator<PdfCosNode
   for (const [code, character] of codes) if (!byCharacter.has(character)) byCharacter.set(character, code);
   const explicit = yield dictGet(dict, "Widths"), first = yield dictGet(dict, "FirstChar");
   const descriptor = yield dictGet(dict, "FontDescriptor");
+  const ascent = yield descriptor?.kind === "dict" ? dictGet(descriptor, "Ascent") : undefined;
+  const descent = yield descriptor?.kind === "dict" ? dictGet(descriptor, "Descent") : undefined;
+  const vertical = STANDARD_14_FONTS[normalizeStandard14FontName(baseFont?.kind === "name" ? baseFont.decoded : "Helvetica")];
   const missing = yield descriptor?.kind === "dict" ? dictGet(descriptor, "MissingWidth") : undefined;
   if (explicit?.kind === "array" && first?.kind === "number") {
     for (let code = 0; code < 256; code++) {
@@ -66,5 +69,7 @@ export function* formAppearanceFontSteps(font: PdfCosNode): Generator<PdfCosNode
     if (code === undefined) throw new PdfError("E_CAPABILITY", `Form font cannot encode ${JSON.stringify(character)}`);
     return code;
   };
-  return { encodeCharacter, characterWidth: character => (widths.get(encodeCharacter(character)) ?? 0) / 1000 };
+  return { encodeCharacter, characterWidth: character => (widths.get(encodeCharacter(character)) ?? 0) / 1000,
+    ascent: (ascent?.kind === "number" ? ascent.value : vertical.ascender) / 1000,
+    descent: (descent?.kind === "number" ? descent.value : vertical.descender) / 1000 };
 }

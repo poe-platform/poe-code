@@ -88,7 +88,8 @@
       "scripts/pdf-dangling-images.test.ts",
       "scripts/qpdf-shared-resources.test.ts",
       "scripts/pdf-signed-text-bounds.test.ts",
-      "scripts/pdf-form-tabs.test.ts"
+      "scripts/pdf-form-tabs.test.ts",
+      "scripts/pdf-form-vertical.test.ts"
     ]
   },
   "devDependencies": {

@@ -5,6 +5,9 @@ import { encodeFormWinAnsi } from "./form-appearance-font.js";
 export interface FormAppearanceOptions {
   readonly encodeCharacter?: (character: string) => number;
   readonly characterWidth?: (character: string) => number;
+  readonly ascent?: number;
+  readonly descent?: number;
+  readonly borderInset?: number;
   readonly width: number;
   readonly height: number;
   readonly fontSize?: number;
@@ -94,7 +97,14 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
     if (automaticWidth > 0) fontSize = Math.min(fontSize, Math.max(0, options.width - 4) / automaticWidth);
   }
   const lineHeight = options.multiline ? fontSize + 2 : 13;
-  const startY = options.multiline || firstNewline >= 0 ? Math.max(4, options.height - lineHeight) : 4;
+  const ascent = (options.ascent ?? STANDARD_14_FONTS.Helvetica.ascender / 1000) * fontSize;
+  const descent = (options.descent ?? STANDARD_14_FONTS.Helvetica.descender / 1000) * fontSize;
+  const inset = options.borderInset ?? 1;
+  // PDFtk centers the ascent, then raises short fields enough to retain descenders
+  // where the border and available headroom allow it. Keep fractional baselines.
+  let startY = Math.max(inset, (options.height - ascent) / 2);
+  if (startY - inset < -descent) startY = Math.min(inset - descent, Math.max(startY, options.height - inset - ascent));
+  startY = options.multiline || firstNewline >= 0 ? Math.round(Math.max(4, options.height - lineHeight)) : Number(startY.toFixed(4));
   if (options.frame) yield options.frame;
   yield "/Tx BMC q BT ";
   if (options.colorOp) { yield options.colorOp; yield " "; }
@@ -105,7 +115,7 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
       const code = password ? 42 : text.codePointAt(at)!;
       const end = at + (code > 0xffff ? 2 : 1);
       if (index) yield " ";
-      yield `1 0 0 1 ${Number((index * cell + Math.max(0, (cell - measure(at, end) * fontSize) / 2)).toFixed(2))} ${Math.round(startY)} Tm (`;
+      yield `1 0 0 1 ${Number((index * cell + Math.max(0, (cell - measure(at, end) * fontSize) / 2)).toFixed(2))} ${startY} Tm (`;
       yield* literal(text, at, end, password, options.encodeCharacter ?? encodeFormWinAnsi, options.signal); yield ") Tj"; at = end;
     }
   } else if (options.multiline) {
@@ -113,7 +123,7 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
     for (const line of formTextLines(text, Math.max(0, options.width - 4), character => advance(character) * fontSize, password, options.signal)) {
       const x = options.alignment === 1 ? Math.max(2, (options.width - line.width) / 2) : options.alignment === 2 ? Math.max(2, options.width - line.width - 2) : 2;
       if (!first) yield " ";
-      yield `${x - previousX} ${first ? Math.round(startY) : -lineHeight} Td (`;
+      yield `${x - previousX} ${first ? startY : -lineHeight} Td (`;
       yield* literal(text, line.start, line.end, password, options.encodeCharacter ?? encodeFormWinAnsi, options.signal); yield ") Tj";
       previousX = x; first = false;
     }
@@ -124,7 +134,7 @@ function* operators(text: string, options: FormAppearanceOptions): Generator<str
       const width = (automatic ? automaticWidth : options.alignment === 1 || options.alignment === 2 ? measure(start, end) : 0) * fontSize;
       const x = options.alignment === 1 ? Math.max(0, Number(((options.width - width) / 2).toFixed(2))) : options.alignment === 2 ? Math.max(0, Number((options.width - width - 2).toFixed(2))) : 2;
       if (!first) yield " ";
-      yield `${first ? x : Number((x - previousX).toFixed(2))} ${first ? Math.round(startY) : -lineHeight} Td (`;
+      yield `${first ? x : Number((x - previousX).toFixed(2))} ${first ? startY : -lineHeight} Td (`;
       yield* literal(text, start, end, password, options.encodeCharacter ?? encodeFormWinAnsi, options.signal); yield ") Tj";
       if (newline < 0) break;
       previousX = x; first = false; start = newline + (text[newline] === "\r" && text[newline + 1] === "\n" ? 2 : 1); newline = nextNewline(start);

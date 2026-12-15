@@ -54,8 +54,9 @@ function paint(pdf: PdfDocument, selected: readonly number[], length = 6, prefix
     const first = prefix + selected[index]! * length, target = glyphs.slice(first, first + length);
     const covered = glyphs.filter(g => g.matrix[4] + g.advanceWidth / 2 > rect.x && g.matrix[4] + g.advanceWidth / 2 < rect.x + rect.width && g.baselineY > rect.y && g.baselineY < rect.y + rect.height);
     assert.deepEqual(covered, target, 'background covers only the selected text portion');
-    assert.ok(Math.abs(rect.x - target[0]!.matrix[4]) < .01);
-    assert.ok(Math.abs(rect.width - target.reduce((sum, g) => sum + g.advanceWidth, 0)) < .02);
+    // Text origins and inclusive background edges round separately on the 720-DPI grid.
+    assert.ok(Math.abs(rect.x - target[0]!.matrix[4]) <= .101);
+    assert.ok(Math.abs(rect.width - target.reduce((sum, g) => sum + g.advanceWidth, 0)) <= .101);
   }
 }
 // Selected cells recorded from the supplied @matbee/libreoffice-converter 2.7.2 WASM PDFs.

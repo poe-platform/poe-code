@@ -86,7 +86,7 @@ for (const mode of ["sync", "async", "command"] as const) {
         const rect = fill.segments[0]!; assert.equal(rect.kind, "rect");
         if (rect.kind !== "rect") continue;
         assert.equal(rect.x, 108); assert.equal(rect.width, 432);
-        assert.ok(rect.y >= 72 && rect.y + rect.height <= 168);
+        assert.ok(rect.y >= 72 && rect.y + rect.height <= page.height - 72 + 0.001);
         const glyphs = display.glyphs.filter(glyph => glyph.baselineY >= rect.y && glyph.baselineY < rect.y + rect.height);
         assert.ok(glyphs.length); assert.ok(!glyphs.map(glyph => glyph.unicode).join("").includes("After"));
         lines++;

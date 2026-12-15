@@ -233,6 +233,20 @@ export async function removeFuseEntry(fs: FuseFileSystem, directory: FuseInode, 
       catch (error) { absent(error, options.force === true); }
       return;
     }
+    if (options.expected === undefined && entry.attr.treeRemoval && entry.attr.revision !== undefined && fs.removeTree) {
+      try {
+        await fs.removeTree(directory, name, { ...options, expected: entry.attr.revision });
+        return;
+      } catch (error) {
+        options.signal?.throwIfAborted();
+        // Atomic refusal leaves the tree intact. Traverse for ordinary partial
+        // permission failures, but never retry a stale receipt on a replacement.
+        if (!isFsError(error, "EACCES") && !isFsError(error, "EPERM") && !isFsError(error, "ENOTSUP")) {
+          absent(error, options.force === true);
+          return;
+        }
+      }
+    }
     if (!fs.rmdir) throw new FsError("ENOTSUP");
     try {
       await fs.rmdir(directory, name, options);

@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { fuseCommitGuard } from "../src/fs/fuse-atomic.js";
 import { FsError } from "../src/contracts/errors.js";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
-import { createMountFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
-import { createOverlayFuseFileSystem } from "@poe-code/safe-fs/fs/overlay";
-import { createQuotaFuseFileSystem } from "@poe-code/safe-fs/fs/quota";
-import { readFuseFile, writeFuseFile, statFusePath } from "@poe-code/safe-fs/runtime-core";
-import { mkdirFusePath, removeFusePath, resolveFuseParent, renameFusePath } from "@poe-code/safe-fs/runtime-core";
-import type { FuseFileSystem } from "@poe-code/safe-fs/contracts";
+import { createMemoryFuseFileSystem } from "../src/fs/memory/index.js";
+import { createMountFuseFileSystem } from "../src/fs/mount/fuse.js";
+import { createOverlayFuseFileSystem } from "../src/fs/overlay/index.js";
+import { createQuotaFuseFileSystem } from "../src/fs/quota/fuse.js";
+import { readFuseFile, writeFuseFile, statFusePath } from "../src/fs/fuse-runtime.js";
+import { mkdirFusePath, removeFusePath, resolveFuseParent, renameFusePath } from "../src/fs/fuse-path-mutations.js";
+import type { FuseFileSystem } from "../src/contracts/fuse.js";
 
 
 async function fixture(kind: "overlay" | "quota" | "unversioned" | "external") {

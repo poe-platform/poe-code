@@ -1591,11 +1591,12 @@ test("chmod retains its original inode through a parent symlink swap", async () 
   } finally { await shell.dispose(); }
 });
 
-test("rm -r retains its original directory through a parent symlink swap", async () => {
+test("rm -r traversal retains its original directory through a parent symlink swap", async () => {
   const backing = await fixture({ "sub/tree/a": "safe" });
   await mkdirFusePath(backing, "/private/tree", { recursive: true });
   await writeFuseFile(backing, "/private/tree/a", Buffer.from("secret"));
   const fs = { ...backing }, unlink = fs.unlink!;
+  delete fs.removeTree;
   let swapped = false;
   fs.unlink = async (...args) => {
     swapped = true;

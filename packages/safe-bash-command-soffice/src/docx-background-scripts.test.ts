@@ -70,7 +70,10 @@ for (const script of ["baseline", "superscript", "subscript"] as const)
       const expectedLeft = snap ? Math.ceil(Math.round(origin * 20) / 2) / 10 : origin;
       assert.ok(Math.abs(left - expectedLeft) < 0.001);
       const following = page.glyphs[page.glyphs.indexOf(target.at(-1)!) + 1]!;
-      assert.ok(Math.abs(right + 0.1 - following.matrix[4]) < (snap ? 0.1 : 0.001), "background ends at the following unshaded run");
+      // Script background coverage keeps its raw width; following body text
+      // starts after the completed portion has been rounded to a whole twip.
+      const followingX = context === "body" && script !== "baseline" ? origin + Math.round((right - origin) * 20) / 20 + 0.1 : right + 0.1;
+      assert.ok(Math.abs(followingX - following.matrix[4]) < (snap ? 0.1 : 0.001), "following text starts at the completed portion boundary");
       // Full-precision body hmtx: four H glyphs (1479) and one space (569),
       // at 12pt / 2048 UPEM. Reduced scripts and endnotes retain their metrics.
       const width = script !== "baseline" ? 22.0072 : context === "body" ? (4 * 1479 + 569) * 12 / 2048 : 37.992;

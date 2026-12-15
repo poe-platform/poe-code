@@ -2593,12 +2593,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const sameProperties = sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && bodyPaint && !wordSpacing && previous
-                  && (previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
+                  && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
-                  && !previous.verticalAlign && !previous.rotation && !previous.image && !previous.math && !previous.pageField
+                  && !previous.rotation && !previous.image && !previous.math && !previous.pageField
                   && (previous.horizontalScale ?? 100) === 100) {
                   const width = x + layoutLoss - portionLeft;
-                  layoutLoss += Math.round(width * 20) / 20 - width;
+                  // Preserve half-twip ties after subtracting page coordinates.
+                  layoutLoss += Math.round(width * 20 + 1e-9) / 20 - width;
                 }
                 if (layoutLoss && !sameProperties) {
                   // A baseline reset splits glyph paint without breaking an identical underline.
@@ -2718,12 +2719,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const sameProperties = sameDocxRunProperties(previous, active);
                 // Round the completed layout portion, preserving identical XML run splits.
                 if (!sameProperties && bodyPaint && !wordSpacing && previous
-                  && (previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
+                  && (previous.verticalAlign || previous.fontFamily === "Arial" || previous.fontFamily === "Times New Roman")
                   && !previous.characterSpacing && !previous.autoKerning && !previous.smallCaps
-                  && !previous.verticalAlign && !previous.rotation && !previous.image && !previous.math && !previous.pageField
+                  && !previous.rotation && !previous.image && !previous.math && !previous.pageField
                   && (previous.horizontalScale ?? 100) === 100) {
                   const width = x + layoutLoss - portionLeft;
-                  layoutLoss += Math.round(width * 20) / 20 - width;
+                  // Preserve half-twip ties after subtracting page coordinates.
+                  layoutLoss += Math.round(width * 20 + 1e-9) / 20 - width;
                 }
                 if (layoutLoss && !sameProperties) {
                   if (previous && active && (active.underline === 1 || active.underline === 2)

@@ -2360,15 +2360,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             let underlineGap = 0;
             if (paintedStyle !== active) {
               const sameProperties = sameDocxRunProperties(paintedStyle, active);
-              // Writer advances an untracked formatting portion by its whole-twip
-              // layout width. XML splits with identical formatting share a portion.
+              // Round the completed layout width, including automatic scripts whose
+              // glyph paint and fit sizes stay distinct. Equivalent XML runs share a portion.
               if (!sameProperties && bodyPaint && !wordSpacing && paintedStyle
-                && (paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman")
+                && (paintedStyle.verticalAlign || paintedStyle.fontFamily === "Arial" || paintedStyle.fontFamily === "Times New Roman")
                 && !paintedStyle.characterSpacing && !paintedStyle.autoKerning && !paintedStyle.smallCaps
-                && !paintedStyle.verticalAlign && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && !paintedStyle.pageField
+                && !paintedStyle.rotation && !paintedStyle.image && !paintedStyle.math && !paintedStyle.pageField
                 && (paintedStyle.horizontalScale ?? 100) === 100) {
                 const width = x + layoutLoss - portionLeft;
-                layoutLoss += Math.round(width * 20) / 20 - width;
+                // Preserve half-twip ties after subtracting page coordinates.
+                layoutLoss += Math.round(width * 20 + 1e-9) / 20 - width;
               }
               const adjustment = (sameProperties ? 0 : layoutLoss) + (endnoteSeparator !== undefined || roundBodySpaces ? spacingLoss : 0);
               // Restore glyph metrics at a baseline reset, but join the unchanged underline.

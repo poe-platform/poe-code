@@ -4,6 +4,7 @@ import { onTestFinished, expect, it } from "vitest";
 import sharp, { decodeImage } from "@poe-code/image-ast";
 
 import { createCommandArguments } from "safe-bash-contracts/command";
+import { withIdentifyFiles } from "./identify-file.js";
 import { makeChunk, PNG_SIGNATURE } from "../tests/png-chunk.js";
 
 import { createMagickCommand, runMagickCli, runMagickCliSync, runConvertCli, runConvertCliSync, runIdentifyCli } from "./index.js";
@@ -126,3 +127,30 @@ it.each(["sync", "buffered", "retained", "command"] as const)("preserves 16-bit 
     }
   }
 });
+
+for (const highDepth of [false, true]) for (const disposal of [1, 2]) {
+  it(`retains exact APNG canvases across repeated identify selections (depth=${highDepth}, disposal=${disposal})`, async () => {
+    const bytes = await animation(true, true, disposal, highDepth), fs = createMemoryFuseFileSystem();
+    onTestFinished(() => fs.destroy());
+    await writeFuseFile(fs, "/input.png", bytes);
+    await withIdentifyFiles({ filesystem: fs, cwd: "/" }, undefined, new AbortController().signal, async read => {
+      for (const page of [2, 0, 1, 2]) {
+        expect(await read("APNG:/input.png", { page }, false, async (_metadata, _size, pixels) => {
+          const { image, storage } = await pixels();
+          expect(image).toMatchObject({ width: 16, height: 16, pages: 3, disposal: 2 });
+          expect(await image.storedDelay!.at(page)).toBe(page === 1 ? 400 : 200);
+          const data = new Uint8Array(await storage.read(image.storedData16?.position ?? image.position, 16 * 16 * 4 * (highDepth ? 2 : 1)));
+          const samples = highDepth ? new Uint16Array(data.buffer) : data;
+          const maximum = highDepth ? 65535 : 255, alpha = highDepth ? 32768 : 255;
+          const expected: number[] = [];
+          for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+            expected.push(...(page === 0 || page === 1 && x >= 8 || page === 2 && x < 8 && disposal === 2
+              ? [maximum, 0, 0, alpha] : page === 1 ? [0, maximum, 0, alpha] : x >= 8 ? [0, 0, maximum, alpha] : [0, 0, 0, 0]));
+          }
+          expect([...samples]).toEqual(expected);
+          return "checked";
+        })).toHaveProperty("formatted", "checked");
+      }
+    });
+  });
+}

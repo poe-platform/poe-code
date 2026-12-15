@@ -3,7 +3,7 @@ import { expect, it, onTestFinished, vi } from "vitest";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createMountFuseFileSystem } from "@poe-code/safe-fs/fs/mount";
 import { createCommandArguments } from "safe-bash-contracts/command";
-import { createCompareCommand, createIdentifyCommand, createMagickCommand, runIdentifyCli } from "./index.js";
+import { createCompareCommand, createIdentifyCommand, createMagickCommand, runIdentifyCli, runConvertCliSync } from "./index.js";
 import { withImageInputs } from "./image-input.js";
 import { withCompareFiles } from "./compare-file.js";
 
@@ -133,3 +133,25 @@ for (const outcome of ["success", "failure", "cancellation"] as const) {
         expect(await readFuseDirectory(fixture.scratch, "/")).toEqual([]);
     });
 }
+
+it.each(["success", "write-error", "cancel"])("cleans up retained APNG pixels after scratch %s", async fault => {
+    const files = new Map<string, Uint8Array>();
+    expect(runConvertCliSync(["-size", "65x65", "xc:red", "xc:blue", "input.apng"], files).exitCode).toBe(0);
+    const fixture = await mountedInput(files.get("input.apng")!);
+    const controller = new AbortController(), reason = new Error("APNG scratch stopped");
+    const write = fixture.scratch.write!.bind(fixture.scratch);
+    if (fault !== "success") vi.spyOn(fixture.scratch, "write").mockImplementation(async (...args) => {
+        if (fault === "write-error") throw reason;
+        const count = await write(...args);
+        controller.abort(reason);
+        return count;
+    });
+    const result = runIdentifyCli(["-format", "%s %[fx:mean.r] %[fx:mean.b];", "APNG:/input.png[1,0,1]"], {
+        filesystem: fixture.fs, cwd: "/", env: { TMPDIR: "/scratch" }
+    }, undefined, controller.signal);
+    if (fault === "cancel") await expect(result).rejects.toBe(reason);
+    else if (fault === "write-error") expect(await result).toMatchObject({ exitCode: 1, stdout: "", stderr: expect.stringContaining(reason.message) });
+    else expect(await result).toEqual({ exitCode: 0, stdout: "1 0 1;0 1 0;1 0 1;", stderr: "" });
+    await fixture.retired();
+    expect(await readFuseDirectory(fixture.scratch, "/")).toEqual([]);
+});

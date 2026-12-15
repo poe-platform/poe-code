@@ -6,7 +6,7 @@ import { retainIdentifyMngMetadata } from "./identify-mng.js";
 import { indexIdentifyGif } from "./identify-gif.js";
 import { retainIdentifyIcoDirectory } from "./identify-ico.js";
 import {statFusePath} from "@poe-code/safe-fs/runtime-core";
-import { magickInput } from "./stored-stack.js";
+import { magickInput, StoredImageStack } from "./stored-stack.js";
 import { readApng, createApngMetadataReader } from "./apng-input.js";
 import type { rawRasterInput } from "./raw-rgb.js";
 import { storedHistogram, identifyHistogramColorLimit } from "./text-output.js";
@@ -66,7 +66,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
     return withImageInputs(input, stdinBytes, signal, async (load) => {
         // Keep the loader callback alive so revision verification and handle cleanup
         // still bracket every inspection of the same input, including derived frames.
-        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; psd?: Awaited<ReturnType<typeof createPsdReader>> | null; txt?: Awaited<ReturnType<typeof createTxtMetadataReader>> | null; floatmap?: Awaited<ReturnType<typeof createFloatmapMetadataReader>> | null; miff?: Awaited<ReturnType<typeof createMiffMetadataReader>> | null; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; netpbm?: Awaited<ReturnType<typeof createNetpbmMetadataReader>>; webp?: RetainedImageMetadata; mng?: RetainedImageMetadata; ico?: ImageByteSource; apng?: Awaited<ReturnType<typeof createApngMetadataReader>>; validated: boolean } | undefined;
+        let owned: { path: string; source: Promise<ImageByteSource | undefined>; release: () => void; done: Promise<unknown>; storage: PagedStorage; psd?: Awaited<ReturnType<typeof createPsdReader>> | null; txt?: Awaited<ReturnType<typeof createTxtMetadataReader>> | null; floatmap?: Awaited<ReturnType<typeof createFloatmapMetadataReader>> | null; miff?: Awaited<ReturnType<typeof createMiffMetadataReader>> | null; gif?: Awaited<ReturnType<typeof indexIdentifyGif>>; tiff?: Awaited<ReturnType<typeof createTiffMetadataReader>>; netpbm?: Awaited<ReturnType<typeof createNetpbmMetadataReader>>; webp?: RetainedImageMetadata; mng?: RetainedImageMetadata; ico?: ImageByteSource; apng?: Awaited<ReturnType<typeof createApngMetadataReader>>; apngFrames?: StoredImageStack; validated: boolean } | undefined;
         const retire = async () => {
             if (!owned) return;
             const previous = owned;
@@ -91,10 +91,10 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
             const apng = path.toLowerCase().startsWith("apng:");
             const heifCoder = (["heic", "heif", "avif"] as const).find(coder => path.toLowerCase().startsWith(`${coder}:`));
             if (apng || heifCoder) path = path.slice(5);
-            const storage = new PagedStorage({ fs, cwd, env, signal });
+            const retained = await acquire(path);
+            const storage = apng ? retained.storage : new PagedStorage({ fs, cwd, env, signal });
             let failed = true;
             try {
-                const retained = await acquire(path);
                 const inspect = async (source: ImageByteSource): Promise<IdentifyInspection> => {
                     signal.throwIfAborted();
                     const size = source.size;
@@ -124,9 +124,19 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                 let storedDelay: RetainedImageMetadata["storedDelay"];
                                 const pixels = async (): Promise<StoredRgbaImage> => {
                                     if (!apng) return decodeFileImage(checked, storage, fs, cwd, signal, options, rawInput ? undefined : retained.webp);
-                                    if (!apngImage) await readApng(checked, storage, signal, async (image, index, pages) => {
-                                        if (index === (page ?? 0)) apngImage = { ...image, format: "apng", pages };
-                                    });
+                                    if (!retained.apngFrames) {
+                                        const frames = new StoredImageStack(storage, signal);
+                                        await readApng(checked, storage, signal, async (image, _index, pages) => {
+                                            // Timing already lives in retained metadata; copying its per-frame
+                                            // reader into the stack would store pages squared delay entries.
+                                            const { storedDelay: ignoredDelay, ...raster } = image;
+                                            await frames.push({ ...raster, format: "apng", pages });
+                                        });
+                                        // Do not expose a partial traversal before late pixel validation.
+                                        retained.apngFrames = frames;
+                                    }
+                                    apngImage ??= await retained.apngFrames.get(page ?? 0);
+                                    if (apngImage && storedDelay) apngImage = { ...apngImage, storedDelay };
                                     if (!apngImage) throw new Error(`invalid image index ${page ?? 0}`);
                                     return apngImage;
                                 };
@@ -244,7 +254,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
             }
             finally {
                 try {
-                    await storage.close();
+                    if (!apng) await storage.close();
                 }
                 catch (error) {
                     if (!failed)

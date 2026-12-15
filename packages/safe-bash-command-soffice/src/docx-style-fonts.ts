@@ -42,12 +42,12 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
       const property = child(child(style, "rPr"), name);
       if (property) {
         const on = enabled(property);
-        if (name === "b" || name === "i") inherited ??= on;
+        if (name === "b" || name === "i" || name === "outline") inherited ??= on;
         else if (on) active = !active;
       }
       style = definitions.get(attribute(child(style, "basedOn"), "val") ?? "");
     }
-    // Resolve bold/italic once per chain, then preserve toggling between style layers.
+    // Resolve bold/italic/outline once per chain, then preserve toggling between style layers.
     return inherited ? !active : active;
   };
   const inheritCase = (style: XmlElement | undefined): "caps" | "smallCaps" | "none" | undefined => {

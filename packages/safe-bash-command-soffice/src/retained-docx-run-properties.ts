@@ -341,7 +341,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       let inheritedPosition: number | undefined;
       let inheritedBrackets: bigint | undefined;
       let inheritedCase: bigint | undefined;
-      let inheritedBold: boolean | undefined, inheritedItalic: boolean | undefined;
+      let inheritedBold: boolean | undefined, inheritedItalic: boolean | undefined, inheritedOutline: boolean | undefined;
       let inheritedRelief: "emboss" | "imprint" | "none" | undefined;
       let inheritedCombine: boolean | undefined;
       let inheritedRotation: bigint | undefined;
@@ -416,6 +416,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
               if (on && caseMode !== 1n) caseMode = bit;
             } else if (name === "b") inheritedBold ??= on;
             else if (name === "i") inheritedItalic ??= on;
+            else if (pdf && name === "outline") inheritedOutline ??= on;
             else if (pdf && name === "strike") inheritedStrike ??= on;
             else if (on) active ^= bit;
           }
@@ -429,9 +430,10 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
         if (background) { active = await highlight(definitions, background, active); highlighted = true; }
         style = await lookup(definitions, await child(definitions, style, "basedOn"));
       }
-      // Resolve bold/italic once per chain, then preserve toggling between style layers.
+      // Resolve bold/italic/outline once per chain, then preserve toggling between style layers.
       if (inheritedBold) active ^= 2n;
       if (inheritedItalic) active ^= 4n;
+      if (inheritedOutline) active ^= 1n << 62n;
       // The nearest authored strike mode wins within a chain, including resets.
       if (inheritedStrike !== undefined) {
         active = inheritedStrike === true && (paragraph || !(active & (1n << 42n))) ? active | (1n << 42n) : active & ~(1n << 42n);

@@ -75,7 +75,7 @@ for (const route of ["command", "sync"] as const) {
     const pdf = await convert(document(`<w:p><w:pPr><w:pStyle w:val="Paragraph"/></w:pPr>${run("X", ["character", "toggle", "reset"].includes(source) ? '<w:rStyle w:val="Child"/>' + (source === "reset" ? '<w:outline w:val="0"/>' : "") : "")}${["0", "false", "off"].map(value => run("Z", `<w:outline w:val="${value}"/>`)).join("")}</w:p>`, styles), route);
     const glyphs = pdf.getPage(0).evaluateDisplayList().glyphs;
     assert.equal(glyphs.map(g => g.unicode).join(""), "XZZZ");
-    glyphs.forEach((glyph, index) => paint(glyph, index === 0 && !["reset", "toggle"].includes(source)));
+    glyphs.forEach((glyph, index) => paint(glyph, index === 0 && source !== "reset"));
   });
   it(`preserves wrapping, glyph geometry and ordinary following runs (${route})`, async () => {
     const body = (outline: string) => `<w:p>${run("Before ")}${run("HAMBURG ".repeat(6), `<w:sz w:val="48"/><w:w w:val="150"/><w:spacing w:val="20"/>${outline}`)}${run("After")}</w:p><w:p>${run("Next")}</w:p>`;

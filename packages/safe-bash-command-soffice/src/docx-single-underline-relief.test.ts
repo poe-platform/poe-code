@@ -79,7 +79,11 @@ it(`applies emboss and imprint to single underlines in ${context} (${route})`, a
       assert.ok(Math.abs(Math.min(...points) - left!) < 0.15, "recorded left edge within PDF device rounding");
       assert.ok(Math.abs(Math.max(...points) - right!) < 0.15, "recorded right edge including the suffix");
     }
-    assert.deepEqual(rounded(foreground), rounded(disabled!.paths.filter(path => path.strokeColor?.r === orange.r)));
+    // Effects retain their common origin; ordinary isolated controls now use the text origin.
+    const paint = (paths: typeof foreground, shift = 0) => paths.map(path => ({...path, strokeMatrix: undefined,
+      segments: path.segments.map(point => "x" in point ? {...point, x: +(point.x + shift).toFixed(5), y: +point.y.toFixed(5)} : point)}));
+    const shift = context === "body" || context === "label-space" || context === "label-nothing" ? 0.1 : 0;
+    assert.deepEqual(paint(foreground, shift), paint(disabled!.paths.filter(path => path.strokeColor?.r === orange.r)));
     const reliefs = enabled!.paths.filter(path => Math.abs((path.strokeColor?.r ?? -1) - gray.r) < 0.000001 && path.strokeWidth === (context.startsWith("label") ? 1 : 0.6));
     assert.equal(reliefs.length, foreground.length, "every underline portion has a relief, including suffixes");
     const offset = effect === "imprint" ? -0.3 : 0.3;

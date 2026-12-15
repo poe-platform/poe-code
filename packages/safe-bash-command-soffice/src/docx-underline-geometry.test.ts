@@ -230,3 +230,63 @@ it(`retains double, word-only and dashed device widths through ${route}`, async 
     }
   }
 });
+
+// Isolated single-underline origins recorded from Matbee LibreOffice WASM 2.7.2.
+// Plain portions end the common underline selection, including without a space.
+for (const route of ["command", "sync"] as const)
+for (const [family, width] of [["Arial", 24], ["Times New Roman", 24], ["Courier New", 28.8]] as const)
+for (const segments of [
+  [["xxxx", true], [" ", false], ["xxxx", true]],
+  [["xxxx ", false], ["xxxx", true]],
+  [["xxxx", true], [" xxxx", false]],
+  [["xxxx", false], ["xxxx", true]],
+  [["xxxx", true], ["xxxx", false]],
+  [["xxxx", false], ["xx", true], ["xx", true], ["xxxx", false]]
+] as const)
+it(`aligns isolated ${family} single underlines in ${JSON.stringify(segments)} (${route})`, async () => {
+  const properties = `<w:rFonts w:ascii="${family}"/><w:sz w:val="24"/>`;
+  const body = (underlined: boolean) => `<w:p>${segments.map(([text, on]) => run(text, properties + `<w:u w:val="${on && underlined ? "single" : "none"}"/>`)).join("")}</w:p>`;
+  const actual = await convert(body(true), route), plain = await convert(body(false), route);
+  const glyphs = (display: typeof actual) => display.glyphs.map(glyph => ({text: glyph.unicode, font: glyph.fontName, size: glyph.fontSize, color: glyph.color}));
+  assert.deepEqual(glyphs(actual), glyphs(plain), "decorations preserve glyphs, fonts, sizes and colors");
+  assert.equal(actual.glyphs.map(glyph => glyph.unicode).join(""), segments.map(([text]) => text).join(""));
+  assert.equal(plain.paths.length, 0);
+  const starts: number[] = [];
+  let position = 0, previous = false;
+  for (const [text, on] of segments) {
+    if (on && !previous) starts.push(position);
+    position += text.length;
+    previous = on;
+  }
+  assert.equal(actual.paths.length, starts.length, "plain boundaries stay open, equivalent runs join");
+  for (const [index, path] of actual.paths.entries()) {
+    const [start, end] = path.segments, glyph = actual.glyphs[starts[index]!]!;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.ok(Math.abs(start.x - glyph.matrix[4]) < 1e-6, `underline ${start.x}, text ${glyph.matrix[4]}`);
+    assert.ok(Math.abs(end.x - start.x - width) < 1e-6, "the existing span length is preserved");
+    assert.deepEqual(path.strokeMatrix, [1, 0, 0, 1, start.x, glyph.baselineY]);
+  }
+});
+
+for (const route of ["file", "async"] as const)
+it(`aligns an isolated single underline through ${route}`, async () => {
+  const properties = '<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>';
+  const actual = await convert(`<w:p>${run("xxxx", properties + '<w:u w:val="none"/>')}${run("xxxx", properties + '<w:u w:val="single"/>')}</w:p>`, route);
+  const start = actual.paths[0]!.segments[0]!;
+  assert.ok(start.kind === "move");
+  assert.equal(start.x, actual.glyphs[4]!.matrix[4]);
+});
+
+for (const route of ["command", "sync"] as const)
+for (const color of ['<w:color w:val="FF0000"/>', '<w:u w:val="single" w:color="FF0000"/>'])
+it(`keeps common and isolated underline origins independent across ${color} (${route})`, async () => {
+  const properties = '<w:rFonts w:ascii="Arial"/><w:sz w:val="24"/>';
+  const single = properties + '<w:u w:val="single"/>', plain = properties + '<w:u w:val="none"/>';
+  const actual = await convert(`<w:p>${run("xxxx", single)}${run("xxxx", properties + (color.startsWith("<w:u") ? color : '<w:u w:val="single"/>' + color))}${run(" ", plain)}${run("xxxx", single)}${run(" ", plain)}${run("xxxx", single)}${run("xxxx", properties + (color.startsWith("<w:u") ? color : '<w:u w:val="single"/>' + color))}</w:p>`, route);
+  assert.equal(actual.paths.length, 5);
+  for (const [index, glyphIndex] of [0, 4, 9, 14, 18].entries()) {
+    const path = actual.paths[index]!, start = path.segments[0]!;
+    assert.ok(start.kind === "move");
+    assert.ok(Math.abs(start.x - actual.glyphs[glyphIndex]!.matrix[4] + (index === 2 ? 0 : 0.1)) < 1e-6);
+  }
+});

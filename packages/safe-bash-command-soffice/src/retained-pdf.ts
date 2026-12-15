@@ -1194,12 +1194,31 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const rotations = new IntegerTable(storage);
     let hasInlineImages = false, hasEscapement = false, hasRunBorders = false;
     let underlineStyle: typeof paragraphStyle, uniformUnderline = true, underlineEnd = 0;
+    const isolatedUnderlines = new IntegerTable(storage);
+    let isolatedCount = 0, selectionStyle: typeof paragraphStyle, selectionEnd = 0, selectionUniform = true;
+    const finishUnderlineSelection = async () => {
+      if (selectionStyle && selectionUniform) {
+        await isolatedUnderlines.set(BigInt(isolatedCount * 2), BigInt(selectionStyle.start));
+        await isolatedUnderlines.set(BigInt(isolatedCount * 2 + 1), BigInt(selectionEnd));
+        isolatedCount++;
+      }
+      selectionStyle = undefined;
+      selectionUniform = true;
+    };
     // Resolved document defaults need font measurements even without explicit run properties.
     let sized = text.defaultFont !== undefined || !!frame || !!bidi || !!tabStops.length || !!stories || alignment !== undefined;
     if (text.styles) for await (const style of text.styles(snapshot, block)) {
       if (style.start !== underlineEnd || underlineStyle && !sameDocxRunProperties(underlineStyle, style)) uniformUnderline = false;
       underlineEnd = style.start + style.length;
       underlineStyle ??= style;
+      // An off portion ends Writer's underline selection. Only equivalent
+      // portions within a selection use their own text paint origin.
+      if (selectionStyle && (style.underline !== 1 || style.start !== selectionEnd)) await finishUnderlineSelection();
+      if (style.underline === 1) {
+        if (selectionStyle && !sameDocxRunProperties(selectionStyle, style)) selectionUniform = false;
+        selectionStyle ??= style;
+        selectionEnd = style.start + style.length;
+      }
       if (style.rotation) {
         const decoder = new TextDecoder(); let advance = 0;
         for await (const bytes of text.streamBlock(snapshot, block, {start: style.start, length: style.length})) {
@@ -1213,6 +1232,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       hasEscapement ||= style.escapementSize !== undefined;
       if (style.rotation || style.border || style.emphasis || style.horizontalScale || style.characterSpacing || style.image || style.math || style.pageField || style.smallCaps || style.size !== undefined || style.fontFamily !== undefined) sized = true;
     }
+    await finishUnderlineSelection();
     if (!sized && text.defaultTabStop !== undefined) for await (const bytes of text.streamBlock(snapshot, block)) {
       signal.throwIfAborted();
       if (bytes.includes(9)) { sized = true; break; }
@@ -1633,6 +1653,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const bookmarks = !measuring ? text.bookmarks?.(snapshot, block)[Symbol.asyncIterator]() : undefined;
     let bookmark = await bookmarks?.next();
     const styles = text.styles?.(snapshot, block)[Symbol.asyncIterator]();
+    let isolatedIndex = 0, isolatedStart = 0, isolatedEnd = 0;
     let style = await styles?.next();
     const nextSize = measuring && block + 1 < snapshot.count ? await text.pageSizeAt?.(snapshot, block + 1) : undefined;
     const nextNeeded = measuring && (!nextSize || sameDocxPageSize(nextSize, currentSize)) ? Number(await keeps.get(BigInt(block + 1))) / 1_000_000 : 0;
@@ -2061,7 +2082,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         await pdf.append(`BT\n${(active.horizontalScale ?? 100) / 100} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
       };
       // Uniform text layouts attach decorations to the device paint origin.
-      // Mixed portions use Writer's separate common-underline layout origin.
+      // Uninterrupted mixed portions retain a separate common underline origin.
       const localUnderline = bodyPaint && !!textOriginOffset && !hasTab && uniformUnderline && underlineEnd === position
         && !hasInlineImages && !hasEscapement && !hasRunBorders && !underlineStyle?.rotation
         && !underlineStyle?.outline && !underlineStyle?.shadow && !underlineStyle?.emboss && !underlineStyle?.imprint;
@@ -2122,6 +2143,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false, width = runRight - runLeft) => {
         const runSize = active.size ?? size;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
+        let isolated = false;
+        if (!localUnderline && active.underline === 1 && bodyPaint && !!textOriginOffset && !hasTab
+          && !hasInlineImages && !hasEscapement && !hasRunBorders && !active.rotation
+          && !active.outline && !active.shadow && !active.emboss && !active.imprint
+          && !active.characterSpacing && !active.autoKerning && !active.verticalAlign && !active.position
+          && !active.smallCaps && !active.emphasis && !wordSpacing) {
+          while (active.start >= isolatedEnd && isolatedIndex < isolatedCount) {
+            isolatedStart = Number(await isolatedUnderlines.get(BigInt(isolatedIndex * 2)));
+            isolatedEnd = Number(await isolatedUnderlines.get(BigInt(isolatedIndex * 2 + 1)));
+            isolatedIndex++;
+          }
+          isolated = active.start >= isolatedStart && active.start + active.length <= isolatedEnd;
+        }
         if ((typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && space) {
           const tracking = hardBlank ? 0 : Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize));
           await addPatternUnderline(active, runLeft, runRight + tracking, rise, paint, width + tracking);
@@ -2147,7 +2181,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             thickness: strike ? Math.round(strike.width * 20) / 20 : doubleStrike?.width ?? paintSize * 0.05};
         }
         for (const offset of [...(doubleUnderline ? doubleUnderline.offsets : active.underline && active.underline < 4 && !(active.underline === 1 && active.outline) && !(space && active.underline === 3) ? [underline ? -underline.offset : (active.underlineOffset ?? -0.1) * paintSize] : []), ...(joinStrike ? [] : doubleStrike?.offsets ?? (active.strike ? [paintSize * 0.3] : []))]) {
-          const local = offset < 0 ? localUnderline
+          const local = offset < 0 ? localUnderline || isolated
             : bodyPaint && !!textOriginOffset && !active.characterSpacing && !active.rotation;
           // Untracked body strikes use the full layout span in integer 720dpi units.
           // The supplied width includes layout loss; glyph paint advances stay unchanged.

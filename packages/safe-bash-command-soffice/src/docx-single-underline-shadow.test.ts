@@ -71,7 +71,11 @@ it(`shadows single underlines in ${context} (${route})`, async () => {
   assert.deepEqual(enabled!.glyphs.filter(g => g.actualText !== "").map(geometry), disabled!.glyphs.filter(g => g.actualText !== "").map(geometry), "effect preserves glyphs and layout");
   const foreground = enabled!.paths.filter(path => path.strokeColor?.r === orange.r);
   assert.ok(foreground.length);
-  assert.deepEqual(foreground, disabled!.paths.filter(path => path.strokeColor?.r === orange.r));
+  // Effects retain their common origin; ordinary isolated controls now use the text origin.
+  const paint = (paths: typeof foreground, shift = 0) => paths.map(path => ({...path, strokeMatrix: undefined,
+    segments: path.segments.map(point => "x" in point ? {...point, x: +(point.x + shift).toFixed(5), y: +point.y.toFixed(5)} : point)}));
+  const shift = context === "body" || context === "label-space" || context === "label-nothing" ? 0.1 : 0;
+  assert.deepEqual(paint(foreground, shift), paint(disabled!.paths.filter(path => path.strokeColor?.r === orange.r)));
   const shadows = enabled!.paths.filter(path => path.strokeColor?.r === 0 && path.strokeWidth === (context.startsWith("label") ? 1 : 0.6));
   assert.equal(shadows.length, foreground.length, "every underline portion has a shadow, including suffixes");
   const offset = context.startsWith("label") ? 0.8 : 0.5;

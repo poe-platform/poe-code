@@ -1758,6 +1758,26 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         && styles.every((style, index) => (!index || style.start === styles[index - 1]!.end) && sameDocxRunProperties(underlineStyle, style))
         && !underlineStyle.image && !underlineStyle.escapementSize && !underlineStyle.border && !underlineStyle.rotation
         && !underlineStyle.outline && !underlineStyle.shadow && !underlineStyle.emboss && !underlineStyle.imprint;
+      const isolatedUnderlines = new Set<typeof styles[number]>();
+      if (!localUnderline && bodyPaint && textOriginOffset && !text.includes("\t")
+        && !styles.some(style => style.image || style.escapementSize !== undefined || style.border)) {
+        for (let first = 0; first < styles.length;) {
+          const selection = styles[first]!;
+          let end = first + 1, uniform = true;
+          if (selection.underline === 1) {
+            while (end < styles.length && styles[end]!.underline === 1 && styles[end]!.start === styles[end - 1]!.end) {
+              uniform &&= sameDocxRunProperties(selection, styles[end]);
+              end++;
+            }
+            if (uniform && !selection.rotation && !selection.outline && !selection.shadow && !selection.emboss && !selection.imprint
+              && !selection.characterSpacing && !selection.autoKerning && !selection.verticalAlign && !selection.position
+              && !selection.smallCaps && !selection.emphasis) {
+              for (let index = first; index < end; index++) isolatedUnderlines.add(styles[index]!);
+            }
+          }
+          first = end;
+        }
+      }
       const measureFit = bodyFit ? docxFitWidth : docxRunWidth;
       const measureSpacing = bodyFit ? docxFitSpacing : docxCharacterSpacing;
       const alignment = block.alignment, unitScale = bodyFit || alignment ? 1_000_000 : 1000;
@@ -2272,6 +2292,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             singleUnderline = undefined;
           };
           const drawUnderline = (options: Parameters<typeof page.drawLine>[0], baseline: number, style: typeof styles[number], size: number, local: boolean, width = options.x2 - options.x1) => {
+            local ||= isolatedUnderlines.has(style) && !wordSpacing;
             if (!bodyPaint || style.underline !== 1 || style.outline || style.rotation) {
               finishSingleUnderline();
               if (!local) { page.drawLine(options); return; }

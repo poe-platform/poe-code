@@ -6,6 +6,7 @@ import { readFile } from "node:fs/promises";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs/fs/memory";
 import { FsError, type ByteSource, type CommandContext, toByteSource } from "safe-bash-contracts";
+import { bindFileOutputBudget } from "safe-bash-contracts/filesystem-output";
 import { createSortCommand } from "./index.js";
 import { SortRecord, SortStorage, defaultSortLimits } from "./records.js";
 import { SortWork } from "./work.js";
@@ -777,4 +778,160 @@ test("sort -o reads before replacement and preserves binary output", async () =>
   await writeFuseFile(fs, "/work/input", Buffer.from([255, 0, 128, 0, 65, 0]));
   const result = await createSortCommand().execute(ctx);
   assert.equal(result.exitCode, 0); assert.deepEqual(Buffer.from(await readFuseFile(fs, "/work/input")), Buffer.from([65, 0, 128, 0, 255, 0]));
+});
+
+for (const [label, flags, count, width] of [
+  ["ordinary", [], 100, 25],
+  ["unique", ["-u"], 100, 25],
+  ["NUL", ["-z"], 100, 25],
+  ["multiple batches", [], 1000, 25],
+  ["oversized records", [], 2, 40000],
+  ["empty", [], 0, 25],
+] as const) test(`sort -o batches ${label} output through its owned file`, async t => {
+  const delimiter = flags.some(flag => flag === "-z") ? "\0" : "\n";
+  const rows = Array.from({ length: count }, (_, i) => String(i).padStart(6, "0").padEnd(width, "x"));
+  const expected = Buffer.from(rows.length ? rows.join(delimiter) + delimiter : "");
+  const input = Buffer.from(rows.toReversed().flatMap(row => flags.some(flag => flag === "-u") ? [row, row] : [row]).map(row => row + delimiter).join(""));
+  const ctx = await context([...flags, "-o", "output", "input"]);
+  await writeFuseFile(ctx.fs, "/work/input", input);
+  await writeFuseFile(ctx.fs, "/work/output", Buffer.from("old output"));
+  const initial = await statFusePath(ctx.fs, "/work/output");
+  const write = ctx.fs.write!, release = ctx.fs.release;
+  const writes: Uint8Array[] = [], snapshots: Uint8Array[] = [];
+  let active = 0, closed = 0;
+  ctx.fs.write = t.mock.fn(async (...args: Parameters<typeof write>) => {
+    if ((await ctx.fs.getattr(args[0])).ino !== initial.ino) return write(...args);
+    assert.equal(++active, 1);
+    writes.push(args[3]); snapshots.push(args[3].slice());
+    await nextTurn();
+    try { return await write(...args); } finally { active--; }
+  });
+  t.mock.method(ctx.fs, "release", async (...args: Parameters<typeof release>) => {
+    if ((await ctx.fs.getattr(args[0])).ino === initial.ino) closed++;
+    return release(...args);
+  });
+  const result = await createSortCommand().execute(ctx);
+  assert.equal(result.exitCode, 0, Buffer.concat(ctx.errors).toString());
+  assert.equal(ctx.output.length, 0);
+  assert.equal(ctx.errors.length, 0);
+  assert.equal(closed, 1);
+  assert.deepEqual(Buffer.from(await readFuseFile(ctx.fs, "/work/output")), expected);
+  assert.deepEqual(Buffer.from(await readFuseFile(ctx.fs, "/work/input")), input);
+  assert.equal((await statFusePath(ctx.fs, "/work/output")).ino, initial.ino);
+  assert.deepEqual(writes, snapshots);
+  assert.equal(writes.length, Math.ceil(expected.length / 16384));
+  assert.ok(writes.every(bytes => bytes.length <= 16384));
+});
+
+test("sort -m -o retains incremental record and delimiter writes", async t => {
+  const ctx = await context(["-m", "-o", "output"]);
+  await writeFuseFile(ctx.fs, "/work/output", Buffer.from("old"));
+  const { ino } = await statFusePath(ctx.fs, "/work/output");
+  const write = ctx.fs.write!;
+  const writes: string[] = [];
+  ctx.fs.write = t.mock.fn(async (...args: Parameters<typeof write>) => {
+    if ((await ctx.fs.getattr(args[0])).ino === ino) writes.push(Buffer.from(args[3]).toString());
+    return write(...args);
+  });
+  assert.equal((await createSortCommand().execute({ ...ctx, stdin: toByteSource("a\nb\n") })).exitCode, 0);
+  assert.deepEqual(writes, ["a", "\n", "b", "\n"]);
+});
+
+for (const limit of [100, 16384, 20000]) test(`sort -o admits buffered writes within a ${limit}-byte output budget`, async () => {
+  const ctx = await context(["-o", "output"]);
+  const cleanups: (() => void | Promise<void>)[] = [];
+  const owned = { ...ctx, registerCleanup(cleanup: () => void | Promise<void>) { cleanups.push(cleanup); } };
+  let admitted = 0;
+  bindFileOutputBudget(owned, sink => sink, async (bytes, write) => {
+    if (bytes.length > limit - admitted) throw new FsError("EFBIG", { message: "output limit exceeded" });
+    const count = await write(); admitted += count; return count;
+  });
+  const input = "a".repeat(19999) + "\n";
+  const result = await createSortCommand().execute({ ...owned, stdin: toByteSource(input) });
+  assert.equal(result.exitCode, limit === 20000 ? 0 : 2);
+  assert.equal(admitted, limit === 100 ? 0 : limit);
+  assert.equal(Buffer.from(await readFuseFile(ctx.fs, "/work/output")).toString(), input.slice(0, admitted));
+  await Promise.all(cleanups.map(cleanup => cleanup()));
+});
+
+for (const operation of ["write", "flush", "release"] as const) test(`sort -o reports ${operation} failure and retires its output once`, async t => {
+  const ctx = await context(["-o", "output"]);
+  const release = ctx.fs.release;
+  let closed = 0;
+  t.mock.method(ctx.fs, "release", async (...args: Parameters<typeof release>) => {
+    closed++;
+    await release(...args);
+    if (operation === "release") throw new FsError("EIO", { message: "release failed" });
+  });
+  if (operation !== "release") ctx.fs[operation] = t.mock.fn(async () => { throw new FsError("EIO", { message: `${operation} failed` }); });
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("b\na\n") });
+  assert.equal(result.exitCode, 2);
+  assert.equal(Buffer.concat(ctx.errors).toString(), `sort: EIO: ${operation} failed\n`);
+  assert.equal(closed, 1);
+});
+
+test("sort -o preserves buffered output preceding a record-read failure", async t => {
+  const ctx = await context(["-o", "output"]);
+  const chunks = SortRecord.prototype.chunks;
+  let emitted = 0;
+  t.mock.method(SortRecord.prototype, "chunks", async function* (this: SortRecord) {
+    if (++emitted === 2) throw new FsError("EIO", { message: "record read failed" });
+    yield* chunks.call(this);
+  });
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("b\na\n") });
+  assert.equal(result.exitCode, 2);
+  assert.equal(Buffer.concat(ctx.errors).toString(), "sort: EIO: record read failed\n");
+  assert.equal(Buffer.from(await readFuseFile(ctx.fs, "/work/output")).toString(), "a\n");
+});
+
+test("sort -o retains a short write before failure without replaying the batch", async t => {
+  const ctx = await context(["-o", "output"]);
+  const write = ctx.fs.write!;
+  let calls = 0;
+  ctx.fs.write = t.mock.fn(async (...args: Parameters<typeof write>) => {
+    if (++calls === 2) throw new FsError("EIO", { message: "write failed" });
+    return write(args[0], args[1], args[2], args[3].subarray(0, 3), args[4]);
+  });
+  const result = await createSortCommand().execute({ ...ctx, stdin: toByteSource("bbbb\naaaa\n") });
+  assert.equal(result.exitCode, 2);
+  assert.equal(calls, 2);
+  assert.equal(Buffer.from(await readFuseFile(ctx.fs, "/work/output")).toString(), "aaa");
+});
+
+test("sort -o cancels a backpressured write and drains its output handle", async t => {
+  const ctx = await context(["-o", "output"]), controller = new AbortController();
+  const release = ctx.fs.release;
+  let started!: () => void;
+  const writing = new Promise<void>(resolve => { started = resolve; });
+  let writes = 0, closed = 0;
+  ctx.fs.write = t.mock.fn(async (...args: Parameters<NonNullable<typeof ctx.fs.write>>) => {
+    writes++; started();
+    const signal = args[4]!.signal!;
+    await new Promise<void>((_resolve, reject) => {
+      if (signal.aborted) reject(signal.reason);
+      else signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+    });
+    return 0;
+  });
+  t.mock.method(ctx.fs, "release", async (...args: Parameters<typeof release>) => { closed++; return release(...args); });
+  const pending = createSortCommand().execute({ ...ctx, stdin: toByteSource("a".repeat(19999) + "\n"), signal: controller.signal });
+  const rejection = assert.rejects(Promise.resolve(pending), /cancel named output/);
+  await writing;
+  assert.equal(writes, 1);
+  controller.abort(new Error("cancel named output"));
+  await rejection;
+  assert.equal(writes, 1);
+  assert.equal(closed, 1);
+});
+
+for (const destination of ["input", "alias"]) test(`ordinary sort -o ${destination} preserves input aliases and inode`, async () => {
+  const ctx = await context(["-o", destination, "input"]);
+  await writeFuseFile(ctx.fs, "/work/input", Buffer.from("b\na\n"));
+  await linkFusePath(ctx.fs, "/work/input", "/work/alias");
+  const initial = await statFusePath(ctx.fs, "/work/input");
+  assert.equal((await createSortCommand().execute(ctx)).exitCode, 0);
+  for (const path of ["/work/input", "/work/alias"]) {
+    assert.equal(Buffer.from(await readFuseFile(ctx.fs, path)).toString(), "a\nb\n");
+    assert.equal((await statFusePath(ctx.fs, path)).ino, initial.ino);
+  }
 });

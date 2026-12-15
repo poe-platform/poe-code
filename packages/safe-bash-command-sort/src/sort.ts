@@ -435,10 +435,14 @@ async function emitRecords(context: CommandContext, records: ByteSource, destina
   }
   assertCommandRequirements(context, textOutputRequirements, ["output"]);
   const destinationOutput = await openFileOutput(context, pathOf(context, destination), { flag: "w" });
+  const buffered = incremental ? undefined : createBufferedOutput(destinationOutput.sink, destinationOutput.signal);
   try {
-    for await (const bytes of records) await destinationOutput.sink.write(bytes);
+    for await (const bytes of records) await (buffered ?? destinationOutput.sink).write(bytes);
+    await buffered?.flush();
     await destinationOutput.finish();
   } catch (error) {
+    // Preserve the emitted prefix on a producer failure; failed or cancelled sinks cannot flush again.
+    await buffered?.flush().catch(() => {});
     await destinationOutput.abort(error);
     throw error;
   }

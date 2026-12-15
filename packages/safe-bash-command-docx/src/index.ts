@@ -72,7 +72,9 @@ export function createDocxCommand(options: DocxCommandOptions = {}): CommandDefi
         filesystem,
         stdin: context.stdin,
         ...(context.stdinIsDefault === undefined ? {} : { stdinIsDefault: context.stdinIsDefault }),
-        stdout: context.stdout,
+        // Document publishers pass an AbortSignal as their second write argument;
+        // shell writers reserve that position for record boundaries.
+        stdout: { write: bytes => context.stdout.write(bytes) },
         stderr: context.stderr,
         signal: context.signal,
         ...(context.registerCleanup === undefined ? {} : { registerCleanup: context.registerCleanup })

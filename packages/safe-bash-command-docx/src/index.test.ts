@@ -1,7 +1,7 @@
 import { shellValueFromBytes } from "safe-bash-contracts/value";
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createDocxCommand, createDocxCommands } from "./index.js";
 
@@ -51,4 +51,38 @@ for (const maxArgumentBytes of [Infinity, 2]) test("docx preserves raw arguments
   });
   assert.equal(result.exitCode, 0);
   assert.equal(copies, 1);
+});
+
+
+test("docx binary creation and editing pass only bytes to the shell sink", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const command = createDocxCommand();
+  const content = JSON.stringify({ version: 1, blocks: [{ kind: "paragraph", text: "Coast café 日本語" }] });
+  const stdout = {
+    async write(...args: [Uint8Array, ...unknown[]]) {
+      calls.push(args);
+      await writeFuseFile(fs, "/output", args[0], { flag: "a" });
+    }
+  };
+  const calls: unknown[][] = [];
+  try {
+    for (const args of [
+      ["create", "--content-json", content, "-o", "-"],
+      ["text", "replace", "/source.docx", "--find", "Coast", "--with", "Harbor 🌊", "--all", "-o", "-"]
+    ]) {
+      calls.length = 0;
+      await writeFuseFile(fs, "/output", new Uint8Array());
+      const result = await command.execute({
+        command: "docx", args, cwd: "/", env: {}, fs, stdin: toByteSource(""), stdout,
+        stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } },
+        signal: new AbortController().signal
+      });
+      assert.equal(result.exitCode, 0);
+      assert.ok(calls.length > 0);
+      assert.deepEqual(calls.map(args => args.length), calls.map(() => 1));
+      const bytes = await readFuseFile(fs, "/output");
+      assert.deepEqual(bytes.slice(0, 4), Uint8Array.of(80, 75, 3, 4));
+      await writeFuseFile(fs, "/source.docx", bytes);
+    }
+  } finally { await fs.destroy(); }
 });

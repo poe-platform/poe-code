@@ -22,14 +22,25 @@ export interface CodecRuntime {
   diagnostic(error: unknown): unknown;
 }
 
-/** Yield a task turn without Node's minimum timer delay; portable hosts use a timer. */
+/** Yield a task turn without nested timer clamping in Node or browsers. */
 export function yieldEventLoop(): Promise<void> {
   return new Promise<void>(resolve => {
     const immediate = (globalThis as typeof globalThis & {
       setImmediate?: (callback: () => void) => unknown;
     }).setImmediate;
     if (typeof immediate === "function") immediate(resolve);
-    else setTimeout(resolve, 0);
+    else if (typeof MessageChannel === "function") {
+      // One channel per turn keeps concurrent callers independent and owns no
+      // persistent queue or ports. Close before resuming, including on abort.
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        channel.port1.onmessage = null;
+        channel.port1.close();
+        channel.port2.close();
+        resolve();
+      };
+      channel.port2.postMessage(undefined);
+    } else setTimeout(resolve, 0);
   });
 }
 

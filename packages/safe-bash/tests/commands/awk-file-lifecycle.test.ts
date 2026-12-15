@@ -5,6 +5,30 @@ import { Shell } from "../../src/shell/index.js";
 import { createMemoryFuseFileSystem } from "../../src/fs/memory/index.js";
 import { awkCommands } from "../../src/commands/awk/index.js";
 
+test("published awk exits after a regex record without draining stdin", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const shell = new Shell({ fs, cwd: "/" }).use(awkCommands());
+  let closed = false;
+  try {
+    const result = await shell.exec(`awk -v RS='::' '{ print $0, RT; exit 7 }'`, {
+      stdin: {
+        async *[Symbol.asyncIterator]() {
+          try {
+            yield new TextEncoder().encode("first:");
+            yield new TextEncoder().encode(":");
+            throw new Error("producer read past completed record");
+          } finally { closed = true; }
+        },
+      },
+    });
+    assert.deepEqual([result.exitCode, result.stdout, result.stderr], [7, "first ::\n", ""]);
+    assert.equal(closed, true);
+  } finally {
+    await shell.dispose();
+    await fs.destroy();
+  }
+});
+
 test("published awk runs file hooks and preserves record terminators through the shell", async () => {
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs, cwd: "/" }).use(awkCommands());

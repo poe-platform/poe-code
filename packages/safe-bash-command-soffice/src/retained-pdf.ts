@@ -1351,11 +1351,13 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         const softHyphen = discretionaryHyphens && character === "\u00ad";
         const zeroWidthBreak = discretionaryHyphens && character === "\u200b";
         const invisible = softHyphen || zeroWidthBreak || discretionaryHyphens && (character === "\u2060" || character === "\ufeff");
-        const display = invisible ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
+        let display = invisible ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(pageNumber + storyPageCount - 1, active.pageFieldFormat ?? pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(character, active.turkishCase) : character;
         const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
         const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
         const measureScript = !frame && active?.verticalAlign ? docxFitWidth : measureFit;
         const fitSize = (!frame && !active?.math ? script.layoutSize : script.size) * (!active?.pageField && active?.smallCaps && display !== character ? 0.8 : 1);
+        // Measure the painted hyphen without changing the logical no-break character.
+        if (discretionaryHyphens && character === "\u2011") display = "-";
         const kern = !invisible && continuesRunKerning(previousStyle, active) && active && !active.math && !active.image && !active.pageField
           && !previousStyle?.math && !previousStyle?.image && !previousStyle?.pageField
           && active.verticalAlign === previousStyle?.verticalAlign && active.smallCaps === previousStyle?.smallCaps && !bidi
@@ -2500,6 +2502,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
                 hardBlank ||= value.includes("\u00a0");
                 if (active?.highlight && active.italic) drawnOffset += new TextEncoder().encode(value).length;
+                if (discretionaryHyphens) value = value.replaceAll("\u2011", "-");
                 const parts = active?.smallCaps ? [...docxSmallCaps(value, paintSize, active.turkishCase)] : [{text: value, size: paintSize}];
                 for (const part of parts) {
                   signal.throwIfAborted();

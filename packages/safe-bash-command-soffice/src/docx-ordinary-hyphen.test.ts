@@ -45,8 +45,8 @@ it(`fits visible body hyphens: ${sample.id} (${route})`, async () => {
   const glyphs = await convert(fixture(sample), route);
   const lines = new Map<number, string>();
   for (const glyph of glyphs) lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
-  // Writer extracts its nonbreaking glyph as ASCII; retain our source codepoint.
-  const expected = sample.lines.map(line => sample.mode === "u2011" ? line.replaceAll("-", "\u2011") : line);
+  // Writer paints nonbreaking hyphens with its ordinary hyphen glyph.
+  const expected = sample.lines;
   assert.deepEqual([...lines.values()].map(line => line.trim()), expected);
 });
 

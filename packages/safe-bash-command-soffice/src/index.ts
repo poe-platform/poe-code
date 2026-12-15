@@ -913,7 +913,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
           text += "\ufffc";
           if (math.display) flush();
         }
-        else if (run.localName === "t" || run.localName === "tab") {
+        else if (run.localName === "t" || run.localName === "tab" || run.localName === "noBreakHyphen") {
           const space = [run, current.owner, element, root.children[0]?.children.find(child => child.localName === "body"), root.children[0]]
             .map(node => node?.attributes.find(attr => attr.name === "xml:space")?.value).find(value => value === "preserve" || value === "default");
           let start = 0, end = run.text.length;
@@ -921,7 +921,7 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
             while (start < end && " \t\r\n".includes(run.text[start]!)) start++;
             while (end > start && " \t\r\n".includes(run.text[end - 1]!)) end--;
           }
-          const value = run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text.slice(start, end)) : run.text.slice(start, end);
+          const value = run.localName === "noBreakHyphen" ? "\u2011" : run.localName === "tab" ? "\t" : caps ? docxDisplayUppercase(run.text.slice(start, end)) : run.text.slice(start, end);
           // Preserve imported spaces independently of whether the run has explicit formatting.
           if (pdf) styles.push({preserveSpace: true, start: text.length, end: text.length + value.length, ruby, rotation, combineBrackets, combine, autoKerning, bold, italic, caps, smallCaps, imprint, shadow, emboss, outline, border, emphasis, horizontalScale, characterSpacing, fontFamily, strike, underline, underlineColor, color, highlight, verticalAlign, size, sizeCs, fontFamilyCs, boldCs, italicCs, uri, ...offset});
           else if (size || bold || italic || color || underline === 1 || strike === true || verticalAlign === "superscript" || verticalAlign === "subscript") styles.push({start: text.length, end: text.length + value.length, bold, italic, underline, strike, verticalAlign, color, size});
@@ -1817,11 +1817,13 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           const softHyphen = bodyPaint && char === "\u00ad";
           const zeroWidthBreak = bodyPaint && char === "\u200b";
           const invisible = softHyphen || zeroWidthBreak || bodyPaint && (char === "\u2060" || char === "\ufeff");
-          const display = invisible ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
+          let display = invisible ? "" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset + storyPageCount - 1, pageNumberFormat)) : active?.smallCaps ? docxDisplayUppercase(char, active.turkishCase) : char;
           const script = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis);
           const paintSize = script.size * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
           const measureScript = !block.pagePosition && active?.verticalAlign ? docxFitWidth : measureFit;
           const fitSize = (!block.pagePosition && !active?.math ? script.layoutSize : script.size) * (!active?.pageField && active?.smallCaps && display !== char ? 0.8 : 1);
+          // Measure the painted hyphen without changing the logical no-break character.
+          if (bodyPaint && char === "\u2011") display = "-";
           const tracking = measureSpacing(active?.characterSpacing, fitSize);
           const markerAdvance = active && offset + char.length === active.end ? active.markerAdvance ?? 0 : 0;
           const trackingAdvance = bidi || invisible || bodyPaint && (text[offset - 1] === "\u00ad" || text[offset - 1] === "\u2060" || text[offset - 1] === "\ufeff" || text[offset - 1] === "\u200b") ? 0 : Math.max(0, measureSpacing(previousStyle?.characterSpacing, previousFitSize))
@@ -2600,7 +2602,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               if (link?.uri !== active?.uri) finishLink();
               // Clickable bounds follow glyph paint, not the authored layout origin.
               if (active?.uri && !link) link = {uri: active.uri, left: x + (rotation ? 0 : textOriginOffset), right: x};
-              const part = paintHyphen ? "-" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
+              let part = paintHyphen ? "-" : active?.pageField ? (active.pageField === "NUMPAGES" ? String(storyPageCount) : formatCounter(doc.pageCount + pageNumberOffset, pageNumberFormat)) : text.slice(offset, end);
+              if (bodyPaint) part = part.replaceAll("\u2011", "-");
               if (active?.image) {
                 const {bytes, width, height, margins} = active.image;
                 const imageLeft = x + (margins?.left ?? 0), imageBottom = y + (margins?.bottom ?? 0);

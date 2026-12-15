@@ -83,3 +83,89 @@ for (const tail of ["/* unfinished", '"unfinished']) {
     assert.notEqual(result.stderr, "");
   });
 }
+
+// GNU bc 1.07.1 recordings, with the package's address-free diagnostics.
+for (const [program, stdout, message, functionName = "(main)"] of [
+  ["a[-1]=8; a[-1]\n2\n", "2\n", "Array a subscript out of bounds."],
+  ["a[0]=7\na[-.5]=8\na[0]\n", "7\n", "Array a subscript out of bounds."],
+  ["a[0]=7\na[.9]; 99\na[0]\n", "7\n", "Array a subscript out of bounds."],
+  ["x=0\na[-1]=(x=9)\nx\n", "9\n", "Array a subscript out of bounds."],
+  ["x=0\na[-1]+=(x=9)\nx\n", "0\n", "Array a subscript out of bounds."],
+  ["x=-1\na[x++]=8\nx\n", "0\n", "Array a subscript out of bounds."],
+  ["a[-1]++\n2\n", "2\n", "Array a subscript out of bounds."],
+  ["++a[-1]\n2\n", "2\n", "Array a subscript out of bounds."],
+  ["a[-1]=(1/0)\n2\n", "2\n", "Divide by zero"],
+  ["define f() { auto a[]; return a[-1]; }\nf(); 99\n2\n", "2\n", "Array a subscript out of bounds.", "f"],
+] as const) {
+  test(`bc recovers from invalid array subscripts: ${JSON.stringify(program)}`, async () => {
+    assert.deepEqual(await evaluate(program), {
+      exitCode: 0, stdout, stderr: `bc: Runtime error (func=${functionName}): ${message}\n`,
+    });
+  });
+}
+
+for (const [program, stdout, message, functionName = "(main)"] of [
+  ["scale=3; scale=-1; scale; 1/2\n4\n", "0\n0\n4\n", "negative scale, set to 0"],
+  ["scale=-.5; scale; 4\n", "0\n4\n", "negative scale, set to 0"],
+  ["(scale=-1); scale\n", "-1\n0\n", "negative scale, set to 0"],
+  ["(ibase=1); ibase; 10\n", "1\n2\n2\n", "ibase too small, set to 2"],
+  ["ibase=-1; ibase; 10\n", "2\n2\n", "negative ibase, set to 2"],
+  ["ibase=37; ibase; 10\n", "36\n36\n", "ibase too large, set to 36"],
+  ["(obase=1); obase; 10\n", "1\n10\n1010\n", "obase too small, set to 2"],
+  ["obase=-1; obase; 10\n", "10\n1010\n", "negative obase, set to 2"],
+  ["scale=0; --scale; scale++; scale\n", "0\n0\n1\n", "scale can not be negative in -- "],
+  ["ibase=2; --ibase; ibase\n", "2\n2\n", "ibase too small in --"],
+  ["obase=2; --obase; obase\n", "10\n10\n", "obase too small in --"],
+  ["ibase=36; ibase++; ibase\n", "36\n36\n", "ibase too big in ++"],
+  ["define f() { scale=-1; return 3; }\nf(); 4\n", "3\n4\n", "negative scale, set to 0", "f"],
+] as const) {
+  test(`bc warns and continues invalid special-variable assignments: ${JSON.stringify(program)}`, async () => {
+    assert.deepEqual(await evaluate(program), {
+      exitCode: 0, stdout, stderr: `bc: Runtime warning (func=${functionName}): ${message}\n`,
+    });
+  });
+}
+
+test("bc retains valid array indices and assignment values", async () => {
+  assert.deepEqual(await evaluate("a[-0.0]=7; a[1.9]=8; a[0]; a[1]; a[2]\na[0]+=(a[0]=8); a[0]\n(scale=2.5); scale\n"), {
+    exitCode: 0, stdout: "7\n8\n0\n15\n2.5\n2\n", stderr: "",
+  });
+});
+
+test("bc clamps input base to the standard-mode ceiling", async () => {
+  assert.deepEqual(await evaluate("ibase=37; ibase; 10\n", {}, ["-s"]), {
+    exitCode: 0, stdout: "16\n16\n", stderr: "bc: Runtime warning (func=(main)): ibase too large, set to 16\n",
+  });
+});
+
+test("bc accepts input digits through base 36", async () => {
+  assert.deepEqual(await evaluate("ibase=17; G; Z; 10\nibase=ZZ; ibase; ZZ\n"), {
+    exitCode: 0, stdout: "16\n35\n17\n36\n1295\n",
+    stderr: "bc: Runtime warning (func=(main)): ibase too large, set to 36\n",
+  });
+});
+
+for (const [program, options, message] of [
+  ["scale=3; 99\n2\n", { maxScale: 2 }, "scale (3) out of bounds [0, 2]"],
+  ["obase=11; 99\n2\n", { maxObase: 10 }, "obase (11) out of bounds [2, 10]"],
+] as const) {
+  test(`bc keeps configured resource violations fatal: ${JSON.stringify(program)}`, async () => {
+    assert.deepEqual(await evaluate(program, options), { exitCode: 1, stdout: "", stderr: `bc: ${message}\n` });
+  });
+}
+
+test("bc rejects extended input digits in standard mode", async () => {
+  assert.deepEqual(await evaluate("G\n2\n", {}, ["-s"]), {
+    exitCode: 0, stdout: "2\n", stderr: "(standard_in) 1: Error in numeric constant\n",
+  });
+});
+
+test("bc propagates cancellation during a runtime warning", async () => {
+  const controller = new AbortController();
+  const reason = new Error("warning cancelled");
+  await assert.rejects(evaluate("scale=-1; 99\n", {}, [], {
+    signal: controller.signal,
+    stderr: { async write() { controller.abort(reason); } },
+    stdout: { async write() { assert.fail("must not write after cancellation"); } },
+  }), error => error === reason);
+});

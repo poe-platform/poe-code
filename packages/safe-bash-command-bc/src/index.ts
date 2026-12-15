@@ -237,7 +237,7 @@ function parseLiteralInBase(raw: string, ibase: number): DecimalValue {
   const digitVal = (ch: string): bigint => {
     const code = ch.charCodeAt(0);
     if (code >= 48 && code <= 57) return BigInt(code - 48);
-    if (code >= 65 && code <= 70) return BigInt(code - 55);
+    if (code >= 65 && code <= 90) return BigInt(code - 55);
     return 0n;
   };
   // POSIX single-digit integers retain their value regardless of ibase.
@@ -364,12 +364,12 @@ function tokenizeBc(source: string, standard: boolean): Token[] {
       i = end + 1;
       continue;
     }
-    if ((ch >= "0" && ch <= "9") || (ch >= "A" && ch <= "F") || (ch === "." && i + 1 < clean.length && ((clean[i + 1]! >= "0" && clean[i + 1]! <= "9") || (clean[i + 1]! >= "A" && clean[i + 1]! <= "F")))) {
+    if ((ch >= "0" && ch <= "9") || (ch >= "A" && ch <= "Z") || (ch === "." && i + 1 < clean.length && ((clean[i + 1]! >= "0" && clean[i + 1]! <= "9") || (clean[i + 1]! >= "A" && clean[i + 1]! <= "Z")))) {
       let raw = "";
       let seenDot = false;
       while (i < clean.length) {
         const c = clean[i]!;
-        if ((c >= "0" && c <= "9") || (c >= "A" && c <= "F")) {
+        if ((c >= "0" && c <= "9") || (c >= "A" && c <= "Z")) {
           raw += c;
           i++;
         } else if (c === "." && !seenDot) {
@@ -380,7 +380,11 @@ function tokenizeBc(source: string, standard: boolean): Token[] {
           break;
         }
       }
-      tokens.push({ line, type: "number", raw });
+      if (standard && [...raw].some(digit => digit >= "G" && digit <= "Z")) {
+        tokens.push({ line, type: "error", value: "Error in numeric constant" });
+      } else {
+        tokens.push({ line, type: "number", raw });
+      }
       continue;
     }
     if ((ch >= "a" && ch <= "z") || ch === "_") {
@@ -989,7 +993,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
     const globals = new Map<string, DecimalValue>();
     const arrays = new Map<string, Map<string, DecimalValue>>();
     const funcs = new Map<string, Extract<Stmt, { kind: "define" }>>();
-    const callStack: { ibase: number; scalars: Map<string, DecimalValue>; arrays: Map<string, Map<string, DecimalValue>> }[] = [];
+    const callStack: { name: string; ibase: number; scalars: Map<string, DecimalValue>; arrays: Map<string, Map<string, DecimalValue>> }[] = [];
     let steps = 0;
     const appendNumber = (value: DecimalValue): void => {
       let text = formatDecimalInBase(value, obase);
@@ -1025,11 +1029,17 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       return array;
     };
 
-    const resolveIndex = async (index?: Expr): Promise<string | undefined> =>
-      index ? truncToInt(await evalExpr(index)).toString(10) : undefined;
+    const arrayKey = (name: string, index: DecimalValue): string => {
+      const integer = truncToInt(index);
+      if (index.coeff < 0n || integer === 0n && index.coeff !== 0n) {
+        throw new ArithmeticError(`Array ${name} subscript out of bounds.`);
+      }
+      return integer.toString(10);
+    };
 
-    const getVar = (name: string, key?: string): DecimalValue => {
-      if (key !== undefined) {
+    const getVar = (name: string, index?: DecimalValue): DecimalValue => {
+      if (index !== undefined) {
+        const key = arrayKey(name, index);
         return getArray(name).get(key) ?? ZERO;
       }
       if (name === "scale") return { coeff: BigInt(scale), scale: 0 };
@@ -1043,30 +1053,44 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       return globals.get(name) ?? ZERO;
     };
 
-    const setVar = (name: string, key: string | undefined, val: DecimalValue): DecimalValue => {
-      if (key !== undefined) {
+    const setVar = async (name: string, index: DecimalValue | undefined, val: DecimalValue, op = "="): Promise<DecimalValue> => {
+      if (index !== undefined) {
+        const key = arrayKey(name, index);
         getArray(name).set(key, val);
         return val;
       }
-      if (name === "scale") {
-        const s = Number(truncToInt(val));
-        if (s < 0 || s > maxScale) throw new Error(`scale (${s}) out of bounds [0, ${maxScale}]`);
-        scale = s;
-        return { coeff: BigInt(scale), scale: 0 };
-      }
-      if (name === "ibase") {
-        const b = Number(truncToInt(val));
-        if (b < 2 || b > 16) throw new Error(`ibase (${b}) must be between 2 and 16`);
-        ibase = b;
-        return { coeff: BigInt(ibase), scale: 0 };
-      }
-      if (name === "obase") {
-        const b = truncToInt(val);
-        if (b < 2n || (limits.maxObase !== Infinity && b > BigInt(limits.maxObase))) {
-          throw new Error(`obase (${b}) out of bounds [2, ${limits.maxObase}]`);
+      if (name === "scale" || name === "ibase" || name === "obase") {
+        let integer = truncToInt(val);
+        let warning: string | undefined;
+        const minimum = name === "scale" ? 0n : 2n;
+        if (val.coeff < 0n || integer < minimum) {
+          warning = op === "--"
+            ? name === "scale" ? "scale can not be negative in -- " : `${name} too small in --`
+            : val.coeff < 0n ? `negative ${name}, set to ${minimum}` : `${name} too small, set to ${minimum}`;
+          integer = minimum;
         }
-        obase = b;
-        return { coeff: obase, scale: 0 };
+        if (name === "ibase") {
+          const maximum = standard ? 16n : 36n;
+          if (integer > maximum) {
+            warning = op === "++" ? "ibase too big in ++" : `ibase too large, set to ${maximum}`;
+            integer = maximum;
+          }
+          ibase = Number(integer);
+        } else if (name === "scale") {
+          if (maxScale !== Infinity && integer > BigInt(maxScale)) throw new Error(`scale (${integer}) out of bounds [0, ${maxScale}]`);
+          scale = Number(integer);
+        } else {
+          if (limits.maxObase !== Infinity && integer > BigInt(limits.maxObase)) {
+            throw new Error(`obase (${integer}) out of bounds [2, ${limits.maxObase}]`);
+          }
+          obase = integer;
+        }
+        if (warning) {
+          context.signal.throwIfAborted();
+          await writeText(context.stderr, `bc: Runtime warning (func=${callStack.at(-1)?.name ?? "(main)"}): ${warning}\n`);
+          context.signal.throwIfAborted();
+        }
+        return val;
       }
       if (name === "last") {
         last = val;
@@ -1096,12 +1120,12 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
         case "array":
           throw new Error("array argument requires an array parameter");
         case "var":
-          return getVar(expr.name, await resolveIndex(expr.index));
+          return getVar(expr.name, expr.index ? await evalExpr(expr.index) : undefined);
         case "assign": {
-          const key = await resolveIndex(expr.target.index);
+          const index = expr.target.index ? await evalExpr(expr.target.index) : undefined;
+          if (expr.op === "=") return setVar(expr.target.name, index, await evalExpr(expr.right));
+          const cur = getVar(expr.target.name, index);
           const r = await evalExpr(expr.right);
-          if (expr.op === "=") return setVar(expr.target.name, key, r);
-          const cur = getVar(expr.target.name, key);
           let next: DecimalValue;
           if (expr.op === "+=") next = addDec(cur, r);
           else if (expr.op === "-=") next = subDec(cur, r);
@@ -1109,16 +1133,16 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
           else if (expr.op === "/=") next = divDec(cur, r, scale);
           else if (expr.op === "%=") next = modDec(cur, r, scale);
           else next = await powDec(cur, r, scale, limits.maxExponent, tick);
-          return setVar(expr.target.name, key, next);
+          return setVar(expr.target.name, index, next);
         }
         case "unary": {
           if (expr.op === "++" || expr.op === "--") {
             if (expr.arg.kind !== "var") throw new Error("invalid increment/decrement target");
-            const key = await resolveIndex(expr.arg.index);
-            const cur = getVar(expr.arg.name, key);
+            const index = expr.arg.index ? await evalExpr(expr.arg.index) : undefined;
+            const cur = getVar(expr.arg.name, index);
             const next = expr.op === "++" ? addDec(cur, ONE) : subDec(cur, ONE);
-            setVar(expr.arg.name, key, next);
-            return expr.prefix ? next : cur;
+            await setVar(expr.arg.name, index, next, expr.op);
+            return expr.prefix ? getVar(expr.arg.name, index) : cur;
           }
           const v = await evalExpr(expr.arg);
           if (expr.op === "-") return { coeff: -v.coeff, scale: v.scale };
@@ -1174,7 +1198,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
                 break;
               }
               if (byte === 46 && !dot) dot = true;
-              else if (!(byte >= 48 && byte <= 57 || byte >= 65 && byte <= 70)) break;
+              else if (!(byte >= 48 && byte <= 57 || byte >= 65 && byte <= 90)) break;
               raw += String.fromCharCode(byte);
               byte = await readInputByte();
             }
@@ -1201,7 +1225,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
           if (!fn) throw new ArithmeticError(`Function ${expr.name} not defined.`);
           if (fn.void && !statement) throw new ArithmeticError("void function used where a value is required");
           if (callStack.length >= limits.maxRecursionDepth) throw new Error(`bc function recursion depth exceeded (${limits.maxRecursionDepth})`);
-          const frame = { ibase, scalars: new Map<string, DecimalValue>(), arrays: new Map<string, Map<string, DecimalValue>>() };
+          const frame = { name: expr.name, ibase, scalars: new Map<string, DecimalValue>(), arrays: new Map<string, Map<string, DecimalValue>>() };
           if (args.length !== fn.params.length) throw new Error(`Function ${expr.name} argument count mismatch.`);
           for (let i = 0; i < fn.params.length; i++) {
             const param = fn.params[i]!;

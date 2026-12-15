@@ -362,7 +362,6 @@ test("bc enforces configurable output base limits on assignments and increments"
     }
   }
   assert.equal(settings({ maxObase: 1001, limits: { maxObase: 16 } }).maxObase, 16);
-  assert.equal((await evaluate("obase=1")).exitCode, 1);
 });
 
 for (const [program, stdout] of [

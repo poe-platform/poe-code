@@ -42,6 +42,7 @@ test("bc read consumes numeric stdin in a file program before evaluating the rem
 for (const [program, input, stdout] of [
   ["read(); read(); halt\n", "  -1.25 +.5\n", "-1.25\n.5\n"],
   ["ibase=16; read(); ibase=2; read(); halt\n", "FF\n10.1\n", "255\n2.5\n"],
+  ["ibase=36; read(); halt\n", "ZZ\n", "1295\n"],
   ["define f() { ibase=2; return read(); }\nf(); halt\n", "10\n", "2\n"],
   ["s=0; for(i=0;i<3;i++) s+=read(); s; halt\n", "1 2 3\n", "6\n"],
   ["read(); read(); halt\n", "1\\\n2\n3\n", "12\n3\n"],

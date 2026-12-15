@@ -132,11 +132,16 @@ async function recognize(root: XmlElement, schema: string, context: CapabilityCo
       if (child && !(await streamed?.stage(node, child))) { accepted.push(child); content?.push(child); }
     }
     if (content) while (contentAt < node.content.length) content.push(node.content[contentAt++]!);
-    const result = { ...node, ...(content ? { content } : {}), namespace: xlsxNamespaces[match[2]]?.[0] ?? node.namespace, children: accepted,
-      attributes: node.attributes.map(attribute => {
-        const key = Object.keys(xlsxNamespaces).find(key => xlsxNamespaces[key]!.includes(attribute.namespace));
-        return key ? { ...attribute, namespace: xlsxNamespaces[key]![0]! } : attribute;
-      }) };
+    const namespace = xlsxNamespaces[match[2]]?.[0] ?? node.namespace;
+    const attributes = node.attributes.map(attribute => {
+      const key = Object.keys(xlsxNamespaces).find(key => xlsxNamespaces[key]!.includes(attribute.namespace));
+      const namespace = key ? xlsxNamespaces[key]![0]! : attribute.namespace;
+      return namespace === attribute.namespace ? attribute : { ...attribute, namespace };
+    });
+    const unchanged = namespace === node.namespace && attributes.every((attribute, i) => attribute === node.attributes[i])
+      && accepted.length === node.children.length && accepted.every((child, i) => child === node.children[i])
+      && (!content || content.length === node.content.length && content.every((item, i) => item === node.content[i]));
+    const result = unchanged ? node : { ...node, ...(content ? { content } : {}), namespace, children: accepted, attributes };
     streamed?.complete?.(node, result);
     return result;
   }

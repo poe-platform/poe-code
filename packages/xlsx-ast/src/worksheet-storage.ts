@@ -9,14 +9,27 @@ type Group = { start: number; end: number };
  * for cell decoding. Groups are attached to their small retained container nodes. */
 export function createWorksheetStorage(context: CapabilityContext, acceptsNamespace: (namespace: string) => boolean) {
   let raw = new WeakMap<XmlElement, Group>(), accepted = new WeakMap<XmlElement, Group>(), recognized = new WeakMap<XmlElement, Group>();
-  const { storage, check, serial, append, read } = createXlsxRecords(context, () => { raw = new WeakMap(); accepted = new WeakMap(); recognized = new WeakMap(); });
+  let addresses = new WeakMap<XmlElement, number>();
+  const { storage, check, serial, append, read } = createXlsxRecords(context, () => { raw = new WeakMap(); accepted = new WeakMap(); recognized = new WeakMap(); addresses = new WeakMap(); });
   async function* replay(node: XmlElement, groups: WeakMap<XmlElement, Group>, rawRecords = false): AsyncGenerator<XmlElement> {
     check(); const group = groups.get(node);
     if (!group) { yield* node.children; return; }
     for (let address = group.start; address < group.end;) {
-      const record = await serial(() => read<XmlElement | RawRow>(address));
+      const record = await serial(() => read<XmlElement | RawRow | number>(address));
       if (record.end > group.end) throw new SsconvertError('io', 'Invalid XLSX worksheet record');
-      address = record.end; yield rawRecords ? (record.value as RawRow).node : record.value as XmlElement;
+      if (rawRecords) {
+        const row = (record.value as RawRow).node;
+        // Recognition preserves identity only when the entire row is unchanged.
+        // Retain an address for the current row, never a sheet-sized row index.
+        addresses.set(row, address);
+        try { yield row; } finally { addresses.delete(row); }
+      } else {
+        const value = record.value;
+        yield typeof value === 'number'
+          ? (await serial(() => read<RawRow>(value))).value.node
+          : value as XmlElement;
+      }
+      address = record.end;
     }
     check();
   }
@@ -55,7 +68,7 @@ export function createWorksheetStorage(context: CapabilityContext, acceptsNamesp
     async stage(parent: XmlElement, node: XmlElement): Promise<boolean> {
       check(); if (!raw.has(parent)) return false;
       await serial(async () => {
-        const address = await append(node), end = storage.allocate(0), group = accepted.get(parent);
+        const address = await append(addresses.get(node) ?? node), end = storage.allocate(0), group = accepted.get(parent);
         if (group) group.end = end; else accepted.set(parent, { start: address, end });
       });
       return true;

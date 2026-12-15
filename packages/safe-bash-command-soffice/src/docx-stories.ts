@@ -737,6 +737,23 @@ export class DocxStoryLines<Image = never> {
       }
       if (this.usedHeight + height > this.height) throw new Error("DOCX header/footer does not fit on the page");
     }
+    if (this.twipAlignment && !this.hasTab && !(justify && this.alignment === "both") && this.runs.every(run => "text" in run)) {
+      // Writer advances whole formatting portions on its twip device. Keep
+      // glyph widths and line fitting independent; identical XML runs have
+      // already joined into one portion. Tabs retain their explicit anchors.
+      let adjustment = 0;
+      for (const run of this.runs) {
+        run.x += adjustment;
+        if (!("text" in run)) continue;
+        if ((run.fontFamily === "Arial" || run.fontFamily === "Times New Roman")
+          && !run.characterSpacing && !run.autoKerning && !run.layoutSize && !run.escapementSize
+          && !run.rotation && (run.horizontalScale ?? 100) === 100) {
+          const size = run.size ?? 11;
+          const width = docxFitWidth(run.text, size, !!run.bold, !!run.italic, run.fontFamily);
+          adjustment += Math.round(width * 20) / 20 - this.measureText(run.text, run);
+        }
+      }
+    }
     this.lines.push({height, direction: this.direction, ...(ascent === undefined ? {} : {ascent}), runs: this.runs});
     this.usedHeight += height;
     this.hasTab = false;

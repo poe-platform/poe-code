@@ -113,10 +113,17 @@ it(`preserves wrapped ${story} word underlines, spaces and resets at tracking ${
   assert.equal(actual.paths.length, 8);
   assert.equal(plain.paths.length, 0);
   for (const [index, path] of actual.paths.entries()) {
-    const [start, end] = path.segments, first = glyphs[index * 2]!, last = glyphs[index * 2 + 1]!;
+    const [start, end] = path.segments, first = glyphs[index * 2]!;
     assert.ok(start?.kind === "move" && end?.kind === "line");
-    assert.ok(Math.abs(start.x - first.matrix[4]) < 0.001);
-    assert.ok(Math.abs(end.x - (last.matrix[4] + last.advanceWidth + spacing / 20)) < 0.03);
+    // Decoration uses layout advances (Arial H=722, space=278 units),
+    // while painted spaces use quantized embedded widths. Anchor each line
+    // at its first glyph minus the separately verified 0.1pt paint offset.
+    const lineFirst = glyphs.find(g => g.baselineY === first.baselineY)!;
+    const prefix = actual.glyphs.slice(actual.glyphs.indexOf(lineFirst), actual.glyphs.indexOf(first));
+    const tracking = Math.trunc(spacing / 20 / 12 * 1000) * 12 / 1000;
+    const left = lineFirst.matrix[4] - 0.1 + prefix.reduce((x, glyph) => x + (glyph.unicode === " " ? 3.336 : 8.664) + tracking, 0);
+    assert.ok(Math.abs(start.x - left) < 0.001);
+    assert.ok(Math.abs(end.x - (left + 2 * (8.664 + tracking))) < 0.001);
     assert.ok(Math.abs(start.y - (first.baselineY - 1.3)) < 0.001);
     assert.equal(end.y, start.y);
     assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 1});
@@ -220,7 +227,8 @@ for (const route of ["command", "sync", "file", "async"] as const)
 for (const sample of storyDouble.filter(sample => route === "command" || route === "sync" || sample.size === 12 && sample.text === "HHHH" && sample.spacing === -40))
 it(`paints ${sample.story} double underline ${sample.size}pt ${sample.text} tracking ${sample.spacing} (${route})`, async () => {
   const entries = readZipArchiveEntries(await referenceInput(sample.story, "double", sample.spacing));
-  const xml = new TextDecoder().decode(entries.get(`word/${sample.story}-script.xml`)).replace(`<w:spacing w:val="${sample.spacing}"/><w:sz w:val="24"/>`, `<w:spacing w:val="${sample.spacing}"/><w:sz w:val="${sample.size * 2}"/>`).replace("HHHH", sample.text);
+  // Preserve the formatting boundary when removing decoration from the control.
+  const xml = new TextDecoder().decode(entries.get(`word/${sample.story}-script.xml`)).replace(`<w:spacing w:val="${sample.spacing}"/><w:sz w:val="24"/>`, `<w:spacing w:val="${sample.spacing}"/><w:sz w:val="${sample.size * 2}"/>`).replace("HHHH", sample.text).replace('<w:u w:val="double"/>', '<w:position w:val="0"/><w:u w:val="double"/>');
   entries.set(`word/${sample.story}-script.xml`, new TextEncoder().encode(xml));
   const actual = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
   entries.set(`word/${sample.story}-script.xml`, new TextEncoder().encode(xml.replace('<w:u w:val="double"/>', '<w:u w:val="none"/>')));
@@ -296,7 +304,8 @@ for (const sample of regions.filter(sample => route === "command" || route === "
 it(`matches regional ${sample.story} ${sample.size}pt ${sample.text} tracking ${sample.spacing} (${route})`, async () => {
   const entries = readZipArchiveEntries(await referenceInput(sample.story, "single", sample.spacing));
   const part = sample.story === "table" ? "word/document.xml" : `word/${sample.story}-script.xml`;
-  const xml = new TextDecoder().decode(entries.get(part)).replace(`<w:spacing w:val="${sample.spacing}"/><w:sz w:val="24"/>`, `<w:spacing w:val="${sample.spacing}"/><w:sz w:val="${sample.size * 2}"/>`).replace("HHHH", sample.text);
+  // Keep the story portion boundary in the undecorated control.
+  const xml = new TextDecoder().decode(entries.get(part)).replace(`<w:spacing w:val="${sample.spacing}"/><w:sz w:val="24"/>`, `<w:spacing w:val="${sample.spacing}"/><w:sz w:val="${sample.size * 2}"/>`).replace("HHHH", sample.text).replace('<w:u w:val="single"/>', sample.story === "table" ? '<w:u w:val="single"/>' : '<w:position w:val="0"/><w:u w:val="single"/>');
   entries.set(part, new TextEncoder().encode(xml));
   const actual = await convert(createStoredZipArchive(Object.fromEntries(entries)), route);
   entries.set(part, new TextEncoder().encode(xml.replace('<w:u w:val="single"/>', '<w:u w:val="none"/>')));
@@ -470,11 +479,23 @@ it(`preserves ${family} ${size}pt layout, spaces and resets in ${story} (${route
     for (const [baseline, glyphs] of lines) {
       const ends = strokes.flatMap(p => p.segments.flatMap(s => s.kind === "line" && s.y < baseline && baseline - s.y < size * 0.3 ? [s.x] : []));
       const last = glyphs.at(-1)!;
-      // A final -40-twip advance shortens the visible decoration by 2pt.
-      // Font/PDF tracking quantization is at most 0.03pt for these sizes.
       assert.ok(ends.length && Math.max(...ends) <= 198, "wrapped underline stays inside the text area");
-      // Wrapped lines may retain their trailing blank decoration; the final line has no trailing blank.
-      if (baseline === [...lines.keys()].at(-1)) assert.ok(Math.abs(Math.max(...ends) - (last.matrix[4] - (story === "body" ? 0.1 : 0) + last.advanceWidth - 2)) < 0.03, `terminal underline in ${style}: ${Math.max(...ends)} vs ${last.matrix[4] - (story === "body" ? 0.1 : 0) + last.advanceWidth - 2}`);
+      if (baseline === [...lines.keys()].at(-1)) {
+        if (story === "body") {
+          assert.ok(Math.abs(Math.max(...ends) - (last.matrix[4] - 0.1 + last.advanceWidth - 2)) < 0.03);
+        } else {
+          // Full layout widths, including terminal contracted tracking, are
+          // independent of quantized glyph origins. These are the selected
+          // faces' 1000-unit H/space advances, scaled to the authored size.
+          const first = glyphs[0]!;
+          const text = actual.glyphs.slice(actual.glyphs.indexOf(first), actual.glyphs.indexOf(last) + 1);
+          const h = family === "Courier New" ? 7.2 : family === "Arial" ? 8.664 : 18.672;
+          const space = family === "Courier New" ? 7.2 : family === "Arial" ? 3.336 : 6;
+          const tracking = Math.trunc(-2 / size * 1000) * size / 1000;
+          const right = first.matrix[4] - 0.1 + text.reduce((width, glyph) => width + (glyph.unicode.trim() ? h : space) + tracking, 0);
+          assert.ok(Math.abs(Math.max(...ends) - right) < 0.001, `terminal layout extent in ${style}`);
+        }
+      }
     }
     const intervals = new Map<number, number[][]>();
     for (const path of strokes) {

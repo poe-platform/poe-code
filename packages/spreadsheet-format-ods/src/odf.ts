@@ -1146,6 +1146,26 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
               ] };
             }) };
           }
+          if (node.name === "EXCEL.MMULT" && args.length === 2) {
+            // Native MMULT coerces text, booleans and blanks. Guard each matrix
+            // member while retaining typed errors and live numeric operands.
+            const matrices = args.map(arg => {
+              // XLSX's internal spelling can collapse A1:A1 to A1. Calc treats
+              // bare error references differently from explicit 1x1 matrices.
+              const matrix = arg.kind === "reference" && !arg.last && !arg.label
+                ? { ...arg, last: arg.first } : arg;
+              const isNumber = { ...node, name: "ISNUMBER", spelling: "ISNUMBER", args: [matrix] };
+              const isError = { ...node, name: "ISERROR", spelling: "ISERROR", args: [matrix] };
+              const invalid: FormulaNode = { start: node.start, end: node.end,
+                kind: "literal", value: { kind: "error", value: "#VALUE!" } };
+              const error = { ...node, name: "IF", spelling: "IF", args: [isError, matrix, invalid] };
+              // Bound duplicated nested expressions before serialization.
+              for (let copy = 0; copy < 3; copy++)
+                visitFormula(matrix, child => xml.charge(Math.max(1, child.end - child.start)));
+              return { ...node, name: "IF", spelling: "IF", args: [isNumber, matrix, error] };
+            });
+            return { ...node, name: "MMULT", spelling: "MMULT", args: matrices };
+          }
           if (["EXCEL.DMIN", "EXCEL.DMAX", "EXCEL.DAVERAGE"].includes(node.name) && args.length === 3) {
             // Native aggregates return #NUM! for empty numeric selections. DSUM
             // supplies Excel's zero while still propagating selected cell errors.

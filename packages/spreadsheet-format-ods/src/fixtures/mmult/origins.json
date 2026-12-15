@@ -1,0 +1,74 @@
+{
+  "source": "Synthetic OOXML fixtures; original ZIP bytes preserved. Numeric matrices A=[1,-2;3,4], B=[5,6;-7,8]. Boundaries use numeric, Boolean, numeric text, text, missing and error inputs.",
+  "sha256": {
+    "numeric.xlsx": "47154355addb7201b113b7fd515da86a494cb82f8e1bdecd7c17ed3fc4eefd97",
+    "boundaries.xlsx": "bdb1e478c208ba4769f87536c5d5cc8a773f5fa88bf27c31acee2acc4a2eeb44"
+  },
+  "oracle": {
+    "numeric": [
+      46,
+      -4,
+      10,
+      6
+    ],
+    "boundaries": [
+      6,
+      "#VALUE!",
+      "#VALUE!",
+      "#VALUE!",
+      "#VALUE!",
+      "#N/A"
+    ]
+  },
+  "nativeVerification": {
+    "date": "2026-12-15",
+    "method": "Built ODS writer with its declared published dependencies; removed every formula cache while preserving formulas, nonformula cells and other ZIP members; recalculated using native binaries. Tests use recorded expectations, never native subprocesses.",
+    "versions": {
+      "lo": "LibreOffice 24.2.7.2",
+      "gnumeric": "Gnumeric 1.12.56"
+    },
+    "results": {
+      "lo": {
+        "numeric": [
+          "46",
+          "-4",
+          "10",
+          "6"
+        ],
+        "boundaries": [
+          "6",
+          "2",
+          "#VALUE!",
+          "#VALUE!",
+          "#VALUE!",
+          "#N/A"
+        ],
+        "nested": [
+          "18",
+          "46"
+        ]
+      },
+      "gnumeric": {
+        "numeric": [
+          "46",
+          "-4",
+          "10",
+          "6"
+        ],
+        "boundaries": [
+          "6",
+          "#VALUE!",
+          "#VALUE!",
+          "#VALUE!",
+          "#VALUE!",
+          "#N/A"
+        ],
+        "nested": [
+          "18",
+          "46"
+        ]
+      }
+    },
+    "qualifiedDifference": "LibreOffice converts referenced Booleans to numbers in matrix arguments, including ISNUMBER/ISLOGICAL guards. It returns 2 for the Boolean case on both the original XLSX and guarded ODS. Internal Excel-profile calculation and Gnumeric reject it as #VALUE!. No Excel execution is claimed."
+  }
+}

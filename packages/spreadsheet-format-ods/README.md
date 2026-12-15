@@ -73,6 +73,10 @@ scales that the automatic-script model cannot represent produce an
 `odf-text-position-loss` diagnostic; the original ODF styles remain retained.
 Neutral `0% 100%` text remains supported.
 
+XLSX `MMULT` formulas export as standard OpenFormula matrix products with guards
+for numeric members and typed errors, including nested products and transposes.
+Existing native ODF matrix formulas retain their own coercion rules.
+
 XLSX `INDIRECT` formulas export with the standard OpenFormula name, preserving
 reference strings, quoted Unicode sheet names, and A1/R1C1 style. An explicitly
 empty Excel style argument exports as `FALSE()` to retain R1C1 behavior; an empty

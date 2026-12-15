@@ -6300,6 +6300,7 @@ export class Runtime {
         }
       } else if (name === ":") {
         if (state.profile === "sh" && !bypassFunctions) assignments.clear();
+        else if (state.posix && !bypassFunctions) for (const saved of assignments.values()) saved.superseded = true;
         return 0;
       } else if (name === "true" && (forceBuiltin || !this.hasBuiltinOverride(name))) return 0; else if (name === "false" && (forceBuiltin || !this.hasBuiltinOverride(name))) return 1; else if (name === "echo" && (args.length === 0 || !args[0]!.startsWith("-"))) {
         const def = this.commands.get("echo");
@@ -6557,6 +6558,7 @@ export class Runtime {
       }
       stateMonitor(state)?.openOverlay(prevMap);
       }
+      let persistAssignments = false;
       try {
         const selectedKind = state.externalInvocation ? undefined : this.firstInternalDiscovery(context.command, state, bypassFunctions);
         const body = selectedKind === "function" ? state.functions.get(context.command) : undefined;
@@ -6726,7 +6728,9 @@ export class Runtime {
         if (selectedKind === "builtin" && (forceBuiltin || !this.hasBuiltinOverride(context.command))) {
           ensureRuntimeContext();
           const extensionBuiltin = state.extensions?.builtins.get(context.command);
-          const special = state.profile === "sh" && !bypassFunctions && (specialBuiltinNames.has(context.command) || !!extensionBuiltin?.special);
+          const specialBuiltin = !bypassFunctions && (specialBuiltinNames.has(context.command) || !!extensionBuiltin?.special);
+          const special = state.profile === "sh" && specialBuiltin;
+          persistAssignments = !!state.posix && specialBuiltin;
           if (special) assignments.clear();
           if (extensionBuiltin) {
             const status = validateExitCode(await interruptible(Promise.resolve(extensionBuiltin.execute(this.extensionContext(state, { ...io, ...context }, context.command, context.args, context.argumentValues.values))), this.signal));
@@ -6854,6 +6858,11 @@ export class Runtime {
           this.budget.endPathLookupSuspension();
         }
       } finally {
+        // Merge surviving prefixes only while POSIX mode remains enabled.
+        // Superseded saves retain their cleanup without restoring the old value.
+        if (persistAssignments && state.posix) for (const [key, saved] of assignments) {
+          if (state.variables[key] !== undefined) saved.superseded = true;
+        }
         if (hasMiddleware) {
         const prevMap = previous!;
         const restoreCwd = () => {

@@ -12,6 +12,7 @@ import measurements from "./fixtures/docx-body-origin/metrics.json" with {type: 
 // their independent alignment/RTL residuals. The mixed-font control includes
 // whole-twip portion advances: Arial "Mix" is 3185/2048 * 12pt, rounded
 // to 18.65pt before Courier starts at 90 + 18.65 + 0.1pt.
+const latinReference = measurements.find(sample => sample.name === "1800-left-base")!.glyphs;
 const fixture = async (name: string) => new Uint8Array(await readFile(new URL(`./fixtures/docx-body-origin/${name}`, import.meta.url)));
 for (const route of ["sync", "file", "async", "command"] as const)
 for (const sample of measurements)
@@ -42,9 +43,12 @@ it(`paints the LTR body origin: ${sample.name} (${route})`, async () => {
       assert.equal(glyph.unicode, expected[0]);
       assert.equal(glyph.fontName.replaceAll("-", ""), String(expected[1]).replaceAll("-", ""));
       assert.equal(glyph.fontSize, expected[2]);
-      // Recorded RTL controls retain their separate alignment residual; Latin
-      // portions now paint one device pixel left of that layout origin.
-      const x = Number(expected[3]) - (sample.name.startsWith("context-rtl-") ? 0.1 : 0);
+      // RTL controls keep their recorded layout origin and its one-device-pixel
+      // paint shift. Their Latin glyphs now use the integer advances recorded
+      // by the matching LTR control, rather than the old fractional font widths.
+      const x = sample.name.startsWith("context-rtl-")
+        ? Number(expectedGlyphs[0]![3]) - 0.1 + Number(latinReference[index]![3]) - Number(latinReference[0]![3])
+        : Number(expected[3]);
       assert.ok(Math.abs(glyph.matrix[4] - x) < 0.0001, `${index}: x=${glyph.matrix[4]}, expected ${x}`);
       assert.ok(Math.abs(page.height - glyph.baselineY - Number(expected[4])) < 0.0001, "baseline stays unchanged");
     }

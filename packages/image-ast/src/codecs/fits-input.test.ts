@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
+import { defaultRuntime, yieldEventLoop } from "@poe-code/compression";
 import { createMemoryFuseFileSystem, writeFuseFile } from "@poe-code/safe-fs/core";
 import { openFuseFile } from "@poe-code/safe-fs/runtime-core";
-import { expect, it, onTestFinished, vi } from "vitest";
+import { afterEach, expect, it, onTestFinished, vi } from "vitest";
 import { withImageSource } from "../image-source.js";
 import { decodeFitsToStorage, readFitsFromSource } from "./fits-input.js";
+
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 function fits(width: number, height: number) {
   const bytes = new Uint8Array(Math.ceil((2880 + width * height) / 2880) * 2880);
@@ -34,13 +37,26 @@ it.each([
   { width: 1, height: 1216, reads: 1, hash: "91d7ebcc78c77f4400979484c20eaa39aee23f5e818dadba0de72cceec2b7eb9" },
   { width: 1, height: 1217, reads: 3, hash: "b2c23d4741ad18cd21a8e4b44b713d5546434266bb182b51417b9ba4ae701a3b" },
   { width: 8, height: 1000, reads: 4, hash: "41a8c45b9adcbd6c5aef98b1c5db7ed31309ba8fa6fdbc6fa660a306308accfc" },
+  { width: 1000, height: 8 }, // Same pixel work as the narrow 8 × 1000 image.
+  { width: 1024, height: 4 }, // An exact work quantum needs no trailing turn.
   { width: 1220, height: 7 }, // Row fragments cross aligned source pages.
   { width: 4097, height: 3 } // Wider than a source page, with a one-pixel final fragment.
-])("decodes $width × $height with page-bounded reads and complete bottom-up RGBA", async ({ width, height, reads, hash }) => {
+])("decodes $width × $height with pixel-bounded turns, page-bounded reads and complete RGBA", async ({ width, height, reads, hash }) => {
   const { fs, bytes, read, release, storage, output } = await fixture(width, height);
   const signal = new AbortController().signal;
+  vi.spyOn(Date, "now").mockReturnValue(0);
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  const turnPixels: number[] = [];
+  const yieldTurn = defaultRuntime.yieldTurn;
+  const turns = vi.spyOn(defaultRuntime, "yieldTurn").mockImplementation(async signal => {
+    turnPixels.push(storage.write.mock.calls.reduce((sum, [, data]) => sum + data.length / 4, 0));
+    await yieldTurn(signal);
+  });
   const image = await withImageSource("/image.fits", fs, signal, source => decodeFitsToStorage(source, storage, signal, { limitInputPixels: width * height }));
   expect(image).toMatchObject({ width, height, position: 11 });
+  expect(turns).toHaveBeenCalledTimes(Math.ceil(width * height / 4096));
+  expect(turnPixels).toEqual(Array.from({ length: Math.ceil(width * height / 4096) }, (_, i) => i * 4096));
+  expect(turns.mock.calls.every(([seenSignal]) => seenSignal === signal)).toBe(true);
   const expected = Uint8Array.from({ length: width * height * 4 }, (_, index) => {
     const pixel = Math.floor(index / 4), x = pixel % width, y = height - 1 - Math.floor(pixel / width);
     return index % 4 === 3 ? 255 : (y * 19 + x * 7) % 256;
@@ -108,5 +124,41 @@ it("rejects unsupported sample depths before allocating storage", async () => {
   const { fs, release, storage } = await fixture(1, 1217, bytes), signal = new AbortController().signal;
   await expect(withImageSource("/image.fits", fs, signal, source => decodeFitsToStorage(source, storage, signal))).rejects.toThrow("Unsupported FITS primary image layout");
   expect(storage.allocate).not.toHaveBeenCalled();
+  expect(release).toHaveBeenCalledOnce();
+});
+
+it.each([
+  { host: "immediate", when: "before" },
+  { host: "immediate", when: "during" },
+  { host: "timer", when: "before" },
+  { host: "timer", when: "during" }
+])("honors queued $host cancellation $when decoding with frozen clocks", async ({ host, when }) => {
+  const { fs, release, storage } = await fixture(8, 1000);
+  const controller = new AbortController(), reason = new Error("queued FITS cancellation");
+  if (host === "timer") vi.stubGlobal("setImmediate", undefined);
+  vi.spyOn(Date, "now").mockReturnValue(0);
+  vi.spyOn(performance, "now").mockReturnValue(0);
+  let cancellation: Promise<void> | undefined;
+  if (when === "during") storage.write.mockImplementationOnce(async () => {
+    cancellation = yieldEventLoop().then(() => controller.abort(reason));
+  });
+  await expect(withImageSource("/image.fits", fs, controller.signal, source => {
+    if (when === "before") cancellation = yieldEventLoop().then(() => controller.abort(reason));
+    return decodeFitsToStorage(source, storage, controller.signal);
+  })).rejects.toBe(reason);
+  await cancellation;
+  const writtenPixels = storage.write.mock.calls.reduce((sum, [, data]) => sum + data.length / 4, 0);
+  expect(writtenPixels).toBe(when === "before" ? 0 : 4096);
+  expect(release).toHaveBeenCalledOnce();
+});
+
+it.each(["read", "write"])("preserves %s failure identity and releases the source", async operation => {
+  const { fs, release, storage } = await fixture(8, 1000), signal = new AbortController().signal;
+  const reason = new Error("FITS storage failure");
+  await expect(withImageSource("/image.fits", fs, signal, source => {
+    if (operation === "read") vi.spyOn(source, "read").mockRejectedValueOnce(reason);
+    else storage.write.mockRejectedValueOnce(reason);
+    return decodeFitsToStorage(source, storage, signal);
+  })).rejects.toBe(reason);
   expect(release).toHaveBeenCalledOnce();
 });

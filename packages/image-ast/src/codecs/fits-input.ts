@@ -72,11 +72,18 @@ export async function decodeFitsToStorage(source: ImageByteSource, storage: Imag
   const position = storage.allocate(width * height * 4);
   // Bottom-up rows share aligned pages instead of reopening overlapping forward windows.
   const reader = new SourceBytes(source, signal, "FITS");
-  for (let y = 0; y < height; y++) for (let x = 0; x < width; x += 1024) {
-    await defaultRuntime.yieldTurn(signal);
+  // Bound task turns by pixel work, including across short rows and wide fragments.
+  let remaining = 0;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width;) {
+    if (remaining === 0) {
+      await defaultRuntime.yieldTurn(signal);
+      remaining = 4096;
+    }
     signal.throwIfAborted();
-    const count = Math.min(1024, width - x), bytes = await reader.read(offset + (height - 1 - y) * width + x, count);
+    const count = Math.min(1024, width - x, remaining), bytes = await reader.read(offset + (height - 1 - y) * width + x, count);
     await storage.write(position + (y * width + x) * 4, fitsPixels(bytes), { signal });
+    x += count;
+    remaining -= count;
   }
   return { ...metadata, position };
 }

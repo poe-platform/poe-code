@@ -3418,8 +3418,8 @@ export class Runtime {
     let staged: IndexedBinding | undefined;
     try {
       if (name === "DIRSTACK" && assignment.kind === "element") {
-        const index = (await this.arrayIndex(undefined, assignment.index, state, io, operation, true, state.directoryStack?.entries.length ?? 0))!;
         const fields = await this.valueWord(assignment.value, state, io, false, false, false, false, undefined, false, false, 0);
+        const index = (await this.arrayIndex(undefined, assignment.index, state, io, operation, true, state.directoryStack?.entries.length ?? 0))!;
         const tail = state.directoryStack;
         // Bash only replaces saved directories; assigning index zero never changes cwd.
         if (!tail || index === 0 || index > tail.entries.length) return;
@@ -3453,7 +3453,6 @@ export class Runtime {
       let planned: number | null = assignment.append && assignment.kind === "compound" ? initialMaximum + 1 : 0;
       if (assignment.kind === "element") {
         operation.reserve({ work: assignment.index.decimal.length + 1 }).release();
-        if (!current?.associative) selectedIndex = await this.arrayIndex(current, assignment.index, state, io, operation, true, initialMaximum);
       } else for (const entry of assignment.entries) {
         if (isAssociative && !associativePairs && !entry.index) throw new ArrayFailure("associative compound entry requires a subscript");
         operation.reserve({ work: entry.value.parts.length + (entry.index?.decimal.length ?? 0) + 2 }).release();
@@ -3478,6 +3477,9 @@ export class Runtime {
       let attributedElement: ShellValue | undefined;
       if (assignment.kind === "element") {
         elementFields = await this.valueWord(assignment.value, state, io, false, false, false, false, undefined, false, false, 0);
+        // Expand the value before evaluating a potentially side-effecting subscript.
+        current = store.get(name);
+        if (!current?.associative) selectedIndex = await this.arrayIndex(current, assignment.index, state, io, operation, true, current?.maximum ?? (state.variables[name] === undefined ? -1 : 0));
         if (selectedIndex !== undefined && state.variableAttributes?.get(name)?.includes("i")) {
           const previous = assignment.append ? store.get(name)?.getValue(selectedIndex)
             ?? (selectedIndex === 0 ? state.variables[name] : undefined) ?? "" : undefined;

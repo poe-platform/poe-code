@@ -77,13 +77,20 @@ for (const mode of ["command", "shaped", "sync"] as const) {
   for (const bold of [false, true]) for (const italic of [false, true])
   it(`uses the selected Caladea face's OS/2 strike metrics (bold=${bold}, italic=${italic}, ${mode})`, async () => {
     const page = await convert(paragraph(run("Face", `<w:rFonts w:ascii="Cambria"/><w:sz w:val="48"/><w:strike/>${bold ? "<w:b/>" : ""}${italic ? "<w:i/>" : ""}`)));
-    // Bundled Caladea: 1000 units/em, strike size 50, position 280 regular/italic or 290 bold/bold-italic.
-    assert.equal(page.paths.length, mode === "shaped" ? 4 : 1);
+    // cros-extra Caladea: 1000 units/em; regular/italic strike size 57,
+    // position 280; bold/bold-italic size 76, position 290.
+    for (const glyph of page.glyphs) {
+      const middle = glyph.matrix[4] + glyph.advanceWidth / 2;
+      assert.equal(page.paths.filter(path => {
+        const [start, end] = path.segments;
+        return start?.kind === "move" && end?.kind === "line" && start.x <= middle && end.x >= middle;
+      }).length, 1, glyph.unicode);
+    }
     for (const path of page.paths) {
-      assert.equal(path.strokeWidth, 1.2);
+      assert.equal(path.strokeWidth, bold ? 1.9 : 1.4);
       const point = path.segments[0]!;
       assert.ok("y" in point);
-      assert.ok(Math.abs(point.y - page.glyphs[0]!.baselineY - (bold ? 6.3 : 6.1)) < 0.001);
+      assert.ok(Math.abs(point.y - page.glyphs[0]!.baselineY - 6) < 0.001);
     }
   });
 

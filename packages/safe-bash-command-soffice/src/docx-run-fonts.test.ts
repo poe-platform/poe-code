@@ -53,12 +53,12 @@ for (const mode of ["command", "async", "sync"] as const) {
   });
 
   it(`preserves Caladea glyph advances across mixed Cambria styles (${mode})`, async () => {
-    // Independent Caladea TTF hmtx advances, in its 1000 units/em.
+    // Independent cros-extra Caladea 1.001 TTF hmtx advances, in its 1000 units/em.
     const cases = [
-      ["", "Regular", [519,470,813,520,396,277,470,220,813,470,396,525,441,396]],
-      ["<w:b/>", "Bold", [551,525,891,568,454,308,525,220,891,525,454,589,513,454]],
-      ["<w:i/>", "Italic", [495,515,800,496,376,263,515,220,800,515,376,489,436,376]],
-      ["<w:b/><w:i/>", "BoldItalic", [542,564,870,563,452,295,564,220,870,564,452,542,488,452]]
+      ["", "Regular", [562,488,832,547,414,278,488,220,832,488,414,524,488,414]],
+      ["<w:b/>", "Bold", [573,535,890,591,461,314,535,220,890,535,461,592,531,461]],
+      ["<w:i/>", "Italic", [540,526,799,521,407,271,526,220,799,526,407,497,457,407]],
+      ["<w:b/><w:i/>", "BoldItalic", [552,570,866,567,456,302,570,220,866,570,456,538,499,456]]
     ] as const;
     const result = await convert(document(`<w:p>${cases.map(([properties]) => run("Cambria marker", face("Cambria") + properties)).join("")}${run("End", face("Arial"))}</w:p>`));
     assert.equal(result.exitCode, 0, result.stderr);

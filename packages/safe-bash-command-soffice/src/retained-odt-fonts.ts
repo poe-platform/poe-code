@@ -12,7 +12,7 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
   const paragraphs = new SpanMap(storage, signal), spans = new SpanMap(storage, signal);
   const contentFaces = new SpanMap(storage, signal), styleFaces = new SpanMap(storage, signal);
   let count = 0;
-  const defaults: {outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; face?: SofficeSnapshot} = {};
+  const defaults: {shadow?: boolean; outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; face?: SofficeSnapshot} = {};
   const key = async (owner: OfficeXml, element: OfficeElement, name: string) => {
     const range = await owner.attribute(element, name);
     return range ? retainXmlText(storage, owner.xml.read(range), signal, false) : undefined;
@@ -60,11 +60,13 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
     }
   }
   const font = async (owner: OfficeXml, element: OfficeElement) => {
-    const result: {outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; face?: SofficeSnapshot} = {};
+    const result: {shadow?: boolean; outline?: boolean; hidden?: boolean; textPosition?: OdtTextPosition; size?: number; bold?: boolean; italic?: boolean; underline?: boolean; strike?: boolean; face?: SofficeSnapshot} = {};
     for await (const properties of owner.elements(element.open + 1, element.end, ["text-properties"], true)) {
       const name = await key(owner, properties, "font-name");
       const family = (name ? await (owner === content ? contentFaces : styleFaces).get(name) : undefined) ?? await face(owner, properties);
       if (family) result.face = family;
+      const shadow = await value(owner, properties, "text-shadow");
+      if (shadow) result.shadow = shadow !== "none";
       const outline = await value(owner, properties, "text-outline");
       if (outline === "true" || outline === "false") result.outline = outline === "true";
       const display = await value(owner, properties, "display");
@@ -117,8 +119,8 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       }
     }
   }
-  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {outline?: boolean | undefined; hidden?: boolean | undefined; textPosition?: OdtTextPosition | undefined; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; underline?: boolean | undefined; strike?: boolean | undefined; face?: SofficeSnapshot | undefined}, source = content) => {
-    let outline: boolean | undefined, hidden: boolean | undefined, textPosition: OdtTextPosition | undefined, size: number | undefined, bold: boolean | undefined, italic: boolean | undefined, underline: boolean | undefined, strike: boolean | undefined, face: SofficeSnapshot | undefined;
+  return async (element: OfficeElement, family: "paragraph" | "text", inherited?: {shadow?: boolean | undefined; outline?: boolean | undefined; hidden?: boolean | undefined; textPosition?: OdtTextPosition | undefined; size: number | undefined; bold: boolean | undefined; italic: boolean | undefined; underline?: boolean | undefined; strike?: boolean | undefined; face?: SofficeSnapshot | undefined}, source = content) => {
+    let shadow: boolean | undefined, outline: boolean | undefined, hidden: boolean | undefined, textPosition: OdtTextPosition | undefined, size: number | undefined, bold: boolean | undefined, italic: boolean | undefined, underline: boolean | undefined, strike: boolean | undefined, face: SofficeSnapshot | undefined;
     let name = await key(source, element, "style-name");
     for (let visited = 0; name; visited++) {
       signal.throwIfAborted();
@@ -130,12 +132,12 @@ export async function retainOdtFonts(content: OfficeXml, styles: OfficeXml | und
       name = undefined;
       for await (const style of owner.elements(first, first + record.size, ["style"], true)) {
         const resolved = await font(owner, style);
-        outline ??= resolved.outline; hidden ??= resolved.hidden; textPosition ??= resolved.textPosition; size ??= resolved.size; bold ??= resolved.bold; italic ??= resolved.italic; face ??= resolved.face; underline ??= resolved.underline; strike ??= resolved.strike;
-        if (outline !== undefined && hidden !== undefined && textPosition !== undefined && size !== undefined && bold !== undefined && italic !== undefined && face !== undefined && underline !== undefined && strike !== undefined) return {outline, hidden, textPosition, size, bold, italic, face, underline, strike};
+        shadow ??= resolved.shadow; outline ??= resolved.outline; hidden ??= resolved.hidden; textPosition ??= resolved.textPosition; size ??= resolved.size; bold ??= resolved.bold; italic ??= resolved.italic; face ??= resolved.face; underline ??= resolved.underline; strike ??= resolved.strike;
+        if (shadow !== undefined && outline !== undefined && hidden !== undefined && textPosition !== undefined && size !== undefined && bold !== undefined && italic !== undefined && face !== undefined && underline !== undefined && strike !== undefined) return {shadow, outline, hidden, textPosition, size, bold, italic, face, underline, strike};
         name = await key(owner, style, "parent-style-name");
       }
     }
-    return {outline: outline ?? inherited?.outline ?? (family === "paragraph" ? defaults.outline : undefined), hidden: hidden ?? inherited?.hidden ?? (family === "paragraph" ? defaults.hidden : undefined), textPosition: textPosition ?? inherited?.textPosition ?? (family === "paragraph" ? defaults.textPosition : undefined), strike: strike ?? inherited?.strike ?? (family === "paragraph" ? defaults.strike : undefined),
+    return {shadow: shadow ?? inherited?.shadow ?? (family === "paragraph" ? defaults.shadow : undefined), outline: outline ?? inherited?.outline ?? (family === "paragraph" ? defaults.outline : undefined), hidden: hidden ?? inherited?.hidden ?? (family === "paragraph" ? defaults.hidden : undefined), textPosition: textPosition ?? inherited?.textPosition ?? (family === "paragraph" ? defaults.textPosition : undefined), strike: strike ?? inherited?.strike ?? (family === "paragraph" ? defaults.strike : undefined),
       underline: underline ?? inherited?.underline ?? (family === "paragraph" ? defaults.underline : undefined),
       face: face ?? inherited?.face ?? (family === "paragraph" ? defaults.face : undefined),
       size: size ?? inherited?.size ?? (family === "paragraph" ? defaults.size : undefined),

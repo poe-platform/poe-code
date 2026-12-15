@@ -5700,9 +5700,10 @@ export class Runtime {
         await replaceDescriptor(number, { input, stdinIsDefault: false, lifetime });
         continue;
       }
-      const targets = await this.word(redirect.target, state, currentIO());
+      // Noninteractive POSIX redirects skip field splitting and globbing, but retain brace expansion.
+      const targets = await this.valueWord(redirect.target, state, currentIO(), !state.posix, false, false, false, undefined, false, true);
       if (targets.length !== 1) throw new PublicDiagnostic("Ambiguous redirect");
-      const target = targets[0]!;
+      const target = shellValueText(targets[0]!);
       errorTarget = target;
       const bothOutput = redirect.operator === "&>" || redirect.operator === "&>>"
         || redirect.operator === ">&" && !redirect.explicitDescriptor && target !== "-" && !/^\d+-?$/u.test(target);

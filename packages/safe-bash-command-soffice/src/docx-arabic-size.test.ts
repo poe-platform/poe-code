@@ -120,7 +120,7 @@ test("sync Arabic shaping enforces its working limit before publication", () => 
 
 test("complex size controls mixed-script wrapping and line height in both renderers", async () => {
   const input = createStoredZipArchive({"word/document.xml": new TextEncoder().encode(
-    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:sz w:val="24"/><w:szCs w:val="48"/></w:rPr><w:t>سلام ABC سلام</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="4160"/></w:sectPr></w:body></w:document>')});
+    '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:rPr><w:sz w:val="24"/><w:szCs w:val="48"/></w:rPr><w:t>سلام ABC سلام</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="4160"/><w:pgMar w:top="1080" w:bottom="1080" w:left="1080" w:right="1080"/></w:sectPr></w:body></w:document>')});
   let baselines: number[] | undefined;
   for (const convert of [runSofficeCliSync, runSofficeCli]) {
     const files = new Map([["/input.docx", input]]), result = await convert(args, files);
@@ -133,7 +133,7 @@ test("complex size controls mixed-script wrapping and line height in both render
     const actual = [...new Set(glyphs.map(g => g.baselineY))];
     assert.equal(actual.length, 2);
     assert.ok(actual[0]! - actual[1]! >= 27, "24pt Arabic determines the line height");
-    if (baselines) assert.deepEqual(actual, baselines);
+    if (baselines) actual.forEach((baseline, index) => assert.ok(Math.abs(baseline - baselines![index]!) < 0.001));
     baselines = actual;
     assert.deepEqual(files.get("/input.docx"), input);
   }

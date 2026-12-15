@@ -176,7 +176,8 @@ export function docxStyleFonts(bytes: Uint8Array | undefined, pdf = false, overr
     // and unsupported/unspecified CTL locales keep their existing selection.
     const fontFamilyCs = pdf ? attribute(child(properties, "rFonts"), "cs") ?? attribute(inheritedProperty(characterStyle, "rFonts", "cs"), "cs") ?? attribute(inheritedProperty(paragraphStyle, "rFonts", "cs"), "cs") ?? attribute(child(defaults, "rFonts"), "cs") ?? (complexLanguage?.toLowerCase() === "ar-sa" ? "Noto Sans" : undefined) : undefined;
     const complexSize = pdf ? child(properties, "szCs") ?? inheritedProperty(characterStyle, "szCs") ?? inheritedProperty(paragraphStyle, "szCs") ?? child(defaults, "szCs") : undefined;
-    const sizeCs = complexSize ? docxRunSize(attribute(complexSize, "val") ?? "") : undefined;
+    // Writer starts CTL at 12pt, or 10pt when document run defaults are imported.
+    const sizeCs = complexSize ? docxRunSize(attribute(complexSize, "val") ?? "") : pdf ? (runDefaults ? 10 : 12) : undefined;
     const color = child(properties, "color") ?? inheritedProperty(characterStyle, "color") ?? inheritedProperty(paragraphStyle, "color") ?? tableColor ?? child(defaults, "color");
     const border = pdf ? child(properties, "bdr") ?? inheritedProperty(characterStyle, "bdr") ?? inheritedProperty(paragraphStyle, "bdr") ?? child(defaults, "bdr") : undefined;
     const shading = pdf ? child(properties, "shd") ?? inheritedProperty(characterStyle, "shd") ?? inheritedProperty(paragraphStyle, "shd") ?? tableShading ?? child(defaults, "shd") : undefined;

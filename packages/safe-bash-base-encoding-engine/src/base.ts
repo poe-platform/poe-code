@@ -64,7 +64,7 @@ export function createBaseCommand(name: "base64" | "base32" | "basenc", maxInput
     try {
       let encoding = name === "basenc" ? "" : name;
       const encodings = Object.fromEntries(Object.keys(formats).map(key => [key, false as const]));
-      const parsed = options(context.args, "diw:", { decode: "d", "ignore-garbage": "i", wrap: "w", ...(name === "basenc" ? encodings : {}) }, false, undefined, undefined, key => {
+      const parsed = options(context.args, "diw:", { decode: "d", "ignore-garbage": "i", wrap: "w", ...(name === "basenc" ? encodings : {}) }, context.env.POSIXLY_CORRECT !== undefined, undefined, undefined, key => {
         if (Object.hasOwn(encodings, key)) encoding = key;
       });
       if (!encoding) throw new PublicDiagnostic("missing encoding type");

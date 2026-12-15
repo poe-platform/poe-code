@@ -1123,6 +1123,22 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
             visitFormula(empty, child => xml.charge(Math.max(1, child.end - child.start)));
             return { ...node, name: "IF", spelling: "IF", args: [count, aggregate, empty] };
           }
+          if (node.name === "EXCEL.CELL" && args.length === 2 && args[0]!.kind === "literal" &&
+            args[0]!.value.kind === "string" && args[1]!.kind === "reference" && !args[1]!.label) {
+            const type = args[0]!.value.value.toLowerCase();
+            if (["address", "row", "col", "type", "contents"].includes(type)) {
+              const cell = { ...node, name: "CELL", spelling: "CELL", args };
+              if (type !== "contents") return cell;
+              // Excel returns zero for an empty reference; native CELL can
+              // return blank. Retain native typing for nonempty contents.
+              const one: FormulaNode = { start: node.start, end: node.end, kind: "literal", value: { kind: "number", value: 1 } };
+              const reference: FormulaNode = args[1]!.last ? { ...node, name: "INDEX", spelling: "INDEX", args: [args[1]!, one, one] } : args[1]!;
+              const empty = { ...node, name: "ISBLANK", spelling: "ISBLANK", args: [reference] };
+              visitFormula(reference, child => xml.charge(Math.max(1, child.end - child.start)));
+              return { ...node, name: "IF", spelling: "IF", args: [empty,
+                { ...one, value: { kind: "number", value: 0 } }, cell] };
+            }
+          }
           // Make empty styles explicit: Excel uses R1C1, native INDIRECT uses A1.
           if (["EXCEL.INDIRECT", "INDIRECT"].includes(node.name) && args.length === 2 && args[1]!.kind === "omitted")
             args[1] = { ...args[1]!, kind: "literal", value: { kind: "boolean", value: node.name === "INDIRECT" } };

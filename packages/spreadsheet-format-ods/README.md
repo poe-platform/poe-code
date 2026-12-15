@@ -83,6 +83,15 @@ Empty numeric selections retain Excel's `0`, `0`, and `#DIV/0!` results, and
 selected cell errors still propagate. Native Gnumeric database calls retain
 their separate empty-selection behavior.
 
+XLSX `CELL` queries for `address`, `row`, `col`, `type` and `contents` with
+literal query strings and explicit cell or range references export as standard
+OpenFormula. Contents propagate errors and return numeric zero for empty
+references, including in Gnumeric, whose native `CELL` returns blank. Safe and
+Gnumeric retain Boolean contents; LibreOffice coerces them to numbers, as it
+does for the original XLSX. Range queries use the first cell. Other query modes,
+computed queries and indirect or omitted references retain their explicit
+extension names.
+
 Compose additional format modules explicitly to convert between file types.
 Existing ssconvert service IDs, supported profiles and documented fidelity limits
 remain unchanged. This private workspace is shipped through the containing

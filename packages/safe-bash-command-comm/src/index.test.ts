@@ -133,15 +133,20 @@ for (const value of [undefined, "", "1"]) {
  });
 }
 
+// Recorded GNU coreutils 9.4, LC_ALL=C: the c -> a read precedes
+// the first unpaired row, so default checking starts with a -> e.
 for (const reverse of [false, true]) {
- test("comm detects disorder case 0 in either operand " + reverse, async () => {
-  const files = { "/a": "b\nc\na\ne\n", "/b": "b\nc\nd\ne\n" };
-  const args = reverse ? ["/b", "/a"] : ["/a", "/b"];
-  const result = await run(args, files);
-  assert.equal(result.exitCode, 1);
-  assert.match(result.stderr, /not in sorted order/u);
-  assert.equal((await run(["--nocheck-order", ...args], files)).exitCode, 0);
- });
+ for (const flags of [[], ["--nocheck-order"], ["--check-order"]]) {
+  test(`comm checks only subsequent reads after an unpaired row: ${flags}, reversed ${reverse}`, async () => {
+   const files = { "/a": "b\nc\na\ne\n", "/b": "b\nc\nd\ne\n" };
+   const args = reverse ? ["/b", "/a"] : ["/a", "/b"];
+   const result = await run([...flags, ...args], files, { LC_ALL: "C" });
+   const strict = flags.includes("--check-order");
+   assert.equal(result.stdout, "\t\tb\n\t\tc\n" + (strict ? "" : (reverse ? "\ta\nd\n" : "a\n\td\n") + "\t\te\n"));
+   assert.equal(result.stderr, strict ? `comm: file ${reverse ? 2 : 1} is not in sorted order\n` : "");
+   assert.equal(result.exitCode, strict ? 1 : 0);
+  });
+ }
 }
 
 for (const reverse of [false, true]) {

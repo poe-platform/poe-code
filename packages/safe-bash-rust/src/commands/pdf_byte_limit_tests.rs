@@ -56,29 +56,114 @@ fn operand_collection_retires_chunks_and_replaced_capacity() {
 fn operand_collection_admits_old_new_and_chunk_overlap() {
     let (shell, _) = crate::Shell::with_memory_fs();
     let fs = shell.fs().as_ref();
-    let input = vec![b'x'; 12288];
-    run_fuse_future(write_fuse_file(fs, b"/in", &input, &Default::default())).unwrap();
-    // Third chunk grows 8 KiB to 16 KiB, with a 4 KiB read still alive.
-    for limit in [28671, 28672] {
+    for (size, peak, capacity) in [(12288, 28672, 16384), (69632, 200704, 131072)] {
+        let input = vec![b'x'; size];
+        run_fuse_future(write_fuse_file(fs, b"/in", &input, &Default::default())).unwrap();
+        // Retain the old allocation, its replacement, and a 4 KiB read.
+        for limit in [peak - 1, peak] {
+            let budget = crate::ExecutionBudget::new(crate::ShellLimits {
+                max_memory_bytes: limit + 32,
+                ..Default::default()
+            }, None);
+            let held = budget.alloc_guard.scope();
+            held.reserve(32).unwrap();
+            let memory = budget.alloc_guard.scope();
+            let result = super::collect_operand(fs, &budget, &memory, "/in");
+            if limit == peak {
+                assert_eq!(result.unwrap(), input);
+                assert_eq!(budget.alloc_guard.current_bytes(), 32 + capacity);
+            } else {
+                assert!(result.is_err());
+                assert!(memory.failed());
+                assert_eq!(budget.alloc_guard.current_bytes(), 32);
+            }
+            drop(memory);
+            assert_eq!(budget.alloc_guard.current_bytes(), 32);
+        }
+    }
+}
+
+#[test]
+fn operand_collection_preserves_small_and_growth_boundary_allowances() {
+    let (shell, _) = crate::Shell::with_memory_fs();
+    let fs = shell.fs().as_ref();
+    // Peak allowances of the original 4 KiB collector, including reallocation.
+    for (size, limit) in [
+        (0, 0), (1, 2), (4096, 8192), (4097, 12289), (8192, 16384),
+        (12288, 28672), (65536, 102400), (65537, 196609), (131072, 200704),
+    ] {
+        let input = vec![b'x'; size];
+        run_fuse_future(write_fuse_file(fs, b"/in", &input, &Default::default())).unwrap();
         let budget = crate::ExecutionBudget::new(crate::ShellLimits {
-            max_memory_bytes: limit + 32,
-            ..Default::default()
+            max_memory_bytes: limit + 32, ..Default::default()
         }, None);
         let held = budget.alloc_guard.scope();
         held.reserve(32).unwrap();
         let memory = budget.alloc_guard.scope();
-        let result = super::collect_operand(fs, &budget, &memory, "/in");
-        if limit == 28672 {
-            assert_eq!(result.unwrap(), input);
-            assert_eq!(budget.alloc_guard.current_bytes(), 32 + 16384);
-        } else {
-            assert!(result.is_err());
-            assert!(memory.failed());
-            assert_eq!(budget.alloc_guard.current_bytes(), 32);
-        }
+        let output = super::collect_operand(fs, &budget, &memory, "/in").unwrap();
+        assert_eq!(output, input, "size={size}, limit={limit}");
+        assert_eq!(budget.alloc_guard.current_bytes(), 32 + output.capacity());
+        drop(output);
         drop(memory);
         assert_eq!(budget.alloc_guard.current_bytes(), 32);
     }
+}
+
+#[test]
+fn operand_collection_short_reads_keep_the_low_memory_growth_sequence() {
+    use crate::vfs::fuse::*;
+    struct ShortReads<'a> {
+        inner: &'a dyn FuseFileSystem,
+        guard: crate::budget::AllocationGuard,
+    }
+    macro_rules! delegate {
+        ($($name:ident($($arg:ident: $ty:ty),*) -> $ret:ty;)*) => {$(
+            fn $name(&self, $($arg: $ty),*) -> $ret { self.inner.$name($($arg),*) }
+        )*};
+    }
+    impl FuseFileSystem for ShortReads<'_> {
+        delegate! {
+            root() -> FuseInode;
+            destroy() -> FuseFuture<'_, ()>;
+            lookup(parent: FuseInode, name: &[u8], options: &FuseOptions<'_>) -> Result<FuseEntry, String>;
+            forget(ino: FuseInode, count: u64) -> Result<(), String>;
+            access(ino: FuseInode, mask: u32, options: &FuseAccessOptions<'_>) -> Result<(), String>;
+            getattr(ino: FuseInode, fh: Option<FuseFileHandle>, options: &FuseGetattrOptions<'_>) -> Result<FuseStat, String>;
+            file_info(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseFileInfo, String>;
+            seek_end(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<u64, String>;
+            probe_read(ino: FuseInode, fh: FuseFileHandle, options: &FuseOptions<'_>) -> Result<FuseReadiness, String>;
+            write(ino: FuseInode, fh: FuseFileHandle, offset: u64, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<usize, String>;
+            append(ino: FuseInode, fh: FuseFileHandle, bytes: &[u8], options: &FuseMutationOptions<'_>) -> Result<FuseAppendResult, String>;
+            release(ino: FuseInode, fh: FuseFileHandle, options: &FuseReleaseOptions) -> Result<(), String>;
+            readlink(ino: FuseInode, options: &FuseOptions<'_>) -> Result<Vec<u8>, String>;
+            opendir(ino: FuseInode, options: &FuseOptions<'_>) -> Result<FuseDirectoryHandle, String>;
+            readdir(ino: FuseInode, dh: FuseDirectoryHandle, offset: u64, max_entries: usize, options: &FuseOptions<'_>) -> Result<FuseDirectoryPage, String>;
+            releasedir(ino: FuseInode, dh: FuseDirectoryHandle) -> Result<(), String>;
+        }
+        fn open<'a>(&'a self, ino: FuseInode, open: &'a FuseOpenOptions, options: &'a FuseMutationOptions<'a>) -> FuseFuture<'a, FuseFileHandle> {
+            self.inner.open(ino, open, options)
+        }
+        fn read(&self, ino: FuseInode, fh: FuseFileHandle, offset: u64, size: usize, options: &FuseOptions<'_>) -> Result<Vec<u8>, String> {
+            assert!(self.guard.current_bytes() >= 32 + size, "reserve before reading");
+            self.inner.read(ino, fh, offset, size.min(17003), options)
+        }
+    }
+    let (shell, _) = crate::Shell::with_memory_fs();
+    let input = vec![b'x'; 65536];
+    run_fuse_future(write_fuse_file(shell.fs().as_ref(), b"/in", &input, &Default::default())).unwrap();
+    let budget = crate::ExecutionBudget::new(crate::ShellLimits {
+        max_memory_bytes: 102400 + 32, ..Default::default()
+    }, None);
+    let held = budget.alloc_guard.scope();
+    held.reserve(32).unwrap();
+    let memory = budget.alloc_guard.scope();
+    let fs = ShortReads { inner: shell.fs().as_ref(), guard: budget.alloc_guard.clone() };
+    let output = super::collect_operand(&fs, &budget, &memory, "/in").unwrap();
+    assert_eq!(output, input);
+    assert_eq!(budget.alloc_guard.current_bytes(), 32 + output.capacity());
+    drop(output);
+    drop(memory);
+    assert_eq!(budget.alloc_guard.current_bytes(), 32);
 }
 
 #[test]

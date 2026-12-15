@@ -92,7 +92,7 @@ pub(super) fn collect_operand(
     let options = FuseReadOptions {
         resolution: budget.fuse_path_options(path)?,
         max_bytes: Some(budget.limits.max_input_bytes),
-        chunk_size: Some(4096),
+        chunk_size: Some(65536),
         ..Default::default()
     };
     let mut stream = run_fuse_future(read_fuse_file_stream(fs, &crate::vfs::stream_string_to_bytes(path), &options))
@@ -105,9 +105,25 @@ pub(super) fn collect_operand(
     let mut capacity_charge = memory.reserve_temporary(0)?;
     let mut output = Vec::new();
     loop {
-        let request = size.map_or(4096, |size| size.saturating_sub(output.len() as u64).min(4096) as usize);
+        // Grow the read window with the existing collection capacity. This
+        // preserves its doubling sequence even when the provider returns short
+        // reads, so batching cannot inflate a later low-memory growth peak.
+        let mut chunk_size = output.capacity().clamp(4096, 65536);
+        let request = loop {
+            let request = size.map_or(chunk_size, |size| size.saturating_sub(output.len() as u64).min(chunk_size as u64) as usize);
+            let needed = output.len().saturating_add(request);
+            let growth = if needed > output.capacity() {
+                needed.max(output.capacity().saturating_mul(2))
+            } else { 0 };
+            // Keep the original 4 KiB path available at tight allowances. The
+            // old capacity is already charged; include both new allocations.
+            if chunk_size == 4096 || request.saturating_add(growth) <= memory.remaining_bytes() {
+                break request;
+            }
+            chunk_size = (chunk_size / 2).max(4096);
+        };
         let _chunk_charge = memory.reserve_temporary(request)?;
-        let Some(chunk) = stream.next() else { break; };
+        let Some(chunk) = stream.next_bounded(chunk_size) else { break; };
         let chunk = chunk.map_err(|error| crate::commands::operand_read_error(budget, error))?;
         let needed = output.len().checked_add(chunk.len()).ok_or(WORKING_MEMORY_LIMIT)?;
         if needed > output.capacity() {

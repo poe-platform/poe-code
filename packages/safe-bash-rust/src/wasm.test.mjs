@@ -1,5 +1,6 @@
 import "./png-ping.wasm.test.mjs";
 import "./pdf-parser-tokens.wasm.test.mjs";
+import "./pdf-operand-reads.wasm.test.mjs";
 import "./pdf-cairo-png-modes.wasm.test.mjs";
 import "./tar-overwrite.wasm.test.mjs";
 import "./cp-backup-hardlinks.wasm.test.mjs";

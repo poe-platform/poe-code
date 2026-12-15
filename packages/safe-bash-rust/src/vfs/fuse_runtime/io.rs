@@ -194,6 +194,14 @@ impl FuseReadStream<'_> {
 impl Iterator for FuseReadStream<'_> {
     type Item = Result<Vec<u8>, String>;
     fn next(&mut self) -> Option<Self::Item> {
+        self.next_bounded(self.chunk_size)
+    }
+}
+
+impl FuseReadStream<'_> {
+    /// Let an admitting collector lower this read's bound without reopening.
+    pub(crate) fn next_bounded(&mut self, maximum: usize) -> Option<Result<Vec<u8>, String>> {
+        assert!(maximum > 0);
         if self.done {
             return None;
         }
@@ -207,7 +215,7 @@ impl Iterator for FuseReadStream<'_> {
                 return Ok(Vec::new());
             }
             controls.check()?;
-            let mut maximum = (self.chunk_size as u64).min(self.end - self.position) as usize;
+            let mut maximum = (self.chunk_size.min(maximum) as u64).min(self.end - self.position) as usize;
             let discarding = self.position < self.start;
             if discarding {
                 maximum = (maximum as u64).min(self.start - self.position) as usize;

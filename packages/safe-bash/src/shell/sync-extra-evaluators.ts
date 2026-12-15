@@ -4067,7 +4067,7 @@ const syncExtraRuntimeMethods = {
         if (!this.signal.aborted && scope.failures.length === 0) {
           let allSync = true;
           for (const [, previous] of locals) {
-            if (typedSavedVariables.has(previous)) { allSync = false; break; }
+            if (previous.functionExport || typedSavedVariables.has(previous)) { allSync = false; break; }
           }
           if (allSync) {
             for (const [k, previous] of locals) {
@@ -4077,6 +4077,7 @@ const syncExtraRuntimeMethods = {
           }
         }
         for (const [k, previous] of locals) await scope.cleanup(async () => {
+          if (previous.functionExport) { await this.propagateFunctionVariable(state, k, previous, io); return; }
           const typed = typedSavedVariables.has(previous);
           await restoreVariable(state, k, previous);
           if (!typed && !previous.readOnly) state.readonlyVariables?.delete(k);});};

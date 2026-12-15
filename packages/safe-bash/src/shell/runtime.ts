@@ -927,6 +927,7 @@ export interface SavedVariable {
   getopts?: GetoptsBinding;
   superseded?: boolean;
   functionPrefix?: boolean;
+  functionExport?: boolean;
 }
 interface TypedSavedVariable {
   readonly owner: ArrayOwner;
@@ -961,6 +962,7 @@ export interface State extends DynamicVariableState {
   positional: string[];
   positionalSetVersion?: number;
   sourceDepth?: number;
+  evalDepth?: number;
   arg0?: string;
   profile?: "bash" | "sh";
   externalInvocation?: boolean;
@@ -3206,6 +3208,22 @@ export class Runtime {
     typed.watch.close();
     await typed.binding?.release();
     await typed.owner.close();
+  }
+  async propagateFunctionVariable(state: State, name: string, saved: SavedVariable, io: IO): Promise<void> {
+    const monitor = stateMonitor(state)!;
+    const value = monitor.values.scope.hold(monitor.values.get(name, state.variables[name] ?? ""));
+    const exported = state.exported.has(name);
+    try {
+      // Assign through the caller binding so integer attributes and array tails survive.
+      await restoreVariable(state, name, saved);
+      await this.assignVariable(state, name, value.value, io);
+      if (exported) state.exported.add(name);
+      else state.exported.delete(name);
+      for (let index = state.locals.length - 1; index >= 0; index--) {
+        const caller = state.locals[index]!.get(name);
+        if (caller && caller !== saved) { caller.functionExport = true; break; }
+      }
+    } finally { value.release(); }
   }
   async indexedEnvironment(state: State, env: Readonly<Record<string, string>>): Promise<void> {
     const store = requireArrays(state);
@@ -6095,6 +6113,10 @@ export class Runtime {
         }
         if (state.readonlyVariables?.has(assignment.name)) {
           await this.diagnostic(io, `${assignment.name}: readonly variable`);
+          if (!words.length && state.evalDepth && !state.subshellEnvironment && state.profile !== "sh" && !state.posix) {
+            await this.errexit(1, state, io);
+            throw completedExit(1, "discard");
+          }
           if (state.profile === "sh" || !words.length) throw new Flow("exit", state.profile === "sh" && (special || !words.length) ? 127 : 1);
           continue;
         }
@@ -6249,7 +6271,7 @@ export class Runtime {
       if (overlayOpen) {
         let canRestoreSync = true;
         for (const [key, saved] of previous!) {
-          if (saved.superseded || typedSavedVariables.has(saved) || arrayStore(state)?.get(key)) {
+          if (saved.superseded || saved.functionExport || typedSavedVariables.has(saved) || arrayStore(state)?.get(key)) {
             canRestoreSync = false;
             break;
           }
@@ -6262,6 +6284,7 @@ export class Runtime {
         } else {
           for (const [key, saved] of previous!) await originalIO[invocationScope].cleanup(async () => {
             if (saved.superseded) await this.discardVariable(saved);
+            else if (saved.functionExport) await this.propagateFunctionVariable(state, key, saved, originalIO);
             else await restoreVariable(state, key, saved);});
           await originalIO[invocationScope].cleanup(() => stateMonitor(state)?.closeOverlay(previous!));
         }
@@ -6613,12 +6636,14 @@ export class Runtime {
           const restoreLocals = async (): Promise<void> => {
             if (restoredLocals) return;
             restoredLocals = true;
-            // A readonly function prefix becomes a caller binding, including
-            // when an explicit local redeclares that prefix in the function.
+            // An explicit local shares its function prefix's propagation.
             for (const [name, saved] of assignments) {
+              const local = locals.get(name);
+              if (local?.functionExport) saved.functionExport = true;
+              if (saved.functionExport && local) local.superseded = true;
+              // A readonly prefix replaces the caller binding entirely.
               if (!state.readonlyVariables?.has(name)) continue;
               saved.superseded = true;
-              const local = locals.get(name);
               if (local) local.superseded = true;
               for (const frame of state.locals) {
                 const previous = frame.get(name);
@@ -6628,7 +6653,7 @@ export class Runtime {
             if (!this.signal.aborted && scope.failures.length === 0) {
               let allSync = true;
               for (const [, previous] of locals) {
-                if (previous.superseded || typedSavedVariables.has(previous)) { allSync = false; break; }
+                if (previous.superseded || previous.functionExport || typedSavedVariables.has(previous)) { allSync = false; break; }
               }
               if (allSync) {
                 for (const [name, previous] of locals) {
@@ -6639,6 +6664,7 @@ export class Runtime {
             }
             for (const [name, previous] of locals) await scope.cleanup(async () => {
               if (previous.superseded) { await this.discardVariable(previous); return; }
+              if (previous.functionExport) { await this.propagateFunctionVariable(state, name, previous, io); return; }
               const typed = typedSavedVariables.has(previous);
               await restoreVariable(state, name, previous);
               if (!typed && !previous.readOnly) state.readonlyVariables?.delete(name);});};
@@ -7007,7 +7033,7 @@ export class Runtime {
       catch (error) { restoration?.close(); throw error; }
       try { return await this.dispatch(targetValue, args, state, forwardedIO, assignments, true, getCommandArguments(context).values.slice(context.args.length - args.length), undefined, command && (defaultPath || inheritedDefaultPath), builtin); }
       finally {
-        const restore = () => { state.depth--; };
+        const restore = () => { state.depth--; state.evalDepth = evalDepth; };
         if (restoration) restoration.apply(restore);
         else restore();
       }
@@ -7647,7 +7673,8 @@ export class Runtime {
     const source = typeof value === "string" ? { text: this.sourceText(fastSharedTextEncoder.encode(value), "eval"), values: undefined } : ownedShellSource(value, this.budget.parsing, allocation);
     if (/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u.test(source.text)) throw new CommandFailure("eval: cannot execute binary script", 126);
     const restoration = stateMonitor(state)?.restoration(true);
-    try { state.depth++; }
+    const evalDepth = state.evalDepth ?? 0;
+    try { state.depth++; state.evalDepth = evalDepth + 1; }
     catch (error) { restoration?.close(); throw error; }
     try {
       return await this.runCurrentText(source.text, state, { ...io, diagnosticOffset: (io.diagnosticLine ?? 1) - 1, assignmentDiagnosticContext: { name: context.command } }, special, `${io.scriptName ?? "shell"}: eval`, false, true, source.values);
@@ -9530,7 +9557,19 @@ export class Runtime {
             }
           }
         } else if ((command === "local" || command === "declare") && name === "OPTIND") this.syncGetopts(state);
-        if (command === "export" && !enabled.has("n") || enabled.has("x")) state.exported.add(attributeName);
+        if (command === "export" && !enabled.has("n") || enabled.has("x")) {
+          state.exported.add(attributeName);
+          if (!globalFrame && !assignments.has(attributeName)) {
+            for (let index = state.locals.length - 1; index >= 0; index--) {
+              const saved = state.locals[index]!.get(attributeName);
+              if (!saved) continue;
+              // An explicit local shares its own function's prefix scope.
+              const prefix = saved.functionPrefix ? saved : state.locals[index - 1]?.get(attributeName);
+              if (prefix?.functionPrefix) prefix.functionExport = true;
+              break;
+            }
+          }
+        }
         if (command === "export" && enabled.has("n")) state.exported.delete(attributeName);
         if (command === "readonly" || enabled.has("r")) { state.readonlyVariables ??= new Set(); state.readonlyVariables.add(attributeName); }
         if (command !== "declare" || localDeclaration || enabled.has("x") || enabled.has("r")) {
@@ -9660,6 +9699,12 @@ export class Runtime {
           }
           await restoreVariable(state, resolved, saved);
           continue;
+        }
+        const local = state.locals.at(-1)?.get(resolved);
+        if (local) {
+          delete local.functionExport;
+          const prefix = state.locals.at(-2)?.get(resolved);
+          if (prefix?.functionPrefix) delete prefix.functionExport;
         }
         if (resolved === "PATH") state.pathUnset = true;
         if (arrayStore(state)?.get(resolved)) await this.unsetIndexed(state, resolved);

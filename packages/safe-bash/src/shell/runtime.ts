@@ -56,7 +56,7 @@ import { diagnosticCommandName } from "./diagnostic-name.js";
 import { trimParameter } from "./parameter-trim.js";
 import { ownedShellSource, type OwnedShellSource } from "./source-value.js";
 import { commandText, functionDisplay, scriptText } from "./display.js";
-import { ConditionalUnsupported, evaluateConditional } from "./conditional.js";
+import { ConditionalUnsupported, evaluateConditional, isLiteralStringConditional } from "./conditional.js";
 import { invocationScope, throwCleanupFailures, InvocationScope } from "./cleanup.js";
 import { bindFileOutputBudget, openFileOutput } from "../contracts/filesystem-output.js";
 import type { CommandFileDescriptor } from "../contracts/filesystem-descriptor.js";
@@ -5023,7 +5023,8 @@ export class Runtime {
     this.signal.throwIfAborted();
     const fastCmdRes = this.tryFastExecuteCommandSync(command, state, originalIO, fileShortcut, terminal, diagnosticLine);
     if (fastCmdRes !== undefined) return await fastCmdRes;
-    if (retainedCwd && !(command.kind === "arithmetic" && command.redirects.length === 0 && !fileShortcut
+    if (retainedCwd && !((command.kind === "arithmetic" || command.kind === "conditional" && isLiteralStringConditional(command.expression))
+      && command.redirects.length === 0 && !fileShortcut
       && this.middleware.length === 0 && !state.xtrace && !hasActiveExtensions(state))) await this.refreshCwd(state);
     const hasRedirects = command.redirects.length > 0 || fileShortcut || command.kind === "subshell";
     const inputs = hasRedirects ? new Set<{ close(): void | Promise<void> }>() : emptyInputs;

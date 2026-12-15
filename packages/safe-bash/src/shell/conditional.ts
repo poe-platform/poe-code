@@ -22,6 +22,26 @@ export type ConditionalExpression =
 export const conditionalUnary = new Set(["-n", "-z", "-e", "-a", "-f", "-d", "-s", "-L", "-h", "-r", "-w", "-x", "-v", "-o", "-b", "-c", "-p", "-S", "-t", "-O", "-G", "-R", "-N", "-u", "-g", "-k"]);
 export const conditionalBinary = new Set(["=", "==", "!=", "<", ">", "=~", "-eq", "-ne", "-lt", "-le", "-gt", "-ge", "-nt", "-ot", "-ef"]);
 
+// Only literal string operations can bypass cwd refresh. Other operands may
+// evaluate substitutions, array indices or prompt transformations.
+export function isLiteralStringConditional(expression: ConditionalExpression): boolean {
+  const pending = [expression];
+  while (pending.length) {
+    const node = pending.pop()!;
+    if (node.kind === "not") pending.push(node.operand);
+    else if (node.kind === "and" || node.kind === "or") pending.push(node.left, node.right);
+    else if (node.kind === "binary") {
+      if (!["=", "==", "!=", "<", ">", "=~"].includes(node.operator)
+        || !node.left.parts.every(part => part.kind === "text")
+        || !node.right.parts.every(part => part.kind === "text")) return false;
+    } else {
+      if (node.kind === "unary" && node.operator !== "-n" && node.operator !== "-z") return false;
+      if (!node.operand.parts.every(part => part.kind === "text")) return false;
+    }
+  }
+  return true;
+}
+
 export class ConditionalUnsupported extends Error {}
 
 interface ConditionalContext {

@@ -51,6 +51,55 @@ test("pure arithmetic and predicates do not refresh cwd for every loop iteration
   } finally { await shell.dispose(); }
 });
 
+for (const [expression, exitCode, stderr = ""] of [
+  ["1 = 1", 0],
+  ["value", 0],
+  ["-n value && ( -z '' || ! a != a )", 0],
+  ["a < b && z > y && value == v*", 0],
+  ["value =~ ^v.*e$", 0],
+  ["a = b", 1],
+  ["value =~ [", 2, "shell: line 1: [[ invalid ERE at 0: unclosed bracket expression\n"],
+] as const) test(`literal string conditionals retain cwd without repeated backend calls: ${expression}`, async () => {
+  const { backing, shell } = await fixture();
+  let paths = 0, lookups = 0, forgotten = 0;
+  const { getpath, lookup, forget } = backing;
+  backing.getpath = (...args) => { paths++; return getpath!(...args); };
+  backing.lookup = (...args) => { lookups++; return lookup(...args); };
+  backing.forget = (...args) => { forgotten += args[1]; return forget(...args); };
+  try {
+    const result = await shell.exec(`for i in {1..100}; do [[ ${expression} ]]; done`);
+    assert.equal(result.exitCode, exitCode, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, stderr.repeat(100));
+    assert.equal(paths, 1);
+    assert.equal(lookups, 1);
+    assert.equal(forgotten, lookups, "execution releases its retained cwd");
+  } finally { await shell.dispose(); }
+});
+
+for (const expression of [
+  "-f note",
+  "note -ef note",
+  "\"$(read -r line < note; printf '%s' \"$line\")\" = original",
+  "\"${missing:-$(read -r line < note; printf '%s' \"$line\")}\" = original",
+  "\"$(( $(read -r line < note; printf '%s' \"${#line}\") ))\" = 8",
+  "1 = 1 ]] > marker; [[ -f marker",
+]) test(`conditionals refresh a renamed cwd before paths or expansions: ${expression}`, async () => {
+  const { backing, shell } = await fixture();
+  await writeFuseFile(backing, "/work/note", new TextEncoder().encode("original\n"));
+  shell.commands.register({ name: "relocate", async execute() {
+    await renameFusePath(backing, "/work", "/moved");
+    await mkdirFusePath(backing, "/work");
+    return { exitCode: 0 };
+  } });
+  try {
+    const result = await shell.exec(`relocate; [[ 1 = 1 ]]; [[ ${expression} ]]`);
+    assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "");
+  } finally { await shell.dispose(); }
+});
+
 for (const [source, fields] of [["[ 0 -lt 1 ]; :", 5], ["test 0 -lt 1; :", 4]] as const) {
   test(`pure predicate still counts its command name in expansion limits: ${source}`, async () => {
     const { shell } = await fixture();

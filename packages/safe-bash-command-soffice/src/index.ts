@@ -43,7 +43,7 @@ import { docxTableBorder, docxTableBorderLines, resolveDocxTableBorder } from ".
 import { DocxTableWidths } from "./docx-table-widths.js";
 import { docxExactRowHeight } from "./docx-row-height.js";
 import { isBinaryWordInput } from "./binary-word.js";
-import { DocxRunFonts, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
+import { DocxRunFonts, docxRunFont, docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import { docxParagraphProperties } from "./docx-paragraph-properties.js";
 import { docxStyleFonts } from "./docx-style-fonts.js";
 import { nextDocxTab, docxTabLeader, docxTabLeaderSpacing, type DocxTabStop } from "./docx-tab-stops.js";
@@ -2044,6 +2044,19 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             descent = Math.max(descent, h - a + clearance);
             natural = Math.max(natural, h + 2 * clearance);
           }
+        }
+        // FEFF is an invisible CTL portion. Its metrics do not change the
+        // neighboring Latin glyphs or require paragraph-wide bidi shaping.
+        if (bodyPaint) for (let index = styleIndex; styles[index] && styles[index]!.start < end; index++) {
+          const style = styles[index]!;
+          if (!text.slice(Math.max(start, style.start), Math.min(end, style.end)).includes("\ufeff")) continue;
+          const csSize = style.sizeCs ?? style.size ?? size;
+          const family = docxRunFont(style.fontFamilyCs) ?? "DejaVu Sans";
+          const a = docxParagraphAscent(csSize, style.boldCs, style.italicCs, family);
+          const h = docxFontHeight(csSize, style.boldCs, style.italicCs, family);
+          ascent = Math.max(ascent, a + ascentOffset);
+          descent = Math.max(descent, h - a);
+          natural = Math.max(natural, h);
         }
         if (shaped) for (const {image} of shaped.images)
           ascent = Math.max(ascent, image.height + (image.margins?.top ?? 0) + (image.margins?.bottom ?? 0));

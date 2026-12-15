@@ -1480,7 +1480,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const borderClearance = active?.border ? active.border.width + active.border.space : 0;
           // Impress paints list labels against the body line without enlarging it.
           if (!active?.presentationMarker) {
-            if (bidiFont?.rotationMetrics) {
+            // FEFF contributes CTL metrics while remaining unpainted and zero-width.
+            if (discretionaryHyphens && character === "\ufeff") {
+              const csSize = active?.sizeCs ?? active?.size ?? size;
+              const family = docxRunFont(active?.fontFamilyCs) ?? "DejaVu Sans";
+              const a = docxParagraphAscent(csSize, active?.boldCs, active?.italicCs, family);
+              const h = docxFontHeight(csSize, active?.boldCs, active?.italicCs, family);
+              ascent = Math.max(ascent, a + ascentOffset);
+              descent = Math.max(descent, h - a);
+              natural = Math.max(natural, h);
+            } else if (bidiFont?.rotationMetrics) {
               ascent = Math.max(ascent, bidiFont.rotationMetrics.ascent + ascentOffset);
               descent = Math.max(descent, bidiFont.rotationMetrics.descent);
               natural = Math.max(natural, bidiFont.rotationMetrics.ascent + bidiFont.rotationMetrics.descent);

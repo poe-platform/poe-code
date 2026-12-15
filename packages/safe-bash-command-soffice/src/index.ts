@@ -2284,6 +2284,32 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
           for (const bar of math.bars) page.drawLine({x1: x + bar.x * docxMathSize, x2: x + (bar.x + bar.width) * docxMathSize, y1: mathY + bar.y * docxMathSize, y2: mathY + (bar.y + (bar.rise ?? 0)) * docxMathSize, stroke: color, strokeWidth: docxMathSize * (bar.thickness ?? 0.045)});
         };
         if (shaped) {
+          // The breaker excludes separator spaces. Keep a whole fitting LTR
+          // gap in the PDF without changing line layout or reshaping its words.
+          if (bodyFit && !alignment && block.direction !== "rtl" && !lastLine && !manualBreaks.has(lineIndex)
+            && shaped.glyphs.every(glyph => glyph.unicode.length === 1 && glyph.unicode >= " " && glyph.unicode <= "~"
+              && !glyph.bidiOriginOffset && !glyph.cluster)) {
+            let gapEnd = end, gapWidth = 0;
+            while (text[gapEnd] === " ") {
+              const active = bidi!.fontAt(byteOffsets[gapEnd]!)?.style;
+              const paintSize = docxScript(active?.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
+              const width = active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman"
+                ? docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
+                : docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, true);
+              gapWidth += Math.max(0, width * (active?.horizontalScale ?? 100) / 100 + Math.min(0, docxCharacterSpacing(active?.characterSpacing, paintSize)));
+              gapEnd++;
+            }
+            if (gapEnd > end && shaped.width + gapWidth <= lineWidth(lineIndex === 0)) {
+              const gap = bidi!.line(byteOffsets[end]!, byteOffsets[gapEnd]!);
+              for (const glyph of gap.glyphs) if (glyph.style?.uri) {
+                const x = lineLeft + shaped.width + glyph.x + textOriginOffset;
+                const rise = glyph.baselineRise ?? glyph.style.baselineRise ?? docxScript(glyph.size, glyph.style.verticalAlign, glyph.style.bold, glyph.style.italic, glyph.style.fontFamily, glyph.style.emphasis).baselineRise;
+                page.addLinkAnnotation({uri: glyph.style.uri, rect: [x, y + rise - descent, x + glyph.advance, y + rise + ascent]});
+              }
+              shaped.glyphs.push(...gap.glyphs.map(glyph => ({...glyph, x: glyph.x + shaped.width})));
+              shaped.borders.push(...gap.borders.map(border => ({...border, left: border.left + shaped.width, right: border.right + shaped.width})));
+            }
+          }
           drawDocxBidiLine(doc, page, shaped, lineLeft, y, size, textOriginOffset, bodyFit && !!bodyTextOriginOffset);
           for (const object of shaped.equations) paintMath(object.math, lineLeft + object.x);
           offset = end;

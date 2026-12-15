@@ -7,7 +7,7 @@ const checksumInfo: PackedInfo = ["Compute or verify file digests.", "-b, --bina
 const sharedEncoder = new TextEncoder();
 
 export function gnuInformationSync(name: string, args: readonly string[], externalInvocation = false, posixlyCorrect = false): string | undefined {
-  const abbreviations = name === "join" || name === "paste" || name === "comm" || name === "basename" || name === "dirname";
+  const abbreviations = ["join", "paste", "comm", "basename", "dirname", "base64", "base32", "basenc"].includes(name);
   if (!args.some(arg => arg === "--help" || arg === "--version" ||
     (abbreviations && arg.startsWith("--") && arg.length > 2 && ("--help".startsWith(arg) || "--version".startsWith(arg))))) return undefined;
   if ((name === "true" || name === "false" || name === "echo" || name === "[" || name === "pwd") && (args.length !== 1 || !externalInvocation)) return undefined;

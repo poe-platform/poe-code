@@ -86,3 +86,27 @@ test("fold leaves information and operand parsing to its command", () => {
     }
   }
 });
+
+for (const name of ["base64", "base32", "basenc"]) {
+  test(`${name} information accepts unambiguous long-option prefixes`, () => {
+    for (const option of ["--help", "--version"]) {
+      const information = gnuInformationSync(name, [option]);
+      assert.ok(information);
+      for (let length = 3; length <= option.length; length++) {
+        const prefix = option.slice(0, length);
+        for (const preceding of [[], ["--dec"], ["--ignore-g"], ["--wr=0"], ["--wr", "0"], ["-di"]]) {
+          assert.equal(gnuInformationSync(name, [...preceding, prefix]), information);
+        }
+        assert.equal(gnuInformationSync(name, [prefix, "--unknown"]), information);
+        for (const args of [["--", prefix], ["--wr", prefix], ["--unknown", prefix],
+          ["--dec=yes", prefix], [`${prefix}=yes`, option]]) {
+          assert.equal(gnuInformationSync(name, args), undefined);
+        }
+        if (name === "basenc") {
+          assert.equal(gnuInformationSync(name, ["--base64u", prefix]), information);
+          assert.equal(gnuInformationSync(name, ["--base", prefix]), undefined);
+        }
+      }
+    }
+  });
+}

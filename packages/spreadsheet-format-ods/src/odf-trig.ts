@@ -25,8 +25,9 @@ export function odfExcelTrig(node: Extract<FormulaNode, { kind: "call" }>, argum
   let joined = prefix;
   for (const separator of ["-", "/", ".", ",", " "]) joined = call("SUBSTITUTE", joined, text(separator), text(""));
   const date = binary(">=", binary("-", call("LEN", prefix), call("LEN", joined)), number(2));
-  let temporal = call("IF", date, value, invalid);
-  // Check the edges only: spaces inside a named date are significant and valid.
+  // Gnumeric rejects repeated spaces in named dates; normalize them only after
+  // classification. The edge guards still reject padded date text.
+  let temporal = call("IF", date, call("VALUE", call("TRIM", argument)), invalid);
   for (const edge of ["RIGHT", "LEFT"]) {
     const character = call(edge, argument, number(1));
     temporal = call("IF", call("EXACT", character, call("TRIM", call("CLEAN", character))), temporal, invalid);

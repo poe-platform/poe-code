@@ -1140,7 +1140,8 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         if (node.kind === "call") {
           if (!Object.hasOwn(aliases, node.name)) aliases[node.name] = node.name.startsWith("ODF.") ? node.name.slice(4) : "ORG.GNUMERIC." + node.name;
           const args = node.args.map(visit);
-          if (["EXCEL.SIN", "EXCEL.COS", "EXCEL.TAN"].includes(node.name) && args.length === 1) {
+          if (["EXCEL.SIN", "EXCEL.COS", "EXCEL.TAN", "EXCEL.ASIN", "EXCEL.ACOS", "EXCEL.ATAN",
+            "EXCEL.SINH", "EXCEL.COSH", "EXCEL.TANH"].includes(node.name) && args.length === 1) {
             const result = odfExcelTrig(node, args[0]!, context.environment.locale);
             visitFormula(result, child => xml.charge(Math.max(1, child.end - child.start)));
             return result;

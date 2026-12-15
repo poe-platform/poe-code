@@ -32,4 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 Octal and symbolic modes operate on the supplied filesystem's permission capabilities. Leading-minus modes such as `-r` remove permissions. If the umask leaves permissions that would otherwise be removed, the command applies the change, warns, and exits with status 1. Put `--` before the mode to accept the umask-filtered result without that warning, or use `a-w` to remove write permissions regardless of the umask. Recursive changes protect the virtual root by default; `--no-preserve-root` explicitly changes that policy. Metadata traversal and output quotas remain available through command options.
 
+With `-R`, `-H` follows command-line directory links (the default), `-L` follows directory links throughout the tree, and `-P` never traverses links. The last traversal option wins. `-h`/`--no-dereference` changes the link itself when the filesystem supports it; `--dereference` changes its target. These choices are independent of directory traversal, and `-R -P --dereference` is rejected. Reference files are always dereferenced. Directory cycles fail without unbounded traversal.
+
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

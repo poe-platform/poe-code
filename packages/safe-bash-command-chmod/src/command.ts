@@ -34,7 +34,20 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
       }
       return [argument];
     });
-    const parsed = options(args, "Rvcf", { recursive: "R", verbose: "v", changes: "c", silent: "f", quiet: "f", reference: "reference:" });
+    let traversal = "H";
+    let dereference: boolean | undefined;
+    const parsed = options(args, "RvcfHLPh", {
+      recursive: "R", verbose: "v", changes: "c", silent: "f", quiet: "f", reference: "reference:",
+      "no-dereference": "h", dereference: false,
+    }, false, undefined, undefined, option => {
+      if (option === "H" || option === "L" || option === "P") traversal = option;
+      if (option === "h" || option === "dereference") dereference = option === "dereference";
+    });
+    if (parsed.flags.has("R") && traversal === "P") {
+      if (dereference) throw new UsageError("-R --dereference requires either -H or -L");
+      dereference = false;
+    }
+    if (dereference === undefined && traversal === "L") dereference = true;
     const reference = value(parsed, "reference");
     if (reference !== undefined && modeOptions.length) throw new UsageError("cannot combine mode and --reference options");
     requireOperands(parsed.operands, reference === undefined && !modeOptions.length ? 2 : 1);
@@ -49,21 +62,43 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
     if (referenceStat && referenceStat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", message: "reference mode unavailable" });
     const referenceMode = referenceStat?.mode === undefined ? undefined : referenceStat.mode & 0o7777;
     let exitCode = 0;
+    const ancestors = new Set<FuseEntry["ino"]>();
     const visit = async (path: string, display: string, depth: number, top: boolean, retained?: FuseEntry): Promise<void> => {
       await budget.step(depth);
       const resolved = retained ? undefined : await resolveFusePath(fs, path, { followFinal: false, signal: context.signal });
       const link = retained ?? resolved!;
       let followed: Awaited<ReturnType<typeof resolveFusePath>> | undefined, failed = false;
+      let directory: FuseEntry | undefined;
       try {
-      if (link.attr.type === "symlink" && !top) return;
-      const entry = link.attr.type === "symlink" ? followed = await resolveFusePath(fs, path, { signal: context.signal }) : link;
+      let entry = link;
+      if (link.attr.type === "symlink") {
+        const follow = dereference ?? top;
+        const traverse = parsed.flags.has("R") && (traversal === "L" || traversal === "H" && top);
+        if (!follow && dereference === undefined && !traverse) return;
+        if (follow || traverse) {
+          try { followed = await resolveFusePath(fs, path, { signal: context.signal }); }
+          catch (error) { if (follow || codeOf(error) !== "ENOENT") throw error; }
+        }
+        if (follow) entry = followed!;
+        if (traverse && followed?.attr.type === "directory") directory = followed;
+      } else if (parsed.flags.has("R") && link.attr.type === "directory") directory = link;
+      if (preserveRoot && parsed.flags.has("R") && [entry, directory].some(item => item && (item.ino === fs.root || item.boundary === item.ino))) throw new FsError("EBUSY", { syscall: "chmod", path, message: "refusing recursive mode changes at virtual root" });
+      if (directory && ancestors.has(directory.ino)) {
+        directory = undefined;
+        throw new FsError("ELOOP", { syscall: "chmod", path, message: "circular directory structure" });
+      }
+      if (directory) ancestors.add(directory.ino);
       const stat = entry.attr;
       if (stat.mode === undefined) throw new FsError("ENOTSUP", { syscall: "chmod", path, message: "file mode unavailable" });
       const oldMode = stat.mode;
       const mode = referenceMode ?? change!(stat);
-      if (preserveRoot && parsed.flags.has("R") && (entry.ino === fs.root || entry.boundary === entry.ino)) throw new FsError("EBUSY", { syscall: "chmod", path, message: "refusing recursive mode changes at virtual root" });
       const apply = async () => {
-        await fs.setattr!(entry.ino, { mode }, undefined, { signal: context.signal });
+        try { await fs.setattr!(entry.ino, { mode }, undefined, { signal: context.signal }); }
+        catch (error) {
+          if (stat.type !== "symlink" || codeOf(error) !== "ENOTSUP") throw error;
+          if (parsed.flags.has("v")) await budget.output(`neither symbolic link '${display}' nor referent has been changed\n`);
+          return;
+        }
         if (parsed.flags.has("v") || parsed.flags.has("c") && mode !== (oldMode & 0o7777)) {
           await budget.output(`mode of '${display}' ${mode === (oldMode & 0o7777) ? "retained as" : "changed from " + (oldMode & 0o7777).toString(8).padStart(4, "0") + " (" + permissionString(oldMode, stat.type).slice(1) + ") to"} ${mode.toString(8).padStart(4, "0")} (${permissionString(mode, stat.type).slice(1)})\n`);
         }
@@ -73,19 +108,19 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
           await diagnostic(context, new UsageError(`'${display}': new permissions are ${permissionString(mode, stat.type).slice(1)}, not ${permissionString(expectedMode, stat.type).slice(1)}`));
         }
       };
-      const deferred = stat.type === "directory" && parsed.flags.has("R") && (oldMode & 0o777 & ~mode) !== 0;
+      const deferred = stat.type === "directory" && directory !== undefined && (oldMode & 0o777 & ~mode) !== 0;
       if (!deferred) await apply();
-      if (stat.type === "directory" && parsed.flags.has("R")) {
-        const handle = await fs.opendir(entry.ino, { signal: context.signal });
+      if (directory) {
+        const handle = await fs.opendir(directory.ino, { signal: context.signal });
         try {
           let offset = 0n;
           while (true) {
-            const page = await fs.readdir(entry.ino, handle, offset, Math.min(128, budget.remainingEntries + 1), { signal: context.signal });
+            const page = await fs.readdir(directory.ino, handle, offset, Math.min(128, budget.remainingEntries + 1), { signal: context.signal });
             if (page.entries.length > budget.remainingEntries) throw new FsError("EFBIG", { message: "metadata traversal limit exceeded" });
             for (const child of page.entries) {
               const name = new TextDecoder("utf-8", { fatal: true }).decode(child.name);
               try {
-                const retained = await fs.lookup(entry.ino, child.name, { signal: context.signal });
+                const retained = await fs.lookup(directory.ino, child.name, { signal: context.signal });
                 let failed = false;
                 try { await visit(`${path.endsWith("/") ? path.slice(0, -1) : path}/${name}`, `${display.endsWith("/") ? display.slice(0, -1) : display}/${name}`, depth + 1, false, retained); }
                 catch (error) { failed = true; throw error; }
@@ -95,11 +130,12 @@ export function createChmodCommand(configuration: MetadataCommandsOptions = {}) 
             }
             if (page.eof) break;
           }
-        } finally { await fs.releasedir(entry.ino, handle); }
+        } finally { await fs.releasedir(directory.ino, handle); }
       }
       if (deferred) await apply();
       } catch (error) { failed = true; throw error; }
       finally {
+        if (directory) ancestors.delete(directory.ino);
         const retired = await Promise.allSettled([...(followed ? [followed.forget()] : []), ...(resolved ? [resolved.forget()] : [])]);
         const failure = retired.find(result => result.status === "rejected");
         if (!failed && failure?.status === "rejected") await Promise.reject(failure.reason);

@@ -5,6 +5,7 @@ import {createMemoryFuseFileSystem} from "@poe-code/safe-fs";
 import {PdfDocument,cosArray,cosNumber,dictSet,cosDict,cosName,cosString} from "@poe-code/pdf-ast";
 import {createCommandArguments} from "safe-bash-contracts";
 import {createPdftocairoCommand,runPdftocairoCli,runPdftocairoCliSync} from "./index.js";
+import {readFileSync} from "node:fs";
 function input(form=false){const doc=PdfDocument.create();doc.setTitle("Title");doc.setAuthor("Author");doc.setSubject("Subject");doc.setKeywords("Keywords");doc.setCreator("Creator");doc.setProducer("Producer");
  for(let i=0;i<3;i++){const page=doc.addPage([120+i*10,160]);page.drawText(`Page ${i+1}`,{x:10,y:100});if(i===1)dictSet(page.pageDict,"Rotate",cosNumber(90));if(i===2)dictSet(page.pageDict,"CropBox",cosArray([2,3,90,130].map(v=>cosNumber(v))));
  if(form){const ref=doc.cos.allocateObject(cosDict({FT:cosName("Tx"),T:cosString(`field${i}`),V:cosString("value"),Subtype:cosName("Widget"),Rect:cosArray([10,20,60,40].map(v=>cosNumber(v)))}));dictSet(page.pageDict,"Annots",cosArray([ref]));const root=doc.cos.resolveDict(doc.cos.rootRef)!;const current=doc.cos.resolveDict(root.entries.find(e=>e.key.decoded==="AcroForm")?.value);if(current)(current.entries.find(e=>e.key.decoded==="Fields")!.value as ReturnType<typeof cosArray>).items.push(ref);else dictSet(root,"AcroForm",cosDict({Fields:cosArray([ref])}));}}
@@ -46,9 +47,41 @@ for(const format of ['ps','eps'])it.each([[],['-f','2','-l','3'],['-o'],['-e'],[
  expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(expected.exitCode);expect(f.error()).toBe(expected.stderr);if(files.has(`out.${format}`))expect(await readFuseFile(f.fs, `/out.${format}`)).toEqual(files.get(`out.${format}`));expect(await readFuseDirectory(f.fs, '/scratch')).toEqual([]);
 });
 for(const format of ['ps','eps'])it(`streams ${format} from reused stdin and cleans sink failures`,async()=>{
- const bytes=input(),args=[`-${format}`,'-r','36','-','-'],expected=await runPdftocairoCli(args,new Map([['-',bytes]])),f=await fixture(bytes,args,true);
+ const bytes=input(),args=[`-${format}`,'-r','36','-f','2','-l','2','-','-'],expected=await runPdftocairoCli(args,new Map([['-',bytes]])),f=await fixture(bytes,args,true);
  expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(0);expect(new Uint8Array(Buffer.concat(f.stdout))).toEqual(expected.stdoutBytes);expect(await readFuseDirectory(f.fs, '/scratch')).toEqual([]);
- const failure=await fixture(bytes,[`-${format}`,'-r','36','in.pdf','-']),reason=new Error('sink failed');failure.context.stdout.write=async()=>{throw reason;};await expect(createPdftocairoCommand().execute(failure.context)).rejects.toBe(reason);expect(await readFuseDirectory(failure.fs, '/scratch')).toEqual([]);
+ const failure=await fixture(bytes,[`-${format}`,'-r','36','-f','2','-l','2','in.pdf','-']),reason=new Error('sink failed');failure.context.stdout.write=async()=>{throw reason;};await expect(createPdftocairoCommand().execute(failure.context)).rejects.toBe(reason);expect(await readFuseDirectory(failure.fs, '/scratch')).toEqual([]);
+});
+
+it.each([
+ [], ["-f","1","-l","2"], ["-l","99"],
+ ["-f","1","-l","2","-e"], ["-o"], ["-o","-e"], ["-q"],
+].map(flags=>({flags})))("rejects retained multi-page EPS $flags before publication",async({flags})=>{
+ const bytes=new Uint8Array(readFileSync(new URL("./fixtures/eps-range.pdf",import.meta.url)));
+ for(const output of ["out.eps","-"]){
+  const f=await fixture(bytes,["-eps","-r","72",...flags,"in.pdf",output]);
+  const existing=new TextEncoder().encode("KEEP");await writeFuseFile(f.fs,"/out.eps",existing);
+  expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(99);
+  expect(f.error()).toBe("EPS files can only contain one page.\n");
+  expect(f.stdout).toEqual([]);
+  expect(await readFuseFile(f.fs,"/out.eps")).toEqual(existing);
+  expect(await readFuseFile(f.fs,"/in.pdf")).toEqual(bytes);
+  expect(await readFuseDirectory(f.fs,"/scratch")).toEqual([]);
+ }
+});
+
+it.each([
+ ["-f","2","-l","2"], ["-f","2","-l","99"], ["-f","2"], ["-f","2","-e"],
+].map(flags=>({flags})))("retains the single clamped EPS page $flags",async({flags})=>{
+ const bytes=new Uint8Array(readFileSync(new URL("./fixtures/eps-range.pdf",import.meta.url)));
+ for(const output of ["out.eps","-"]){
+  const f=await fixture(bytes,["-eps","-r","72",...flags,"in.pdf",output]);
+  expect((await createPdftocairoCommand().execute(f.context)).exitCode).toBe(0);
+  expect(f.error()).toBe("");
+  const text=new TextDecoder().decode(output==="-"?new Uint8Array(Buffer.concat(f.stdout)):await readFuseFile(f.fs,"/out.eps"));
+  expect(text).toContain("%%Pages: 1\n");
+  expect(text.split("colorimage\n")[1]!.split("\ngrestore")[0]!.split("\n").join("")).toBe("0000ff".repeat(60*40));
+  expect(await readFuseDirectory(f.fs,"/scratch")).toEqual([]);
+ }
 });
 
 

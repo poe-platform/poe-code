@@ -12485,6 +12485,9 @@ pub fn cmd_pdftoppm(
         };
         return err_out(&msg, 99);
     }
+    if fmt == "EPS" && first_p != end_p {
+        return err_out("EPS files can only contain one page.\n", 99);
+    }
     if matches!(fmt, "SVG" | "EPS" | "PS" | "PDF") {
         let pfx = prefix_arg.unwrap_or("out");
         let dst_rel = if pfx.ends_with(&format!(".{ext}")) {

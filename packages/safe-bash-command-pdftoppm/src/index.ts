@@ -401,6 +401,9 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
                     : `Command Line Error: Wrong page range given: the first page (${firstPage}) can not be after the last page (${endPage}).\n`,
             };
         }
+        if (format === "eps" && firstPage !== endPage) {
+            return { exitCode: 99, stdout: "", stderr: "EPS files can only contain one page.\n" };
+        }
         const selectedIndices: number[] = [];
         for (let p = firstPage; p <= endPage; p++) {
             yield;

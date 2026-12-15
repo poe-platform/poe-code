@@ -32,6 +32,10 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
   catch(error){signal.throwIfAborted();if(!(error instanceof PdfError)||error.code==="E_LIMIT"||error.code==="E_CANCELLED")throw error;return await diagnostic(`PDF Error: ${error.message}\n`,1);}
   const total=count,last=plan.lastPage>0?Math.min(total,plan.lastPage):total;
   if(plan.firstPage>total||plan.firstPage>last)return await diagnostic(`Command Line Error: Wrong page range given: the first page (${plan.firstPage}) can not be after the last page (${last}).\n`,99);
+  if(plan.format==="eps"&&plan.firstPage!==last){
+   await writeBytes(context.stderr,encoder.encode("EPS files can only contain one page.\n"),signal);
+   return {exitCode:99};
+  }
   const retained=document;
   async function* selections(){for(let page=plan.firstPage;page<=last;page++){await yieldTurn(signal);if(plan.oddOnly&&page%2===0||plan.evenOnly&&page%2===1)continue;yield {document:retained,indices:[page-1]};}}
   if(plan.format==="pdf"){

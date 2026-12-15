@@ -431,9 +431,9 @@ type Stmt =
   | { kind: "define"; name: string; void: boolean; params: { name: string; array: boolean; reference: boolean }[]; body: Stmt };
 
 class BcParser {
-  private voidFunction = false;
   private pos = 0;
   private errorLine = 1;
+  private voidFunction = false;
   constructor(private readonly tokens: readonly Token[]) {}
 
   private peek(): Token | undefined {
@@ -511,17 +511,17 @@ class BcParser {
         while (this.matchPunct(";")) { /* Consume statement separators. */ }
       }
       return { kind: "block", stmts };
-      const isVoid = this.matchId("void");
     }
     if (this.matchId("define")) {
+      const isVoid = this.matchId("void");
       const nameTok = this.next();
       if (nameTok?.type !== "id") throw new SyntaxError("expected function name after define");
       if (!this.matchPunct("(")) throw new SyntaxError("expected '(' after function name");
       const params: Extract<Stmt, { kind: "define" }>["params"] = [];
-          const reference = this.peek()?.type === "op" && this.peek()?.value === "*";
-          if (reference) this.next();
       if (!this.matchPunct(")")) {
         while (true) {
+          const reference = this.peek()?.type === "op" && this.peek()?.value === "*";
+          if (reference) this.next();
           const p = this.next();
           if (p?.type !== "id") throw new SyntaxError("expected parameter name");
           const array = this.matchPunct("[");
@@ -597,9 +597,9 @@ class BcParser {
     if (this.matchId("return")) {
       const next = this.peek();
       if (!next || (next.type === "punct" && ((next.value ?? "") === ";" || (next.value ?? "") === "}"))) {
-      if (this.voidFunction) throw new SyntaxError("return expression in a void function");
         return { kind: "return" };
       }
+      if (this.voidFunction) throw new SyntaxError("return expression in a void function");
       return { kind: "return", value: this.parseExpr() };
     }
     if (this.matchId("break")) return { kind: "break" };
@@ -1081,6 +1081,7 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
           }
           const fn = funcs.get(expr.name);
           if (!fn) throw new Error(`Function ${expr.name} not defined.`);
+          if (fn.void && !statement) throw new ArithmeticError("void function used where a value is required");
           if (callStack.length >= limits.maxRecursionDepth) throw new Error(`bc function recursion depth exceeded (${limits.maxRecursionDepth})`);
           const frame = { ibase, scalars: new Map<string, DecimalValue>(), arrays: new Map<string, Map<string, DecimalValue>>() };
           if (args.length !== fn.params.length) throw new Error(`Function ${expr.name} argument count mismatch.`);
@@ -1120,7 +1121,6 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
 
     const execStmt = async (stmt: Stmt): Promise<void> => {
       { const p = tick(); if (p) await p; }
-          if (fn.void && !statement) throw new ArithmeticError("void function used where a value is required");
       switch (stmt.kind) {
         case "define":
           funcs.set(stmt.name, stmt);

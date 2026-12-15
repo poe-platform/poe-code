@@ -1,6 +1,68 @@
 use super::fax;
 
-pub(super) use terminal_png_rust::tiff::{signature, Tiff};
+pub(super) use terminal_png_rust::tiff::{Tiff, signature};
+
+pub(super) fn big_signature(bytes: &[u8]) -> bool {
+    matches!(bytes.get(..4), Some(b"II+\0" | b"MM\0+"))
+}
+
+fn offset(bytes: &[u8], little: bool) -> Result<usize, &'static str> {
+    let value = if little {
+        bytes.iter().rev().fold(0u64, |n, b| n << 8 | u64::from(*b))
+    } else {
+        bytes.iter().fold(0u64, |n, b| n << 8 | u64::from(*b))
+    };
+    usize::try_from(value).map_err(|_| "Invalid or truncated TIFF image")
+}
+
+pub(super) fn directories(bytes: &[u8], limit: usize) -> Result<Vec<usize>, &'static str> {
+    if !big_signature(bytes) {
+        return Tiff::directories(bytes, limit).map_err(|error| {
+            if error == "Invalid or truncated TIFF image" {
+                // Keep the first directory's more specific metadata diagnostic.
+                header(bytes, None).err().unwrap_or(error)
+            } else {
+                error
+            }
+        });
+    }
+    mcp_protocol_rust::cooperate::block_on(async {
+        let invalid = "Invalid or truncated TIFF image";
+        let little = bytes.starts_with(b"II");
+        if offset(bytes.get(4..6).ok_or(invalid)?, little)? != 8
+            || offset(bytes.get(6..8).ok_or(invalid)?, little)? != 0
+        {
+            return Err(invalid);
+        }
+        let mut directory = offset(bytes.get(8..16).ok_or(invalid)?, little)?;
+        let mut directories = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        while directory != 0 {
+            mcp_protocol_rust::cooperate::yield_now().await;
+            if directories.len() >= limit / (4 * size_of::<usize>()) {
+                return Err("image exceeds memory budget");
+            }
+            if directory < 16 || !seen.insert(directory) {
+                return Err(invalid);
+            }
+            let dir = bytes.get(directory..).ok_or(invalid)?;
+            let count = offset(dir.get(..8).ok_or(invalid)?, little)?;
+            let end = count
+                .checked_mul(20)
+                .and_then(|n| n.checked_add(8))
+                .ok_or(invalid)?;
+            let next = dir
+                .get(end..end.checked_add(8).ok_or(invalid)?)
+                .ok_or(invalid)?;
+            directories.push(directory);
+            directory = offset(next, little)?;
+        }
+        if directories.is_empty() {
+            return Err(invalid);
+        }
+        Ok(directories)
+    })
+}
 
 pub(super) struct Header {
     pub width: u32,
@@ -8,58 +70,132 @@ pub(super) struct Header {
     pub depth: u8,
     pub samples: u8,
     pub density: u32,
+    pub resolution: super::magick_density::Resolution,
 }
 
 // Metadata inspection borrows directory fields without admitting a pixel buffer
 // or requiring the pixel decoder to support the file's compression/profile.
-pub(super) fn header(bytes: &[u8]) -> Result<Header, &'static str> {
+pub(super) fn header(bytes: &[u8], directory: Option<usize>) -> Result<Header, &'static str> {
     mcp_protocol_rust::cooperate::block_on(async {
         let invalid = "Invalid or truncated TIFF image";
-        if !signature(bytes) { return Err(invalid); }
+        let big = big_signature(bytes);
+        if !signature(bytes) && !big {
+            return Err(invalid);
+        }
         let little = bytes.starts_with(b"II");
-        let directory = word(bytes.get(4..8).ok_or(invalid)?, little) as usize;
-        if directory < 8 { return Err(invalid); }
+        let (header_size, count_size, entry_size, offset_size) =
+            if big { (16, 8, 20, 8) } else { (8, 2, 12, 4) };
+        let directory = match directory {
+            Some(directory) => directory,
+            None => offset(
+                bytes
+                    .get(header_size - offset_size..header_size)
+                    .ok_or(invalid)?,
+                little,
+            )?,
+        };
+        if directory < header_size {
+            return Err(invalid);
+        }
         let dir = bytes.get(directory..).ok_or(invalid)?;
-        let count = word(dir.get(..2).ok_or(invalid)?, little) as usize;
-        let entries = dir.get(2..2 + count * 12).ok_or(invalid)?;
+        let count = offset(dir.get(..count_size).ok_or(invalid)?, little)?;
+        let end = count
+            .checked_mul(entry_size)
+            .and_then(|n| n.checked_add(count_size))
+            .ok_or(invalid)?;
+        let entries = dir.get(count_size..end).ok_or(invalid)?;
         let mut values = [None; 6];
-        for entry in entries.as_chunks::<12>().0 {
+        let mut resolution = super::magick_density::Resolution::default();
+        let mut resolution_unit = 1;
+        for entry in entries.chunks_exact(entry_size) {
             mcp_protocol_rust::cooperate::yield_now().await;
             let tag = word(&entry[..2], little);
             let kind = word(&entry[2..4], little);
             let stride = match kind {
                 1 | 2 | 6 | 7 => 1,
                 3 | 8 => 2,
-                4 | 9 | 11 => 4,
-                5 | 10 | 12 => 8,
+                4 | 9 | 11 | 13 => 4,
+                5 | 10 | 12 | 16 | 17 | 18 => 8,
                 _ => return Err(invalid),
             };
-            let count = word(&entry[4..8], little) as usize;
-            let size = count.checked_mul(stride).filter(|&n| n > 0).ok_or(invalid)?;
-            let field = if size <= 4 {
-                &entry[8..8 + size]
+            let count = offset(&entry[4..4 + offset_size], little)?;
+            let size = count
+                .checked_mul(stride)
+                .filter(|&n| n > 0)
+                .ok_or(invalid)?;
+            let value = &entry[4 + offset_size..];
+            let field = if size <= offset_size {
+                &value[..size]
             } else {
-                let offset = word(&entry[8..], little) as usize;
-                if offset < 8 { return Err(invalid); }
-                bytes.get(offset..offset.checked_add(size).ok_or(invalid)?).ok_or(invalid)?
-            };
-            if let Some(index) = [256, 257, 258, 262, 277, 259].iter().position(|&t| t == tag) {
-                if !matches!(kind, 3 | 4) || tag != 258 && count != 1 || values[index].is_some() {
+                let start = offset(value, little)?;
+                if start < header_size {
                     return Err(invalid);
                 }
-                values[index] = Some(word(&field[..stride], little));
+                bytes
+                    .get(start..start.checked_add(size).ok_or(invalid)?)
+                    .ok_or(invalid)?
+            };
+            if let Some(index) = [256, 257, 258, 262, 277, 259]
+                .iter()
+                .position(|&t| t == tag)
+            {
+                if !matches!(kind, 3 | 4 | 16)
+                    || tag != 258 && count != 1
+                    || values[index].is_some()
+                {
+                    return Err(invalid);
+                }
+                values[index] =
+                    Some(u32::try_from(offset(&field[..stride], little)?).map_err(|_| invalid)?);
+            }
+            if matches!(tag, 282 | 283) && kind == 5 && count == 1 {
+                let denominator = word(&field[4..8], little);
+                if denominator != 0 {
+                    let value = f64::from(word(&field[..4], little)) / f64::from(denominator);
+                    if tag == 282 {
+                        resolution.x = value;
+                    } else {
+                        resolution.y = value;
+                    }
+                    resolution.present = true;
+                }
+            } else if tag == 296 && kind == 3 && count == 1 {
+                resolution_unit = match word(field, little) {
+                    2 => 1,
+                    3 => 2,
+                    _ => 0,
+                };
             }
         }
         let [width, height, depth, photo, samples, compression] = values;
         let (width, height) = (width.unwrap_or(0), height.unwrap_or(0));
-        if width == 0 || height == 0 { return Err("Invalid TIFF dimensions"); }
-        dir.get(2 + count * 12..6 + count * 12).ok_or(invalid)?;
-        let depth = u8::try_from(depth.unwrap_or(if matches!(compression, Some(6 | 7)) { 8 } else { 1 })).ok().filter(|&n| n > 0).ok_or(invalid)?;
+        if width == 0 || height == 0 {
+            return Err("Invalid TIFF dimensions");
+        }
+        dir.get(end..end.checked_add(offset_size).ok_or(invalid)?)
+            .ok_or(invalid)?;
+        let depth = u8::try_from(depth.unwrap_or(if matches!(compression, Some(6 | 7)) {
+            8
+        } else {
+            1
+        }))
+        .ok()
+        .filter(|&n| n > 0)
+        .ok_or(invalid)?;
         let samples = u8::try_from(samples.unwrap_or(if photo.unwrap_or(2) <= 1 { 1 } else { 3 }))
-            .ok().filter(|&n| n > 0).ok_or(invalid)?;
-        let density = terminal_png_rust::image_header::exif(bytes)
-            .and_then(|(density, _)| density).unwrap_or(72).max(1);
-        Ok(Header { width, height, depth, samples, density })
+            .ok()
+            .filter(|&n| n > 0)
+            .ok_or(invalid)?;
+        if resolution.present { resolution.unit = resolution_unit; }
+        let density = resolution.dpi(72)[0];
+        Ok(Header {
+            width,
+            height,
+            depth,
+            samples,
+            density,
+            resolution,
+        })
     })
 }
 

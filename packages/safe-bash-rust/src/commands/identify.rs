@@ -38,7 +38,7 @@ pub(super) fn operand(name: &str) -> (&str, f64) {
 
 pub(super) fn format(
     mut template: &str,
-    (file, scene): (&str, f64),
+    (file, scene, count): (&str, f64, usize),
     (meta, depth, channels, resolution): (&ImageMeta, u8, u8, super::magick_density::Resolution),
     size: usize,
     out: &mut String,
@@ -114,7 +114,7 @@ pub(super) fn format(
             "%U" => units.into(),
             "%C" | "%[compression]" => compression.into(),
             "%Q" | "%[quality]" => "92".into(),
-            "%n" => "1".into(),
+            "%n" => count.to_string().into(),
             "%s" if !scene.is_finite() => "Infinity".into(),
             "%s" if scene >= 1e21 => format!("{scene:e}").replace('e', "e+").into(),
             "%s" => scene.to_string().into(),

@@ -10,7 +10,7 @@ struct ImageMeta {
 impl ImageMeta {
     fn has_alpha(&self, channels: u8) -> bool {
         matches!(channels, 2 | 4) && self.cs != "CMYK"
-            || self.fmt == "TIFF" && self.cs == "Gray" && channels == 3
+            || matches!(self.fmt.as_str(), "TIFF" | "TIFF64") && self.cs == "Gray" && channels == 3
     }
 }
 
@@ -442,7 +442,7 @@ fn inspect_raster(
         let h = webp::header(bytes)?;
         (8, if h.alpha { 4 } else { 3 }, h.density)
     } else if tiff::signature(bytes) {
-        let im = tiff::header(bytes)?;
+        let im = tiff::header(bytes, None)?;
         meta.w = im.width;
         meta.h = im.height;
         meta.fmt = "TIFF".into();
@@ -15606,7 +15606,13 @@ fn cmd_compare(args: &[String], cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSy
     }
 }
 
-fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {
+fn cmd_identify(
+    args: &[String],
+    stdin: &str,
+    cwd: &str,
+    fs: &dyn crate::vfs::fuse::FuseFileSystem,
+    budget: &crate::ExecutionBudget,
+) -> BuiltinOutcome {
     if let Some(list_out) = try_magick_list_option(args) {
         return list_out;
     }
@@ -15638,7 +15644,7 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             i += 1;
             continue;
         }
-        if !a.starts_with('-') || a == "-" {
+        if !a.starts_with('-') || magick_stack::input_spec(a).0 == "-" {
             files.push(args[i].clone());
         }
         i += 1;
@@ -15650,7 +15656,13 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
     let mut err_buf = String::new();
     let mut exit_code = 0;
     for f in &files {
-        let operand = identify::operand(f);
+        let (base, modifier) = magick_stack::input_spec(f);
+        let path = if matches!(modifier, magick_stack::Modifier::Pages(_)) {
+            base
+        } else {
+            f
+        };
+        let operand = (identify::operand(path).0, identify::operand(f).1);
         let full = crate::vfs::path::absolute_operand(cwd, operand.0);
         let data = if operand.0 == "-" {
             let bytes = crate::vfs::stream_string_to_bytes(stdin);
@@ -15668,7 +15680,9 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             Ok(data) => data,
             Err(reason) => {
                 if !ping || reason.starts_with("ENOENT:") {
-                    err_buf.push_str(&format!("identify: unable to open image '{f}': No such file or directory\n"));
+                    err_buf.push_str(&format!(
+                        "identify: unable to open image '{f}': No such file or directory\n"
+                    ));
                 } else {
                     err_buf.push_str(&format!("identify: unable to read image '{f}': {reason}\n"));
                 }
@@ -15676,70 +15690,181 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                 continue;
             }
         };
-        let (mut meta, depth, channels, dpi) = match inspect_raster(&bytes, &full, budget.limits.max_input_bytes)
-        {
-            Ok(info) => info,
-            Err(reason) => {
-                err_buf.push_str(&format!(
-                    "identify: improper image header '{f}': {reason}\n"
-                ));
-                exit_code = 1;
-                continue;
+        let directories = if tiff::signature(&bytes) || tiff::big_signature(&bytes) {
+            match tiff::directories(&bytes, budget.limits.max_input_bytes) {
+                Ok(directories) => Some(directories),
+                Err(reason) => {
+                    err_buf.push_str(&format!(
+                        "identify: improper image header '{f}': {reason}\n"
+                    ));
+                    exit_code = 1;
+                    continue;
+                }
             }
-        };
-        // identify reports loaded HEIF geometry; other callers retain stored dimensions.
-        if matches!(meta.fmt.as_str(), "AVIF" | "HEIC" | "HEIF")
-            && matches!(heif::header(&bytes).orientation, Some(5..=8))
-        {
-            std::mem::swap(&mut meta.w, &mut meta.h);
-        }
-        let display_depth = if depth < 8 { 1 } else { depth };
-        let space = if depth == 16 && matches!(meta.fmt.as_str(), "PNG" | "TIFF") {
-            "sRGB"
         } else {
-            &meta.cs
+            None
         };
-        let resolution = magick_density::Resolution::read(&bytes, dpi);
-        if let Some(ref fmt_str) = fmt_opt {
-            if let Err(e) = identify::format(
-                fmt_str,
-                operand,
-                (&meta, depth, channels, resolution),
-                size,
-                &mut out,
-                budget.limits.max_output_bytes,
-            ) {
-                return err_out(&format!("identify: {e}\n"), 1);
-            }
-        } else if verbose {
-            let details = if png_pixels::still_format(&bytes).is_some() {
-                let entropy = if ping {
-                    String::new()
-                } else {
-                    match png_pixels::Raster::decode(&bytes, budget.limits.max_input_bytes) {
-                        Ok(image) => format!("  Entropy: {:.4}\n", image.entropy()),
-                        Err(reason) => {
-                            err_buf.push_str(&format!(
-                                "identify: improper image header '{f}': {reason}\n"
-                            ));
+        let frames = match (&directories, modifier) {
+            (Some(directories), magick_stack::Modifier::Pages(spec)) => {
+                match magick_stack::indices(
+                    spec,
+                    directories.len(),
+                    budget.limits.max_input_bytes,
+                    false,
+                ) {
+                    Ok(frames) if !frames.is_empty() => {
+                        if spec.split(',').any(|part| {
+                            part.trim().parse::<f64>().is_ok_and(|n| {
+                                let index = if n < 0. {
+                                    directories.len() as f64 + n
+                                } else {
+                                    n
+                                };
+                                !(0. ..directories.len() as f64).contains(&index)
+                            })
+                        }) {
+                            err_buf.push_str(&format!("identify: invalid image index '{f}'\n"));
                             exit_code = 1;
-                            continue;
                         }
+                        frames
                     }
-                };
-                let alpha = if meta.has_alpha(channels) { "True" } else { "False" };
-                format!("  Channels: {channels}\n  Alpha: {alpha}\n  Filesize: {size}B\n{entropy}")
+                    result => {
+                        let reason = result.err().unwrap_or("invalid image index");
+                        err_buf.push_str(&format!("identify: {reason} '{f}'\n"));
+                        exit_code = 1;
+                        continue;
+                    }
+                }
+            }
+            (Some(directories), _) => (0..directories.len()).collect(),
+            (None, _) => vec![0],
+        };
+        for &frame in &frames {
+            mcp_protocol_rust::cooperate::block_on(mcp_protocol_rust::cooperate::yield_now());
+            let info = if let Some(ref directories) = directories {
+                tiff::header(&bytes, Some(directories[frame])).map(|header| {
+                    let meta = ImageMeta {
+                        fmt: if tiff::big_signature(&bytes) { "TIFF64" } else { "TIFF" }.into(),
+                        w: header.width,
+                        h: header.height,
+                        cs: if header.samples < 3 { "Gray" } else { "sRGB" }.into(),
+                        exif: BTreeMap::new(),
+                    };
+                    (
+                        meta,
+                        header.depth,
+                        if header.samples == 2 {
+                            3
+                        } else {
+                            header.samples
+                        },
+                        header.resolution,
+                    )
+                })
             } else {
-                format!("  Filesize: {size}B\n")
+                inspect_raster(&bytes, &full, budget.limits.max_input_bytes).map(
+                    |(meta, depth, channels, dpi)| {
+                        (
+                            meta,
+                            depth,
+                            channels,
+                            magick_density::Resolution::read(&bytes, dpi),
+                        )
+                    },
+                )
             };
-            let ([x, y], units) = resolution.values();
-            out.push_str(&format!(
-                "Image: {f}\n  Format: {}\n  Geometry: {}x{}+0+0\n  Resolution: {x}x{y}\n  Units: {units}\n  Colorspace: {}\n  Depth: {display_depth}-bit\n{details}",
+            let (mut meta, depth, channels, resolution) = match info {
+                Ok(info) => info,
+                Err(reason) => {
+                    err_buf.push_str(&format!(
+                        "identify: improper image header '{f}': {reason}\n"
+                    ));
+                    exit_code = 1;
+                    break;
+                }
+            };
+            let display_name = if directories.is_some() && (frames.len() > 1 || frame != 0) {
+                format!("{}[{frame}]", operand.0)
+            } else {
+                f.clone()
+            };
+            // identify reports loaded HEIF geometry; other callers retain stored dimensions.
+            if matches!(meta.fmt.as_str(), "AVIF" | "HEIC" | "HEIF")
+                && matches!(heif::header(&bytes).orientation, Some(5..=8))
+            {
+                std::mem::swap(&mut meta.w, &mut meta.h);
+            }
+            let display_depth = if depth < 8 { 1 } else { depth };
+            let space = if depth == 16 && matches!(meta.fmt.as_str(), "PNG" | "TIFF" | "TIFF64") {
+                "sRGB"
+            } else {
+                &meta.cs
+            };
+            if let Some(ref fmt_str) = fmt_opt {
+                if let Err(e) = identify::format(
+                    fmt_str,
+                    (
+                        operand.0,
+                        if directories.is_some() {
+                            frame as f64
+                        } else {
+                            operand.1
+                        },
+                        frames.len(),
+                    ),
+                    (&meta, depth, channels, resolution),
+                    size,
+                    &mut out,
+                    budget.limits.max_output_bytes,
+                ) {
+                    return err_out(&format!("identify: {e}\n"), 1);
+                }
+            } else if verbose {
+                let details = if png_pixels::still_format(&bytes).is_some() {
+                    let entropy = if ping {
+                        String::new()
+                    } else {
+                        let decoded = if let Some(ref directories) = directories {
+                            tiff::Tiff::parse_directory(
+                                &bytes,
+                                directories[frame],
+                                budget.limits.max_input_bytes,
+                            )
+                            .and_then(|image| image.decode())
+                            .map(png_pixels::Raster::from)
+                        } else {
+                            png_pixels::Raster::decode(&bytes, budget.limits.max_input_bytes)
+                        };
+                        match decoded {
+                            Ok(image) => format!("  Entropy: {:.4}\n", image.entropy()),
+                            Err(reason) => {
+                                err_buf.push_str(&format!(
+                                    "identify: improper image header '{f}': {reason}\n"
+                                ));
+                                exit_code = 1;
+                                continue;
+                            }
+                        }
+                    };
+                    let alpha = if meta.has_alpha(channels) {
+                        "True"
+                    } else {
+                        "False"
+                    };
+                    format!(
+                        "  Channels: {channels}\n  Alpha: {alpha}\n  Filesize: {size}B\n{entropy}"
+                    )
+                } else {
+                    format!("  Filesize: {size}B\n")
+                };
+                let ([x, y], units) = resolution.values();
+                out.push_str(&format!(
+                "Image: {display_name}\n  Format: {}\n  Geometry: {}x{}+0+0\n  Resolution: {x}x{y}\n  Units: {units}\n  Colorspace: {}\n  Depth: {display_depth}-bit\n{details}",
                 meta.fmt, meta.w, meta.h, space
             ));
-        } else {
-            out.push_str(&format!(
-                "{f} {} {}x{} {}x{}+0+0 {display_depth}-bit {} {}B 0.000u 0:00.000\n",
+            } else {
+                out.push_str(&format!(
+                "{display_name} {} {}x{} {}x{}+0+0 {display_depth}-bit {} {}B 0.000u 0:00.000\n",
                 meta.fmt,
                 meta.w,
                 meta.h,
@@ -15748,6 +15873,10 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                 space,
                 size
             ));
+            }
+            if out.len() > budget.limits.max_output_bytes {
+                return err_out("identify: output byte limit exceeded\n", 1);
+            }
         }
     }
     BuiltinOutcome {

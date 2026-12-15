@@ -2,9 +2,9 @@
 //! the older raster density field is only the rounded DPI used by encoders.
 #[derive(Clone, Copy)]
 pub(super) struct Resolution {
-    x: f64,
-    y: f64,
-    unit: u8, // 0 unspecified, 1 pixels/inch, 2 pixels/cm, 3 pixels/meter (PNG/BMP)
+    pub(super) x: f64,
+    pub(super) y: f64,
+    pub(super) unit: u8, // 0 unspecified, 1 pixels/inch, 2 pixels/cm, 3 pixels/meter (PNG/BMP)
     pub present: bool,
 }
 impl Default for Resolution {

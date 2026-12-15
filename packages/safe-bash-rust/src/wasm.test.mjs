@@ -27336,3 +27336,5 @@ import "./yq-map-values.wasm.test.mjs";
 import "./yq-to-number-float.wasm.test.mjs";
 
 import "./numfmt-compatibility.wasm.test.mjs";
+
+import "./identify-tiff-frames.wasm.test.mjs";

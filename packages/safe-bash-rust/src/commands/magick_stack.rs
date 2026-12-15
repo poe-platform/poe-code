@@ -400,7 +400,7 @@ pub(super) fn first_page(spec: &str, len: usize) -> usize {
     page_index(range(first).map_or(first, |(a, _)| a), len)
 }
 
-fn indices(spec: &str, len: usize, limit: usize, clamp: bool) -> Result<Vec<usize>, &'static str> {
+pub(super) fn indices(spec: &str, len: usize, limit: usize, clamp: bool) -> Result<Vec<usize>, &'static str> {
     let mut out = Vec::new();
     if len == 0 {
         return Ok(out);
@@ -408,6 +408,13 @@ fn indices(spec: &str, len: usize, limit: usize, clamp: bool) -> Result<Vec<usiz
     let resolve = |v: f64| if v < 0. { len as f64 + v } else { v };
     for part in spec.split(',').map(str::trim) {
         if let Some((a, b)) = range(part) {
+            if !clamp {
+                let start = resolve(a.parse().unwrap_or(f64::INFINITY));
+                let end = resolve(b.parse().unwrap_or(f64::INFINITY));
+                if start.min(end) >= len as f64 || start.max(end) < 0. {
+                    continue;
+                }
+            }
             let (a, b) = (page_index(a, len), page_index(b, len));
             if out.len().saturating_add(a.abs_diff(b) + 1) > limit / size_of::<usize>() {
                 return Err("frame index exceeds memory budget");

@@ -26,7 +26,8 @@ async function convert(input: Uint8Array, route: Route) {
   } finally { await fs.destroy(); }
 }
 // Baselines recorded from @matbee/libreoffice-converter 2.7.2 WASM.
-// Existing output supplies independent glyph/font/size/horizontal controls.
+// Own-output glyph/font/size/horizontal controls include the integer RTL
+// origin correction verified independently by docx-bidi-width-origin.test.ts.
 for (const route of ["command", "file", "async", "sync"] as const)
 for (const sample of recorded.filter(sample => route === "command" || sample.name.includes("hebrew-11")))
 it(`retains primary CTL body metrics: ${sample.name} (${route})`, async () => {

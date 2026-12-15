@@ -32,7 +32,7 @@ it.each([4, 8])("indexes %i source pages once across reversed and duplicate batc
       expect(walks).toHaveBeenCalledTimes(1);
       expect(yielded).toBe(count);
       expect(parent?.kind).toBe("ref");
-      if (parent?.kind === "ref") expect(reads.mock.calls.filter(([number]) => number === parent.objectNumber)).toHaveLength(2);
+      if (parent?.kind === "ref") expect(reads.mock.calls.filter(([number]) => number === parent.objectNumber)).toHaveLength(1);
     } finally { await copy.close(); }
   } finally { await document.close(); await file.close(); }
   expect(memoryBudget.liveBytes).toBe(0);

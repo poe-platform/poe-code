@@ -66,8 +66,10 @@ for (const [rule, line, baseline, pitch, controlHeight] of [
   const height = controlHeight + delta;
   const pages = await generated(paragraph(["A", "B", "C"], undefined, `w:line="${line}" w:lineRule="${rule}"`), height);
   assert.deepEqual(pages.map(page => page.map(glyph => glyph.unicode).join("")), delta === -0.5 ? ["AB", "C"] : ["ABC"]);
+  // DOCX page dimensions are rounded to hundredths of a millimeter.
+  const pageHeight = Math.round(height * 2540 / 72) * 72 / 2540;
   for (const page of pages) for (const [index, glyph] of page.entries()) {
-    assert.ok(Math.abs(glyph.baselineY - (height - baseline - index * pitch)) < 0.002);
+    assert.ok(Math.abs(glyph.baselineY - (pageHeight - baseline - index * pitch)) < 0.002);
     assert.equal(glyph.fontSize, 12);
     assert.ok(glyph.bbox[1] >= 36 - 0.002);
   }

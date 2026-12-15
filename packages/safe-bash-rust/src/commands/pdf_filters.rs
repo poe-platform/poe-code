@@ -318,7 +318,9 @@ fn flate(bytes: &[u8], limit: usize, memory: &Memory, recovery: Option<&super::F
     let payload = if raw_zlib { zlib.unwrap() } else { bytes };
     let mut checksum = 1;
     let (output, consumed) = if memory.is_some() || recovery.is_some() {
-        if let Some(owner) = memory { owner.reserve(65536 + 4096 + std::mem::size_of::<zlib_rs::Inflate>())?; }
+        let _scratch = memory.as_ref().map(|owner| owner.reserve_temporary(
+            65536 + 4096 + std::mem::size_of::<zlib_rs::Inflate>(),
+        )).transpose()?;
         // Decode zlib's raw payload once so StreamEnd proves the DEFLATE data is
         // complete independently of its checksum. Gzip retains wrapper checks.
         let wrapped = gzip || (zlib.is_some() && !raw_zlib);
@@ -387,6 +389,84 @@ fn byte_filter(bytes: &[u8], format: PdfFilterFormat, limit: usize, memory: &Mem
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sequential_flate_releases_workspace_but_retains_decoded_buffers() {
+        let data = b"0 0 0 rg 0 0 1 1 re f";
+        let bytes = crate::commands::codecs::zlib_compress(data);
+        let guard = crate::budget::AllocationGuard::new(128 * 1024);
+        let memory = Some(guard.scope());
+        let mut decoded = Vec::new();
+        for count in 1..=400 {
+            decoded.push(flate(&bytes, data.len(), &memory, None).unwrap());
+            assert_eq!(decoded.last().unwrap(), data);
+            assert_eq!(guard.current_bytes(), count * data.len());
+        }
+        drop(decoded);
+        drop(memory);
+        assert_eq!(guard.current_bytes(), 0);
+    }
+
+    #[test]
+    fn failed_flate_releases_workspace_without_retiring_output_admission() {
+        let data = b"ABC";
+        let bytes = crate::commands::codecs::zlib_compress(data);
+        let mut bad_checksum = bytes.clone();
+        *bad_checksum.last_mut().unwrap() ^= 1;
+        for (input, limit, retained) in [
+            (bad_checksum.as_slice(), data.len(), data.len()),
+            (&bytes[..bytes.len() - 4], data.len(), data.len()),
+            (&[0x78, 0x9c, 0x07], data.len(), 0),
+            (bytes.as_slice(), data.len() - 1, 0),
+        ] {
+            let guard = crate::budget::AllocationGuard::new(128 * 1024);
+            let memory = Some(guard.scope());
+            for count in 1..=4 {
+                assert!(flate(input, limit, &memory, None).is_err());
+                assert_eq!(guard.current_bytes(), count * retained);
+            }
+            assert_eq!(flate(&bytes, data.len(), &memory, None).unwrap(), data);
+            assert_eq!(guard.current_bytes(), 4 * retained + data.len());
+            drop(memory);
+            assert_eq!(guard.current_bytes(), 0);
+        }
+    }
+
+    #[test]
+    fn cancelled_flate_releases_workspace() {
+        let bytes = crate::commands::codecs::zlib_compress(b"ABC");
+        let budget = crate::ExecutionBudget::default();
+        let recovered = super::super::FlateRecovery::new(&budget, false);
+        let memory = Some(budget.alloc_guard.scope());
+        budget.cancel_token.cancel();
+        assert!(flate(&bytes, 3, &memory, Some(&recovered)).is_err());
+        assert_eq!(budget.alloc_guard.current_bytes(), 0);
+        assert!(!recovered.recovered.get());
+    }
+
+    #[test]
+    fn flate_workspace_and_output_share_live_capacity() {
+        let workspace = 65536 + 4096 + std::mem::size_of::<zlib_rs::Inflate>();
+        let bytes = crate::commands::codecs::zlib_compress(b"ABC");
+        // A live sibling decoder leaves too little capacity for another decoder.
+        let guard = crate::budget::AllocationGuard::new(2 * workspace - 1);
+        let sibling = guard.scope();
+        let scratch = sibling.reserve_temporary(workspace).unwrap();
+        let decoder = zlib_rs::Inflate::new(true, 15);
+        assert!(flate(&bytes, 3, &Some(guard.scope()), None).is_err());
+        assert_eq!(guard.current_bytes(), workspace);
+        drop(decoder);
+        drop(scratch);
+        assert_eq!(flate(&bytes, 3, &Some(guard.scope()), None).unwrap(), b"ABC");
+        assert_eq!(guard.current_bytes(), 0);
+
+        // Workspace must remain charged while decoded output is allocated.
+        let guard = crate::budget::AllocationGuard::new(workspace + 2);
+        let memory = Some(guard.scope());
+        assert!(flate(&bytes, 3, &memory, None).is_err());
+        assert!(memory.as_ref().unwrap().failed());
+        assert_eq!(guard.current_bytes(), 0);
+    }
 
     #[test]
     fn budgeted_flate_preserves_wrappers_and_concatenated_gzip() {

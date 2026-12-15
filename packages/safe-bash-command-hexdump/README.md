@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 `hd` defaults to canonical hex/ASCII display. Multiple files form one byte stream; `-s` skips bytes, `-n` limits input, and `-v` disables repeated-row squeezing. `-e` accepts custom layouts; format files (`-f`) are unsupported.
 
+For named files whose provider supports positioned or range reads, `-s` skips the prefix without reading it and `-n` bounds the bytes fetched. Stdin and unseekable inputs are consumed sequentially.
+
 The `dialect` option selects BSD or util-linux behavior. Configure limits for input/output, retained buffers, format counts, and work when accepting custom formats.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

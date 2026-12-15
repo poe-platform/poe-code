@@ -1,4 +1,4 @@
-import { readFuseFileStream, statFusePath, scopeFuseFileSystem } from "@poe-code/safe-fs/runtime-core";
+import { resolveFusePath, scopeFuseFileSystem, type FuseFileHandle } from "@poe-code/safe-fs/runtime-core";
 import { FsError, resolvePath, type ByteSink, type ByteSource } from "safe-bash-contracts";
 import type { OutputOperation } from "safe-bash-contracts/output";
 import { Budget, HexdumpError, bytes, pathText } from "./internal.js";
@@ -96,12 +96,16 @@ export class Reader {
   private ended = false;
   private empties = 0;
   private closed: Promise<void> | undefined;
+  private release: (() => Promise<void>) | undefined;
   constructor(readonly name: string | undefined, readonly lifecycle: Lifecycle) {
     lifecycle.budget.retain(256);
     lifecycle.cleanup(this.close);
   }
   readonly close = (): Promise<void> => this.closed ??= Promise.resolve().then(async () => {
-    try { if (!this.ended) await this.iterator?.return?.(); }
+    try {
+      try { if (!this.ended) await this.iterator?.return?.(); }
+      finally { await this.release?.(); }
+    }
     finally {
       this.iterator = undefined;
       this.lifecycle.budget.retain(-this.chunk.length - 256);
@@ -109,32 +113,88 @@ export class Reader {
       this.lifecycle.forget(this.close);
     }
   });
-  async open(): Promise<void> {
+  async open(skip: number, count: number): Promise<number> {
     const { budget } = this.lifecycle;
-    await this.lifecycle.operation(async () => {
+    return this.lifecycle.operation(async () => {
       let source: ByteSource;
-            if (this.name === undefined) source = budget.context.stdin;
+      let skipped = 0;
+      if (this.name === undefined) source = budget.context.stdin;
       else {
         if (this.name === "") throw new FsError("ENOENT", { path: this.name });
         const cwd = budget.context.cwd;
         this.lifecycle.assertOpen();
         const path = resolvePath(cwd, pathText(this.name));
         const fs = scopeFuseFileSystem(budget.context.fs, () => this.lifecycle.assertOpen(), budget.signal);
-          this.lifecycle.cleanup(() => fs.destroy());
+        this.lifecycle.cleanup(() => fs.destroy());
         this.lifecycle.assertOpen();
-        const stat = await statFusePath(fs, path, { signal: budget.signal });
-          this.lifecycle.assertOpen();
-        const type = stat.type;
+        const controls = { signal: budget.signal };
+        const resolved = await resolveFusePath(fs, path, controls);
+        let fh: FuseFileHandle | undefined;
+        this.release = async () => {
+          try { if (fh !== undefined) await fs.release(resolved.ino, fh); }
+          finally { await resolved.forget(); }
+        };
         this.lifecycle.assertOpen();
+        const type = resolved.attr.type;
         if (this.name.endsWith("/") && type !== "directory") throw new FsError("ENOTDIR", { path });
         if (type === "directory") throw new FsError("EISDIR", { path });
         if (type !== "file" && type !== "character") throw new FsError("ENOTSUP", { path });
-        source = readFuseFileStream(fs, path, { signal: budget.signal, chunkSize: 16384 });
+        let positioned = false;
+        if (type === "file") {
+          if (fs.openReadRange) {
+            try {
+              fh = await fs.openReadRange(resolved.ino, BigInt(skip), count === Infinity ? undefined : BigInt(skip) + BigInt(count), controls);
+              positioned = true;
+            } catch (error) {
+              this.lifecycle.assertOpen();
+              if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+            }
+          }
+          if (fh === undefined && fs.openSnapshot) {
+            try { fh = await fs.openSnapshot(resolved.ino, controls); }
+            catch (error) {
+              this.lifecycle.assertOpen();
+              if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+            }
+          }
+        }
+        if (fh === undefined) fh = await fs.open(resolved.ino, {
+          access: "read", ...(type === "character" ? { special: "character" } : {}), ...controls,
+        });
+        const attr = await fs.getattr(resolved.ino, fh, controls);
+        try {
+          const info = await fs.fileInfo?.(resolved.ino, fh, controls);
+          positioned ||= info?.seekable === true;
+        }
+        catch (error) {
+          this.lifecycle.assertOpen();
+          if (!(error instanceof FsError) || error.code !== "ENOTSUP") throw error;
+        }
+        this.lifecycle.assertOpen();
+        // Only a capable regular handle supplies a size for skipping whole operands.
+        positioned &&= attr.type === "file";
+        if (positioned) skipped = Number(attr.size < BigInt(skip) ? attr.size : BigInt(skip));
+        let position = BigInt(skipped);
+        let remaining = positioned ? (skipped < skip ? 0 : count) : Infinity;
+        const handle = fh;
+        source = (async function* () {
+          while (remaining > 0) {
+            const maximum = Math.min(16384, remaining);
+            const chunk = await fs.read(resolved.ino, handle, position, maximum, controls);
+            const length = viewLength.call(chunk) as number;
+            if (length > maximum) throw new FsError("EIO", { syscall: "read", path });
+            if (!length) break;
+            position += BigInt(length);
+            remaining -= length;
+            yield chunk;
+          }
+        })();
       }
       this.lifecycle.assertOpen();
       const factory = source[Symbol.asyncIterator];
       this.lifecycle.assertOpen();
       this.iterator = Reflect.apply(factory, source, []);
+      return skipped;
     });
   }
   hasBufferedBytes(): boolean { return this.offset < this.chunk.length; }

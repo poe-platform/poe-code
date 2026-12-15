@@ -95,7 +95,9 @@ async function dump(options: Parsed, lifecycle: Lifecycle, name: string): Promis
     currentReader = reader;
     let opened = true;
     try {
-      await reader.open();
+      const skipped = await reader.open(skip, count);
+      skip -= skipped;
+      address += skipped;
     } catch (error) {
       budget.signal.throwIfAborted();
       if (!(error instanceof FsError)) throw error;

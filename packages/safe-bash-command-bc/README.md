@@ -14,6 +14,7 @@ flowchart LR
 | --------------------- | --------------------- |
 | Set decimal precision | `scale=4; 1/3`        |
 | Use the math library  | `bc -l`               |
+| Check portable programs | `bc -s` (reject extensions), `bc -w` (warn) |
 | Load a program        | `bc /calculations.bc` |
 | Read numeric stdin    | `read()` in a program file |
 
@@ -34,6 +35,8 @@ console.log(result.exitCode, result.stdout);
 ## Behavior and limits
 
 Pass expressions on stdin or in a virtual file. A file program can call `read()` to consume the next signed decimal or base-`ibase` number from stdin, including inside functions and loops. For example, a file containing `a=read(); b=read(); a*b` calculates `42` from input `6\n7\n`. End of input and invalid numeric input produce a diagnostic instead of waiting indefinitely. `bc -l` enables decimal math functions and starts with scale 20. User functions support scalars, copied array parameters (`a[]`), and reference array parameters (`*a[]`) that update the caller’s array. Use `define void` for functions that return no value and print no automatic result. Numeric output wraps at 70 columns by default; `BC_LINE_LENGTH=0` disables wrapping.
+
+`BC_ENV_ARGS` supplies space-separated options and virtual filenames before command-line arguments, without shell expansion. Setting `POSIXLY_CORRECT` enables `-s`. Standard mode rejects execution blocks containing extensions; warning mode reports them and continues evaluating. `--help` and `--version` print information and exit without reading input. The `limits` and `warranty` statements print the configured local limits and this implementation’s MIT warranty notice when parsed, including in unreachable code.
 
 Input, output, work, scale, exponent, recursion, and output-base limits default to `Infinity`. Syntax and ordinary arithmetic errors can print diagnostics and continue with status zero; resource failures stop evaluation with a nonzero status. Cancellation propagates the original abort reason.
 

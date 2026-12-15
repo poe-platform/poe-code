@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
+import { readFuseFile, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { createBytePipe, createCommandArguments, type CommandContext } from "safe-bash-contracts";
+import { createBcCommand } from "./index.js";
+
+async function evaluate(program: string, args: string[] = [], context: Partial<CommandContext> = {}, options: Parameters<typeof createBcCommand>[0] = {}) {
+  const stdout = createBytePipe(), stderr = createBytePipe();
+  const result = await createBcCommand(options).execute({
+    command: "bc", args: createCommandArguments(args).args, cwd: "/", env: {},
+    fs: createMemoryFuseFileSystem(), stdin: (async function* () { yield new TextEncoder().encode(program); })(),
+    stdout: stdout.writable, stderr: stderr.writable, signal: new AbortController().signal,
+    ...context,
+  });
+  await stdout.close();
+  await stderr.close();
+  const read = async (source: AsyncIterable<Uint8Array>) => {
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of source) chunks.push(chunk);
+    return Buffer.concat(chunks).toString("utf8");
+  };
+  return { exitCode: result.exitCode, stdout: await read(stdout.readable), stderr: await read(stderr.readable) };
+}
+
+// Compact GNU bc 1.07.1 reference cases. Native bc is never invoked by tests.
+for (const [program, output, diagnostic] of [
+  ["a=1;foo=2\na\n", "1\n", "multiple letter name - foo"],
+  ["a=1;constructor=2\na\n", "1\n", "multiple letter name - constructor"],
+  ["print 3\n2+2\n", "34\n", "print statement"],
+  ["1&&0\n2+2\n", "0\n4\n", "&& operator"],
+  ["if(1) 2 else 3\n", "2\n", "else clause in if statement"],
+  ["last\n", "0\n", "Last variable"],
+] as const) {
+  test(`bc warns about extensions and rejects their entire execution block: ${diagnostic}`, async () => {
+    assert.deepEqual(await evaluate(program), { exitCode: 0, stdout: output, stderr: "" });
+    assert.deepEqual(await evaluate(program, ["-w"]), {
+      exitCode: 0, stdout: output, stderr: `(standard_in) 1: (Warning) ${diagnostic}\n`,
+    });
+    const standard = await evaluate(program, ["-s"]);
+    assert.deepEqual(standard, {
+      exitCode: 0, stdout: diagnostic.startsWith("multiple") ? "0\n" : program.includes("2+2") ? "4\n" : "",
+      stderr: `(standard_in) 1: Error: ${diagnostic}\n`,
+    });
+  });
+}
+
+test("bc long options, combined flags and POSIXLY_CORRECT select standard mode over warnings", async () => {
+  for (const [args, env] of [
+    [["--standard"], {}], [["-ws"], {}], [["--warn"], { POSIXLY_CORRECT: "" }],
+    [[], { BC_ENV_ARGS: "-s -w" }],
+  ] as const) {
+    assert.deepEqual(await evaluate("print 3\n2+2\n", [...args], { env }), {
+      exitCode: 0, stdout: "4\n", stderr: "(standard_in) 1: Error: print statement\n",
+    });
+  }
+  assert.deepEqual(await evaluate("print 3\n", ["--warn"]), {
+    exitCode: 0, stdout: "3", stderr: "(standard_in) 1: (Warning) print statement\n",
+  });
+});
+
+test("bc standard mode accepts ordinary POSIX functions, comparisons, comments and arithmetic", async () => {
+  const program = "/* comment */\ndefine f(a) {\nreturn(a+1)\n}\nfor(i=0;i<2;i++) f(i)\nscale=2;1/4\n";
+  assert.deepEqual(await evaluate(program, ["-s"]), { exitCode: 0, stdout: "1\n2\n.25\n", stderr: "" });
+});
+
+test("bc reads environment options and virtual files before argument files without modifying them", async () => {
+  const fs = createMemoryFuseFileSystem();
+  const source = new TextEncoder().encode("a=2\nscale\n");
+  await writeFuseFile(fs, "/init.bc", source);
+  await writeFuseFile(fs, "/main.bc", new TextEncoder().encode("a+=3\na\n"));
+  assert.deepEqual(await evaluate("a+1\n", ["/main.bc"], { fs, env: { BC_ENV_ARGS: " -l  /init.bc " } }), {
+    exitCode: 0, stdout: "20\n5\n6\n", stderr: "",
+  });
+  assert.deepEqual(await readFuseFile(fs, "/init.bc"), source);
+  assert.deepEqual(await evaluate("scale\n"), { exitCode: 0, stdout: "0\n", stderr: "" });
+});
+
+for (const args of [["-h"], ["--help"], ["-v"], ["--version"]]) {
+  test(`bc ${args[0]} exits before reading input or files`, async () => {
+    const stdin = (async function* () { assert.fail("informational options must not read stdin"); yield new Uint8Array(); })();
+    const result = await evaluate("", [...args, "/missing"], { stdin });
+    assert.equal(result.exitCode, 0);
+    assert.equal(result.stderr, "");
+    assert.match(result.stdout, args[0]!.includes("h") ? /Usage: bc/ : /bc \(Safe Bash\) \d/);
+  });
+}
+
+test("bc limits and warranty are compile-time output, including unreachable statements", async () => {
+  const result = await evaluate("if(0) limits\nif(0) warranty\n2+2\n", ["-s"], {}, { maxScale: 42, maxObase: 100 });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  assert.match(result.stdout, /BC_BASE_MAX\s+= 100\n/);
+  assert.match(result.stdout, /BC_SCALE_MAX\s+= 42\n/);
+  assert.match(result.stdout, /WITHOUT WARRANTY/);
+  assert.ok(result.stdout.endsWith("4\n"));
+});
+
+test("bc information and environment arguments preserve resource limits", async () => {
+  for (const [program, args] of [["limits\n", []], ["warranty\n", []], ["", ["--help"]], ["", ["--version"]]] as const) {
+    const result = await evaluate(program, [...args], {}, { maxOutputBytes: 1 });
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.equal(result.stderr, "bc: output exceeds maximum size (1 bytes)\n");
+  }
+  assert.equal((await evaluate("", [], { env: { BC_ENV_ARGS: "-e12345" } }, { maxInputBytes: 4 })).exitCode, 1);
+});
+
+for (const [program, diagnostic] of [
+  [".\n", "Last variable"], ["!1\n", "! operator"], ["1||0\n", "|| operator"],
+  ["1<2\n", "comparison in expression"], ["for(;;) break\n", "Missing expression in for statement"],
+  ["if(0) read()\n", "read function"], ["if(0) halt\n", "Halt statement"],
+  ["for(i=0;i<1;i++) continue\n", "Continue statement"],
+  ["define f() { return(1); }\n", "End of line required"],
+  ["define f()\n{\nreturn(1)\n}\n", "End of line not allowed"],
+  ["define f() {\nreturn 1\n}\n", "return expression requires parenthesis"],
+  ["define void f() {\nreturn\n}\n", "void functions"],
+  ["define f(*a[]) {\nreturn(0)\n}\n", "Call by variable arrays"],
+] as const) {
+  test(`bc checks extensions in their grammar context: ${diagnostic}`, async () => {
+    for (const flag of ["-s", "-w"]) {
+      const result = await evaluate(program + "2+2\n", [flag]);
+      assert.equal(result.exitCode, 0);
+      assert.ok(result.stdout.endsWith("4\n"));
+      assert.ok(result.stderr.includes(`${flag === "-s" ? "Error:" : "(Warning)"} ${diagnostic}\n`));
+    }
+  });
+}
+
+test("bc comments leave conditional bodies intact and strings are not checked as syntax", async () => {
+  for (const flag of [[], ["-w"]]) {
+    assert.deepEqual(await evaluate("if(0) #comment\n3\n2+2\n", flag), { exitCode: 0, stdout: "4\n", stderr: "" });
+  }
+  assert.deepEqual(await evaluate('"print longname && #"\n', ["-s"]), { exitCode: 0, stdout: "print longname && #", stderr: "" });
+  const result = await evaluate("a=1 #comment\na\n", ["-s"]);
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stdout, "0\n");
+  assert.ok(result.stderr.includes("#"));
+});
+
+test("bc resets option termination between environment arguments and argv", async () => {
+  assert.deepEqual(await evaluate("scale\n", ["-l"], { env: { BC_ENV_ARGS: "--" } }), {
+    exitCode: 0, stdout: "20\n", stderr: "",
+  });
+});

@@ -1,3 +1,4 @@
+import packageMetadata from "../package.json" with { type: "json" };
 import { readFuseFileStream } from "safe-bash-contracts/filesystem";
 import { mathValue } from "./math.js";
 import {
@@ -304,13 +305,13 @@ function formatDecimalInBase(val: DecimalValue, obase: bigint): string {
 interface Token {
   line: number;
   newline?: boolean;
-  type: "number" | "string" | "id" | "op" | "punct" | "semi" | "eof";
+  type: "number" | "string" | "id" | "op" | "punct" | "semi" | "eof" | "comment";
   raw?: string;
   value?: string;
   name?: string;
 }
 
-function tokenizeBc(source: string): Token[] {
+function tokenizeBc(source: string, standard: boolean): Token[] {
   // A continued line joins tokens and comments, but belongs to a quoted string until print interprets it.
   const continuations: number[] = [];
   let removed = 0;
@@ -342,6 +343,7 @@ function tokenizeBc(source: string): Token[] {
       continue;
     }
     if (ch === "#") {
+      if (standard) tokens.push({ line, type: "comment" });
       const end = clean.indexOf("\n", i + 1);
       i = end < 0 ? clean.length : end;
       continue;
@@ -354,7 +356,7 @@ function tokenizeBc(source: string): Token[] {
     if (ch === '"') {
       const end = clean.indexOf('"', i + 1);
       tokens.push({ line, type: "string", value: clean.slice(i + 1, end < 0 ? clean.length : end) });
-      i = end < 0 ? clean.length : end + 1;
+      i = end + 1;
       continue;
     }
     if ((ch >= "0" && ch <= "9") || (ch >= "A" && ch <= "F") || (ch === "." && i + 1 < clean.length && ((clean[i + 1]! >= "0" && clean[i + 1]! <= "9") || (clean[i + 1]! >= "A" && clean[i + 1]! <= "F")))) {
@@ -430,11 +432,37 @@ type Stmt =
   | { kind: "auto"; names: { name: string; array: boolean }[] }
   | { kind: "define"; name: string; void: boolean; params: { name: string; array: boolean; reference: boolean }[]; body: Stmt };
 
+type Diagnostic = { kind: "diagnostic"; line: number; message: string };
+
+const standardNames = new Set([
+  "auto", "break", "define", "for", "ibase", "if", "length", "limits",
+  "obase", "quit", "return", "scale", "sqrt", "while", "warranty",
+]);
+const extensionNames: Readonly<Record<string, string>> = {
+  else: "else clause in if statement", halt: "Halt statement", print: "print statement",
+  read: "read function", continue: "Continue statement", last: "Last variable", void: "void functions",
+};
+
 class BcParser {
   private pos = 0;
   private errorLine = 1;
   private voidFunction = false;
-  constructor(private readonly tokens: readonly Token[]) {}
+  private invalid = false;
+  private diagnostics: Diagnostic[] = [];
+  private expressionDepth = 0;
+  private comparisons = 0;
+  constructor(
+    private readonly tokens: readonly Token[],
+    private readonly standard: boolean,
+    private readonly warn: boolean,
+    private readonly information: (name: "limits" | "warranty") => void,
+  ) {}
+
+  private extension(message: string, line = this.errorLine): void {
+    if (!this.standard && !this.warn) return;
+    this.invalid ||= this.standard;
+    this.diagnostics.push({ kind: "diagnostic", line, message: `${this.standard ? "Error:" : "(Warning)"} ${message}` });
+  }
 
   private peek(): Token | undefined {
     const token = this.tokens[this.pos];
@@ -445,13 +473,25 @@ class BcParser {
   private next(): Token | undefined {
     const token = this.peek();
     this.pos++;
+    if (token?.type === "id") {
+      const name = token.name!;
+      const extension = Object.hasOwn(extensionNames, name) ? extensionNames[name] : undefined;
+      if (extension) this.extension(extension, token.line);
+      else if (name.length > 1 && !standardNames.has(name)) this.extension(`multiple letter name - ${name}`, token.line);
+    } else if (token?.type === "op" && ["&&", "||", "!"].includes(token.value!)) {
+      this.extension(`${token.value} operator`, token.line);
+    } else if (token?.type === "punct" && token.value === ".") {
+      this.extension("Last variable", token.line);
+    } else if (token?.type === "comment" && this.standard) {
+      this.extension("# comment", token.line);
+    }
     return token;
   }
 
   private matchPunct(v: string): boolean {
     const t = this.peek();
     if (t?.type === "punct" && (t.value ?? "") === v) {
-      this.pos++;
+      this.next();
       return true;
     }
     return false;
@@ -460,13 +500,13 @@ class BcParser {
   private matchId(name: string): boolean {
     const t = this.peek();
     if (t?.type === "id" && (t.name ?? "") === name) {
-      this.pos++;
+      this.next();
       return true;
     }
     return false;
   }
 
-  *parseProgram(): Generator<Stmt | { kind: "syntaxError"; line: number }> {
+  *parseProgram(): Generator<Stmt | Diagnostic | { kind: "syntaxError"; line: number }> {
     let pending: Stmt[] = [];
     while (this.pos < this.tokens.length) {
       while (this.matchPunct(";")) { /* Consume statement separators. */ }
@@ -488,20 +528,38 @@ class BcParser {
           if (token.type === "punct" && token.value === "}") braces = Math.max(0, braces - 1);
           if (this.pos >= failedAt && token.newline && braces === 0) break;
         }
+        yield* this.diagnostics;
+        this.diagnostics = [];
+        this.invalid = false;
         yield { kind: "syntaxError", line };
         continue;
       }
       let newline = this.tokens[this.pos - 1]?.newline;
       while (this.matchPunct(";")) newline ||= this.tokens[this.pos - 1]?.newline;
+      yield* this.diagnostics;
+      this.diagnostics = [];
       if (newline) {
-        yield* pending;
+        if (!this.invalid) yield* pending;
         pending = [];
+        this.invalid = false;
       }
     }
-    yield* pending;
+    if (!this.invalid) yield* pending;
   }
 
   private parseStmt(): Stmt {
+    if (this.peek()?.type === "comment") {
+      this.next();
+      return { kind: "block", stmts: [] };
+    }
+    if (this.matchId("limits")) {
+      this.information("limits");
+      return { kind: "block", stmts: [] };
+    }
+    if (this.matchId("warranty")) {
+      this.information("warranty");
+      return { kind: "block", stmts: [] };
+    }
     if (this.matchPunct("{")) {
       const stmts: Stmt[] = [];
       while (this.pos < this.tokens.length && !this.matchPunct("}")) {
@@ -521,7 +579,7 @@ class BcParser {
       if (!this.matchPunct(")")) {
         while (true) {
           const reference = this.peek()?.type === "op" && this.peek()?.value === "*";
-          if (reference) this.next();
+          if (reference) { this.next(); this.extension("Call by variable arrays"); }
           const p = this.next();
           if (p?.type !== "id") throw new SyntaxError("expected parameter name");
           const array = this.matchPunct("[");
@@ -532,7 +590,9 @@ class BcParser {
           if (!this.matchPunct(",")) throw new SyntaxError("expected ',' or ')' in parameter list");
         }
       }
+      if (this.peek()?.newline) this.extension("End of line not allowed");
       while (this.matchPunct(";")) { /* Consume statement separators. */ }
+      if (this.peek()?.value === "{" && !this.tokens[this.pos + 1]?.newline) this.extension("End of line required");
       const previousVoid = this.voidFunction;
       this.voidFunction = isVoid;
       try {
@@ -556,7 +616,7 @@ class BcParser {
     }
     if (this.matchId("if")) {
       if (!this.matchPunct("(")) throw new SyntaxError("expected '(' after if");
-      const cond = this.parseExpr();
+      const cond = this.parseExpr(true);
       if (!this.matchPunct(")")) throw new SyntaxError("expected ')' after if condition");
       while (this.matchPunct(";")) { /* Consume statement separators. */ }
       const thenBranch = this.parseStmt();
@@ -570,7 +630,7 @@ class BcParser {
     }
     if (this.matchId("while")) {
       if (!this.matchPunct("(")) throw new SyntaxError("expected '(' after while");
-      const cond = this.parseExpr();
+      const cond = this.parseExpr(true);
       if (!this.matchPunct(")")) throw new SyntaxError("expected ')' after while condition");
       while (this.matchPunct(";")) { /* Consume statement separators. */ }
       const body = this.parseStmt();
@@ -580,9 +640,10 @@ class BcParser {
       if (!this.matchPunct("(")) throw new SyntaxError("expected '(' after for");
       const init = this.peek()?.type === "punct" && this.peek()?.value === ";" ? undefined : this.parseExpr();
       if (!this.matchPunct(";")) throw new SyntaxError("expected ';' in for");
-      const cond = this.peek()?.type === "punct" && this.peek()?.value === ";" ? undefined : this.parseExpr();
+      const cond = this.peek()?.type === "punct" && this.peek()?.value === ";" ? undefined : this.parseExpr(true);
       if (!this.matchPunct(";")) throw new SyntaxError("expected ';' in for");
       const update = this.peek()?.type === "punct" && this.peek()?.value === ")" ? undefined : this.parseExpr();
+      for (const clause of [init, cond, update]) if (!clause) this.extension("Missing expression in for statement");
       if (!this.matchPunct(")")) throw new SyntaxError("expected ')' after for clauses");
       while (this.matchPunct(";")) { /* Consume statement separators. */ }
       const body = this.parseStmt();
@@ -600,6 +661,7 @@ class BcParser {
         return { kind: "return" };
       }
       if (this.voidFunction) throw new SyntaxError("return expression in a void function");
+      if (next.type !== "punct" || next.value !== "(") this.extension("return expression requires parenthesis");
       return { kind: "return", value: this.parseExpr() };
     }
     if (this.matchId("break")) return { kind: "break" };
@@ -616,8 +678,16 @@ class BcParser {
     return { kind: "expr", expr: this.parseExpr() };
   }
 
-  private parseExpr(): Expr {
-    return this.parseAssign();
+  private parseExpr(condition = false): Expr {
+    const outer = this.expressionDepth++ === 0;
+    if (outer) this.comparisons = 0;
+    try {
+      const expr = this.parseAssign();
+      if (outer && this.comparisons > 0 && !condition) this.extension("comparison in expression");
+      return expr;
+    } finally {
+      this.expressionDepth--;
+    }
   }
 
   private parseAssign(): Expr {
@@ -625,7 +695,7 @@ class BcParser {
     const t = this.peek();
     if (t?.type === "op" && ["=", "+=", "-=", "*=", "/=", "%=", "^="].includes((t.value ?? ""))) {
       if (left.kind !== "var") throw new SyntaxError("invalid assignment target");
-      this.pos++;
+      this.next();
       const right = this.parseAssign();
       return { kind: "assign", op: (t.value ?? ""), target: { name: ("name" in left ? left.name : ""), ...(left.index ? { index: left.index } : {}) }, right };
     }
@@ -654,7 +724,8 @@ class BcParser {
     let left = this.parseAdd();
     const t = this.peek();
     if (t?.type === "op" && ["==", "!=", "<=", ">=", "<", ">"].includes((t.value ?? ""))) {
-      this.pos++;
+      this.next();
+      this.comparisons++;
       left = { kind: "binary", op: (t.value ?? ""), left, right: this.parseAdd() };
     }
     return left;
@@ -681,7 +752,7 @@ class BcParser {
   private parsePow(): Expr {
     const left = this.parseUnary();
     if (this.peek()?.type === "op" && this.peek()?.value === "^") {
-      this.pos++;
+      this.next();
       return { kind: "binary", op: "^", left, right: this.parsePow() };
     }
     return left;
@@ -690,7 +761,7 @@ class BcParser {
   private parseUnary(): Expr {
     const t = this.peek();
     if (t?.type === "op" && ["-", "+", "!", "++", "--"].includes((t.value ?? ""))) {
-      this.pos++;
+      this.next();
       return { kind: "unary", op: (t.value ?? ""), arg: this.parseUnary(), prefix: true };
     }
     return this.parsePostfix();
@@ -700,7 +771,7 @@ class BcParser {
     let expr = this.parsePrimary();
     const t = this.peek();
     if (t?.type === "op" && ((t.value ?? "") === "++" || (t.value ?? "") === "--")) {
-      this.pos++;
+      this.next();
       expr = { kind: "unary", op: (t.value ?? ""), arg: expr, prefix: false };
     }
     return expr;
@@ -763,49 +834,108 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
       };
       context.signal.throwIfAborted();
       try {
+    let outBuffer = new Uint8Array();
+    let outputBytes = 0;
+    const configuredWidth = Number(context.env.BC_LINE_LENGTH ?? 70);
+    const lineLength = Number.isSafeInteger(configuredWidth) && (configuredWidth === 0 || configuredWidth > 2) ? configuredWidth : 70;
+    let outputColumn = 0;
+
+    const appendOutput = (text: string | Uint8Array): void => {
+      const bytes = typeof text === "string" ? encoder.encode(text) : text;
+      const end = outputBytes + bytes.length;
+      if (end > limits.maxOutputBytes) {
+        throw new Error(`output exceeds maximum size (${limits.maxOutputBytes} bytes)`);
+      }
+      if (end > outBuffer.length) {
+        const grown = new Uint8Array(Math.min(limits.maxOutputBytes, Math.max(64, end, 2 * outBuffer.length)));
+        grown.set(outBuffer);
+        outBuffer = grown;
+      }
+      outBuffer.set(bytes, outputBytes);
+      outputBytes = end;
+      const newline = typeof text === "string" ? text.lastIndexOf("\n") : text.lastIndexOf(10);
+      outputColumn = newline < 0 ? outputColumn + text.length : text.length - newline - 1;
+    };
+
+    const version = `bc (Safe Bash) ${packageMetadata.version}\nCopyright (c) 2026 Poe Platform\n`;
+    const warranty = `${version}\nMIT License.\nTHE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.\n`;
+    const help = `Usage: bc [options] [file ...]
+  -h, --help          Print usage and exit
+  -v, --version       Print version and exit
+  -l, --mathlib       Enable the math library (scale 20)
+  -s, --standard      Reject extensions to POSIX bc
+  -w, --warn          Warn about extensions to POSIX bc
+  -q, --quiet         Suppress the welcome banner
+  -i, --interactive   Accept interactive mode
+  -e, --expression    Evaluate an expression
+`;
     let mathlib = false;
+    let standard = context.env.POSIXLY_CORRECT !== undefined;
+    let warn = false;
+    let information: "help" | "version" | undefined;
     const files: string[] = [];
     const expressions: string[] = [];
-    let ended = false;
-    for (let idx = 0; idx < context.args.length; idx++) {
-      const arg = context.args[idx]!;
-      if (ended) {
-        files.push(arg);
-        continue;
-      }
-      if (arg === "--") {
-        ended = true;
-        continue;
-      }
-      if (arg === "--mathlib") {
-        mathlib = true;
-        continue;
-      }
-      if (arg === "--expression") {
-        expressions.push(context.args[++idx] ?? "");
-        continue;
-      }
-      if (arg.startsWith("--expression=")) {
-        expressions.push(arg.slice("--expression=".length));
-        continue;
-      }
-      if (arg === "--quiet" || arg === "--interactive" || arg === "--warn" || arg === "--standard") {
-        continue;
-      }
-      if (arg.startsWith("-") && arg.length > 1) {
-        for (let i = 1; i < arg.length; i++) {
-          const f = arg[i]!;
-          if (f === "l") mathlib = true;
-          else if (f === "e") {
-            const rest = i < arg.length - 1 ? arg.slice(i + 1) : (context.args[++idx] ?? "");
-            expressions.push(rest);
-            break;
-          } else if (f === "q" || f === "i" || f === "w" || f === "s") continue;
-          else throw new UsageError(`invalid option -- '${f}'`);
+    // GNU bc splits BC_ENV_ARGS on spaces, without shell expansion or quoting.
+    for (const args of [(context.env.BC_ENV_ARGS ?? "").split(" ").filter(Boolean), context.args]) {
+      let ended = false;
+      for (let idx = 0; idx < args.length; idx++) {
+        const arg = args[idx]!;
+        if (ended) {
+          files.push(arg);
+          continue;
         }
-        continue;
+        if (arg === "--") {
+          ended = true;
+          continue;
+        }
+        if (arg === "--help" || arg === "--version") {
+          information = arg === "--help" ? "help" : "version";
+          break;
+        }
+        if (arg === "--standard") { standard = true; continue; }
+        if (arg === "--warn") { warn = true; continue; }
+        if (arg === "--mathlib") {
+          mathlib = true;
+          continue;
+        }
+        if (arg === "--expression") {
+          expressions.push(args[++idx] ?? "");
+          continue;
+        }
+        if (arg.startsWith("--expression=")) {
+          expressions.push(arg.slice("--expression=".length));
+          continue;
+        }
+        if (arg === "--quiet" || arg === "--interactive") {
+          continue;
+        }
+        if (arg.startsWith("-") && arg.length > 1) {
+          for (let i = 1; i < arg.length; i++) {
+            const f = arg[i]!;
+            if (f === "h" || f === "v") { information = f === "h" ? "help" : "version"; break; }
+            if (f === "s") standard = true;
+            else if (f === "w") warn = true;
+            else if (f === "l") mathlib = true;
+            else if (f === "e") {
+              const rest = i < arg.length - 1 ? arg.slice(i + 1) : (args[++idx] ?? "");
+              expressions.push(rest);
+              break;
+            } else if (f === "q" || f === "i") continue;
+            else throw new UsageError(`invalid option -- '${f}'`);
+          }
+          if (information) break;
+          continue;
+        }
+        files.push(arg);
       }
-      files.push(arg);
+      if (information) break;
+    }
+    if (information) {
+      appendOutput(information === "help" ? help : version);
+      context.signal.throwIfAborted();
+      await context.stdout.write(outBuffer.subarray(0, outputBytes));
+      context.signal.throwIfAborted();
+      return { exitCode: 0 };
     }
 
     let programBytes = expressions.reduce((total, expression) => total + encoder.encode(expression).byteLength, 0);
@@ -850,29 +980,6 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
     const funcs = new Map<string, Extract<Stmt, { kind: "define" }>>();
     const callStack: { ibase: number; scalars: Map<string, DecimalValue>; arrays: Map<string, Map<string, DecimalValue>> }[] = [];
     let steps = 0;
-    let outBuffer = new Uint8Array();
-    let outputBytes = 0;
-    const configuredWidth = Number(context.env.BC_LINE_LENGTH ?? 70);
-    const lineLength = Number.isSafeInteger(configuredWidth) && (configuredWidth === 0 || configuredWidth > 2) ? configuredWidth : 70;
-    let outputColumn = 0;
-
-    const appendOutput = (text: string | Uint8Array): void => {
-      const bytes = typeof text === "string" ? encoder.encode(text) : text;
-      const end = outputBytes + bytes.length;
-      if (end > limits.maxOutputBytes) {
-        throw new Error(`output exceeds maximum size (${limits.maxOutputBytes} bytes)`);
-      }
-      if (end > outBuffer.length) {
-        const grown = new Uint8Array(Math.min(limits.maxOutputBytes, Math.max(64, end, 2 * outBuffer.length)));
-        grown.set(outBuffer);
-        outBuffer = grown;
-      }
-      outBuffer.set(bytes, outputBytes);
-      outputBytes = end;
-      const newline = typeof text === "string" ? text.lastIndexOf("\n") : text.lastIndexOf(10);
-      outputColumn = newline < 0 ? outputColumn + text.length : text.length - newline - 1;
-    };
-
     const appendNumber = (value: DecimalValue): void => {
       let text = formatDecimalInBase(value, obase);
       if (lineLength !== 0) {
@@ -1222,7 +1329,16 @@ export function createBcCommand(options: BcCommandsOptions = {}): CommandDefinit
     };
 
     const executeProgram = async (program: string): Promise<void> => {
-      for (const s of new BcParser(tokenizeBc(program)).parseProgram()) {
+      for (const s of new BcParser(tokenizeBc(program, standard), standard, warn, name => {
+        appendOutput(name === "warranty" ? warranty :
+          `BC_BASE_MAX     = ${limits.maxObase}\nBC_DIM_MAX      = Infinity\nBC_SCALE_MAX    = ${maxScale}\nBC_STRING_MAX   = ${maxInputBytes}\nMAX Exponent    = ${limits.maxExponent}\nNumber of vars  = Infinity\n`);
+      }).parseProgram()) {
+        if (s.kind === "diagnostic") {
+          context.signal.throwIfAborted();
+          await writeText(context.stderr, `(standard_in) ${s.line}: ${s.message}\n`);
+          context.signal.throwIfAborted();
+          continue;
+        }
         if (s.kind === "syntaxError") {
           context.signal.throwIfAborted();
           await writeText(context.stderr, `(standard_in) ${s.line}: syntax error\n`);

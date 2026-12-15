@@ -3,6 +3,27 @@ import test from "node:test";
 import type { CommandContext } from "safe-bash-contracts";
 import { createAliasCommand } from "./index.js";
 
+for (const posix of [false, true]) {
+  for (const args of [[], ["a"], ["-p"], ["-p", "a"]]) {
+    test(`alias formatting: posix=${posix}, args=${JSON.stringify(args)}`, async () => {
+      const aliases = new Map([["a", "echo 'value'"]]);
+      let stdout = "";
+      let stderr = "";
+      const command = createAliasCommand({ aliases, posix });
+      const context = { args, signal: new AbortController().signal,
+        stdout: { write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+        stderr: { write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
+      } as CommandContext;
+      assert.equal((await command.execute(context)).exitCode, 0);
+      const prefix = posix && !args.includes("-p") ? "" : "alias ";
+      const line = `${prefix}a='echo '\\''value'\\'''\n`;
+      assert.equal(stdout, line.repeat(args.length === 2 ? 2 : 1));
+      assert.equal(stderr, "");
+      assert.deepEqual([...aliases], [["a", "echo 'value'"]]);
+    });
+  }
+}
+
 test("alias storage admission leaves existing definitions intact", async () => {
   const aliases = new Map([["a", "old"]]);
   const command = createAliasCommand({ aliases, limits: { maxAliasBytes: 4 } });

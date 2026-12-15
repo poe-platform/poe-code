@@ -3,6 +3,7 @@ import { writeText, type CommandDefinition, type VirtualShellPlugin } from "safe
 export interface AliasLimits { readonly maxArgumentBytes: number; readonly maxAliasBytes: number }
 export interface AliasCommandsOptions {
   readonly aliases?: Map<string, string>;
+  readonly posix?: boolean;
   readonly limits?: Partial<AliasLimits>;
   readonly replace?: boolean;
 }
@@ -29,7 +30,8 @@ export function createAliasCommand(options: AliasCommandsOptions = {}): CommandD
       else { await writeText(context.stderr, `alias: ${arg}: invalid option\n`); return { exitCode: 2 }; }
     }
     const emit = async (name: string): Promise<void> => {
-      await writeText(context.stdout, `alias ${name.startsWith("-") ? "-- " : ""}${name}='${aliases.get(name)!.split("'").join("'\\''")}'\n`);
+      const prefix = options.posix && !print ? "" : `alias ${name.startsWith("-") ? "-- " : ""}`;
+      await writeText(context.stdout, `${prefix}${name}='${aliases.get(name)!.split("'").join("'\\''")}'\n`);
     };
     if (print || index === context.args.length) for (const name of [...aliases.keys()].sort()) {
       context.signal.throwIfAborted();

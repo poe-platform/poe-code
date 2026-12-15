@@ -1960,7 +1960,8 @@
         "$TURBO_ROOT$/scripts/pdf-xfdf-attributes.test.ts",
         "$TURBO_ROOT$/scripts/pdf-negative-raster-crop.test.ts",
         "$TURBO_ROOT$/scripts/pdf-dangling-fonts.test.ts",
-        "$TURBO_ROOT$/packages/safe-bash-command-pdfinfo/src/**"
+        "$TURBO_ROOT$/packages/safe-bash-command-pdfinfo/src/**",
+        "$TURBO_ROOT$/scripts/pdf-dangling-images.test.ts"
       ]
     },
     "@poe-code/safe-fs#test:unit": {

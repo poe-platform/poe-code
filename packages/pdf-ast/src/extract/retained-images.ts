@@ -148,7 +148,10 @@ export async function* walkRetainedImages(document: PdfRetainedDocument, storage
               const mask = await dictionary(target?.value.kind === "dict" ? await readPdfDictionaryValue(target.value, "SMask", options.signal) : undefined);
               target = await document.lookup(mask ? await readPdfDictionaryValue(mask, "G", options.signal) : undefined);
             }
-            if (target?.value.kind !== "dict" || !target.stream || !target.reference) continue;
+            if (target?.value.kind !== "dict" || !target.stream || !target.reference) {
+              if (op.operator === "Do") throw new PdfError("E_PARSE", `Cannot resolve XObject '${name.decoded}' on page ${page.index + 1} to an indirect stream`);
+              continue;
+            }
             const subtype = (await document.lookup(dictGet(target.value, "Subtype")))?.value;
             if (subtype?.kind !== "name") continue;
             const ref = target.reference;

@@ -3,7 +3,7 @@ import { anonymousFileSystem, trackAnonymousFiles } from "../../testing/fuse.js"
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { expect, it, vi } from "vitest";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { cosArray, cosDict, cosName, cosNumber, cosStream, dictGet, dictSet } from "../ast.js";
+import { cosArray, cosDict, cosName, cosNumber, cosRef, cosStream, dictGet, dictSet } from "../ast.js";
 import { PdfDocument } from "../document.js";
 import { PdfRetainedDocument } from "../retained-document.js";
 import { PdfFileSource } from "../source.js";
@@ -273,4 +273,32 @@ it.each([false, true])("walks invoked soft-mask forms with scoped resources and 
   for await (const image of f.document.images()) rows.push([image.imageIndex, image.matrix]);
   expect(rows).toEqual([[0, [8, 0, 0, 15, 0, 0]], [1, [1, 0, 0, 1, 0, 0]], [2, [2, 0, 0, 3, 0, 0]]]);
   await f.close();
+});
+
+it.each([
+  ["missing reference", cosRef(99)],
+  ["non-dictionary", cosNumber(7)],
+  ["dictionary without stream", cosDict({ Subtype: cosName("Image") })],
+] as const)("rejects a used XObject with %s and releases traversal scratch", async (_label, target) => {
+  const f = await fixture("/Missing Do", doc => {
+    dictSet(doc.getPage(0).getResourcesDict(), "XObject", cosDict({ Missing: target }));
+  });
+  try {
+    await expect(f.document.images().next()).rejects.toMatchObject({
+      code: "E_PARSE", message: "Cannot resolve XObject 'Missing' on page 1 to an indirect stream",
+    });
+  } finally { await f.close(); }
+});
+
+it("ignores unused unresolved XObjects and graphics states without soft masks", async () => {
+  const f = await fixture("/Plain gs /I Do", doc => {
+    const resources = doc.getPage(0).getResourcesDict();
+    dictSet(doc.cos.resolveDict(dictGet(resources, "XObject"))!, "Unused", cosRef(99));
+    dictSet(resources, "ExtGState", cosDict({ Plain: cosDict({ CA: cosNumber(1) }) }));
+  });
+  try {
+    const images = [];
+    for await (const image of f.document.images()) images.push(image.reference);
+    expect(images).toMatchObject([f.image]);
+  } finally { await f.close(); }
 });

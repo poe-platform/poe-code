@@ -2281,8 +2281,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             }
             if (background && sameDocxRunProperties(background.active, active) && background.rect.y === y && background.rect.height === height
               && width >= 0 && background.rect.width >= 0 && Math.abs(background.right - x) < 1e-9) {
-              // Keep each source portion's snapped outer edge when joining equivalent runs.
-              if (background.active !== active) background.left = x;
+              // Snap the whole equivalent portion from its original layout origin.
               const bounds = snap ? docxHighlightBounds(background.left, right - background.left) : {left: background.left, width: right - background.left};
               background.rect.width = bounds.left + bounds.width - background.rect.x;
               background.active = active;

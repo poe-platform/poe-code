@@ -1992,8 +1992,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
         if (background && sameDocxRunProperties(background.active, active) && background.bottom === bottom && background.height === height
           && width >= 0 && background.right >= background.left && Math.abs(background.right - left) < 1e-9) {
-          // Keep each source portion's snapped outer edge when joining equivalent runs.
-          if (background.active !== active) background.left = left;
+          // Snap the whole equivalent portion from its original layout origin.
           const bounds = snap ? docxHighlightBounds(background.left, right - background.left) : {left: background.left, width: right - background.left};
           await background.extend(bounds.left + bounds.width - background.paintedLeft);
           background.active = active;

@@ -7,12 +7,14 @@ import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
 import controls from "./fixtures/docx-background-boundaries/controls.json" with {type: "json"};
 
-// Captured before coalescing from 6db228d4f5: original glyphs and paint bounds.
+// Captured before whole-portion background snapping: original glyphs and paint bounds.
+// Equivalent boundaries use their single-run control's whole-portion paint bounds.
 // Fixtures cross Arial/Times New Roman/Courier New, regular/italic, then
 // single run, split runs, split text nodes, reordered properties, changed color/size.
-// Full matrices exercise both renderers; async/file cover the shared retained route.
+// Cases 37–64 add Times regular/italic at 9/12/18/24pt, two/five letters,
+// paired single and per-letter runs. Full matrices exercise both renderers; async/file cover the shared retained route.
 for (const route of ["sync", "async", "file", "command"])
-for (const index of route === "sync" || route === "command" ? Array.from({length: 36}, (_, i) => i + 1) : [2, 5, 6])
+for (const index of route === "sync" || route === "command" ? Array.from({length: 64}, (_, i) => i + 1) : [14, 17, 18, 20, 62])
 it(`coalesces equivalent body backgrounds ${index} (${route})`, async () => {
   const name = `body-equivalent-background-${String(index).padStart(2, "0")}`;
   const page = (await convert(name, route))!;
@@ -29,17 +31,19 @@ it(`coalesces equivalent body backgrounds ${index} (${route})`, async () => {
   const key = `${route === "sync" ? "sync" : "retained"}-${index}`;
   const original = controls[key as keyof typeof controls];
   assert.deepEqual(geometry.glyphs, original.glyphs, "exact original glyph operations");
-  const variant = (index - 1) % 6;
+  const variant = index <= 36 ? (index - 1) % 6 : (index - 37) % 2;
   if (variant >= 4) assert.deepEqual(geometry.rects, original.rects, "real property changes remain separate");
   else {
     assert.equal(geometry.rects.length, 1, "one uninterrupted background across equivalent XML boundaries");
-    const first = original.rects[0]!, last = original.rects.at(-1)!;
+    const first = original.rects[0]!;
+    const singleKey = `${route === "sync" ? "sync" : "retained"}-${index - variant}`;
+    const single = controls[singleKey as keyof typeof controls].rects[0]!;
     const rect = geometry.rects[0]!;
     assert.equal(rect.x, first.x);
     assert.equal(rect.y, first.y);
     assert.equal(rect.height, first.height);
     assert.deepEqual(rect.color, first.color);
-    assert.ok(Math.abs(rect.x + rect.width - last.x - last.width) < 1e-9, "unchanged outer bounds");
+    assert.ok(Math.abs(rect.width - single.width) < 1e-9, "equivalent runs paint the whole-portion width");
   }
 });
 

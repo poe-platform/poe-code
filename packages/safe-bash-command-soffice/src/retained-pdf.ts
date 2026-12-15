@@ -2394,6 +2394,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const rise = active?.baselineRise ?? docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).baselineRise;
               if (rise) await pdf.append(`${rise} Ts\n`);
               const paintText = async (value: string, fontSize: number, paintOffset = 0) => {
+                const endnotePaint = endnoteSeparator !== undefined && !bidi;
                 const paintX = x + paintOffset + textOriginOffset;
                 if (quantizedTracking) await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n`);
                 if (active?.shadow && !active.emboss && !active.imprint && value) {
@@ -2402,15 +2403,23 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   // Reuse foreground encoding and font rasterization, but expose no
                   // additional semantic text. q/Q restores color and text state.
                   await pdf.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n${shadow} ${shadow} ${shadow} rg\nBT\n0 Tr\n${scale} 0 0 1 ${paintX + offset} ${y - offset} Tm\n`);
-                  await pdf.text(value, active.bold ?? heading, fontSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint);
+                  await pdf.text(value, active.bold ?? heading, fontSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint || endnotePaint);
                   await pdf.append(`ET\nQ\nEMC\nBT\n${scale} 0 0 1 ${paintX} ${y} Tm\n`);
                 }
                 justifiedSpaces?.append(value);
-                const painted = (active?.emboss || active?.imprint) && value ? await pdf.reliefText(async () => {
+                let painted = (active?.emboss || active?.imprint) && value ? await pdf.reliefText(async () => {
                   await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n`);
-                  return pdf.text(value, active.bold ?? heading, fontSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint);
+                  return pdf.text(value, active.bold ?? heading, fontSize, active.italic, active.fontFamily, 0, !frame && active.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint || endnotePaint);
                 }, paint, active.imprint ? -0.3 : 0.3)
-                  : await pdf.text(value, active?.bold ?? heading, fontSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint);
+                  : await pdf.text(value, active?.bold ?? heading, fontSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize * fontSize / paintSize : undefined, bodyPaint || endnotePaint);
+                if (endnotePaint && !active?.verticalAlign) {
+                  // Painting changes internal glyph advances, not the next run's
+                  // origin or the layout widths used by tracking and decorations.
+                  let width = 0;
+                  for (const character of value) width += docxRunWidth(character, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily);
+                  if (painted !== width) await pdf.append(`[${formatPdfNumber((painted - width) * 1000 / fontSize)}] TJ\n`);
+                  painted = width;
+                }
                 if (preciseLayout)
                   layoutLoss += (docxFitWidth(value, fontSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily) - painted) * scale;
                 return rotation ? docxRotationAdvance(value, {...active, size: fontSize, horizontalScale: 100, characterSpacing: 0}) : painted;

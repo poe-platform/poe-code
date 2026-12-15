@@ -2580,6 +2580,9 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (layoutLoss && active?.smallCaps && paintedSize !== segment.size) { x += layoutLoss; layoutLoss = 0; }
                   paintedSize = segment.size;
                   font = runFont(active?.fontFamily, bold, italic, segment.text, bodyPaint);
+                  // Endnotes keep their layout font for placement and decorations.
+                  const paintFont = block.endnoteSeparator !== undefined && !bidi
+                    ? runFont(active?.fontFamily, bold, italic, segment.text, true) : font;
                   justifiedSpaces?.append(segment.text);
                   const tracking = docxCharacterSpacing(active?.characterSpacing, segment.size);
                   const trackingLoss = preciseTracking ? docxFitSpacing(active?.characterSpacing, segment.size) - tracking : 0;
@@ -2606,7 +2609,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   if (active?.shadow && !active.emboss && !active.imprint) {
                     const offset = docxShadowOffset(segment.size, bold, !!italic, active.fontFamily);
                     const shadow = docxShadowColor(paint ?? (heading ? "1A2647" : "000000"));
-                    page.drawText(segment.text, {x: paintX + offset, y: y + rise - offset, size: segment.size, font, color: rgb(shadow, shadow, shadow)});
+                    page.drawText(segment.text, {x: paintX + offset, y: y + rise - offset, size: segment.size, font: paintFont, color: rgb(shadow, shadow, shadow)});
                     const content = page.getContentAst(), drawing = content.pop()!;
                     // Keep the native gray precise: six decimal places can
                     // quantize 192/255 to a darker raster color.
@@ -2619,7 +2622,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     ]}]});
                     page.setContentAst(content);
                   }
-                  const textOptions = {x: paintX, y: y + rise, size: segment.size, font, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color};
+                  const textOptions = {x: paintX, y: y + rise, size: segment.size, font: paintFont, color: paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color};
                   if (active?.emboss || active?.imprint) {
                     const black = textOptions.color.r === 0 && textOptions.color.g === 0 && textOptions.color.b === 0;
                     const white = textOptions.color.r === 1 && textOptions.color.g === 1 && textOptions.color.b === 1;

@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {it} from "node:test";
+import {PdfDocument} from "@poe-code/pdf-ast";
+import {createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile} from "@poe-code/safe-fs/core";
+import {createCommandArguments, toByteSource} from "safe-bash-contracts";
+import {createSofficeCommand, createStoredZipArchive, readZipArchiveEntries, runSofficeCli, runSofficeCliSync, runSofficeFileCli} from "./index.js";
+import reference from "./fixtures/docx-endnote-font-paint/wasm.json" with {type: "json"};
+
+type Route = "command" | "file" | "async" | "sync";
+async function convert(input: Uint8Array, route: Route) {
+  const original = input.slice(), files = new Map([["/input.docx", input]]), fs = createMemoryFuseFileSystem();
+  const args = ["--headless", "--convert-to", "pdf", "--outdir", "/output", "/input.docx"];
+  let stderr = "";
+  const io = {stdout: {async write() {}}, stderr: {async write(bytes: Uint8Array) {stderr += new TextDecoder().decode(bytes);}}};
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    const result = route === "sync" ? runSofficeCliSync(args, files) : route === "async" ? await runSofficeCli(args, files)
+      : route === "file" ? await runSofficeFileCli(args, {filesystem: fs, ...io})
+      : await createSofficeCommand().execute({command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(args),
+        signal: new AbortController().signal, stdin: toByteSource(""), ...io});
+    assert.equal(result.exitCode, 0, "stderr" in result ? result.stderr : stderr);
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), original);
+    assert.deepEqual(files.get("/input.docx"), original);
+    return PdfDocument.load(route === "sync" || route === "async" ? files.get("/output/input.pdf")! : await readFuseFile(fs, "/output/input.pdf"));
+  } finally {await fs.destroy();}
+}
+function close(actual: number, expected: number, label: string) {
+  assert.ok(Math.abs(actual - expected) < 0.0001, `${label}: ${actual}, expected ${expected}`);
+}
+
+// Recorded Matbee LibreOffice WASM 2.7.2: four changed widths and five unchanged
+// controls. Relative positions exclude the separate first-note-glyph offset.
+// Original document, styles, theme, settings and note XML are retained.
+for (const route of ["command", "sync", "file", "async"] as const)
+for (const sample of route === "command" || route === "sync" ? reference : reference.slice(0, 1))
+it(`paints endnote ${sample.name} with embedded advances (${route})`, async () => {
+  const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-endnote-font-paint/${sample.name}.docx`, import.meta.url)));
+  const pdf = await convert(input, route), page = pdf.getPage(0), glyphs = page.evaluateDisplayList().glyphs;
+  assert.equal(pdf.pageCount, 1);
+  const note = glyphs.filter(g => g.fontSize === 11 && g.unicode === sample.text[0]);
+  assert.equal(note.map(g => g.unicode).join(""), sample.text);
+  assert.equal(glyphs.filter(g => !note.includes(g)).map(g => g.unicode).join(""), "Before iafter.Second body paragraph.i");
+  close(note[0]!.matrix[4], sample.origin[0]!, "original note origin");
+  for (const [index, glyph] of note.entries()) {
+    assert.equal(glyph.fontName, sample.font);
+    assert.equal(glyph.fontSize, sample.size);
+    close(page.height - glyph.baselineY, sample.origin[1]!, "original baseline");
+    close(glyph.matrix[4] - note[0]!.matrix[4], sample.x[index]!, "relative glyph position");
+    assert.ok(glyph.outline?.segments.length);
+  }
+});
+
+const base = Object.fromEntries(readZipArchiveEntries(await readFile(new URL("./fixtures/docx-endnote-font-paint/arial-t.docx", import.meta.url))));
+function mixedNote(kerning = false) {
+  const runs = [
+    ["tt", "Arial", 11, '<w:u w:val="single"/><w:strike/><w:highlight w:val="yellow"/>'],
+    ["AA", "Times New Roman", 16, "<w:b/><w:i/>"],
+    ["ff", "Courier New", 9, ""],
+    ["tt", "Arial", 12, '<w:vertAlign w:val="superscript"/>'],
+    ["AA", "Arial", 11, '<w:spacing w:val="20"/><w:w w:val="80"/>'],
+    ["AV", "Arial", 11, kerning ? '<w:kern w:val="2"/>' : ""]
+  ] as const;
+  const xml = `<w:endnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:endnote w:id="1"><w:p><w:r><w:endnoteRef/></w:r>${runs.map(([text, font, size, properties]) => `<w:r><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/><w:sz w:val="${size * 2}"/>${properties}</w:rPr><w:t>${text}</w:t></w:r>`).join("")}</w:p></w:endnote></w:endnotes>`;
+  return createStoredZipArchive({...base, "word/endnotes.xml": new TextEncoder().encode(xml)});
+}
+for (const route of ["command", "sync"] as const) for (const kerning of [false, true])
+it(`preserves mixed endnote run layout and decorations (${route}, kerning=${kerning})`, async () => {
+  const page = (await convert(mixedNote(kerning), route)).getPage(0), display = page.evaluateDisplayList();
+  const note = display.glyphs.slice(-13);
+  assert.equal(note.map(g => g.unicode).join(""), "ittAAffttAAAV");
+  // Preserve pre-fix run placement, tracking, kerning and script layout. Only
+  // adjacent glyphs inside an unpositioned run adopt embedded paint widths.
+  const shaped = route === "sync" && kerning;
+  const origins = shaped
+    ? [90, 92.666016, 95.722168, 98.77832, 109.450195, 120.12207, 125.522949, 130.923828, 132.868652, 134.813477, 141.683008, 148.552539, 155.073047]
+    : [90, 92.664, 95.711, 98.78, 109.436, 120.124, 125.524, 130.924, 132.854933, 134.785865, 141.645465, 148.505065, kerning ? 155.025659 : 155.831065];
+  const fonts = ["LiberationSans", "LiberationSans", "LiberationSans", "LiberationSerif-BoldItalic", "LiberationSerif-BoldItalic", "LiberationMono", "LiberationMono", ...Array<string>(6).fill("LiberationSans")];
+  const sizes = [12, 11, 11, 16, 16, 9, 9, 7, 7, 8.8, 8.8, 11, 11];
+  for (const [index, glyph] of note.entries()) {
+    close(glyph.matrix[4], origins[index]!, "mixed run origin");
+    close(glyph.baselineY, index === 7 || index === 8 ? 656.35 : 651.6, "mixed run baseline");
+    assert.equal(glyph.fontName, fonts[index]);
+    assert.equal(glyph.fontSize, sizes[index]);
+  }
+  const highlights = display.paths.filter(path => path.fillColor?.r === 1 && path.fillColor.g === 1);
+  assert.equal(highlights.length, shaped ? 2 : 1);
+  const start = shaped ? 92.666016 : 92.664, end = shaped ? 98.77832 : 98.78;
+  let width = 0;
+  for (const path of highlights) for (const segment of path.segments) {
+    assert.equal(segment.kind, "rect");
+    if (segment.kind === "rect") width += segment.width;
+  }
+  close(width, end - start, "unchanged highlight length");
+  const decorations = display.paths.filter(path => path.segments[0]?.kind === "move");
+  assert.equal(decorations.length, shaped ? 4 : 2);
+  for (const path of decorations) {
+    const first = path.segments[0]!, last = path.segments[1]!;
+    assert.ok(first.kind === "move" && last.kind === "line");
+    close(last.x - first.x, (end - start) / (shaped ? 2 : 1), "unchanged decoration length");
+  }
+});
+
+for (const route of ["command", "sync"] as const)
+it(`preserves CJK endnote decoration lengths (${route})`, async () => {
+  const xml = new TextDecoder().decode(base["word/endnotes.xml"])
+    .replace("tttttttt", "ああ").replace('<w:sz w:val="22"/>', '<w:sz w:val="22"/><w:u w:val="single"/><w:strike/>');
+  const page = (await convert(createStoredZipArchive({...base, "word/endnotes.xml": new TextEncoder().encode(xml)}), route)).getPage(0);
+  const display = page.evaluateDisplayList(), note = display.glyphs.filter(g => g.unicode === "あ");
+  assert.equal(note.length, 2);
+  close(note[1]!.matrix[4] - note[0]!.matrix[4], 11, "CJK advance");
+  const decorations = display.paths.filter(path => path.segments[0]?.kind === "move");
+  assert.equal(decorations.length, route === "sync" ? 4 : 2);
+  for (const path of decorations) {
+    const first = path.segments[0]!, last = path.segments[1]!;
+    assert.ok(first.kind === "move" && last.kind === "line");
+    close(last.x - first.x, route === "sync" ? 11 : 22, "CJK decoration length");
+  }
+});
+
+for (const failure of ["output limit", "cancellation"] as const)
+it(`keeps endnote glyph output atomic on ${failure}`, async () => {
+  const input = mixedNote(), previous = new TextEncoder().encode("previous PDF");
+  const fs = createMemoryFuseFileSystem(), controller = new AbortController(), reason = new Error("cancel endnote painting");
+  try {
+    await writeFuseFile(fs, "/input.docx", input);
+    await writeFuseFile(fs, "/input.pdf", previous);
+    await assert.rejects(async () => createSofficeCommand({limits: failure === "output limit" ? {maxOutputBytes: 1} : {}}).execute({
+      command: "soffice", cwd: "/", env: {}, fs, ...createCommandArguments(["--convert-to", "pdf", "/input.docx"]),
+      signal: controller.signal, stdin: toByteSource(""), stdout: {async write() {if (failure === "cancellation") controller.abort(reason);}}, stderr: {async write() {}}
+    }), error => failure === "cancellation" ? error === reason : error instanceof Error && error.message.includes("limit"));
+    assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
+    assert.deepEqual(await readFuseFile(fs, "/input.pdf"), previous);
+    assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);
+  } finally {await fs.destroy();}
+});

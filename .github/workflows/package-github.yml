@@ -50,7 +50,7 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/safe-bash/${{ hashFiles('package-lock.json', 'packages/safe-bash/package.json') }}
           restore-keys: ${{ runner.os }}-${{ runner.arch }}-npm-dependencies/safe-bash/
       - uses: oven-sh/setup-bun@v2
-        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-ruby' || inputs.package == 'safe-bash-command-sqlite3'
+        if: inputs.package == 'safe-bash' || inputs.package == 'safe-bash-command-ruby' || inputs.package == 'safe-bash-command-sqlite3' || inputs.package == 'safe-bash-command-sed'
         with:
           bun-version: 1.4.2
       - name: Restore Bun download cache
@@ -64,7 +64,10 @@ jobs:
         run: node scripts/isolated-package.mjs prepare "$PACKAGE"
       - name: Install published dependencies and build tools
         run: |-
-          if [ "$PACKAGE" != safe-bash ]; then
+          if [ "$PACKAGE" = safe-bash-command-sed ]; then
+            echo '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}' >> .npmrc
+            bun install --ignore-scripts --backend=copyfile
+          elif [ "$PACKAGE" != safe-bash ]; then
             npm install --ignore-scripts --no-audit --no-fund
           else
             bun run - <<'NODE'
@@ -102,6 +105,9 @@ jobs:
       - name: Use the published LLM command runtime
         if: inputs.package == 'safe-bash-command-llm'
         run: node packages/safe-bash-command-llm/scripts/prepare-runtime.mjs
+      - name: Use the published sed command runtime
+        if: inputs.package == 'safe-bash-command-sed'
+        run: node packages/safe-bash-command-sed/scripts/prepare-runtime.mjs
       - name: Install Rust WebAssembly target
         if: hashFiles(format('packages/{0}/Cargo.toml', inputs.package)) != ''
         run: rustup target add wasm32-unknown-unknown

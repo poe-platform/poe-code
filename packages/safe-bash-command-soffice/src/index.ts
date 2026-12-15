@@ -3842,16 +3842,19 @@ function renderBlocksToText(blocks: readonly DocBlock[], separator = "\n\n"): Ui
 function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document"): Uint8Array {
   let html = `<!DOCTYPE html>\n<html><head><meta charset="utf-8"><title>${escapeHtmlText(title)}</title></head><body>\n`;
   for (const b of blocks) {
-    let text = "", offset = 0;
+    let text = "", offset = 0, uri: string | undefined;
     for (const style of b.styles ?? []) {
-      if (!style.fontFamily && !style.size && !style.color && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
+      if (!style.uri && !style.fontFamily && !style.size && !style.color && !style.bold && !style.italic && style.underline !== 1 && style.strike !== true && style.verticalAlign !== "superscript" && style.verticalAlign !== "subscript") continue;
+      if (uri && (style.start > offset || style.uri !== uri)) { text += "</a>"; uri = undefined; }
       text += escapeHtmlText((b.text ?? "").slice(offset, style.start));
+      if (style.uri && !uri) { uri = style.uri; text += `<a href="${escapeHtmlText(uri)}">`; }
       const css = [style.color ? `color:#${escapeHtmlText(style.color.toLowerCase())}` : "", style.size ? `font-size:${style.size}pt` : "", style.fontFamily ? `font-family:&quot;${escapeHtmlText(style.fontFamily)}&quot;` : ""].filter(Boolean).join(";");
       text += (css ? `<span style="${css}">` : "") + (style.verticalAlign === "superscript" ? "<sup>" : style.verticalAlign === "subscript" ? "<sub>" : "") + (style.bold ? "<b>" : "") + (style.italic ? "<i>" : "") + (style.underline === 1 ? "<u>" : "") + (style.strike === true ? "<s>" : "") +
         escapeHtmlText((b.text ?? "").slice(style.start, style.end)) +
         (style.strike === true ? "</s>" : "") + (style.underline === 1 ? "</u>" : "") + (style.italic ? "</i>" : "") + (style.bold ? "</b>" : "") + (style.verticalAlign === "superscript" ? "</sup>" : style.verticalAlign === "subscript" ? "</sub>" : "") + (css ? "</span>" : "");
       offset = style.end;
     }
+    if (uri) text += "</a>";
     text += escapeHtmlText((b.text ?? "").slice(offset));
     if (b.kind === "heading") {
       const level = b.outline?.level;

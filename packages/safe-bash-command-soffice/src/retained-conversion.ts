@@ -246,11 +246,25 @@ export async function tryRetainedTextConversion(args: { readonly inputs: readonl
             const tag = await text.isHeading(snapshot, block) ? "h1" : "p", decoder = new TextDecoder("utf-8", { ignoreBOM: true });
             yield encoder.encode(`<${tag}>`);
             if (rich && !await rtf.table(snapshot, block)) {
+              let uri: SofficeSnapshot | undefined;
               for await (const run of rtf.styles(snapshot, block)) {
+                if (uri && (uri.position !== run.uri?.position || uri.size !== run.uri.size)) {
+                  yield encoder.encode("</a>"); uri = undefined;
+                }
+                if (run.uri && !uri) {
+                  uri = run.uri;
+                  yield encoder.encode('<a href="');
+                  for (let offset = 0; offset < uri.size; offset += 16384) {
+                    signal.throwIfAborted();
+                    yield encoder.encode(escapeHtmlText(decoder.decode(await storage.read(uri.position + offset, Math.min(16384, uri.size - offset)), {stream: true})));
+                  }
+                  yield encoder.encode(escapeHtmlText(decoder.decode()) + '">');
+                }
                 yield encoder.encode(`<span style="color:#${run.color};font-size:${run.size}pt${run.fontFamily ? `;font-family:&quot;${escapeHtmlText(run.fontFamily)}&quot;` : ""}">` + (run.bold ? "<b>" : "") + (run.italic ? "<i>" : "") + (run.underline === 1 ? "<u>" : "") + (run.strike === true ? "<s>" : ""));
                 for await (const bytes of rtf.streamBlock(snapshot, block, run)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })));
                 yield encoder.encode(escapeHtmlText(decoder.decode()) + (run.strike === true ? "</s>" : "") + (run.underline === 1 ? "</u>" : "") + (run.italic ? "</i>" : "") + (run.bold ? "</b>" : "") + "</span>");
               }
+              if (uri) yield encoder.encode("</a>");
             } else for await (const bytes of text.streamBlock(snapshot, block)) yield encoder.encode(escapeHtmlText(decoder.decode(bytes, { stream: true })));
             yield encoder.encode(escapeHtmlText(decoder.decode()) + `</${tag}>\n`);
           }

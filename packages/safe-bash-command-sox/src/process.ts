@@ -70,10 +70,12 @@ export function processAudio(
       throw new Error("Audio work limit exceeded");
   };
   let total = 0;
+  let firstInput: ReturnType<typeof probeAudio> | undefined;
   const buffers = inputs.map((data, index) => {
     const metadata = probeAudio(data, { maxAtomDepth: 64 }),
       stream = metadata.streams[0];
     if (!stream) throw new Error("No audio stream");
+    if (index === 0) firstInput = metadata;
     bound(stream.samples, stream.channels);
     charge(stream.samples * stream.channels);
     total += stream.samples * stream.channels;
@@ -245,10 +247,23 @@ export function processAudio(
     check(frames(), output.channels);
     pcm = remix(pcm, output.channels);
   }
+  const inputStream = firstInput?.streams[0];
+  const floating =
+    output.encoding === "floating-point" ||
+    (output.encoding === undefined &&
+      inputStream?.codec === "pcm_float" &&
+      (output.bits === undefined || output.bits === 32 || output.bits === 64));
+  const inputBits = inputStream?.bitsPerSample;
+  const canInheritBits =
+    inputBits !== undefined &&
+    (floating
+      ? inputBits === 32 || inputBits === 64
+      : output.encoding === "unsigned-integer"
+        ? inputBits === 8
+        : inputBits !== 64 && !(output.encoding === "signed-integer" && inputBits === 8));
   const bits =
-      output.bits ??
-      (output.encoding === "floating-point" ? 32 : output.encoding === "unsigned-integer" ? 8 : 16),
-    floating = output.encoding === "floating-point";
+    output.bits ??
+    (canInheritBits ? inputBits : floating ? 32 : output.encoding === "unsigned-integer" ? 8 : 16);
   if (
     ![8, 16, 24, 32, 64].includes(bits) ||
     (floating && bits !== 32 && bits !== 64) ||
@@ -268,7 +283,8 @@ export function processAudio(
   return {
     bytes: encodeWav(pcm, {
       bitsPerSample: bits as WavOptions["bitsPerSample"] & number,
-      float: floating
+      float: floating,
+      ...(firstInput && { tags: firstInput.tags })
     }),
     stderr
   };

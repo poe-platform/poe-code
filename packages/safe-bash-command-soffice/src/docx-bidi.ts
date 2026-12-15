@@ -1,3 +1,4 @@
+import { docxRunFont } from "./docx-run-font.js";
 import { docxCombineBrackets } from "./docx-combine-brackets.js";
 import { docxRotationMetrics } from "./docx-character-rotation.js";
 import {continuesRunKerning, fontPairKerning} from "./pptx-kerning.js";
@@ -23,7 +24,7 @@ const isLatinMark = (cp: number) => cp >= 0x300 && cp <= 0x304 || cp >= 0x306 &&
   || cp >= 0x30a && cp <= 0x30c || cp === 0x323 || cp === 0x327 || cp === 0x328;
 const control = (cp: number) => cp === 0x61c || cp === 0x200e || cp === 0x200f || cp >= 0x202a && cp <= 0x202e || cp >= 0x2066 && cp <= 0x2069;
 export interface DocxShapedGlyph<T = Style> {
-  font: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;
+  font: ParsedTrueTypeFont; primaryFont?: ParsedTrueTypeFont; id: number; unicode: string; x: number; y: number; advance: number; size: number;
   style: T | undefined; skew: number; index: number; actualText?: string; baselineRise?: number; citationSize?: number; rotation?: number; rotationMetrics?: {ascent: number; descent: number}; rubyMetrics?: {ascent: number; descent: number}; combineMetrics?: {ascent: number; descent: number};
 }
 
@@ -263,6 +264,11 @@ export function docxBidiText<T extends Pick<Style, "ruby" | "rotation" | "combin
         while (index < stop && control(text.codePointAt(index)!)) index++;
         glyph.index = index;
         glyph.style = selected[index]!.style;
+        // Retain the resolved CTL face independently of the glyph fallback.
+        if (selected[index]!.complexScript && glyph.style?.fontFamilyCs) {
+          const family = docxRunFont(glyph.style.fontFamilyCs);
+          glyph.primaryFont = docxEmbeddedFont(glyph.style.boldCs ? glyph.style.italicCs ? "BoldItalic" : "Bold" : glyph.style.italicCs ? "Italic" : "Regular", family);
+        }
         const decomposed = glyph.unicode.normalize("NFD");
         const original = text.slice(index, index + decomposed.length);
         index += latinMarks && original.normalize("NFC") === glyph.unicode.normalize("NFC") ? original.length : glyph.unicode.length;

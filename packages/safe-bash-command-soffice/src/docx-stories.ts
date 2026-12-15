@@ -384,8 +384,10 @@ export class DocxStoryLines<Image = never> {
           continue;
         }
         const size = glyph.style?.escapementSize ?? glyph.size;
-        const below = Math.round(docxFontDescent(size, false, false, undefined, glyph.font) * 20) / 20;
-        const height = docxFontHeight(size, false, false, undefined, glyph.font);
+        // Fallback selects the outline, but the resolved CTL face owns the line band.
+        const font = glyph.primaryFont ?? glyph.font;
+        const below = Math.round(docxFontDescent(size, false, false, undefined, font) * 20) / 20;
+        const height = docxFontHeight(size, false, false, undefined, font);
         natural = Math.max(natural, height);
         if (glyph.unicode.trim()) {ascent = Math.max(ascent, height - below); descent = Math.max(descent, below);}
       }

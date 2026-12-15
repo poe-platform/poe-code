@@ -1,0 +1,5570 @@
+[
+  {
+    "name": "note-hebrew-linebox-footnote-ltr-latin-8",
+    "baseline": 717.6500244140625,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 11,
+        "xy": [
+          90.1,
+          717.65
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 8,
+        "xy": [
+          96.216,
+          717.65
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-ltr-latin-11",
+    "baseline": 717.6500244140625,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 11,
+        "xy": [
+          90.1,
+          717.65
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 11,
+        "xy": [
+          96.216,
+          717.65
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-ltr-latin-16",
+    "baseline": 716.5999755859375,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 11,
+        "xy": [
+          90.1,
+          716.6
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 16,
+        "xy": [
+          96.216,
+          716.6
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-ltr-latin-24",
+    "baseline": 714.9500122070312,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 11,
+        "xy": [
+          90.1,
+          714.9
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 24,
+        "xy": [
+          96.216,
+          714.9
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-ltr-hebrew-8",
+    "baseline": 717.6500244140625,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 11,
+        "xy": [
+          90.1,
+          717.65
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 8,
+        "xy": [
+          96.21767578125,
+          717.65
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-ltr-hebrew-11",
+    "baseline": 716.75,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 11,
+        "xy": [
+          90.1,
+          717.4
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "xy": [
+          96.21767578125,
+          717.4
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-ltr-hebrew-16",
+    "baseline": 715.2999877929688,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 11,
+        "xy": [
+          90.1,
+          716.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 16,
+        "xy": [
+          96.21767578125,
+          716.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-ltr-hebrew-24",
+    "baseline": 712.9500122070312,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 11,
+        "xy": [
+          90.1,
+          714.35
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 24,
+        "xy": [
+          96.21767578125,
+          714.35
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-rtl-latin-8",
+    "baseline": 716.75,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "NotoSans-Regular",
+        "size": 11,
+        "xy": [
+          515.7080000000001,
+          716.8
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 8,
+        "xy": [
+          510.3720625,
+          716.8
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-rtl-latin-11",
+    "baseline": 716.75,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "NotoSans-Regular",
+        "size": 11,
+        "xy": [
+          515.7080000000001,
+          716.8
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 11,
+        "xy": [
+          508.3710859375,
+          716.8
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-rtl-latin-16",
+    "baseline": 716.5999755859375,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "NotoSans-Regular",
+        "size": 11,
+        "xy": [
+          515.708,
+          716.6
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 16,
+        "xy": [
+          505.03612499999997,
+          716.6
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-rtl-latin-24",
+    "baseline": 714.9500122070312,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "NotoSans-Regular",
+        "size": 11,
+        "xy": [
+          515.708,
+          714.9
+        ]
+      },
+      {
+        "char": "A",
+        "font": "LiberationSans",
+        "size": 24,
+        "xy": [
+          499.70018749999997,
+          714.9
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-rtl-hebrew-8",
+    "baseline": 716.75,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "NotoSans-Regular",
+        "size": 11,
+        "xy": [
+          515.7080000000001,
+          716.8
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 8,
+        "xy": [
+          510.36034375,
+          716.8
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-rtl-hebrew-11",
+    "baseline": 716.75,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "NotoSans-Regular",
+        "size": 11,
+        "xy": [
+          515.7080000000001,
+          716.8
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 11,
+        "xy": [
+          508.35497265625,
+          716.8
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-rtl-hebrew-16",
+    "baseline": 715.2999877929688,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "NotoSans-Regular",
+        "size": 11,
+        "xy": [
+          515.708,
+          716.25
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 16,
+        "xy": [
+          505.01268749999997,
+          716.25
+        ]
+      }
+    ]
+  },
+  {
+    "name": "note-hebrew-linebox-footnote-rtl-hebrew-24",
+    "baseline": 712.9500122070312,
+    "glyphs": [
+      {
+        "char": "B",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          83.25
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          108.088,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          114.75999999999999,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          118.75599999999999,
+          83.25
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          125.42799999999998,
+          83.25
+        ]
+      },
+      {
+        "char": "1",
+        "font": "LiberationSans",
+        "size": 7,
+        "xy": [
+          128.79999999999998,
+          78.5
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          132.66525878906248,
+          83.25
+        ]
+      },
+      {
+        "char": "f",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          139.33725878906247,
+          83.25
+        ]
+      },
+      {
+        "char": "t",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          142.6612587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          145.9852587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          152.6572587890625,
+          83.25
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          156.6532587890625,
+          83.25
+        ]
+      },
+      {
+        "char": "S",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          90.1,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "e",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          98.092,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "c",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          104.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          110.764,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "n",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          117.43599999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          124.10799999999999,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          130.78,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "b",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          134.104,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "o",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          140.776,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "d",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          147.448,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "y",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          154.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": " ",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          160.12,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          163.44400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          170.116,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          176.788,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          180.78400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "g",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          187.45600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "r",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          194.12800000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "a",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          198.12400000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "p",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          204.79600000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "h",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          211.46800000000002,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": ".",
+        "font": "LiberationSans",
+        "size": 12,
+        "xy": [
+          218.14000000000001,
+          109.10000000000002
+        ]
+      },
+      {
+        "char": "1",
+        "font": "NotoSans-Regular",
+        "size": 11,
+        "xy": [
+          515.708,
+          714.35
+        ]
+      },
+      {
+        "char": "א",
+        "font": "DejaVuSans",
+        "size": 24,
+        "xy": [
+          499.66503124999997,
+          714.35
+        ]
+      }
+    ]
+  }
+]

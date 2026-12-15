@@ -7,10 +7,10 @@ import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSoffice
 
 const encode = (text: string) => new TextEncoder().encode(text);
 const run = (text: string, properties = "") => `<w:r><w:rPr>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
-// Explicit defaults select the unkerned Liberation Sans layout used below.
+// Explicit Arial defaults and heading size select the Liberation Sans metrics used below.
 const document = (body: string) => createStoredZipArchive({
   "word/document.xml": encode(`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${body}</w:body></w:document>`),
-  "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>')
+  "word/styles.xml": encode('<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style></w:styles>')
 });
 const routes = ["command", "sync"] as const;
 async function convert(input: Uint8Array, route: typeof routes[number] | "file" | "async") {
@@ -139,6 +139,14 @@ for (const route of routes) {
     const pdf = PdfDocument.load(result.output);
     assert.ok(new Set(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.baselineY)).size > 2);
     paintedUnderlines(pdf, char => Number("XYZ ".includes(char)));
+  });
+
+  it(`uses the declared heading font size for underlines (${route})`, async () => {
+    const result = await convert(document(`<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>${run("XYZ", '<w:u w:val="single"/>')}</w:p>`), route);
+    assert.equal(result.exitCode, 0, result.stderr);
+    const pdf = PdfDocument.load(result.output);
+    assert.deepEqual(pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.fontSize), [18, 18, 18]);
+    assert.equal(pdf.getPage(0).evaluateDisplayList().paths[0]!.strokeWidth, 1);
   });
 
   for (const underline of ["single", "double"]) it(`uses the actual size and baseline for ${underline}-underlined scripts (${route})`, async () => {

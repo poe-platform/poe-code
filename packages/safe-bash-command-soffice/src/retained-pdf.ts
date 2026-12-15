@@ -3119,7 +3119,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               && (run.underline === 1 || run.underline === 5) && !run.characterSpacing && !run.autoKerning
               && !run.baselineRise && !run.smallCaps && !run.emphasis && !run.escapementSize && !run.border
               && !run.outline && !run.shadow && !run.emboss && !run.imprint && !run.breakSpace
-              && [...run.text].every(character => character > " " && character <= "~")
+              && [...run.text].every(character => character >= " " && character <= "~")
               ? Math.trunc(docxFitWidth(run.text, run.layoutSize ?? size, !!run.bold, !!run.italic, run.fontFamily) * scale * 10 + 1e-9) / 10 : undefined;
             const underlineAdvance = deviceUnderlineWidth ?? advance + (run.breakSpace ?? 0)
               + ((run.underline === 2 || (run.underline === 1 || run.underline === true) && !run.outline) && !run.text.includes("\u00a0") ? Math.min(0, docxPortionTracking(run.text.at(-1) ?? "", "", docxCharacterSpacing(run.characterSpacing, size))) : 0);

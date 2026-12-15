@@ -6,6 +6,7 @@ import { PdfDocument, type PdfPlacedGlyph } from "@poe-code/pdf-ast";
 import { createMemoryFuseFileSystem, readFuseDirectory, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
 import { createSofficeCommand, createStoredZipArchive, runSofficeCli, runSofficeCliSync, runSofficeFileCli } from "./index.js";
+import spaceReference from "./fixtures/docx-story-space-underline/metrics.json" with {type: "json"};
 import commonReference from "./fixtures/docx-story-common-underline/metrics.json" with {type: "json"};
 import widthReference from "./fixtures/docx-story-underline-width/metrics.json" with {type: "json"};
 import originReference from "./fixtures/docx-story-underline-origin/metrics.json" with {type: "json"};
@@ -154,11 +155,11 @@ it(`preserves styled story underlines in ${kind}, wrapped=${wrapped} (${route})`
   });
 });
 
-for (const decoration of ["double", "words", "common"] as const)
+for (const decoration of ["double", "words", "common", "spaces"] as const)
 for (const route of ["command", "file"] as const)
 for (const failure of ["input limit", "output limit", "storage failure", "cancel conversion", "cancel publication"] as const)
 it(`keeps ${decoration} story underlines bounded and output atomic on ${failure} (${route})`, async t => {
-  const input = decoration === "common" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-common-underline/header-mixed-color.docx", import.meta.url))) : styled("header", decoration, true), saved = new TextEncoder().encode("existing PDF"), fs = createMemoryFuseFileSystem();
+  const input = decoration === "spaces" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-space-underline/story-origin-spaces-header-single-internal.docx", import.meta.url))) : decoration === "common" ? new Uint8Array(readFileSync(new URL("./fixtures/docx-story-common-underline/header-mixed-color.docx", import.meta.url))) : styled("header", decoration, true), saved = new TextEncoder().encode("existing PDF"), fs = createMemoryFuseFileSystem();
   const controller = new AbortController(), stopped = new Error(failure), scratch = new Set<unknown>();
   let created = 0, closed = 0;
   const createAnonymous = fs.createAnonymous!.bind(fs), release = fs.release.bind(fs), publish = fs.publish!.bind(fs);
@@ -229,10 +230,13 @@ it(`aligns ${control.story} underline geometry for ${control.id} (${route})`, as
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM, wrapper
 // b72a3d584bc28c5111afafcf25def7a24fb5fcb0. Color boundaries select a
 // common underline origin; uniform runs retain the text-device correction.
+// Space controls retain leading/internal spaces and trim trailing spaces, with
+// both single and dotted endpoints measured independently of glyph placement.
+for (const [directory, measurements] of [["docx-story-common-underline", commonReference], ["docx-story-space-underline", spaceReference]] as const)
 for (const route of ["sync", "file", "async", "command"] as const)
-for (const sample of commonReference.filter(row => route === "sync" || route === "file" || row.mode === "mixed-color"))
+for (const sample of measurements.filter(row => route === "sync" || route === "file" || (row.mode === "mixed-color" || row.mode === "internal")))
 it(`keeps ${sample.id} story underline origins and glyphs (${route})`, async () => {
-  const input = new Uint8Array(readFileSync(new URL(`./fixtures/docx-story-common-underline/${sample.id}.docx`, import.meta.url)));
+  const input = new Uint8Array(readFileSync(new URL(`./fixtures/${directory}/${sample.id}.docx`, import.meta.url)));
   const pdf = await convert(input, route), page = pdf.getPage(0), display = page.evaluateDisplayList();
   assert.equal(pdf.pageCount, 1);
   assert.equal(page.width, 612); assert.equal(page.height, 792);
@@ -253,7 +257,8 @@ it(`keeps ${sample.id} story underline origins and glyphs (${route})`, async () 
     close(page.height - start.y, expected.rect[1]!, 0.0001); close(start.y, end.y, 0.0001);
     close(path.strokeWidth, expected.width, 0.0001);
     assert.deepEqual(path.strokeColor, {r: expected.color[0], g: expected.color[1], b: expected.color[2]});
-    assert.deepEqual(path.dashArray ?? [], []); assert.equal(path.dashPhase ?? 0, 0);
+    assert.deepEqual(path.dashArray ?? [], "dashes" in expected ? expected.dashes.slice(1, expected.dashes.indexOf("]")).trim().split(" ").filter(Boolean).map(Number) : []);
+    assert.equal(path.dashPhase ?? 0, 0);
   }
 });
 

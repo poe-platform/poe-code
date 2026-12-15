@@ -244,7 +244,7 @@ export const financialFunctions: Readonly<Record<string, FunctionImplementation>
     if (name === "XNPV") result = f(numberArg(a, 0, h));
     else {
       if (!xs.some(value => value > 0) || !xs.some(value => value < 0)) return error("#NUM!");
-      if (dates.some(date => date < dates[0]!)) return error("#VALUE!");
+      if (dates.some(date => date < dates[0]!)) return error(name === "EXCEL.XIRR" ? "#NUM!" : "#VALUE!");
       const solve = new FinancialGoalSeek(f, h, -1, 1000);
       if (!solve.newton(numberArg(a, 2, h, .1))) {
         solve.point(-1);

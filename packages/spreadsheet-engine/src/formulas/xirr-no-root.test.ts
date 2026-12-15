@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { expect, it } from "vitest";
-import { read } from "@e965/xlsx";
+import { read, utils, write } from "@e965/xlsx";
 import { createXlsxWriter, readXlsx } from "@poe-code/xlsx-ast";
 import type { CapabilityContext } from "../contracts.js";
 import { defaultSsconvertLimits } from "../engine.js";
@@ -15,7 +15,7 @@ const context: CapabilityContext = {
 };
 
 // Excel: https://support.microsoft.com/en-us/office/xirr-function-de1242ec-6477-445b-b11b-a303ad9adc9d
-// Solver failure is NUM in Excel; recorded Gnumeric 1.12.56 results are VALUE.
+// Solver failure and dates before the start are NUM in Excel, VALUE in Gnumeric 1.12.56.
 it.each([
   ['XIRR({-100;110},{45000;45000})', "#NUM!", "#VALUE!"],
   ['XIRR({-100;50;-100},{45000;45365;45730})', "#NUM!", "#VALUE!"],
@@ -26,7 +26,10 @@ it.each([
   ['XIRR({-100;-110},{45000;45365})', "#NUM!", "#NUM!"],
   ['XIRR({-100;"invalid"},{45000;45365})', "#VALUE!", "#VALUE!"],
   ['XIRR({-100;110},{45000;"invalid date"})', "#VALUE!", "#VALUE!"],
-  ['XIRR({-100;110},{45001;45000})', "#VALUE!", "#VALUE!"],
+  ['XIRR({-100;110},{45001;45000})', "#NUM!", "#VALUE!"],
+  ['XIRR({-100;110},{45000.25;44999.75})', "#NUM!", "#VALUE!"],
+  ['XIRR({-100;-100;220},{45000.75;45000.25;45365.5})', .1, .1],
+  ['XIRR({-100;121;0},{45000;45730;45365})', .1, .1],
   ['XIRR({-100;110},{45000})', "#VALUE!", "#VALUE!"],
   ['XIRR({-100;110},{-1;364})', "#NUM!", "#NUM!"],
   ['XIRR({-100;TRUE},{45000;45365})', "#VALUE!", "#VALUE!"],
@@ -50,6 +53,35 @@ it.each([
       ? { kind: "number", value: expect.closeTo(expected, 10) }
       : { kind: "error", value: expected });
   }
+});
+
+it("saves NUM and ERROR.TYPE 6 for an earlier Excel date across repeated XLSX recalculation", async () => {
+  const input = utils.book_new();
+  const sheet = utils.aoa_to_sheet([[-100, 45000], [110, 44999]]);
+  sheet.D1 = { t: "n", f: "XIRR(A1:A2,B1:B2)" };
+  sheet.E1 = { t: "n", f: "ERROR.TYPE(D1)" };
+  sheet["!ref"] = "A1:E2";
+  utils.book_append_sheet(input, sheet, "XIRR");
+  let bytes = new Uint8Array(write(input, { type: "array", bookType: "xlsx" }));
+
+  for (let pass = 0; pass < 2; pass++) {
+    const book = await readXlsx(bytes, context);
+    bytes = await createXlsxWriter("2008")(recalculateWorkbook(book, context, true), [], context);
+    const saved = read(bytes, { type: "array", cellFormula: true }).Sheets.XIRR!;
+    expect(saved.D1).toMatchObject({ t: "e", w: "#NUM!", f: "XIRR(A1:A2,B1:B2)" });
+    expect(saved.E1).toMatchObject({ t: "n", v: 6, f: "ERROR.TYPE(D1)" });
+    for (const address of ["A1", "A2", "B1", "B2"]) {
+      expect(saved[address]).toMatchObject(sheet[address]!);
+    }
+  }
+
+  const repaired = read(bytes, { type: "array", cellFormula: true });
+  repaired.Sheets.XIRR!.B2 = { t: "n", v: 45365 };
+  const book = await readXlsx(new Uint8Array(write(repaired, { type: "array", bookType: "xlsx" })), context);
+  const saved = read(await createXlsxWriter("2008")(
+    recalculateWorkbook(book, context, true), [], context
+  ), { type: "array", cellFormula: true }).Sheets.XIRR!;
+  expect(saved.D1).toMatchObject({ t: "n", v: expect.closeTo(.1, 10), f: "XIRR(A1:A2,B1:B2)" });
 });
 
 it("recalculates and saves the seven-case Excel workbook with uncached XIRR formulas", async () => {

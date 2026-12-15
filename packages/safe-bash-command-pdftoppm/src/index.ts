@@ -487,7 +487,7 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
         files.set(finalOut, psBytes);
         return { exitCode: 0, stdout: "", stderr: "" };
     }
-    if (format === "tif" && grayMode && !monoMode) forwardedArgs.push("-gray");
+    if (format === "tif" && (grayMode || monoMode)) forwardedArgs.push(monoMode ? "-mono" : "-gray");
     if (format === "png" && (grayMode || monoMode)) forwardedArgs.push("-png", monoMode ? "-mono" : "-gray");
     const rasterPositionals = positionals.length === 1 && inputPath !== "-" ? [inputPath, inputStem] : positionals;
     return yield* runPdftoppmCliSteps([...forwardedArgs, "--", ...rasterPositionals], files, options, true, format === "jpg" && grayMode);
@@ -542,7 +542,7 @@ export function createPdftocairoCommand(options: PdftoppmCommandOptions = {}): C
             if (plan.stderr) await writeBytes(context.stderr, new TextEncoder().encode(plan.stderr), invocation.signal);
             return { exitCode: plan.exitCode };
           }
-          if (plan.format === "tif" && parsed.grayMode && !parsed.monoMode) plan = { ...plan, colorMode: "gray" };
+          if (plan.format === "tif" && (parsed.grayMode || parsed.monoMode)) plan = { ...plan, colorMode: parsed.monoMode ? "mono" : "gray" };
           if (parsed.format === "png" && (parsed.grayMode || parsed.monoMode)) {
             plan = { ...plan, format: "png", colorMode: parsed.monoMode ? "mono" : "gray" };
           }

@@ -13,7 +13,10 @@ export function shellOptions(state: State, setNamespace: boolean): Map<string, {
     options.set(name, {
       get enabled() { return name === "braceexpand" || name === "hashall" || name === "globskipdots" || name === "patsub_replacement" || name === "sourcepath" ? state[name] !== false : !!state[name]; },
       set enabled(value) {
-        if (name === "posix" && value && !state.posix) state.inherit_errexit = true;
+        if (name === "posix" && value && !state.posix) {
+          state.inherit_errexit = true;
+          state.expand_aliases = true;
+        }
         state[name] = value;
       },
     });

@@ -29,11 +29,11 @@ async function convert(input: Uint8Array, limits = {}, signal = new AbortControl
 
 // Reference: @matbee/libreoffice-converter 2.7.2 createWorkerConverter().convert,
 // wrapper b72a3d584bc28c5111afafcf25def7a24fb5fcb0; the PDF reports LibreOffice 24.8.8.
-test("mixed Arabic fixture renders joined glyphs in WASM visual order with logical extraction", async () => {
+test("mixed Arabic fixture renders joined glyphs in WASM visual order with logical Unicode", async () => {
   const input = new Uint8Array(await readFile(new URL("./fixtures/arabic.docx", import.meta.url))), run = await convert(input);
   assert.equal((await run.execute()).exitCode, 0, run.errors());
   const pdf = PdfDocument.load(await readFuseFile(run.fs, "/input.pdf"));
-  assert.equal(pdf.extractPages({mode: "raw"}).flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text))).join("\n").trim(), "Arabic: مرحبا بالعالم");
+  assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("").trim(), "Arabic: مرحبا بالعالم");
   const reference = PdfDocument.load(await readFile(new URL("./fixtures/arabic-wasm.pdf", import.meta.url)));
   for (const candidate of [pdf, reference]) {
     const glyphs = candidate.getPage(0).evaluateDisplayList().glyphs;
@@ -54,20 +54,22 @@ test("mixed Arabic fixture renders joined glyphs in WASM visual order with logic
   assert.deepEqual(await readFuseFile(run.fs, "/input.docx"), input);
 });
 
-for (const [text, properties] of [
-  ["مرحبا بالعالم", "<w:bidi/>"],
-  ["Arabic: مرحبا بالعالم (123), ٤٥٦! End.", ""],
-  ["\u202bمرحبا (123) بالعالم\u202c", ""],
-  ["Start \u2067مرحبا 123\u2069 end.", ""],
-  ["مرحبا\u200f بالعالم", "<w:bidi/>"],
-  ["السَّلَامُ عليكم", "<w:bidi/>"],
-  ["\u200f\u202b\u202c", "<w:bidi/>"]
-]) test(`Arabic preserves logical text, punctuation, numbers and controls: ${text}`, async () => {
-  const run = await convert(document(text!, properties));
+// Compare emitted Unicode in content order. Shaping mirrors punctuation,
+// omits bidi controls, and associates marks with the emitted ligature.
+for (const [text, properties, painted] of [
+  ["مرحبا بالعالم", "<w:bidi/>", "مرحبا بالعالم"],
+  ["Arabic: مرحبا بالعالم (123), ٤٥٦! End.", "", "Arabic: مرحبا بالعالم )123(, ٤٥٦! End."],
+  ["\u202bمرحبا (123) بالعالم\u202c", "", "مرحبا )123( بالعالم"],
+  ["Start \u2067مرحبا 123\u2069 end.", "", "Start مرحبا 123 end."],
+  ["مرحبا\u200f بالعالم", "<w:bidi/>", "مرحبا بالعالم"],
+  ["السَّلَامُ عليكم", "<w:bidi/>", "السَّلاَمُ عليكم"],
+  ["\u200f\u202b\u202c", "", ""]
+]) test(`Arabic paints Unicode, punctuation, numbers and controls: ${text}`, async () => {
+  const input = document(text!, properties), run = await convert(input);
   assert.equal((await run.execute()).exitCode, 0, run.errors());
   const pdf = PdfDocument.load(await readFuseFile(run.fs, "/input.pdf"));
-  // Assert authored spaces; visual bidi jumps are not additional word gaps.
-  assert.equal(pdf.extractPages({mode: "raw", wordBreakThreshold: Infinity}).flatMap(page => page.blocks.flatMap(block => block.lines.map(line => line.text))).join("\n").trim(), text);
+  assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(glyph => glyph.unicode).join("").trim(), painted);
+  assert.deepEqual(await readFuseFile(run.fs, "/input.docx"), input);
 });
 
 test("Arabic output limits and cancellation preserve existing output and source", async () => {
@@ -82,14 +84,17 @@ test("Arabic output limits and cancellation preserve existing output and source"
   assert.deepEqual(await readFuseFile(cancelled.fs, "/input.pdf"), cancelled.previous);
 });
 
-test("Arabic wraps by shaped advances while preserving logical text and line bounds", async () => {
+test("Arabic wraps by shaped advances while preserving painted text and line bounds", async () => {
   const text = Array.from({length: 18}, (_, i) => `مرحبا بالعالم (${i}) سلام`).join(" ");
   const run = await convert(document(text, '<w:bidi/><w:ind w:left="5000"/>'));
   assert.equal((await run.execute()).exitCode, 0, run.errors());
   const pdf = PdfDocument.load(await readFuseFile(run.fs, "/input.pdf"));
-  const lines = pdf.extractPages({mode: "raw"}).flatMap(p => p.blocks.flatMap(b => b.lines));
-  assert.ok(lines.length > 3);
-  assert.equal(lines.map(line => line.text).join(" "), text);
+  const lines = new Map<number, string>();
+  for (const glyph of pdf.getPage(0).evaluateDisplayList().glyphs)
+    lines.set(glyph.baselineY, (lines.get(glyph.baselineY) ?? "") + glyph.unicode);
+  assert.ok(lines.size > 3);
+  assert.equal([...lines.values()].map(line => line.trim()).join(" "),
+    Array.from({length: 18}, (_, i) => `مرحبا بالعالم )${i}( سلام`).join(" "));
   for (const glyph of pdf.getPage(0).evaluateDisplayList().glyphs) {
     assert.ok(glyph.matrix[4] >= 54 - 1);
     assert.ok(glyph.matrix[4] + glyph.advanceWidth <= 558 - 250 + 1);

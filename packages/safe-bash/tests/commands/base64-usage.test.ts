@@ -9,11 +9,14 @@ test("bundled base64 returns GNU usage status and preserves redirection", async 
   const fs = createMemoryFuseFileSystem();
   const shell = new Shell({ fs }).use(base64Commands());
   try {
-    const invalid = await shell.exec("base64 -x > /encoded", { stdin: "foo" });
-    assert.equal(invalid.exitCode, 1);
-    assert.equal(invalid.stdout, "");
-    assert.equal(invalid.stderr, "base64: invalid option -- 'x'\nTry 'base64 --help' for more information.\n");
-    assert.deepEqual(await readFuseFile(fs, "/encoded"), new Uint8Array());
+    for (const [args, stderr] of [
+      ["-x", "base64: invalid option -- 'x'\nTry 'base64 --help' for more information.\n"],
+      ["-wno", "base64: invalid wrap size: 'no'\n"],
+    ]) {
+      const invalid = await shell.exec(`base64 ${args} > /encoded`, { stdin: "foo" });
+      assert.deepEqual([invalid.exitCode, invalid.stdout, invalid.stderr], [1, "", stderr]);
+      assert.deepEqual(await readFuseFile(fs, "/encoded"), new Uint8Array());
+    }
 
     const valid = await shell.exec("base64 -w0", { stdin: "foo" });
     assert.equal(valid.exitCode, 0);

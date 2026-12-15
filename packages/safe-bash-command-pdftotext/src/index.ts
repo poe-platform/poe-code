@@ -20,7 +20,7 @@ import {
 import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { escapeHtmlXml, getPdfEncryptionInfo, PdfPasswordError, PdfDocument, decodePdfString, dictGet, extractPageAnnotations, formatExtractedPageText, resolveDestinationPageIndex, type PdfCosDict, type PdfExtractedPage, type PdfTextBlock, type PdfTextLine, type PdfTextWord, renderDisplayListToBitmapSteps, encodeJpegSteps, encodePngSteps, extractDocumentImagesSteps } from "@poe-code/pdf-ast";
+import { escapeHtmlXml, htmlLinkUri, getPdfEncryptionInfo, PdfPasswordError, PdfDocument, decodePdfString, dictGet, extractPageAnnotations, formatExtractedPageText, resolveDestinationPageIndex, type PdfCosDict, type PdfExtractedPage, type PdfTextBlock, type PdfTextLine, type PdfTextWord, renderDisplayListToBitmapSteps, encodeJpegSteps, encodePngSteps, extractDocumentImagesSteps } from "@poe-code/pdf-ast";
 
 export interface PdftotextLimits {
   readonly maxInputBytes: number;
@@ -976,7 +976,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const extracted = page.extractPage({ textTransform, pageBounds, mode: "logical", preserveSpaces: true, discardInvisible: !parsed.hidden, wordBreakThreshold: parsed.wordBreakThreshold });
             const annots = extractPageAnnotations(doc.cos, page.pageDict).map(annotation => {
                 const [a, b, c, d, e, f] = textTransform, [x0, y0, x1, y1] = annotation.rect;
-                return { ...annotation, rect: [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f] as const };
+                return { ...annotation, uri: htmlLinkUri(annotation, parsed.convertPdfLinks), rect: [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f] as const };
             });
             const pageImages = ignoreImages ? [] : (yield* extractDocumentImagesSteps(doc.cos, { firstPage: p, lastPage: p, signal: signal }));
             const fontKeyToBaseFont = new Map<string, string>();
@@ -1103,7 +1103,7 @@ function* runPdftohtmlCliSteps(argv: readonly string[], files: Map<string, Uint8
             const annots = extractPageAnnotations(doc.cos, page.pageDict).map(annotation => {
                 const [a, b, c, d, e, f] = textTransform, [x0, y0, x1, y1] = annotation.rect;
                 return { ...annotation,
-                    uri: annotation.destinationPage === undefined ? annotation.uri : htmlPageHref(annotation.destinationPage, firstPage, endPage, parsed.complex && !parsed.noframes ? outPath.slice(0, -5) : undefined),
+                    uri: annotation.destinationPage === undefined ? htmlLinkUri(annotation, parsed.convertPdfLinks) : htmlPageHref(annotation.destinationPage, firstPage, endPage, parsed.complex && !parsed.noframes ? outPath.slice(0, -5) : undefined),
                     rect: [a * x0 + c * y0 + e, b * x0 + d * y0 + f, a * x1 + c * y1 + e, b * x1 + d * y1 + f] as const };
             });
             const pageImages = ignoreImages || parsed.singleDocument ? [] : (yield* extractDocumentImagesSteps(doc.cos, { firstPage: p, lastPage: p, signal: signal }));

@@ -3092,8 +3092,17 @@ function* executeQpdfCli(
     }));
   }
 
+  let stderr = "";
+  if (replaceInput && warnings.size) {
+    const original = files.get(finalTarget);
+    if (original) {
+      const backup = finalTarget + ".~qpdf-orig";
+      files.set(backup, original);
+      stderr = `qpdf: there are warnings; original file kept in ${backup}\n`;
+    }
+  }
   files.set(finalTarget, outBytes);
-  return { exitCode: warnings.size && !warningExit0 ? 3 : 0, stdout: "", stderr: "" };
+  return { exitCode: warnings.size && !warningExit0 ? 3 : 0, stdout: "", stderr };
 }
 
 export async function qpdf(context: CommandContext, options: QpdfCommandOptions = {}): Promise<{ exitCode: number }> {

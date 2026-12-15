@@ -1,3 +1,4 @@
+import { replaceWarnedInput } from "./replace-input.js";
 import { coalesceRetainedContents } from "./coalesce-contents.js";
 import { recompressRetainedFlate } from "./recompress-flate.js";
 import { publishFileOutput as publish } from "safe-bash-contracts/filesystem-output";
@@ -87,8 +88,11 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
   const inputName = options.inputFile;
   const warnings = new Set<string>();
   const onWarning = (message: string, file = inputName ?? "empty") => { warnings.add(`WARNING: ${file}: ${message}\n`); };
-  async function success(): Promise<{ exitCode: number }> {
-    if (warnings.size && !options.noWarn) await writeBytes(context.stderr, new TextEncoder().encode([...warnings].join("") + "qpdf: operation succeeded with warnings\n"), signal);
+  async function success(backup?: string): Promise<{ exitCode: number }> {
+    let message = warnings.size && !options.noWarn ? [...warnings].join("") : "";
+    if (backup) message += `qpdf: there are warnings; original file kept in ${backup}\n`;
+    if (warnings.size && !options.noWarn) message += "qpdf: operation succeeded with warnings\n";
+    if (message) await writeBytes(context.stderr, new TextEncoder().encode(message), signal);
     return { exitCode: warnings.size && !options.warningExit0 ? 3 : 0 };
   }
   const useEmpty = options.emptyInput && !options.isEncrypted && !options.requiresPassword;
@@ -568,15 +572,21 @@ export async function executeRetainedQpdf(context: CommandContext, options: Reta
       const chunks = outputEncryption ? encryptedOutput(producer, storage, { ...outputEncryption, signal, maxOutputBytes: limits.maxOutputBytes }) : producer;
       output = await PdfFileSource.fromStream(context.fs, storage.directory, chunks, { ...(memoryBudget ? { memoryBudget } : {}), signal, maxInputBytes: limits.maxOutputBytes });
     } finally { await producer.return(undefined); }
+    const backup = options.replaceInput && warnings.size && destination !== "-" ? destination + ".~qpdf-orig" : undefined;
     if (destination === "-") { for await (const bytes of output.stream(0, output.size, signal)) await writeBytes(context.stdout, bytes, signal); }
     else {
-      try { const path = resolvePath(context.cwd, destination); await mkdirFusePath(context.fs, resolvePath(path, ".."), { recursive: true, signal }); await publish(context, path, output.stream(0, output.size, signal), signal); }
+      try {
+        const path = resolvePath(context.cwd, destination);
+        await mkdirFusePath(context.fs, resolvePath(path, ".."), { recursive: true, signal });
+        if (backup) await replaceWarnedInput(context, path, output.stream(0, output.size, signal), signal);
+        else await publish(context, path, output.stream(0, output.size, signal), signal);
+      }
       catch (error) {
         signal.throwIfAborted(); if (!(error instanceof Error) || !("code" in error)) throw error;
         return await diagnostic(`qpdf: open ${destination}: ${error.code === "ENOENT" ? "No such file or directory" : error.code}\n`);
       }
     }
-    return await success();
+    return await success(backup);
   } catch (error) {
     failed = true;
     if (error instanceof PdfError && error.message.startsWith("Unsupported streaming PDF filter: ")) {

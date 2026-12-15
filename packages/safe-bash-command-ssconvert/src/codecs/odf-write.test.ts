@@ -196,7 +196,7 @@ it("exports original Gnumeric style regions on blank cells, validations and cond
   const original = await readGnumeric(new TextEncoder().encode(source), context);
   const { parts } = await unpackOdf(await createOdfWriter("strict")(original, [], context));
   const xml = parts.get("content.xml")!;
-  expect(xml).toContain('table:condition="of:cell-content-is-whole-number() and cell-content-is-between(1;10)"');
+  expect(xml).toContain('table:condition="of:cell-content-is-whole-number() and cell-content-is-between(1,10)"');
   expect(xml).toContain('style:condition="of:cell-content()&gt;5"');
   const round = await readOdf(await createOdfWriter("strict")(original, [], context), context);
   const blankStyle = round.sheets[0]!.unsupportedRecords?.find(r => r.kind === "table-cell" && r.data && typeof r.data === "object" && !Array.isArray(r.data) && "row" in r.data && r.data.row === 1);

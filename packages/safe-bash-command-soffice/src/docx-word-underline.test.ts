@@ -155,7 +155,8 @@ it(`retains default word underlines with ${family} ${size}pt ${alignment} (${mod
       strokes[0]!.segments.forEach((point, index) => {
         const other = control.segments[index]!;
         assert.ok((point.kind === "move" || point.kind === "line") && (other.kind === "move" || other.kind === "line"));
-        assert.ok(Math.abs(point.x - other.x) < 1e-6 && Math.abs(point.y - other.y) < 1e-6);
+        assert.ok(Math.abs(point.y - other.y) < 1e-6);
+        assert.ok(index === 0 ? point.x >= other.x - 1e-6 : point.x <= other.x + 1e-6, "word-only stroke stays within the continuous single underline");
       });
     }
   }

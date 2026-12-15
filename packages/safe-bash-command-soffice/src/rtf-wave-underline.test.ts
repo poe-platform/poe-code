@@ -65,7 +65,9 @@ for (const [kind, size, scoped] of [
   const single = await convert(source(true).replaceAll("\\ulwave", "\\ul"), mode);
   assert.deepEqual(layout(actual), layout(single), "wave preserves glyph styling, advances and baselines");
   for (const [index, glyph] of actual.glyphs.entries()) {
-    const boundaryAdvance = scoped && glyph.unicode === "L" ? (1366 / 2048 - 666 / 1000) * size : 0;
+    // The sync body painter closes a formatting portion on whole layout twips.
+    const layoutAdvance = kind === "body" && mode === "sync" ? Math.round(1366 / 2048 * size * 20) / 20 : 1366 / 2048 * size;
+    const boundaryAdvance = scoped && glyph.unicode === "L" ? layoutAdvance - 666 / 1000 * size : 0;
     assert.ok(Math.abs(glyph.matrix[4] - single.glyphs[index]!.matrix[4] - boundaryAdvance) < 0.000001, "wave restores boundary precision");
   }
   assert.deepEqual(actual.glyphs.map(g => [g.unicode, g.fontSize, g.baselineY]), plain.glyphs.map(g => [g.unicode, g.fontSize, g.baselineY]));

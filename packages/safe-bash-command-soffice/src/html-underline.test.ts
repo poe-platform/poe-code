@@ -171,8 +171,9 @@ test("HTML underlines track wrapped text, spaces, colors and sizes", async () =>
     if (end.x > 583.651) {
       const row = page.glyphs.filter(g => Math.abs(g.baselineY - start.y - 2.6) < 0.001);
       const last = row.at(-1)!;
-      assert.ok(Math.abs(start.x - last.matrix[4] - last.advanceWidth) < 0.001, "only retained wrap spaces extend past the text column");
-      assert.ok(Math.abs(end.x - start.x - 24 * 0.277) < 0.001, "one selected Arial space");
+      const textEnd = last.matrix[4] + last.advanceWidth;
+      assert.ok(start.x <= textEnd, "the joined underline includes the wrapped text");
+      assert.ok(Math.abs(end.x - textEnd - 24 * 0.277) < 0.001, "only one retained Arial wrap space extends past the text column");
     }
   }
   for (const glyph of page.glyphs) {

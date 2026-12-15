@@ -1970,6 +1970,28 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       // independently of glyph paint and line-fitting advances.
       const deviceUnderline = localUnderline && !underlineStyle?.characterSpacing && !underlineStyle?.autoKerning
         && !underlineStyle?.verticalAlign && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
+      let singleUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; size: number; offset: number; thickness: number; paint: string; local: boolean} | undefined;
+      const finishSingleUnderline = async () => {
+        if (!singleUnderline) return;
+        const {active, left, right, width, rise, size, offset, thickness, paint, local} = singleUnderline;
+        const bottom = (local ? 0 : y + rise) + offset;
+        await pdf.append("ET\n");
+        if (active.shadow) {
+          await pdf.append(serializeContentAst(docxUnderlineShadow(active, left, right, y + rise, size, heading ? "1A2647" : "000000")));
+          await pdf.append("\n");
+        }
+        await pdf.append("q\n");
+        if (active.emboss || active.imprint) {
+          await pdf.append(serializeContentAst([docxReliefUnderline(left, right, bottom, thickness, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]));
+          await pdf.append("\n");
+        }
+        else {
+          if (local) await pdf.append(`1 0 0 1 ${left + textOriginOffset} ${y + rise} cm\n`);
+          await pdf.append(`${paint} RG\n${thickness} w\n${local ? 0 : left} ${bottom} m\n${local ? deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : right - left : right} ${bottom} l\nS\n`);
+        }
+        await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
+        singleUnderline = undefined;
+      };
       let patternUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; paint: string} | undefined;
       const finishPatternUnderline = async () => {
         if (!patternUnderline) return;
@@ -1994,7 +2016,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const tracking = hardBlank ? 0 : Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize));
           await addPatternUnderline(active, runLeft, runRight + tracking, rise, paint, width + tracking);
         }
-        if (active.shadow && active.underline === 1) {
+        const joinSingle = bodyPaint && !frame && active.underline === 1 && !active.outline && !active.rotation;
+        if (active.shadow && active.underline === 1 && !joinSingle) {
           await pdf.append("ET\n");
           await pdf.append(serializeContentAst(docxUnderlineShadow(active, underlineLeft, runRight + (hardBlank ? 0 : Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize))), y + rise, paintSize, heading ? "1A2647" : "000000")));
           await pdf.append(`\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
@@ -2009,8 +2032,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const linePaint = offset < 0 && active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
           const thickness = offset < 0 && underline ? underline.width : offset < 0 && doubleUnderline ? doubleUnderline.width : offset > 0 && strike ? Math.round(strike.width * 20) / 20 : offset > 0 && doubleStrike ? doubleStrike.width : paintSize * 0.05;
           // Keep strike-through and layout widths independent of the underline kern.
-          const lineRight = runRight + (singleSpace ? textOriginOffset : 0) + (offset < 0 && !hardBlank ? Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)) : 0);
-          const lineLeft = (offset < 0 ? underlineLeft : runLeft) + (singleSpace ? textOriginOffset : 0);
+          const lineRight = runRight + (singleSpace && !local ? textOriginOffset : 0) + (offset < 0 && !hardBlank ? Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize)) : 0);
+          const lineLeft = (offset < 0 ? underlineLeft : runLeft) + (singleSpace && !local ? textOriginOffset : 0);
+          if (offset < 0 && joinSingle) {
+            if (singleUnderline && (!sameDocxRunProperties(singleUnderline.active, active) || singleUnderline.rise !== rise || singleUnderline.size !== paintSize || singleUnderline.offset !== offset || singleUnderline.thickness !== thickness || singleUnderline.paint !== linePaint || singleUnderline.local !== local || Math.abs(singleUnderline.right - lineLeft) > 0.001)) await finishSingleUnderline();
+            if (singleUnderline) { singleUnderline.right = lineRight; singleUnderline.width += width; }
+            else singleUnderline = {active, left: lineLeft, right: lineRight, width, rise, size: paintSize, offset, thickness, paint: linePaint, local};
+            continue;
+          }
           await pdf.append("ET\nq\n");
           if (offset < 0 && (active.emboss || active.imprint) && active.underline === 1) {
             await pdf.append(serializeContentAst([docxReliefUnderline(lineLeft, lineRight, lineY, thickness, active.color ?? (heading ? "1A2647" : "000000"), active.underlineColor, active.imprint ? -0.3 : 0.3)]));
@@ -2067,6 +2096,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         if (await words.get(BigInt(word * 9 + 7)) === 1n) {
           background = undefined;
           paintedCharacter = "";
+          await finishSingleUnderline();
           await finishLink();
           const next = lineLeft + Number(await words.get(BigInt(word * 9 + 8))) / unitScale;
           const offset = Number(await words.get(BigInt(word * 9)));
@@ -2095,6 +2125,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const color = active.color;
             const rgb = color ? [0, 2, 4].map(start => parseInt(color.slice(start, start + 2), 16) / 255).join(" ") : defaultPaint;
             await decorate({...active, strike: false}, x, next, rise, rgb);
+            await finishSingleUnderline();
           }
           if (active?.strike === "double" || (active?.strike && active.underline !== 3)) {
             const color = active.color;
@@ -2132,6 +2163,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           while (offset < limit) {
             while (style && !style.done && style.value.start + style.value.length <= offset) style = await styles!.next();
             const active = style && !style.done && style.value.start <= offset ? style.value : undefined;
+            if (singleUnderline && !sameDocxRunProperties(singleUnderline.active, active)) await finishSingleUnderline();
             const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
             const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
             const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
@@ -2511,6 +2543,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             }
             if (rotation && rotationOrigin !== undefined) {
+              await finishSingleUnderline();
               await finishPatternUnderline();
               x = rotationOrigin + rotation.width;
               textOriginOffset = bodyTextOriginOffset;
@@ -2571,6 +2604,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         }
       }
       await finishRunBorder();
+      await finishSingleUnderline();
       await finishPatternUnderline();
       if (end >= count) { await emitBookmarks(Infinity); await emitComments(Infinity); }
       await finishLink();

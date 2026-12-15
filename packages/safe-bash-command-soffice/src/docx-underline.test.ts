@@ -62,9 +62,9 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
       const row = glyphs.filter(g => line.y < g.baselineY && line.y > g.baselineY - g.fontSize * 0.25);
       const last = row.at(-1)!;
       const right = last.matrix[4] - line.originOffset + advance(last);
-      if (expected(" ") && Math.abs(line.left - right) < 0.001) {
+      if (expected(" ") && line.right > right + 0.001) {
         assert.ok(Math.abs(line.right - right - advance({unicode: " ", fontSize: last.fontSize})) < 0.001, "soft-wrap decoration retains exactly one selected space");
-        assert.ok(lines.some(other => other.y === line.y && Math.abs(other.right - line.left) < 0.001), "space continues the selected word's underline");
+        assert.ok(line.left < right || lines.some(other => other.y === line.y && Math.abs(other.right - line.left) < 0.001), "space continues the selected word's underline");
         continue;
       }
       assert.ok(row.some(g => Math.abs(g.matrix[4] - line.originOffset - line.left) < 0.001));
@@ -111,7 +111,7 @@ for (const route of routes) {
     assert.equal(result.exitCode, 0, result.stderr);
     const pdf = PdfDocument.load(result.output);
     assert.equal(pdf.getPage(0).evaluateDisplayList().glyphs.map(g => g.unicode).join(""), "plainXYZnoneABafter");
-    assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 4);
+    assert.equal(pdf.getPage(0).evaluateDisplayList().paths.length, 3, "adjacent single-underlined runs share one stroke");
     paintedUnderlines(pdf, char => Number("XYZ".includes(char)) ? 2 : Number("AB".includes(char)));
   });
 

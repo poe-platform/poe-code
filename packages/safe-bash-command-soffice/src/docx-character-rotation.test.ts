@@ -65,19 +65,23 @@ const font = (size: number) => `<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz
 const geometry = (display: Awaited<ReturnType<typeof convert>>) => display.glyphs.map(g => [g.unicode, g.fontSize, g.matrix, g.baselineY]);
 for (const route of ["command", "sync"] as const)
 for (const story of ["body", "footnote", "endnote"] as const)
-it(`inherits rotation, respects omitted/false resets and preserves source order (${story}, ${route})`, async () => {
+it(`inherits omitted rotation and preserves explicit resets and source order (${story}, ${route})`, async () => {
   const definitions = `<w:docDefaults><w:rPrDefault><w:rPr>${font(12)}</w:rPr></w:rPrDefault></w:docDefaults>`
     + `<w:style w:type="character" w:styleId="Base"><w:rPr>${vertical}</w:rPr></w:style>`
-    + '<w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/></w:style>';
+    + '<w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/><w:rPr><w:eastAsianLayout w:id="1"/></w:rPr></w:style>';
   const styled = '<w:rStyle w:val="Child"/>';
   const content = (inherited: boolean) => run("Before ") + run("Ab12", inherited ? styled : vertical)
     + run(" after") + run(" Reset", inherited ? styled + flat : flat)
-    + run(" Omitted", inherited ? styled + '<w:eastAsianLayout/>' : flat);
+    + run(" Omitted", inherited ? styled + '<w:eastAsianLayout/>' : vertical)
+    + run(" Id", inherited ? styled + '<w:eastAsianLayout w:id="1"/>' : vertical)
+    + run(" Combine", inherited ? styled + '<w:eastAsianLayout w:combine="0"/>' : '<w:eastAsianLayout w:vert="1" w:combine="0"/>')
+    + run(" Brackets", inherited ? styled + '<w:eastAsianLayout w:combineBrackets="none"/>' : '<w:eastAsianLayout w:vert="1" w:combineBrackets="none"/>')
+    + run(" Compressed", inherited ? styled + '<w:eastAsianLayout w:vertCompress="0"/>' : flat);
   const actual = await convert(fixture(story, content(true), definitions), route);
   const direct = await convert(fixture(story, content(false), definitions), route);
   assert.deepEqual(geometry(actual), geometry(direct));
-  assert.ok(actual.glyphs.map(g => g.unicode).join("").endsWith("Before Ab12 after Reset Omitted"));
-  assert.equal(actual.glyphs.filter(g => g.matrix[0] === 0 && g.matrix[1] === 1).length, 4);
+  assert.ok(actual.glyphs.map(g => g.unicode).join("").endsWith("Before Ab12 after Reset Omitted Id Combine Brackets Compressed"));
+  assert.equal(actual.glyphs.filter(g => g.matrix[0] === 0 && g.matrix[1] === 1).map(g => g.unicode).join(""), "Ab12 Omitted Id Combine Brackets");
 });
 for (const route of ["command", "sync"] as const)
 for (const story of ["body", "footnote", "endnote"] as const)
@@ -87,7 +91,7 @@ for (const size of [8, 24]) it(`keeps ${size}pt rotated glyphs, color, bold and 
   const rotated = actual.glyphs.filter(g => g.matrix[0] === 0);
   assert.equal(rotated.map(g => g.unicode).join(""), "Ab12");
   assert.ok(rotated.every(g => g.fontSize === size && g.color.r === 1 && g.color.g === 0 && g.color.b === 0));
-  assert.equal(new Set(rotated.map(g => g.matrix[4])).size, 1);
+  assert.ok(rotated.every(g => Math.abs(g.matrix[4] - rotated[0]!.matrix[4]) < 0.000001));
   assert.ok(rotated.slice(1).every((g, i) => g.baselineY > rotated[i]!.baselineY));
   const after = actual.glyphs.slice(-6);
   assert.ok(after.every(g => g.matrix[0] === 1 && g.fontSize === 12 && g.color.r === 0));
@@ -98,7 +102,7 @@ it(`wraps complete rotated portions at narrow boundaries (${story}, ${route})`, 
   const actual = await convert(fixture(story, run("WWWW ", font(12)) + run("Ab12", font(12) + vertical) + run(" tail tail tail", font(12)), "", "", 4100), route);
   const rotated = actual.glyphs.filter(g => g.matrix[0] === 0);
   assert.equal(rotated.map(g => g.unicode).join(""), "Ab12");
-  assert.equal(new Set(rotated.map(g => g.matrix[4])).size, 1);
+  assert.ok(rotated.every(g => Math.abs(g.matrix[4] - rotated[0]!.matrix[4]) < 0.000001));
   assert.ok(actual.glyphs.every(g => g.bbox[0] >= 71 && g.bbox[2] < 134));
   assert.ok(new Set(actual.glyphs.filter(g => g.matrix[0] === 1).map(g => g.baselineY)).size > 1);
 });

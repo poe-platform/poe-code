@@ -197,6 +197,7 @@ export async function retainDocxRunProperties(xml: OfficeXml, styles: OfficeXml 
       const property = pdf && await child(owner, properties, "eastAsianLayout");
       if (!property) return undefined;
       const value = await attribute(owner, property, "vert");
+      if (!value && !await attribute(owner, property, "vertCompress")) return undefined;
       return value && ["1", "true", "on"].includes(await small(owner.text(value))) ? 2n : 1n;
     };
     const horizontalScale = async (owner: RetainedXmlDocument, properties: RetainedXmlNode | undefined) => {

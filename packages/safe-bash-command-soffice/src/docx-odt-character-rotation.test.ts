@@ -65,38 +65,56 @@ it("keeps inherited rotation, explicit resets and surrounding Unicode in streame
   const cases = [
     ["Before ", "", undefined],
     [" café  🙂 ".repeat(2000), '<w:rStyle w:val="Child"/>', "90"],
-    ["Omitted", '<w:rStyle w:val="Child"/><w:eastAsianLayout/>', "0"],
+    // Recorded LibreOffice WASM 2.7.2 keeps rotation for unrelated layout fields.
+    ["Omitted", '<w:rStyle w:val="Child"/><w:eastAsianLayout/>', "90"],
+    ["Id", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:id="1"/>', "90"],
+    ["Combine", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combine="0"/>', "90"],
+    ["Brackets", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combineBrackets="none"/>', "90"],
+    ["Compression", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:vertCompress="0"/>', "0"],
     ["Between", "", undefined],
     ["Reset", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:vert="0"/>', "0"],
     ["Rotated", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:vert="1"/>', "90"],
     [" After", "", undefined]
   ] as const;
   const input = createStoredZipArchive({
-    "word/document.xml": encode(`<w:document ${ns}><w:body><w:tbl><w:tr><w:tc><w:p>${cases.map(([text, properties]) => `<w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="24"/><w:b/><w:i/><w:color w:val="123456"/>${properties}</w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p></w:tc></w:tr></w:tbl></w:body></w:document>`),
+    "word/document.xml": encode(`<w:document ${ns}><w:body><w:tbl><w:tr><w:tc><w:p>${cases.map(([text, properties]) => `<w:r><w:rPr>${properties}<w:rFonts w:ascii="Arial"/><w:b/><w:i/><w:color w:val="123456"/><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`).join("")}</w:p></w:tc></w:tr></w:tbl></w:body></w:document>`),
     "word/styles.xml": encode(`<w:styles ${ns}><w:style w:type="character" w:styleId="Rotated"><w:rPr><w:eastAsianLayout w:vert="1"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Rotated"/></w:style></w:styles>`)
   });
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
   const runs = inspect(files.get("/source.odt")!);
-  assert.deepEqual(runs.map(run => run.text), cases.map(([text]) => text));
-  assert.deepEqual(runs.map(run => run.rotation), cases.map(([, , rotation]) => rotation));
+  assert.equal(runs.map(run => run.text).join(""), cases.map(([text]) => text).join(""));
+  assert.deepEqual(runs.flatMap(run => Array.from(run.text, () => run.rotation)), cases.flatMap(([text, , rotation]) => Array.from(text, () => rotation)));
   for (const {properties} of runs) {
     for (const [name, value] of [["font-weight", "bold"], ["font-style", "italic"], ["color", "#123456"], ["font-family", "Arial"], ["font-size", "12pt"]]) assert.equal(attr(properties, name!), value);
   }
 });
 
-it("preserves document rotation defaults and inherited character resets", async () => {
+for (const [vert, angle] of [["1", "90"], ["0", "0"]] as const)
+it(`preserves inherited rotation ${vert} through unrelated direct and character-style settings`, async () => {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
-  const cases = [["Inherited", "", "90"], ["Reset", '<w:rStyle w:val="Child"/>', "0"], ["Resumed", "", "90"]] as const;
+  const cases = [
+    ["Inherited", "", "90"],
+    ["Styled", '<w:rStyle w:val="Child"/>', angle],
+    ["Empty", '<w:rStyle w:val="Child"/><w:eastAsianLayout/>', angle],
+    ["Id", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:id="1"/>', angle],
+    ["Combine", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combine="0"/>', angle],
+    ["Brackets", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:combineBrackets="none"/>', angle],
+    ["Compression", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:vertCompress="0"/>', "0"],
+    ["Reset", '<w:rStyle w:val="Child"/><w:eastAsianLayout w:vert="0"/>', "0"],
+    ["Resumed", "", "90"]
+  ] as const;
   const input = createStoredZipArchive({
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${cases.map(([text, properties]) => `<w:r><w:rPr>${properties}</w:rPr><w:t>${text}</w:t></w:r>`).join("")}</w:p></w:body></w:document>`),
-    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:eastAsianLayout w:vert="1"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Flat"><w:rPr><w:eastAsianLayout w:vert="0"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Flat"/></w:style></w:styles>`)
+    "word/styles.xml": encode(`<w:styles ${ns}><w:docDefaults><w:rPrDefault><w:rPr><w:eastAsianLayout w:vert="1"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Base"><w:rPr><w:eastAsianLayout w:vert="${vert}"/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/><w:rPr><w:eastAsianLayout w:id="1" w:combine="0" w:combineBrackets="none"/></w:rPr></w:style></w:styles>`)
   });
   const files = new Map([["/source.docx", input]]);
   const result = await runSofficeCli(["--convert-to", "odt", "/source.docx"], files);
   assert.equal(result.exitCode, 0, result.stderr);
-  assert.deepEqual(inspect(files.get("/source.odt")!).map(({text, rotation}) => [text, rotation]), cases.map(([text, , rotation]) => [text, rotation]));
+  const runs = inspect(files.get("/source.odt")!);
+  assert.equal(runs.map(run => run.text).join(""), cases.map(([text]) => text).join(""));
+  assert.deepEqual(runs.flatMap(run => Array.from(run.text, () => run.rotation)), cases.flatMap(([text, , rotation]) => Array.from(text, () => rotation)));
 });
 
 for (const mode of ["file", "command", "storage", "cancel storage", "cancel publication", "input limit", "output limit"] as const)

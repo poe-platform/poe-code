@@ -11615,6 +11615,7 @@ export class Runtime {
             for (const entry of entries) {
               const pending = stringCheckpoint(work);
               if (pending) await pending;
+              if ((!terminal || pattern.endsWith("/")) && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
               if (entry.name !== "." && entry.name !== ".." && (state.dotglob || !entry.name.startsWith(".") || segment.startsWith(".") || segment.startsWith("\\.")) && await matches(entry.name)) add(make(candidate, entry.name, (await scanString(entry.name, work)).bytes, true, candidate.depth));
             }
           }
@@ -11663,7 +11664,9 @@ export class Runtime {
     let separator = "";
     let wildcardPrefix = false;
     let terminalWildcard = false;
-    for (const segment of pattern.split("/")) {
+    const segments = pattern.split("/");
+    for (let index = 0; index < segments.length; index++) {
+      const segment = segments[index]!;
       if (!segment) {
         if (!wildcardPrefix) separator += "/";
         continue;
@@ -11702,6 +11705,7 @@ export class Runtime {
             }
             for (const entry of entries) {
               if (entry.name !== "." && entry.name !== ".." && (state.dotglob || !entry.name.startsWith(".") || segment.startsWith(".") || segment.startsWith("\\.")) && await matches(entry.name)) {
+                if (index < segments.length - 1 && ["file", "character", "fifo", "socket"].includes(entry.type)) continue;
                 addCandidate(`${candidate}${separator}${entry.name}`);
               }
             }

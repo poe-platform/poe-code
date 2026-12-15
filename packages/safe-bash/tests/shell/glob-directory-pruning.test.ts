@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { mkdirFusePath, symlinkFusePath, writeFuseFile } from "@poe-code/safe-fs/runtime-core";
+import { setup } from "./helpers.js";
+
+for (const pattern of ["f*/*", "f*/leaf", "f*/", "f*//./*", "f*/**/*"]) {
+  test(`glob skips known files before descending in ${pattern}`, async () => {
+    const cwd = "/a/b/c/d";
+    const { fs, shell } = setup({ cwd });
+    await mkdirFusePath(fs, cwd, { recursive: true });
+    for (let index = 0; index < 100; index++) {
+      await writeFuseFile(fs, `${cwd}/f${index}`, new Uint8Array());
+    }
+    const counts = { lookup: 0, forget: 0, opendir: 0, releasedir: 0, readdir: 0 };
+    const { lookup, forget, opendir, releasedir, readdir } = fs;
+    fs.lookup = async (...args) => { counts.lookup++; return lookup(...args); };
+    fs.forget = async (...args) => { counts.forget++; return forget(...args); };
+    fs.opendir = async (...args) => { counts.opendir++; return opendir(...args); };
+    fs.releasedir = async (...args) => { counts.releasedir++; return releasedir(...args); };
+    fs.readdir = async (...args) => { counts.readdir++; return readdir(...args); };
+    try {
+      const result = await shell.exec(`shopt -s globstar; say ${pattern}`);
+      assert.equal(result.stderr, "");
+      assert.equal(result.exitCode, 0);
+      assert.equal(result.stdout, `${pattern}\n`);
+      assert.equal(counts.opendir, 1);
+      assert.equal(counts.readdir, 1);
+      assert.equal(counts.releasedir, 1);
+      assert.equal(counts.lookup, 8);
+    } finally { await shell.dispose(); }
+    assert.equal(counts.forget, counts.lookup);
+  });
+}
+
+for (const unknownType of [false, true]) {
+  test(unknownType ? "glob preserves errors for unsupported directory-entry types" : "glob resolves directories and symlinks", async () => {
+    const { fs, shell } = setup({ cwd: "/work" });
+    await mkdirFusePath(fs, "/work/fdir", { recursive: true });
+    await writeFuseFile(fs, "/work/fdir/leaf", new Uint8Array());
+    await writeFuseFile(fs, "/work/ffile", new Uint8Array());
+    await symlinkFusePath(fs, "fdir", "/work/flink");
+    await symlinkFusePath(fs, "ffile", "/work/ffilelink");
+    await symlinkFusePath(fs, "missing", "/work/fbroken");
+    if (unknownType) {
+      const readdir = fs.readdir;
+      fs.readdir = async (...args) => {
+        const page = await readdir(...args);
+        return { ...page, entries: page.entries.map(entry => {
+          const unknown = { ...entry };
+          Reflect.deleteProperty(unknown, "type");
+          return unknown;
+        }) };
+      };
+    }
+    try {
+      for (const pattern of ["f*/*", "f*/leaf"]) {
+        const result = await shell.exec(`args ${pattern}`);
+        if (unknownType) {
+          // SafeFS currently rejects missing types before glob receives the entries.
+          assert.equal(result.exitCode, 1);
+          assert.equal(result.stdout, "");
+          assert.equal(result.stderr, "shell: line 1: EIO: input/output error\n");
+          continue;
+        }
+        assert.equal(result.stderr, "");
+        assert.equal(result.stdout, '["fdir/leaf","flink/leaf"]');
+        assert.equal(result.exitCode, 0);
+      }
+      if (unknownType) return;
+      const terminal = await shell.exec("args f*");
+      assert.equal(terminal.stdout, '["fbroken","fdir","ffile","ffilelink","flink"]');
+      assert.equal(terminal.stderr, "");
+      assert.equal(terminal.exitCode, 0);
+    } finally { await shell.dispose(); }
+  });
+}

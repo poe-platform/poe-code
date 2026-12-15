@@ -1109,6 +1109,20 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         if (node.kind === "call") {
           if (!Object.hasOwn(aliases, node.name)) aliases[node.name] = node.name.startsWith("ODF.") ? node.name.slice(4) : "ORG.GNUMERIC." + node.name;
           const args = node.args.map(visit);
+          if (["EXCEL.DMIN", "EXCEL.DMAX", "EXCEL.DAVERAGE"].includes(node.name) && args.length === 3) {
+            // Native aggregates return #NUM! for empty numeric selections. DSUM
+            // supplies Excel's zero while still propagating selected cell errors.
+            const name = node.name.slice(6), aggregate = { ...node, name, spelling: name, args };
+            const count = { ...aggregate, name: "DCOUNT", spelling: "DCOUNT" };
+            const sum = { ...aggregate, name: "DSUM", spelling: "DSUM" };
+            const empty: FormulaNode = name === "DAVERAGE" ? { start: node.start, end: node.end,
+              kind: "binary", op: "/", left: sum,
+              right: { start: node.start, end: node.end, kind: "literal", value: { kind: "number", value: 0 } } } : sum;
+            // Charge duplicated arguments before serializing nested expansions.
+            visitFormula(count, child => xml.charge(Math.max(1, child.end - child.start)));
+            visitFormula(empty, child => xml.charge(Math.max(1, child.end - child.start)));
+            return { ...node, name: "IF", spelling: "IF", args: [count, aggregate, empty] };
+          }
           // Make empty styles explicit: Excel uses R1C1, native INDIRECT uses A1.
           if (["EXCEL.INDIRECT", "INDIRECT"].includes(node.name) && args.length === 2 && args[1]!.kind === "omitted")
             args[1] = { ...args[1]!, kind: "literal", value: { kind: "boolean", value: node.name === "INDIRECT" } };

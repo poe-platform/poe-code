@@ -78,6 +78,11 @@ reference strings, quoted Unicode sheet names, and A1/R1C1 style. An explicitly
 empty Excel style argument exports as `FALSE()` to retain R1C1 behavior; an empty
 native style exports as `TRUE()` to retain A1 behavior in Calc.
 
+XLSX `DMIN`, `DMAX` and `DAVERAGE` export as standard OpenFormula expressions.
+Empty numeric selections retain Excel's `0`, `0`, and `#DIV/0!` results, and
+selected cell errors still propagate. Native Gnumeric database calls retain
+their separate empty-selection behavior.
+
 Compose additional format modules explicitly to convert between file types.
 Existing ssconvert service IDs, supported profiles and documented fidelity limits
 remain unchanged. This private workspace is shipped through the containing

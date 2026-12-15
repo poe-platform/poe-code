@@ -1,0 +1,17 @@
+{
+  "minimal.xlsx": {
+    "source": "Synthetic XLSX with exact Group=x criteria and amounts 3, 6, 9",
+    "formulas": ["DMIN", "DMAX", "DAVERAGE", "DSUM", "DCOUNT"],
+    "expected": [3, 9, 6, 18, 3]
+  },
+  "boundaries.xlsx": {
+    "source": "Synthetic XLSX with absent, blank-only, text-only, numeric (3, 9), and typed-error (#N/A) selections",
+    "formulas": ["DMIN", "DMAX", "DAVERAGE"],
+    "expected": [[0, 0, "#DIV/0!"], [0, 0, "#DIV/0!"], [0, 0, "#DIV/0!"], [3, 9, 6], ["#N/A", "#N/A", "#N/A"]]
+  },
+  "verification": {
+    "applications": ["LibreOffice 24.2.7.2", "Gnumeric 1.12.56"],
+    "method": "Export both ODS profiles, remove all formula caches while retaining the OpenFormula XML namespace, recalculate externally, compare every populated cell value and type with independent expectations",
+    "nativeGnumericControl": "The same workbook using native calls retains #NUM! for all nine empty-numeric aggregates; Excel aliases use guarded OpenFormula expressions"
+  }
+}

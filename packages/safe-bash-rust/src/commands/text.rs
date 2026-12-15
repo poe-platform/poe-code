@@ -4925,12 +4925,14 @@ fn format_awk_printf(
             awk_float::FormatError::Unsupported => "unsupported format",
             awk_float::FormatError::Excessive => "excessive format width or precision",
         }))?;
+        if field.position.is_some() { return Err((2, "unsupported format")); }
         i = field.end;
         let mut flags = field.flags.to_owned();
         let mut amount = |spec| -> Result<f64, (i32, &'static str)> {
             Ok(match spec {
                 awk_float::FormatAmount::Literal(value) => value as f64,
                 awk_float::FormatAmount::Argument => take()?.number().trunc(),
+                awk_float::FormatAmount::Positioned(_) => return Err((2, "unsupported format")),
             })
         };
         let mut width = amount(field.width)?;
@@ -11423,6 +11425,13 @@ mod tests {
                 ""
             )
         );
+    }
+
+    #[test]
+    fn awk_native_formatter_rejects_positional_fields() {
+        for format in ["%1$s", "%*1$s", "%.*1$s"] {
+            assert_eq!(format_awk_printf(format, &[], None), Err((2, "unsupported format")));
+        }
     }
 
     #[test]

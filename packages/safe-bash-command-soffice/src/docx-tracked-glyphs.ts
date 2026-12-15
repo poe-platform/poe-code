@@ -3,7 +3,7 @@ import { docxCharacterSpacing, docxFitSpacing, docxPortionTracking, docxRunWidth
 import type { DocxFontFamily } from "./docx-run-font.js";
 
 /** Paint offsets from Writer's layout positions; the portion's layout cursor stays independent. */
-export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, twips: number): (character: string) => number {
+export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, twips: number, layoutSize?: number): (character: string) => number {
   const spacing = docxFitSpacing(twips, size), paintedSpacing = docxCharacterSpacing(twips, size);
   let painted = 0, blankMapping = "", previousCollision = false;
   let layout = 0, previousLayout = 0, previousWidth = 0, previousPaintWidth = 0, previous = "", offset = 0;
@@ -31,16 +31,19 @@ export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, 
     previousCollision = collision;
     const selected = docxPdfFont(character, bold, italic, family);
     previousLayout = layout;
-    previousPaintWidth = previousWidth = docxRunWidth(character, size, bold, italic, family, false, 0, true);
+    previousWidth = docxRunWidth(character, size, bold, italic, family, false, 0, true);
+    // Automatic scripts keep their pre-rounded layout cursor while painting at
+    // the PDF font size. Only glyph origins use quantized device advances.
+    previousPaintWidth = layoutSize === undefined ? previousWidth : docxFitWidth(character, layoutSize, bold, italic, family);
     if (selected === "standard" || syntheticSpace) {
       const font = docxEmbeddedFont(bold ? italic ? "BoldItalic" : "Bold" : italic ? "Italic" : "Regular", family);
       // Synthesized spaces keep the native blank glyph's PDF width, while
       // shaping rounds their requested advance to whole font units.
       layout += (syntheticSpace
         ? Math.round(docxTypographicSpaces.get(character)! * font.unitsPerEm)
-        : font.getAdvanceWidthUnits(font.getGlyphId(character.codePointAt(0)!))) * size / font.unitsPerEm;
+        : font.getAdvanceWidthUnits(font.getGlyphId(character.codePointAt(0)!))) * (layoutSize ?? size) / font.unitsPerEm;
       if (syntheticSpace) previousWidth = Math.round(font.getAdvanceWidth1000(32)) * size / 1000;
-    } else layout += docxFitWidth(character, size, bold, italic, family);
+    } else layout += docxFitWidth(character, layoutSize ?? size, bold, italic, family);
     previous = character;
     return offset;
   };

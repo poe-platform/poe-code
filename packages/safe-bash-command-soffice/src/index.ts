@@ -2468,8 +2468,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const active = styles[styleIndex] && styles[styleIndex]!.start <= offset ? styles[styleIndex] : undefined;
               if (joinedStrike && !sameDocxRunProperties(joinedStrike.style, active)) finishStrike();
               if (singleUnderline && !sameDocxRunProperties(singleUnderline.style, active)) finishSingleUnderline();
-              const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
-              const preciseLayout = preciseTracking && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
+              const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
+              const preciseLayout = preciseTracking && !active?.verticalAlign && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
               const gridSpaces = bodyFit && wordSpacing > 0 && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
@@ -2549,7 +2549,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               const paint = active?.color;
               const spaceColor = paint ? rgb(Number.parseInt(paint.slice(0, 2), 16) / 255, Number.parseInt(paint.slice(2, 4), 16) / 255, Number.parseInt(paint.slice(4, 6), 16) / 255) : color;
-              if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0);
+              if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(spaceSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? script.layoutSize : undefined);
               const paintOffset = quantizedTracking ? trackedGlyphs!(" ") : 0;
               const textOptions = {x: x + beforeSpace + expansion + (rotation ? 0 : textOriginOffset) + paintOffset, y: y + rise, size: spaceSize, font, color: spaceColor};
               if (active?.outline) drawOutlinedText(page, " ", textOptions);
@@ -2600,7 +2600,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const active = style && style.start <= offset ? style : undefined;
               if (joinedStrike && !sameDocxRunProperties(joinedStrike.style, active)) finishStrike();
               if (singleUnderline && !sameDocxRunProperties(singleUnderline.style, active)) finishSingleUnderline();
-              const preciseTracking = bodyPaint && !wordSpacing && !active?.verticalAlign && !active?.rotation;
+              const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
               const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
               const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
               if (!quantizedTracking || !sameDocxRunProperties(previousStyle, active)) trackedGlyphs = undefined;
@@ -2743,7 +2743,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                   }
                   if (tracking < 0 && sameDocxRunProperties(previousStyle, active)) x += docxPortionTracking(text[offset - 1] ?? "", text[offset]!, tracking);
                   previousStyle = active;
-                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing ?? 0);
+                  if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(segment.size, bold, !!italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize * segment.size / paintSize : undefined);
                   const paintX = x + (rotation ? 0 : textOriginOffset) + (quantizedTracking ? trackedGlyphs!(segment.text) : 0);
                   const paint = active?.color;
                   if (active?.shadow && !active.emboss && !active.imprint) {
@@ -2757,7 +2757,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                       if (op.kind === "state-op" && op.operator === "rg") drawing.ops[index] = {...op, operands: [shadow, shadow, shadow].map(value => ({...cosNumber(value), raw: String(value)}))};
                     }
                     const scale = (active.horizontalScale ?? 100) / 100;
-                    content.push({kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
+                    // Keep all script shadows behind the word's foreground,
+                    // even when quantization paints one glyph at a time.
+                    if (!quantizedTracking || !active.verticalAlign || reliefStyle !== active) { reliefStart = content.length; reliefStyle = active; }
+                    content.splice(reliefStart++, 0, {kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
                       {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (paintX + offset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                     ]}]});
                     page.setContentAst(content);

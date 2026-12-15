@@ -120,18 +120,18 @@ export class RetainedPdf {
       await this.storage.write(position, this.encoder.encode(String(width).padEnd(32)));
     };
   }
-  /** Retain foreground commands until the whole relief portion is behind them. */
-  async reliefText(paint: () => Promise<number>, color: string, offset: number, actualText?: string): Promise<number> {
+  /** Retain foreground commands until the whole relief or shadow portion is behind them. */
+  async reliefText(paint: () => Promise<number>, color: string, offset: number, actualText?: string, shadow?: number): Promise<number> {
     const page = this.page, commands = new ByteChain(this.storage, this.signal);
     this.page = commands;
     let width: number;
     try { width = await paint(); } finally { this.page = page; }
-    const relief = color === "0 0 0" || color === "1 1 1" ? "0 0 0" : "0.7529411764705882 0.7529411764705882 0.7529411764705882";
+    const relief = shadow !== undefined ? `${shadow} ${shadow} ${shadow}` : color === "0 0 0" || color === "1 1 1" ? "0 0 0" : "0.7529411764705882 0.7529411764705882 0.7529411764705882";
     await this.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n1 0 0 1 ${offset} ${-offset} cm\n${relief} rg\nBT\n0 Tr\n`);
     for await (const bytes of readChain(this.storage, commands.first, this.signal)) await this.append(bytes);
     await this.append("ET\nQ\nEMC\nBT\n");
     const foreground = this.reliefForeground ??= new ByteChain(this.storage, this.signal);
-    await foreground.append(this.encoder.encode(`ET\nq\n${color === "0 0 0" ? "1 1 1" : color} rg\nBT\n`));
+    await foreground.append(this.encoder.encode(`ET\nq\n${shadow === undefined && color === "0 0 0" ? "1 1 1" : color} rg\nBT\n`));
     if (actualText !== undefined) {
       await foreground.append(this.encoder.encode("/Span << /ActualText "));
       await foreground.append(serializeCosNodeBytes(cosString(actualText)));

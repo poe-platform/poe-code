@@ -122,6 +122,7 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     cwd: state.logicalCwd ?? state.cwd,
     ...(state.logicalCwd === undefined || state.logicalCwd === state.cwd ? {} : { physicalCwd: state.cwd }),
     umask: state.umask ?? 0o022,
+    variablesComplete: true,
     variables,
     exported: [...state.exported],
     readonlyVariables: state.readonlyVariables ? [...state.readonlyVariables] : [],
@@ -197,6 +198,10 @@ export async function restoreShellSessionState(
     state.status = snapshot.status;
   }
 
+  if (snapshot.variablesComplete) {
+    for (const name of Object.keys(state.variables)) delete state.variables[name];
+    state.exported.clear();
+  }
   if (snapshot.variables) {
     for (const [name, value] of Object.entries(snapshot.variables)) {
       if (typeof value === "string") state.variables[name] = value;

@@ -166,6 +166,8 @@ export interface ShellSessionState {
   /** Resolved directory when cwd retains a logical symlink spelling. */
   readonly physicalCwd?: string | undefined;
   readonly umask?: number | undefined;
+  /** Captured variables and exports replace defaults; omitted for partial input. */
+  readonly variablesComplete?: boolean | undefined;
   readonly variables?: Readonly<Record<string, string>> | undefined;
   readonly exported?: readonly string[] | undefined;
   readonly readonlyVariables?: readonly string[] | undefined;

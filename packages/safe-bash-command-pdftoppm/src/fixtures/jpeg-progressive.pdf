@@ -1,0 +1,102 @@
+%PDF-1.3
+%‚„œ”
+1 0 obj
+<<
+/Producer (pypdf)
+>>
+endobj
+2 0 obj
+<<
+/Type /Pages
+/Count 1
+/Kids [ 4 0 R ]
+>>
+endobj
+3 0 obj
+<<
+/Type /Catalog
+/Pages 2 0 R
+>>
+endobj
+4 0 obj
+<<
+/Type /Page
+/Resources <<
+>>
+/MediaBox [ 0.0 0.0 32 24 ]
+/Parent 2 0 R
+/Contents 5 0 R
+>>
+endobj
+5 0 obj
+<<
+/Length 1209
+>>
+stream
+0 0 0 rg 0 0 4 4 re f
+0.5 0 0.5 rg 4 0 4 4 re f
+1 0 1 rg 8 0 4 4 re f
+0 0 0 rg 12 0 4 4 re f
+0.5 0 0.5 rg 16 0 4 4 re f
+1 0 1 rg 20 0 4 4 re f
+0 0 0 rg 24 0 4 4 re f
+0.5 0 0.5 rg 28 0 4 4 re f
+0 0.5 0.5 rg 0 4 4 4 re f
+0.5 0.5 1 rg 4 4 4 4 re f
+1 0.5 0 rg 8 4 4 4 re f
+0 0.5 0.5 rg 12 4 4 4 re f
+0.5 0.5 1 rg 16 4 4 4 re f
+1 0.5 0 rg 20 4 4 4 re f
+0 0.5 0.5 rg 24 4 4 4 re f
+0.5 0.5 1 rg 28 4 4 4 re f
+0 1 1 rg 0 8 4 4 re f
+0.5 1 0 rg 4 8 4 4 re f
+1 1 0.5 rg 8 8 4 4 re f
+0 1 1 rg 12 8 4 4 re f
+0.5 1 0 rg 16 8 4 4 re f
+1 1 0.5 rg 20 8 4 4 re f
+0 1 1 rg 24 8 4 4 re f
+0.5 1 0 rg 28 8 4 4 re f
+0 0 0 rg 0 12 4 4 re f
+0.5 0 0.5 rg 4 12 4 4 re f
+1 0 1 rg 8 12 4 4 re f
+0 0 0 rg 12 12 4 4 re f
+0.5 0 0.5 rg 16 12 4 4 re f
+1 0 1 rg 20 12 4 4 re f
+0 0 0 rg 24 12 4 4 re f
+0.5 0 0.5 rg 28 12 4 4 re f
+0 0.5 0.5 rg 0 16 4 4 re f
+0.5 0.5 1 rg 4 16 4 4 re f
+1 0.5 0 rg 8 16 4 4 re f
+0 0.5 0.5 rg 12 16 4 4 re f
+0.5 0.5 1 rg 16 16 4 4 re f
+1 0.5 0 rg 20 16 4 4 re f
+0 0.5 0.5 rg 24 16 4 4 re f
+0.5 0.5 1 rg 28 16 4 4 re f
+0 1 1 rg 0 20 4 4 re f
+0.5 1 0 rg 4 20 4 4 re f
+1 1 0.5 rg 8 20 4 4 re f
+0 1 1 rg 12 20 4 4 re f
+0.5 1 0 rg 16 20 4 4 re f
+1 1 0.5 rg 20 20 4 4 re f
+0 1 1 rg 24 20 4 4 re f
+0.5 1 0 rg 28 20 4 4 re f
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000015 00000 n 
+0000000054 00000 n 
+0000000113 00000 n 
+0000000162 00000 n 
+0000000270 00000 n 
+trailer
+<<
+/Size 6
+/Root 3 0 R
+/Info 1 0 R
+>>
+startxref
+1531
+%%EOF

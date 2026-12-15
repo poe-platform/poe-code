@@ -123,7 +123,7 @@ async function readNames(context: CommandContext, name: string, budget: SharedBu
 
 async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSignal, controller?: AbortController): Promise<{ bytes: Uint8Array; complete: boolean }> {
   const chunks: Uint8Array[] = [];
-  // PNG and PDF are conclusive within 33 bytes. Reuse the classifier, but
+  // Fixed binary images and PDF are conclusive within 33 bytes. Reuse the classifier, but
   // never treat partial text, ZIP/Office or DOS/PE results as definitive.
   const signature = new Uint8Array(33);
   let size = 0;
@@ -140,7 +140,7 @@ async function prefix(source: ByteSource, budget: SharedBudget, signal: AbortSig
         if (size + retained.length >= signature.length) {
           await budget.step(signature.length);
           const { mime } = classify(signature, false);
-          conclusive = mime === "image/png" || mime === "application/pdf";
+          conclusive = ["image/png", "application/pdf", "image/gif", "image/jpeg", "image/tiff", "image/webp", "image/bmp"].includes(mime);
         }
       }
       size += retained.length;

@@ -9,9 +9,15 @@ import { proxyFs, run } from "./helpers.js";
 
 const png = fixtures.find(value => value.name === "png")!;
 const pdf = fixtures.find(value => value.name === "pdf")!;
+const signatures = fixtures.filter(value => ["png", "pdf", "gif", "jpeg", "tiff", "webp", "bmp-header"].includes(value.name))
+  .map(value => {
+    const bytes = Buffer.alloc(Math.max(33, value.bytes.length));
+    bytes.set(value.bytes);
+    return { ...value, bytes };
+  });
 
-test("PNG and PDF backing reads stop within one bounded chunk regardless of payload size", async () => {
-  for (const specimen of [png, pdf]) {
+test("fixed binary signature backing reads stop within one bounded chunk regardless of payload size", async () => {
+  for (const specimen of signatures) {
     for (const length of [660479, 4195716]) {
       const bytes = Buffer.alloc(length);
       bytes.set(specimen.bytes);
@@ -44,7 +50,7 @@ test("PNG and PDF backing reads stop within one bounded chunk regardless of payl
 });
 
 test("split and reused stdin chunks close after a decisive signature; repeated stdin stays empty", async () => {
-  for (const specimen of [png, pdf]) {
+  for (const specimen of signatures) {
     let returned = false, bytesRead = 0;
     const stdin = (async function* () {
       const scratch = Buffer.alloc(3);
@@ -67,19 +73,29 @@ test("split and reused stdin chunks close after a decisive signature; repeated s
   }
 });
 
-test("short, truncated, and invalid PNG/PDF signatures retain complete classification", async () => {
+test("short, truncated, and invalid binary signatures retain complete classification", async () => {
   const invalidPng = Buffer.from(png.bytes);
   invalidPng.writeUInt32BE(0, 16);
   const samples = [invalidPng, Buffer.from("%PDF-3.0\n"), Buffer.from("%PDF-1.7x"), pdf.bytes.subarray(0, 9)];
-  for (const specimen of [png, pdf]) {
+  for (const [name, offset, value] of [
+    ["gif", 6, 0], ["gif", 8, 0], ["jpeg", 3, 191], ["jpeg", 3, 255],
+    ["tiff", 2, 0], ["webp", 4, 0], ["webp", 12, 0], ["bmp-header", 14, 0],
+  ] as const) {
+    const invalid = Buffer.from(signatures.find(specimen => specimen.name === name)!.bytes);
+    invalid[offset] = value;
+    samples.push(invalid);
+  }
+  for (const specimen of signatures) {
     for (let size = 0; size < 33; size++) samples.push(specimen.bytes.subarray(0, size));
   }
   for (const bytes of samples) {
-    const stdin = (async function* () { yield bytes; })();
+    let ended = false;
+    const stdin = (async function* () { yield bytes; ended = true; })();
     const result = await run(["-bi", "-"], {}, { stdin });
     const expected = classify(bytes, true);
     assert.equal(result.stdout, `${expected.mime}; charset=${expected.encoding}\n`);
     assert.equal(result.exitCode, 0, result.stderr);
+    assert.equal(ended, true);
   }
 });
 
@@ -97,6 +113,7 @@ test("late text, JSON, CSV, ZIP Office entries and PE offsets still require furt
   pe.writeUInt32LE(20000, 60);
   pe.write("PE\0\0", 20000);
   const cases = [
+    [Buffer.from("<svg>" + " ".repeat(20000) + "\0"), "application/octet-stream"],
     [Buffer.from("plain text ".repeat(2000) + "\0"), "application/octet-stream"],
     [Buffer.from('{"text":"' + "x".repeat(20000) + '"}'), "application/json"],
     [Buffer.from("a,b\n".repeat(5000) + "one column\n"), "text/plain"],
@@ -114,25 +131,26 @@ test("late text, JSON, CSV, ZIP Office entries and PE offsets still require furt
 
 test("explicit sniff, chunk and shared input limits remain enforced for fixed signatures", async () => {
   const memory = createMemoryFuseFileSystem();
-  await writeFuseFile(memory, "/png", png.bytes);
-  await writeFuseFile(memory, "/pdf", pdf.bytes);
-  for (const maxSniffBytes of [8, 32, 33]) {
-    const result = await run(["-bi", "/png"], { limits: { maxSniffBytes } }, { fs: memory });
-    const expected = classify(png.bytes.subarray(0, maxSniffBytes), false);
-    assert.equal(result.stdout, `${expected.mime}; charset=${expected.encoding}\n`);
-    assert.equal(result.exitCode, 0, result.stderr);
+  for (const specimen of signatures) {
+    await writeFuseFile(memory, "/input", specimen.bytes);
+    for (const maxSniffBytes of [1, 8, 32, 33]) {
+      const result = await run(["-bi", "/input"], { limits: { maxSniffBytes } }, { fs: memory });
+      const expected = classify(specimen.bytes.subarray(0, maxSniffBytes), false);
+      assert.equal(result.stdout, `${expected.mime}; charset=${expected.encoding}\n`);
+      assert.equal(result.exitCode, 0, result.stderr);
+    }
+    const result = await run(["-bi", "/input", "/input"], {
+      limits: { maxChunkBytes: 3, maxInputBytes: 33 },
+    }, { fs: memory });
+    assert.equal(result.stdout, `${specimen.mime}; charset=binary\n`);
+    assert.equal(result.exitCode, 1);
+    assert.match(result.stderr, /input limit/);
   }
-  const result = await run(["-bi", "/png", "/pdf"], {
-    limits: { maxChunkBytes: 3, maxInputBytes: 33 },
-  }, { fs: memory });
-  assert.equal(result.stdout, "image/png; charset=binary\n");
-  assert.equal(result.exitCode, 1);
-  assert.match(result.stderr, /input limit/);
 });
 
 test("input failures before a decisive signature remain errors", async () => {
   const failure = new FsError("EACCES", { message: "signature read failed" });
-  for (const specimen of [png, pdf]) {
+  for (const specimen of signatures) {
     const memory = createMemoryFuseFileSystem();
     await writeFuseFile(memory, "/input", specimen.bytes);
     const fs = proxyFs(memory, { async read(_ino: unknown, _fh: unknown, offset: bigint) {
@@ -147,45 +165,51 @@ test("input failures before a decisive signature remain errors", async () => {
 });
 
 test("early completion preserves stream return errors", async () => {
-  const failure = new Error("signature stream return failed");
-  let reads = 0;
-  const stdin: ByteSource = { [Symbol.asyncIterator]() { return {
-    async next() { return { done: reads++ > 0, value: png.bytes }; },
-    async return() { throw failure; },
-  }; } };
-  await assert.rejects(run(["-"], {}, { stdin }), error => error === failure);
+  for (const specimen of signatures) {
+    const failure = new Error("signature stream return failed");
+    let reads = 0;
+    const stdin: ByteSource = { [Symbol.asyncIterator]() { return {
+      async next() { return { done: reads++ > 0, value: specimen.bytes }; },
+      async return() { throw failure; },
+    }; } };
+    await assert.rejects(run(["-"], {}, { stdin }), error => error === failure);
+  }
 });
 
 test("early completion aborts retained reads before release and only suppresses its own cancellation", async () => {
-  for (const cleanupFailure of [undefined, new FsError("EIO", { message: "signature release failed" })]) {
-    const memory = createMemoryFuseFileSystem();
-    await writeFuseFile(memory, "/input", png.bytes);
-    let signal: AbortSignal | undefined;
-    const fs = proxyFs(memory, {
-      async read(...args: Parameters<typeof memory.read>) {
-        signal = args[4]?.signal;
-        return memory.read(...args);
-      },
-      async release(...args: Parameters<typeof memory.release>) {
-        assert.equal(signal?.aborted, true);
-        await memory.release(...args);
-        throw cleanupFailure ?? signal!.reason;
-      },
-    });
-    const result = await run(["-bi", "/input"], {}, { fs });
-    assert.equal(result.exitCode, cleanupFailure ? 1 : 0);
-    assert.equal(result.stdout, cleanupFailure ? "" : "image/png; charset=binary\n");
-    if (cleanupFailure) assert.match(result.stderr, /signature release failed/);
+  for (const specimen of signatures) {
+    for (const cleanupFailure of [undefined, new FsError("EIO", { message: "signature release failed" })]) {
+      const memory = createMemoryFuseFileSystem();
+      await writeFuseFile(memory, "/input", specimen.bytes);
+      let signal: AbortSignal | undefined;
+      const fs = proxyFs(memory, {
+        async read(...args: Parameters<typeof memory.read>) {
+          signal = args[4]?.signal;
+          return memory.read(...args);
+        },
+        async release(...args: Parameters<typeof memory.release>) {
+          assert.equal(signal?.aborted, true);
+          await memory.release(...args);
+          throw cleanupFailure ?? signal!.reason;
+        },
+      });
+      const result = await run(["-bi", "/input"], {}, { fs });
+      assert.equal(result.exitCode, cleanupFailure ? 1 : 0);
+      assert.equal(result.stdout, cleanupFailure ? "" : `${specimen.mime}; charset=binary\n`);
+      if (cleanupFailure) assert.match(result.stderr, /signature release failed/);
+    }
   }
 });
 
 test("external cancellation during early stream cleanup keeps its identity", async () => {
-  const controller = new AbortController();
-  const reason = new Error("cancel signature cleanup");
-  let reads = 0;
-  const stdin: ByteSource = { [Symbol.asyncIterator]() { return {
-    async next() { return { done: reads++ > 0, value: png.bytes }; },
-    async return() { controller.abort(reason); return { done: true, value: undefined }; },
-  }; } };
-  await assert.rejects(run(["-"], {}, { stdin, signal: controller.signal }), error => error === reason);
+  for (const specimen of signatures) {
+    const controller = new AbortController();
+    const reason = new Error("cancel signature cleanup");
+    let reads = 0;
+    const stdin: ByteSource = { [Symbol.asyncIterator]() { return {
+      async next() { return { done: reads++ > 0, value: specimen.bytes }; },
+      async return() { controller.abort(reason); return { done: true, value: undefined }; },
+    }; } };
+    await assert.rejects(run(["-"], {}, { stdin, signal: controller.signal }), error => error === reason);
+  }
 });

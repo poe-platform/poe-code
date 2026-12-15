@@ -74,7 +74,7 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
    catch(error){producerFailed=true;throw error;}
    finally{await producer.return().catch(error=>{if(!producerFailed)throw error;});}
   }
-  const stem=plan.inputPath.toLowerCase().endsWith(".pdf")?plan.inputPath.slice(0,-4):plan.inputPath,raw=plan.positionals[1]??(plan.inputPath==="-"?"-":`${stem}.${plan.format}`),output=raw==="-"||raw.toLowerCase().endsWith(`.${plan.format}`)?raw:`${raw}.${plan.format}`;
+  const stem=plan.inputPath.toLowerCase().endsWith(".pdf")?plan.inputPath.slice(0,-4):plan.inputPath,output=plan.positionals[1]??(plan.inputPath==="-"?"-":`${stem}.${plan.format}`);
   if(output==="-"){for await(const bytes of result.stream(0,result.size,signal))await writeBytes(stdout,bytes,signal);}
   else try{await publish(context,resolvePath(context.cwd,output),result.stream(0,result.size,signal),signal);}
   catch(error){signal.throwIfAborted();if(!(error instanceof Error)||!("code" in error))throw error;await writeBytes(context.stderr,encoder.encode(`Error opening output file ${output}\n`),signal);return {exitCode:2};}

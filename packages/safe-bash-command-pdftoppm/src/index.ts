@@ -217,7 +217,7 @@ function* runPdftoppmCliSteps(argv: readonly string[], files: Map<string, Uint8A
         else {
             const effectivePageNo = setPageNo !== undefined ? setPageNo + (p - firstPage) : p;
             const pageSuffix = String(effectivePageNo).padStart(Math.max(padWidth, String(effectivePageNo).length), "0");
-            const fileName = singleFile && !forceNum
+            const fileName = cairo && format === "svg" ? prefix : singleFile && !forceNum
                 ? `${prefix}.${ext}`
                 : `${prefix}${sep}${pageSuffix}.${ext}`;
             outputs.set(fileName, renderedBytes);
@@ -382,8 +382,7 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
     const inputStem = inputPath.toLowerCase().endsWith(".pdf") ? inputPath.slice(0, -4) : inputPath;
     if (format === "svg") {
         const rawOut = positionals[1] ?? (inputPath === "-" ? "-" : `${inputStem}.svg`);
-        const rootForSvg = rawOut.toLowerCase().endsWith(".svg") ? rawOut.slice(0, -4) : rawOut;
-        return (yield* runPdftoppmCliSteps(["-svg", "-singlefile", ...forwardedArgs, "--", inputPath, rootForSvg], files, options, true));
+        return (yield* runPdftoppmCliSteps(["-svg", "-singlefile", ...forwardedArgs, "--", inputPath, rawOut], files, options, true));
     }
     if (format === "pdf" || format === "ps" || format === "eps") {
         const pdfBytes = files.get(inputPath);
@@ -420,8 +419,7 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
                 continue;
             selectedIndices.push(p - 1);
         }
-        const rawOut = positionals[1] ?? (inputPath === "-" ? "-" : `${inputStem}.${format}`);
-        const finalOut = rawOut === "-" || rawOut.toLowerCase().endsWith(`.${format}`) ? rawOut : `${rawOut}.${format}`;
+        const finalOut = positionals[1] ?? (inputPath === "-" ? "-" : `${inputStem}.${format}`);
         if (format === "pdf") {
             const outDoc = PdfDocument.create();
             const srcMeta = doc.getMetadata();
@@ -544,8 +542,7 @@ export function createPdftocairoCommand(options: PdftoppmCommandOptions = {}): C
         const stem = parsed.inputPath.toLowerCase().endsWith(".pdf") ? parsed.inputPath.slice(0, -4) : parsed.inputPath;
         const positionals = parsed.positionals.length === 1 && parsed.inputPath !== "-" ? [parsed.inputPath, stem] : parsed.positionals;
         const rawSvgOut=parsed.positionals[1]??(parsed.inputPath==="-"?"-":`${stem}.svg`);
-        const svgRoot=rawSvgOut.toLowerCase().endsWith(".svg")?rawSvgOut.slice(0,-4):rawSvgOut;
-        const argumentsForRaster=parsed.format==="svg"?["-svg","-singlefile",...parsed.forwardedArgs,"--",parsed.inputPath,svgRoot]:[...parsed.forwardedArgs,"--",...positionals];
+        const argumentsForRaster=parsed.format==="svg"?["-svg","-singlefile",...parsed.forwardedArgs,"--",parsed.inputPath,rawSvgOut]:[...parsed.forwardedArgs,"--",...positionals];
         let plan = await drainSteps(parsePdftoppmArgsSteps(argumentsForRaster, true), context.signal);
         const invocation = createOutputOperation(context, { write: async () => {} });
         try {

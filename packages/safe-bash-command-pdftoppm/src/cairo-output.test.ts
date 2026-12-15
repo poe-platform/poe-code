@@ -117,7 +117,7 @@ for (const run of [runPdftocairoCli, runPdftocairoCliSync]) {
         onAllocateBytes: bytes => charges.push(bytes),
       });
       expect(result.exitCode).toBe(0);
-      expect(charges).toEqual(format === "png" ? [8 * 8 * 4, files.get("out.png")!.byteLength] : [files.get("out.svg")!.byteLength]);
+      expect(charges).toEqual(format === "png" ? [8 * 8 * 4, files.get("out.png")!.byteLength] : [files.get("out")!.byteLength]);
     });
   }
 }

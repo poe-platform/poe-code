@@ -43,7 +43,7 @@ for (const [command, create, flags, output] of [
       };
       const value = Reflect.get(target, key); return typeof value === "function" ? value.bind(target) : value;
     } });
-    const carrier = createCommandArguments([...flags, "/input.pdf", output.slice(0, output.lastIndexOf("."))]);
+    const carrier = createCommandArguments([...flags, "/input.pdf", output.endsWith(".png") ? output.slice(0, -4) : output]);
     const work = create().execute({
       command, args: carrier.args, argumentValues: carrier, cwd: "/", env: { TMPDIR: "/scratch" }, fs: guarded,
       signal: controller.signal, stdin: (async function* () {})(),

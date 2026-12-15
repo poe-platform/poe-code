@@ -100,7 +100,7 @@ fn cairo_accepts_single_and_repeated_formats_and_ppm_keeps_defaults() {
             let output = if matches!(format, "-png" | "-jpeg" | "-tiff") {
                 format!("/out-1.{ext}")
             } else {
-                format!("/out.{ext}")
+                "/out".to_owned()
             };
             [
                 ("pdftocairo", vec![format], output.clone()),

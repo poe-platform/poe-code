@@ -53,6 +53,7 @@ export async function executeRetainedRaster(context: CommandContext, plan: Pdfto
     const selected = (number: number) => number >= plan.firstPage && number <= lastSelectedPage && !(plan.oddOnly && number % 2 === 0) && !(plan.evenOnly && number % 2 === 1);
     function name(number: number) {
       if (toStdout) return String(number);
+      if (cairo && plan.format === "svg") return prefix!;
       const effective = plan.setPageNo !== undefined ? plan.setPageNo + number - plan.firstPage : number;
       return plan.singleFile && !plan.forceNum ? `${prefix}.${plan.format}` : `${prefix}${plan.sep}${String(effective).padStart(Math.max(String(totalPages).length, String(effective).length), "0")}.${plan.format}`;
     }

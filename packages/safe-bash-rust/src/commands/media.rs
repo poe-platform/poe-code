@@ -12660,49 +12660,42 @@ pub fn cmd_pdftoppm(
     if fmt == "EPS" && first_p != end_p {
         return err_out("EPS files can only contain one page.\n", 99);
     }
-    if matches!(fmt, "SVG" | "EPS" | "PS" | "PDF") {
-        let pfx = prefix_arg.unwrap_or("out");
-        let dst_rel = if pfx.ends_with(&format!(".{ext}")) {
-            pfx.to_string()
-        } else {
-            format!("{pfx}.{ext}")
+    if fmt == "PDF" {
+        let dst_rel = prefix_arg.unwrap_or("out.pdf");
+        let mut source = match pdf_reader::PageSource::open(&b, supplied, false, Some(memory.clone()), &budget.limits, Some(&recovery)) {
+            Ok(source) => source,
+            Err(error) => return err_out(if quiet { "" } else { error }, 1),
         };
-        if fmt == "PDF" {
-            let mut source = match pdf_reader::PageSource::open(&b, supplied, false, Some(memory.clone()), &budget.limits, Some(&recovery)) {
-                Ok(source) => source,
-                Err(error) => return err_out(if quiet { "" } else { error }, 1),
-            };
-            let selected = (first_p - 1..end_p)
-                .filter(|i| !(odd_only && i % 2 == 1 || even_only && i % 2 == 0));
-            let layout = pdf_reader::CairoPdfLayout {
-                paper: (!original_sizes && paper[0] > 0. && paper[1] > 0.).then_some(paper),
-                crop: has_crop.then_some([
-                    crop_x.max(0.),
-                    crop_y.max(0.),
-                    crop_w.unwrap_or(0.).max(0.),
-                    crop_h.unwrap_or(0.).max(0.),
-                ]),
-            };
-            let Some(ser) = pdf_reader::PageOutput::cairo(
-                &mut source,
-                selected,
-                layout,
-                budget.limits.max_output_bytes,
-            ) else {
-                return err_out("PDF output byte limit or invalid object graph\n", 1);
-            };
-            if let Err(error) = recovery.check_output(ser.len()) { return err_out(if quiet { "" } else { error }, 1); }
-            if pfx == "-" {
-                return recovery.outcome(&crate::vfs::bytes_to_stream_string(&ser));
-            }
-            let dst = crate::vfs::path::absolute_operand(cwd, &dst_rel);
-            if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
-                || crate::commands::write_operand(fs, budget, &dst, &ser, crate::vfs::fuse::FuseCreateFlag::Write).is_err()
-            {
-                return err_out(&format!("Error opening output file {dst_rel}\n"), 2);
-            }
-            return recovery.outcome("");
+        let selected = (first_p - 1..end_p)
+            .filter(|i| !(odd_only && i % 2 == 1 || even_only && i % 2 == 0));
+        let layout = pdf_reader::CairoPdfLayout {
+            paper: (!original_sizes && paper[0] > 0. && paper[1] > 0.).then_some(paper),
+            crop: has_crop.then_some([
+                crop_x.max(0.),
+                crop_y.max(0.),
+                crop_w.unwrap_or(0.).max(0.),
+                crop_h.unwrap_or(0.).max(0.),
+            ]),
+        };
+        let Some(ser) = pdf_reader::PageOutput::cairo(
+            &mut source,
+            selected,
+            layout,
+            budget.limits.max_output_bytes,
+        ) else {
+            return err_out("PDF output byte limit or invalid object graph\n", 1);
+        };
+        if let Err(error) = recovery.check_output(ser.len()) { return err_out(if quiet { "" } else { error }, 1); }
+        if dst_rel == "-" {
+            return recovery.outcome(&crate::vfs::bytes_to_stream_string(&ser));
         }
+        let dst = crate::vfs::path::absolute_operand(cwd, dst_rel);
+        if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
+            || crate::commands::write_operand(fs, budget, &dst, &ser, crate::vfs::fuse::FuseCreateFlag::Write).is_err()
+        {
+            return err_out(&format!("Error opening output file {dst_rel}\n"), 2);
+        }
+        return recovery.outcome("");
     }
 
     let compute_dims = |pno: usize| -> (u32, u32) {
@@ -12892,13 +12885,7 @@ pub fn cmd_pdftoppm(
         if target == "-" {
             return recovery.outcome(&crate::vfs::bytes_to_stream_string(&output));
         }
-        let stem = if target.to_ascii_lowercase().ends_with(".svg") {
-            &target[..target.len() - 4]
-        } else {
-            target
-        };
-        let target = format!("{stem}.svg");
-        let dst = crate::vfs::path::absolute_operand(cwd, &target);
+        let dst = crate::vfs::path::absolute_operand(cwd, target);
         if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
             || crate::commands::write_operand(fs, budget, &dst, &output, crate::vfs::fuse::FuseCreateFlag::Write).is_err()
         {
@@ -12972,12 +12959,7 @@ pub fn cmd_pdftoppm(
         if target == "-" {
             return recovery.outcome(&crate::vfs::bytes_to_stream_string(&output));
         }
-        let target = if target.to_ascii_lowercase().ends_with(&format!(".{ext}")) {
-            target.to_string()
-        } else {
-            format!("{target}.{ext}")
-        };
-        let dst = crate::vfs::path::absolute_operand(cwd, &target);
+        let dst = crate::vfs::path::absolute_operand(cwd, target);
         if !crate::commands::operand_stat(fs, budget, &crate::vfs::dirname_posix_path(&dst), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory)
             || crate::commands::write_operand(fs, budget, &dst, &output, crate::vfs::fuse::FuseCreateFlag::Write).is_err()
         {

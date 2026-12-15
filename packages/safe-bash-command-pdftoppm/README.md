@@ -32,7 +32,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-The plugin registers `pdftoppm` and `pdftocairo`. Input files and output prefixes belong to the shell filesystem. Set input, output and rendering limits for large documents; rendering support is the PDF engine’s supported profile, not a promise of complete Poppler parity.
+The plugin registers `pdftoppm` and `pdftocairo`. Input files and outputs belong to the shell filesystem. For `pdftocairo` PDF, PS, EPS, and SVG output, the output operand is the exact filename; no extension is added. Raster output operands remain prefixes. Set input, output and rendering limits for large documents; rendering support is the PDF engine’s supported profile, not a promise of complete Poppler parity.
 
 Use `-jpegopt progressive=y` for progressive JPEG scans in either command; `progressive=n` (the default) keeps baseline output. Quality, color mode, and resolution apply to both formats. Add `optimize=y` to compute Huffman tables from the image without changing decoded samples; `optimize=n` keeps the default tables. Optimized output uses temporary filesystem storage for its pixel passes.
 

@@ -73,12 +73,18 @@ it(`renders DOCX word-only underlines in ${kind}: ${scenario} (${mode})`, async 
   if (scenario === "simple") {
     const glyph = actual.glyphs.find(g => g.unicode === "H")!;
     const strokes = actual.paths.filter(p => p.segments[0]?.kind === "move" && Math.abs(p.segments[0].y - glyph.baselineY + 1.3) < 0.01);
-    assert.equal(strokes.length, 2);
+    // The synchronous painter can split a word at glyph boundaries. Check
+    // the two covered spans independently of PDF path fragmentation.
+    const spans: [number, number][] = [];
     for (const stroke of strokes) {
       const [start, end] = stroke.segments;
       assert.ok(start?.kind === "move" && end?.kind === "line");
-      assert.ok(Math.abs(end.x - start.x - 17.3) < 0.1);
+      const previous = spans.at(-1);
+      if (previous && Math.abs(previous[1] - start.x) < 0.001) previous[1] = end.x;
+      else spans.push([start.x, end.x]);
     }
+    assert.equal(spans.length, 2);
+    for (const [start, end] of spans) assert.ok(Math.abs(end - start - 17.3) < 0.1);
     const space = single.glyphs.find(g => g.unicode === " ")!;
     assert.ok(single.paths.some(p => {const [start, end] = p.segments; return start?.kind === "move" && end?.kind === "line" && start.x < space.matrix[4] + space.advanceWidth / 2 && end.x > space.matrix[4] + space.advanceWidth / 2 && Math.abs(start.y - space.baselineY + 1.3) < 0.01;}));
   }

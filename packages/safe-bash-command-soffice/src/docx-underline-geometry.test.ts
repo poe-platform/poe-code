@@ -119,3 +119,44 @@ it(`aligns the ordinary ${underline} origin through the ${route} route`, async (
   assert.ok(start.kind === "move");
   assert.equal(start.x, actual.glyphs[0]!.matrix[4]);
 });
+
+// Integer PDF-device spans recorded from LibreOffice WASM 2.7.2. These
+// deliberately differ from PDF glyph advances in both rounding directions.
+for (const [family, widths] of [
+  ["Arial", [10.6, 33.3, 69.9]],
+  ["Times New Roman", [13.3, 30, 65.3]],
+  ["Courier New", [28.8, 36, 50.4]]
+] as const) for (const [index, text] of ["iiii", "nnnnn", "mmmmmmm"].entries())
+it(`uses the device underline width for ${family} ${text}`, async () => {
+  const properties = `<w:rFonts w:ascii="${family}"/><w:sz w:val="24"/>`;
+  const body = (underline: string) => `<w:p>${run(text, properties + `<w:u w:val="${underline}"/>`)}</w:p>`;
+  const plain = await convert(body("none"));
+  assert.equal(plain.paths.length, 0);
+  for (const underline of ["single", "dotted"]) {
+    const actual = await convert(body(underline));
+    assert.deepEqual(actual.glyphs, plain.glyphs);
+    assert.equal(actual.paths.length, 1);
+    const path = actual.paths[0]!, [start, end] = path.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.ok(Math.abs(end.x - start.x - widths[index]!) < 1e-6, `${underline}: ${end.x - start.x} != ${widths[index]}`);
+    assert.equal(start.x, actual.glyphs[0]!.matrix[4]);
+    assert.deepEqual(path.dashArray ?? [], underline === "dotted" ? [path.strokeWidth] : []);
+    assert.deepEqual(path.strokeColor, {r: 0, g: 0, b: 0});
+  }
+});
+
+for (const route of ["file", "async", "sync"] as const)
+for (const [text, size, width] of [["iiii", 12, 10.6], [" ", 12, 3.3], [" ", 24, 6.6]] as const)
+it(`retains integer underline spans for ${JSON.stringify(text)} ${size}pt (${route})`, async () => {
+  for (const underline of ["single", "dotted"]) {
+    const body = `<w:p>${run(text, `<w:rFonts w:ascii="Arial"/><w:sz w:val="${size * 2}"/><w:u w:val="${underline}"/>`)}</w:p>`;
+    const actual = await convert(body, route);
+    const [start, end] = actual.paths[0]!.segments;
+    assert.ok(start?.kind === "move" && end?.kind === "line");
+    assert.ok(Math.abs(end.x - start.x - width) < 1e-6, `${underline}: ${end.x - start.x} != ${width}`);
+    const retained = await convert(body);
+    assert.deepEqual(actual.paths, retained.paths);
+    const glyphs = (display: typeof actual) => display.glyphs.map(g => ({text: g.unicode, font: g.fontName, size: g.fontSize, color: g.color, matrix: g.matrix.map(n => Math.round(n * 1e8) / 1e8)}));
+    assert.deepEqual(glyphs(actual), glyphs(retained));
+  }
+});

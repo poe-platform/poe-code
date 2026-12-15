@@ -56,7 +56,8 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
         assert.ok(Math.abs(line.y - (glyph.baselineY - offset)) < 0.001);
       }
     }
-    // Every painted endpoint must be a glyph advance boundary, never the page margin.
+    // Common underlines end at glyph advances; ordinary local underlines
+    // truncate that span on the PDF device. Neither extends to the page margin.
     for (const line of lines) {
       const row = glyphs.filter(g => line.y < g.baselineY && line.y > g.baselineY - g.fontSize * 0.25);
       const last = row.at(-1)!;
@@ -67,7 +68,10 @@ function paintedUnderlines(pdf: PdfDocument, expected: (text: string) => number)
         continue;
       }
       assert.ok(row.some(g => Math.abs(g.matrix[4] - line.originOffset - line.left) < 0.001));
-      assert.ok(row.some(g => Math.abs(g.matrix[4] - line.originOffset + advance(g) - line.right) < 0.001), JSON.stringify({line, row: row.map(g => ({text: g.unicode, x: g.matrix[4], width: g.advanceWidth, baseline: g.baselineY, size: g.fontSize}))}));
+      assert.ok(row.some(g => {
+        const span = g.matrix[4] - line.originOffset + advance(g) - line.left;
+        return Math.abs(line.left + (line.originOffset ? span : Math.trunc(span * 10 + 1e-9) / 10) - line.right) < 0.001;
+      }), JSON.stringify({line, row: row.map(g => ({text: g.unicode, x: g.matrix[4], width: g.advanceWidth, baseline: g.baselineY, size: g.fontSize}))}));
     }
   }
 }

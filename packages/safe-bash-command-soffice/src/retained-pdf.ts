@@ -1966,29 +1966,33 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
         && (underlineStyle?.underline === 1 || underlineStyle?.underline === 5)
         && !hasInlineImages && !hasEscapement && !hasRunBorders && !underlineStyle?.rotation
         && !underlineStyle?.outline && !underlineStyle?.shadow && !underlineStyle?.emboss && !underlineStyle?.imprint;
-      let patternUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; rise: number; paint: string} | undefined;
+      // Ordinary untracked body decorations use the PDF1 integer device span,
+      // independently of glyph paint and line-fitting advances.
+      const deviceUnderline = localUnderline && !underlineStyle?.characterSpacing && !underlineStyle?.autoKerning
+        && !underlineStyle?.verticalAlign && !underlineStyle?.smallCaps && !underlineStyle?.emphasis && !wordSpacing;
+      let patternUnderline: {active: NonNullable<typeof paragraphStyle>; left: number; right: number; width: number; rise: number; paint: string} | undefined;
       const finishPatternUnderline = async () => {
         if (!patternUnderline) return;
-        const {active, left, right, rise, paint} = patternUnderline;
+        const {active, left, right, width, rise, paint} = patternUnderline;
         const color = active.underlineColor ? [0, 2, 4].map(i => parseInt(active.underlineColor!.slice(i, i + 2), 16) / 255).join(" ") : paint;
         await pdf.append(`ET\nq\n${color} RG\n`);
         const local = localUnderline && active.underline === 5;
         if (local) await pdf.append(`1 0 0 1 ${left + textOriginOffset} ${y + rise} cm\n`);
-        await pdf.patternUnderline(active.underline!, local ? 0 : left, local ? right - left : right, local ? 0 : y + rise, docxScript(active.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size, active.bold ?? heading, !!active.italic, active.fontFamily);
+        await pdf.patternUnderline(active.underline!, local ? 0 : left, local ? deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : right - left : right, local ? 0 : y + rise, docxScript(active.size ?? size, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size, active.bold ?? heading, !!active.italic, active.fontFamily);
         await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         patternUnderline = undefined;
       };
-      const addPatternUnderline = async (active: NonNullable<typeof paragraphStyle>, left: number, right: number, rise: number, paint: string) => {
+      const addPatternUnderline = async (active: NonNullable<typeof paragraphStyle>, left: number, right: number, rise: number, paint: string, width = right - left) => {
         if (patternUnderline && (patternUnderline.active !== active || patternUnderline.rise !== rise || patternUnderline.paint !== paint || Math.abs(patternUnderline.right - left) > 0.001)) await finishPatternUnderline();
-        if (patternUnderline) patternUnderline.right = right;
-        else patternUnderline = {active, left, right, rise, paint};
+        if (patternUnderline) { patternUnderline.right = right; patternUnderline.width += width; }
+        else patternUnderline = {active, left, right, width, rise, paint};
       };
-      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false) => {
+      const decorate = async (active: NonNullable<typeof paragraphStyle>, runLeft: number, runRight: number, rise: number, paint: string, space = false, underlineLeft = runLeft, hardBlank = false, width = runRight - runLeft) => {
         const runSize = active.size ?? size;
         const paintSize = docxScript(runSize, active?.verticalAlign, active?.bold ?? heading, !!active?.italic, active?.fontFamily, active?.emphasis).size;
         if ((typeof active.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && space) {
           const tracking = hardBlank ? 0 : Math.min(0, docxCharacterSpacing(active.characterSpacing, paintSize));
-          await addPatternUnderline(active, runLeft, runRight + tracking, rise, paint);
+          await addPatternUnderline(active, runLeft, runRight + tracking, rise, paint, width + tracking);
         }
         if (active.shadow && active.underline === 1) {
           await pdf.append("ET\n");
@@ -2014,7 +2018,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           else {
             if (local) await pdf.append(`1 0 0 1 ${underlineLeft + textOriginOffset} ${y + rise} cm\n`);
-            await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
+            await pdf.append(`${linePaint} RG\n${thickness} w\n${local ? 0 : lineLeft} ${lineY} m\n${local ? deviceUnderline ? Math.trunc(width * 10 + 1e-9) / 10 : lineRight - lineLeft : lineRight} ${lineY} l\nS\n`);
           }
           await pdf.append(`Q\nBT\n1 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
         }
@@ -2185,6 +2189,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const scale = (active?.horizontalScale ?? 100) / 100;
             if (scale !== 1) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
             let runLeft = x, hardBlank = false;
+            const underlineLayoutLoss = layoutLoss;
             if (pdf.tags && hasInlineImages && (range.space || !active?.image)) {
               const tag = await pdf.tags.begin(outline?.level ?? (heading ? 1 : 0));
               if (tag) await pdf.append(`ET\n${tag}BT\n/${heading ? "Heading" : "Body"} ${runSize} Tf\n${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
@@ -2465,9 +2470,11 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     }
                   }
                   if (typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) {
+                    const widths = deviceUnderline ? patternUnderlineRanges(part.text, value => docxFitWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily) * scale) : undefined;
                     for (const [left, right] of patternUnderlineRanges(part.text, value => (!frame && active.verticalAlign ? docxFitWidth(value, layoutSize * part.size / paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(value, part.size, active.bold ?? heading, !!active.italic, active.fontFamily, active.autoKerning, 0, bodyPaint)) * scale, tracking)) {
                       if (left || part.text.startsWith("\u00a0")) await finishPatternUnderline();
-                      await addPatternUnderline(active, patternLeft + left, patternLeft + right, rise, paint);
+                      const measured = widths?.next().value;
+                      await addPatternUnderline(active, patternLeft + left, patternLeft + right, rise, paint, measured ? measured[1] - measured[0] : right - left);
                     }
                     if (part.text.endsWith("\u00a0")) await finishPatternUnderline();
                   }
@@ -2497,7 +2504,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               // strike-through retains the original uncontracted origin.
               const underlineLeft = runLeft - underlineGap + (previousPaintedStyle === active && (active.underline === 1 && !active.outline || active.underline === 2)
                 ? Math.min(0, docxCharacterSpacing(active.characterSpacing, script.size)) : 0);
-              await decorate(active, runLeft, x, active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft, hardBlank);
+              await decorate(active, runLeft, x, active.baselineRise ?? script.baselineRise, paint, range.space || active.underline === 3, underlineLeft, hardBlank, x - runLeft + layoutLoss - underlineLayoutLoss);
             }
             if (active?.markerAdvance && end === active.start + active.length) {
               x += active.markerAdvance;

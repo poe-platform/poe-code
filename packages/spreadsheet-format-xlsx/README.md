@@ -33,6 +33,9 @@ be saved as XLSX or exported through another registered format, including select
 CSV. Binary import retains sheet order, values, date formats, hyperlinks and supported
 formulas; unsupported binary records and formatting produce explicit diagnostics. The module uses the shared spreadsheet AST
 and explicit resource, cancellation and host-capability contracts.
+Automatic range import validates the ZIP archive once and passes that package
+to the reader within the same operation. Input revision checks, resource limits
+and cancellation remain in force.
 XLSX inputs with embedded OLE/package attachments or XML mappings fail explicitly
 before output is written, preserving the source and any existing destination.
 

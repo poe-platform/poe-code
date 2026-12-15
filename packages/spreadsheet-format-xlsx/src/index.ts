@@ -8,7 +8,7 @@ export const xlsxFormat: FormatProvider = {
       "id": "xlsx",
       "direction": "read",
       probeContent: async (bytes, context) => (await import("./xlsx.js")).probeXlsx(bytes, context),
-      probeSource: async (source, context) => (await import("./xlsx.js")).probeXlsx(source, context),
+      probeSource: async (source, context) => (await import("./xlsx.js")).probeXlsx(source, context, true),
       readWorkbookSource: async (source, context) => (await import("./xlsx.js")).readXlsx(source, context, true),
       readSource: async (source, context) => (await import("./xlsx.js")).readXlsx(source, context),
       read: async (bytes, context) => (await import("./xlsx.js")).readXlsx(bytes, context),

@@ -32,35 +32,29 @@ for (const variant of route === "file" || route === "async" ? ["direct", "reset"
   it(`preserves ${kind} emboss ${variant} (${route})`, async () => {
     const input = new Uint8Array(await readFile(new URL(`./fixtures/docx-story-emboss/emboss-context-next-${kind}-${variant}.docx`, import.meta.url)));
     const page = (await convert(input, route)).getPage(0), display = page.evaluateDisplayList();
-    const story = display.glyphs.filter(g => kind === "header" ? g.baselineY > 730 : g.baselineY < 70);
+    const story = display.glyphs.filter(g => g.actualText !== "").filter(g => kind === "header" ? g.baselineY > 730 : g.baselineY < 70);
     assert.equal(story.map(g => g.unicode).join(""), "Before HH HH After");
     const active = ["direct", "inherited", "small"].includes(variant);
-    assert.equal(display.paths.length, active ? 4 : 0);
+    assert.equal(display.paths.length, 0);
+    const shadows = display.glyphs.filter(g => g.actualText === "" && g.unicode === "H");
+    assert.equal(shadows.length, active ? 4 : 0);
     const target = story.slice(7, 12).filter(g => g.unicode === "H");
     for (const glyph of target) {
       assert.equal(glyph.fontSize, variant === "small" ? 12 : 24);
       assert.equal(glyph.fontName.replaceAll("-", ""), "LiberationSans");
       assert.deepEqual(glyph.color, active ? {r: 1, g: 1, b: 1} : {r: 0, g: 0, b: 0});
     }
-    for (const [index, path] of display.paths.entries()) {
-      assert.deepEqual(Object.values(path.fillColor!).map(v => Math.round(v * 255)), [0,0,0]);
-      assert.ok(display.operations!.findIndex(op => op.value === path) < display.operations!.findIndex(op => op.value === target[index]), "relief paints before foreground");
-      const foreground = target[index]!.outline!;
-      const offset = 0.3;
-      assert.equal(path.segments.length, foreground.segments.length);
-      for (const [i, segment] of path.segments.entries()) {
-        const original = foreground.segments[i]!;
-        for (const key of ["x", "x1", "x2", "y", "y1", "y2"] as const) {
-          if (key in segment && key in original) {
-            const actual = (segment as unknown as Record<string, number>)[key]!;
-            const expected = (original as unknown as Record<string, number>)[key]! + (key.startsWith("x") ? offset : -offset);
-            assert.ok(Math.abs(actual - expected) < 0.001);
-          }
-        }
-      }
+    for (const [index, shadow] of shadows.entries()) {
+      const foreground = target[index]!;
+      assert.deepEqual(shadow.color, {r: 0, g: 0, b: 0});
+      assert.equal(shadow.fontName, foreground.fontName);
+      assert.equal(shadow.charCode, foreground.charCode);
+      assert.ok(Math.abs(shadow.matrix[4] - foreground.matrix[4] - 0.3) < 0.001);
+      assert.ok(Math.abs(shadow.baselineY - foreground.baselineY + 0.3) < 0.001);
+      assert.ok(display.operations!.findIndex(op => op.value === shadow) < display.operations!.findIndex(op => op.value === foreground), "relief paints before foreground");
     }
     assert.ok([...story.slice(0, 7), ...story.slice(12)].every(g => g.color.r === 0 && g.color.g === 0 && g.color.b === 0), "following plain text stays black");
-    const body = display.glyphs.filter(g => !story.includes(g));
+    const body = display.glyphs.filter(g => g.actualText !== "" && !story.includes(g));
     assert.equal(body.map(g => g.unicode).join(""), "Before X AfterSecond body paragraph.");
   });
 }
@@ -84,8 +78,9 @@ for (const route of ["command", "sync"] as const) {
     const styles = '<w:style w:type="character" w:styleId="Base"><w:rPr><w:emboss/></w:rPr></w:style><w:style w:type="character" w:styleId="Child"><w:basedOn w:val="Base"/><w:rPr><w:emboss/></w:rPr></w:style>';
     const source = document(`<w:p>${run("H")}${run("H", '<w:emboss/>')}${run("H")}${run("H", '<w:rStyle w:val="Base"/>')}${run("H", '<w:rStyle w:val="Child"/>')}${["0", "false", "off"].map(value => run("H", `<w:rStyle w:val="Base"/><w:emboss w:val="${value}"/>`)).join("")}</w:p>`, styles);
     const {glyphs, paths} = (await convert(source, route)).getPage(0).evaluateDisplayList();
-    assert.equal(paths.length, 6);
-    assert.deepEqual(glyphs.filter(g => g.unicode === "H").map(g => g.color.r), [0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0]);
+    assert.equal(paths.length, 0);
+    assert.equal(glyphs.filter(g => g.actualText === "").length, 6);
+    assert.deepEqual(glyphs.filter(g => g.unicode === "H" && g.actualText !== "").map(g => g.color.r), [0, 1, 0, 1, 1, 0, 0, 0, 0, 1, 0, 1, 1, 0, 0, 0]);
     assert.equal(glyphs.filter(g => g.unicode !== "H").map(g => g.unicode).join(""), "Body");
   });
   it(`keeps emboss geometry through tracking, kerning, scaling, wrapping and tables (${route})`, async () => {
@@ -93,16 +88,13 @@ for (const route of ["command", "sync"] as const) {
     const actual = (await convert(document(story('<w:emboss/>')), route)).getPage(0).evaluateDisplayList();
     const plain = (await convert(document(story("")), route)).getPage(0).evaluateDisplayList();
     const geometry = (g: PdfPlacedGlyph) => ({text: g.unicode, matrix: g.matrix, size: g.fontSize, font: g.fontName, width: g.advanceWidth, outline: g.outline?.segments});
-    assert.deepEqual(actual.glyphs.map(geometry), plain.glyphs.map(geometry));
-    assert.equal(actual.paths.length, 52);
-    const target = actual.glyphs.filter(g => ["H", "A", "V"].includes(g.unicode));
-    for (const path of actual.paths) {
-      const first = path.segments[0]!;
-      assert.ok(target.some(g => {
-        const original = g.outline?.segments[0];
-        return original && "x" in original && "x" in first && "y" in original && "y" in first && Math.abs(first.x - original.x - 0.3) < 0.001 && Math.abs(first.y - original.y + 0.3) < 0.001;
-      }));
-    }
+    assert.deepEqual(actual.glyphs.filter(g => g.actualText !== "").map(geometry), plain.glyphs.map(geometry));
+    assert.equal(actual.paths.length, 0);
+    const shadows = actual.glyphs.filter(g => g.actualText === "" && g.unicode !== " ");
+    assert.equal(shadows.length, 52);
+    const target = actual.glyphs.filter(g => g.actualText !== "" && ["H", "A", "V"].includes(g.unicode));
+    for (const shadow of shadows) assert.ok(target.some(g => g.fontName === shadow.fontName && g.charCode === shadow.charCode
+      && Math.abs(shadow.matrix[4] - g.matrix[4] - 0.3) < 0.001 && Math.abs(shadow.baselineY - g.baselineY + 0.3) < 0.001));
   });
 }
 for (const kind of ["header", "footer"] as const)

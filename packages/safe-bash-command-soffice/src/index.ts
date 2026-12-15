@@ -3707,49 +3707,27 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               for (const shadow of docxTextShadow(run.text, paintX, baseline, size, !!run.bold, !!run.italic, run.fontFamily, color, scale, docxCharacterSpacing(run.characterSpacing, size), run.autoKerning, run.layoutSize, integerPaintWidths, !!stories?.bodyFontMetrics)) content.push(shadow);
               page.setContentAst(content);
             }
-            if (run.emboss || run.imprint) {
-              const content = page.getContentAst(), relief = ["000000", "FFFFFF"].includes(color.toUpperCase()) ? 0 : 192 / 255;
-              let reliefX = paintX, previous = "";
-              for (const character of run.text) {
-                if (previous) reliefX += (run.autoKerning ? runKerning(previous, character, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) * scale : 0)
-                  + docxPortionTracking(previous, character, docxCharacterSpacing(run.characterSpacing, size));
-                for (const segments of docxEmbossPaths(character, reliefX, baseline, size, !!run.bold, !!run.italic, run.fontFamily, scale, undefined, run.imprint ? -0.3 : 0.3)) content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
-                  {kind: "state-op", operator: "rg", operands: [relief, relief, relief].map(value => cosNumber(value))},
-                  {kind: "path-op", segments, paint: "f"}
-                ]}]});
-                reliefX += (paintFont.widthOfTextAtSize(character, size) + font.widthOfTextAtSize(character, (run.layoutSize ?? size) - size)) * scale;
-                previous = character;
-              }
-              page.setContentAst(content);
-            }
+            let reliefStart = page.getContentAst().length;
             const foreground = (run.emboss || run.imprint) && color === "000000" ? rgb(1, 1, 1) : paint;
-            // Scale each drawing before the next draw can regroup existing content.
-            let advance = 0, previous = "", segment = "";
-            for (const char of run.text) {
-              const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) : 0)
-                + (previous ? docxPortionTracking(previous, char, docxCharacterSpacing(run.characterSpacing, size)) / scale
-                  + font.widthOfTextAtSize(previous, (run.layoutSize ?? size) - size) : 0);
-              if (kern) {
-                if (segment) {
-                  const options = {x: paintX + advance, y: baseline, size, font: paintFont, color: foreground};
-                  if (run.outline && !run.emboss && !run.imprint) drawOutlinedText(page, segment, options);
-                  else page.drawText(segment, options);
-                  if (scale !== 1) {
-                    const content = page.getContentAst(), drawing = content.pop()!;
-                    content.push({kind: "graphics-group", ops: [
-                      {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, paintX * (1 - scale), 0].map(value => cosNumber(value))}, drawing
-                    ]});
-                    page.setContentAst(content);
-                  }
-                }
-                advance += paintFont.widthOfTextAtSize(segment, size) + kern; segment = "";
-              }
-              segment += char; previous = char;
-            }
-            if (segment) {
+            // Replay the same font drawing behind the whole run. Offset its text
+            // origin directly, preserving device rounding and the 0.3pt shift.
+            const drawText = (text: string, advance: number) => {
               const options = {x: paintX + advance, y: baseline, size, font: paintFont, color: foreground};
-              if (run.outline && !run.emboss && !run.imprint) drawOutlinedText(page, segment, options);
-              else page.drawText(segment, options);
+              if (run.outline && !run.emboss && !run.imprint) drawOutlinedText(page, text, options);
+              else page.drawText(text, options);
+              if (run.emboss || run.imprint) {
+                const content = page.getContentAst(), drawing = content.at(-1)!;
+                const relief = ["000000", "FFFFFF"].includes(color.toUpperCase()) ? 0 : 192 / 255;
+                const offset = run.imprint ? -0.3 : 0.3;
+                content.splice(reliefStart++, 0, {kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
+                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (paintX + offset) * (1 - scale), 0].map(value => cosNumber(value))},
+                  drawing.kind === "graphics-group" ? {...drawing, ops: drawing.ops.map(op => op.kind === "state-op" && op.operator === "rg"
+                    ? {...op, operands: [relief, relief, relief].map(value => ({...cosNumber(value), raw: String(value)}))}
+                    : op.kind === "text-object" ? {...op, commands: op.commands.map(command => command.kind === "matrix"
+                      ? {...command, matrix: [command.matrix[0], command.matrix[1], command.matrix[2], command.matrix[3], command.matrix[4] + offset, command.matrix[5] - offset]} : command)} : op)} : drawing
+                ]}]});
+                page.setContentAst(content);
+              }
               if (scale !== 1) {
                 const content = page.getContentAst(), drawing = content.pop()!;
                 content.push({kind: "graphics-group", ops: [
@@ -3757,7 +3735,19 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 ]});
                 page.setContentAst(content);
               }
+            };
+            let advance = 0, previous = "", segment = "";
+            for (const char of run.text) {
+              const kern = (run.autoKerning ? runKerning(previous, char, !!run.bold, !!run.italic, run.fontFamily) * (run.layoutSize ?? size) : 0)
+                + (previous ? docxPortionTracking(previous, char, docxCharacterSpacing(run.characterSpacing, size)) / scale
+                  + font.widthOfTextAtSize(previous, (run.layoutSize ?? size) - size) : 0);
+              if (kern) {
+                if (segment) drawText(segment, advance);
+                advance += paintFont.widthOfTextAtSize(segment, size) + kern; segment = "";
+              }
+              segment += char; previous = char;
             }
+            if (segment) drawText(segment, advance);
             advance += paintFont.widthOfTextAtSize(segment, size)
               + font.widthOfTextAtSize(previous, (run.layoutSize ?? size) - size);
             // Decorations retain their layout widths after the glyph-only correction.

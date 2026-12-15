@@ -80,9 +80,9 @@ it(`applies emboss and imprint to single underlines in ${context} (${route})`, a
       assert.ok(Math.abs(Math.max(...points) - right!) < 0.15, "recorded right edge including the suffix");
     }
     // Compare shared paint properties and origins; effect and ordinary device endpoints differ.
-    const paint = (paths: typeof foreground, shift = 0) => paths.map(path => ({...path, strokeMatrix: undefined,
-      segments: path.segments.map(point => "x" in point ? {...point, x: shift && point.kind === "line" ? 0 : +(point.x + shift).toFixed(5), y: +point.y.toFixed(5)} : point)}));
     const shift = context === "body" || context === "label-space" || context === "label-nothing" ? 0.1 : 0;
+    const paint = (paths: typeof foreground, offset = 0) => paths.map(path => ({...path, strokeMatrix: undefined,
+      segments: path.segments.map(point => "x" in point ? {...point, x: shift && point.kind === "line" ? 0 : +(point.x + offset).toFixed(5), y: +point.y.toFixed(5)} : point)}));
     assert.deepEqual(paint(foreground, shift), paint(disabled!.paths.filter(path => path.strokeColor?.r === orange.r)));
     const reliefs = enabled!.paths.filter(path => Math.abs((path.strokeColor?.r ?? -1) - gray.r) < 0.000001 && path.strokeWidth === (context.startsWith("label") ? 1 : 0.6));
     assert.equal(reliefs.length, foreground.length, "every underline portion has a relief, including suffixes");

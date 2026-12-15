@@ -126,7 +126,7 @@ it(`keeps mixed story faces, sizes and decoration endpoints (${route})`, async (
   for (const kind of ["header", "footer"] as const) for (const size of [9, 18]) {
     const story = glyphs.filter(g => g.fontSize === size && (kind === "header" ? g.baselineY > 648 : g.baselineY < 144));
     assert.equal(story.map(g => g.unicode).join(""), "tfa".repeat(faces.length));
-    let layoutX = 90;
+    let layoutX = 90, decorationEnd = 90;
     for (const [index, face] of faces.entries()) {
       let paintX = layoutX + 0.1;
       for (const [character, units] of face.units.entries()) {
@@ -137,29 +137,37 @@ it(`keeps mixed story faces, sizes and decoration endpoints (${route})`, async (
         assert.ok(Math.abs(glyph.advanceWidth - width) < 0.00001);
         paintX += width;
       }
-      layoutX += face.layout.reduce((sum, width) => sum + width, 0) * size / 1000;
+      decorationEnd = layoutX + 0.1 + face.layout.reduce((sum, width) => sum + width, 0) * size / 1000;
+      // The buffered story importer rounds formatting portions to twips.
+      // Retained stories without styles/settings keep their original layout widths.
+      layoutX += route === "sync" ? Math.round(face.units.reduce((sum, units) => sum + units, 0) * size / 2048 * 20) / 20
+        : face.layout.reduce((sum, width) => sum + width, 0) * size / 1000;
     }
     const ends = paths.flatMap(path => path.segments.filter(segment => segment.kind === "line" && Math.abs(segment.y - story[0]!.baselineY) < 3).map(segment => segment.kind === "line" ? segment.x : 0));
-    assert.ok(Math.abs(Math.max(...ends) - layoutX) < 0.00001, "decoration retains its layout endpoint");
+    assert.ok(Math.abs(Math.max(...ends) - decorationEnd) < 0.00001, `decoration endpoint ${Math.max(...ends)}, expected ${decorationEnd}`);
   }
 });
 
 for (const route of ["sync", "command"] as const)
 for (const effect of ["shadow", "emboss", "imprint"] as const)
 for (const script of [false, true])
-it(`keeps story ${effect} outlines aligned with painted glyphs, script=${script} (${route})`, async () => {
+it(`keeps story ${effect} paint aligned with painted glyphs, script=${script} (${route})`, async () => {
   const story = `<w:p><w:r><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/><w:${effect}/>${script ? '<w:vertAlign w:val="superscript"/>' : ""}</w:rPr><w:t>tttttttt</w:t></w:r></w:p>`;
   const {glyphs, paths} = await convert(document(story), route);
-  assert.equal(paths.length, 16);
+  assert.equal(paths.length, effect === "shadow" ? 16 : 0);
   for (const kind of ["header", "footer"] as const) {
-    const text = glyphs.filter(g => g.unicode === "t" && (kind === "header" ? g.baselineY > 648 : g.baselineY < 144));
+    const text = glyphs.filter(g => g.unicode === "t" && g.actualText !== "" && (kind === "header" ? g.baselineY > 648 : g.baselineY < 144));
     const outlines = paths.filter(path => path.segments.some(segment => "y" in segment && (kind === "header" ? segment.y > 648 : segment.y < 144)));
-    assert.equal(text.length, 8); assert.equal(outlines.length, 8);
-    const origins = outlines.map(path => Math.min(...path.segments.flatMap(segment => "x" in segment ? [segment.x] : [])));
+    assert.equal(text.length, 8);
+    const shadows = glyphs.filter(g => g.actualText === "" && (kind === "header" ? g.baselineY > 648 : g.baselineY < 144));
+    assert.equal(outlines.length, effect === "shadow" ? 8 : 0);
+    assert.equal(shadows.length, effect === "shadow" ? 0 : 8);
+    const origins = effect === "shadow" ? outlines.map(path => Math.min(...path.segments.flatMap(segment => "x" in segment ? [segment.x] : [])))
+      : shadows.map(glyph => glyph.matrix[4]);
     for (let index = 0; index < 8; index++) {
       const advance = text[index]!.matrix[4] - text[0]!.matrix[4];
       if (!script) assert.ok(Math.abs(advance - index * 3.047) < 0.00001);
-      assert.ok(Math.abs(origins[index]! - origins[0]! - advance) < 0.00001, "outline follows its glyph");
+      assert.ok(Math.abs(origins[index]! - origins[0]! - advance) < 0.00001, "shadow follows its foreground glyph");
     }
   }
 });

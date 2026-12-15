@@ -92,6 +92,11 @@ does for the original XLSX. Range queries use the first cell. Other query modes,
 computed queries and indirect or omitted references retain their explicit
 extension names.
 
+SUMPRODUCT exports use standard OpenFormula for numeric ranges, array arithmetic
+and nested TRANSPOSE. Source formulas keep Boolean inputs as zero, preserve
+errors, and remain responsive to changed inputs. ODS-native SUMPRODUCT retains
+its Boolean-to-number behavior.
+
 Compose additional format modules explicitly to convert between file types.
 Existing ssconvert service IDs, supported profiles and documented fidelity limits
 remain unchanged. This private workspace is shipped through the containing

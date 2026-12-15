@@ -1109,6 +1109,18 @@ export function createOdfStreamWriter(profile: "strict" | "extended") {
         if (node.kind === "call") {
           if (!Object.hasOwn(aliases, node.name)) aliases[node.name] = node.name.startsWith("ODF.") ? node.name.slice(4) : "ORG.GNUMERIC." + node.name;
           const args = node.args.map(visit);
+          if (node.name === "SUMPRODUCT" && args.length) {
+            // OpenFormula also coerces Booleans. Source SUMPRODUCT ignores
+            // them; normalize each array element while retaining text/errors.
+            // Native ODF.SUMPRODUCT must keep its original coercion semantics.
+            return { ...node, name: "ODF.SUMPRODUCT", spelling: "SUMPRODUCT", args: args.map(arg => {
+              visitFormula(arg, child => xml.charge(Math.max(1, child.end - child.start)));
+              return { ...node, name: "IF", spelling: "IF", args: [
+                { ...node, name: "ISLOGICAL", spelling: "ISLOGICAL", args: [arg] },
+                { start: node.start, end: node.end, kind: "literal", value: { kind: "number", value: 0 } }, arg
+              ] };
+            }) };
+          }
           if (["EXCEL.DMIN", "EXCEL.DMAX", "EXCEL.DAVERAGE"].includes(node.name) && args.length === 3) {
             // Native aggregates return #NUM! for empty numeric selections. DSUM
             // supplies Excel's zero while still propagating selected cell errors.

@@ -232,3 +232,24 @@ it.each(["closed", "denied"] as const)("does not acquire a retained handle when 
   await engine.readWorkbook({ kind: "range", source: { size: 0, async read() { return new Uint8Array(); } } }, { importType: "range" }, operation());
   await engine.dispose();
 });
+
+it.each(["input.range", undefined])("uses an operation-bound reader returned by the content probe (%s)", async filename => {
+  const readSource = vi.fn(async () => book), fallback = vi.fn(async () => { throw new Error("reopened source"); });
+  const closed = vi.fn();
+  const engine = createEngine({ codecs: [{ id: "range", description: "prepared range", extensions: ["range"],
+    probeName: () => true, contentProbe: true,
+    async probeSource(source, context) {
+      expect(await source.read(0, 1)).toEqual(Uint8Array.of(42));
+      context.own(closed);
+      return { readSource };
+    }, readSource: fallback
+  }] });
+  try {
+    for (let operationIndex = 0; operationIndex < 2; operationIndex++)
+      await engine.readWorkbook({ kind: "range", ...(filename ? { filename } : {}),
+        source: { size: 1, async read() { return Uint8Array.of(42); } } }, {}, operation());
+    expect(readSource).toHaveBeenCalledTimes(2);
+    expect(closed).toHaveBeenCalledTimes(2);
+    expect(fallback).not.toHaveBeenCalled();
+  } finally { await engine.dispose(); }
+});

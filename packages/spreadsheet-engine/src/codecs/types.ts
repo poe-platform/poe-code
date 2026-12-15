@@ -43,6 +43,10 @@ export interface WorkbookSource {
   /** Optional insertion-order axes; metadata must contain empty rows/columns arrays. */
   axes?(sheet: string, kind: "rows" | "columns"): AsyncIterable<AxisMetadata>;
 }
+/** A successful range probe may hand its validated state to one decode in the
+ * same operation. Readers remain bound to that input; register retained resources
+ * with context.own even when decoding never starts. Boolean probes are unchanged. */
+export type SourceProbe = boolean | (Required<Pick<Codec, "readSource">> & Pick<Codec, "readWorkbookSource">);
 export interface Codec extends ServiceDescriptor {
   /** Handles label metadata explicitly; other writers report its omission. */
   readonly labelRanges?: true;
@@ -53,7 +57,7 @@ export interface Codec extends ServiceDescriptor {
   /** Explicit name probe: extensions alone never implement a probe. */
   probeName?(filename: string, context: CapabilityContext): boolean | Promise<boolean>;
   probeContent?(bytes: Uint8Array, context: CapabilityContext): boolean | Promise<boolean>;
-  probeSource?(source: RangeSource, context: CapabilityContext): boolean | Promise<boolean>;
+  probeSource?(source: RangeSource, context: CapabilityContext): SourceProbe | Promise<SourceProbe>;
   /** Return a replayable source, or an already-decoded workbook when global
    * evaluation is needed. Undefined declines without emitting diagnostics. */
   readWorkbookSource?(source: RangeSource, context: CapabilityContext, encoding?: string): Promise<WorkbookSource | Workbook | undefined>;

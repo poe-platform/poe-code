@@ -1,5 +1,5 @@
 import { SsconvertError, type CapabilityContext, type RangeSource } from "../contracts.js";
-import type { Codec, Direction, FormatProvider, ServiceDescriptor, SourceService } from "./types.js";
+import type { Codec, Direction, FormatProvider, ServiceDescriptor, SourceService, SourceProbe } from "./types.js";
 import { bufferRangeInput, ownedRangeSource } from "../range-input.js";
 import { compareServiceIds } from "./ordering.js";
 
@@ -89,7 +89,7 @@ export function createRegistry(codecs: readonly Codec[] = [], formats: readonly 
   }
 
   async function probeUsing(filename: string | undefined, supplied: CapabilityContext,
-    hasContent: (codec: Codec) => boolean, content: (codec: Codec, context: CapabilityContext) => Promise<boolean>): Promise<Codec | undefined> {
+    hasContent: (codec: Codec) => boolean, content: (codec: Codec, context: CapabilityContext) => Promise<SourceProbe>): Promise<Codec | undefined> {
     const context = { ...supplied, ...(filename === undefined ? {} : { inputFilename: filename }) };
     // Native probes may run again in the content pass; do not cache observations.
     for (const { codec } of openers) {
@@ -103,14 +103,14 @@ export function createRegistry(codecs: readonly Codec[] = [], formats: readonly 
       if (!hasContent(codec)) return codec;
       const contentMatch = await content(codec, context);
       context.signal.throwIfAborted();
-      if (contentMatch) return codec;
+      if (contentMatch) return contentMatch === true ? codec : Object.freeze({ ...codec, ...contentMatch });
     }
     for (const { codec } of openers) {
       context.signal.throwIfAborted();
       if (codec.interactiveOnly || !hasContent(codec)) continue;
       const match = await content(codec, context);
       context.signal.throwIfAborted();
-      if (match) return codec;
+      if (match) return match === true ? codec : Object.freeze({ ...codec, ...match });
     }
     return undefined;
   }

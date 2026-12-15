@@ -104,7 +104,13 @@ impl<'a> LayerState<'a> {
         next: &mut usize,
         left: &mut usize,
         mode: &str,
-    ) -> Result<(), String> {
+        catalog: &Value<'a>,
+    ) -> Result<bool, String> {
+        let preserve_widgets = catalog.get(b"AcroForm")
+            .and_then(|v| self.lookup(o, bodies, v))
+            .and_then(|(_, form)| form.get(b"NeedAppearances").cloned())
+            .and_then(|v| self.lookup(o, bodies, &v))
+            .is_some_and(|(_, v)| v.word() == Some(b"true"));
         for &id in pages {
             let Some(Value::Dict(mut page)) = o.page_dict(id, tree) else {
                 return Err(BAD.into());
@@ -120,6 +126,13 @@ impl<'a> LayerState<'a> {
                 let Some((_, Value::Dict(d))) = self.lookup(o, bodies, &item) else {
                     continue;
                 };
+                if preserve_widgets && get(&d, b"Subtype")
+                    .and_then(|v| self.lookup(o, bodies, v))
+                    .is_some_and(|(_, v)| v.word() == Some(b"/Widget"))
+                {
+                    keep.push(item);
+                    continue;
+                }
                 let appearance = get(&d, b"AP").and_then(|v| self.lookup(o, bodies, v));
                 if appearance.as_ref().is_none_or(
                     |(_, value)| matches!(value, Value::Word(word) if word.as_ref() == b"null"),
@@ -311,6 +324,6 @@ impl<'a> LayerState<'a> {
             }
             tree.insert(id, Some(Value::Dict(page)));
         }
-        Ok(())
+        Ok(preserve_widgets)
     }
 }

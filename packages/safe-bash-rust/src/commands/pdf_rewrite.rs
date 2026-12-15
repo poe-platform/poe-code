@@ -143,6 +143,7 @@ pub(in super::super) struct PageEdits<'a> {
     pub flatten_rotation: bool,
     pub coalesce_contents: bool,
     pub flatten_annotations: Option<&'a str>,
+    pub stale_appearance_warning: std::cell::Cell<bool>,
     pub rotations: Vec<(super::Rotation, &'a str)>,
     pub page_rotations: &'a [Option<super::Rotation>],
     pub split_pages: Option<usize>,
@@ -406,7 +407,15 @@ pub(in super::super) fn rewrite(
                 &mut state,
             )?;
         }
-        if let Some(mode)=edits.flatten_annotations {state.flatten_annotations(&mut objects,pages,tree,&mut changed,&mut first_new,&mut edit_limit,mode)?;}
+        if let Some(mode) = edits.flatten_annotations {
+            if edits.generate_appearances && !edits.acroform {
+                first_new = super::pdf_fill::apply(&mut objects, &mut catalog, pages, tree, edits, first_new, &mut changed, limit)?;
+                edit_limit = changed.values().try_fold(limit, |left, body| left.checked_sub(body.len())).ok_or(TOO_LARGE)?;
+            }
+            if state.flatten_annotations(&mut objects, pages, tree, &mut changed, &mut first_new, &mut edit_limit, mode, &catalog)? {
+                edits.stale_appearance_warning.set(true);
+            }
+        }
         if let Some((minimum,compress))=edits.inline_images {state.externalize_images(&mut objects,pages,tree,&mut changed,&mut first_new,&mut edit_limit,minimum,compress)?;}
         if edits.coalesce_contents {
             state.coalesce_contents(&mut objects, pages, tree, &mut changed, &mut first_new, &mut edit_limit, edits.compress_streams != Some(false))?;
@@ -429,7 +438,7 @@ pub(in super::super) fn rewrite(
         changed.insert((next_edit, 0), page_labels(&edits.label_specs, count, limit)?);
         next_edit = next_edit.checked_add(1).ok_or(TOO_LARGE)?;
     }
-    if edits.generate_appearances && !edits.acroform && let Some((pages,tree))=&mut edited_tree {
+    if edits.generate_appearances && edits.flatten_annotations.is_none() && !edits.acroform && let Some((pages,tree))=&mut edited_tree {
         next_edit=super::pdf_fill::apply(&mut objects,&mut catalog,pages,tree,edits,next_edit,&mut changed,limit)?;
     }
     if !(remove.is_empty() && add.is_empty() && copies.is_empty()) {

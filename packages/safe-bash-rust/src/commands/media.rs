@@ -9168,6 +9168,9 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             publish(&dst_arg, &serialized, false).map_or_else(|e| e, |()| ok_out(""))
         }
     })();
+    if edits.stale_appearance_warning.get() {
+        warnings.push_str("WARNING: document does not have updated appearance streams, so form fields will not be flattened\n");
+    }
     warning_status |= warnings.len() != initial_warnings_len;
     if backup_kept { result.stderr.push_str(&backup_notice); }
     if !warnings.is_empty() {

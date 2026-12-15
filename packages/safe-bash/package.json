@@ -5362,7 +5362,8 @@
       "@poe-platform/safe-fs@1.0.71": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.71.tgz"
     },
     "@poe-code/safe-playwright-cloudflare": {
-      "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.176.tgz"
+      "@poe-platform/safe-bash": "https://registry.npmjs.org/@poe-platform/safe-bash/-/safe-bash-1.0.176.tgz",
+      "@poe-platform/safe-fs@1.0.176": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.176.tgz"
     },
     "@poe-code/remote-execution": {
       "@poe-platform/safe-fs": "https://registry.npmjs.org/@poe-platform/safe-fs/-/safe-fs-1.0.176.tgz"

@@ -210,6 +210,23 @@ for (const kind of [
         "-bbox -nodiag",
         "-raw -bbox"
       ]) {
+        if (kind === "columns" && flags === "-raw -bbox") {
+          // Current source preserves separate whole words in draw order. The
+          // installed command still joins backward moves into R1L1 and R2L2.
+          const actual = await run("Rust", pdf, flags);
+          assert.equal(actual.exitCode, 0, actual.stderr);
+          assert.equal(actual.stderr, "");
+          assert.deepEqual(boxes(actual.stdout), [
+            { tag: "page", width: "200.000000", height: "200.000000" },
+            ...[
+              ["R1", "150.000000", "42.820000", "162.780000", "52.070000"],
+              ["L1", "20.000000", "42.820000", "31.120000", "52.070000"],
+              ["R2", "150.000000", "57.820000", "162.780000", "67.070000"],
+              ["L2", "20.000000", "57.820000", "31.120000", "67.070000"]
+            ].map(([text, xMin, yMin, xMax, yMax]) => ({ tag: "word", text, xMin, yMin, xMax, yMax }))
+          ], `${kind}: ${flags}`);
+          continue;
+        }
         const expected = await run("TypeScript", pdf, flags);
         for (const runtime of ["TypeScript", "Rust"]) {
           const actual = runtime === "TypeScript" ? expected : await run(runtime, pdf, flags);
@@ -325,32 +342,44 @@ for (const runtime of ["TypeScript", "Rust"])
   );
 
 test(
-  "TypeScript and Rust cropped text preserve logical, raw and layout formatting",
+  "Rust cropped text preserves recorded logical, raw and layout formatting",
   { skip: !WebAssembly.Suspending },
   async () => {
-    for (const kind of ["words", "columns", "spacing", "diagonal"])
-      for (const flags of [
-        "-x 0 -W 55",
-        "-raw -x 0 -W 55",
-        "-layout -x 0 -W 55",
-        "-layout -x 0",
-        "-raw -layout -x 0",
-        "-x 0 -W 55 -htmlmeta -eol dos"
+    // Recorded against current TypeScript source and Poppler 24.02.0 with
+    // -f 2 -l 2 -H 200 and explicit -W 55 (cropped) or -W 200 (full page).
+    // Keep our omitted-dimension flags below: Poppler's defaults differ.
+    // Raw keeps draw order and omits Poppler's final newline before formfeed;
+    // logical ends in \n\n\f and layout in \n\f. Diagonal logical/layout grouping
+    // follows the source contract, not Poppler's different spatial grouping.
+    for (const [kind, logical, raw, layout, fullLayout, fullRaw] of [
+      ["words", "Alpha B\nGamm\n\n\f", "Alpha B\nGamm\f", "Alpha B\nGamm\n\f",
+        "Alpha Beta\nGamma Delta\n\f", "Alpha Beta\nGamma Delta\f"],
+      ["columns", "L1\nL2\n\n\f", "L1\nL2\f", "L1\nL2\n\f",
+        "L1   R1\nL2   R2\n\f", "R1\nL1\nR2\nL2\f"],
+      ["spacing", "ABC\n\n\f", "A B C\f", "ABC\n\f", "ABC\n\f", "A B C\f"],
+      ["diagonal", "Axis\n\nDi\n\nag\n\non\n\na\n\n\f", "Axis\nDiagona\f",
+        "Axis\n\n\n       a\n     on\n ag\nDi\n\f",
+        "Axis\n\n\n       al\n     on\n ag\nDi\n\f", "Axis\nDiagonal\f"]
+    ]) {
+      const pdf = wordsPdf(kind);
+      // -eol dos applies to extracted text; the complete HTML wrapper uses LF.
+      const html = '<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd"><html xmlns="http://www.w3.org/1999/xhtml">\n'
+        + '<head>\n<title></title>\n<meta name="Producer" content="@poe-code/pdf-ast"/>\n</head>\n<body>\n<pre>\n'
+        + logical.replaceAll("\n", "\r\n") + '</pre>\n</body>\n</html>\n';
+      for (const [flags, expected] of [
+        ["-x 0 -W 55", logical],
+        ["-raw -x 0 -W 55", raw],
+        ["-layout -x 0 -W 55", layout],
+        ["-layout -x 0", fullLayout],
+        ["-raw -layout -x 0", fullRaw],
+        ["-x 0 -W 55 -htmlmeta -eol dos", html]
       ]) {
-        const pdf = wordsPdf(kind);
-        const expected = await run("TypeScript", pdf, flags);
-        for (const runtime of ["TypeScript", "Rust"]) {
-          const actual = runtime === "TypeScript" ? expected : await run(runtime, pdf, flags);
-          assert.equal(actual.exitCode, 0, actual.stderr);
-          if (runtime === "Rust") {
-            assert.equal(actual.stdout, expected.stdout, `${kind}: ${flags}`);
-          }
-          if (kind === "words" && flags.includes("-W")) {
-            assert.ok(actual.stdout.includes("Alpha"));
-            assert.ok(!actual.stdout.includes("Beta"));
-          }
-        }
+        const actual = await run("Rust", pdf, flags);
+        assert.equal(actual.exitCode, 0, actual.stderr);
+        assert.equal(actual.stderr, "", `${kind}: ${flags}`);
+        assert.equal(actual.stdout, expected, `${kind}: ${flags}`);
       }
+    }
   }
 );
 

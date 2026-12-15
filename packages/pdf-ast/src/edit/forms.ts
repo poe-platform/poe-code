@@ -464,7 +464,10 @@ export function setDocumentFormField(
       if (!existingFt) dictSet(existing.dict, "FT", cosName("Tx"));
       // Plain-text updates use V; optional rich markup no longer represents it.
       if (!existingFt || existingFt === "Tx") dictDelete(existing.dict, "RV");
-      const strVal = Array.isArray(value) ? value[0] ?? "" : String(value);
+      let strVal = Array.isArray(value) ? value[0] ?? "" : String(value);
+      if ((!existingFt || existingFt === "Tx") && existing.inheritedMaxLen !== undefined && existing.inheritedMaxLen > 0) {
+        strVal = strVal.slice(0, existing.inheritedMaxLen);
+      }
       let displayVal = strVal;
       const isList = existingFt === "Ch" && !(existing.inheritedFf & (1 << 17));
       const multi = existingFt === "Ch" && (existing.inheritedFf & (1 << 21)) !== 0;

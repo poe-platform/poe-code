@@ -122,7 +122,14 @@ impl<'a> Fill<'_, 'a> {
     ) -> Result<Value<'a>, String> {
         let r = self.allocate()?;
         let mut body = vec![];
-        write_stream(&mut body, dict, data, mode, self.remaining, &self.objects.tokens.memory)?;
+        write_stream(
+            &mut body,
+            dict,
+            data,
+            mode,
+            self.remaining,
+            &self.objects.tokens.memory,
+        )?;
         self.remaining = self.remaining.checked_sub(body.len()).ok_or(LIMIT)?;
         self.bodies.insert(r, body);
         Ok(Value::Ref(r))
@@ -229,8 +236,22 @@ impl<'a> Fill<'_, 'a> {
         let da = self.inherited_attr(d, b"DA")?.and_then(|v| text(&v));
         let mut selected_font = None;
         let default_da = self.default_da.clone();
-        let choice_bytes = choices.map_or(0, |(items, _)| items.iter().fold(0usize, |n, (text, _)| n.saturating_add(text.len().saturating_add(128))));
-        self.objects.tokens.reserve(value.len().saturating_add(da.as_ref().map_or(default_da.len(), String::len)).saturating_add(choice_bytes).saturating_mul(256).saturating_add(4096)).ok_or(super::WORKING_MEMORY_LIMIT)?;
+        let choice_bytes = choices.map_or(0, |(items, _)| {
+            items.iter().fold(0usize, |n, (text, _)| {
+                n.saturating_add(text.len().saturating_add(128))
+            })
+        });
+        self.objects
+            .tokens
+            .reserve(
+                value
+                    .len()
+                    .saturating_add(da.as_ref().map_or(default_da.len(), String::len))
+                    .saturating_add(choice_bytes)
+                    .saturating_mul(256)
+                    .saturating_add(4096),
+            )
+            .ok_or(super::WORKING_MEMORY_LIMIT)?;
         let (mut font, mut paint) = appearance(
             value,
             w,
@@ -613,18 +634,24 @@ impl<'a> Fill<'_, 'a> {
             }
         } else if let FieldEdit::Index(index) = edit {
             if !a.path.is_empty() {
-                self.objects.tokens.reserve(
-                    a.path.len()
-                        .saturating_add(inherited.path.len())
-                        .saturating_add(inherited.kind.len())
-                        .saturating_add(std::mem::size_of::<Attributes>() + 256),
-                ).ok_or(super::WORKING_MEMORY_LIMIT)?;
+                self.objects
+                    .tokens
+                    .reserve(
+                        a.path
+                            .len()
+                            .saturating_add(inherited.path.len())
+                            .saturating_add(inherited.kind.len())
+                            .saturating_add(std::mem::size_of::<Attributes>() + 256),
+                    )
+                    .ok_or(super::WORKING_MEMORY_LIMIT)?;
                 let owner = if let Some(id) = id {
                     id
                 } else {
                     // Give inline fields a stable address without retaining the
                     // whole tree or replaying its ancestors for every update.
-                    self.objects.tokens.reserve(node.allocation_bytes())
+                    self.objects
+                        .tokens
+                        .reserve(node.allocation_bytes())
                         .ok_or(super::WORKING_MEMORY_LIMIT)?;
                     let allocated = self.allocate()?;
                     id = Some(allocated);
@@ -632,7 +659,10 @@ impl<'a> Fill<'_, 'a> {
                     matched = true;
                     allocated
                 };
-                index.entry(a.path).or_default().push((owner, inherited.clone()));
+                index
+                    .entry(a.path)
+                    .or_default()
+                    .push((owner, inherited.clone()));
             }
         } else if let FieldEdit::Update(key, input) = edit
             && !a.path.is_empty()
@@ -687,7 +717,7 @@ impl<'a> Fill<'_, 'a> {
                     }
                 }
             } else {
-                let s = match input {
+                let mut s = match input {
                     Input::Text(s) => s.as_str(),
                     Input::Values(values) => values.first().map(String::as_str).unwrap_or(""),
                     Input::Check(_) => unreachable!(),
@@ -698,6 +728,11 @@ impl<'a> Fill<'_, 'a> {
                 // Plain-text updates use V; optional rich markup no longer represents it.
                 if a.kind.is_empty() || a.kind == "Tx" {
                     d.retain(|(key, _)| key.as_ref() != b"RV");
+                    if let Some(max_len) = a.max_len.filter(|n| *n > 0.)
+                        && let Some((end, _)) = s.char_indices().nth(max_len as usize)
+                    {
+                        s = &s[..end];
+                    }
                 }
                 let multi = a.kind == "Ch" && a.flags & (1 << 21) != 0;
                 let vals: Vec<_> = if multi {
@@ -930,7 +965,10 @@ pub(super) fn apply<'a>(
         fill.put(r, Value::Dict(form), &mut slot.1);
     }
     if let Some(bytes) = edits.form_data {
-        fill.objects.tokens.reserve(bytes.len().saturating_mul(256)).ok_or(super::WORKING_MEMORY_LIMIT)?;
+        fill.objects
+            .tokens
+            .reserve(bytes.len().saturating_mul(256))
+            .ok_or(super::WORKING_MEMORY_LIMIT)?;
         let updates = pdf_form_data::parse(bytes, limit)?;
         if !updates.is_empty() {
             for page in pages {
@@ -946,7 +984,10 @@ pub(super) fn apply<'a>(
                     let Some((_, Value::Dict(widget))) = fill.resolve(&annot) else {
                         continue;
                     };
-                    if !fill.attr(&widget, b"Subtype").is_some_and(|v| v.word() == Some(b"/Widget".as_slice())) {
+                    if !fill
+                        .attr(&widget, b"Subtype")
+                        .is_some_and(|v| v.word() == Some(b"/Widget".as_slice()))
+                    {
                         continue;
                     }
                     let Some(Value::Dict(parent)) = fill.attr(&widget, b"Parent") else {
@@ -955,7 +996,9 @@ pub(super) fn apply<'a>(
                     // A page-owned widget cannot be refreshed through a parent
                     // with no Kids. Refuse before publishing a stale appearance.
                     let kids = fill.attr(&parent, b"Kids");
-                    if kids.is_none() || matches!(kids, Some(Value::Array(ref items)) if items.is_empty()) {
+                    if kids.is_none()
+                        || matches!(kids, Some(Value::Array(ref items)) if items.is_empty())
+                    {
                         return Err(format!("{BAD}: widget parent has no child widgets"));
                     }
                 }
@@ -989,7 +1032,10 @@ pub(super) fn apply<'a>(
         fill.put(r, Value::Dict(form), &mut slot.1);
     }
     for (id, v) in fill.values {
-        fill.objects.tokens.reserve(v.allocation_bytes()).ok_or(super::WORKING_MEMORY_LIMIT)?;
+        fill.objects
+            .tokens
+            .reserve(v.allocation_bytes())
+            .ok_or(super::WORKING_MEMORY_LIMIT)?;
         let mut body = vec![];
         encode(&v, &mut body)?;
         fill.remaining = fill.remaining.checked_sub(body.len()).ok_or(LIMIT)?;
@@ -1080,9 +1126,13 @@ impl<'a> Fill<'_, 'a> {
                     self.values.insert(id, Value::Dict(d));
                     fields.push(Value::Ref(id));
                     if !key.is_empty() {
-                        self.objects.tokens.reserve(key.len().saturating_add(
-                            std::mem::size_of::<Attributes>() + 256,
-                        )).ok_or(super::WORKING_MEMORY_LIMIT)?;
+                        self.objects
+                            .tokens
+                            .reserve(
+                                key.len()
+                                    .saturating_add(std::mem::size_of::<Attributes>() + 256),
+                            )
+                            .ok_or(super::WORKING_MEMORY_LIMIT)?;
                         index.insert(key, vec![(id, Attributes::default())]);
                     }
                 }

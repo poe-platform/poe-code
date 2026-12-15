@@ -200,7 +200,11 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
         if (!inherited.ft) dictSet(field.value, "FT", cosName("Tx"));
         // Plain-text updates use V; optional rich markup no longer represents it.
         if (!inherited.ft || inherited.ft === "Tx") dictDelete(field.value, "RV");
-        let text = String(value);
+        let strVal = String(value);
+        if ((!inherited.ft || inherited.ft === "Tx") && inherited.maxLen !== undefined && inherited.maxLen > 0) {
+          strVal = strVal.slice(0, inherited.maxLen);
+        }
+        let text = strVal;
         const multi = inherited.ft === "Ch" && !!(inherited.ff & (1 << 21));
         const selected = multi ? (Array.isArray(update.value) ? update.value : text.split(",").map(value => value.trim()).filter(Boolean)) : [text];
         const exports = [...selected];
@@ -228,7 +232,7 @@ export async function generateRetainedFormAppearances(document: PdfRetainedDocum
           }
           dictSet(field.value, "I", cosArray(indices.map(value => cosNumber(value))));
         }
-        dictSet(field.value, "V", multi ? cosArray(exports.map(value => cosString(value))) : cosString(String(value)));
+        dictSet(field.value, "V", multi ? cosArray(exports.map(value => cosString(value))) : cosString(strVal));
         await store.set(field.owner);
         await synthesize(field.location, text, inherited, isList ? field.value : undefined);
         if (kids?.value.kind === "array") for (let i = 0; i < kids.value.items.length; i++) {

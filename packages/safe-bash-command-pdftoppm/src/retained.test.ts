@@ -285,7 +285,7 @@ for (const [command, flags] of [
   [createPdftoppmCommand, ["-png"]],
   [createPdftocairoCommand, ["-png"]],
   [createPdftocairoCommand, ["-ps"]],
-  [createPdftocairoCommand, ["-eps"]],
+  [createPdftocairoCommand, ["-eps", "-f", "2", "-l", "2"]],
 ] as const) test(`retained ${command().name} ${flags[0]} inherits the image cache budget`, async () => {
   const f = await fixture(pdf(), [...flags, "-r", "72", "in.pdf", "-"]);
   const reference = new PagedStorage({ fs: f.fs, cwd: "/", env: {}, signal: f.controller.signal });
@@ -894,7 +894,7 @@ test.each(["cancel", "publication"])("retained raster releases shared memory aft
 
 
 test.each(["png", "tiff", "jpeg", "svg", "ps", "eps", "pdf"])("Cairo %s stages stdin with shared memory and releases it", async format => {
-  const args = ["-" + format, "-r", "72", "-", "out"], input = pdf();
+  const args = ["-" + format, "-r", "72", ...(format === "eps" ? ["-f", "2", "-l", "2"] : []), "-", "out"], input = pdf();
   const command = createPdftocairoCommand(), expected = await fixture(input, args, true);
   assert.equal((await command.execute(expected.context)).exitCode, 0);
   const f = await fixture(input, args, true);

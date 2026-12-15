@@ -922,7 +922,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
           let style = await styles.next(), cursor = 0, lineNumber = 0;
           const line = (span: ReturnType<DocxCellLines["finish"]>) => {
             const alignment = view.getFloat64(64), shaped = bidi?.line(span.start, span.end, available - span.left);
-            return {shaped, defaultTabStop, tabStops, tabWidth: async (offset: number) => ({
+            return {direction: spacing.getFloat64(104) ? "rtl" as const : "ltr" as const, shaped, defaultTabStop, tabStops, tabWidth: async (offset: number) => ({
               width: Number(await measuredTabWidths?.get(BigInt((span.start + offset) * 2)) ?? 0n) / 1_000_000,
               decimal: Number(await measuredTabWidths?.get(BigInt((span.start + offset) * 2 + 1)) ?? 0n) / 1_000_000
             }), tabOffset: span.left, left: 0, continuation: lineNumber++ > 0, inset: left + span.left + (alignment === 1 || alignment === 2 ? (available - span.left - (shaped?.width ?? span.width)) / (alignment === 1 ? 2 : 1) : 0),

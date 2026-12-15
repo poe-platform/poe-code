@@ -156,7 +156,7 @@ for (const alignment of ["right", "center", "decimal"] as const) {
       else {
         const glyphs = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
         assert.equal(glyphs.map(g => g.unicode).join(""), "A12.3Neighbor");
-        assert.ok(Math.abs(glyphs[1]!.matrix[4] - (alignment === "center" ? 155.324 : alignment === "decimal" ? 153.656 : 143.648)) < 0.02);
+        assert.ok(Math.abs(glyphs[1]!.matrix[4] - (alignment === "center" ? 155.424 : alignment === "decimal" ? 153.756 : 143.748)) < 0.02);
       }
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);

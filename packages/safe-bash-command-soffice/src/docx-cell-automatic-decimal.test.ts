@@ -64,21 +64,21 @@ for (const route of ["command", "sync"] as const) {
     assert.equal(glyphs.map(g => g.unicode).join(""), "12.3".repeat(cases.length) + "Neighbor" + "12.3".repeat(cases.length));
     for (let index = 0; index < cases.length; index++) {
       const field = glyphs.slice(index * 4, index * 4 + 4);
-      assert.ok(Math.abs(field[index === 4 ? 2 : 0]!.matrix[4] - (index === 4 ? 167 : 95)) < 0.02);
+      assert.ok(Math.abs(field[index === 4 ? 2 : 0]!.matrix[4] - (index === 4 ? 167.1 : 95.1)) < 0.02);
       assert.equal(glyphs[cases.length * 4 + 8 + index * 4]!.matrix[4], 90.1);
     }
-    assert.equal(glyphs[cases.length * 4]!.matrix[4], 345);
+    assert.equal(glyphs[cases.length * 4]!.matrix[4], 345.1);
   });
   it(`resolves inherited, cleared and direct stops, mixed runs and hard breaks (${route})`, async () => {
     const styles = `<w:style w:type="table" w:styleId="Base"><w:pPr><w:tabs>${tab()}</w:tabs></w:pPr></w:style><w:style w:type="table" w:styleId="Table"><w:basedOn w:val="Base"/></w:style><w:style w:type="paragraph" w:styleId="Parent"><w:pPr><w:tabs>${tab(1440, "clear")}${tab(2160)}</w:tabs></w:pPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Parent"/></w:style>`;
     const paragraphs = `<w:p>${run("EUR1")}${run("2", '<w:b/><w:sz w:val="32"/>')}${run(".3\n1234\n1")}${run(".23", "<w:i/>")}</w:p><w:p><w:pPr><w:pStyle w:val="Child"/></w:pPr>${run("12.3")}</w:p><w:p><w:pPr><w:pStyle w:val="Child"/><w:tabs>${tab(2160, "clear")}${tab(1800)}</w:tabs></w:pPr>${run("12.3")}</w:p><w:p><w:pPr><w:tabs>${tab(1440, "clear")}</w:tabs></w:pPr>${run("12.3")}</w:p>`;
     const glyphs = await convert(document(paragraphs, styles), route);
     assert.equal(glyphs.map(g => g.unicode).join(""), "EUR12.312341.2312.312.312.3Neighbor");
-    for (const [index, anchor] of [[5, 167], [12, 167], [17, 203], [21, 185]])
+    for (const [index, anchor] of [[5, 167.1], [12, 167.1], [17, 203.1], [21, 185.1]])
       assert.ok(Math.abs(glyphs[index!]!.matrix[4] - anchor!) < 0.02, `anchor ${index}`);
     const lastInteger = glyphs[10]!;
-    assert.ok(Math.abs(lastInteger.matrix[4] + lastInteger.advanceWidth - 167) < 0.02);
-    assert.equal(glyphs[23]!.matrix[4], 95, "clearing the sole stop restores the cell origin");
+    assert.ok(Math.abs(lastInteger.matrix[4] + lastInteger.advanceWidth - 167.1) < 0.02);
+    assert.equal(glyphs[23]!.matrix[4], 95.1, "clearing the sole stop restores the cell origin");
     assert.ok(glyphs[4]!.fontName.includes("Bold")); assert.equal(glyphs[4]!.fontSize, 16);
     assert.ok(glyphs[12]!.fontName.includes("Italic"));
     assert.ok(glyphs[12]!.baselineY < glyphs[5]!.baselineY);
@@ -139,7 +139,7 @@ it("automatic decimal cell alignment requires Word-compatible tabs and resets on
       else {
         const glyphs = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
         assert.equal(glyphs.map(g => g.unicode).join(""), "12.3Neighbor");
-        assert.ok(Math.abs(glyphs[0]!.matrix[4] - 203) < 0.02);
+        assert.ok(Math.abs(glyphs[0]!.matrix[4] - 203.1) < 0.02);
       }
       assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
       assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);

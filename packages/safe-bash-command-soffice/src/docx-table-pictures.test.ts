@@ -62,8 +62,8 @@ it(`preserves unequal columns, borders and media with ${pictures} pictures per c
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), Array.from({length: rows}, (_, row) => `Left${row}Right${row}`).join("") + "After");
   const left = display.glyphs.filter(glyph => glyph.unicode === "L"), right = display.glyphs.filter(glyph => glyph.unicode === "R");
   for (let row = 0; row < rows; row++) {
-    assert.equal(left[row]!.matrix[4], pictures ? 60.5 : 59.9);
-    assert.equal(right[row]!.matrix[4], 131.9);
+    assert.equal(left[row]!.matrix[4], pictures ? 60.6 : 60);
+    assert.equal(right[row]!.matrix[4], 132);
     assert.equal(left[row]!.baselineY, right[row]!.baselineY - pictures * 36 - (pictures ? 0.6 : 0));
     // Automatic rows reserve the shared 1pt top border as well as their content.
     if (row) assert.equal(right[row - 1]!.baselineY - right[row]!.baselineY, pictures * 36 + (pictures ? 11 : 12.5));
@@ -119,7 +119,7 @@ it(`retains cell pictures when a merged row is ${mergedFirst ? "first" : "last"}
   assert.equal(display.glyphs.map(glyph => glyph.unicode).join(""), mergedFirst ? "MergedLeft0Right0After" : "Left0Right0MergedAfter");
   const left = display.glyphs.find(glyph => glyph.unicode === "L")!;
   const right = display.glyphs.find(glyph => glyph.unicode === "R")!;
-  assert.equal(left.matrix[4], display.images[0]!.matrix[4]);
+  assert.ok(Math.abs(left.matrix[4] - display.images[0]!.matrix[4] - 0.1) < 0.0001);
   assert.ok(right.matrix[4] > left.matrix[4] + display.images[0]!.matrix[0]);
   assert.equal(left.baselineY, right.baselineY - 36.6);
 });

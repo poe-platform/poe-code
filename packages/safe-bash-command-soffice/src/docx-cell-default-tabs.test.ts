@@ -108,7 +108,7 @@ it(`cell default tabs preserve bounded storage and atomic output: ${failure} (${
     else {
       const glyphs = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(g => g.unicode).join(""), "A12.3Neighbor");
-      assert.equal(glyphs[1]!.matrix[4], 167);
+      assert.equal(glyphs[1]!.matrix[4], 167.1);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);

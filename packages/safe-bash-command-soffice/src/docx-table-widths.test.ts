@@ -40,7 +40,7 @@ for (const route of routes) for (const [widths, total, grid] of [
   assert.equal(text, firstWidth === 72 ? "First AlphaFirst BetaSecondAlphaSecond BetaAfter table" : "First AlphaFirst BetaSecond AlphaSecond BetaAfter table");
   for (const [label, x, y] of [["First Alpha", 59.4, 710.6], ["First Beta", 59.4 + firstWidth, 710.6], ["Second", 59.4, 688.6], ["Second Beta", 59.4 + firstWidth, 688.6]] as const) {
     const offset = text.indexOf(label);
-    assert.equal(display.glyphs[offset]!.matrix[4], x);
+    assert.equal(display.glyphs[offset]!.matrix[4], x + 0.1);
     assert.equal(display.glyphs[offset]!.baselineY, y);
   }
   assert.equal(display.glyphs[text.indexOf("After table")]!.matrix[4], 54.1);

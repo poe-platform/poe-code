@@ -60,7 +60,7 @@ for (const route of ["command", "sync"]) {
     if (frame.kind !== "rect") throw new Error("Missing table frame");
     assert.ok(frame.height > 22, "large text grows the row");
     assert.ok(glyphs.every(g => g.bbox[1] >= frame.y && g.bbox[3] <= frame.y + frame.height), "all glyphs fit inside the row");
-    if (properties) assert.ok(Math.abs(x - (frame.x + frame.width - 5.4)) < 0.002, `right alignment uses authored sizes: ${x}`);
+    if (properties) assert.ok(Math.abs(x - (frame.x + frame.width - 5.4 + 0.1)) < 0.002, `right alignment uses authored sizes: ${x}`);
   });
   it(`resolves document, paragraph and character size inheritance (${route})`, async () => {
     const styles = '<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="28"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:sz w:val="40"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Child"><w:basedOn w:val="Base"/></w:style><w:style w:type="character" w:styleId="Char"><w:rPr><w:sz w:val="48"/></w:rPr></w:style>';

@@ -33,7 +33,7 @@ function highlightContour(path: PdfEvaluatedPath, glyph: PdfPlacedGlyph, width =
   const points = path.segments.flatMap(s => s.kind === "rect" ? [[s.x, s.y], [s.x + s.width, s.y + s.height]] : s.kind === "move" || s.kind === "line" ? [[s.x, s.y]] : []);
   const left = Math.min(...points.map(p => p[0]!)), right = Math.max(...points.map(p => p[0]!));
   const bottom = Math.min(...points.map(p => p[1]!)), top = Math.max(...points.map(p => p[1]!));
-  assert.ok(Math.abs(left - glyph.matrix[4]) < 0.001);
+  assert.ok(Math.abs(left + 0.1 - glyph.matrix[4]) < 0.001);
   assert.ok(Math.abs(right - left - width) < 0.001, "highlight follows text width, not cell width");
   assert.ok(bottom < glyph.baselineY && top > glyph.baselineY);
 }

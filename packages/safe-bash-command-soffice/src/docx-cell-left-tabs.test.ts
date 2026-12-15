@@ -60,7 +60,7 @@ for (const route of ["command", "sync"] as const) {
     const glyphs = await convert(input, route), origin = glyphs[0]!.matrix[4];
     assert.equal(glyphs.map(g => g.unicode).join(""), "ABCDEFGHNeighbor");
     for (const [letter, offset] of [["B", 90], ["D", 180], ["E", 0], ["F", 90], ["G", 0], ["H", 108]] as const)
-      assert.equal(glyphs.find(g => g.unicode === letter)!.matrix[4] - origin, offset, letter);
+      assert.ok(Math.abs(glyphs.find(g => g.unicode === letter)!.matrix[4] - origin - offset) < 0.0001, letter);
     assert.ok(glyphs[2]!.fontName.includes("Bold"));
     assert.equal(glyphs[2]!.baselineY, glyphs[1]!.baselineY);
     assert.ok(glyphs[4]!.baselineY < glyphs[0]!.baselineY);
@@ -112,7 +112,7 @@ it(`cell left tabs preserve bounded storage and atomic output: ${failure} (${rou
     else {
       const glyphs = PdfDocument.load(await readFuseFile(fs, "/input.pdf")).getPage(0).evaluateDisplayList().glyphs;
       assert.equal(glyphs.map(g => g.unicode).join(""), "A12.3Neighbor");
-      assert.equal(glyphs[1]!.matrix[4], 167);
+      assert.equal(glyphs[1]!.matrix[4], 167.1);
     }
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
     assert.deepEqual((await readFuseDirectory(fs, "/")).map(entry => new TextDecoder().decode(entry.name)).sort(), ["input.docx", "input.pdf"]);

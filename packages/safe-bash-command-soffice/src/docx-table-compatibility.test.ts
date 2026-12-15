@@ -43,7 +43,7 @@ for (const route of ["command", "sync"]) {
       const display = await convert(input, route);
       const halfBorder = border === "nil" ? 0 : 6;
       assert.equal(display.glyphs[0]!.matrix[4], 90.1);
-      assert.equal(display.glyphs[4]!.matrix[4], 90 + (mode === 14 ? -Math.max(2, halfBorder) : halfBorder));
+      assert.equal(display.glyphs[4]!.matrix[4], 90.1 + (mode === 14 ? -Math.max(2, halfBorder) : halfBorder));
     }
   });
   it(`resolves inherited table distance without changing padding, columns or nested offsets (${route})`, async () => {
@@ -58,9 +58,9 @@ for (const route of ["command", "sync"]) {
       const origin = 90 + indent / 20 - (mode !== undefined && mode <= 14 ? margin / 20 : 0);
       assert.equal(x("BODY"), 90.1);
       // Nested paragraphs keep their existing cell-relative origin; compatibility only moves the outer table.
-      assert.ok(Math.abs(x("LEFT") - (origin + 6)) < 0.002);
+      assert.ok(Math.abs(x("LEFT") - (origin + 6.1)) < 0.002);
       assert.equal(x("NEST"), x("LEFT"));
-      assert.ok(Math.abs(x("RIGHT") - (origin + 72 + 3)) < 0.002);
+      assert.ok(Math.abs(x("RIGHT") - (origin + 72 + 3.1)) < 0.002);
     }
   });
 }

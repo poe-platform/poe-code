@@ -58,7 +58,7 @@ it(`prefers vertical band formatting at H${horizontal}/V${vertical} intersection
       assert.equal(glyph.fontSize, bold === undefined ? 12 : bold ? 18 : 14, `cell ${cell}`);
       assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
     }
-    assert.equal(glyphs[0]!.matrix[4], 90 + cell % 2 * 120 + (bold === undefined ? 0 : bold ? 18 : 6), `cell ${cell} paragraph indentation`);
+    assert.equal(glyphs[0]!.matrix[4], 90.1 + cell % 2 * 120 + (bold === undefined ? 0 : bold ? 18 : 6), `cell ${cell} paragraph indentation`);
   }
   for (const glyph of [...page.glyphs.slice(0, 6), ...page.glyphs.slice(-10)]) {
     assert.equal(glyph.fontName, "Helvetica");

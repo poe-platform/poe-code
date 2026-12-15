@@ -3004,6 +3004,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             tags?.add(page, --cellBlock, "Figure", paragraphStart);
             continue;
           }
+          const textOriginOffset = !direction && (!("direction" in paragraph) || paragraph.direction !== "rtl") ? bodyTextOriginOffset : 0;
           const cellText = paragraph.text, styles = paragraph.styles;
           let offset = 0, styleIndex = 0, x = direction ? 0 : cellX + (paragraph.inset ?? cellPadding + paragraph.left * (cellWidth - cellPadding * 2)), draws = 0, previousSpacing = 0;
           const tabOrigin = x - (paragraph.tabOffset ?? 0);
@@ -3030,7 +3031,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             runBox = undefined;
           };
           if (paragraph.shaped) {
-            drawDocxBidiLine(doc, page, paragraph.shaped, x, rowTop - 16 - paragraph.top! - offsetY, 10);
+            drawDocxBidiLine(doc, page, paragraph.shaped, x, rowTop - 16 - paragraph.top! - offsetY, 10, textOriginOffset);
             draws++;
           }
           while (!paragraph.shaped && offset < cellText.length) {
@@ -3115,14 +3116,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               let characterX = x;
               for (const character of value) {
                 if ((active.characterSpacing ?? 0) < 0 && previousSpacing === active.characterSpacing) characterX += docxPortionTracking(previousCharacter, character, spacing);
-                const textOptions = {x: characterX, y, size, font, color: foreground
+                const textOptions = {x: characterX + textOriginOffset, y, size, font, color: foreground
                   ? rgb(parseInt(foreground.slice(0, 2), 16) / 255, parseInt(foreground.slice(2, 4), 16) / 255, parseInt(foreground.slice(4, 6), 16) / 255) : rgb(0, 0, 0)};
                 if (active.outline && !active.emboss && !active.imprint) drawOutlinedText(page, character, textOptions);
                 else page.drawText(character, textOptions);
                 if (scale !== 1) {
                   const content = page.getContentAst(), drawing = content.pop()!;
                   content.push({kind: "graphics-group", ops: [
-                    {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, characterX * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                    {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (characterX + textOriginOffset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                   ]});
                   page.setContentAst(content);
                 }
@@ -3137,14 +3138,14 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               }
               draws--;
             } else {
-              const textOptions = {x, y, size, font, color: foreground
+              const textOptions = {x: x + textOriginOffset, y, size, font, color: foreground
                 ? rgb(parseInt(foreground.slice(0, 2), 16) / 255, parseInt(foreground.slice(2, 4), 16) / 255, parseInt(foreground.slice(4, 6), 16) / 255) : rgb(0, 0, 0)};
               if (active?.outline && !active.emboss && !active.imprint) drawOutlinedText(page, value, textOptions);
               else page.drawText(value, textOptions);
               if (scale !== 1) {
                 const content = page.getContentAst(), drawing = content.pop()!;
                 content.push({kind: "graphics-group", ops: [
-                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, x * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + textOriginOffset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
                 ]});
                 page.setContentAst(content);
               }

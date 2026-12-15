@@ -47,8 +47,8 @@ for (const route of routes) for (const [alignment, baseline, factor] of [["top",
         assert.equal(glyph.fontSize, 12);
         assert.equal(glyph.fontName, "LiberationSans");
       }
-      assert.equal(display.glyphs[0]!.matrix[4], 95);
-      assert.equal(display.glyphs[4]!.matrix[4], 215);
+      assert.equal(display.glyphs[0]!.matrix[4], 95.1);
+      assert.equal(display.glyphs[4]!.matrix[4], 215.1);
     }
   });
 }

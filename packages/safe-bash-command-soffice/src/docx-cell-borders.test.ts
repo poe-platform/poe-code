@@ -189,10 +189,10 @@ for (const mode of ["sync", "bytes", "file", "soffice"] as const) {
       assert.ok(Math.abs(792 - glyph.baselineY - baseline) < 0.002, `baseline ${792 - glyph.baselineY}, expected ${baseline}`);
       assert.equal(glyph.fontSize, 12);
     }
-    assert.equal(display.glyphs[0]!.matrix[4], 95);
-    assert.equal(display.glyphs[4]!.matrix[4], 215);
-    assert.equal(display.glyphs[11]!.matrix[4], 95);
-    assert.equal(display.glyphs[20]!.matrix[4], 215);
+    assert.equal(display.glyphs[0]!.matrix[4], 95.1);
+    assert.equal(display.glyphs[4]!.matrix[4], 215.1);
+    assert.equal(display.glyphs[11]!.matrix[4], 95.1);
+    assert.equal(display.glyphs[20]!.matrix[4], 215.1);
     const paths = display.paths.filter(path => path.strokeColor);
     assert.equal(paths.length, orientation === "horizontal" ? 1 : 2);
     for (const [index, path] of paths.entries()) {

@@ -38,8 +38,8 @@ for (const route of ["command", "file"]) {
       assert.ok(Math.abs(end.matrix[4] + end.advanceWidth - (54 + (cell % 2 + 1) * 144)) < 0.02);
     }
     assert.equal(left.glyphs[16]!.matrix[4], 54);
-    const after = right.glyphs.at(-1)!;
-    assert.ok(Math.abs(after.matrix[4] + after.advanceWidth - 558) < 0.02);
+    // Alignment uses the 25.3pt whole-twip layout width, not the 25.344pt painted width.
+    assert.equal(right.glyphs[16]!.matrix[4], 558 - 25.3);
   });
   for (const [alignment, factor] of [["left", 0], ["center", 0.5], ["right", 1]] as const)
     it(`aligns the supplied Impress cells ${alignment} within their padded bounds (${route})`, async () => {

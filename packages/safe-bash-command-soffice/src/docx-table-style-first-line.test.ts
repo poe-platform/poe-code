@@ -81,13 +81,13 @@ for (const route of ["command", "sync"] as const) {
     const page = (await convert(authored(paragraph, styles, "360", derived), route))!;
     const before = page.glyphs.find(g => g.unicode === "B")!, after = page.glyphs.find(g => g.unicode === "A")!;
     // Numbering places the marker at the indent; its text follows the marker tab.
-    assert.equal((name === "numbering" ? page.glyphs[0]! : before).matrix[4], first);
-    assert.equal(after.matrix[4], continuation);
+    assert.equal((name === "numbering" ? page.glyphs[0]! : before).matrix[4], first + 0.1);
+    assert.equal(after.matrix[4], continuation + 0.1);
   });
   for (const region of ["wholeTable", "firstRow"]) it(`inherits conditional first-line indentation over document defaults: ${region} (${route})`, async () => {
     const page = (await convert(authored("", defaults, "360", '<w:tblPr><w:tblLook w:firstRow="1"/></w:tblPr>', region), route))!;
-    assert.equal(page.glyphs[0]!.matrix[4], 108);
-    assert.equal(page.glyphs.find(g => g.unicode === "A")!.matrix[4], 90);
+    assert.equal(page.glyphs[0]!.matrix[4], 108.1);
+    assert.equal(page.glyphs.find(g => g.unicode === "A")!.matrix[4], 90.1);
   });
   for (const value of ["bad", "-1", "90000"]) it(`rejects unusable table first-line indentation atomically: ${value} (${route})`, async () => {
     await convert(authored("", "", value), route, true);
@@ -95,8 +95,8 @@ for (const route of ["command", "sync"] as const) {
 }
 for (const route of ["file", "async"] as const) it(`exposes table first-line indentation through ${route}`, async () => {
   const page = (await convert(authored("", defaults), route))!;
-  assert.equal(page.glyphs[0]!.matrix[4], 90);
-  assert.equal(page.glyphs.find(g => g.unicode === "A")!.matrix[4], 90);
+  assert.equal(page.glyphs[0]!.matrix[4], 90.1);
+  assert.equal(page.glyphs.find(g => g.unicode === "A")!.matrix[4], 90.1);
   await convert(authored("", "", "bad"), route, true);
 });
 

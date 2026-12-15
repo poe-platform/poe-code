@@ -830,11 +830,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           if (cellLines) textY -= Number(await cellLines.baselines.get(0n)) / 1000 - 10;
           if (pdf.tags && !paragraph.continuation) await pdf.append(pdf.tags.end());
           if (pdf.tags) await pdf.append(await pdf.tags.begin(0, undefined, cellTag));
+          const textOriginOffset = !direction && (!("direction" in paragraph) || paragraph.direction !== "rtl") ? text.bodyTextOriginOffset ?? 0 : 0;
           const overflow = direction ? 0 : Math.min(0, paragraph.inset ?? 0);
           if (paragraph.shaped) {
             await pdf.append("q\n");
             if (clip) await pdf.append(`${x + overflow} ${bottom + (vertical?.bottom ?? 0)} ${cellWidth - overflow} ${Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0))} re W n\n`);
-            await pdf.shapedLine(paragraph.shaped, x + (paragraph.inset ?? 6), top - 16 - paragraph.top! - offsetY);
+            await pdf.shapedLine(paragraph.shaped, x + (paragraph.inset ?? 6), top - 16 - paragraph.top! - offsetY, textOriginOffset);
             await pdf.append("Q\n");
             continue;
           }
@@ -872,7 +873,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             if (border.style === "dashed") await pdf.append("[8 2.5] 0 d\n0 J\n");
             for (const [x1, y1, x2, y2] of runBorderLines(border, left, right + border.width + border.space, top, bottom))
               await pdf.append(`${x1} ${y1} m\n${x2} ${y2} l S\n`);
-            await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+            await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
             runBox = undefined;
           };
           const paint = async (value: string, bold: boolean, italic = false, size = 10, family?: DocxFontFamily, highlighted: boolean | string = false, math?: DocxMathBox, underline = 0, strike: boolean | "double" = false, underlineColor?: string, characterSpacing = 0, horizontalScale = 100, outlined = false, emphasis = 0, rise = 0, shadow = false, color?: string, emboss = false, imprint = false, border?: DocxRunBorder, smallCaps = false, escapementSize?: number, turkishCase = false, position?: number) => {
@@ -893,7 +894,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 if (!runBox) {
                   runBox = {border, left: runX, right: runX + clearance, top, bottom};
                   runX += clearance;
-                  await pdf.append(`${matrix} Tm\n${runX} ${runY} Td\n`);
+                  await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
                 } else { runBox.top = Math.max(runBox.top, top); runBox.bottom = Math.min(runBox.bottom, bottom); }
               }
               const spacing = docxCharacterSpacing(characterSpacing, size);
@@ -904,7 +905,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const portionSize = escapementSize ?? size;
                 const {ascent, descent} = position ? docxPosition(position, portionSize, bold, italic, family)
                   : docxHighlightMetrics(portionSize, bold, italic, family);
-                await pdf.append(`ET\nq\n${matrix} cm\n${typeof highlighted === "string" ? [0, 2, 4].map(i => parseInt(highlighted.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${runX} ${runY - descent} ${width} ${ascent + descent} re f\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+                await pdf.append(`ET\nq\n${matrix} cm\n${typeof highlighted === "string" ? [0, 2, 4].map(i => parseInt(highlighted.slice(i, i + 2), 16) / 255).join(" ") : "1 1 0"} rg\n${runX} ${runY - descent} ${width} ${ascent + descent} re f\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
               if (shadow && !emboss && !imprint) {
                 const shadowX = runX + leadingTracking;
@@ -913,7 +914,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   signal.throwIfAborted();
                   await pdf.append(serializeContentAst([path]));
                 }
-                await pdf.append(`\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+                await pdf.append(`\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
               if (emboss || imprint) {
                 let reliefX = runX + leadingTracking, previous = "";
@@ -924,7 +925,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   reliefX += docxRunWidth(character, size, bold, italic, family) * scale;
                   previous = character;
                 }
-                await pdf.append(`ET\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n${textPaint === "0 0 0" ? "1 1 1" : textPaint} rg\n`);
+                await pdf.append(`ET\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n${textPaint === "0 0 0" ? "1 1 1" : textPaint} rg\n`);
               }
               if (outlined && !emboss && !imprint) await pdf.append(`2 Tr\n0.25 w\n${textPaint} RG\n1 1 1 rg\n`);
               const startX = runX;
@@ -945,7 +946,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         else if (segment.kind === "cubic") path += `${segment.x1} ${segment.y1} ${segment.x2} ${segment.y2} ${segment.x} ${segment.y} c\n`;
                         else if (segment.kind === "close") path += "h\n";
                       }
-                      await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} rg\n${path}f*\nQ\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+                      await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} rg\n${path}f*\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
                     }
                   }
                   runX += await pdf.text(character, bold, size, italic, family) * scale;
@@ -977,14 +978,14 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                   // Each word ends with its own negative kern, without shifting the next word.
                   else await pdf.append(`${linePaint} RG\n${metrics.width} w\n${underlineLeft + left!} ${underlineY} m\n${underlineLeft + right! + (underline === 3 ? Math.min(0, spacing) : 0)} ${underlineY} l S\n`);
                 }
-                await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+                await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
               if (strike) {
                 const single = strike === "double" ? undefined : docxSingleStrike(size, bold, italic, family);
                 const metrics = single ? {width: single.width, offsets: [single.offset]} : docxDoubleStrike(size, bold, italic, family);
                 await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} RG\n${metrics.width} w\n`);
                 for (const offset of metrics.offsets) await pdf.append(`${startX} ${runY + rise + offset} m\n${runX} ${runY + rise + offset} l S\n`);
-                await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+                await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
               if (runBox) runBox.right = runX - docxCharacterSpacing(Math.max(0, characterSpacing), size);
               chunk = "";
@@ -996,7 +997,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const nextBaseline = Number(await cellLines!.baselines.get(BigInt(line + 1))) / 1000;
                 nextLine = ++line < cellLines!.count ? Number(await cellLines!.starts.get(BigInt(line))) : Infinity;
                 runX = await lineOffset(); runY += baseline - nextBaseline; previousSpacing = 0; previousCharacter = "";
-                await pdf.append(`${matrix} Tm\n${runX} ${runY} Td\n`);
+                await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
                 baseline = nextBaseline;
               }
               if (comment && !comment.done && comment.value.offset <= characterPosition) {
@@ -1007,7 +1008,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 await pdf.append(`ET\nq\n${matrix} cm\n`);
                 await paintMath(math, runX, runY + docxMathRise(math, textAscent, textDescent), textPaint);
                 runX += math.width * docxMathSize;
-                await pdf.append(`Q\nBT\n${matrix} Tm\n${runX} ${runY} Td\n`);
+                await pdf.append(`Q\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character === "\t" && paragraph.defaultTabStop !== undefined) {
                 await flush();
                 await finishCellBorder();
@@ -1015,7 +1016,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const measured = await paragraph.tabWidth?.(characterPosition);
                 runX = nextDocxTab(paragraph.tabStops ?? [], origin + runX, Infinity, measured?.width, measured?.decimal, paragraph.defaultTabStop) - origin;
                 previousSpacing = 0; previousCharacter = "";
-                await pdf.append(`${matrix} Tm\n${runX} ${runY} Td\n`);
+                await pdf.append(`${textMatrix} Tm\n${runX} ${runY} Td\n`);
               } else if (character !== "\n") {
                 const display = smallCaps ? docxDisplayUppercase(character, turkishCase) : character;
                 const paintSize = originalSize * (display !== character ? 0.8 : 1);
@@ -1030,10 +1031,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const transform = paragraph.top !== undefined ? [1, 0, 0, 1, x + (paragraph.inset ?? 6 + paragraph.left * (cellWidth - 12)), top - 16 - paragraph.top - offsetY] : direction === "tbRl" ? [0, -1, 1, 0, x + cellWidth - 16 - offsetX, top - (vertical?.top ?? 6)]
             : direction === "btLr" ? [0, 1, -1, 0, x + 16 + offsetX, bottom + (vertical?.bottom ?? 6)]
             : [1, 0, 0, 1, x + (vertical?.left ?? 6), textY];
+          // Keep layout, backgrounds and decorations on the original transform.
           const matrix = transform.join(" ");
+          const textMatrix = [...transform.slice(0, 4), transform[4]! + textOriginOffset, transform[5]!].join(" ");
           const clipBottom = bottom + (exactHeight === undefined ? 0 : vertical?.bottom ?? 0);
           const clipHeight = exactHeight === undefined ? height : Math.max(0, height - (vertical?.top ?? 0) - (vertical?.bottom ?? 0));
-          await pdf.append(`q\n${!clip && !direction ? "" : `${x + overflow} ${clipBottom} ${cellWidth - overflow} ${clipHeight} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${matrix} Tm\n${runX ? `${runX} 0 Td\n` : ""}`);
+          await pdf.append(`q\n${!clip && !direction ? "" : `${x + overflow} ${clipBottom} ${cellWidth - overflow} ${clipHeight} re\nW n\n`}0 0 0 rg\nBT\n/Body 10 Tf\n${textMatrix} Tm\n${runX ? `${runX} 0 Td\n` : ""}`);
           const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
           const styles = paragraph.styles?.[Symbol.asyncIterator]();
           let style = await styles?.next(), position = 0;
@@ -1049,7 +1052,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 const image = nextImage.value;
                 textY -= image.height * Math.min(1, Math.max(1, cellWidth - 12) / image.width) + (image.textOffset > previousText ? 16 : 0);
                 previousText = image.textOffset;
-                await pdf.append(`1 0 0 1 ${x + 6} ${textY} Tm\n`);
+                await pdf.append(`1 0 0 1 ${x + 6 + textOriginOffset} ${textY} Tm\n`);
                 nextImage = await images!.next();
               }
               const length = Math.min(bytes.length - offset, nextImage && !nextImage.done ? nextImage.value.textOffset - position : Infinity, (active ? active.start + active.length : next?.start ?? Infinity) - position);

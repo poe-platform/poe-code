@@ -107,7 +107,7 @@ import {
 import { writeBytes } from "safe-bash-contracts/io";
 import { createOutputOperation } from "safe-bash-contracts/output";
 import type { VirtualShellPlugin } from "safe-bash-contracts/plugin";
-import { PdfDocument, rgb, dictSet, cosArray, cosNumber, cosDict, cosString, encodeWinAnsiChar, decodeFlate } from "@poe-code/pdf-ast";
+import { PdfDocument, rgb, dictSet, cosArray, cosNumber, cosDict, cosString, cosHexString, encodeWinAnsiBytes, encodeWinAnsiChar, decodeFlate, type PdfPage, type PdfContentNode, type PdfFontHandle, type PdfRgbColor } from "@poe-code/pdf-ast";
 
 export interface SofficeLimits {
   readonly maxInputBytes: number;
@@ -1386,6 +1386,31 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     return page;
   };
   let page = addPage();
+  const glyphPages = new Map<PdfPage, PdfContentNode[]>();
+  // Buffered Writer owns these pages until painting finishes. Keep glyph nodes
+  // in paint order, registering resources immediately, and project them once
+  // before page post-processing rather than compressing the page per glyph.
+  const paintText = (text: string, options: {x: number; y: number; size: number; font: PdfFontHandle; color: PdfRgbColor}) => {
+    // A replacement AST (clip, rotation, decoration) must pass through the
+    // normal drawing isolation before starting another contiguous glyph batch.
+    if (glyphPages.get(page) !== page.getContentAst()) {
+      page.drawText(text, options);
+      glyphPages.set(page, page.getContentAst());
+      return;
+    }
+    const {font, size, x, y, color} = options;
+    const encoded = font.truetype?.encodeTextToCidHex(text);
+    const name = encoded ? page.ensureTrueTypeFontResource(font.truetype!, encoded.usedGlyphs)
+      : page.ensureStandardFontResource(font.standardName!);
+    page.getContentAst().push({kind: "graphics-group", ops: [
+      {kind: "state-op", operator: "rg", operands: [color.r, color.g, color.b].map(value => cosNumber(value))},
+      {kind: "text-object", commands: [
+        {kind: "font", fontName: name, size},
+        {kind: "matrix", matrix: [1, 0, 0, 1, x, y]},
+        {kind: "show-text", token: encoded ? cosHexString(encoded.hexBytes) : cosString(encodeWinAnsiBytes(text))}
+      ]}
+    ]});
+  };
   const footnoteNumbers = new Map<number, number>();
   let changedFootnotes = false, pageFootnoteCount = 0;
   let y = layout.top, column = 0, previousAfter = 0, previousLeading = 0, pageNotes: FootnoteLine[] = [];
@@ -2501,7 +2526,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               const paintOffset = quantizedTracking ? trackedGlyphs!(" ") : 0;
               const textOptions = {x: x + beforeSpace + expansion + (rotation ? 0 : textOriginOffset) + paintOffset, y: y + rise, size: spaceSize, font, color: spaceColor};
               if (active?.outline) drawOutlinedText(page, " ", textOptions);
-              else page.drawText(" ", textOptions);
+              else paintText(" ", textOptions);
               if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {
                 const scale = active.horizontalScale / 100, content = page.getContentAst(), drawing = content.pop()!;
                 content.push({kind: "graphics-group", ops: [
@@ -2729,7 +2754,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                     page.setContentAst(content);
                     page.drawText(segment.text, {...textOptions, color: black ? rgb(1, 1, 1) : textOptions.color});
                   } else if (active?.outline) drawOutlinedText(page, segment.text, textOptions);
-                  else page.drawText(segment.text, textOptions);
+                  else paintText(segment.text, textOptions);
                   if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {
                     const scale = active.horizontalScale / 100, content = page.getContentAst(), drawing = content.pop()!;
                     content.push({kind: "graphics-group", ops: [
@@ -2826,7 +2851,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 const font = runFont(active?.fontFamily, active?.bold ?? heading, active?.italic, " ", bodyPaint);
                 if (link?.uri !== active?.uri) finishLink();
                 if (active?.uri && !link) link = {uri: active.uri, left: spaceX + textOriginOffset, right: spaceX};
-                page.drawText(" ", {x: spaceX + textOriginOffset, y: y + rise, size: paintSize, font, color: spaceColor});
+                paintText(" ", {x: spaceX + textOriginOffset, y: y + rise, size: paintSize, font, color: spaceColor});
                 if (active?.horizontalScale !== undefined && active.horizontalScale !== 100) {
                   const scale = active.horizontalScale / 100, content = page.getContentAst(), drawing = content.pop()!;
                   content.push({kind: "graphics-group", ops: [
@@ -3435,6 +3460,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     if (after.top < before.top || after.bottom > before.bottom)
       return yield* renderBlocksToPdf(blocks, title, {width, height, pageBackground, stories: storySections, pageBorders, writerPageGeometry, tagged, skipEmptyPages, twipSpacing, bodyTextOriginOffset, addParaTableSpacing, renumberFootnotes}, doc.pageCount, footnotePass);
   }
+  for (const page of glyphPages.keys()) page.setContentAst(page.getContentAst());
   if (stories || pageBorders?.length) for (let index = 0; index < doc.pageCount; index++) {
     if (!sectionPages[index]) continue;
     yield;

@@ -38,9 +38,12 @@ import { measureFilesystem } from "safe-bash-e2e/io-measurement";
 const measurement = measureFilesystem(fs, { latencyMs: 5 });
 try {
   await runCommand();
-  await cleanupCommand();
 } finally {
-  measurement.restore();
+  try {
+    await cleanupCommand();
+  } finally {
+    measurement.restore();
+  }
 }
 console.log(JSON.stringify(measurement.snapshot(), null, 2));
 // Validate output and dispose the filesystem after restoring its methods.
@@ -48,7 +51,9 @@ console.log(JSON.stringify(measurement.snapshot(), null, 2));
 
 The JSON reports calls and failures by operation, actual read/write bytes, transfer-size
 buckets, exact repeated read ranges, peak concurrent operations, and per-inode input
-and anonymous-scratch traffic. Publication bytes mean chunks consumed by the backend;
+and anonymous-scratch traffic. Failures include rejected capability probes such as
+`ENOTSUP`; they do not necessarily mean the command failed.
+Publication bytes mean chunks consumed by the backend;
 they do not prove a successful commit. Child fast paths and publication are included
 in aggregates but have no per-inode attribution. Paths are first observed spellings.
 File attribution follows retained inode object identity; aliases can appear separately.

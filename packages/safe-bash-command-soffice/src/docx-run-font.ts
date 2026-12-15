@@ -54,6 +54,7 @@ export class DocxRunFonts {
   constructor(root?: XmlElement, theme?: XmlElement) {
     const scheme = theme?.children.find(node => node.localName === "themeElements")?.children.find(node => node.localName === "fontScheme");
     for (const name of ["major", "minor"] as const) this.theme[name] = scheme?.children.find(node => node.localName === name + "Font")?.children.find(node => node.localName === "latin")?.attributes.find(attr => attr.localName === "typeface")?.value;
+    // OOXML starts with Calibri; encountering rPrDefault resets the face to Times.
     this.defaults = root?.children.find(node => node.localName === "docDefaults")?.children.find(node => node.localName === "rPrDefault");
     for (const style of root?.children ?? []) {
       if (style.localName !== "style") continue;
@@ -95,7 +96,7 @@ export class DocxRunFonts {
     const paragraphId = properties?.children.find(child => child.localName === "pStyle")?.attributes.find(attr => attr.localName === "val")?.value;
     const levelId = level.children.find(child => child.localName === "rPr")?.children.find(child => child.localName === "rStyle")?.attributes.find(attr => attr.localName === "val")?.value;
     return this.font(this.properties(level)) ?? this.font(this.inherit(levelId ? this.styles.get(levelId) : undefined))
-      ?? this.font(this.properties(properties)) ?? this.font(this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph)) ?? this.font(this.properties(this.defaults));
+      ?? this.font(this.properties(properties)) ?? this.font(this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph)) ?? this.font(this.properties(this.defaults)) ?? (this.defaults ? "Times New Roman" : "Carlito");
   }
   resolve(paragraph: XmlElement, run: XmlElement, tableFonts?: XmlElement): DocxFontFamily | undefined {
     const selector = (node: XmlElement, properties: string, name: string) => node.children.find(child => child.localName === properties)?.children.find(child => child.localName === name)?.attributes.find(attr => attr.localName === "val")?.value;
@@ -109,6 +110,6 @@ export class DocxRunFonts {
     const inherited = this.inherit(paragraphId ? this.styles.get(paragraphId) ?? this.paragraph : this.paragraph);
     return this.font({...this.properties(tableFonts) ?? (inherited ? undefined : this.properties(this.defaults)), ...inherited,
       ...this.inherit(runId ? this.styles.get(runId) ?? this.character : this.character),
-      ...this.properties(run)}, asciiOnly);
+      ...this.properties(run)}, asciiOnly) ?? (this.defaults ? "Times New Roman" : "Carlito");
   }
 }

@@ -64,7 +64,7 @@ import { retainXmlText } from "./retained-xml-text.js";
 import type { RetainedSofficeContext, SofficeSnapshot } from "./retained-input.js";
 
 /** DOCX text extraction retains archive names, relationships, tokens and output. */
-export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, paragraphPictures?: "inline" | "all", footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0): Promise<SofficeSnapshot> {
+export async function retainDocxText(storage: PagedStorage, source: SofficeSnapshot, context: RetainedSofficeContext, separator = "\n", markup?: { readonly format: "html" | "docx"; readonly title: string }, documentBlocks?: RetainedOfficeBlocks, paragraphPictures?: "inline" | "all", footnoteNumbers?: IntegerTable, defaultCompatibilityMode = 0, pdf = false): Promise<SofficeSnapshot> {
   const { signal } = context, encoder = new TextEncoder(), names = new SpanMap(storage, signal), relationships = new SpanMap(storage, signal), hyperlinks = new SpanMap(storage, signal), linkTips = new SpanMap(storage, signal), linkFrames = new SpanMap(storage, signal);
   const retain = async (source: AsyncIterable<Uint8Array>): Promise<SofficeSnapshot> => {
     const position = storage.allocate(0); let size = 0;
@@ -1015,7 +1015,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         const field = name === "fldSimple" ? docxBodyField(await fieldValue(await xml.attribute(run, "instr"))) : fields.marker(await fieldValue(await xml.attribute(run, "fldCharType")), run.first, ["1", "true", "on"].includes(await fieldValue(await xml.attribute(run, "fldLock"))));
         if (field !== "PAGE") continue;
         const layout = new RetainedOfficeBlocks(storage, signal);
-        await retainDocxText(storage, source, context, separator, undefined, layout);
+        await retainDocxText(storage, source, context, separator, undefined, layout, undefined, undefined, defaultCompatibilityMode, true);
         fieldValues = new IntegerTable(storage);
         await retainTextPdf(storage, layout, layout.snapshot(), "", context, undefined, 1, fieldValues);
         break;
@@ -1180,7 +1180,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                 properties = await retainDocxParagraphProperties(story, styleXml, storage, context);
                 storyRuns = await retainDocxRunProperties(story, styleXml, storage, context, true);
                 const themeXml = fontTheme ? await open(fontTheme) : undefined;
-                try { storyFonts = await retainDocxFonts(story, styleXml, storage, context, themeXml, undefined, undefined, eastAsiaThemeLanguage, complexThemeLanguage); }
+                try { storyFonts = await retainDocxFonts(story, styleXml, storage, context, themeXml, undefined, undefined, eastAsiaThemeLanguage, complexThemeLanguage, pdf); }
                 finally { await themeXml?.xml.close(); }
               }
               finally { await styleXml?.xml.close(); }
@@ -1539,7 +1539,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           try {
             const themeXml = fontTheme ? await open(fontTheme) : undefined;
             try {
-              noteFonts = await retainDocxFonts(noteXml, styleXml, storage, context, themeXml, undefined, undefined, eastAsiaThemeLanguage, complexThemeLanguage);
+              noteFonts = await retainDocxFonts(noteXml, styleXml, storage, context, themeXml, undefined, undefined, eastAsiaThemeLanguage, complexThemeLanguage, pdf);
               noteRuns = await retainDocxRunProperties(noteXml, styleXml, storage, context, true);
               noteProperties = await retainDocxParagraphProperties(noteXml, styleXml, storage, context);
             }
@@ -1774,7 +1774,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const marker = customMark?.text ?? formatNoteCounter(resolved, format), markerSpan = await literal(marker);
           if (eachPage) documentBlocks.renumberFootnotes ??= async numbers => {
             const text = new RetainedOfficeBlocks(storage, signal);
-            await retainDocxText(storage, source, context, separator, markup, text, paragraphPictures, numbers, defaultCompatibilityMode);
+            await retainDocxText(storage, source, context, separator, markup, text, paragraphPictures, numbers, defaultCompatibilityMode, pdf);
             return {text, snapshot: text.snapshot()};
           };
           await used.set(key, markerSpan);
@@ -1977,7 +1977,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context, documentBlocks.addParaTableSpacing, lists);
         outlineLevels = await retainDocxOutline(xml, undefined, storage, context);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context, !!documentBlocks);
-        fonts = await retainDocxFonts(xml, undefined, storage, context, theme, lists, undefined, eastAsiaThemeLanguage, complexThemeLanguage);
+        fonts = await retainDocxFonts(xml, undefined, storage, context, theme, lists, undefined, eastAsiaThemeLanguage, complexThemeLanguage, pdf);
       }
       if ((markup || documentBlocks) && document && styles) {
         const owner = await open(styles); let styleFailed = true;
@@ -1987,7 +1987,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context, documentBlocks.addParaTableSpacing, lists, tableProperties.paragraphAlignments, tableProperties.overrideTableStyleFontSize, tableProperties.paragraphAfterSpacings, tableProperties.paragraphBefore, tableProperties.paragraphLineSpacing, tableProperties.paragraphRightIndents, tableProperties.paragraphHangingIndents, tableProperties.paragraphLeftIndents, tableProperties.paragraphFirstLineIndents, tableProperties.paragraphTabStops);
             outlineLevels = await retainDocxOutline(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context, !!documentBlocks, tableProperties?.bolds, tableProperties.colors, tableProperties.sizes, tableProperties.overrideTableStyleFontSize, tableProperties.italics, tableProperties.strikes, tableProperties.underlines, tableProperties.doubleStrikes, tableProperties.shadows, tableProperties.smallCaps, tableProperties.outlines, tableProperties.verticalAligns, tableProperties.caps, tableProperties.spacings, tableProperties.scales, tableProperties.highlights, tableProperties.imprints, tableProperties.embosses, tableProperties.runShadings, tableProperties.emphases);
-            fonts = await retainDocxFonts(xml, owner, storage, context, theme, lists, tableProperties.fonts, eastAsiaThemeLanguage, complexThemeLanguage);
+            fonts = await retainDocxFonts(xml, owner, storage, context, theme, lists, tableProperties.fonts, eastAsiaThemeLanguage, complexThemeLanguage, pdf);
             if (documentBlocks?.preserveTextCase) defaultSourceFontFamily = await fonts?.defaultFontFamily();
           }
           if (html) {

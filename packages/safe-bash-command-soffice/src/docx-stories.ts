@@ -756,10 +756,16 @@ export function docxStoryLayout<Image>(width: number, height: number, stories?: 
   if (stories.columns && (stories.columns.length !== stories.columnCount ||
       Math.abs(stories.columns.reduce((sum, column, index) => sum + column.width + (index + 1 < stories.columns!.length ? column.gap : 0), 0) - storyWidth) > 0.05))
     throw new Error("Invalid DOCX explicit columns: count or total width");
-  if (stories.columnGap !== undefined && contentWidth < 18) throw new Error("Invalid DOCX columns: no usable column width");
-  if (contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
+  // Each physical frame needs at least one twip. Bound automatic allocation
+  // before constructing the array, then check the normalized explicit frames.
+  if (stories.columnGap !== undefined && (!Number.isFinite(contentWidth) || contentWidth <= 0 ||
+      (stories.columnCount ?? 2) > Math.floor(storyWidth * 20)))
+    throw new Error("Invalid DOCX columns: no usable column width");
+  if (stories.columnGap === undefined && contentWidth < 11) throw new Error("DOCX header/footer leaves no usable body area");
   const columns = stories.columns ? docxColumnFrames(stories.columns, storyWidth)
     : stories.columnGap === undefined ? undefined : docxAutomaticColumnFrames(stories.columnCount ?? 2, stories.columnGap, storyWidth);
+  if (columns?.some(column => !Number.isFinite(column.left) || !Number.isFinite(column.width) || column.width <= 0))
+    throw new Error("Invalid DOCX columns: no usable column width");
   const measure = stories.bodyFontMetrics ? docxFitWidth : docxRunWidth;
   const header = renderDocxStory(selected.header, storyWidth, height, pageNumber, total, pageNumberFormat, !!stories.headerFontMetrics || stories.headerAscent !== undefined, measure, stories.headerFontMetrics, signal, stories.addParaTableSpacing, stories.headerFontMetrics);
   const footerSpacing = stories.footerDescent === undefined && stories.footerMinHeight === undefined;

@@ -17,7 +17,7 @@ export function docxColumnGap(num: string | undefined, equal: string | undefined
 
 export function docxExplicitColumn(width: string | undefined, space: string | undefined): {width: number; gap: number} {
   const valid = (value: string) => value.length > 0 && [...value].every(c => c >= "0" && c <= "9");
-  if (width === undefined || !valid(width) || !Number.isSafeInteger(Number(width)) || Number(width) < 360 ||
+  if (width === undefined || !valid(width) || !Number.isSafeInteger(Number(width)) || Number(width) <= 0 ||
       space !== undefined && (!valid(space) || !Number.isSafeInteger(Number(space))))
     throw new Error("Invalid DOCX explicit column width or gap");
   return {width: Number(width) / 20, gap: Number(space ?? 0) / 20};

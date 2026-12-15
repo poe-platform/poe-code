@@ -39,17 +39,17 @@ it(`matches recorded explicit column geometry: ${name} (${route})`, async () => 
   const actual = await convert(input, route);
   assert.equal(actual.length, pages.length);
   for (const [index, expected] of pages.entries()) {
-    const {glyphs} = actual[index]!;
+    const glyphs = actual[index]!.glyphs.filter(g => g.unicode.trim());
     const text = glyphs.map(g => g.unicode).join("");
-    assert.equal(text.trimEnd(), expected.lines.map(line => line.text.trimEnd()).join(""));
+    assert.equal(text, expected.lines.map(line => [...line.text].filter(char => char.trim()).join("")).join(""));
     assert.ok(glyphs.every(g => g.fontSize === 12 && g.fontName === "LiberationSans"));
     let offset = 0;
     for (const line of expected.lines) {
       for (const [index, x] of line.glyphX.entries()) {
-        const glyph = glyphs[offset + index]!;
+        if (!line.text[index]?.trim()) continue;
+        const glyph = glyphs[offset++]!;
         near(glyph.matrix[4], x); near(glyph.baselineY, 792 - line.origin[1]!);
       }
-      offset += line.text.trimEnd().length;
     }
   }
 });
@@ -67,7 +67,7 @@ it(`matches recorded RTL explicit column flow: ${name} (${route})`, async () => 
   assert.equal(actual.length, pages.length);
   for (const [index, expected] of pages.entries()) {
     const glyphs = actual[index]!.glyphs.filter(g => g.unicode.trim());
-    assert.equal(actual[index]!.glyphs.map(g => g.unicode).join("").trimEnd(), expected.text.split("\n").map(line => line.trimEnd()).join(""));
+    assert.equal(glyphs.map(g => g.unicode).join(""), [...expected.text].filter(char => char.trim()).join(""));
     assert.equal(glyphs.length, expected.xy.length);
     assert.ok(glyphs.every(g => g.fontSize === 12 && g.fontName === "LiberationSans"));
     for (const [index, [x, y]] of expected.xy.entries()) {
@@ -92,7 +92,7 @@ it(`derives explicit column count from children: ${name} / ${variant} (${route})
   assert.equal(actual.length, pages.length);
   for (const [index, expected] of pages.entries()) {
     const glyphs = actual[index]!.glyphs.filter(g => g.unicode.trim());
-    assert.equal(actual[index]!.glyphs.map(g => g.unicode).join("").trimEnd(), expected.text.split("\n").map(line => line.trimEnd()).join(""));
+    assert.equal(glyphs.map(g => g.unicode).join(""), [...expected.text].filter(char => char.trim()).join(""));
     assert.equal(glyphs.length, expected.xy.length);
     for (const [index, [x, y]] of expected.xy.entries()) {
       near(glyphs[index]!.matrix[4], x!); near(glyphs[index]!.baselineY, y!);

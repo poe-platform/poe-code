@@ -31,7 +31,7 @@ test("SSH key codecs retain long Unicode comments and own their output", () => {
 });
 
 test("SSH key parsing rejects truncated fields, overflowing lengths and other algorithms", () => {
-  for (let length = 0; length < 234; length++) {
+  for (let length = 0; length < raw.length; length++) {
     assert.equal(parseOpenSshEd25519PrivateKey(armor(raw.subarray(0, length))), undefined, `length ${length}`);
   }
   const wrongAlgorithm = Buffer.from(raw);
@@ -49,4 +49,53 @@ test("SSH key text parsing retains existing Base64 and comment handling", () => 
   const b64 = fixture.publicKey.split(" ")[1]!.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
   assert.deepEqual(parseOpenSshEd25519PublicKey(`host ssh-ed25519 ${b64}  alice\t comment `), {pubKey, comment: "alice comment"});
   assert.deepEqual(parseOpenSshEd25519PrivateKey(fixture.privateKey.replaceAll("\n", "\r\n")), {seed, pubKey, comment: "alice@example.test"});
+});
+
+// Field offsets in the recorded OpenSSH key: header (15), public blob (43),
+// private block (98), inner public key (125), key pair (161), comment (229).
+for (const [name, offset, bytes] of [
+  ["unequal check integers", 98, [0, 0, 0, 0]],
+  ["invalid padding", 249, [0]],
+  ["zero keys", 35, [0, 0, 0, 0]],
+  ["multiple keys", 35, [0, 0, 0, 2]],
+  ["unsupported cipher", 19, [...Buffer.from("nope")]],
+  ["unsupported KDF", 27, [...Buffer.from("nope")]],
+  ["nonempty KDF options", 31, [0, 0, 0, 1]],
+  ["invalid outer public key algorithm", 47, [...Buffer.from("ssh-invalid")]],
+  ["inconsistent outer public key", 62, [0]],
+  ["inconsistent inner public key", 125, [0]],
+  ["inconsistent key-pair public key", 193, [0]],
+  ["oversized public key", 121, [0, 0, 0, 33]],
+  ["oversized key pair", 157, [0, 0, 0, 65]],
+  ["truncated comment", 225, [255, 255, 255, 255]],
+] as const) {
+  test(`SSH private key parsing rejects ${name}`, () => {
+    const corrupt = Buffer.from(raw);
+    corrupt.set(bytes, offset);
+    assert.equal(parseOpenSshEd25519PrivateKey(armor(corrupt)), undefined);
+  });
+}
+
+test("SSH private key parsing rejects trailing data and unaligned private blocks", () => {
+  const trailing = Buffer.concat([raw, Buffer.from([4])]);
+  assert.equal(parseOpenSshEd25519PrivateKey(armor(trailing)), undefined);
+  trailing.writeUInt32BE(raw.readUInt32BE(94) + 1, 94);
+  assert.equal(parseOpenSshEd25519PrivateKey(armor(trailing)), undefined);
+});
+
+test("SSH private keys accept empty comments and every padding length", () => {
+  for (let length = 0; length < 8; length++) {
+    const comment = "x".repeat(length);
+    assert.deepEqual(parseOpenSshEd25519PrivateKey(
+      formatOpenSshEd25519PrivateKey(seed, pubKey, comment, 0),
+    ), {seed, pubKey, comment});
+  }
+});
+
+test("SSH public key blobs reject trailing bytes", () => {
+  const trailing = Buffer.concat([publicBlob, Buffer.from([0])]);
+  assert.equal(parseOpenSshEd25519PublicKey(`ssh-ed25519 ${trailing.toString("base64")}`), undefined);
+  const corrupt = Buffer.concat([raw.subarray(0, 94), Buffer.from([0]), raw.subarray(94)]);
+  corrupt.writeUInt32BE(trailing.length, 39);
+  assert.equal(parseOpenSshEd25519PrivateKey(armor(corrupt)), undefined);
 });

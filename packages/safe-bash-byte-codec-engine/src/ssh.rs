@@ -29,7 +29,8 @@ pub fn parse_public_key_blob(mut input: &[u8]) -> Option<&[u8; 32]> {
     if read_string(&mut input)? != b"ssh-ed25519" {
         return None;
     }
-    read_string(&mut input)?.try_into().ok()
+    let public_key = read_string(&mut input)?.try_into().ok()?;
+    input.is_empty().then_some(public_key)
 }
 
 pub struct PrivateKey<'a> {
@@ -40,21 +41,33 @@ pub struct PrivateKey<'a> {
 
 pub fn parse_private_key_blob(input: &[u8]) -> Option<PrivateKey<'_>> {
     let mut input = input.strip_prefix(b"openssh-key-v1\0")?;
-    read_string(&mut input)?; // ciphername
-    read_string(&mut input)?; // kdfname
-    read_string(&mut input)?; // kdfoptions
-    read_u32(&mut input)?; // nkeys
-    read_string(&mut input)?; // public blob
-    let mut private = read_string(&mut input)?;
-    read_u32(&mut private)?; // check1
-    read_u32(&mut private)?; // check2
-    if read_string(&mut private)? != b"ssh-ed25519" {
+    if read_string(&mut input)? != b"none"
+        || read_string(&mut input)? != b"none"
+        || !read_string(&mut input)?.is_empty()
+        || u32::from_be_bytes(*read_u32(&mut input)?) != 1
+    {
         return None;
     }
-    let public_key = read_string(&mut private)?.first_chunk::<32>()?;
-    let pair = read_string(&mut private)?;
-    let seed = pair.first_chunk::<64>()?.first_chunk::<32>()?;
-    let comment = read_string(&mut private);
+    let public_key = parse_public_key_blob(read_string(&mut input)?)?;
+    let mut private = read_string(&mut input)?;
+    if !input.is_empty() || !private.len().is_multiple_of(8) {
+        return None;
+    }
+    if read_u32(&mut private)? != read_u32(&mut private)?
+        || read_string(&mut private)? != b"ssh-ed25519"
+        || read_string(&mut private)? != public_key
+    {
+        return None;
+    }
+    let pair: &[u8; 64] = read_string(&mut private)?.try_into().ok()?;
+    if &pair[32..] != public_key {
+        return None;
+    }
+    let seed = pair.first_chunk::<32>()?;
+    let comment = Some(read_string(&mut private)?);
+    if private.iter().enumerate().any(|(index, &byte)| usize::from(byte) != index + 1) {
+        return None;
+    }
     Some(PrivateKey { seed, public_key, comment })
 }
 

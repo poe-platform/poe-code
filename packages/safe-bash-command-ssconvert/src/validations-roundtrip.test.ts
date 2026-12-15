@@ -1,14 +1,14 @@
 import { expect, it } from "vitest";
 import { createMemoryFuseFileSystem, readFuseFile, writeFuseFile } from "@poe-code/safe-fs/core";
 import { createCommandArguments, toByteSource } from "safe-bash-contracts";
-import { createSsconvertCommand } from "../../packages/safe-bash-command-ssconvert/src/command.js";
+import { createSsconvertCommand } from "./command.js";
 import { createStoredZipArchive, readZipArchiveEntries } from "@poe-code/office-package/zip-sync";
 import { parseXml, type XmlElement } from "@poe-code/safe-fs/xml";
-import type { CapabilityContext } from "../../packages/safe-bash-command-ssconvert/src/contracts.js";
-import { defaultSsconvertLimits } from "../../packages/safe-bash-command-ssconvert/src/engine.js";
-import { parseA1 } from "../../packages/safe-bash-command-ssconvert/src/workbook.js";
-import { readXlsx } from "../../packages/xlsx-ast/src/xlsx.js";
-import { readGnumeric, writeGnumeric } from "../../packages/safe-bash-command-ssconvert/src/codecs/gnumeric.js";
+import type { CapabilityContext } from "./contracts.js";
+import { defaultSsconvertLimits } from "./engine.js";
+import { parseA1 } from "./workbook.js";
+import { readXlsx } from "@poe-code/xlsx-ast/xlsx";
+import { readGnumeric, writeGnumeric } from "./codecs/gnumeric.js";
 
 const context: CapabilityContext = { signal: new AbortController().signal, own() {}, limits: defaultSsconvertLimits,
   environment: { env: {}, locale: "C", timezone: "UTC" } };

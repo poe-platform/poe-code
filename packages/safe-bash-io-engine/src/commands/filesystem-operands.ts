@@ -4,14 +4,12 @@ import { codeOf, pathOf, requireOperands, UsageError } from "../internal.js";
 export async function preflightOperands(
   context: CommandContext, operands: readonly string[], check: (operand: string) => Promise<void>,
 ): Promise<void> {
-  // One operand can contain a whole tree; checks may also snapshot metadata before reads change it.
+  // Snapshot metadata before reads change it. Execution repeats admission and
+  // reports each operand's errors without preventing unrelated work.
   for (const operand of operands) {
     try { await check(operand); }
-    catch (error) {
+    catch {
       context.signal.throwIfAborted();
-      const code = codeOf(error);
-      if (code === "EACCES" || code === "EPERM" || code === "ENOTSUP" || code === "EROFS"
-        || code === "ENOTEMPTY" && error instanceof FsError && codeOf(error.cause) === "ENOTSUP") throw error;
     }
   }
 }

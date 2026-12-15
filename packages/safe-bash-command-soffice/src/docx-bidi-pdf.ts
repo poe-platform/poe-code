@@ -1,3 +1,6 @@
+import {docxTrackedGlyphs} from "./docx-tracked-glyphs.js";
+import {docxRunWidth, sameDocxRunProperties} from "./docx-run-size.js";
+import {runKerning} from "./pptx-kerning.js";
 import {docxShadowPath} from "./docx-shadow.js";
 import {docxPatternUnderline, drawDocxPatternUnderline} from "./docx-underline.js";
 import {docxDoubleStrike, docxDoubleUnderline, docxSingleStrike, docxFontStrike, docxSingleUnderline, docxHighlightMetrics, docxShadowOffset, docxEmphasisPath, docxScript} from "./docx-font-height.js";
@@ -13,6 +16,11 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
   const content: PdfContentNode[] = [...docxBidiBorderPaths(line.borders, x, y)];
   let reliefStart = 0, reliefStyle: (typeof line.glyphs)[number]["style"];
   const glyphs = bodyBidiOrigin ? [...line.glyphs].sort((a, b) => (a.paintIndex ?? a.index) - (b.paintIndex ?? b.index)) : line.glyphs;
+  // This renderer also receives ordinary LTR body text solely for kerning.
+  // Qualify the whole line so bidi, marks and fallback fonts retain their path.
+  const latinBody = bodyBidiOrigin && glyphs.every(glyph => glyph.unicode.length === 1
+    && glyph.unicode >= " " && glyph.unicode <= "~" && !glyph.bidiOriginOffset && !glyph.cluster);
+  let trackedGlyphs: ReturnType<typeof docxTrackedGlyphs> | undefined, painted = 0, origin = 0;
   let strikeEnd = -1, strikeLeft = 0, strikeWidth = 0;
   for (const [index, glyph] of glyphs.entries()) {
     if (glyph.cluster && glyph.cluster !== glyphs[index - 1]?.cluster) content.push({
@@ -26,6 +34,23 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
     const rise = glyph.baselineRise ?? style?.baselineRise ?? docxScript(style?.size ?? size, style?.verticalAlign, style?.bold, style?.italic, style?.fontFamily, style?.emphasis).baselineRise;
     const left = x + glyph.x, bottom = y + glyph.y + rise;
     const paintOffset = glyph.rotation ? 0 : textOriginOffset + (bodyBidiOrigin ? glyph.bidiOriginOffset ?? 0 : 0);
+    const quantizedKerning = latinBody && style?.autoKerning && !style.characterSpacing && !style.spaceExpansion && !style.verticalAlign
+      && !style.smallCaps && !glyph.rotation && !glyph.skew && scale === 1 && !glyph.y
+      && (style.fontFamily === "Arial" || style.fontFamily === "Times New Roman" || style.fontFamily === "Courier");
+    const previous = glyphs[index - 1];
+    if (!quantizedKerning || !sameDocxRunProperties(previous?.style, style) || previous?.font !== glyph.font
+      || previous.size !== glyph.size || Math.abs(previous.x + previous.advance - glyph.x) > 0.000001) trackedGlyphs = undefined;
+    let glyphOffset = 0;
+    if (quantizedKerning) {
+      const kern = trackedGlyphs ? runKerning(previous!.unicode, glyph.unicode, !!style.bold, !!style.italic, style.fontFamily) * glyph.size : 0;
+      if (!trackedGlyphs) {
+        trackedGlyphs = docxTrackedGlyphs(glyph.size, !!style.bold, !!style.italic, style.fontFamily, 0);
+        origin = glyph.x; painted = 0;
+      } else {
+        painted += docxRunWidth(previous!.unicode, glyph.size, !!style.bold, !!style.italic, style.fontFamily, false, 0, true) + kern;
+      }
+      glyphOffset = origin + painted + trackedGlyphs(glyph.unicode, kern) - glyph.x;
+    }
     const rgb = color ? [0, 2, 4].map(i => parseInt(color.slice(i, i + 2), 16) / 255) : [0, 0, 0];
     if (style?.highlight) {
       const {ascent, descent} = docxHighlightMetrics(glyph.size, !!style.bold, !!style.italic, style.fontFamily, glyph.font);
@@ -46,7 +71,7 @@ export function drawDocxBidiLine(doc: PdfDocument, page: PdfPage, line: {images:
         {kind: "state-op" as const, operator: "w", operands: [cosNumber(0.25)]}
       ] : []),
       {kind: "font", fontName: font.name, size: glyph.size},
-      {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x + paintOffset, y + glyph.y + rise]},
+      {kind: "matrix", matrix: [scale, 0, glyph.skew * scale, 1, x + glyph.x + paintOffset + glyphOffset, y + glyph.y + rise]},
       {kind: "show-text", token: cosHexString(glyph.id.toString(16).padStart(4, "0"))}
     ]};
     if (style?.emboss || style?.imprint) {

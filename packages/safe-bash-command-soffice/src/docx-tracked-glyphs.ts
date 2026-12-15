@@ -3,15 +3,19 @@ import { docxCharacterSpacing, docxFitSpacing, docxPortionTracking, docxRunWidth
 import type { DocxFontFamily } from "./docx-run-font.js";
 
 /** Paint offsets from Writer's layout positions; the portion's layout cursor stays independent. */
-export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, twips: number, layoutSize?: number): (character: string) => number {
+export function docxTrackedGlyphs(size: number, bold: boolean, italic: boolean, family: DocxFontFamily | undefined, twips: number, layoutSize?: number): (character: string, kerning?: number) => number {
   const spacing = docxFitSpacing(twips, size), paintedSpacing = docxCharacterSpacing(twips, size);
   let painted = 0, blankMapping = "", previousCollision = false;
   let layout = 0, previousLayout = 0, previousWidth = 0, previousPaintWidth = 0, previous = "", offset = 0;
-  return character => {
+  return (character, kerning = 0) => {
     const syntheticSpace = family === "Courier" && (character === "\u2002" || character === "\u2003" || character === "\u2009");
     if (family === "Courier" && (character === " " || syntheticSpace)) blankMapping ||= character;
     const collision = syntheticSpace && blankMapping !== character;
     if (previous) {
+      // Pair advances participate before cumulative rounding; the caller keeps
+      // its raw layout cursor, so remove the same pair from the paint offset.
+      layout += kerning;
+      offset -= kerning;
       painted += previousPaintWidth + docxPortionTracking(previous, character, paintedSpacing);
       // Writer's MSO reference device has 6 subunits per twip (8640 DPI).
       const advance = (Math.round(layout * 120) - Math.round(previousLayout * 120)) / 12

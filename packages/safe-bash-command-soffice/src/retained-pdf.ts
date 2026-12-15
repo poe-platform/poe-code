@@ -2346,7 +2346,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
             const preciseTracking = bodyPaint && !wordSpacing && (!active?.verticalAlign || !active.characterSpacing) && !active?.rotation;
             const preciseLayout = bodyPaint && wordSpacing >= 0 && !active?.verticalAlign && !active?.rotation && (active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman");
             const quantizedTracking = preciseTracking && (active?.characterSpacing || active?.fontFamily === "Arial" || active?.fontFamily === "Times New Roman" || active?.fontFamily === "Carlito" || active?.fontFamily === "Caladea" || active?.fontFamily === "NotoSerif" || active?.fontFamily === "Courier" || active?.fontFamily === "DejaVu Sans" || active?.fontFamily === "Noto Sans") && !active.autoKerning && !active.smallCaps && (active.horizontalScale ?? 100) === 100;
-            if (!quantizedTracking || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
+            const quantizedKerning = preciseTracking && !!bodyTextOriginOffset && active?.autoKerning && !active.characterSpacing && !active.spaceExpansion
+              && !active.verticalAlign && !active.smallCaps && (active.horizontalScale ?? 100) === 100
+              && (active.fontFamily === "Arial" || active.fontFamily === "Times New Roman" || active.fontFamily === "Courier");
+            if (!(quantizedTracking || quantizedKerning) || !sameDocxRunProperties(paintedStyle, active)) trackedGlyphs = undefined;
             const gridSpaces = roundBodySpaces && active?.fontFamily === "Courier" && !active?.characterSpacing && !active?.autoKerning && !active?.smallCaps
               && !active?.verticalAlign && !active?.rotation && !active?.image && !active?.math && !active?.pageField
               && (active?.horizontalScale ?? 100) === 100;
@@ -2427,10 +2430,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 ? (docxFitWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily)
                   - docxRunWidth(" ", paintSize, active?.bold ?? heading, !!active?.italic, active?.fontFamily, false, 0, bodyPaint)) * scale : 0;
               if ((typeof active?.underline === "number" && (active.underline >= 4 || active.underline === 1 && active.outline)) && tracking < 0 && sameDocxRunProperties(previousPaintedStyle, active)) runLeft += tracking;
-              if (tracking || quantizedTracking) {
+              if (tracking || quantizedTracking || quantizedKerning) {
                 // Ordinary gaps share the surrounding portion's cumulative glyph rounding.
-                if (quantizedTracking) trackedGlyphs ??= docxTrackedGlyphs(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize : undefined);
-                let previous = previousPaintedStyle;
+                if (quantizedTracking || quantizedKerning) trackedGlyphs ??= docxTrackedGlyphs(paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, active.characterSpacing ?? 0, active.verticalAlign ? layoutSize : undefined);
+                let previous = previousPaintedStyle, pairKerning = quantizedKerning ? kern : 0;
                 const drawSpaces = async (value: string) => {
                   for (const character of value) {
                     const before = tracking < 0 && sameDocxRunProperties(previous, active) ? tracking : 0;
@@ -2439,7 +2442,8 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     if (active?.highlight) await highlight((!frame && active.verticalAlign ? docxFitWidth(character, layoutSize, active.bold ?? heading, !!active.italic, active.fontFamily) : (preciseLayout ? docxFitWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily) : docxRunWidth(character, paintSize, active.bold ?? heading, !!active.italic, active.fontFamily, false, 0, bodyPaint))) * scale + before + Math.max(0, tracking) + trackingLoss, active, paintSize, rise);
                     const expansion = -Math.trunc(-(active?.spaceExpansion ?? 0) / paintSize * 1000 + 0.5) * paintSize / 1000;
                     x += before + expansion;
-                    const paintOffset = quantizedTracking ? trackedGlyphs!(character) : 0;
+                    const paintOffset = trackedGlyphs ? trackedGlyphs(character, pairKerning) : 0;
+                    pairKerning = 0;
                     await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset + paintOffset} ${y} Tm\n`);
                     x += (await pdf.text(character, active?.bold ?? heading, paintSize, active?.italic, active?.fontFamily, 0, !frame && active?.verticalAlign ? layoutSize : undefined, bodyPaint)) * scale;
                     if (tracking > 0) x += tracking;
@@ -2549,7 +2553,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
               const paintText = async (value: string, fontSize: number, paintOffset = 0) => {
                 const endnotePaint = endnoteSeparator !== undefined && !bidi;
                 const paintX = x + paintOffset + textOriginOffset;
-                if (quantizedTracking) await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n`);
+                if (quantizedTracking || quantizedKerning) await pdf.append(`${scale} 0 0 1 ${paintX} ${y} Tm\n`);
                 if (active?.shadow && !active.emboss && !active.imprint && !scriptShadow && value && offset >= shadowEnd) {
                   const shadowOffset = docxShadowOffset(fontSize, active.bold ?? heading, !!active.italic, active.fontFamily);
                   const shadow = docxShadowColor(active.color ?? (heading ? "1A2647" : "000000"));
@@ -2673,9 +2677,16 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                     let run = "";
                     for (const character of part.text) {
                       const previousStyle = firstCharacter ? previousPaintedStyle : active;
-                      const paintOffset = quantizedTracking ? trackedGlyphs!(character) : 0;
                       const kern = (kernEnabled ? runKerning(paintedCharacter, character, previousStyle?.bold ?? heading, !!previousStyle?.italic, previousStyle?.fontFamily) * paintedSize * (previousStyle?.horizontalScale ?? 100) / 100 : 0)
                         + (tracking < 0 && paintedCharacter && sameDocxRunProperties(previousStyle, active) ? docxPortionTracking(paintedCharacter, character, tracking) : 0);
+                      // Ordinary Latin pairs share the untracked glyph layout grid.
+                      // Keep fallback glyphs and their following origin on the existing path.
+                      if (quantizedKerning) {
+                        if (character.length === 1 && character >= " " && character <= "~")
+                          trackedGlyphs ??= docxTrackedGlyphs(part.size, active.bold ?? heading, !!active.italic, active.fontFamily, 0);
+                        else trackedGlyphs = undefined;
+                      }
+                      const paintOffset = trackedGlyphs ? trackedGlyphs(character, quantizedKerning ? kern : 0) : 0;
                       layoutLoss += Math.max(0, layoutTracking) - Math.max(0, tracking)
                         + (tracking < 0 && paintedCharacter && sameDocxRunProperties(previousStyle, active)
                           ? docxPortionTracking(paintedCharacter, character, layoutTracking) - docxPortionTracking(paintedCharacter, character, tracking) : 0);
@@ -2712,7 +2723,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                         }
                       }
                       run += character; paintedCharacter = character; paintedSize = part.size;
-                      if (rotation || tracking > 0 || active.emphasis || quantizedTracking) {
+                      if (rotation || tracking > 0 || active.emphasis || quantizedTracking || quantizedKerning) {
                         x += (await paintText(run, part.size, paintOffset)) * scale + Math.max(0, tracking);
                         if (!quantizedTracking) await pdf.append(`${scale} 0 0 1 ${x + textOriginOffset} ${y} Tm\n`);
                         run = "";

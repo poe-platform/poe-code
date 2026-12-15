@@ -5818,7 +5818,8 @@ export class Runtime {
             const context = { fs: resourceFs, signal: this.commandSignal, cleanupFailurePrioritySignal: this.budget.signal,
               registerCleanup: (cleanup: () => void | Promise<void>) => { retireOutputCleanups.push(outputOwner.register(cleanup)); } };
             bindFileOutputBudget(context, sink => this.budget.sink(sink, this.commandSignal),
-              (chunk, write, preserveReceipt) => this.budget.writeCounted(chunk, write, this.commandSignal, preserveReceipt));
+              (chunk, write, preserveReceipt) => this.budget.writeCounted(chunk, write, this.commandSignal, preserveReceipt),
+              () => this.budget.limits.maxOutputBytes - this.budget.bytes);
             target = await openFileOutput(context, path, { flag });
             descriptorFileSystems.set(target.descriptor, resourceFs);
           } catch (error) {

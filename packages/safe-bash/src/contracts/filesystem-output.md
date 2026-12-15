@@ -166,6 +166,8 @@ Admission is cumulative across files, repeated overwrite/append operations,
 close/reopen cycles and nested commands. Opening another destination MUST NOT
 create a fresh allowance.
 
+A due buffered group may use `FileOutput.writeRecords`. The descriptor selects the largest complete-record prefix that fits immediately before counted admission. The shell supplies a synchronous remaining-byte reader with its bound budget; opaque legacy budgets and already-budgeted descriptor aliases keep individual record writes. Short receipts refund unused reservation, and the next record is rejected only after the admitted prefix has drained. This does not move command flush or observation boundaries.
+
 Each submitted byte MUST be charged once before its direct host write. An
 over-limit write MUST fail before that call; exactly fitting writes remain
 admissible. Failed admitted writes retain their charge. Existing completed

@@ -37,8 +37,8 @@ rewriteCode(tree, "console.log($$$ARGS)", "logger.info($$$ARGS)");
 findMatches(tree, {
   all: [
     { pattern: "console.log($VALUE)" },
-    { inside: { kind: "function_declaration" } },
-    { not: { has: { regex: "^secret$" } } }
+    { inside: { kind: "function_declaration", stopBy: "end" } },
+    { not: { has: { regex: "^secret$", stopBy: "end" } } }
   ]
 });
 ```
@@ -48,6 +48,8 @@ findMatches(tree, {
 Search code by syntax and rewrite matched spans without reformatting the file. This private workspace engine runs in JavaScript and WebAssembly, with embedded parsers and no filesystem or network access.
 
 `$NAME` captures one node; `$_` matches without recording it. `$$$NAME` captures zero or more nodes in a sequence, and `$$$` is anonymous. Repeated names must have equal syntax, ignoring comments and optional separators. Variadics support arguments, arrays, properties, statements and JSX children. Captures contain `nodes`, `text`, and `range`, keyed by the name without dollars. Captured text includes original trivia between captured nodes. Empty captures have empty text and a zero-width range at the containing node's start.
+
+Relational rules (`inside`, `has`, `follows`, `precedes`) search immediate syntax neighbors by default: the parent, direct children, or adjacent sibling. Set `stopBy: end` in the relation to search farther, or use a rule object to stop at the first matching boundary, including that node. For `has`, the boundary prunes only that descendant branch. Whitespace is skipped; comments and punctuation remain syntax neighbors.
 
 `kind` accepts the original Lezer names. JavaScript, JSX, TypeScript and TSX rules also accept these Tree-sitter names: `function_declaration`, `generator_function_declaration`, `function_expression`, `generator_function`, `arrow_function`, `call_expression`, `new_expression`, `statement_block`, `formal_parameters`, `arguments`, `expression_statement`, `return_statement`, `lexical_declaration` and `variable_declaration`. Function aliases distinguish generators; declaration aliases distinguish `let`/`const` from `var`. Other Tree-sitter kinds are not translated. `regex` uses JavaScript Unicode regular expressions, so Rust regex syntax from upstream ast-grep is not generally portable.
 

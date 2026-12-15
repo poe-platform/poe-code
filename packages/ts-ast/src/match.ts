@@ -154,17 +154,17 @@ function compile(pattern: Pattern, language: Language): Predicate {
   for (const relation of ['inside', 'has', 'follows', 'precedes'] as const) {
     const rule = pattern[relation];
     if (rule === undefined) continue;
+    const test = compile(rule, language);
     const stopBy = typeof rule === 'string' ? 'neighbor' : rule.stopBy ?? 'neighbor';
     const stop = typeof stopBy === 'object' ? compile(stopBy, language) : undefined;
-    const test = compile(rule, language);
     tests.push((node, captures) => {
       const relatives = relation === 'has' ? descendants(node, stopBy === 'neighbor', stop) :
         relation === 'inside' ? ancestors(node) :
         siblings(node, relation === 'follows' ? 'previousSibling' : 'nextSibling');
       for (const relative of relatives) {
         const result = test(relative, captures);
-        if (relation !== 'has' && (stopBy === 'neighbor' || stop?.(relative, {}))) break;
         if (result) return result;
+        if (relation !== 'has' && (stopBy === 'neighbor' || stop?.(relative, {}))) break;
       }
       return undefined;
     });

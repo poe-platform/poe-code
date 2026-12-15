@@ -1306,8 +1306,19 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       count++; wordBytes = 0; wordUnits = 0; wordDecimal = undefined; ascent = 0; descent = 0; natural = 0; hasImage = false;
     };
     let previousCharacter = "", previousStyle = paragraphStyle, previousPaintSize = size, previousFitSize = size;
-    const scan = async (value: string) => {
+    let previousSourceCharacter = "", pendingSpace = "";
+    const scan = async (value: string, final = false) => {
+      value = pendingSpace + value;
+      // Retain at most one trailing space so its neighbor is known even when
+      // the stream splits immediately after WJ + space.
+      pendingSpace = !final && value.endsWith(" ") ? " " : "";
+      const limit = value.length - pendingSpace.length;
+      let offset = 0;
       for (const character of value) {
+        if (offset === limit) break;
+        const joinedSpace = discretionaryHyphens && !bidi && character === " " && previousSourceCharacter === "\u2060" && value[offset + 1] !== " ";
+        previousSourceCharacter = character;
+        offset += character.length;
         // Unicode B2 permits breaks on either side of an em-dash group,
         // while BA permits only a break after an en-dash group. Neither splits
         // adjacent matching dashes, including across stream chunks.
@@ -1405,7 +1416,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           lastForcedSpaceUnits = forcedSpaceUnits - previousSpaceUnits;
           lastForcedSpaceAdjustment = glyphAdjustment + trackingAdjustment;
         }
-        if (!forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(character) && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
+        if (!joinedSpace && !forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(character) && (character === "\t" && tabLayout || character !== "\u00a0" && !character.trim() && !active?.preserveSpace && (!active?.combine && !active?.ruby || character === "\n" || character === "\t"))) {
           if (tabNumber && wordDecimal === undefined) wordDecimal = wordUnits;
           await finishWord();
           if (character === "\t" && tabLayout) {
@@ -1545,7 +1556,7 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
       }
     };
     for await (const bytes of text.streamBlock(snapshot, block)) { await scan(decoder.decode(bytes, { stream: true })); await yieldTurn(signal); }
-    await scan(decoder.decode()); await finishWord(); await finishTab();
+    await scan(decoder.decode(), true); await finishWord(); await finishTab();
     // A lone authored space paints a text portion but keeps the empty paragraph band.
     const singleSpace = retainLeadingGap && count === 0 && position === 1 && previousCharacter === " ";
     if (singleSpace) {

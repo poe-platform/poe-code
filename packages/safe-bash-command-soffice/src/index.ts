@@ -1859,7 +1859,10 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
             lastForcedSpaceUnits = forcedSpaceUnits - previousSpaceUnits;
             lastForcedSpaceAdjustment = glyphAdjustment + trackingAdjustment;
           }
-          if (!forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(char) && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
+          // Writer keeps one ordinary space after WJ inside the word, with its
+          // normal painted advance. A second space restores the usual boundary.
+          const joinedSpace = bodyPaint && !bidi && char === " " && text[offset - 1] === "\u2060" && text[offset + 1] !== " ";
+          if (!joinedSpace && !forcedSpace && !rotation && !invisible && !docxTypographicSpaces.has(char) && (char !== "\u00a0" && !char.trim() && (!active?.combine && !active?.ruby || char === "\n" || char === "\t"))) {
             yield* finishWord();
             if (char === "\t" && tabStops) {
               const span = measureTab(offset + 1, styleIndex);

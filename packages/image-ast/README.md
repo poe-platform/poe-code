@@ -66,6 +66,11 @@ this is not an aggregate operation limit. Supplied storage stays caller-owned.
 Use `inspectMetadata(callback)` to consume lazy metadata while its resources are
 open; adapter-owned caches close on success, failure, and cancellation.
 
+For repeated TIFF page inspection, `createTiffMetadataReader(source, storage, signal)`
+returns a reader accepting `{ page }`. It validates the complete directory chain
+and retains offsets in supplied scratch storage; keep both source and storage
+open until all reads finish.
+
 This private workspace engine is bundled through Safe Bash and SafeJS consumers.
 A sharp-compatible API does not imply compatibility with every sharp operation
 or every image format.

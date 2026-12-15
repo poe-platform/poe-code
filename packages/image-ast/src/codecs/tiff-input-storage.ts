@@ -63,16 +63,19 @@ async function* decodeBytes(readByte:(at:number)=>Promise<number>,start:number,l
  }finally{codec.close();}
 }
 /** Read and validate TIFF directories without allocating raster storage. */
-export async function readTiffHeaderFromSource(source:ImageByteSource,signal:AbortSignal,options?:SharpInputOptions) {
- signal.throwIfAborted();const reader=new SourceBytes(source,signal,"TIFF");
+export async function readTiffHeaderFromSource(source:ImageByteSource,signal:AbortSignal,options?:SharpInputOptions,directory?:{reader:SourceBytes;offset:number;pages:number}) {
+ signal.throwIfAborted();const reader=directory?.reader??new SourceBytes(source,signal,"TIFF");
  const byte=async(at:number)=>{const value=await reader.at(at);if(value===undefined)throw new RangeError("Truncated TIFF directory");return value;};
  const le=(await byte(0))===73;
  const number=async(at:number,size:number)=>{let value=0;for(let i=0;i<size;i++)value+=(await byte(at+i))*2**(8*(le?i:size-i-1));if(!Number.isSafeInteger(value))throw new RangeError("Unsafe TIFF integer");return value;};
  const big=await number(2,2)===43,countSize=big?8:2,entrySize=big?20:12,offsetSize=big?8:4,valueOffset=big?12:8;
- const steps=tiffPageSteps(source.size,options?.page);
- let next=steps.next();
- while(!next.done)next=steps.next(await reader.at(next.value));
- const {offset:ifd,pages}=next.value,count=await number(ifd,countSize);
+ if(!directory) {
+  const steps=tiffPageSteps(source.size,options?.page);
+  let next=steps.next();
+  while(!next.done)next=steps.next(await reader.at(next.value));
+  directory={reader,...next.value};
+ }
+ const {offset:ifd,pages}=directory,count=await number(ifd,countSize);
  const exifSteps=tiffExifSteps(source.size,ifd,le,big);
  let exifNext=exifSteps.next();
  while(!exifNext.done){

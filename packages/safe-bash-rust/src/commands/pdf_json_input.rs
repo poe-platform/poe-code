@@ -260,6 +260,14 @@ impl<'a> JsonDocument<'a> {
                 }
                 let Some(id) = reference(&key) else { continue };
                 if let Some(stream) = entry.get("stream").filter(|v| object_like(v)) {
+                    for name in ["data", "datafile"] {
+                        if stream.get(name).is_some_and(|value| !matches!(value, J::String(_))) {
+                            return Err(format!("\"stream.{name}\" must be a string"));
+                        }
+                    }
+                    if stream.get("data").is_some() && stream.get("datafile").is_some() {
+                        return Err("\"stream\" must have exactly one of \"data\" or \"datafile\"".into());
+                    }
                     let dict = match stream.get("dict").map(cos).transpose()? {
                         Some(Value::Dict(d)) => d,
                         _ => vec![],
@@ -298,7 +306,7 @@ impl<'a> JsonDocument<'a> {
                         self.objects
                             .get_mut(&id.0)
                             .and_then(|o| o.data.take())
-                            .unwrap_or_default()
+                            .ok_or("new \"stream\" must have exactly one of \"data\" or \"datafile\"")?
                     };
                     self.put(id, Value::Dict(dict), Some(data))
                 } else if let Some(v) = entry.get("value") {

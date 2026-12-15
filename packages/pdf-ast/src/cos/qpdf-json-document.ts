@@ -214,12 +214,17 @@ export class QpdfJsonDocument {
             const dict = await property(stream, "dict"),
               data = await property(stream, "data"),
               datafile = await property(stream, "datafile");
+            for (const [name, position] of [["data", data], ["datafile", datafile]] as const)
+              if (position !== undefined && (await tree.describe(position)).kind !== "string")
+                throw new Error(`"stream.${name}" must be a string`);
+            if (data !== undefined && datafile !== undefined)
+              throw new Error('"stream" must have exactly one of "data" or "datafile"');
             if (dict !== undefined) await values.validate(dict);
             let staged: PdfFileSource | undefined;
             let streamFailed = false;
             try {
               let raw: { length: number; chunks: AsyncIterable<Uint8Array> | Iterable<Uint8Array> };
-              if (data !== undefined && (await tree.describe(data)).kind === "string") {
+              if (data !== undefined) {
                 const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
                 async function* decoded() {
                   let accumulator = 0,
@@ -254,10 +259,7 @@ export class QpdfJsonDocument {
                   { ...(this.storage.memoryBudget ? { memoryBudget: this.storage.memoryBudget } : {}), signal: this.signal, chunkBytes: 8192 }
                 );
                 raw = { length: staged.size, chunks: staged.stream(0, staged.size, this.signal) };
-              } else if (
-                datafile !== undefined &&
-                (await tree.describe(datafile)).kind === "string"
-              ) {
+              } else if (datafile !== undefined) {
                 let path = "";
                 for await (const part of tree.scalarChunks(datafile)) {
                   await cooperate(part.length);
@@ -266,8 +268,12 @@ export class QpdfJsonDocument {
                 const file = await options.dataFile?.(path);
                 if (!file) throw new Error(`cannot open stream datafile ${path}`);
                 raw = { length: file.size, chunks: file.stream(0, file.size, this.signal) };
-              } else
-                raw = (await this.store.getStream(ref.objectNumber)) ?? { length: 0, chunks: [] };
+              } else {
+                const existing = await this.store.getStream(ref.objectNumber);
+                if (!existing)
+                  throw new Error('new "stream" must have exactly one of "data" or "datafile"');
+                raw = existing;
+              }
               const dictionary = (await isNull(dict)) ? undefined : dict;
               let length = 0;
               for await (const bytes of values.streamDictionary(dictionary, raw.length))

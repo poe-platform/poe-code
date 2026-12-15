@@ -356,6 +356,11 @@ function applyQpdfJsonObjects(
     if (!ref) continue;
     if ("stream" in entry && typeof entry.stream === "object" && entry.stream !== null) {
       const stObj = entry.stream as Record<string, unknown>;
+      for (const name of ["data", "datafile"])
+        if (Object.hasOwn(stObj, name) && typeof stObj[name] !== "string")
+          throw new Error(`"stream.${name}" must be a string`);
+      if (Object.hasOwn(stObj, "data") && Object.hasOwn(stObj, "datafile"))
+        throw new Error('"stream" must have exactly one of "data" or "datafile"');
       const dictConverted = jsonToCosNode(stObj.dict ?? {});
       const stDict = dictConverted.kind === "dict" ? dictConverted : cosDict({});
       let streamBytes: Uint8Array;
@@ -369,7 +374,9 @@ function applyQpdfJsonObjects(
         streamBytes = df;
       } else {
         const existing = targetObjects.get(ref.objectNumber)?.value;
-        streamBytes = existing?.kind === "stream" ? existing.rawBytes : new Uint8Array(0);
+        if (existing?.kind !== "stream")
+          throw new Error('new "stream" must have exactly one of "data" or "datafile"');
+        streamBytes = existing.rawBytes;
       }
       dictSet(stDict, "Length", cosNumber(streamBytes.byteLength));
       targetObjects.set(ref.objectNumber, {

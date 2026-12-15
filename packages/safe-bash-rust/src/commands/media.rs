@@ -11549,7 +11549,25 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
             1,
         );
     }
-    let doc = PdfDoc::parse(&raw_bytes, None);
+    let memory = budget.alloc_guard.scope();
+    let failure = |error: &str| {
+        if memory.failed() {
+            return err_out(&budget.record_exceeded(crate::ShellLimits::limit_error(
+                "maxMemoryBytes", budget.limits.max_memory_bytes,
+            )), 1);
+        }
+        err_out(error, 1)
+    };
+    let doc = match pdf_reader::read(&raw_bytes, "", Some(memory.clone()), &budget.limits, None) {
+        Ok((doc, _)) => doc,
+        Err(error) if is_legacy_pdf(&raw_bytes) && error != pdf_reader::TOKEN_LIMIT && !memory.failed() => {
+            PdfDoc::parse(&raw_bytes, Some(memory.clone()))
+        }
+        Err(error) => return failure(error),
+    };
+    if memory.failed() {
+        return failure("PDF working-memory byte limit exceeded\n");
+    }
     let total_pages = doc.pages.len().max(1) as f64;
     let end_p = if last_p > 0.0 {
         total_pages.min(last_p)
@@ -11567,20 +11585,27 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         );
     }
     let (first_p, end_p) = (first_p.ceil() as usize, end_p.floor() as usize);
-    let mut source = pdf_reader::PageSource::open(&raw_bytes, "", false, None, &budget.limits, None).ok();
+    let mut source = if is_legacy_pdf(&raw_bytes) {
+        None
+    } else {
+        match pdf_reader::PageSource::open(&raw_bytes, "", false, Some(memory.clone()), &budget.limits, None) {
+            Ok(source) => Some(source),
+            Err(error) => return failure(error),
+        }
+    };
     let mut image_files = Vec::new();
     let mut diagnostics = String::new();
     let limit = budget.limits.max_output_bytes;
     let mut remaining = limit;
     let mut xml_fonts = BTreeMap::new();
     let mut page_content = |pno: usize| -> Result<_, &'static str> {
-        let (page_width, page_height, matrix) = source.as_mut()
-            .and_then(|s| s.display_geometry(pno))
-            .unwrap_or_else(|| {
-                let (w, h, _) = doc.page_media.get(&pno).copied()
-                    .unwrap_or((doc.page_w, doc.page_h, None));
-                (w.abs(), h.abs(), [1., 0., 0., -1., 0., h.abs()])
-            });
+        let (page_width, page_height, matrix) = if let Some(source) = source.as_mut() {
+            source.display_geometry(pno).ok_or("PDF Error: Invalid page geometry\n")?
+        } else {
+            let (w, h, _) = doc.page_media.get(&pno).copied()
+                .unwrap_or((doc.page_w, doc.page_h, None));
+            (w.abs(), h.abs(), [1., 0., 0., -1., 0., h.abs()])
+        };
         let display_bounds = |[x0, y0, x1, y1]: [f64; 4]| {
             let [a, b, c, d, e, f] = matrix;
             let (left, top) = (a * x0 + c * y0 + e, b * x0 + d * y0 + f);
@@ -11606,15 +11631,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 } else {
                     remaining = remaining.checked_sub(bytes.len())?;
                     let path = format!("{image_dir}{name}");
-                    if stdout_output {
-                        let absolute = crate::vfs::path::absolute_operand(cwd, &path);
-                        if publish_media_output(fs, budget, &absolute, &bytes, false).is_err() {
-                            diagnostics.push_str(&format!("I/O Error: Couldn't open html file '{path}'\n"));
-                            return Some(());
-                        }
-                    } else {
-                        image_files.push((path, bytes));
-                    }
+                    image_files.push((path, bytes));
                     name
                 };
                 let src = html_escape_str(&src);
@@ -11690,13 +11707,10 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
                 }
             }
         }
-        if let Some(layout) = source
-            .as_mut()
-            .and_then(|s| s.text_lines(pno, Some(0.7), false, include_hidden))
-        {
-            let links = source
-                .as_mut()
-                .and_then(|s| s.page_links(pno, budget.limits.max_input_bytes))
+        if let Some(source) = source.as_mut() {
+            let layout = source.text_lines(pno, Some(0.7), false, include_hidden)
+                .ok_or("PDF Error: Invalid, unsupported or oversized PDF text\n")?;
+            let links = source.page_links(pno, budget.limits.max_input_bytes)
                 .ok_or("PDF link limit exceeded\n")?;
             let mut html_fonts = BTreeMap::new();
             let font_ids = if xml_mode { &mut xml_fonts } else { &mut html_fonts };
@@ -11780,7 +11794,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         for pno in first_p..=end_p {
             let (pw, ph, fonts, markup) = match page_content(pno) {
                 Ok(page) => page,
-                Err(e) => return err_out(e, 1),
+                Err(e) => return failure(e),
             };
             let (pw, ph) = ((pw * zoom) as i64, (ph * zoom) as i64);
             lines.push(format!(
@@ -11826,7 +11840,7 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
         for pno in first_p..=end_p {
             let (pw, ph, fonts, markup) = match page_content(pno) {
                 Ok(page) => page,
-                Err(e) => return err_out(e, 1),
+                Err(e) => return failure(e),
             };
             let (pw, ph) = ((pw * zoom) as i64, (ph * zoom) as i64);
             lines.push(format!("<a name={pno}></a><a id=\"page{pno}\"></a>"));
@@ -11930,6 +11944,12 @@ fn cmd_pdftohtml(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::f
     );
     let rendered = format!("{}\n", lines.join("\n"));
     if stdout_output {
+        for (path, bytes) in image_files {
+            let absolute = crate::vfs::path::absolute_operand(cwd, &path);
+            if publish_media_output(fs, budget, &absolute, &bytes, false).is_err() {
+                diagnostics.push_str(&format!("I/O Error: Couldn't open html file '{path}'\n"));
+            }
+        }
         BuiltinOutcome { stdout: rendered, stderr: diagnostics, exit_code: 0 }
     } else {
         image_files.extend(page_files);

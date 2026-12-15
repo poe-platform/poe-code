@@ -131,3 +131,17 @@ for (const name of ["base64", "base32", "basenc"]) {
     assert.equal(gnuInformationSync(name, ["--version", "-wno"]), gnuInformationSync(name, ["--version"]));
   });
 }
+
+test("chmod information recognizes root controls, minus modes, and required reference values", () => {
+  for (const option of ["--help", "--version"]) {
+    const information = gnuInformationSync("chmod", [option]);
+    assert.ok(information);
+    for (const preceding of [["--preserve-root"], ["--preserve-ro"], ["--no-preserve-ro"],
+      ["-r"], ["-w,+x"], ["-002"], ["-HLPh"], ["--no-deref"], ["--ref", "-r"], ["--ref", "--"], ["--ref=-r"]]) {
+      assert.equal(gnuInformationSync("chmod", [...preceding, option]), information, preceding.join(" "));
+    }
+    for (const preceding of [["--"], ["--ref"], ["--reference"], ["--re"], ["--no"], ["--unknown"], ["--preserve-ro=yes"]]) {
+      assert.equal(gnuInformationSync("chmod", [...preceding, option]), undefined, preceding.join(" "));
+    }
+  }
+});

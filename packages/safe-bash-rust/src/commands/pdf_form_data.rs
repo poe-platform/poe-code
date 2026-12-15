@@ -409,14 +409,19 @@ fn fdf(
             }
             Value::Dict(d) => {
                 let mut name = prefix;
-                if let Some(part) = v.get(b"T").and_then(text).filter(|x| !x.is_empty()) {
+                if let Some(part) = v
+                    .get(b"T")
+                    .and_then(|v| resolve(v, &objects))
+                    .and_then(text)
+                    .filter(|x| !x.is_empty())
+                {
                     if !name.is_empty() {
                         Rc::make_mut(&mut name).push('.');
                     }
                     Rc::make_mut(&mut name).push_str(&part);
                 }
                 if !name.is_empty()
-                    && let Some(v) = v.get(b"V")
+                    && let Some(v) = v.get(b"V").and_then(|v| resolve(v, &objects))
                 {
                     let input = match v {
                         Value::Array(a) => Some(Input::Values(a.iter().filter_map(text).collect())),

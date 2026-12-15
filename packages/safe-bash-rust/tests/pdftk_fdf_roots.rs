@@ -33,6 +33,8 @@ fn fill(input: &[u8], data: &str, expected: &str, limits: ShellLimits, failure: 
     }
     shell.exec("mkdir /scratch").unwrap();
     let before = shell.exec("find / -type f").unwrap().stdout;
+    let fields = shell.exec("pdftk /in dump_data_fields_utf8").unwrap();
+    assert_eq!(fields.exit_code, 0, "{fields:?}");
     shell.set_limits(limits);
     let result = shell.exec("TMPDIR=/scratch pdftk /in fill_form /data output /out uncompress");
     if failure {
@@ -53,6 +55,17 @@ fn fill(input: &[u8], data: &str, expected: &str, limits: ShellLimits, failure: 
         let report = shell.exec("pdftk /out dump_data_fields_utf8").unwrap();
         assert_eq!(report.exit_code, 0, "{report:?}");
         assert!(
+            report
+                .stdout
+                .lines()
+                .filter(|line| line.starts_with("FieldName:"))
+                .eq(fields
+                    .stdout
+                    .lines()
+                    .filter(|line| line.starts_with("FieldName:"))),
+            "{report:?}"
+        );
+        assert!(
             report.stdout.contains(&format!("FieldValue: {expected}\n")),
             "{data}: {report:?}"
         );
@@ -68,6 +81,61 @@ fn fill(input: &[u8], data: &str, expected: &str, limits: ShellLimits, failure: 
     }
     assert_eq!(shell.exec("find / -type f").unwrap().stdout, before);
     output
+}
+
+#[test]
+fn indirect_field_name_fills_the_existing_widget() {
+    // Exact canonical bytes from the audit, without PDF-style xref/startxref.
+    let data = "%FDF-1.2\n1 0 obj\n<< /FDF << /Fields [2 0 R] >> >>\nendobj\n2 0 obj\n<< /T 3 0 R /V (NEW) >>\nendobj\n3 0 obj\n(answer)\nendobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
+    fill(PLAIN, data, "NEW", Default::default(), false);
+}
+
+#[test]
+fn indirect_scalar_value_fills_the_existing_widget() {
+    let data = "%FDF-1.2\n1 0 obj\n<< /FDF << /Fields [2 0 R] >> >>\nendobj\n2 0 obj\n<< /T (answer) /V 3 0 R >>\nendobj\n3 0 obj\n(NEW)\nendobj\ntrailer << /Root 1 0 R >>\n%%EOF\n";
+    fill(PLAIN, data, "NEW", Default::default(), false);
+}
+
+#[test]
+fn indirect_scalars_match_direct_values_and_preserve_duplicate_order() {
+    for (name, value, expected) in [
+        ("(answer)", "(NEW)", "NEW"),
+        ("<616e73776572>", "<4e4557>", "NEW"),
+        (r"(answ\145r)", r"(N\105W)", "NEW"),
+        ("(answer)", "/NEW", "NEW"),
+        ("(answer)", "42", "42"),
+    ] {
+        let mut outputs = vec![];
+        for indirect in [false, true] {
+            let field = if indirect {
+                "/T 3 7 R /V 4 7 R".to_owned()
+            } else {
+                format!("/T {name} /V {value}")
+            };
+            let data = format!(
+                "%FDF-1.2\n1 0 obj << /FDF << /Fields [5 0 R 2 0 R] >> >> endobj\n2 0 obj << {field} >> endobj\n3 7 obj {name} endobj\n4 7 obj {value} endobj\n3 0 obj (detached) endobj\n4 0 obj (WRONG) endobj\n5 0 obj << /T 3 7 R /V (FIRST) >> endobj\n6 0 obj << /T (answer) /V (WRONG) >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
+            );
+            outputs.push(fill(PLAIN, &data, expected, Default::default(), false));
+        }
+        assert_eq!(outputs[0], outputs[1]);
+    }
+}
+
+#[test]
+fn unresolved_scalar_references_do_not_escape_the_selected_graph() {
+    for (field, objects) in [
+        ("/T 3 0 R /V (NEW)", ""),
+        ("/T (answer) /V 3 0 R", ""),
+        ("/T 3 7 R /V (NEW)", "3 0 obj (answer) endobj"),
+        ("/T (answer) /V 3 7 R", "3 0 obj (NEW) endobj"),
+        ("/T 3 0 R /V (NEW)", "3 0 obj 3 0 R endobj"),
+        ("/T (answer) /V 3 0 R", "3 0 obj 3 0 R endobj"),
+    ] {
+        let data = format!(
+            "%FDF-1.2\n{CATALOG}\n2 0 obj << {field} >> endobj\n{objects}\n9 0 obj << /T (answer) /V (WRONG) >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n"
+        );
+        fill(PLAIN, &data, "OLD", Default::default(), false);
+    }
 }
 
 #[test]
@@ -105,16 +173,28 @@ fn canonical_and_abbreviated_roots_select_only_their_fields() {
 
 #[test]
 fn hierarchical_kids_follow_indirect_arrays_and_bound_cycles() {
-    let data = "%FDF-1.2\n1 0 obj << /FDF << /Fields [2 0 R] >> >> endobj\n2 0 obj << /T (group) /Kids 4 0 R >> endobj\n4 0 obj [2 0 R 5 7 R 5 7 R] endobj\n5 7 obj << /T (answer) /V (RIGHT) >> endobj\n5 0 obj << /T (group.answer) /V (WRONG) >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF";
-    fill(NESTED, data, "RIGHT", Default::default(), false);
+    let mut outputs = vec![];
+    for field in ["/T (answer) /V (RIGHT)", "/T 6 0 R /V 7 0 R"] {
+        let data = format!(
+            "%FDF-1.2\n1 0 obj << /FDF << /Fields [2 0 R] >> >> endobj\n2 0 obj << /T (group) /Kids 4 0 R >> endobj\n4 0 obj [2 0 R 5 7 R 5 7 R] endobj\n5 7 obj << {field} >> endobj\n5 0 obj << /T (group.answer) /V (WRONG) >> endobj\n6 0 obj (answer) endobj\n7 0 obj (RIGHT) endobj\ntrailer << /Root 1 0 R >>\n%%EOF"
+        );
+        outputs.push(fill(NESTED, &data, "RIGHT", Default::default(), false));
+    }
+    assert_eq!(outputs[0], outputs[1]);
 }
 
 #[test]
 fn selected_graph_limits_preserve_inputs_destination_and_scratch() {
-    let data = format!("%FDF-1.2\n{CATALOG} {SELECTED} {ORPHAN} trailer << /Root 1 0 R >>");
+    let data = format!(
+        "%FDF-1.2\n{CATALOG} 2 0 obj << /T 4 0 R /V 5 0 R >> endobj 4 0 obj (answer) endobj 5 0 obj (RIGHT) endobj {ORPHAN} trailer << /Root 1 0 R >>"
+    );
     for limits in [
         ShellLimits {
             max_input_bytes: 1,
+            ..Default::default()
+        },
+        ShellLimits {
+            max_memory_bytes: 0,
             ..Default::default()
         },
         ShellLimits {

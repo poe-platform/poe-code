@@ -140,9 +140,11 @@ export function createCommandBindings(
               return { exitCode: error.exitCode };
             }
           }
+          const temporaryDirectory = context.env.TMPDIR || cwd;
           engine = await createEngine({
             ...binding,
-            workingFiles: { fs: context.fs, directory: binding.workingFiles?.directory ?? cwd,
+            workingFiles: { fs: context.fs, directory: binding.workingFiles?.directory ??
+              (temporaryDirectory.startsWith("/") ? temporaryDirectory : `${cwd}/${temporaryDirectory}`),
               ...(binding.workingFiles?.cacheBytes === undefined ? {} : { cacheBytes: binding.workingFiles.cacheBytes }) },
             environment,
             limits: { ...binding.limits, inputBytes },

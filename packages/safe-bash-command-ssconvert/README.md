@@ -30,7 +30,7 @@ console.log(result.stdout);
 
 ## Behavior and limits
 
-Built-in codecs are available without injected options. The default environment is the C locale and UTC; callers can provide codecs and environment bindings. Format and formula support varies by profile, and some conversions retain document models in memory. Retained pages and indexes share the shell’s `maxMemoryBytes` allowance; external filesystem backing is still needed to keep spilled data out of RAM. XLSX files with embedded OLE/package attachments or XML mappings fail before replacing output.
+Built-in codecs are available without injected options. The default environment is the C locale and UTC; callers can provide codecs and environment bindings. Format and formula support varies by profile, and some conversions retain document models in memory. Retained pages and indexes share the shell’s `maxMemoryBytes` allowance; external filesystem backing is still needed to keep spilled data out of RAM. Import working storage uses `TMPDIR` (relative to the current directory when needed), falling back to the current directory when unset or empty; the SDK’s `workingFiles.directory` takes precedence. XLSX files with embedded OLE/package attachments or XML mappings fail before replacing output.
 
 Use explicit recalculation and workbook-update options when converting derived data. Output fidelity depends on the source and destination formats: formulas, names, print settings and charts have format-specific representations. Set a UTF-8 character locale for Unicode option values such as worksheet names; the C locale uses ASCII unless `profile.argumentEncoding` overrides it. The SDK exposes workbook conversion and update APIs through `poe-code/ssconvert`.
 

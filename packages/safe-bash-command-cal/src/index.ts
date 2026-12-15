@@ -1,5 +1,5 @@
 import { calendarDay, calendarDays, historicalOptions } from "./calendar.js";
-import { TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
+import { parseDate, TimeZone } from "safe-bash-calendar-engine/time-env/calendar";
 import { calendarLocale } from "./locale.js";
 import { yieldTurn } from "safe-bash-contracts/yield";
 import {
@@ -39,6 +39,7 @@ export function settings(options: CalCommandsOptions = {}): CalLimits {
 
 const HELP_TEXT = `Usage:
  cal [options] [[[day] month] year]
+ cal [options] [timestamp|monthname]
 
 Display a calendar, or some part of it.
 
@@ -84,6 +85,23 @@ function parseMonthSpec(spec: string, locale: ReturnType<typeof calendarLocale>)
     if (m === lower || short === lower || (lower.length >= 3 && m.startsWith(lower))) return i + 1;
   }
   return undefined;
+}
+
+function parseMonthOption(spec: string, locale: ReturnType<typeof calendarLocale>, bsd: boolean): { month: number; direction: string } | undefined {
+  const suffix = spec.slice(-1).toLowerCase();
+  const number = spec.slice(0, -1);
+  const direction = bsd && (suffix === "f" || suffix === "p") && number.length > 0
+    && [...number].every(char => char >= "0" && char <= "9") ? suffix : "";
+  const month = parseMonthSpec(direction ? number : spec, locale);
+  return month === undefined ? undefined : { month, direction };
+}
+
+function parseCalendarOperand(spec: string, locale: ReturnType<typeof calendarLocale>, zone: TimeZone, now: Date): { year: number; month: number } {
+  const instant = BigInt(now.getTime()) * 1000000n;
+  const month = parseMonthSpec(spec, locale);
+  if (month !== undefined) return { year: zone.fields(instant).year, month };
+  // util-linux spells a positive relative duration "1 week left" as well as "+1 week".
+  return zone.fields(parseDate(spec.endsWith(" left") ? spec.slice(0, -5) : spec, zone, () => instant));
 }
 
 function parseColumnCount(value: string | undefined): number | undefined {
@@ -283,8 +301,8 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
       let columns: number | undefined;
       let spanAround = false;
       let showWeeks = false;
-      let explicitMonth: number | undefined;
-      let explicitYear: number | undefined;
+      let explicitMonth: ReturnType<typeof parseMonthOption>;
+      let explicitDate: ReturnType<typeof parseDateSpec>;
       let afterMonths = 0;
       let beforeMonths = 0;
       const operands: string[] = [];
@@ -346,7 +364,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
             await writeText(context.stderr, "cal: option requires an argument -- 'm'\n");
             return { exitCode: 1 };
           }
-          const m = parseMonthSpec(val, locale);
+          const m = parseMonthOption(val, locale, isNcalDefault);
           if (m === undefined) {
             await writeText(context.stderr, `cal: '${val}' is neither a month number (1..12) nor a name\n`);
             return { exitCode: 1 };
@@ -367,8 +385,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
             await writeText(context.stderr, `cal: invalid date '${val ?? ""}'\n`);
             return { exitCode: 1 };
           }
-          explicitYear = ds.year;
-          explicitMonth = ds.month;
+          explicitDate = ds;
         } else if (arg === "-A" || arg === "-B") {
           const val = rawArgs[++i];
           const count = Number(val);
@@ -411,7 +428,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
                 await writeText(context.stderr, "cal: option requires an argument -- 'm'\n");
                 return { exitCode: 1 };
               }
-              const m = parseMonthSpec(rest, locale);
+              const m = parseMonthOption(rest, locale, isNcalDefault);
               if (m === undefined) {
                 await writeText(context.stderr, `cal: '${rest}' is neither a month number (1..12) nor a name\n`);
                 return { exitCode: 1 };
@@ -444,8 +461,7 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
                 await writeText(context.stderr, `cal: invalid date '${rest ?? ""}'\n`);
                 return { exitCode: 1 };
               }
-              explicitYear = ds.year;
-              explicitMonth = ds.month;
+              explicitDate = ds;
               break;
             } else {
               await writeText(context.stderr, `cal: invalid option -- '${ch}'\n`);
@@ -464,23 +480,37 @@ export function createCalCommand(options: CalCommandsOptions = {}): CommandDefin
       const epoch = context.env.SOURCE_DATE_EPOCH;
       const now = options.clock ? options.clock() : epoch !== undefined ? new Date(Number(epoch) * 1000) : new Date();
       let current;
+      let zone: TimeZone;
       try {
-        current = new TimeZone(context.env.TZ ?? "UTC").fields(BigInt(now.getTime()) * 1000000n);
+        zone = new TimeZone(context.env.TZ ?? "UTC");
+        current = zone.fields(BigInt(now.getTime()) * 1000000n);
       } catch (error) {
         await writeText(context.stderr, `cal: ${error instanceof Error ? error.message : String(error)}\n`);
         return { exitCode: 1 };
       }
-      let year = explicitYear ?? current.year;
-      let month = explicitMonth ?? current.month;
+      let year = explicitDate?.year ?? current.year;
+      let month = explicitDate?.month ?? current.month;
+      if (explicitMonth) {
+        if (explicitMonth.direction === "f" && explicitMonth.month <= month) year++;
+        if (explicitMonth.direction === "p" && explicitMonth.month >= month) year--;
+        month = explicitMonth.month;
+      }
 
-      if (operands.length === 1) {
+      if (operands.length === 1 && !/^\d+$/.test(operands[0]!)) {
+        try {
+          ({ year, month } = parseCalendarOperand(operands[0]!, locale, zone, now));
+        } catch {
+          await writeText(context.stderr, `cal: invalid date '${operands[0]}'\n`);
+          return { exitCode: 1 };
+        }
+      } else if (operands.length === 1) {
         const y = Number(operands[0]);
         if (!/^\d+$/.test(operands[0]!) || y < 1 || y > 9999) {
           await writeText(context.stderr, `cal: not a valid year ${operands[0]}\n`);
           return { exitCode: 1 };
         }
         year = y;
-        if (explicitMonth === undefined) {
+        if (explicitMonth === undefined && explicitDate === undefined) {
           wholeYear = true;
         }
       } else if (operands.length === 2) {
@@ -667,8 +697,8 @@ export function evalSyncCal(
   let columns: number | undefined;
   let spanAround = false;
   let showWeeks = false;
-  let explicitMonth: number | undefined;
-  let explicitYear: number | undefined;
+  let explicitMonth: ReturnType<typeof parseMonthOption>;
+  let explicitDate: ReturnType<typeof parseDateSpec>;
   let afterMonths = 0;
   let beforeMonths = 0;
   const operands: string[] = [];
@@ -702,7 +732,7 @@ export function evalSyncCal(
     else if ((arg === "-m" && isNcalDefault) || arg === "--month" || arg.startsWith("--month=")) {
       const val = arg.startsWith("--month=") ? arg.slice(8) : rawArgs[++i];
       if (!val) return undefined;
-      const m = parseMonthSpec(val, locale);
+      const m = parseMonthOption(val, locale, isNcalDefault);
       if (m === undefined) return undefined;
       explicitMonth = m;
     } else if (arg === "-n" || arg === "--months" || arg.startsWith("--months=")) {
@@ -714,8 +744,7 @@ export function evalSyncCal(
       const val = arg.startsWith("--date=") ? arg.slice(7) : rawArgs[++i];
       const ds = val ? parseDateSpec(val) : undefined;
       if (!ds) return undefined;
-      explicitYear = ds.year;
-      explicitMonth = ds.month;
+      explicitDate = ds;
     } else if (arg === "-A" || arg === "-B") {
       const val = rawArgs[++i];
       const count = Number(val);
@@ -748,7 +777,7 @@ export function evalSyncCal(
         else if (ch === "m" && isNcalDefault) {
           const rest = arg.slice(j + 1) || rawArgs[++i];
           if (!rest) return undefined;
-          const m = parseMonthSpec(rest, locale);
+          const m = parseMonthOption(rest, locale, isNcalDefault);
           if (m === undefined) return undefined;
           explicitMonth = m;
           break;
@@ -769,8 +798,7 @@ export function evalSyncCal(
           const rest = arg.slice(j + 1) || rawArgs[++i];
           const ds = rest ? parseDateSpec(rest) : undefined;
           if (!ds) return undefined;
-          explicitYear = ds.year;
-          explicitMonth = ds.month;
+          explicitDate = ds;
           break;
         } else return undefined;
       }
@@ -783,17 +811,28 @@ export function evalSyncCal(
   const epoch = sourceDateEpoch ?? env.SOURCE_DATE_EPOCH;
   const now = epoch !== undefined ? new Date(Number(epoch) * 1000) : new Date();
   let current;
+  let zone: TimeZone;
   try {
-    current = new TimeZone(env.TZ ?? "UTC").fields(BigInt(now.getTime()) * 1000000n);
+    zone = new TimeZone(env.TZ ?? "UTC");
+    current = zone.fields(BigInt(now.getTime()) * 1000000n);
   } catch { return undefined; }
-  let year = explicitYear ?? current.year;
-  let month = explicitMonth ?? current.month;
+  let year = explicitDate?.year ?? current.year;
+  let month = explicitDate?.month ?? current.month;
+  if (explicitMonth) {
+    if (explicitMonth.direction === "f" && explicitMonth.month <= month) year++;
+    if (explicitMonth.direction === "p" && explicitMonth.month >= month) year--;
+    month = explicitMonth.month;
+  }
 
-  if (operands.length === 1) {
+  if (operands.length === 1 && !/^\d+$/.test(operands[0]!)) {
+    try {
+      ({ year, month } = parseCalendarOperand(operands[0]!, locale, zone, now));
+    } catch { return undefined; }
+  } else if (operands.length === 1) {
     const y = Number(operands[0]);
     if (!/^\d+$/.test(operands[0]!) || y < 1 || y > 9999) return undefined;
     year = y;
-    if (explicitMonth === undefined) wholeYear = true;
+    if (explicitMonth === undefined && explicitDate === undefined) wholeYear = true;
   } else if (operands.length === 2) {
     const m = parseMonthSpec(operands[0]!, locale);
     const y = Number(operands[1]);

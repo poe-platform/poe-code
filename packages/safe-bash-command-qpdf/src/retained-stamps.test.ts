@@ -3,11 +3,11 @@ import type {FuseFileSystem} from "@poe-code/safe-fs/contracts";
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { createMemoryFuseFileSystem } from "@poe-code/safe-fs";
-import { PdfDocument, cosArray, cosDict, cosName, cosNumber, cosRef, cosStream, dictDelete, dictGet, dictSet } from "@poe-code/pdf-ast";
+import { renderPdfPageToBitmap, PdfDocument, cosArray, cosDict, cosName, cosNumber, cosRef, cosStream, dictDelete, dictGet, dictSet } from "@poe-code/pdf-ast";
 import { createCommandArguments } from "safe-bash-contracts";
 import { createQpdfCommand, runQpdfCli } from "./index.js";
 
-for (const mode of ["overlay", "underlay", "repeat", "empty-from", "empty-repeat", "duplicates", "multiple", "scale", "rotate90", "rotate180", "rotate270", "inherited", "indirect", "generation", "xobject", "xobject-qdf", "cycle", "shared", "large", "qdf", "normalize", "split", "selection", "linearize", "flatten", "prune", "stdin", "missing", "encrypted", "encrypted-qdf"]) it(`streams ${mode} stamps with exact buffered output`, async () => {
+for (const mode of ["overlay", "underlay", "repeat", "empty-from", "empty-repeat", "duplicates", "duplicate-underlays", "multiple", "scale", "rotate90", "rotate180", "rotate270", "inherited", "indirect", "generation", "xobject", "xobject-qdf", "cycle", "shared", "large", "qdf", "normalize", "split", "selection", "linearize", "flatten", "prune", "stdin", "missing", "encrypted", "encrypted-qdf"]) it(`streams ${mode} stamps with exact buffered output`, async () => {
   const base = PdfDocument.create(), stamp = PdfDocument.create();
   for (let i = 0; i < 3; i++) {
     const page = base.addPage([300, 400]); page.drawText(`Base ${i}`, { x: 20, y: 30, size: 12 });
@@ -44,9 +44,9 @@ for (const mode of ["overlay", "underlay", "repeat", "empty-from", "empty-repeat
   }
   const input = base.save(), stampBytes = stamp.save(mode.startsWith("encrypted") ? { encrypt: { userPassword: "secret", ownerPassword: "owner" } } : {});
   const stampFile = mode === "stdin" ? "-" : mode === "missing" ? "missing.pdf" : "stamp.pdf";
-  const args = ["in.pdf", "out.pdf", mode === "underlay" ? "--underlay" : "--overlay", stampFile,
+  const args = ["in.pdf", "out.pdf", (mode === "underlay" || mode === "duplicate-underlays") ? "--underlay" : "--overlay", stampFile,
     ...(mode === "repeat" ? ["--from=2", "--repeat=3,1"] : []), ...(mode === "empty-from" ? ["--from=1,x1"] : []),
-    ...(mode === "empty-repeat" ? ["--from=1", "--repeat=1,x1"] : []), ...(mode === "duplicates" ? ["--to=1,1,2", "--from=3,2,1"] : []),
+    ...(mode === "empty-repeat" ? ["--from=1", "--repeat=1,x1"] : []), ...((mode === "duplicates" || mode === "duplicate-underlays") ? ["--to=1,1,2", "--from=3,2,1"] : []),
     ...(mode.startsWith("encrypted") ? ["--password=secret"] : []), "--",
     ...(mode === "multiple" ? ["--underlay", "stamp.pdf", "--"] : []), ...((mode === "qdf" || mode.endsWith("-qdf")) ? ["--qdf"] : []),
     ...(mode === "normalize" ? ["--normalize-content=y"] : []), ...(mode === "split" ? ["--split-pages"] : []),
@@ -170,3 +170,41 @@ for (const mode of ["overlay", "underlay"]) for (const [width, height, rotation,
     assert.ok(content.includes(`${matrix} cm`), content);
   }
 });
+
+for (const retained of [false, true]) for (const mode of ["underlay", "overlay"]) for (const combined of [false, true]) {
+  it(`preserves opaque stamp paint order (${retained ? "retained" : "buffered"}, ${mode}, combined=${combined})`, async () => {
+    const base = PdfDocument.create(), stamp = PdfDocument.create();
+    for (let i = 0; i < 5; i++) base.addPage([100, 100]).setRawContentStream(Buffer.from("0 0 0 rg 80 80 10 10 re f"));
+    for (const color of ["1 0 0", "0 1 0", "0 0 1"]) stamp.addPage([100, 100]).setRawContentStream(Buffer.from(`${color} rg 10 10 40 40 re f`));
+    const input = base.save(), source = stamp.save();
+    const args = ["in.pdf", `--${mode}`, "stamp.pdf", "--from=2,2,1", "--to=5,2,5", "--",
+      ...(combined ? ["--overlay", "stamp.pdf", "--from=3", "--to=5", "--"] : []), "out.pdf"];
+    let output: Uint8Array;
+    if (retained) {
+      const fs = createMemoryFuseFileSystem();
+      try {
+        await mkdirFusePath(fs, "/scratch");
+        await writeFuseFile(fs, "/in.pdf", input); await writeFuseFile(fs, "/stamp.pdf", source);
+        await writeFuseFile(fs, "/out.pdf", Buffer.from("KEEP"));
+        const result = await createQpdfCommand().execute({ command: "qpdf", args, cwd: "/", env: { TMPDIR: "/scratch" }, fs,
+          signal: new AbortController().signal, stdin: (async function* (): AsyncGenerator<Uint8Array> {})(),
+          stdout: { async write() { assert.fail("Unexpected stdout"); } },
+          stderr: { async write(bytes) { assert.fail(new TextDecoder().decode(bytes)); } } });
+        assert.equal(result.exitCode, 0); output = await readFuseFile(fs, "/out.pdf");
+        assert.deepEqual(await readFuseFile(fs, "/in.pdf"), input);
+        assert.deepEqual(await readFuseFile(fs, "/stamp.pdf"), source);
+        assert.deepEqual(await readFuseDirectory(fs, "/scratch"), []);
+      } finally { await fs.destroy(); }
+    } else {
+      const files = new Map([["in.pdf", input], ["stamp.pdf", source], ["out.pdf", new Uint8Array(Buffer.from("KEEP"))]]);
+      assert.deepEqual(await runQpdfCli(args, files), { exitCode: 0, stdout: "", stderr: "" });
+      output = files.get("out.pdf")!;
+    }
+    assert.equal(PdfDocument.load(output).pageCount, 5);
+    for (const [page, color] of [[1, [0, 255, 0]], [4, combined ? [0, 0, 255] : [255, 0, 0]]] as const) {
+      const bitmap = renderPdfPageToBitmap(output, page, { dpi: 72 });
+      const offset = (70 * bitmap.width + 30) * 4;
+      assert.deepEqual(Array.from(bitmap.data.slice(offset, offset + 3)), color);
+    }
+  });
+}

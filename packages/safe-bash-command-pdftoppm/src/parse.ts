@@ -573,5 +573,7 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
     if (!inputPath) {
         return { exitCode: 99, stdout: "", stderr: "Usage: pdftocairo [options] <PDF-file> [<output-file>]\n" };
     }
+    // Cairo vector SVG uses the visible page, unlike its raster output default.
+    if (format === "svg") forwardedArgs.push("-cropbox");
     return { format, grayMode, monoMode, quiet, firstPage, lastPage, oddOnly, evenOnly, cropX, cropY, cropW, cropH, hasCrop, paperW, paperH, origPageSizes, password, forwardedArgs, positionals, inputPath };
 }

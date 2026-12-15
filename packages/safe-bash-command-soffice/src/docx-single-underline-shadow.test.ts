@@ -72,9 +72,9 @@ it(`shadows single underlines in ${context} (${route})`, async () => {
   const foreground = enabled!.paths.filter(path => path.strokeColor?.r === orange.r);
   assert.ok(foreground.length);
   // Compare shared paint properties and origins; effect and ordinary device endpoints differ.
-  const paint = (paths: typeof foreground, shift = 0) => paths.map(path => ({...path, strokeMatrix: undefined,
-    segments: path.segments.map(point => "x" in point ? {...point, x: shift && point.kind === "line" ? 0 : +(point.x + shift).toFixed(5), y: +point.y.toFixed(5)} : point)}));
   const shift = context === "body" || context === "label-space" || context === "label-nothing" ? 0.1 : 0;
+  const paint = (paths: typeof foreground, offset = 0) => paths.map(path => ({...path, strokeMatrix: undefined,
+    segments: path.segments.map(point => "x" in point ? {...point, x: shift && point.kind === "line" ? 0 : +(point.x + offset).toFixed(5), y: +point.y.toFixed(5)} : point)}));
   assert.deepEqual(paint(foreground, shift), paint(disabled!.paths.filter(path => path.strokeColor?.r === orange.r)));
   const shadows = enabled!.paths.filter(path => path.strokeColor?.r === 0 && path.strokeWidth === (context.startsWith("label") ? 1 : 0.6));
   assert.equal(shadows.length, foreground.length, "every underline portion has a shadow, including suffixes");

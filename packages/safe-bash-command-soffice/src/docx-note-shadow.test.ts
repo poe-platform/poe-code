@@ -174,6 +174,9 @@ it(`keeps mixed footnote fonts, tracking and decorations in both shadow passes (
   for (const glyph of shadows) {
     const target = foreground.find(g => g.unicode === glyph.unicode && g.fontName === glyph.fontName)!;
     assert.equal(glyph.fontName, target.fontName);
+    assert.equal(glyph.fontSize, target.fontSize);
+    assert.deepEqual(glyph.matrix.slice(0, 4), target.matrix.slice(0, 4));
+    assert.equal(glyph.advanceWidth, target.advanceWidth);
     assert.equal(glyph.renderMode ?? 0, 0, "shadow is filled even when foreground is outlined");
     assert.ok(Math.abs(glyph.matrix[4] - target.matrix[4] - 0.5) < 0.0001);
     assert.ok(Math.abs(glyph.baselineY - target.baselineY + 0.5) < 0.0001);

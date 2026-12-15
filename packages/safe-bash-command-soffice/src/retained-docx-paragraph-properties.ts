@@ -39,7 +39,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
   const breaks = new IntegerTable(storage), alignments = new IntegerTable(storage), indents = new IntegerTable(storage), names = new SpanMap(storage, context.signal);
   // Keep authored false resets separate from the layout breaks added for sections.
   const paragraphBreaks = new IntegerTable(storage), keepNext = new IntegerTable(storage), keepLines = new IntegerTable(storage);
-  const directions = new IntegerTable(storage), widows = new IntegerTable(storage), tabStops = new IntegerTable(storage);
+  const directions = new IntegerTable(storage), widows = new IntegerTable(storage), widowControls = new IntegerTable(storage), tabStops = new IntegerTable(storage);
   const key = async (owner: OfficeXml, element: OfficeElement, name: string): Promise<SofficeSnapshot | undefined> => {
     const range = await owner.attribute(element, name);
     if (!range) return undefined;
@@ -286,7 +286,9 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
     if (fill !== undefined) await backgrounds.set(BigInt(paragraph.first), fill);
     await contexts.set(BigInt(paragraph.first), BigInt(styleIdentity) * 2n + BigInt(contextualSpacing ?? defaultContextualSpacing ?? false));
     if (suppressLineNumbers ?? defaultSuppressLineNumbers) await suppressedLineNumbers.set(BigInt(paragraph.first), 1n);
-    if (widowControl ?? defaultWidows ?? true) await widows.set(BigInt(paragraph.first), 1n);
+    widowControl ??= defaultWidows;
+    if (widowControl !== undefined) await widowControls.set(BigInt(paragraph.first), BigInt(widowControl));
+    if (widowControl ?? true) await widows.set(BigInt(paragraph.first), 1n);
     lines ??= defaultKeepLines;
     if (lines !== undefined) await keepLines.set(BigInt(paragraph.first), BigInt(lines));
     keep ??= defaultKeepNext;
@@ -369,7 +371,7 @@ export async function retainDocxParagraphProperties(xml: OfficeXml, styles: Offi
         type === "nextColumn" && columnCount === 1)) await breaks.set(BigInt(sectionStart), 1n);
     sectionStart = undefined; afterSection = true;
   }
-  return {rightBorders, leftBorders, topBorders, bottomBorders, backgrounds, breaks, paragraphBreaks, keepNext, keepLines, alignments, indents, spacing, directions, widows, tabStops, suppressedLineNumbers, contexts};
+  return {rightBorders, leftBorders, topBorders, bottomBorders, backgrounds, breaks, paragraphBreaks, keepNext, keepLines, alignments, indents, spacing, directions, widows, widowControls, tabStops, suppressedLineNumbers, contexts};
 }
 
 /** Decode the bounded tab-stop record retained by paragraph style resolution. */

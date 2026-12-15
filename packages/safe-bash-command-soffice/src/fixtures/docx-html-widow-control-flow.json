@@ -1,0 +1,361 @@
+{
+  "oracle": "@matbee/libreoffice-converter 2.7.2; identical 300x320pt pages, 40pt margins, 14pt line height, 12pt Times New Roman; paragraph break semantics compared before layout normalization",
+  "cases": [
+    {
+      "name": "html-widow-control-flow-15-0",
+      "parts": {
+        "word/document.xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 01</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 02</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 03</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 04</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 05</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 06</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 07</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 08</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 09</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 10</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 11</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 12</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 13</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 14</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 15</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Target paragraph starts here and continues onto its second line then finishes with a third line of text.</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"6000\" w:h=\"6400\"/><w:pgMar w:top=\"800\" w:bottom=\"800\" w:left=\"800\" w:right=\"800\"/></w:sectPr></w:body></w:document>",
+        "word/styles.xml": "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:style w:type=\"paragraph\" w:styleId=\"Normal\" w:default=\"1\"><w:name w:val=\"Normal\"/></w:style><w:style w:type=\"paragraph\" w:styleId=\"P\"><w:name w:val=\"P\"/><w:pPr><w:widowControl w:val=\"1\"/></w:pPr></w:style><w:style w:type=\"paragraph\" w:styleId=\"B\"><w:name w:val=\"B\"/><w:pPr><w:widowControl w:val=\"1\"/></w:pPr></w:style></w:styles>"
+      },
+      "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>html-widow-control-flow-15-0</title><style>@page { size:300pt 320pt; margin:40pt; }</style></head><body>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 01</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 02</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 03</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 04</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 05</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 06</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 07</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 08</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 09</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 10</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 11</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 12</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 13</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 14</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 15</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt; widows:1;orphans:1;\">Target paragraph starts here and continues onto its second line then finishes with a third line of text.</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">After</p>\n</body></html>\n",
+      "sourcePages": [
+        [
+          "Before 01",
+          "Before 02",
+          "Before 03",
+          "Before 04",
+          "Before 05",
+          "Before 06",
+          "Before 07",
+          "Before 08",
+          "Before 09",
+          "Before 10",
+          "Before 11",
+          "Before 12",
+          "Before 13",
+          "Before 14",
+          "Before 15",
+          "Target paragraph starts here and continues ",
+          "onto its second line then finishes with a third "
+        ],
+        [
+          "line of text.",
+          "After"
+        ]
+      ],
+      "htmlPages": [
+        [
+          "Before 01",
+          "Before 02",
+          "Before 03",
+          "Before 04",
+          "Before 05",
+          "Before 06",
+          "Before 07",
+          "Before 08",
+          "Before 09",
+          "Before 10",
+          "Before 11",
+          "Before 12",
+          "Before 13",
+          "Before 14",
+          "Before 15",
+          "Target paragraph starts here and continues ",
+          "onto its second line then finishes with a third "
+        ],
+        [
+          "line of text.",
+          "After"
+        ]
+      ]
+    },
+    {
+      "name": "html-widow-control-flow-15-1",
+      "parts": {
+        "word/document.xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 01</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 02</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 03</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 04</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 05</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 06</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 07</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 08</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 09</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 10</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 11</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 12</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 13</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 14</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 15</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"1\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Target paragraph starts here and continues onto its second line then finishes with a third line of text.</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"6000\" w:h=\"6400\"/><w:pgMar w:top=\"800\" w:bottom=\"800\" w:left=\"800\" w:right=\"800\"/></w:sectPr></w:body></w:document>",
+        "word/styles.xml": "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:style w:type=\"paragraph\" w:styleId=\"Normal\" w:default=\"1\"><w:name w:val=\"Normal\"/></w:style><w:style w:type=\"paragraph\" w:styleId=\"P\"><w:name w:val=\"P\"/><w:pPr><w:widowControl w:val=\"1\"/></w:pPr></w:style><w:style w:type=\"paragraph\" w:styleId=\"B\"><w:name w:val=\"B\"/><w:pPr><w:widowControl w:val=\"1\"/></w:pPr></w:style></w:styles>"
+      },
+      "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>html-widow-control-flow-15-1</title><style>@page { size:300pt 320pt; margin:40pt; }</style></head><body>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 01</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 02</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 03</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 04</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 05</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 06</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 07</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 08</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 09</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 10</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 11</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 12</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 13</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 14</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 15</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt; widows:2;orphans:2;\">Target paragraph starts here and continues onto its second line then finishes with a third line of text.</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">After</p>\n</body></html>\n",
+      "sourcePages": [
+        [
+          "Before 01",
+          "Before 02",
+          "Before 03",
+          "Before 04",
+          "Before 05",
+          "Before 06",
+          "Before 07",
+          "Before 08",
+          "Before 09",
+          "Before 10",
+          "Before 11",
+          "Before 12",
+          "Before 13",
+          "Before 14",
+          "Before 15"
+        ],
+        [
+          "Target paragraph starts here and continues ",
+          "onto its second line then finishes with a third ",
+          "line of text.",
+          "After"
+        ]
+      ],
+      "htmlPages": [
+        [
+          "Before 01",
+          "Before 02",
+          "Before 03",
+          "Before 04",
+          "Before 05",
+          "Before 06",
+          "Before 07",
+          "Before 08",
+          "Before 09",
+          "Before 10",
+          "Before 11",
+          "Before 12",
+          "Before 13",
+          "Before 14",
+          "Before 15"
+        ],
+        [
+          "Target paragraph starts here and continues ",
+          "onto its second line then finishes with a third ",
+          "line of text.",
+          "After"
+        ]
+      ]
+    },
+    {
+      "name": "html-widow-control-flow-16-0",
+      "parts": {
+        "word/document.xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 01</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 02</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 03</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 04</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 05</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 06</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 07</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 08</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 09</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 10</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 11</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 12</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 13</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 14</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 15</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 16</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Target paragraph starts here and continues onto its second line then finishes with a third line of text.</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"6000\" w:h=\"6400\"/><w:pgMar w:top=\"800\" w:bottom=\"800\" w:left=\"800\" w:right=\"800\"/></w:sectPr></w:body></w:document>",
+        "word/styles.xml": "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:style w:type=\"paragraph\" w:styleId=\"Normal\" w:default=\"1\"><w:name w:val=\"Normal\"/></w:style><w:style w:type=\"paragraph\" w:styleId=\"P\"><w:name w:val=\"P\"/><w:pPr><w:widowControl w:val=\"1\"/></w:pPr></w:style><w:style w:type=\"paragraph\" w:styleId=\"B\"><w:name w:val=\"B\"/><w:pPr><w:widowControl w:val=\"1\"/></w:pPr></w:style></w:styles>"
+      },
+      "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>html-widow-control-flow-16-0</title><style>@page { size:300pt 320pt; margin:40pt; }</style></head><body>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 01</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 02</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 03</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 04</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 05</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 06</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 07</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 08</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 09</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 10</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 11</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 12</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 13</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 14</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 15</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 16</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt; widows:1;orphans:1;\">Target paragraph starts here and continues onto its second line then finishes with a third line of text.</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">After</p>\n</body></html>\n",
+      "sourcePages": [
+        [
+          "Before 01",
+          "Before 02",
+          "Before 03",
+          "Before 04",
+          "Before 05",
+          "Before 06",
+          "Before 07",
+          "Before 08",
+          "Before 09",
+          "Before 10",
+          "Before 11",
+          "Before 12",
+          "Before 13",
+          "Before 14",
+          "Before 15",
+          "Before 16",
+          "Target paragraph starts here and continues "
+        ],
+        [
+          "onto its second line then finishes with a third ",
+          "line of text.",
+          "After"
+        ]
+      ],
+      "htmlPages": [
+        [
+          "Before 01",
+          "Before 02",
+          "Before 03",
+          "Before 04",
+          "Before 05",
+          "Before 06",
+          "Before 07",
+          "Before 08",
+          "Before 09",
+          "Before 10",
+          "Before 11",
+          "Before 12",
+          "Before 13",
+          "Before 14",
+          "Before 15",
+          "Before 16",
+          "Target paragraph starts here and continues "
+        ],
+        [
+          "onto its second line then finishes with a third ",
+          "line of text.",
+          "After"
+        ]
+      ]
+    },
+    {
+      "name": "html-widow-control-flow-16-1",
+      "parts": {
+        "word/document.xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 01</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 02</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 03</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 04</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 05</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 06</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 07</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 08</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 09</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 10</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 11</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 12</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 13</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 14</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 15</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 16</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"1\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Target paragraph starts here and continues onto its second line then finishes with a third line of text.</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"6000\" w:h=\"6400\"/><w:pgMar w:top=\"800\" w:bottom=\"800\" w:left=\"800\" w:right=\"800\"/></w:sectPr></w:body></w:document>",
+        "word/styles.xml": "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:style w:type=\"paragraph\" w:styleId=\"Normal\" w:default=\"1\"><w:name w:val=\"Normal\"/></w:style><w:style w:type=\"paragraph\" w:styleId=\"P\"><w:name w:val=\"P\"/><w:pPr><w:widowControl w:val=\"1\"/></w:pPr></w:style><w:style w:type=\"paragraph\" w:styleId=\"B\"><w:name w:val=\"B\"/><w:pPr><w:widowControl w:val=\"1\"/></w:pPr></w:style></w:styles>"
+      },
+      "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>html-widow-control-flow-16-1</title><style>@page { size:300pt 320pt; margin:40pt; }</style></head><body>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 01</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 02</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 03</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 04</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 05</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 06</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 07</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 08</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 09</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 10</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 11</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 12</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 13</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 14</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 15</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 16</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt; widows:2;orphans:2;\">Target paragraph starts here and continues onto its second line then finishes with a third line of text.</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">After</p>\n</body></html>\n",
+      "sourcePages": [
+        [
+          "Before 01",
+          "Before 02",
+          "Before 03",
+          "Before 04",
+          "Before 05",
+          "Before 06",
+          "Before 07",
+          "Before 08",
+          "Before 09",
+          "Before 10",
+          "Before 11",
+          "Before 12",
+          "Before 13",
+          "Before 14",
+          "Before 15",
+          "Before 16"
+        ],
+        [
+          "Target paragraph starts here and continues ",
+          "onto its second line then finishes with a third ",
+          "line of text.",
+          "After"
+        ]
+      ],
+      "htmlPages": [
+        [
+          "Before 01",
+          "Before 02",
+          "Before 03",
+          "Before 04",
+          "Before 05",
+          "Before 06",
+          "Before 07",
+          "Before 08",
+          "Before 09",
+          "Before 10",
+          "Before 11",
+          "Before 12",
+          "Before 13",
+          "Before 14",
+          "Before 15",
+          "Before 16"
+        ],
+        [
+          "Target paragraph starts here and continues ",
+          "onto its second line then finishes with a third ",
+          "line of text.",
+          "After"
+        ]
+      ]
+    },
+    {
+      "name": "html-widow-control-four-lines-0",
+      "parts": {
+        "word/document.xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 01</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 02</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 03</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 04</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 05</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 06</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 07</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 08</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 09</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 10</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 11</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 12</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 13</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 14</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 15</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Target paragraph starts here and continues onto its second line then finishes with a third line of text. More words complete a fourth line.</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"6000\" w:h=\"6400\"/><w:pgMar w:top=\"800\" w:bottom=\"800\" w:left=\"800\" w:right=\"800\"/></w:sectPr></w:body></w:document>",
+        "word/styles.xml": "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:style w:type=\"paragraph\" w:styleId=\"Normal\" w:default=\"1\"><w:name w:val=\"Normal\"/></w:style><w:style w:type=\"paragraph\" w:styleId=\"P\"><w:name w:val=\"P\"/><w:pPr><w:widowControl w:val=\"1\"/></w:pPr></w:style><w:style w:type=\"paragraph\" w:styleId=\"B\"><w:name w:val=\"B\"/><w:pPr><w:widowControl w:val=\"1\"/></w:pPr></w:style></w:styles>"
+      },
+      "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>html-widow-control-four-lines-0</title><style>@page { size:300pt 320pt; margin:40pt; }</style></head><body>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 01</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 02</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 03</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 04</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 05</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 06</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 07</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 08</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 09</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 10</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 11</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 12</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 13</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 14</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 15</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Target paragraph starts here and continues onto its second line then finishes with a third line of text. More words complete a fourth line.</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">After</p>\n</body></html>\n",
+      "sourcePages": [
+        [
+          "Before 01",
+          "Before 02",
+          "Before 03",
+          "Before 04",
+          "Before 05",
+          "Before 06",
+          "Before 07",
+          "Before 08",
+          "Before 09",
+          "Before 10",
+          "Before 11",
+          "Before 12",
+          "Before 13",
+          "Before 14",
+          "Before 15",
+          "Target paragraph starts here and continues ",
+          "onto its second line then finishes with a third "
+        ],
+        [
+          "line of text. More words complete a fourth ",
+          "line.",
+          "After"
+        ]
+      ],
+      "htmlPages": [
+        [
+          "Before 01",
+          "Before 02",
+          "Before 03",
+          "Before 04",
+          "Before 05",
+          "Before 06",
+          "Before 07",
+          "Before 08",
+          "Before 09",
+          "Before 10",
+          "Before 11",
+          "Before 12",
+          "Before 13",
+          "Before 14",
+          "Before 15",
+          "Target paragraph starts here and continues ",
+          "onto its second line then finishes with a third "
+        ],
+        [
+          "line of text. More words complete a fourth ",
+          "line.",
+          "After"
+        ]
+      ]
+    },
+    {
+      "name": "html-widow-control-four-lines-1",
+      "parts": {
+        "word/document.xml": "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\" xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\" xmlns:m=\"http://schemas.openxmlformats.org/officeDocument/2006/math\" xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\"><w:body><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 01</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 02</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 03</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 04</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 05</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 06</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 07</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 08</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 09</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 10</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 11</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 12</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 13</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 14</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Before 15</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"1\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>Target paragraph starts here and continues onto its second line then finishes with a third line of text. More words complete a fourth line.</w:t></w:r></w:p><w:p><w:pPr><w:widowControl w:val=\"0\"/><w:keepLines w:val=\"0\"/><w:keepNext w:val=\"0\"/><w:spacing w:before=\"0\" w:after=\"0\" w:line=\"280\" w:lineRule=\"exact\"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii=\"Times New Roman\" w:hAnsi=\"Times New Roman\"/><w:sz w:val=\"24\"/></w:rPr><w:t>After</w:t></w:r></w:p><w:sectPr><w:pgSz w:w=\"6000\" w:h=\"6400\"/><w:pgMar w:top=\"800\" w:bottom=\"800\" w:left=\"800\" w:right=\"800\"/></w:sectPr></w:body></w:document>",
+        "word/styles.xml": "<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:style w:type=\"paragraph\" w:styleId=\"Normal\" w:default=\"1\"><w:name w:val=\"Normal\"/></w:style><w:style w:type=\"paragraph\" w:styleId=\"P\"><w:name w:val=\"P\"/><w:pPr><w:widowControl w:val=\"1\"/></w:pPr></w:style><w:style w:type=\"paragraph\" w:styleId=\"B\"><w:name w:val=\"B\"/><w:pPr><w:widowControl w:val=\"1\"/></w:pPr></w:style></w:styles>"
+      },
+      "html": "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>html-widow-control-four-lines-1</title><style>@page { size:300pt 320pt; margin:40pt; }</style></head><body>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 01</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 02</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 03</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 04</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 05</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 06</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 07</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 08</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 09</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 10</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 11</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 12</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 13</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 14</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">Before 15</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt; widows:2;orphans:2;\">Target paragraph starts here and continues onto its second line then finishes with a third line of text. More words complete a fourth line.</p>\n<p style=\"margin-top:0pt; margin-bottom:0pt; line-height:14pt; font-family:Times New Roman; font-size:12pt;\">After</p>\n</body></html>\n",
+      "sourcePages": [
+        [
+          "Before 01",
+          "Before 02",
+          "Before 03",
+          "Before 04",
+          "Before 05",
+          "Before 06",
+          "Before 07",
+          "Before 08",
+          "Before 09",
+          "Before 10",
+          "Before 11",
+          "Before 12",
+          "Before 13",
+          "Before 14",
+          "Before 15",
+          "Target paragraph starts here and continues ",
+          "onto its second line then finishes with a third "
+        ],
+        [
+          "line of text. More words complete a fourth ",
+          "line.",
+          "After"
+        ]
+      ],
+      "htmlPages": [
+        [
+          "Before 01",
+          "Before 02",
+          "Before 03",
+          "Before 04",
+          "Before 05",
+          "Before 06",
+          "Before 07",
+          "Before 08",
+          "Before 09",
+          "Before 10",
+          "Before 11",
+          "Before 12",
+          "Before 13",
+          "Before 14",
+          "Before 15",
+          "Target paragraph starts here and continues ",
+          "onto its second line then finishes with a third "
+        ],
+        [
+          "line of text. More words complete a fourth ",
+          "line.",
+          "After"
+        ]
+      ]
+    }
+  ]
+}

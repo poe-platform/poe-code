@@ -1,3 +1,4 @@
+import { fdfString } from "./fdf-string.js";
 import { fieldReportSteps } from "./field-report.js";
 import { assembleStructure, type StructurePage } from "./assembly-structure.js";
 import { compareAttachmentPaths } from "./attachment-order.js";
@@ -236,15 +237,6 @@ function encodePdftkText(str: string, utf8: boolean): string {
     out += encodePdftkCharacter(ch);
   }
   return out;
-}
-
-function escapeFdfString(str: string): string {
-  return str
-    .replaceAll("\\", "\\\\")
-    .replaceAll("(", "\\(")
-    .replaceAll(")", "\\)")
-    .replaceAll("\r", "\\r")
-    .replaceAll("\n", "\\n");
 }
 
 function formatDumpDataFields(doc: PdfDocument, utf8 = true, memoryBudget?: PdfMemoryBudget): string {
@@ -589,13 +581,13 @@ function formatGenerateFdf(doc: PdfDocument): string {
         return `/${f.value ? onState : "Off"}`;
       }
       if (f.selectedValues && f.selectedValues.length > 1) {
-        return `[ ${f.selectedValues.map(sv => `(${escapeFdfString(sv)})`).join(" ")} ]`;
+        return `[ ${f.selectedValues.map(sv => Array.from(fdfString(sv)).join("")).join(" ")} ]`;
       }
-      return `(${escapeFdfString(String(f.value ?? ""))})`;
+      return Array.from(fdfString(String(f.value ?? ""))).join("");
     }
     const vNode = doc.cos.resolve(dictGet(dict, "V"));
     if (vNode?.kind === "name") return `/${vNode.decoded}`;
-    if (vNode?.kind === "string") return `(${escapeFdfString(decodePdfString(vNode))})`;
+    if (vNode?.kind === "string") return Array.from(fdfString(decodePdfString(vNode))).join("");
     return "()";
   };
 
@@ -617,10 +609,10 @@ function formatGenerateFdf(doc: PdfDocument): string {
       }
     }
     if (namedKids.length > 0) {
-      return `<< /T (${escapeFdfString(partialName || fullName)}) /Kids [ ${namedKids.join(" ")} ] >>`;
+      return `<< /T ${Array.from(fdfString(partialName || fullName)).join("")} /Kids [ ${namedKids.join(" ")} ] >>`;
     }
     if (!partialName && !fullName) return undefined;
-    return `<< /T (${escapeFdfString(partialName || fullName)}) /V ${formatFieldVal(fullName, dict)} >>`;
+    return `<< /T ${Array.from(fdfString(partialName || fullName)).join("")} /V ${formatFieldVal(fullName, dict)} >>`;
   };
 
   const entries: string[] = [];
@@ -634,7 +626,7 @@ function formatGenerateFdf(doc: PdfDocument): string {
     }
   } else {
     for (const f of fields) {
-      entries.push(`<< /T (${escapeFdfString(f.name)}) /V ${formatFieldVal(f.name, cosDict({}))} >>`);
+      entries.push(`<< /T ${Array.from(fdfString(f.name)).join("")} /V ${formatFieldVal(f.name, cosDict({}))} >>`);
     }
   }
 

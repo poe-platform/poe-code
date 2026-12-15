@@ -41,6 +41,16 @@ impl<'a> Objects<'a> {
     }
 }
 fn fdf_string(s: &str) -> String {
+    // FDF 1.2 literal strings are PDFDocEncoding, never raw UTF-8.
+    if s.chars().any(|c| !matches!(c, ' '..='~' | '\u{8}' | '\t' | '\n' | '\u{c}' | '\r')) {
+        use std::fmt::Write;
+        let mut result = String::from("<FEFF");
+        for unit in s.encode_utf16() {
+            write!(result, "{unit:04X}").unwrap();
+        }
+        result.push('>');
+        return result;
+    }
     let mut result = String::from("(");
     for c in s.chars() {
         match c {

@@ -1,3 +1,4 @@
+import { fdfString } from "./fdf-string.js";
 import { PdfError, PdfFileSource, PdfMutableObjectStore, PdfNameIndex, cosArray, cosDict, cosNumber, cosString, decodePdfString, dictGet, type PdfCosNode, type PdfRetainedDocument, type PdfRetainedFormFieldDetails } from "@poe-code/pdf-ast";
 
 type Storage = ConstructorParameters<typeof PdfMutableObjectStore>[0];
@@ -12,10 +13,10 @@ export async function* retainedFdf(document: PdfRetainedDocument, storage: Stora
   let work = 0, failed = false;
   async function checkpoint() { signal.throwIfAborted(); if (++work % 64 === 0) await new Promise<void>(resolve => setTimeout(resolve, 0)); signal.throwIfAborted(); }
   async function resolve(node: PdfCosNode | undefined) { await checkpoint(); const found = await document.lookup(node); return found?.stream ? undefined : found?.value; }
-  async function* text(value: string, escape = false): AsyncGenerator<Uint8Array> {
+  async function* text(value: string, string = false): AsyncGenerator<Uint8Array> {
     let chunk = "";
-    for (const char of value) {
-      chunk += escape ? char === "\\" || char === "(" || char === ")" ? `\\${char}` : char === "\r" ? "\\r" : char === "\n" ? "\\n" : char : char;
+    for (const part of string ? fdfString(value) : value) {
+      chunk += part;
       if (chunk.length >= 4096) { await checkpoint(); yield encoder.encode(chunk); chunk = ""; }
     }
     if (chunk) { signal.throwIfAborted(); yield encoder.encode(chunk); }
@@ -28,7 +29,7 @@ export async function* retainedFdf(document: PdfRetainedDocument, storage: Stora
     let first = true;
     for await (const value of field.values()) {
       if (!first) yield* text(" "); first = false;
-      yield* text("("); yield* text(value, true); yield* text(")");
+      yield* text(value, true);
     }
     if (count > 1) yield* text(" ]");
   }
@@ -89,7 +90,7 @@ export async function* retainedFdf(document: PdfRetainedDocument, storage: Stora
     while (current) {
       await checkpoint();
       const frame = await record(current), child = number(frame, 4);
-      yield* text("<< /T ("); yield* text(string(frame, 2) || string(frame, 1), true); yield* text(")");
+      yield* text("<< /T "); yield* text(string(frame, 2) || string(frame, 1), true);
       if (child) { yield* text(" /Kids [ "); current = child; continue; }
       yield* text(" /V ");
       const name = await names.intern(string(frame, 1)), value = name.added ? undefined : await values.get(name.index + 1);
@@ -97,7 +98,7 @@ export async function* retainedFdf(document: PdfRetainedDocument, storage: Stora
       else {
         const dict = await resolve(frame[0]), raw = dict?.kind === "dict" ? await resolve(dictGet(dict, "V")) : undefined;
         if (raw?.kind === "name") yield* text(`/${raw.decoded}`);
-        else { yield* text("("); if (raw?.kind === "string") yield* text(decodePdfString(raw), true); yield* text(")"); }
+        else yield* text(raw?.kind === "string" ? decodePdfString(raw) : "", true);
       }
       yield* text(" >>");
       while (current) {

@@ -469,6 +469,7 @@ trailer
     expect(reFill.exitCode).toBe(0);
     const refilledFields = await runPdftkCli(["refilled.pdf", "dump_data_fields_utf8"], files);
     expect(refilledFields.stdout).toContain("FieldValue: Ada (Countess) \\ Lovelace");
+    expect(refilledFields.stdout).toContain("FieldValue: Zürich");
   });
 
   it("renames colliding /Im1 XObject resources when stamping a PDF with images onto another PDF with images", async () => {

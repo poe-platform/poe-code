@@ -1407,7 +1407,8 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
     layout = docxStoryLayout(width, height, stories, doc.pageCount + 1, storyPageCount, number, currentSize.margins, doc.pageCount + 2 - sectionStart, pageNumberFormat);
     columnTop = layout.top; columnBottom = layout.top;
     const page = doc.addPage([width, height]);
-    if (pageBackground) page.drawRect({x: 0, y: 0, width, height,
+    // Writer's full-page fill starts one twip left/up; PDF y runs upward.
+    if (pageBackground) page.drawRect({x: writerPageGeometry ? -0.05 : 0, y: writerPageGeometry ? 0.05 : 0, width, height,
       fill: rgb(Number.parseInt(pageBackground.slice(0, 2), 16) / 255, Number.parseInt(pageBackground.slice(2, 4), 16) / 255, Number.parseInt(pageBackground.slice(4, 6), 16) / 255)});
     return page;
   };

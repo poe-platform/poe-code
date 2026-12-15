@@ -2873,7 +2873,10 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
     const background = snapshot.count && text.pageBackgroundAt ? await text.pageBackgroundAt(snapshot, block) : text.pageBackground;
     if (background) {
       const color = [0, 2, 4].map(offset => Number.parseInt(background.slice(offset, offset + 2), 16) / 255).join(" ");
-      await pdf.append(`q\n${color} rg\n0 0 ${width} ${height} re f\nQ\n`);
+      // Writer aligns the full-page fill one twip (1/20pt) left and up.
+      // PDF's bottom-left origin reverses y; page geometry and foreground stay put.
+      const origin = text.writerPageGeometry ? "-0.05 0.05" : "0 0";
+      await pdf.append(`q\n${color} rg\n${origin} ${width} ${height} re f\nQ\n`);
     }
     const size = snapshot.count ? await text.pageSizeAt?.(snapshot, block) : initialSize;
     const stories = text.sectionStories ? await text.sectionStories(size?.sectionIndex ?? 0) : text.stories;

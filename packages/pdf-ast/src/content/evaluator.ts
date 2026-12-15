@@ -2435,7 +2435,10 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
               // Type3 extraction metrics use the estimated text size, as word
               // ordering does. Glyph painting keeps the original font matrix.
               const verticalFontSize = st.fontSize * Math.hypot(totalMatrix[2], totalMatrix[3]) * (font?.type3TextScale ?? 1);
-              let bbox: [number, number, number, number] = [px, py + verticalFontSize * fontDescent, px + glyphWidth, py + verticalFontSize * fontAscent];
+              // Preserve the signed baseline advance; Tz does not reflect the vertical metrics.
+              const advanceX = nextX - px, advanceY = nextY - totalMatrix[5];
+              let bbox: [number, number, number, number] = [px + Math.min(0, advanceX), py + verticalFontSize * fontDescent,
+                px + Math.max(0, advanceX), py + verticalFontSize * fontAscent];
               if (!vertical && (totalMatrix[1] !== 0 || totalMatrix[0] < 0)) {
                 // Keep font metrics perpendicular to the Latin baseline, including
                 // independent vertical scaling and the vertical basis's orientation.
@@ -2448,8 +2451,8 @@ export function* evaluateContentSteps(params: Omit<PdfContentEvaluationOptions, 
                 const ascent = metricScale * fontAscent;
                 const x0 = px - dy * descent, x1 = px - dy * ascent;
                 const y0 = py + dx * descent, y1 = py + dx * ascent;
-                bbox = [Math.min(x0, x1) + Math.min(0, dx * glyphWidth), Math.min(y0, y1) + Math.min(0, dy * glyphWidth),
-                  Math.max(x0, x1) + Math.max(0, dx * glyphWidth), Math.max(y0, y1) + Math.max(0, dy * glyphWidth)];
+                bbox = [Math.min(x0, x1) + Math.min(0, advanceX), Math.min(y0, y1) + Math.min(0, advanceY),
+                  Math.max(x0, x1) + Math.max(0, advanceX), Math.max(y0, y1) + Math.max(0, advanceY)];
               }
               if (vertical) {
                 const x0 = originX, x1 = originX + advance1000 * st.fontSize / 1000 * scaleH;

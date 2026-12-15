@@ -47,7 +47,7 @@ for (const scale of [25, 50, 75, 100, 150]) {
   }
 }
 
-for (const scale of [0, 25, 50, 100, 150]) {
+for (const scale of [-150, -100, -50, -25, 0, 25, 50, 100, 150]) {
   for (const [name, matrix, start, end, normalMin, normalMax] of [
     ["horizontal", [1, 0, 0, 1], [0, 0], [1, 0], [0, -2.484], [0, 8.616]],
     ["rotation", [0, 1, -1, 0], [0, 0], [0, 1], [-8.616, 0], [2.484, 0]],
@@ -61,11 +61,12 @@ for (const scale of [0, 25, 50, 100, 150]) {
       page.setRawContentStream(`BT /F1 12 Tf ${scale} Tz ${matrix.join(" ")} 50 50 Tm (A) Tj ET`);
       const glyph = page.evaluateDisplayList().glyphs[0]!;
       const width = 8.004 * scale / 100;
-      expect(glyph.advanceWidth).toBeCloseTo(width, 6);
+      expect(glyph.advanceWidth).toBeCloseTo(Math.abs(width), 6);
       expect(glyph.fontSize).toBe(12);
       expect(glyph.matrix).toEqual([...matrix, 50, 50]);
-      const expected = [50 + start[0] * width + normalMin[0], 50 + start[1] * width + normalMin[1],
-        50 + end[0] * width + normalMax[0], 50 + end[1] * width + normalMax[1]];
+      const [min, max] = scale < 0 ? [end, start] : [start, end];
+      const expected = [50 + min[0] * width + normalMin[0], 50 + min[1] * width + normalMin[1],
+        50 + max[0] * width + normalMax[0], 50 + max[1] * width + normalMax[1]];
       expected.forEach((value, index) => expect(glyph.bbox[index]).toBeCloseTo(value, 6));
     });
   }

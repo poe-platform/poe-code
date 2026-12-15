@@ -88,13 +88,39 @@ export function* extractPageAnnotationSteps(pageDict: PdfCosDict, root: PdfCosRe
       r3?.kind === "number" ? r3.value : 0,
     ];
     const aDict = (yield* resolveDict(dictGet(dict, "A")));
-    let uri: string | undefined, destinationPage: number | undefined;
+    let uri: string | undefined, destinationPage: number | undefined, remoteDestinationPage: number | undefined;
     if (aDict) {
       const uNode = (yield* resolveNode(dictGet(aDict, "URI")));
       if (uNode?.kind === "string") uri = decodePdfString(uNode);
       if (!uri) {
         const sNode = (yield* resolveNode(dictGet(aDict, "S")));
-        if (!sNode || (sNode.kind === "name" && sNode.decoded === "GoTo")) {
+        if (sNode?.kind === "name" && sNode.decoded === "GoToR") {
+          let file = yield* resolveNode(dictGet(aDict, "F"));
+          if (file?.kind === "dict") {
+            const spec = file;
+            for (const key of ["UF", "F", "Unix"]) {
+              file = yield* resolveNode(dictGet(spec, key));
+              if (file?.kind === "string") break;
+            }
+          }
+          const dest = yield* resolveNode(dictGet(aDict, "D"));
+          if (file?.kind === "string") {
+            if (dest?.kind === "name" || dest?.kind === "string") uri = decodePdfString(file);
+            else if (dest?.kind === "array" && dest.items.length >= 2) {
+              const page = dest.items[0], mode = yield* resolveNode(dest.items[1]);
+              const minimum = mode?.kind === "name" ? { XYZ: 2, Fit: 2, FitH: 2, FitV: 3, FitR: 6, FitB: 2, FitBH: 3, FitBV: 3 }[mode.decoded] : undefined;
+              let valid = minimum !== undefined && dest.items.length >= minimum;
+              if (mode?.kind === "name" && mode.decoded === "XYZ") for (let i = 2; i < Math.min(5, dest.items.length); i++) {
+                const coordinate = yield* resolveNode(dest.items[i]);
+                if (coordinate?.kind !== "number" && coordinate?.kind !== "null") valid = false;
+              }
+              if (valid && (page?.kind === "ref" || (page?.kind === "number" && Number.isInteger(page.value)))) {
+                uri = decodePdfString(file);
+                remoteDestinationPage = page.kind === "ref" ? 1 : page.value + 1;
+              }
+            }
+          }
+        } else if (!sNode || (sNode.kind === "name" && sNode.decoded === "GoTo")) {
           const targetPage = (yield* resolveDestToPageNum(dictGet(aDict, "D")));
           if (targetPage !== undefined) { destinationPage = targetPage; uri = `#page${targetPage}`; }
         }
@@ -106,7 +132,7 @@ export function* extractPageAnnotationSteps(pageDict: PdfCosDict, root: PdfCosRe
     }
     const contentsNode = (yield* resolveNode(dictGet(dict, "Contents")));
     const contents = contentsNode?.kind === "string" ? decodePdfString(contentsNode) : undefined;
-    yield { kind: "annotation", annotation: { rect, uri, contents, ...(destinationPage === undefined ? {} : { destinationPage }) } };
+    yield { kind: "annotation", annotation: { rect, uri, contents, ...(destinationPage === undefined ? {} : { destinationPage }), ...(remoteDestinationPage === undefined ? {} : { remoteDestinationPage }) } };
   }
 }
 

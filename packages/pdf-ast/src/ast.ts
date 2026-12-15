@@ -368,6 +368,8 @@ export interface PdfLinkAnnotation {
   readonly uri?: string | undefined;
   readonly contents?: string | undefined;
   readonly destinationPage?: number | undefined;
+  /** Explicit GoToR page number; uri holds the remote file name. */
+  readonly remoteDestinationPage?: number | undefined;
 }
 
 export type PdfPaintOperation = {

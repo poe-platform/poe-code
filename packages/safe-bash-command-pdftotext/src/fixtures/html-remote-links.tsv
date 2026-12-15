@@ -1,0 +1,20 @@
+URI_PDF	chapter.pdf	chapter.pdf
+URI_WEB_PDF	https://example.test/manual.pdf	https://example.test/manual.pdf
+URI_HTML	https://example.test/page.html	https://example.test/page.html
+LOWER	chapter.pdf	chapter.html#2
+UPPER	chapter.PDF	chapter.html#1
+NAMED_STRING	chapter.pdf	chapter.pdf
+NAMED_NAME	chapter.PDF	chapter.PDF
+FILE_DICT	unicode.pdf	unicode.html#3
+UNICODE_ONLY	unicode.pdf	unicode.html#4
+UNIX	unix.pdf	unix.html#5
+DOS		
+MAC		
+MIXED	chapter.Pdf	chapter.Pdf#8
+OTHER_EXT	chapter.txt	chapter.txt#9
+ESCAPED	part&"two.pdf	part&"two.html#10
+SHORT	x	x#1
+INDIRECT	indirect.pdf	indirect.html#11
+MISSING_DEST		
+BAD_DEST		
+REMOTE_REF	ref.pdf	ref.html#1

@@ -1,0 +1,59 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Count 1 /Kids [3 0 R] >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 750] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R /Annots [<< /Type /Annot /Subtype /Link /Rect [18 695 270 715] /Border [0 0 0] /A << /S /URI /URI (chapter.pdf) >> >> << /Type /Annot /Subtype /Link /Rect [18 665 270 685] /Border [0 0 0] /A << /S /URI /URI (https://example.test/manual.pdf) >> >> << /Type /Annot /Subtype /Link /Rect [18 635 270 655] /Border [0 0 0] /A << /S /URI /URI (https://example.test/page.html) >> >> << /Type /Annot /Subtype /Link /Rect [18 605 270 625] /Border [0 0 0] /A << /S /GoToR /F (chapter.pdf) /D [1 /Fit] >> >> << /Type /Annot /Subtype /Link /Rect [18 575 270 595] /Border [0 0 0] /A << /S /GoToR /F (chapter.PDF) /D [0 /Fit] >> >> << /Type /Annot /Subtype /Link /Rect [18 545 270 565] /Border [0 0 0] /A << /S /GoToR /F (chapter.pdf) /D (intro) >> >> << /Type /Annot /Subtype /Link /Rect [18 515 270 535] /Border [0 0 0] /A << /S /GoToR /F (chapter.PDF) /D /intro >> >> << /Type /Annot /Subtype /Link /Rect [18 485 270 505] /Border [0 0 0] /A << /S /GoToR /F << /F (fallback.pdf) /UF (unicode.pdf) >> /D [2 /Fit] >> >> << /Type /Annot /Subtype /Link /Rect [18 455 270 475] /Border [0 0 0] /A << /S /GoToR /F << /UF (unicode.pdf) >> /D [3 /XYZ 0 0 0] >> >> << /Type /Annot /Subtype /Link /Rect [18 425 270 445] /Border [0 0 0] /A << /S /GoToR /F << /Unix (unix.pdf) >> /D [4 /FitH 0] >> >> << /Type /Annot /Subtype /Link /Rect [18 395 270 415] /Border [0 0 0] /A << /S /GoToR /F << /DOS (dos.pdf) >> /D [5 /FitV 0] >> >> << /Type /Annot /Subtype /Link /Rect [18 365 270 385] /Border [0 0 0] /A << /S /GoToR /F << /Mac (mac.pdf) >> /D [6 /FitB] >> >> << /Type /Annot /Subtype /Link /Rect [18 335 270 355] /Border [0 0 0] /A << /S /GoToR /F (chapter.Pdf) /D [7 /FitBH 0] >> >> << /Type /Annot /Subtype /Link /Rect [18 305 270 325] /Border [0 0 0] /A << /S /GoToR /F (chapter.txt) /D [8 /FitBV 0] >> >> << /Type /Annot /Subtype /Link /Rect [18 275 270 295] /Border [0 0 0] /A << /S /GoToR /F (part&"two.pdf) /D [9 /FitR 0 0 10 10] >> >> << /Type /Annot /Subtype /Link /Rect [18 245 270 265] /Border [0 0 0] /A << /S /GoToR /F (x) /D [0 /Fit] >> >> << /Type /Annot /Subtype /Link /Rect [18 215 270 235] /Border [0 0 0] /A << /S /GoToR /F 6 0 R /D 7 0 R >> >> << /Type /Annot /Subtype /Link /Rect [18 185 270 205] /Border [0 0 0] /A << /S /GoToR /F (missing.pdf) >> >> << /Type /Annot /Subtype /Link /Rect [18 155 270 175] /Border [0 0 0] /A << /S /GoToR /F (bad.pdf) /D [0 /Bogus] >> >> << /Type /Annot /Subtype /Link /Rect [18 125 270 145] /Border [0 0 0] /A << /S /GoToR /F (ref.pdf) /D [3 0 R /Fit] >> >>] >>
+endobj
+4 0 obj
+<< /Length 792 >>
+stream
+BT /F1 12 Tf 20 700 Td (URI_PDF) Tj ET
+BT /F1 12 Tf 20 670 Td (URI_WEB_PDF) Tj ET
+BT /F1 12 Tf 20 640 Td (URI_HTML) Tj ET
+BT /F1 12 Tf 20 610 Td (LOWER) Tj ET
+BT /F1 12 Tf 20 580 Td (UPPER) Tj ET
+BT /F1 12 Tf 20 550 Td (NAMED_STRING) Tj ET
+BT /F1 12 Tf 20 520 Td (NAMED_NAME) Tj ET
+BT /F1 12 Tf 20 490 Td (FILE_DICT) Tj ET
+BT /F1 12 Tf 20 460 Td (UNICODE_ONLY) Tj ET
+BT /F1 12 Tf 20 430 Td (UNIX) Tj ET
+BT /F1 12 Tf 20 400 Td (DOS) Tj ET
+BT /F1 12 Tf 20 370 Td (MAC) Tj ET
+BT /F1 12 Tf 20 340 Td (MIXED) Tj ET
+BT /F1 12 Tf 20 310 Td (OTHER_EXT) Tj ET
+BT /F1 12 Tf 20 280 Td (ESCAPED) Tj ET
+BT /F1 12 Tf 20 250 Td (SHORT) Tj ET
+BT /F1 12 Tf 20 220 Td (INDIRECT) Tj ET
+BT /F1 12 Tf 20 190 Td (MISSING_DEST) Tj ET
+BT /F1 12 Tf 20 160 Td (BAD_DEST) Tj ET
+BT /F1 12 Tf 20 130 Td (REMOTE_REF) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /F (indirect.pdf) >>
+endobj
+7 0 obj
+[10 /Fit]
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000002731 00000 n 
+0000003574 00000 n 
+0000003644 00000 n 
+0000003683 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+3708
+%%EOF

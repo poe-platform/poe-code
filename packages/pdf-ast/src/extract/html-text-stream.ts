@@ -1,7 +1,7 @@
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { mergeBBox } from "./text-glyphs.js";
 import type { ExtractTextOptions } from "./text.js";
-import { decodePdfString, decodeStoredPdfString, type PdfCosNode, type PdfCosDict } from "../ast.js";
+import { decodePdfString, decodeStoredPdfString, type PdfCosNode, type PdfCosDict, type PdfLinkAnnotation } from "../ast.js";
 import { readRawPdfDictionaryEntries, readPdfDictionaryValue } from "../content/stored-dictionary.js";
 import { PdfNameIndex } from "../cos/name-index.js";
 import type { PdfIndexStorage } from "../cos/object-index.js";
@@ -10,6 +10,8 @@ import type { PdfRawTextIndex, PdfStoredTextLine, PdfStoredTextWord } from "./ra
 
 export interface PdfHtmlPageTextOptions {
   readonly xml?: boolean;
+  /** Convert explicit remote PDF destinations to HTML file/page links. */
+  readonly convertPdfLinks?: boolean;
   /** Shared XML font identities across pages; the caller owns and closes this index. */
   readonly fontIndex?: PdfNameIndex;
   /** Emit flowing HTML lines instead of positioned paragraphs. */
@@ -28,6 +30,13 @@ export interface PdfHtmlPageTextOptions {
   /** Resolve internal page destinations; undefined leaves the linked text unwrapped. */
   readonly pageHref?: (pageNumber: number) => string | undefined;
 }
+export function htmlLinkUri(annotation: PdfLinkAnnotation, convertPdfLinks = false): string | undefined {
+  const { uri, remoteDestinationPage } = annotation;
+  if (!convertPdfLinks || uri === undefined || remoteDestinationPage === undefined) return uri;
+  const file = uri.endsWith(".pdf") || uri.endsWith(".PDF") ? uri.slice(0, -4) + ".html" : uri;
+  return `${file}#${remoteDestinationPage}`;
+}
+
 export function escapeHtmlXml(text: string): string {
   let valid = "";
   for (const char of text) {
@@ -141,7 +150,7 @@ export async function* streamHtmlPageText(document: PdfRetainedDocument, page: P
       for await (const annotation of page.annotations()) {
         signal?.throwIfAborted();
         const uri = annotation.destinationPage !== undefined && options.pageHref
-          ? options.pageHref(annotation.destinationPage) : annotation.uri;
+          ? options.pageHref(annotation.destinationPage) : htmlLinkUri(annotation, options.convertPdfLinks);
         if (!uri) continue;
         let rect = annotation.rect;
         if (options.textTransform) {

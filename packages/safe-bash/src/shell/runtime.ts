@@ -11262,7 +11262,9 @@ export class Runtime {
       } else if (part.kind === "variable" && (split || io.nameExpansionContext === "case" && part.quoted && selector && selector.kind !== "element" && selector.separator === "@") && expandMembers && (part.quoted || this.ifs(state) === "" || !memberPatternOperators.includes(part.operator ?? "")) && (selector && selector.kind !== "element" && !part.length && (selector.kind === "members" ? !part.quoted || selector.separator === "@" : selector.separator === "@" && (part.quoted || this.ifs(state) === "")) || (part.transform || memberPatternOperators.includes(part.operator ?? "")) && part.name === "@" || (defaultMembers && part.name === "@" || part.substring || ["#", "##", "%", "%%", "/", "//", "/#", "/%"].includes(part.operator ?? "") || !part.operator && !part.transform && !part.length) && !part.quoted && this.ifs(state) === "" && (part.name === "@" || part.name === "*"))) {
         const members = selector && selector.kind !== "element" ? await this.arrayMembers(part.name, state, io, selector.kind === "keys" || part.keys === true, part.substring) : part.substring ? await this.positionalSlice(part, state, partIO) : this.positionalValues(state);
         if (selector?.kind === "members" && !part.quoted && this.ifs(state) !== "" && !part.transform && (!part.operator || defaultMembers)) {
-          await appendSplit(await this.arrayJoin(requireArrays(state).owner, members, this.ifsSeparator(state, partIO)), true);
+          // Nested unquoted @ operands join with spaces before field splitting.
+          const separator = splitText && selector.separator === "@" ? " " : this.ifsSeparator(state, partIO);
+          await appendSplit(await this.arrayJoin(requireArrays(state).owner, members, separator), true);
           continue;
         }
         const patternScope = this.budget.values.scope();

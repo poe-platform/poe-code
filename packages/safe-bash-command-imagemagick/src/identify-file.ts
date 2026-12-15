@@ -9,7 +9,7 @@ import { identifyStoredHull } from "./identify-hull.js";
 import { identifyStoredMoments } from "./identify-moments.js";
 import { decodeFileImage, jpegPalette, pngInputMetadata } from "./image-raster.js";
 import { withImageInputs, type ImageFileInput, type ImageInputReader } from "./image-input.js";
-import { readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type SharpInputOptions, type ImageByteSource, type StoredRgbaImage, type ImageByteStorage } from "@poe-code/image-ast/portable";
+import { readImageMetadataFromSource, tryPdfMetadata, readImageMetadata, UnsupportedStoredResource, UnsupportedImageFormat, type ImageMetadata, type RetainedImageMetadata, type SharpInputOptions, type ImageByteSource, type StoredRgbaImage, type ImageByteStorage } from "@poe-code/image-ast/portable";
 import { PagedStorage } from "@poe-code/safe-fs/storage";
 import { FsError } from "@poe-code/safe-fs/contracts";
 import { resolvePath } from "safe-bash-contracts/path";
@@ -35,7 +35,7 @@ export interface IdentifyRaster {
     readonly image: StoredRgbaImage;
     readonly storage: ImageByteStorage;
 }
-export type IdentifyFileReader = (path: string, inputOptions: SharpInputOptions, verbose: boolean, custom?: (metadata: ImageMetadata, size: number, pixels: () => Promise<IdentifyRaster>) => Promise<string>, hullPrecision?: number, momentsPrecision?: number, statisticsPrecision?: number, rawInput?: (size: number) => ReturnType<typeof rawRasterInput>, transform?: (metadata: ImageMetadata, pixels: () => Promise<StoredRgbaImage>, storage: PagedStorage) => Promise<StoredRgbaImage | undefined>, describe?: (metadata: ImageMetadata, pixels: () => Promise<IdentifyRaster>) => Promise<string>, fullRead?: boolean) => Promise<IdentifyInspection | undefined>;
+export type IdentifyFileReader = (path: string, inputOptions: SharpInputOptions, verbose: boolean, custom?: (metadata: RetainedImageMetadata, size: number, pixels: () => Promise<IdentifyRaster>) => Promise<string>, hullPrecision?: number, momentsPrecision?: number, statisticsPrecision?: number, rawInput?: (size: number) => ReturnType<typeof rawRasterInput>, transform?: (metadata: ImageMetadata, pixels: () => Promise<StoredRgbaImage>, storage: PagedStorage) => Promise<StoredRgbaImage | undefined>, describe?: (metadata: ImageMetadata, pixels: () => Promise<IdentifyRaster>) => Promise<string>, fullRead?: boolean) => Promise<IdentifyInspection | undefined>;
 class ReadFailure extends Error {
     constructor(readonly reason: unknown) { super("Image read failed"); }
 }
@@ -111,6 +111,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                         {
                             try {
                                 let metadata: ImageMetadata, apngImage: StoredRgbaImage | undefined;
+                                let storedDelay: RetainedImageMetadata["storedDelay"];
                                 if (apng) {
                                     await readApng(checked, storage, signal, async (image, index, pages) => {
                                         if (index === (page ?? 0)) apngImage = { ...image, format: "apng", pages };
@@ -118,11 +119,13 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     if (!apngImage) throw new Error(`invalid image index ${page ?? 0}`);
                                     metadata = apngImage;
                                 } else try {
-                                    const { storedDelay: ignoredDelay, ...result } = !rawInput && retained.gif && (page !== undefined || retained.validated)
+                                    const { storedDelay: delay, ...result } = !rawInput && retained.gif && (page !== undefined || retained.validated)
                                         ? await retained.gif(page ?? 0, options)
-                                        : await readImageMetadataFromSource(checked, signal, options, storage);
+                                        : await readImageMetadataFromSource(checked, signal, options, retained.storage);
                                     if (result.format === "gif") {
-                                        retained.gif ??= await indexIdentifyGif(checked, retained.storage, signal, result);
+                                        // The delay table shares the retained input lifetime across frame inspections.
+                                        storedDelay = delay;
+                                        retained.gif ??= await indexIdentifyGif(checked, retained.storage, signal, { ...result, ...(delay ? { storedDelay: delay } : {}) });
                                         if (page === undefined) retained.validated = true;
                                     }
                                     metadata = identifyDisplayMetadata(result, heifCoder, heifCoder ? await checked.read(0, Math.min(16, size), io) : undefined);
@@ -143,7 +146,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     metadata = Object.assign({ ...raster, ...(transformed.isPalette && metadata.paletteSize !== undefined ? { paletteSize: metadata.paletteSize } : {}), format: metadata.format, ...(metadata.pages === undefined ? {} : { pages: metadata.pages }) }, { [magickInput]: { originalWidth: metadata.width, originalHeight: metadata.height } });
                                 }
                                 if (custom)
-                                    return { metadata, size, formatted: await custom(metadata, size, async () => ({ image: transformed ?? apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage })) };
+                                    return { metadata, size, formatted: await custom(storedDelay && !transformed ? { ...metadata, storedDelay } : metadata, size, async () => ({ image: transformed ?? apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options), storage })) };
                                 if (fullRead && !verbose && !transformed && !apngImage) await decodeFileImage(checked, storage, fs, cwd, signal, options);
                                 const image = verbose ? transformed ?? apngImage ?? await decodeFileImage(checked, storage, fs, cwd, signal, options) : undefined;
                                 const statistics = image ? await identifyStoredStatistics(image, storage, statisticsPrecision ?? 6, signal) : undefined;

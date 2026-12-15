@@ -1,8 +1,8 @@
 import { yieldTurn } from "safe-bash-contracts/yield";
-import { readImageMetadataFromSource, type ImageByteSource, type ImageByteStorage, type ImageMetadata, type RetainedImageMetadata, type SharpInputOptions } from "@poe-code/image-ast/portable";
+import { readImageMetadataFromSource, type ImageByteSource, type ImageByteStorage, type RetainedImageMetadata, type SharpInputOptions } from "@poe-code/image-ast/portable";
 
 /** Retain only frame ranges; encoded data stays in the invocation's owned source. */
-export async function indexIdentifyGif(source: ImageByteSource, storage: ImageByteStorage, signal: AbortSignal, metadata: ImageMetadata) {
+export async function indexIdentifyGif(source: ImageByteSource, storage: ImageByteStorage, signal: AbortSignal, metadata: RetainedImageMetadata) {
     const io = { signal };
     const header = await source.read(0, 13, io);
     const start = 13 + (header[10]! & 128 ? 3 * (1 << ((header[10]! & 7) + 1)) : 0);
@@ -57,6 +57,6 @@ export async function indexIdentifyGif(source: ImageByteSource, storage: ImageBy
             return bytes;
         } };
         const { storedDelay: ignoredDelay, loop: ignoredLoop, ...result } = await readImageMetadataFromSource(frame, signal, { ...options, page: 0 }, storage);
-        return { ...result, pages, size: source.size, ...(metadata.loop === undefined ? {} : { loop: metadata.loop }) };
+        return { ...result, ...(metadata.storedDelay ? { storedDelay: metadata.storedDelay } : {}), pages, size: source.size, ...(metadata.loop === undefined ? {} : { loop: metadata.loop }) };
     };
 }

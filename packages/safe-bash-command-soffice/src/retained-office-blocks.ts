@@ -111,6 +111,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
   private readonly sharedBottomMargins: IntegerTable;
   private readonly tableBorders: IntegerTable;
   private readonly cells: IntegerTable;
+  private readonly cellBackgrounds: IntegerTable;
   private readonly cellLayouts: IntegerTable;
   private readonly cellParagraphs: IntegerTable;
   private readonly cellAlignments: IntegerTable;
@@ -143,6 +144,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     this.cellParagraphs = new IntegerTable(storage);
     this.cellAlignments = new IntegerTable(storage);
     this.cellBorders = new IntegerTable(storage);
+    this.cellBackgrounds = new IntegerTable(storage);
     this.cellVerticals = new IntegerTable(storage);
     this.cellColSpans = new IntegerTable(storage);
     this.cellRowSpans = new IntegerTable(storage);
@@ -643,7 +645,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     await this.cellParagraphs.set(BigInt(this.cellCount * 2), BigInt(span.position));
     await this.cellParagraphs.set(BigInt(this.cellCount * 2 + 1), BigInt(span.size));
   }
-  async cell(span: SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number; alignments?: SofficeSnapshot}, numeric = false, text = !numeric, fill?: string, direction?: "tbRl" | "btLr", layout?: SofficeSnapshot, vertical?: DocxCellVertical, colSpan = 1, borders?: OdpCellBorders, rowSpan = 1): Promise<void> {
+  async cell(span: SofficeSnapshot & {styles?: SofficeSnapshot; trim?: number; alignments?: SofficeSnapshot}, numeric = false, text = !numeric, fill?: string, direction?: "tbRl" | "btLr", layout?: SofficeSnapshot, vertical?: DocxCellVertical, colSpan = 1, borders?: OdpCellBorders, rowSpan = 1, background: string | null = fill ?? null): Promise<void> {
     if (borders) {
       const bytes = new TextEncoder().encode(JSON.stringify(borders));
       await this.cellBorders.set(BigInt(this.cellCount * 2), BigInt(await this.storage.append(bytes)));
@@ -676,6 +678,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     await this.cells.set(BigInt(this.cellCount * 8 + 5), BigInt(span.trim ?? 0));
     if (fill !== undefined) await this.cells.set(BigInt(this.cellCount * 8 + 6), BigInt(Number.parseInt(fill, 16)) + 1n);
     if (direction) await this.cells.set(BigInt(this.cellCount * 8 + 7), direction === "tbRl" ? 1n : 2n);
+    if (background !== null) await this.cellBackgrounds.set(BigInt(this.cellCount), BigInt(Number.parseInt(background, 16)) + 1n);
     this.cellCount++;
   }
   async endRow(count = this.cellCount - this.rowFirst, repeatHeader = false, exactHeight?: number, minimumHeight?: number, sharedTopMargin?: number, bottomMargin?: number): Promise<void> {
@@ -691,8 +694,9 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     for (let cell = this.rowFirst; cell < this.cellCount; cell++) columns += Number(await this.cellColSpans.get(BigInt(cell)) || 1n) - 1;
     this.columns = Math.max(this.columns, columns); this.rowFirst = this.cellCount;
   }
-  async endTable(preserveEmpty = false, rows = this.rowCount - this.tableFirst, columnWidths?: number[], borders?: DocxTableBorders, indent = 0, alignment = 0n, bidiVisual = false): Promise<void> {
+  async endTable(preserveEmpty = false, rows = this.rowCount - this.tableFirst, columnWidths?: number[], borders?: DocxTableBorders, indent = 0, alignment = 0n, bidiVisual = false, background?: string): Promise<void> {
     if (!preserveEmpty && rows === 0) return;
+    if (background !== undefined) await this.fills.set(BigInt(this.count), BigInt(Number.parseInt(background, 16)) + 1n);
     if (this.cellBorderModel) await this.tableBorderModels.set(BigInt(this.count), this.cellBorderModel === "separating" ? 1n : 2n);
     if (bidiVisual) await this.tableBidiVisuals.set(BigInt(this.count), 1n);
     if (alignment) await this.tableAlignments.set(BigInt(this.count), alignment);
@@ -826,7 +830,7 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     if (await this.blocks.get(BigInt(block)) !== 2n) return undefined;
     const first = Number(await this.blocks.get(BigInt(block + 1))), rows = Number(await this.blocks.get(BigInt(block + 2))), columns = Number(await this.blocks.get(BigInt(block + 3)));
     const minimumRowHeights = this.minimumRowHeights, sharedTopMargins = this.sharedTopMargins;
-    const cellRowSpans = this.cellRowSpans;
+    const cellRowSpans = this.cellRowSpans, cellBackgrounds = this.cellBackgrounds;
     const rowTable = this.rows, cellTable = this.cells, read = this.read.bind(this), readStyles = this.readStyles.bind(this), readComments = this.readComments.bind(this);
     let headerRows = 0;
     while (headerRows < rows && await rowTable.get(BigInt((first + headerRows) * 4 + 2)) === 1n) {
@@ -852,7 +856,8 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
     const indent = indentBytes ? new DataView(indentBytes.buffer, indentBytes.byteOffset, 8).getFloat64(0) : 0;
     const alignment = await this.tableAlignments.get(BigInt(snapshot.firstBlock + index));
     const borderModel = await this.tableBorderModels.get(BigInt(snapshot.firstBlock + index));
-    return { rows, columns, headerRows, borders, columnWidths, indent, bidiVisual: await this.tableBidiVisuals.get(BigInt(snapshot.firstBlock + index)) === 1n, cellBorderModel: borderModel === 1n ? "separating" : borderModel === 2n ? "collapsing" : undefined, alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
+    const background = await this.fills.get(BigInt(snapshot.firstBlock + index));
+    return { rows, columns, headerRows, borders, columnWidths, indent, background: background ? (background - 1n).toString(16).padStart(6, "0") : undefined, bidiVisual: await this.tableBidiVisuals.get(BigInt(snapshot.firstBlock + index)) === 1n, cellBorderModel: borderModel === 1n ? "separating" : borderModel === 2n ? "collapsing" : undefined, alignment: alignment === 1n ? "center" : alignment === 2n ? "right" : "left",
       ...(hasCellBorders ? {async cellBorders(row: number, column: number): Promise<OdpCellBorders> {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const size = Number(await cellBorders.get(BigInt(cell * 2 + 1)));
@@ -1000,6 +1005,11 @@ export class RetainedOfficeBlocks implements RetainedTextBlocks {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
         const value = await cellTable.get(BigInt(cell * 8 + 7));
         return value === 1n ? "tbRl" : value === 2n ? "btLr" : undefined;
+      },
+      async cellBackground(row, column) {
+        const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;
+        const value = await cellBackgrounds.get(BigInt(cell));
+        return value ? (value - 1n).toString(16).padStart(6, "0") : undefined;
       },
       async fill(row, column) {
         const cell = Number(await rowTable.get(BigInt((first + row) * 4))) + column;

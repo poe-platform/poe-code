@@ -121,6 +121,9 @@ export interface RetainedTable {
   sharedBottomMargin?(row: number): Promise<number | undefined>;
   direction?(row: number, column: number): Promise<"tbRl" | "btLr" | undefined>;
   fill?(row: number, column: number): Promise<string | undefined>;
+  /** Editable layers, separate from the composited fill used for painting. */
+  readonly background?: string | undefined;
+  cellBackground?(row: number, column: number): Promise<string | undefined>;
   minimumRowHeight?(row: number): Promise<number>;
   /** Collapsed-row content inset; authored cell margins remain unchanged. */
   sharedTopMargin?(row: number): Promise<number | undefined>;

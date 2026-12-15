@@ -762,7 +762,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
       const width = table.columnWidths?.reduce((total, width) => total + width, 0);
       const leftBorder = resolveDocxTableBorder(table.borders?.left, table.rows ? (await table.cellBorders?.(0, 0))?.left : undefined);
       const left = table.alignment === "left" ? table.indent : (leftBorder?.width ?? 0) / 2;
-      const tableStyle = await style("table", `<style:table-properties${!bodyStarted ? pageNumber : ""} table:align="${table.alignment ?? "left"}"${table.bidiVisual ? ' style:writing-mode="rl-tb"' : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}${left ? ` fo:margin-left="${left}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
+      const tableStyle = await style("table", `<style:table-properties${table.background ? ` fo:background-color="#${table.background}"` : ""}${!bodyStarted ? pageNumber : ""} table:align="${table.alignment ?? "left"}"${table.bidiVisual ? ' style:writing-mode="rl-tb"' : ""}${breakBefore ? ` fo:break-before="${breakBefore}"` : ""}${left ? ` fo:margin-left="${left}pt"` : ""} table:border-model="${table.cellBorderModel ?? "collapsing"}"${width === undefined ? "" : ` style:width="${width}pt"`}/>`, pendingMaster);
       await append(body, `<table:table table:name="Table${block}" table:style-name="${tableStyle}">`);
       for (let column = 0; column < table.columns; column++) {
         const width = columns?.[column];
@@ -801,7 +801,7 @@ export async function retainTextOdt(storage: PagedStorage, document: RetainedOff
           const padding = margins ? `fo:padding-top="${margins.paddingTop ?? margins.top}pt" fo:padding-right="${margins.right ?? 0}pt" fo:padding-bottom="${margins.bottom}pt" fo:padding-left="${margins.left ?? 0}pt"` : 'fo:padding="0pt"';
           const direction = await table.direction?.(row, column);
           const writingMode = direction === "tbRl" ? ' style:writing-mode="tb-rl"' : direction === "btLr" ? ' loext:writing-mode="bt-lr"' : "";
-          const fill = await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties ${padding} style:vertical-align="${margins?.alignment === "center" ? "middle" : margins?.alignment ?? "top"}"${writingMode}${borders}${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
+          const fill = table.cellBackground ? await table.cellBackground(row, column) : await table.fill?.(row, column), name = await style("table-cell", `<style:table-cell-properties ${padding} style:vertical-align="${margins?.alignment === "center" ? "middle" : margins?.alignment ?? "top"}"${writingMode}${borders}${fill ? ` fo:background-color="#${fill}"` : ""}/>`);
           await append(body, `<table:table-cell table:style-name="${name}" office:value-type="string"${colSpan > 1 ? ` table:number-columns-spanned="${colSpan}"` : ""}${rowSpan > 1 ? ` table:number-rows-spanned="${rowSpan}"` : ""}>`);
           const iterator = table.images?.(row, column)[Symbol.asyncIterator]();
           const pictures = iterator ? {iterator, next: await iterator.next(), offset: 0, paragraph: 0} : undefined;

@@ -2348,7 +2348,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const inheritedAlignment = await tableProperties?.cellAlignments.get(BigInt(cell.first));
               if (inheritedAlignment === 1n || inheritedAlignment === 2n) vertical.alignment = inheritedAlignment === 1n ? "center" : "bottom";
               let hideMark = false;
-              const inheritedFill = await tableProperties?.fills.get(BigInt(cell.first)) ?? await tableProperties?.fills.get(BigInt(row.first)) ?? tableFill;
+              const inheritedCellFill = await tableProperties?.fills.get(BigInt(cell.first)) ?? await tableProperties?.fills.get(BigInt(row.first));
+              let cellBackground = inheritedCellFill ? (Number(inheritedCellFill) - 1).toString(16).padStart(6, "0") : undefined;
+              const inheritedFill = inheritedCellFill ?? tableFill;
               let fill = inheritedFill ? (Number(inheritedFill) - 1).toString(16).padStart(6, "0") : undefined;
               const inheritedDirection = await tableProperties?.directions.get(BigInt(cell.first));
               let direction: "tbRl" | "btLr" | undefined = inheritedDirection === 1n ? "tbRl" : inheritedDirection === 2n ? "btLr" : undefined;
@@ -2379,7 +2381,9 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
                   let themed = false;
                   for (const name of ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"])
                     if (await xml.attribute(shading, name)) themed = true;
-                  fill = docxShading(await attribute("val"), await attribute("fill"), await attribute("color"), themed, "cell", fill, tableBackground);
+                  const value = await attribute("val"), background = await attribute("fill"), color = await attribute("color");
+                  fill = docxShading(value, background, color, themed, "cell", fill, tableBackground);
+                  cellBackground = docxShading(value, background, color, themed, "cell", cellBackground);
                 }
               }
               const paragraphs = new RetainedSpans(storage, signal);
@@ -2455,7 +2459,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               const cellText = await text(content, true, content, false, true, docxCellTextColor(fill));
               hideEmptyRowMarks &&= hideMark && verticalMerge === undefined && paragraphs.count <= 1 && cellText.size === 0;
               bottomMargin = Math.max(bottomMargin, vertical.bottom);
-              await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan, cellBorders, Number(await rowSpans.get(BigInt(cell.first)) ?? 1n)); cells += colSpan;
+              await documentBlocks.cell(cellText, false, true, fill, direction, layout, vertical, colSpan, cellBorders, Number(await rowSpans.get(BigInt(cell.first)) ?? 1n), cellBackground ?? null); cells += colSpan;
             } else if (markup) {
               if (!cells) {
                 if (!rows) await table.add(await literal(html ? `<table${tableFill ? ` style="background-color:#${Number(tableFill - 1n).toString(16).padStart(6, "0").toUpperCase()}"` : ""}>\n` : "<w:tbl>"));
@@ -2532,7 +2536,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           const pointer = await tableProperties?.indents.get(BigInt(block.first));
           const bytes = pointer === undefined ? undefined : await storage.read(Number(pointer), 8);
           const indent = bytes ? new DataView(bytes.buffer, bytes.byteOffset, 8).getFloat64(0) : 0;
-          await documentBlocks.endTable(false, undefined, columnWidths, borders, indent, await tableProperties?.alignments.get(BigInt(block.first)), await tableProperties?.bidiVisuals.get(BigInt(block.first)) === 1n);
+          await documentBlocks.endTable(false, undefined, columnWidths, borders, indent, await tableProperties?.alignments.get(BigInt(block.first)), await tableProperties?.bidiVisuals.get(BigInt(block.first)) === 1n, tableBackground);
         }
         if (rows) {
           if (markup) { await table.add(await literal(html ? "</table>\n" : "</w:tbl>")); await output.add(await table.finish()); }

@@ -48,7 +48,7 @@ export function xlsxConditionalRegions(book: Workbook, sheet: Sheet, context: Ca
         check(pattern, ["patternType"], ["fgColor", "bgColor"]);
         if (pattern.attributes.patternType !== "solid") return unsupported(`fill pattern '${pattern.attributes.patternType}'`);
         style.Shade = 1;
-        for (const c of pattern.children) style[c.name === "fgColor" ? "PatternColor" : "Back"] = color(c);
+        for (const c of pattern.children) style[c.name === "fgColor" ? "Back" : "PatternColor"] = color(c);
       } else {
         check(part, [], ["b", "i", "sz", "u", "name", "color"]);
         const font: Record<string, string> = {};

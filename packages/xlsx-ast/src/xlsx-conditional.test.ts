@@ -41,3 +41,10 @@ it("honors the exporter's resource and cancellation checks", () => {
   const controller = new AbortController(); controller.abort(new Error("cancelled"));
   expect(() => xlsxConditionalRegions(book, book.sheets[0]!, { ...context, signal: controller.signal }, () => controller.signal.throwIfAborted())).toThrow("cancelled");
 });
+it("maps solid differential foregrounds to the shared background field", () => {
+  const book = workbook();
+  const filled: Workbook = { ...book, unsupportedRecords: [{ source: "xlsx", kind: "dxfs", disposition: "retained", data: node("dxfs", {}, [
+    node("dxf", {}, [node("fill", {}, [node("patternFill", { patternType: "solid" }, [node("fgColor", { rgb: "FF00CC00" }), node("bgColor", { rgb: "FFFF0000" })])])])]) }] };
+  const region = metadataNode(xlsxConditionalRegions(filled, filled.sheets[0]!, context, () => {})[0])!;
+  expect(region.children[0]!.children[0]!.children[1]!.attributes).toEqual({ Shade: "1", Back: "0000:CCCC:0000", PatternColor: "FFFF:0000:0000" });
+});

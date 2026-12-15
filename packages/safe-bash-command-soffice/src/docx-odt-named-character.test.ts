@@ -25,10 +25,10 @@ function inspect(output: Uint8Array) {
   });
   return {common, bindings, text: text(body), nodes};
 }
-function document(font: string, mode: string, direct = "", parentColor = "", childColor = "", parentSize = "", childSize = "", parentFont = "", childFont = "") {
+function document(font: string, mode: string, direct = "", parentColor = "", childColor = "", parentSize = "", childSize = "", parentFont = "", childFont = "", parentUnderline = "", childUnderline = "") {
   const ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
   return createStoredZipArchive({
-    "word/styles.xml": encode(`<w:styles ${ns}>${parentFont ? `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr></w:rPrDefault></w:docDefaults>` : ""}<w:style w:type="character" w:styleId="Parent"><w:name w:val="Custom &amp; Character"/>${parentColor || parentSize || parentFont ? `<w:rPr>${parentFont ? `<w:rFonts w:ascii="${parentFont}" w:hAnsi="${parentFont}"/>` : ""}${parentColor ? `<w:color w:val="${parentColor}"/>` : ""}${parentSize ? `<w:sz w:val="${parentSize}"/>` : ""}</w:rPr>` : ""}</w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child Character"/><w:basedOn w:val="Parent"/>${childColor || childSize || childFont ? `<w:rPr>${childFont ? `<w:rFonts w:ascii="${childFont}" w:hAnsi="${childFont}"/>` : ""}${childColor ? `<w:color w:val="${childColor}"/>` : ""}${childSize ? `<w:sz w:val="${childSize}"/>` : ""}</w:rPr>` : ""}</w:style></w:styles>`),
+    "word/styles.xml": encode(`<w:styles ${ns}>${parentFont ? `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${font}" w:hAnsi="${font}"/></w:rPr></w:rPrDefault></w:docDefaults>` : ""}<w:style w:type="character" w:styleId="Parent"><w:name w:val="Custom &amp; Character"/>${parentColor || parentSize || parentFont || parentUnderline ? `<w:rPr>${parentUnderline ? `<w:u w:val="${parentUnderline}"/>` : ""}${parentFont ? `<w:rFonts w:ascii="${parentFont}" w:hAnsi="${parentFont}"/>` : ""}${parentColor ? `<w:color w:val="${parentColor}"/>` : ""}${parentSize ? `<w:sz w:val="${parentSize}"/>` : ""}</w:rPr>` : ""}</w:style><w:style w:type="character" w:styleId="Child"><w:name w:val="Child Character"/><w:basedOn w:val="Parent"/>${childColor || childSize || childFont || childUnderline ? `<w:rPr>${childUnderline ? `<w:u w:val="${childUnderline}"/>` : ""}${childFont ? `<w:rFonts w:ascii="${childFont}" w:hAnsi="${childFont}"/>` : ""}${childColor ? `<w:color w:val="${childColor}"/>` : ""}${childSize ? `<w:sz w:val="${childSize}"/>` : ""}</w:rPr>` : ""}</w:style></w:styles>`),
     "word/document.xml": encode(`<w:document ${ns}><w:body><w:p>${["AV ", "VA", " AV"].map((value, index) => `<w:r><w:rPr>${mode === "all" || index === 1 && mode !== "none" ? `<w:rStyle w:val="${mode === "child" ? "Child" : mode === "missing" ? "Missing" : "Parent"}"/>` : ""}${font && !parentFont ? `<w:rFonts w:ascii="${font}" w:hAnsi="${font}"/>${parentSize ? "" : '<w:sz w:val="24"/>'}` : ""}${direct}</w:rPr><w:t xml:space="preserve">${value}</w:t></w:r>`).join("")}</w:p></w:body></w:document>`)
   });
 }
@@ -95,7 +95,7 @@ it("ignores historical assignments and does not bind a paragraph style as a char
 for (const mode of ["file", "command", "storage", "cancel storage", "cancel publication", "input limit", "output limit"] as const)
 it(`keeps named character style output bounded and atomic (${mode})`, async t => {
   const backing = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = document("Arial", "child", "", "0000FF", "", "36", "", "Courier New"), saved = encode("previous ODT"), scratch = new Set<unknown>();
+  const input = document("Arial", "child", "", "0000FF", "", "36", "", "Courier New", "", "single"), saved = encode("previous ODT"), scratch = new Set<unknown>();
   let opened = 0, diagnostic = "", reached = false;
   const write = PagedStorage.prototype.write;
   t.mock.method(PagedStorage.prototype, "write", async function(this: PagedStorage, position: number, bytes: Uint8Array) {
@@ -133,6 +133,9 @@ it(`keeps named character style output bounded and atomic (${mode})`, async t =>
       assert.equal(attr(parent.children[0]!, "font-family"), "Courier New");
       assert.equal(attr(automatic.children[0]!, "font-family"), undefined);
       assert.equal(attr(automatic.children[0]!, "font-size"), undefined);
+      assert.equal(attr(parent.children[0]!, "text-underline-style"), "solid");
+      assert.equal(attr(parent.children[0]!, "text-underline-type"), "single");
+      assert.equal(attr(automatic.children[0]!, "text-underline-style"), undefined);
     } else {
       if (mode === "storage") {assert.equal((await pending).exitCode, 1); assert.ok(diagnostic.includes("conversion failed: storage"), diagnostic);}
       else await assert.rejects(async () => await pending, error => mode.endsWith("limit") ? error instanceof RangeError : error === failure);
@@ -249,4 +252,34 @@ it("preserves the resolved family when named and paragraph Latin slots differ", 
   const inner = result.bindings[0]!.node.children[0]!;
   const automatic = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(inner, "style-name"))!;
   assert.equal(attr(automatic.children[0]!, "font-family"), "Arial");
+});
+
+// Recorded WASM 2.7.2 controls: parent/child underline edits must reach only
+// inherited text. Equal direct values are still authored overrides.
+for (const font of ["Arial", "Times New Roman", "Courier New"])
+for (const mode of ["middle", "all", "child", "direct-override", "child-override", "none", "direct-same", "direct-none", "child-none", "dotted"])
+it(`keeps named character underline editable (${font}, ${mode})`, async () => {
+  const child = mode === "child" || mode === "child-override" || mode === "child-none";
+  const direct = mode === "direct-override" ? "double" : mode === "direct-same" ? "single" : mode === "direct-none" ? "none" : "";
+  const childUnderline = mode === "child-override" ? "double" : mode === "child-none" ? "none" : "";
+  const result = inspect(await convert(document(font, child ? "child" : mode,
+    direct ? `<w:u w:val="${direct}"/>` : "", "", "", "", "", "", "", mode === "dotted" ? "dotted" : "single", childUnderline)));
+  assert.equal(result.text, "AV VA AV");
+  if (mode === "none") {assert.equal(result.common.length, 0); assert.equal(result.bindings.length, 0); return;}
+  const parent = result.common.find(node => attr(node, "display-name") === "Custom & Character")!;
+  assert.ok(parent);
+  assert.equal(parent.children[0] && attr(parent.children[0], "text-underline-style"), mode === "dotted" ? "dotted" : "solid");
+  assert.equal(attr(parent.children[0]!, "text-underline-type"), "single");
+  const namedChild = result.common.find(node => attr(node, "display-name") === "Child Character");
+  if (child) {
+    assert.ok(namedChild);
+    assert.equal(attr(namedChild, "parent-style-name"), attr(parent, "name"));
+    assert.equal(namedChild.children[0] && attr(namedChild.children[0], "text-underline-style"), childUnderline === "none" ? "none" : childUnderline ? "solid" : undefined);
+    assert.equal(namedChild.children[0] && attr(namedChild.children[0], "text-underline-type"), childUnderline === "double" ? "double" : undefined);
+  }
+  assert.deepEqual(result.bindings.map(binding => binding.text), [mode === "all" ? "AV VA AV" : "VA"]);
+  const inner = result.bindings[0]!.node.children[0]!;
+  const automatic = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(inner, "style-name"))!;
+  assert.equal(attr(automatic.children[0]!, "text-underline-style"), direct === "none" ? "none" : direct ? "solid" : undefined);
+  assert.equal(attr(automatic.children[0]!, "text-underline-type"), direct === "double" ? "double" : direct === "single" ? "single" : undefined);
 });

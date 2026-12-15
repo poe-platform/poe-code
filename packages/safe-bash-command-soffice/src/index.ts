@@ -3931,6 +3931,7 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", man
     const css = [
       b.alignment === "center" || b.alignment === "right" ? `text-align:${b.alignment}` : "",
       b.indent?.left ? `margin-left:${b.indent.left}pt` : "",
+      b.indent?.right ? `margin-right:${b.indent.right}pt` : "",
       b.indent?.firstLine ? `text-indent:${b.indent.firstLine}pt` : ""
     ].filter(Boolean).join(";");
     const style = css ? ` style="${css}"` : "";

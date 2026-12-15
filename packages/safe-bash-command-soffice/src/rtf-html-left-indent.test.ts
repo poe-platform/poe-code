@@ -54,7 +54,7 @@ for (const route of ["async", "file"] as const) for (const sample of cases) it(`
 
 for (const mode of ["budget", "cancel", "write"] as const) it(`keeps indented HTML output atomic on ${mode}`, async () => {
   const fs = createMemoryFuseFileSystem(), controller = new AbortController(), failure = new Error(mode);
-  const input = new TextEncoder().encode(String.raw`{\rtf1\li720\fi360 Before\par {\li1440\fi-360 Target\par }After}`), saved = new TextEncoder().encode("saved");
+  const input = new TextEncoder().encode(String.raw`{\rtf1\li720\fi360\ri720 Before\par {\li1440\fi-360\ri1440 Target\par }After}`), saved = new TextEncoder().encode("saved");
   await writeFuseFile(fs, "/input.rtf", input);
   await writeFuseFile(fs, "/input.html", saved);
   const args = ["--convert-to", "html", "/input.rtf"], files = new Map([["/input.rtf", input]]);

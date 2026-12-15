@@ -85,7 +85,7 @@ it(`keeps page-story backgrounds, decorations and cells at their layout origins 
     for (const rect of backgrounds) assert.equal(rect.x, 90, "highlight uses the layout origin");
     const lines = display.paths.filter(p => p.strokeColor).map(p => p.segments[0]!);
     assert.equal(lines.length, 4, "underline and strike on both lines");
-    for (const line of lines) {assert.equal(line.kind, "move"); if (line.kind === "move") assert.equal(line.x, 90);}
+    assert.deepEqual(lines.map(line => line.kind === "move" ? line.x : undefined), [90.1, 90, 90.1, 90], "underlines follow glyph origins; strikes keep layout origins");
     assert.deepEqual(files.get("/input.docx"), input);
     assert.deepEqual(await readFuseFile(fs, "/input.docx"), input);
   } finally {await fs.destroy();}

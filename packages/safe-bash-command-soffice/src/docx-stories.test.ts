@@ -107,15 +107,15 @@ for (const mode of modes) it(`preserves direct run formatting in every DOCX page
     const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
     for (const kind of ["header", "footer"]) {
       const story = glyphs.filter(glyph => kind === "header" ? glyph.baselineY > 720 : glyph.baselineY < 70);
-      const expected = [[`${variant} ${kind} `, "Helvetica", [0, 0, 0]], ["RED bold", "Helvetica-Bold", [255, 0, 0]],
-        [" plain ", "Helvetica", [0, 0, 0]], ["Green", "Helvetica", [0, 255, 0]], [" auto history", "Helvetica", [0, 0, 0]]] as const;
+      const expected = [[`${variant} ${kind} `, "Carlito-Regular", [0, 0, 0]], ["RED bold", "Carlito-Bold", [255, 0, 0]],
+        [" plain ", "Carlito-Regular", [0, 0, 0]], ["Green", "Carlito-Regular", [0, 255, 0]], [" auto history", "Carlito-Regular", [0, 0, 0]]] as const;
       assert.deepEqual(story.map(g => [g.unicode, g.fontName, [g.color.r, g.color.g, g.color.b].map(c => Math.round(c * 255))]),
         expected.flatMap(([text, font, color]) => Array.from(text).map(char => [char, font, color])));
       for (let index = 1; index < story.length; index++) assert.ok(story[index]!.bbox[0] >= story[index - 1]!.bbox[2] - 0.01, "adjacent runs do not overlap");
     }
     const body = glyphs.filter(glyph => glyph.baselineY >= 70 && glyph.baselineY <= 720);
     assert.equal(body.map(glyph => glyph.unicode).join(""), ["Alpha overview", "Beta details", "Gamma conclusion"][page]);
-    assert.ok(body.every(glyph => glyph.fontName === "Helvetica" && glyph.color.r === 0 && glyph.color.g === 0 && glyph.color.b === 0));
+    assert.ok(body.every(glyph => glyph.fontName === "Carlito-Regular" && glyph.color.r === 0 && glyph.color.g === 0 && glyph.color.b === 0));
   }
 });
 
@@ -131,11 +131,11 @@ for (const mode of modes) it(`measures and wraps bold DOCX story runs without le
     const glyphs = pdf.getPage(page).evaluateDisplayList().glyphs;
     const red = glyphs.filter(g => g.color.r === 1 && g.color.g === 0 && g.color.b === 0);
     assert.equal(red.filter(g => g.unicode.trim()).map(g => g.unicode).join(""), Array.from(text + "End").filter(c => c.trim()).join(""));
-    assert.ok(red.every(g => g.fontName === "Helvetica-Bold" && g.bbox[0] >= 90 && g.bbox[2] <= 540.01));
+    assert.ok(red.every(g => g.fontName === "Carlito-Bold" && g.bbox[0] >= 90 && g.bbox[2] <= 540.01));
     assert.ok(new Set(red.map(g => g.baselineY)).size > 2);
     const after = glyphs.filter(g => g.baselineY === red.at(-1)!.baselineY).slice(-5);
     assert.equal(after.map(g => g.unicode).join(""), "After");
-    assert.ok(after.every(g => g.fontName === "Helvetica" && g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
+    assert.ok(after.every(g => g.fontName === "Carlito-Regular" && g.color.r === 0 && g.color.g === 0 && g.color.b === 0));
     assert.ok(after[0]!.bbox[0] >= red.at(-1)!.bbox[2] - 0.01);
   }
 });
@@ -325,6 +325,8 @@ for (const mode of ["sync", "retained"] as const) for (const complex of [false, 
 for (const mode of ["sync", "retained"] as const) {
   it(`repaginates when a wider field wraps the header (${mode})`, async () => {
     const entries = Object.fromEntries(readZipArchiveEntries(pageFields("header", false, 12)));
+    // Fix the measurement font so this wrapping boundary does not depend on DOCX defaults.
+    entries["word/styles.xml"] = new TextEncoder().encode(`<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`);
     const font = PdfDocument.create().embedStandardFont("Helvetica");
     let prefix = "";
     while (font.widthOfTextAtSize(prefix + "x Page 1 of 1 end", 11) <= 450) prefix += "x";

@@ -183,6 +183,8 @@ pub use png_pixels::{crop_png, orient_png, resize_png};
 pub(in crate::commands) mod drawing_image_data;
 #[path = "qpdf_argfiles.rs"]
 mod qpdf_argfiles;
+#[path = "png_ping.rs"]
+mod png_ping;
 #[path = "sips_geometry.rs"]
 mod sips_geometry;
 #[path = "sips_properties.rs"]
@@ -15617,6 +15619,7 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
     }
     let mut fmt_opt: Option<String> = None;
     let mut verbose = false;
+    let mut ping = false;
     let mut files: Vec<String> = Vec::new();
     let mut i = 0usize;
     while i < args.len() {
@@ -15638,6 +15641,7 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             continue;
         }
         if a == "-ping" || a == "--ping" {
+            ping = true;
             i += 1;
             continue;
         }
@@ -15656,16 +15660,28 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
         let operand = identify::operand(f);
         let full = crate::vfs::path::absolute_operand(cwd, operand.0);
         let data = if operand.0 == "-" {
-            Ok(crate::vfs::stream_string_to_bytes(stdin))
+            let bytes = crate::vfs::stream_string_to_bytes(stdin);
+            let size = bytes.len();
+            Ok((bytes, size))
+        } else if ping {
+            png_ping::read_operand(fs, budget, &full)
         } else {
-            crate::commands::collect_operand(fs, budget, &full)
+            crate::commands::collect_operand(fs, budget, &full).map(|bytes| {
+                let size = bytes.len();
+                (bytes, size)
+            })
         };
-        let Ok(bytes) = data else {
-            err_buf.push_str(&format!(
-                "identify: unable to open image '{f}': No such file or directory\n"
-            ));
-            exit_code = 1;
-            continue;
+        let (bytes, size) = match data {
+            Ok(data) => data,
+            Err(reason) => {
+                if !ping || reason.starts_with("ENOENT:") {
+                    err_buf.push_str(&format!("identify: unable to open image '{f}': No such file or directory\n"));
+                } else {
+                    err_buf.push_str(&format!("identify: unable to read image '{f}': {reason}\n"));
+                }
+                exit_code = 1;
+                continue;
+            }
         };
         let (meta, depth, channels, dpi) = match inspect_raster(&bytes, &full, budget.limits.max_input_bytes)
         {
@@ -15690,7 +15706,7 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                 fmt_str,
                 operand,
                 (&meta, depth, channels, resolution),
-                bytes.len(),
+                size,
                 &mut out,
                 budget.limits.max_output_bytes,
             ) {
@@ -15698,29 +15714,24 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
             }
         } else if verbose {
             let details = if png_pixels::still_format(&bytes).is_some() {
-                match png_pixels::Raster::decode(&bytes, budget.limits.max_input_bytes) {
-                    Ok(image) => {
-                        let alpha = if meta.has_alpha(channels) {
-                            "True"
-                        } else {
-                            "False"
-                        };
-                        format!(
-                            "  Channels: {channels}\n  Alpha: {alpha}\n  Filesize: {}B\n  Entropy: {:.4}\n",
-                            bytes.len(),
-                            image.entropy()
-                        )
+                let entropy = if ping {
+                    String::new()
+                } else {
+                    match png_pixels::Raster::decode(&bytes, budget.limits.max_input_bytes) {
+                        Ok(image) => format!("  Entropy: {:.4}\n", image.entropy()),
+                        Err(reason) => {
+                            err_buf.push_str(&format!(
+                                "identify: improper image header '{f}': {reason}\n"
+                            ));
+                            exit_code = 1;
+                            continue;
+                        }
                     }
-                    Err(reason) => {
-                        err_buf.push_str(&format!(
-                            "identify: improper image header '{f}': {reason}\n"
-                        ));
-                        exit_code = 1;
-                        continue;
-                    }
-                }
+                };
+                let alpha = if meta.has_alpha(channels) { "True" } else { "False" };
+                format!("  Channels: {channels}\n  Alpha: {alpha}\n  Filesize: {size}B\n{entropy}")
             } else {
-                format!("  Filesize: {}B\n", bytes.len())
+                format!("  Filesize: {size}B\n")
             };
             let ([x, y], units) = resolution.values();
             out.push_str(&format!(
@@ -15736,7 +15747,7 @@ fn cmd_identify(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fu
                 meta.w,
                 meta.h,
                 space,
-                bytes.len()
+                size
             ));
         }
     }

@@ -7169,6 +7169,7 @@ export class Runtime {
         delete variables.OLDPWD;
       }
     }
+    variables.IFS = " \t\n";
     variables.OPTIND = "1";
     variables.PS4 ??= "+ ";
     variables.OPTERR = "1";

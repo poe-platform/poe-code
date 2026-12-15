@@ -147,7 +147,7 @@ for (const name of ["cal", "ncal"] as const) {
       assert.equal(expected.exitCode, 0);
       assert.equal(expected.stdout.split("\n")[1]?.slice(0, 2), firstDay);
 
-      const args = [...flags, "5", "2024"];
+      const args = [...flags.map(flag => name === "ncal" ? flag.replaceAll("s", "S") : flag), "5", "2024"];
       const result = await run(createCalCommand(), { ...context(args), command: name });
       assert.equal(result.exitCode, 0);
       assert.equal(result.stderr, "");
@@ -285,4 +285,52 @@ test("ncal -j preserves reform ordinals in weekday rows and at year end", async 
   assert.equal(december.exitCode, 0);
   assert.equal(december.stderr, "");
   assert.equal(december.stdout.split("\n")[1]?.trimEnd(), "Su     338 345 352 359 366");
+});
+
+// Recorded calendar rules from util-linux 2.40 cal(1) and FreeBSD 14 ncal(1).
+test("historical modes select leap rules, omitted dates and weekdays", async () => {
+  for (const [name, flags, date, expected] of [
+    ["ncal", ["-J"], ["29", "2", "1900"], "Tu  1  8 15 22 29"],
+    ["ncal", ["-hJ"], ["29", "2", "1900"], "Tu  1  8 15 22 29"],
+    ["cal", ["--reform=julian", "-v"], ["29", "2", "1900"], "Tu  1  8 15 22 29"],
+    ["cal", ["--iso"], ["2", "1700"], "    1  2  3  4  5  6"],
+    ["cal", ["--reform", "1752"], ["9", "1752"], "       1  2 14 15 16"],
+    ["ncal", ["-s", "IT", "-b"], ["10", "1582"], "    1  2  3  4 15 16"],
+    ["ncal", ["-hsRU", "-b"], ["2", "1918"], "            14 15 16"],
+  ] as const) {
+    const args = [...flags, ...date];
+    const result = await run(createCalCommand(), { ...context(args), command: name });
+    assert.equal(result.exitCode, 0, args.join(" "));
+    assert.equal(result.stderr, "");
+    assert.ok(result.stdout.includes(expected), result.stdout);
+    assert.equal(evalSyncCal(name, args) + "\n", result.stdout);
+  }
+});
+
+test("historical date validation rejects omitted days and unknown reforms", async () => {
+  for (const [name, args] of [
+    ["cal", ["--iso", "29", "2", "1700"]],
+    ["cal", ["--reform=1582", "10", "1582"]],
+    ["cal", ["--reform"]],
+    ["ncal", ["-s", "XX"]],
+    ["ncal", ["-s", "IT", "5", "10", "1582"]],
+    ["ncal", ["-sRU", "1", "2", "1918"]],
+  ] as const) {
+    const result = await run(createCalCommand(), { ...context([...args]), command: name });
+    assert.equal(result.exitCode, 1, args.join(" "));
+    assert.equal(result.stdout, "");
+    assert.notEqual(result.stderr, "");
+    assert.equal(evalSyncCal(name, args), undefined);
+  }
+});
+
+test("ncal lists country switches and marks the selected country", async () => {
+  const args = ["-s", "IT", "-p"];
+  const result = await run(createCalCommand(), { ...context(args), command: "ncal" });
+  assert.equal(result.exitCode, 0);
+  assert.equal(result.stderr, "");
+  assert.ok(result.stdout.includes("* IT Italy"), result.stdout);
+  assert.ok(result.stdout.includes("1582-10-04"), result.stdout);
+  assert.ok(result.stdout.includes("GB United Kingdom"), result.stdout);
+  assert.equal(evalSyncCal("ncal", args) + "\n", result.stdout);
 });

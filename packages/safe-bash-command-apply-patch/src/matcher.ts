@@ -44,6 +44,7 @@ export async function normalized(text: string, pass: number, work: Work): Promis
 }
 
 async function find(lines: readonly RecordLine[], pattern: readonly string[], start: number, eof: boolean, work: Work): Promise<number> {
+  if (!pattern.length) return start;
   const last = lines.length - pattern.length;
   const first = eof ? last : start;
   if (first < start) return -1;
@@ -105,7 +106,6 @@ export async function contents(file: PatchFile, original: Uint8Array | undefined
   }
   const terminated = !original.length || original.at(-1) === 10;
   const replacements: Replacement[] = [];
-  const appended: RecordLine[] = [];
   let cursor = 0;
   for (const hunk of file.hunks) {
     let anchorPosition: number | undefined;
@@ -116,25 +116,33 @@ export async function contents(file: PatchFile, original: Uint8Array | undefined
       anchorPosition = position;
     }
     const pattern: string[] = [];
-    for (const line of hunk.lines) { work.step(); if (line.kind !== "+") pattern.push(line.text); await work.checkpoint(); }
-    if (!pattern.length) {
-      for (const line of hunk.lines) {
-        await work.charge(1);
-        appended.push({ text: line.text, ending });
-      }
-      continue;
+    let replacementLength = 0;
+    let lastReplacement: string | undefined;
+    for (const line of hunk.lines) {
+      work.step();
+      if (line.kind !== "+") pattern.push(line.text);
+      if (line.kind !== "-") { replacementLength++; lastReplacement = line.text; }
+      await work.checkpoint();
     }
     const searchStart = anchorPosition !== undefined && pattern.length && await work.equal(await normalized(old[anchorPosition]!.text, 3, work), await normalized(pattern[0]!, 3, work))
       ? anchorPosition : cursor;
-    const start = await find(old, pattern, searchStart, hunk.eof, work);
+    let start = pattern.length ? await find(old, pattern, searchStart, hunk.eof, work) : hunk.eof ? old.length : cursor;
+    // A final empty line can represent the preceding line's terminator.
+    if (start < 0 && pattern.at(-1) === "") {
+      pattern.pop();
+      if (lastReplacement === "") replacementLength--;
+      start = await find(old, pattern, searchStart, hunk.eof, work);
+    }
     if (start < 0) throw new PatchError(`expected context not found: ${file.label}`);
     const replacement: RecordLine[] = [];
     let matched = start;
     for (const line of hunk.lines) {
       work.step();
-      if (line.kind === " ") { replacement.push({ ...old[matched++]! }); }
-      else if (line.kind === "-") matched++;
-      else { replacement.push({ text: line.text, ending }); }
+      if (line.kind !== "-" && replacement.length < replacementLength) {
+        replacement.push(line.kind === " " && matched < start + pattern.length
+          ? { ...old[matched]! } : { text: line.text, ending });
+      }
+      if (line.kind !== "+") matched++;
       await work.checkpoint();
     }
     replacements.push({ start, end: start + pattern.length, lines: replacement });
@@ -158,7 +166,6 @@ export async function contents(file: PatchFile, original: Uint8Array | undefined
     result.push({ ...old[position++]! });
     await work.checkpoint();
   }
-  for (const line of appended) { await work.charge(1); result.push(line); }
   for (let index = 0; index < result.length; index++) {
     work.step();
     const line = result[index]!;

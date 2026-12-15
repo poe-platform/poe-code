@@ -31,7 +31,10 @@ for (const runtime of ["TypeScript", "Rust"]) {
     const fs = memory ?? shell.fs;
     try {
       await mkdirFusePath(fs, "/scratch", {recursive: true}); await writeFuseFile(fs, "/in.pdf", input());
-      for (const [flags, selected] of [["", [1, 2, 3]], ["-f 2 -l 3", [2, 3]], ["-f 3 -l 3", [3]], ["-o", [1, 3]], ["-e", [2]], ["-o -e", []]]) {
+      const selections = format === "eps"
+        ? [["-f 1 -l 1", [1]], ["-f 2 -l 2", [2]], ["-f 3 -l 3", [3]]]
+        : [["", [1, 2, 3]], ["-f 2 -l 3", [2, 3]], ["-f 3 -l 3", [3]], ["-o", [1, 3]], ["-e", [2]], ["-o -e", []]];
+      for (const [flags, selected] of selections) {
         const result = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 ${flags} /in.pdf /out.${format}`);
         assert.equal(result.exitCode, 0, result.stderr);
         const text = new TextDecoder().decode(await readFuseFile(fs, `/out.${format}`));
@@ -53,8 +56,16 @@ for (const runtime of ["TypeScript", "Rust"]) {
         const stdout = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 ${flags} /in.pdf -`);
         assert.equal(stdout.exitCode, 0, stdout.stderr); assert.equal(stdout.stdout, text);
       }
-      const stdin = await shell.exec(`cat /in.pdf | TMPDIR=/scratch pdftocairo -${format} -r 72 - -`);
-      assert.equal(stdin.exitCode, 0, stdin.stderr); assert.equal(pages(stdin.stdout).length, 3);
+      if (runtime === "Rust" && format === "eps") {
+        const kept = await readFuseFile(fs, "/out.eps");
+        for (const flags of ["", "-f 2 -l 3", "-o", "-e", "-o -e"]) {
+          const rejected = await shell.exec(`TMPDIR=/scratch pdftocairo -eps ${flags} /in.pdf /out.eps`);
+          assert.deepEqual([rejected.exitCode, rejected.stdout, rejected.stderr], [99, "", "EPS files can only contain one page.\n"], flags);
+          assert.deepEqual(await readFuseFile(fs, "/out.eps"), kept);
+        }
+      }
+      const stdin = await shell.exec(`cat /in.pdf | TMPDIR=/scratch pdftocairo -${format} -r 72 ${format === "eps" ? "-f 2 -l 2" : ""} - -`);
+      assert.equal(stdin.exitCode, 0, stdin.stderr); assert.equal(pages(stdin.stdout).length, format === "eps" ? 1 : 3);
       const crop = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -rx 144 -ry 72 -f 2 -l 2 -x 8 -y 4 -W 8 -H 8 /in.pdf /crop.${format}`);
       assert.equal(crop.exitCode, 0, crop.stderr);
       const [page] = pages(new TextDecoder().decode(await readFuseFile(fs, `/crop.${format}`)));
@@ -70,21 +81,22 @@ for (const runtime of ["TypeScript", "Rust"]) {
     const kept = new TextEncoder().encode("existing output");
     try {
       await mkdirFusePath(fs, "/scratch", {recursive: true}); await writeFuseFile(fs, "/in.pdf", input());
-      const derived = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 /in.pdf`);
+      const selection = format === "eps" ? "-f 1 -l 1" : "";
+      const derived = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 ${selection} /in.pdf`);
       assert.equal(derived.exitCode, 0, derived.stderr);
-      assert.equal(pages(new TextDecoder().decode(await readFuseFile(fs, `/in.${format}`))).length, 3);
+      assert.equal(pages(new TextDecoder().decode(await readFuseFile(fs, `/in.${format}`))).length, format === "eps" ? 1 : 3);
       await writeFuseFile(fs, `/out.${format}`, kept);
       await writeFuseFile(fs, "/bad.pdf", new TextEncoder().encode("not a PDF"));
       const malformed = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} /bad.pdf /out.${format}`);
       assert.notEqual(malformed.exitCode, 0); assert.deepEqual(await readFuseFile(fs, `/out.${format}`), kept);
       const invalid = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -f 4 /in.pdf /out.${format}`);
       assert.notEqual(invalid.exitCode, 0); assert.deepEqual(await readFuseFile(fs, `/out.${format}`), kept);
-      const missing = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 /in.pdf /missing/out.${format}`);
+      const missing = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 ${selection} /in.pdf /missing/out.${format}`);
       assert.equal(missing.exitCode, 2); assert.match(missing.stderr, /Error opening output file/);
-      await assert.rejects(shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 /in.pdf /out.${format}`, {limits: {maxOutputBytes: 1}}), {name: "ShellLimitError", limit: "maxOutputBytes"});
+      await assert.rejects(shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 ${selection} /in.pdf /out.${format}`, {limits: {maxOutputBytes: 1}}), {name: "ShellLimitError", limit: "maxOutputBytes"});
       assert.deepEqual(await readFuseFile(fs, `/out.${format}`), kept);
       try {
-        const limited = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 /in.pdf /out.${format}`, {limits: {maxOutputBytes: 5000}});
+        const limited = await shell.exec(`TMPDIR=/scratch pdftocairo -${format} -r 72 ${selection} /in.pdf /out.${format}`, {limits: {maxOutputBytes: format === "eps" ? 1000 : 5000}});
         assert.notEqual(limited.exitCode, 0);
       } catch (error) {
         assert.equal(error.name, "ShellLimitError");

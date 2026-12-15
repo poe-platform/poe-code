@@ -32,6 +32,6 @@ console.log(result.exitCode, result.stdout);
 
 New entries respect the shell umask. `-p` or `--preserve=mode` retains source permissions; recursive copies continue after per-entry errors and return status 1 if any entry failed. `--parents` retains source directories beneath an existing destination.
 
-Source reads and destination publication require the filesystem's supported capabilities. Unsupported metadata preservation fails explicitly. `maxDirectoryEntries` and `maxRecursiveDirectoryDepth` default to `Infinity`.
+Source reads and destination publication require the filesystem's supported capabilities. `-a` and `--preserve=all` preserve mode, matching ownership, timestamps (including symbolic links), and hard-link relationships. The sandbox has no ACL or security-context/extended-attribute write capability; these are omitted by archive/all, and explicit `--preserve=context` or `--preserve=xattr` requests fail before copying. Ownership changes remain unsupported; differing owners fail explicitly. `maxDirectoryEntries` and `maxRecursiveDirectoryDepth` default to `Infinity`.
 
 See [Safe Bash](../safe-bash/README.md) for shell setup, filesystem choices, and command composition.

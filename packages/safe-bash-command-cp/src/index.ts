@@ -72,10 +72,7 @@ async function copy(
   try {
   const link = linkEntry.attr;
   const preserveLink = link.type === "symlink" && (flags.has("P") || flags.has("H") && !top);
-  // Archive copies preserve links without following them to mutate timestamps.
-  // The filesystem contract currently has no no-follow timestamp operation.
-  const preserve = flags.has("a") && preserveLink
-    ? new Set([...requestedPreserve].filter(attribute => attribute !== "timestamps")) : requestedPreserve;
+  const preserve = requestedPreserve;
   const sourceEntry = preserveLink ? linkEntry : await resolveFusePath(context.fs, source, { signal: context.signal });
   retained.add(sourceEntry);
   const sourceStat = sourceEntry.attr;

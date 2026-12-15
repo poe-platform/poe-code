@@ -153,3 +153,48 @@ test("cp preserves aliases with distinct overlay tokens in a new destination dir
     assert.deepEqual(await readFuseFile(lower, "/work/input/first"), Uint8Array.of(7));
   } finally { await fs.destroy(); await upper.destroy(); await lower.destroy(); }
 });
+
+for (const args of [["-a"], ["-P", "--preserve=timestamps"], ["-P", "--preserve=all"]]) {
+  test(`cp ${args.join(" ")} preserves symlink timestamps without touching its referent`, async () => {
+    const fs = await fixture();
+    await symlinkFusePath(fs, "source", "/work/link");
+    await setattrFusePath(fs, "/work/link", { atimeNs: 123000000n, mtimeNs: 456000000n }, { followFinal: false });
+    const referent = await statFusePath(fs, "/work/source");
+    assert.deepEqual(await run(fs, [...args, "link", "copy"]), { exitCode: 0, stdout: "", stderr: "" });
+    const copied = await statFusePath(fs, "/work/copy", { followFinal: false });
+    assert.equal(copied.type, "symlink");
+    assert.equal(copied.atimeNs, 123000000n);
+    assert.equal(copied.mtimeNs, 456000000n);
+    assert.equal(await readlinkFusePath(fs, "/work/copy"), "source");
+    const after = await statFusePath(fs, "/work/source");
+    assert.equal(after.atimeNs, referent.atimeNs);
+    assert.equal(after.mtimeNs, referent.mtimeNs);
+  });
+}
+
+for (const attribute of ["context", "xattr"]) {
+  test(`cp refuses unsupported explicit ${attribute} preservation before writing`, async () => {
+    const fs = await fixture();
+    await writeFuseFile(fs, "/work/target", new TextEncoder().encode("keep"));
+    const result = await run(fs, [`--preserve=${attribute}`, "source", "target"]);
+    assert.equal(result.exitCode, 1);
+    assert.equal(result.stdout, "");
+    assert.ok(result.stderr.includes("ENOTSUP"), result.stderr);
+    assert.equal(new TextDecoder().decode(await readFuseFile(fs, "/work/target")), "keep");
+  });
+}
+
+test("cp --preserve=all keeps regular-file metadata and hard links", async () => {
+  const fs = await fixture();
+  await setattrFusePath(fs, "/work/source", { mode: 0o600 });
+  await linkFusePath(fs, "/work/source", "/work/alias");
+  await mkdirFusePath(fs, "/work/output");
+  assert.deepEqual(await run(fs, ["--preserve=all", "source", "alias", "output"]), { exitCode: 0, stdout: "", stderr: "" });
+  const source = await statFusePath(fs, "/work/output/source");
+  const alias = await statFusePath(fs, "/work/output/alias");
+  assert.equal(source.mode! & 0o777, 0o600);
+  assert.equal(source.mtimeNs, 2000000000n);
+  assert.equal(source.uid, 0);
+  assert.equal(source.gid, 0);
+  assert.equal(source.ino, alias.ino);
+});

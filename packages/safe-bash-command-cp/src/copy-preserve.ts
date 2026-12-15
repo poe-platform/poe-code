@@ -21,8 +21,7 @@ export async function admitCopyPreservation(
   }
   if (preserve.has("timestamps")) {
     modes.push("timestamps");
-    // The filesystem contract has no no-follow timestamp mutation.
-    if (!context.fs.setattr || source.type === "symlink") throw new FsError("ENOTSUP", { syscall: "utimes", path: target });
+    if (!context.fs.setattr) throw new FsError("ENOTSUP", { syscall: "utimes", path: target });
   }
   if (preserve.has("ownership")) {
     if (source.uid === undefined || source.gid === undefined
@@ -51,6 +50,6 @@ export async function preserveCopyMetadata(
   }
   if (preserve.has("timestamps")) {
     if (source.atimeNs === undefined || source.mtimeNs === undefined) throw new FsError("ENOTSUP", { syscall: "utimes", path: target });
-    await setattrFusePath(context.fs, target, { atimeNs: source.atimeNs, mtimeNs: source.mtimeNs }, { signal: context.signal });
+    await setattrFusePath(context.fs, target, { atimeNs: source.atimeNs, mtimeNs: source.mtimeNs }, { followFinal: source.type !== "symlink", signal: context.signal });
   }
 }

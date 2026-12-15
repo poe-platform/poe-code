@@ -55,9 +55,13 @@ export function copyOptions(context: CommandContext) {
         if (attribute === "mode" || attribute === "ownership" || attribute === "timestamps" || attribute === "links") {
           if (flag === "preserve") preserve.add(attribute);
           else preserve.delete(attribute);
-        } else if (attribute === "all" || attribute === "context" || attribute === "xattr") {
+        } else if (attribute === "all") {
+          for (const supported of ["mode", "ownership", "timestamps", "links"] as const) {
+            if (flag === "preserve") preserve.add(supported);
+            else preserve.delete(supported);
+          }
+        } else if (attribute === "context" || attribute === "xattr") {
           if (flag === "preserve") throw new FsError("ENOTSUP", { syscall: "cp", message: `preserving ${attribute} is unavailable` });
-          if (attribute === "all") preserve.clear();
         } else throw new UsageError(`invalid argument '${attribute}' for '${flag}'`);
       }
     }

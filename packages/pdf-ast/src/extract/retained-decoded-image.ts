@@ -22,6 +22,8 @@ import { decodeRetainedSampleRows } from "./retained-samples.js";
 
 type Input = Pick<PdfRetainedImage, "dict" | "resources" | "contents"> & Partial<Pick<PdfRetainedImage, "inline">>;
 export interface PdfRetainedImageDecodeOptions {
+  /** Avoid retaining external Flate bytes for metadata; rows reopen the source if requested. */
+  readonly metadataOnly?: boolean;
   /** Read JPX headers now and decode pixels only if rows are requested (without masks). */
   readonly deferJpxPixels?: boolean;
   /** Extract stencil bits as black/white pixels without applying /Decode. */
@@ -184,17 +186,27 @@ export class PdfRetainedDecodedImage {
       if(!stencil)colorOwner = await openRetainedImageColor(document, colorNode, image.resources, storage,
         { maxWorkingBytes: workingLimit - budget.working, maxStagingBytes: stagingLimit - budget.staged, chunkBytes, onAllocation: charge, onStaging(bytes){if(bytes>stagingLimit-budget.staged)throw new PdfError("E_LIMIT","PDF image staging byte limit exceeded");budget.staged+=bytes;colorStaged+=bytes;}, ...(signal ? { signal } : {}) });
       let color:ResolvedColorSpace=colorOwner?.color??{colorSpace:"gray",components:1};
-      const raw = await stage(image.contents({ raw: true }));
-      let samples = raw;
       let nativeSource: PdfFileSource | undefined, globals: PdfFileSource | undefined;
       let first = 0; if (document.encryption) for (let i = 0; i < filters.length; i++) if (filters[i] === "Crypt") first = i + 1;
       const decode = stencil && options.stencilAsBitmap ? [[1, 0] as const] : await pairs(dict);
-      if (image.inline === false && options.applyMasks === false
+      const deferredFlate = image.inline === false && options.applyMasks === false
         && (options.maxStagingBytes === undefined || options.maxStagingBytes === Infinity)
-        && filters.length === first + 1 && ["FlateDecode", "Fl"].includes(filters[first]!)) {
+        && filters.length === first + 1 && ["FlateDecode", "Fl"].includes(filters[first]!);
+      let retainedRaw: PdfFileSource | undefined;
+      if (deferredFlate && options.metadataOnly) {
+        // Consume the original bounded/decrypted source so I/O failures and
+        // cancellation still reach metadata callers, without an unused copy.
+        let size = 0;
+        for await (const bytes of image.contents({ raw: true })) {
+          signal?.throwIfAborted();
+          if (bytes.length > stagingLimit - budget.staged - size) throw new PdfError("E_LIMIT", "PDF image staging byte limit exceeded");
+          size += bytes.length;
+        }
+        signal?.throwIfAborted();
+      } else retainedRaw = await stage(image.contents({ raw: true }));
+      if (deferredFlate) {
         // External Flate dimensions and color come from the admitted dictionary.
-        // Keep reading/staging the bounded source (including decryption and I/O
-        // failures), but validate samples only when pixels are consumed. A finite
+        // Validate samples only when pixels are consumed. A finite
         // staging limit still requires eager counting of the actual decoded size.
         async function* rows(): AsyncGenerator<Uint8Array> {
           const decoded = await decodeSamples();
@@ -203,6 +215,8 @@ export class PdfRetainedDecodedImage {
         return new PdfRetainedDecodedImage(width, height, bitsPerComponent, color, encoding, rows, cleanup, undefined, undefined, bitsPerComponent === 1 && color.components === 1);
       }
       async function decodeSamples(): Promise<PdfRetainedDecodedImage> {
+        const raw = retainedRaw ?? await stage(image.contents({ raw: true }));
+        let samples = raw;
         for (let i = first; i < filters.length && !(native && pdfImageCodec(filters[i]!)); i++) {
           let decodeError: unknown, readError: unknown; const previous = samples;
           if (i === index) nativeSource = samples;

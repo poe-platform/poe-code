@@ -654,3 +654,45 @@ it("preserves JPEG malformed-comment recovery and rejects truncated frames witho
   try { await expect(PdfRetainedDecodedImage.open(truncated.document, truncated.image, truncated.storage, { applyMasks: false })).rejects.toThrow(); }
   finally { await truncated.close(); }
 });
+
+it.each(["", "secret"])("does not retain external Flate metadata sources (password=%s)", async password => {
+  const { encodeFlate } = await import("../cos/filters.js");
+  const f = await open(encodeFlate(new Uint8Array(12).fill(37)), cosDict({ Filter: cosName("FlateDecode") }), undefined, password);
+  const staged = vi.spyOn(PdfFileSource, "fromStream");
+  try {
+    const image = await PdfRetainedDecodedImage.open(f.document, f.image, f.storage, { metadataOnly: true, applyMasks: false });
+    expect([image.width, image.height, image.color.colorSpace]).toEqual([2, 2, "rgb"]);
+    expect(staged).not.toHaveBeenCalled();
+    expect(await collect(image.rows())).toEqual(f.expected.rgba);
+    expect(staged).toHaveBeenCalledTimes(1);
+    await image.close();
+  } finally { staged.mockRestore(); await f.close(); }
+});
+
+it.each(["read", "abort", "empty-abort"])("propagates metadata source %s without staging", async mode => {
+  const { encodeFlate } = await import("../cos/filters.js");
+  const f = await open(encodeFlate(new Uint8Array(12)), cosDict({ Filter: cosName("FlateDecode") }));
+  const failure = new Error("source failure"), controller = new AbortController();
+  const contents = vi.spyOn(f.image, "contents").mockImplementation(async function* () {
+    if (mode === "read") throw failure;
+    controller.abort(failure);
+    if (mode !== "empty-abort") yield new Uint8Array(12);
+  });
+  const staged = vi.spyOn(PdfFileSource, "fromStream");
+  try {
+    await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, {
+      metadataOnly: true, applyMasks: false, signal: controller.signal,
+    })).rejects.toBe(failure);
+    expect(staged).not.toHaveBeenCalled();
+  } finally { contents.mockRestore(); staged.mockRestore(); await f.close(); }
+});
+
+it.each([16, 4096])("keeps finite metadata staging admission (%s bytes)", async maxStagingBytes => {
+  const { encodeFlate } = await import("../cos/filters.js");
+  const f = await open(encodeFlate(new Uint8Array(8192)), cosDict({ Filter: cosName("FlateDecode") }));
+  try {
+    await expect(PdfRetainedDecodedImage.open(f.document, f.image, f.storage, {
+      metadataOnly: true, applyMasks: false, maxStagingBytes,
+    })).rejects.toMatchObject({ code: "E_LIMIT" });
+  } finally { await f.close(); }
+});

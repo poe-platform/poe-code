@@ -9,7 +9,8 @@ export async function readXlsx(bytes: Uint8Array | RangeSource, context: Capabil
   const codec = await import("@poe-code/spreadsheet-format-xlsx/xlsx");
   return sourceMode ? codec.readXlsx(bytes, context, true) : codec.readXlsx(bytes, context);
 }
-export const probeXlsx: typeof import("./codecs/xlsx.js")["probeXlsx"] = async (...args) => (await import("@poe-code/spreadsheet-format-xlsx/xlsx")).probeXlsx(...args);
+export const probeXlsx = async (bytes: Uint8Array | RangeSource, context: CapabilityContext): Promise<boolean> =>
+  (await import("@poe-code/spreadsheet-format-xlsx/xlsx")).probeXlsx(bytes, context);
 import { snapshotXlsxWorkbook } from "@poe-code/spreadsheet-format-xlsx/xlsx-write-input";
 export const createXlsxWriter: typeof import("./codecs/xlsx.js")["createXlsxWriter"] = (edition = "2006") => async (book, options, context) => {
   const ownedBook = snapshotXlsxWorkbook(book, context);

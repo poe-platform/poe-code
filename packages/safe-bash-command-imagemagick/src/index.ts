@@ -9975,7 +9975,9 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
                     else {
                         if (inspection && "error" in inspection) throw inspection.error;
                         let metadata = inspection?.metadata ?? target.apngFrames?.[0] ?? readImageMetadata(bytes!, { page: 0 });
-                        if (["pbm", "pgm", "ppm", "pam"].includes(metadata.format)) {
+                        // Selected Netpbm and floatmap metadata omits the sequence count.
+                        // Reuse the input reader to scan headers before validating selectors.
+                        if (["pbm", "pgm", "ppm", "pam", "pfm", "phm"].includes(metadata.format)) {
                             if (reader) {
                                 yield { async run() { inspection = await reader(readerPath, {}, false); } };
                                 if (inspection && "error" in inspection) throw inspection.error;

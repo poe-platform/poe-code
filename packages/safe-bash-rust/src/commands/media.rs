@@ -7514,16 +7514,17 @@ fn cmd_qpdf(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::
             let user = args.get(i + 1).map_or("", String::as_str);
             let owner = args.get(i + 2).map_or("", String::as_str);
             // The production command writes revision 6 for every requested key length.
-            let mut permissions = -1028i32; // all enabled except document assembly
+            let mut permissions = -4i32; // all permissions enabled
             i += 4;
             while i < args.len() && args[i] != "--" {
-                permissions &= !match args[i].as_str() {
-                    "--print=none" => 4,
-                    "--modify=none" => 8,
-                    "--extract=n" => 16,
-                    "--annotate=n" => 32,
-                    _ => 0,
-                };
+                match args[i].as_str() {
+                    "--print=none" => permissions &= !4,
+                    "--modify=none" => permissions &= !(8 | 32 | 256 | 1024),
+                    "--modify=all" => permissions |= 8 | 32 | 256 | 1024,
+                    "--extract=n" => permissions &= !16,
+                    "--annotate=n" => permissions &= !32,
+                    _ => {},
+                }
                 i += 1;
             }
             encryption = Some((user, owner, permissions));
@@ -26316,6 +26317,38 @@ mod media_unit_tests {
                     );
                     assert_eq!(fuse_io::run_fuse_future(fuse_io::read_fuse_file(&fs, b"/out", &Default::default())).unwrap(), b"preserved");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn qpdf_requested_encryption_permissions() {
+        let fs = MemoryVfs::new().fuse();
+        let plain = classic_pdf(&[
+            "<< /Type /Catalog /Pages 2 0 R >>",
+            "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] >>",
+        ], "");
+        fuse_io::run_fuse_future(fuse_io::write_fuse_file(&fs, b"/in.pdf", plain.as_bytes(), &Default::default())).unwrap();
+        // Permission masks recorded from QPDF 12.4.2.
+        for (options, expected) in [
+            (vec![], -4),
+            (vec!["--modify=all"], -4),
+            (vec!["--modify=none"], -1324),
+            (vec!["--modify=none", "--modify=all"], -4),
+            (vec!["--extract=n", "--modify=all"], -20),
+        ] {
+            let mut args = vec!["in.pdf", "--encrypt", "reader", "owner", "256"];
+            args.extend(options);
+            args.extend(["--", "out.pdf"]);
+            let result = cmd_media_doc("qpdf", &media_args(&args), "", "/", &fs, &crate::ExecutionBudget::default());
+            assert_eq!(result.exit_code, 0, "{args:?}: {}", result.stderr);
+            for password in ["reader", "owner"] {
+                let result = cmd_media_doc("qpdf", &media_args(&["out.pdf", &format!("--password={password}"), "--check"]), "", "/", &fs, &crate::ExecutionBudget::default());
+                assert_eq!(result.exit_code, 0, "{}", result.stderr);
+                assert!(result.stdout.contains(&format!("P = {expected}\n")), "{args:?}: {}", result.stdout);
+                let assembly = if expected & 1024 != 0 { "allowed" } else { "not allowed" };
+                assert!(result.stdout.contains(&format!("modify document assembly: {assembly}\n")), "{}", result.stdout);
             }
         }
     }

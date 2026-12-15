@@ -29,7 +29,7 @@ export function createAliasCommand(options: AliasCommandsOptions = {}): CommandD
       else { await writeText(context.stderr, `alias: ${arg}: invalid option\n`); return { exitCode: 2 }; }
     }
     const emit = async (name: string): Promise<void> => {
-      await writeText(context.stdout, `alias ${name}='${aliases.get(name)!.split("'").join("'\\''")}'\n`);
+      await writeText(context.stdout, `alias ${name.startsWith("-") ? "-- " : ""}${name}='${aliases.get(name)!.split("'").join("'\\''")}'\n`);
     };
     if (print || index === context.args.length) for (const name of [...aliases.keys()].sort()) {
       context.signal.throwIfAborted();

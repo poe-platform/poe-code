@@ -20,3 +20,28 @@ test("alias printing round trips embedded single quotes", async () => {
   assert.equal((await command.execute(context)).exitCode, 0);
   assert.equal(stdout, "alias a='echo '\\''value'\\'''\n");
 });
+
+for (const args of [[], ["-p"], ["--", "-dash", "plain"]]) {
+  test(`alias prints replayable option-like names with ${JSON.stringify(args)}`, async () => {
+    const aliases = new Map<string, string>();
+    const command = createAliasCommand({ aliases });
+    let stdout = "";
+    let stderr = "";
+    const context = {
+      args: ["--", "-dash=echo dash", "plain=echo plain"],
+      signal: new AbortController().signal,
+      stdout: { write(bytes: Uint8Array) { stdout += new TextDecoder().decode(bytes); } },
+      stderr: { write(bytes: Uint8Array) { stderr += new TextDecoder().decode(bytes); } },
+    } as CommandContext;
+    assert.equal((await command.execute(context)).exitCode, 0);
+    assert.equal(stdout, "");
+    assert.equal(stderr, "");
+    const definitions = [["-dash", "echo dash"], ["plain", "echo plain"]];
+    assert.deepEqual([...aliases], definitions);
+    // GNU Bash alias output, including its end-of-options marker.
+    assert.equal((await command.execute({ ...context, args })).exitCode, 0);
+    assert.equal(stdout, "alias -- -dash='echo dash'\nalias plain='echo plain'\n");
+    assert.equal(stderr, "");
+    assert.deepEqual([...aliases], definitions);
+  });
+}

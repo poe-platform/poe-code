@@ -139,7 +139,7 @@ it("propagates cancellation without VFS effects", async () => {
 });
 it("rewrites relational rule captures without reparsing away ancestors", async () => {
   const rules =
-    "id: nested\nlanguage: TypeScript\nrule:\n  all:\n    - pattern: f($X)\n    - inside: {kind: FunctionDeclaration}\nfix: g($X)\n";
+    "id: nested\nlanguage: TypeScript\nrule:\n  all:\n    - pattern: f($X)\n    - inside: {kind: FunctionDeclaration, stopBy: end}\nfix: g($X)\n";
   const result = await run(["scan", "--inline-rules", rules, "-U", "a.ts"], {
     "/a.ts": "function x() { f(a); } f(b);"
   });

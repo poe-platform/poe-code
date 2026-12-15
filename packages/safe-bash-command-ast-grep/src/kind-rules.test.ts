@@ -4,7 +4,7 @@ import { run } from './test-support.js';
 
 it.each(['ast-grep', 'sg'])('%s scans upstream kind rules with captures and targeted writes', async command => {
   const source = '// é\nfunction outer() { f(a); } function* gen() { f(b); } f(c);';
-  const rules = 'id: nested\nlanguage: TypeScript\nrule:\n  all:\n    - pattern: f($X)\n    - inside: {kind: function_declaration}\nfix: g($X)\n';
+  const rules = 'id: nested\nlanguage: TypeScript\nrule:\n  all:\n    - pattern: f($X)\n    - inside: {kind: function_declaration, stopBy: end}\nfix: g($X)\n';
   const result = await run(['scan', '--inline-rules', rules, '--json=compact', '-U', 'a.ts'], { '/a.ts': source }, '', {}, { command });
   expect(result.exitCode).toBe(0);
   expect(result.stderr).toBe('');

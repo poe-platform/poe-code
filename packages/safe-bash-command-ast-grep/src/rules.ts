@@ -13,7 +13,7 @@ function object(value: unknown): Record<string, unknown> {
     throw new Error("expected a rule object");
   return value as Record<string, unknown>;
 }
-function pattern(value: unknown, depth = 0): Pattern {
+function pattern(value: unknown, depth = 0, relational = false): Pattern {
   if (depth > 64) throw new Error("rule nesting limit exceeded");
   if (typeof value === "string") return value;
   const rule = object(value);
@@ -24,7 +24,10 @@ function pattern(value: unknown, depth = 0): Pattern {
     } else if (["all", "any"].includes(key)) {
       if (!Array.isArray(v) || !v.length) throw new Error(`invalid ${key}`);
       v.forEach((p) => pattern(p, depth + 1));
-    } else if (["not", "inside", "has", "follows", "precedes"].includes(key)) pattern(v, depth + 1);
+    } else if (key === "stopBy" && relational) {
+      if (v !== "neighbor" && v !== "end") pattern(object(v), depth + 1);
+    } else if (key === "not") pattern(v, depth + 1);
+    else if (["inside", "has", "follows", "precedes"].includes(key)) pattern(v, depth + 1, true);
     else throw new Error(`unsupported rule field: ${key}`);
   }
   return rule as Pattern;

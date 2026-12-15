@@ -1967,6 +1967,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           }
         }
       if (html && !styles) {
+        tableProperties = await retainDocxTableProperties(xml, undefined, storage, context, settings, defaultCompatibilityMode);
         paragraphProperties = await retainDocxParagraphProperties(xml, undefined, storage, context);
         runProperties = await retainDocxRunProperties(xml, undefined, storage, context);
         fonts = await retainDocxFonts(xml, undefined, storage, context, theme);
@@ -1990,6 +1991,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
             if (documentBlocks?.preserveTextCase) defaultSourceFontFamily = await fonts?.defaultFontFamily();
           }
           if (html) {
+            tableProperties ??= await retainDocxTableProperties(xml, owner, storage, context, settings, defaultCompatibilityMode);
             paragraphProperties = await retainDocxParagraphProperties(xml, owner, storage, context);
             runProperties = await retainDocxRunProperties(xml, owner, storage, context);
             fonts = await retainDocxFonts(xml, owner, storage, context, theme);
@@ -2447,7 +2449,23 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
               cells++;
               const rowSpan = html ? await rowSpans.get(BigInt(cell.first)) ?? 1n : 1n;
               if (rowSpan === 0n) continue;
-              await table.add(await literal(html ? `<td${colSpan > 1 ? ` colspan="${colSpan}"` : ""}${rowSpan > 1n ? ` rowspan="${rowSpan}"` : ""}>` : "<w:tc><w:p><w:r><w:t>"));
+              let background: string | undefined;
+              if (html) {
+                const inherited = await tableProperties?.fills.get(BigInt(cell.first)) ?? await tableProperties?.fills.get(BigInt(row.first)) ?? tableFill;
+                let fill = inherited ? (Number(inherited) - 1).toString(16).padStart(6, "0") : undefined;
+                if (inherited !== undefined) background = fill ? `#${fill.toUpperCase()}` : "transparent";
+                for await (const properties of xml.elements(cell.open + 1, cell.end, ["tcPr", "p", "tbl"], true)) {
+                  if (await xml.name(properties.name) !== "tcPr") break;
+                  for await (const shading of xml.elements(properties.open + 1, properties.end, ["shd"], true)) {
+                    let themed = false;
+                    for (const name of ["themeFill", "themeFillTint", "themeFillShade", "themeColor", "themeTint", "themeShade"])
+                      if (await xml.attribute(shading, name)) themed = true;
+                    fill = docxShading(await tableAttribute(shading, "val"), await tableAttribute(shading, "fill"), await tableAttribute(shading, "color"), themed, "cell", fill);
+                    background = fill ? `#${fill.toUpperCase()}` : "transparent";
+                  }
+                }
+              }
+              await table.add(await literal(html ? `<td${colSpan > 1 ? ` colspan="${colSpan}"` : ""}${rowSpan > 1n ? ` rowspan="${rowSpan}"` : ""}${background ? ` style="background-color:${background}"` : ""}>` : "<w:tc><w:p><w:r><w:t>"));
               if (html) {
                 for await (const paragraph of xml.elements(cell.open + 1, cell.end, ["p"], true)) {
                   const content = await inlineHtml(paragraph);

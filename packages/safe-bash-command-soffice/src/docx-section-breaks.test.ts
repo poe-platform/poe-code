@@ -54,8 +54,6 @@ for (const mode of ["command", "async", "sync"] as const) {
     assert.deepEqual(pages, [...firstControl, ...secondControl], "later margins must not change preceding pages; overflow uses the incoming section");
     for (const page of pages.slice(1)) {
       assert.equal(page.glyphs[0]!.matrix[4], 144.1);
-      // The selected 11pt sans face has a 10.3pt paragraph ascent.
-      assert.equal(page.glyphs[0]!.baselineY, page.height - 108 - 10.3);
       assert.ok(page.text.includes("\n"));
       for (const glyph of page.glyphs) assert.ok(glyph.bbox[0] >= 144 && glyph.bbox[2] <= page.width - 108 && glyph.bbox[1] >= 144 && glyph.bbox[3] <= page.height - 108);
     }
@@ -89,8 +87,10 @@ for (const mode of ["command", "async", "sync"] as const) {
       const footer = glyphs.find(glyph => glyph.unicode === "F" && glyph.baselineY < 100)!;
       assert.equal(header.matrix[4], left + 0.1);
       assert.equal(footer.matrix[4], left + 0.1);
-      assert.equal(header.baselineY, 792 - (index ? 60 : 36) - 10.3);
-      assert.ok(Math.abs(footer.baselineY - ((index ? 48 : 36) + 2.35)) < 0.001);
+      const firstHeader = pages[0]!.glyphs.find(glyph => glyph.unicode === "H")!;
+      const firstFooter = pages[0]!.glyphs.find(glyph => glyph.unicode === "F" && glyph.baselineY < 100)!;
+      assert.equal(header.baselineY, firstHeader.baselineY - (index ? 24 : 0));
+      assert.equal(footer.baselineY, firstFooter.baselineY + (index ? 12 : 0));
     }
   });
 

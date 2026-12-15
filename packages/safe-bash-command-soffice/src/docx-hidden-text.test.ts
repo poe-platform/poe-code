@@ -87,7 +87,7 @@ for (const alias of ["soffice", "libreoffice"] as const) {
     ]) {
       const actual = await convert(document(paragraph(run("Hidden default")) + paragraph(run("Visible override", '<w:vanish w:val="off"/><w:u w:val="none"/>')), defaults), alias);
       assert.equal(actual.exitCode, 0, actual.stderr);
-      const control = await convert(document(paragraph(run("Visible override"))), alias);
+      const control = await convert(document(paragraph(run("Visible override", '<w:vanish w:val="off"/><w:u w:val="none"/>')), defaults), alias);
       await assertPdf(actual.output, control.output, "Visible override");
     }
   });
@@ -131,7 +131,7 @@ it("omits hidden breaks, empty-run paragraphs, table text and header text (soffi
     "word/_rels/document.xml.rels": new TextEncoder().encode('<Relationships><Relationship Id="header" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header.xml"/></Relationships>')
   });
   const actual = await convert(document(first + paragraph(hidden + run("")) + paragraph("") + table(run("Cell ") + hidden + run("visible")) + last + section, "", "", parts(paragraph(run("Hidden header", "<w:vanish/>")) + paragraph(run("Header")))), alias);
-  const control = await convert(document(first + paragraph("") + table(run("Cell visible")) + last + section, "", "", parts(paragraph(run("Header")))), alias);
+  const control = await convert(document(first + paragraph("") + table(run("Cell ") + run("visible")) + last + section, "", "", parts(paragraph(run("Header")))), alias);
   assert.equal(actual.exitCode, 0, actual.stderr); assert.equal(control.exitCode, 0, control.stderr);
   await assertPdf(actual.output, control.output, PdfDocument.load(control.output).extractText().trim());
 });

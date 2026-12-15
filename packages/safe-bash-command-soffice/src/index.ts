@@ -263,8 +263,33 @@ function parseDocxBlocks(zipBytes: Uint8Array, pdf: boolean, footnoteNumbers?: R
   const overrideTableStyle = ["1", "true", "on"].includes(sizeCompatibility?.attributes.find(attribute => attribute.localName === "val")?.value ?? "");
   const autoSpacing = settingsRoot && [...pptxElements(settingsRoot, "compat")].flatMap(compat => compat.children).find(child => child.localName === "doNotUseHTMLParagraphAutoSpacing");
   const doNotUseHTMLParagraphAutoSpacing = !!autoSpacing && [undefined, "1", "true", "on"].includes(autoSpacing.attributes.find(attribute => attribute.localName === "val")?.value);
-  const paragraphProperties = docxParagraphProperties(styleRoot, root, overrideTableStyle, doNotUseHTMLParagraphAutoSpacing);
   const styleFonts = docxStyleFonts(stylesBytes, pdf, overrideTableStyle);
+  if (pdf) {
+    const discarded = new Map<XmlElement, XmlElement>();
+    const pending = [{node: root, parent: root}];
+    let hasBlock = false, hiddenParagraph: XmlElement | undefined;
+    while (pending.length) {
+      const {node, parent} = pending.pop()!;
+      if (node.localName === "tbl") { hasBlock = true; continue; }
+      if (node.localName !== "p") {
+        if (node.localName !== "sectPr") pending.push(...[...node.children].reverse().map(child => ({node: child, parent: node})));
+        continue;
+      }
+      let hidden = false, visible = false;
+      for (const run of pptxElements(node, "r")) {
+        if (styleFonts(node, run).hidden) hidden = true;
+        else visible ||= run.children.some(child => child.localName !== "rPr" && child.localName !== "delText" && (child.localName !== "t" || child.text.length > 0));
+      }
+      // Preserve section anchors while collapsing ordinary hidden-only paragraphs.
+      if (node.children.find(child => child.localName === "pPr")?.children.some(child => child.localName === "sectPr")) {
+        hasBlock = false; hiddenParagraph = undefined;
+      } else if (hidden && !visible) { discarded.set(node, parent); hiddenParagraph = node; }
+      else hasBlock = true;
+    }
+    if (!hasBlock && hiddenParagraph) discarded.delete(hiddenParagraph);
+    for (const [paragraph, parent] of discarded) parent.children.splice(parent.children.indexOf(paragraph), 1);
+  }
+  const paragraphProperties = docxParagraphProperties(styleRoot, root, overrideTableStyle, doNotUseHTMLParagraphAutoSpacing);
   const tableProperties = docxTableProperties(styleRoot, Number(compatibility ? compatibility.attributes.find(attribute => attribute.localName === "val")?.value : 0));
   if (pdf && !pptxElements(root, "chart").next().done)
     throw new Error("Unsupported DOCX chart in PDF export: replace the chart with an image before converting.");

@@ -188,6 +188,32 @@ export async function* docxVisibleTokens(xml: RetainedXml, tokens: AsyncIterable
       }
       if (hiddenRuns && !visibleRuns) await discarded.set(BigInt(paragraph.name.start), 1n);
     }
+    // A section boundary is structural even when its paragraph has no paint.
+    // Keep one empty anchor if filtering would otherwise erase the final section.
+    let bodyDepth: number | undefined, blockDepth = 0;
+    let hasBlock = false, hiddenParagraph: RetainedXmlNode | undefined;
+    for await (const {node, depth} of document.nodes()) {
+      context.signal.throwIfAborted();
+      if (bodyDepth === undefined) {
+        if (node.kind === "element" && await wordName(document, node, "body")) bodyDepth = depth;
+        continue;
+      }
+      if (node.kind !== "element") continue;
+      if (depth <= bodyDepth) break;
+      if (blockDepth && depth > blockDepth) continue;
+      blockDepth = 0;
+      if (await wordName(document, node, "tbl")) { hasBlock = true; blockDepth = depth; }
+      else if (await wordName(document, node, "p")) {
+        blockDepth = depth;
+        const section = await child(document, await child(document, node, "pPr"), "sectPr");
+        if (section) {
+          await discarded.set(BigInt(node.name.start), 0n);
+          hasBlock = false; hiddenParagraph = undefined;
+        } else if (await discarded.get(BigInt(node.name.start))) hiddenParagraph = node;
+        else hasBlock = true;
+      }
+    }
+    if (!hasBlock && hiddenParagraph) await discarded.set(BigInt(hiddenParagraph.name.start), 0n);
     let depth = 0;
     for await (const token of tokens) {
       context.signal.throwIfAborted();

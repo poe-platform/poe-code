@@ -9611,7 +9611,14 @@ export class Runtime {
               ? await this.arrayIndex(binding, { decimal: selector, source: selector }, state, context, binding.owner)
               : await binding.keyIndex(shellValueFromBytes(shellValueBytes(original, context[valueScope]).subarray(args[argument]!.indexOf("[") + 1, shellValueByteLength(original) - 1), context[valueScope]), binding.owner, this.signal);
             if (index !== undefined) await this.unsetIndexed(state, base, index);
-          } else if (selector === "@" || selector === "*") await this.unsetIndexed(state, base, "members");
+          } else if (selector === "@" || selector === "*") {
+            if (!binding && state.variables[base] !== undefined) {
+              await this.diagnostic(context, `unset: ${base}: not an array variable`);
+              status = 1;
+              continue;
+            }
+            await this.unsetIndexed(state, base, "members");
+          }
           else {
             let index: number | undefined;
             try { index = await this.arrayIndex(binding, { decimal: selector, source: selector }, state, context, requireArrays(state).owner, false, binding?.maximum ?? (state.variables[base] === undefined ? -1 : 0)); }

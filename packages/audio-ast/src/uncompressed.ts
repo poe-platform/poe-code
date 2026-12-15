@@ -37,6 +37,18 @@ export function parseAiff(bytes: Uint8Array): AudioAst {
       const skip = r.u32(start);
       if (skip > size - 8) throw new Error("AIFF sound offset exceeds chunk");
       soundBytes = size - 8 - skip;
+    } else if (type === "COMT") {
+      if (size < 2) throw new Error("Short AIFF comment count");
+      const count = r.u16(start);
+      let pos = start + 2;
+      for (let i = 0; i < count; i++) {
+        if (start + size - pos < 8) throw new Error("Short AIFF comment");
+        const length = r.u16(pos + 6);
+        if (length + length % 2 > start + size - pos - 8) throw new Error("AIFF comment exceeds chunk");
+        const comment = cleanText(r.text(pos + 8, length));
+        tags.comment = tags.comment ? tags.comment + "\n" + comment : comment;
+        pos += 8 + length + length % 2;
+      }
     } else {
       const tag = { NAME: "title", AUTH: "artist", ANNO: "comment", "(c) ": "copyright" }[type];
       if (tag) tags[tag] = cleanText(r.text(start, size));

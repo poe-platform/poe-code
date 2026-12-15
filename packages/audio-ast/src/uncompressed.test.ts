@@ -11,7 +11,8 @@ function aiff(compression?: string): Uint8Array {
   ]);
   const body = join([
     ascii(compression ? "AIFC" : "AIFF"), ascii("COMM"), uint32(comm.length), comm,
-    ascii("SSND"), uint32(16), new Uint8Array(16)
+    ascii("SSND"), uint32(16), new Uint8Array(16),
+    ascii("COMT"), uint32(14), new Uint8Array([0, 1, 0, 0, 0, 0, 0, 0, 0, 4]), ascii("note")
   ]);
   return join([ascii("FORM"), uint32(body.length), body]);
 }
@@ -46,4 +47,11 @@ it("rejects chunks outside FORM and unsupported AIFF/AU codecs", () => {
   expect(() => probeAudio(bytes)).toThrow();
   expect(() => probeAudio(aiff("xxxx"))).toThrow(/encoding/i);
   expect(() => probeAudio(au(99))).toThrow(/encoding/i);
+});
+
+it("retains AIFF COMT text and bounds each comment within its chunk", () => {
+  const bytes = aiff();
+  expect(probeAudio(bytes).tags).toEqual({ comment: "note" });
+  new DataView(bytes.buffer).setUint16(bytes.length - 6, 100);
+  expect(() => probeAudio(bytes)).toThrow(/comment/i);
 });

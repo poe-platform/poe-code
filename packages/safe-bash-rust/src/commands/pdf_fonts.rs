@@ -122,6 +122,26 @@ impl<'a> FontTable<'_, 'a> {
                 Some(Value::Word(w)) if w.as_ref() == b"/StandardEncoding" => "Standard".into(),
                 Some(Value::Word(w)) if w.starts_with(b"/") => name(&w[1..]),
                 Some(Value::Dict(_)) => "Custom".into(),
+                None if !embedded
+                    && subtype == Some(b"/Type1")
+                    && matches!(
+                        font.as_str(),
+                        "Helvetica"
+                            | "Helvetica-Bold"
+                            | "Helvetica-Oblique"
+                            | "Helvetica-BoldOblique"
+                            | "Times-Roman"
+                            | "Times-Bold"
+                            | "Times-Italic"
+                            | "Times-BoldItalic"
+                            | "Courier"
+                            | "Courier-Bold"
+                            | "Courier-Oblique"
+                            | "Courier-BoldOblique"
+                    ) =>
+                {
+                    "Standard".into()
+                }
                 _ => "Builtin".into(),
             };
             let yn = |b| if b { "yes" } else { "no " };

@@ -10133,7 +10133,8 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
     if !b.starts_with(b"%PDF-") {
         return err_out("PDF Error: Invalid PDF header: missing %PDF- signature\n", 1);
     }
-    let source = pdf_reader::PageSource::open(&b,password, false, None, &budget.limits, None);
+    let recovery = pdf_reader::FlateRecovery::new(budget, false);
+    let source = pdf_reader::PageSource::open(&b,password, false, None, &budget.limits, Some(&recovery));
     let attachments = if let Ok(mut source) = source {
         let Some(files) = source.read_attachments(false, true) else {
             return err_out("PDF Error: Invalid embedded file stream\n", 1);
@@ -10154,7 +10155,7 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
         for (i, (name,_)) in attachments.iter().enumerate() {
             out.push_str(&format!("{}: {name}\n", i+1));
         }
-        return ok_out(&out);
+        return recovery.outcome(&out);
     }
     let directory = dest.ends_with('/') || !dest.is_empty() && crate::commands::operand_stat(fs, budget, &crate::vfs::path::absolute_operand(cwd,dest), true).is_ok_and(|s| s.metadata.kind == crate::vfs::VfsEntryKind::Directory);
     let mut outputs = Vec::new();
@@ -10177,12 +10178,14 @@ pub(super) fn cmd_pdfdetach(args: &[String], mut stdin: super::CommandInput, cwd
         if save_idx > 0.0 { return err_out("Command Line Error: Invalid file number\n", 99); }
         if !save_file.is_empty() { return err_out("Command Line Error: Invalid file name\n", 99); }
     }
+    let output_bytes = outputs.iter().fold(0usize, |total, (_, bytes)| total.saturating_add(bytes.len()));
+    if let Err(error) = recovery.check_output(output_bytes) { return err_out(error, 1); }
     for (path, bytes) in outputs {
         if !write_regular_output(fs, budget,cwd,&path,&bytes) {
             return err_out(&format!("I/O Error: Error saving embedded file as '{path}'\n"), 2);
         }
     }
-    ok_out("")
+    recovery.outcome("")
 }
 
 fn cmd_pdfinfo(args: &[String], stdin: &str, cwd: &str, fs: &dyn crate::vfs::fuse::FuseFileSystem, budget: &crate::ExecutionBudget) -> BuiltinOutcome {

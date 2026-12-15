@@ -246,7 +246,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
     let position: number | undefined;
     for await (const properties of xml.elements(run.open + 1, run.end, ["rPr", "ruby"])) {
       if (await xml.name(properties.name) === "ruby") break;
-      for await (const property of xml.elements(properties.open + 1, properties.end, ["b", "i", "u", "vertAlign", "sz", ...(documentBlocks ? ["highlight", "color", "strike", "dstrike", "position", "vanish", "rPrChange"] : [])], true)) {
+      for await (const property of xml.elements(properties.open + 1, properties.end, ["b", "i", "u", "strike", "vertAlign", "sz", ...(documentBlocks ? ["highlight", "color", "dstrike", "position", "vanish", "rPrChange"] : [])], true)) {
         if (await xml.name(property.name) === "rPrChange") continue;
         const value = await xml.attribute(property, "val");
         if (await xml.name(property.name) === "u") {
@@ -778,17 +778,18 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
           await runs.add(await literal('">'));
         }
       }
-      let {bold, italic, underline} = await runStyle(run);
+      let {bold, italic, underline, strike} = await runStyle(run);
       if (runProperties) for await (const content of xml.elements(run.open + 1, run.end, ["t", "tab", "br", "cr", "noBreakHyphen", "softHyphen"])) {
         const inherited = await runProperties.runs.get(BigInt(content.name.start));
         if (inherited !== undefined) {
           bold = Boolean(inherited & 2n);
           italic = Boolean(inherited & 4n);
+          strike = Boolean(inherited & (1n << 42n));
         }
         underline = Number((await runProperties.underlines.get(BigInt(content.name.start)) ?? 0n) >> 25n);
         break;
       }
-      await runs.add(await literal((bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "")));
+      await runs.add(await literal((bold ? "<b>" : "") + (italic ? "<i>" : "") + (underline === 1 ? "<u>" : "") + (strike === true ? "<s>" : "")));
       // Split at authored wrapping breaks, not literal whitespace in text nodes.
       let open = run.open;
       for await (const lineBreak of xml.elements(run.open + 1, run.end, ["br"], true)) {
@@ -799,7 +800,7 @@ export async function retainDocxText(storage: PagedStorage, source: SofficeSnaps
         open = lineBreak.end;
       }
       await runs.add(await escaped(await text({...run, open})));
-      await runs.add(await literal((underline === 1 ? "</u>" : "") + (italic ? "</i>" : "") + (bold ? "</b>" : "")));
+      await runs.add(await literal((strike === true ? "</s>" : "") + (underline === 1 ? "</u>" : "") + (italic ? "</i>" : "") + (bold ? "</b>" : "")));
     }
     if (anchorOpen) await runs.add(await literal("</a>"));
     return runs.finish();

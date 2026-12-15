@@ -11874,15 +11874,15 @@ async function assertPdftkAssemblyEqual(actual, expected, inputs, message, sourc
   const { parseCosDocument } = await import("@poe-code/pdf-ast");
   assert.deepEqual(await qpdfDocumentGraph(actual), await qpdfDocumentGraph(expected), message);
   const sourceIds = inputs.map(bytes => parseCosDocument(bytes, { password: sourcePassword }).idArray?.items.map(id => id.bytes));
-  for (const bytes of [actual, expected]) {
-    const ids = parseCosDocument(bytes).idArray?.items;
-    assert.equal(ids?.length, 2, message + ": fresh ID pair");
-    for (const id of ids) {
-      assert.equal(id.kind, "string", message);
-      assert.equal(id.bytes.length, 16, message);
-    }
-    for (const source of sourceIds) assert.notDeepEqual(ids.map(id => id.bytes), source, message + ": source identity");
+  // Native PDFtk creates fresh IDs; the TypeScript graph reference still omits
+  // them or copies an input ID. Validate the Rust identity independently.
+  const ids = parseCosDocument(actual).idArray?.items;
+  assert.equal(ids?.length, 2, message + ": fresh ID pair");
+  for (const id of ids) {
+    assert.equal(id.kind, "string", message);
+    assert.equal(id.bytes.length, 16, message);
   }
+  for (const source of sourceIds) assert.notDeepEqual(ids.map(id => id.bytes), source, message + ": source identity");
 }
 
 test("pdftk structural parity ignores serialization but detects changed document data", async () => {

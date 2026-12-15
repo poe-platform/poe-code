@@ -162,7 +162,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     write("turbo.json", prepared.turbo);
     fs.writeFileSync(".npmrc", "@poe-platform:registry=https://npm.pkg.github.com\n");
   } else if (command === "shared-runtime") {
-    if (directory === "safe-bash" || directory === "safe-js" || directory === "safe-bash-command-python") {
+    if (directory === "safe-bash" || directory === "safe-js" || directory === "safe-bash-command-python" || directory === "safe-bash-command-awk") {
       const { normalizeSharedRuntimes } = await import("../packages/safe-bash/scripts/pack-dependencies.mjs");
       await normalizeSharedRuntimes(directory, packages);
     }

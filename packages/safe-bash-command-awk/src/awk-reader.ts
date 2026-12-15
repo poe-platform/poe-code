@@ -1,6 +1,6 @@
 import type { AwkRetention } from "./awk-retention.js";
 import { readBytes,type ByteSource } from "safe-bash-contracts";
-import { latin1Text } from "safe-bash-io-engine/byte-encoding";
+import { latin1Bytes,latin1Text } from "safe-bash-io-engine/byte-encoding";
 import { Budget,ProgramError,getCachedLatin1Batch } from "safe-bash-io-engine/commands/text-programs/shared";
 import { BytePattern } from "safe-bash-regex-engine/text/regex";
 
@@ -30,6 +30,7 @@ export class Reader {
   private ownedBytes = 0;
   private consumedInput = false;
   ended = false;
+  terminator = "";
   private closed = false;
   private closing?: Promise<void> | undefined;
   private recordPattern?: { source: string; ignoreCase: boolean; pattern: BytePattern } | undefined;
@@ -142,25 +143,31 @@ export class Reader {
     }
   }
 
+  private setTerminator(value: string): void {
+    this.terminator = this.retention.replace(this.terminator.length, value.length, () => value.length < 13 ? value : latin1Text(latin1Bytes(value)));
+  }
+
   private finish(length: number, consumed: number): string {
     const firstBlock = this.blocks[this.head]!;
-    if (length <= firstBlock.length - this.offset) {
+    if (consumed <= firstBlock.length - this.offset) {
       const str = (this.blockStrings[this.head] ??= latin1Text(firstBlock));
       const record = str.slice(this.offset, this.offset + length);
+      this.setTerminator(str.slice(this.offset + length, this.offset + consumed));
       this.consume(consumed);
       return record;
     }
     // The returned record is a bounded transient; runtime slots own its charge.
-    const bytes = new Uint8Array(length);
+    const bytes = new Uint8Array(consumed);
     let written = 0;
-    for (let index = this.head; written < length; index++) {
+    for (let index = this.head; written < consumed; index++) {
       const block = this.blocks[index]!;
       const start = index === this.head ? this.offset : 0;
-      const count = Math.min(length - written, block.length - start);
+      const count = Math.min(consumed - written, block.length - start);
       bytes.set(block.subarray(start, start + count), written);
       written += count;
     }
-    const record = latin1Text(bytes);
+    const record = latin1Text(bytes.subarray(0, length));
+    this.setTerminator(latin1Text(bytes.subarray(length)));
     this.consume(consumed);
     return record;
   }
@@ -208,6 +215,7 @@ export class Reader {
         this.budget.step();
         const str = (this.blockStrings[this.head] ??= latin1Text(headBlock));
         const record = str.slice(this.offset, idx);
+        this.setTerminator(separator);
         this.consume(idx - this.offset + 1);
         return record;
       }
@@ -236,6 +244,7 @@ export class Reader {
               out.source = (this.blockStrings[this.head] ??= latin1Text(headBlock));
               out.start = this.offset;
               out.end = idx;
+              this.setTerminator(separator);
               this.consume(idx - this.offset + 1);
               return true;
             }
@@ -246,6 +255,7 @@ export class Reader {
           out.source = (this.blockStrings[this.head] ??= latin1Text(headBlock));
           out.start = this.offset;
           out.end = idx;
+          this.setTerminator(separator);
           this.consume(idx - this.offset + 1);
           return true;
         }
@@ -255,6 +265,7 @@ export class Reader {
             out.source = (this.blockStrings[this.head] ??= latin1Text(headBlock));
             out.start = this.offset;
             out.end = headBlock.length;
+            this.setTerminator("");
             this.consume(headBlock.length - this.offset);
             return true;
           }
@@ -274,6 +285,7 @@ export class Reader {
       if (idx >= 0 && idx - this.offset < 4096) {
         budget.step();
         const record = latin1Text(headBlock.subarray(this.offset, idx));
+        this.setTerminator(separator);
         this.consume(idx - this.offset + 1);
         return record;
       }
@@ -372,7 +384,8 @@ export class Reader {
       this.blocksLen = 0;
     }
     this.head = this.offset = this.buffered = 0;
-    this.retention.release(this.ownedBytes);
+    this.retention.release(this.ownedBytes + this.terminator.length);
+    this.terminator = "";
     this.ownedBytes = 0;
     const origIter = this.iterator;
     this.iterator = RELEASED_READER_ITERATOR;
@@ -400,7 +413,8 @@ export class Reader {
       this.blocksLen = 0;
     }
     this.head = this.offset = this.buffered = 0;
-    this.retention.release(this.ownedBytes);
+    this.retention.release(this.ownedBytes + this.terminator.length);
+    this.terminator = "";
     this.ownedBytes = 0;
     const origIter = this.iterator;
     this.iterator = RELEASED_READER_ITERATOR;

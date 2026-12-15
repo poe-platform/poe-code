@@ -34,6 +34,8 @@ console.log(result.exitCode, result.stdout);
 
 Set startup variables with `-v NAME=value`; `-F` selects a field separator. Multi-character `RS` and `FPAT` use extended regular expressions; `FIELDWIDTHS` selects fixed-width byte fields. UTF-8 regex matching counts characters, while string indexes remain byte-oriented. Set `IGNORECASE=1` for case-insensitive matching, comparisons, sorting, and regex field or record splitting; set it back to `0` to restore case sensitivity. Array keys and single-character string separators stay case-sensitive.
 
+`BEGINFILE` and `ENDFILE` run for each input file, including empty files; `ARGIND` is the current file’s `ARGV` index. `RT` holds the exact matched record separator, including for `getline`, and is empty for an unterminated final record.
+
 `>` and `>>` retain the same output file until `close(name)` or command completion, including across renames. Writes remain visible to `system()` and `getline`; `fflush(name)`, `fflush("")`, and `fflush()` flush without closing. `maxGetlineFiles` also bounds live named output files, and `maxRetainedBytes` accounts for their names and bounded output buffers. Adjacent small records share writes when the output budget and backend permit batching; explicit `fflush` still publishes immediately. Staged backends retain per-record publication to preserve accepted prefixes on failure.
 
 `system()` and command pipes invoke registered virtual commands, with stream flushing and cancellation. They do not launch a host shell. Omitted quotas are unbounded; configure the exported text-program options for input, retained data, output, regex, and work limits.

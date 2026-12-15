@@ -26,7 +26,7 @@ export type Statement = { kind: "block"; body: Statement[] } | { kind: "expressi
 
 export interface Rule { readonly pattern?: Expression; readonly end?: Expression; readonly action: Statement }
 export interface AwkFunction { readonly parameters: string[]; readonly arrays: Set<string>; readonly body: Statement }
-export interface AwkProgram { readonly begin: Statement[]; readonly end: Statement[]; readonly rules: Rule[]; readonly functions: Map<string, AwkFunction> }
+export interface AwkProgram { readonly begin: Statement[]; readonly beginFile: Statement[]; readonly endFile: Statement[]; readonly end: Statement[]; readonly rules: Rule[]; readonly functions: Map<string, AwkFunction> }
 
 interface Token { readonly kind: "name" | "number" | "string" | "operator" | "end"; readonly text: string; readonly offset: number }
 
@@ -106,7 +106,7 @@ export const builtinArities: Readonly<Record<string, readonly [number, number]>>
   lshift: [2, 2], rshift: [2, 2], compl: [1, 1],
 };
 
-const reserved = new Set(["BEGIN", "END", "function", "if", "else", "while", "do", "for", "break", "continue", "next", "nextfile", "return", "exit", "delete", "print", "printf", "getline", "in"]);
+const reserved = new Set(["BEGIN", "END", "BEGINFILE", "ENDFILE", "function", "if", "else", "while", "do", "for", "break", "continue", "next", "nextfile", "return", "exit", "delete", "print", "printf", "getline", "in"]);
 const precedences: Readonly<Record<string, number>> = {
   "=": 1, "+=": 1, "-=": 1, "*=": 1, "/=": 1, "%=": 1, "^=": 1,
   "||": 3, "&&": 4, in: 5, "~": 6, "!~": 6, "==": 7, "!=": 7, "<": 7, "<=": 7, ">": 7, ">=": 7,
@@ -138,7 +138,7 @@ export class AwkParser {
   }
 
   parse(): AwkProgram {
-    const program: AwkProgram = { begin: [], end: [], rules: [], functions: new Map() };
+    const program: AwkProgram = { begin: [], beginFile: [], endFile: [], end: [], rules: [], functions: new Map() };
     this.separators();
     while (this.token.kind !== "end") {
       if (this.accept("function")) {
@@ -155,9 +155,9 @@ export class AwkParser {
         const body = this.block();
         program.functions.set(name, { parameters, arrays: this.arrays, body });
         this.arrays = oldArrays; this.currentFunction = undefined;
-      } else if (this.at("BEGIN") || this.at("END")) {
+      } else if (this.at("BEGIN") || this.at("END") || this.at("BEGINFILE") || this.at("ENDFILE")) {
         this.phase = this.advance().text; this.newlines();
-        program[this.phase === "BEGIN" ? "begin" : "end"].push(this.block());
+        program[this.phase === "BEGIN" ? "begin" : this.phase === "END" ? "end" : this.phase === "BEGINFILE" ? "beginFile" : "endFile"].push(this.block());
         this.phase = "record";
       } else {
         let pattern: Expression | undefined;
@@ -256,7 +256,7 @@ export class AwkParser {
       const flow = this.advance().text as Extract<Statement, { kind: "flow" }>["flow"];
       if ((flow === "break" || flow === "continue") && !this.loopDepth) throw new ProgramError(`${flow} outside a loop`);
       if (flow === "return" && !this.currentFunction) throw new ProgramError("return outside a function");
-      if ((flow === "next" || flow === "nextfile") && this.phase !== "record") throw new ProgramError(`${flow} is not allowed in BEGIN/END`);
+      if ((flow === "next" || flow === "nextfile") && this.phase !== "record" && !(flow === "nextfile" && this.phase === "BEGINFILE")) throw new ProgramError(`${flow} is not allowed in ${this.phase}`);
       const argument = (flow === "return" || flow === "exit") && ![";", "\n", "}"].some(token => this.at(token)) && !this.ended() ? this.expression() : undefined;
       return { kind: "flow", flow, ...(argument ? { value: argument } : {}) };
     }

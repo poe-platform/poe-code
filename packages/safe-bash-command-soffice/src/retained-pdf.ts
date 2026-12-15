@@ -172,13 +172,6 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           const color = typeof highlight === "string" ? [0, 2, 4].map(offset => parseInt(highlight.slice(offset, offset + 2), 16) / 255).join(" ") : "1 1 0";
           await pdf.append(`q\n${color} rg\n${left + run.x} ${portionBaseline - descent} ${width} ${ascent + descent} re f\nQ\n`);
         }
-        if (style.shadow && !style.emboss && !style.imprint) {
-          for (const shadow of docxTextShadow(run.text, paintX, baseline, size, !!style.bold, !!style.italic, style.fontFamily, style.color, scale, spacing)) {
-            signal.throwIfAborted();
-            await pdf.append(serializeContentAst([shadow]));
-          }
-          await pdf.append("\n");
-        }
         const color = style.color ?? "000000";
         const rgb = [0, 2, 4].map(offset => Number.parseInt(color.slice(offset, offset + 2), 16) / 255).join(" ");
         await pdf.append("q\nBT\n");
@@ -202,6 +195,12 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
           }
           return advance + trackingWidth;
         };
+        if (style.shadow && !style.emboss && !style.imprint) {
+          const shadow = docxShadowColor(color);
+          await pdf.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n${shadow} ${shadow} ${shadow} rg\nBT\n0 Tr\n`);
+          await paint(docxShadowOffset(size, !!style.bold, !!style.italic, style.fontFamily));
+          await pdf.append("ET\nQ\nEMC\nBT\n");
+        }
         if (style.emboss || style.imprint) {
           const relief = rgb === "0 0 0" || rgb === "1 1 1" ? "0 0 0" : "0.7529411764705882 0.7529411764705882 0.7529411764705882";
           await pdf.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n${relief} rg\nBT\n`);

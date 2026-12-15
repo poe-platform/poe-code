@@ -54,10 +54,12 @@ export function prettyAwk(program: AwkProgram, budget: Budget): string {
   };
   for (const [name, fn] of program.functions) { emit(`function ${name}(${fn.parameters.join(", ")})\n`); statement(fn.body, 0); emit("\n"); }
   for (const node of program.begin) { emit("BEGIN "); statement(node, 0); emit("\n"); }
+  for (const node of program.beginFile) { emit("BEGINFILE "); statement(node, 0); emit("\n"); }
   for (const rule of program.rules) {
     if (rule.pattern) { expression(rule.pattern); if (rule.end) { emit(", "); expression(rule.end); } emit(" "); }
     statement(rule.action, 0); emit("\n");
   }
+  for (const node of program.endFile) { emit("ENDFILE "); statement(node, 0); emit("\n"); }
   for (const node of program.end) { emit("END "); statement(node, 0); emit("\n"); }
   return output;
 }

@@ -57,9 +57,10 @@ export class AwkPipes {
     return pipe;
   }
 
-  async read(command: string, separator: string, ignoreCase = false): Promise<string | undefined> {
+  async read(command: string, separator: string, ignoreCase = false): Promise<{ record: string; terminator: string } | undefined> {
     const pipe = this.open(command, true);
-    return pipe.reader!.read(separator, ignoreCase);
+    const record = await pipe.reader!.read(separator, ignoreCase);
+    return record === undefined ? undefined : { record, terminator: pipe.reader!.terminator };
   }
 
   async write(command: string, output: string): Promise<void> {

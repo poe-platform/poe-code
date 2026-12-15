@@ -1512,16 +1512,25 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
         }
         const imprint = "imprint" in run && run.imprint;
         const embossed = "emboss" in run && run.emboss || imprint;
-        if ("shadow" in run && run.shadow && !embossed) {
-          const content = page.getContentAst();
-          for (const shadow of docxTextShadow(run.text, paintX, baseline, size, "bold" in run && run.bold, "italic" in run && run.italic, family, paint, scale, spacing)) content.push(shadow);
-          page.setContentAst(content);
-        }
+        const shadow = "shadow" in run && run.shadow && !embossed;
         let reliefStart = page.getContentAst().length;
         const foreground = embossed && (!paint || paint === "000000") ? rgb(1, 1, 1) : color;
         let advance = 0, previous = "";
         for (const text of rotation || layoutSize !== undefined || spacing || "emphasis" in run && run.emphasis ? [...run.text] : [run.text]) {
           if (previous) advance += docxPortionTracking(previous, text[0]!, spacing) - spacing;
+          if (shadow) {
+            const offset = docxShadowOffset(size, "bold" in run && !!run.bold, "italic" in run && !!run.italic, family);
+            const gray = docxShadowColor(paint ?? "000000");
+            page.drawText(text, {x: paintX + advance + offset, y: baseline - offset, size, font: paintFont, color: rgb(gray, gray, gray)});
+            const content = page.getContentAst(), drawing = content.pop()!;
+            // Preserve the intended 192/255 gray without serializer rounding.
+            if (drawing.kind === "graphics-group") for (const [index, op] of drawing.ops.entries())
+              if (op.kind === "state-op" && op.operator === "rg") drawing.ops[index] = {...op, operands: [gray, gray, gray].map(value => ({...cosNumber(value), raw: String(value)}))};
+            content.splice(reliefStart++, 0, {kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
+              {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (paintX + advance + offset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+            ]}]});
+            page.setContentAst(content);
+          }
           if ("outline" in run && run.outline && !embossed) drawOutlinedText(page, text, {x: paintX + advance, y: baseline, size, font: paintFont, color: foreground});
           else page.drawText(text, {x: paintX + advance, y: baseline, size, font: paintFont, color: foreground});
           if (embossed) {

@@ -69,6 +69,8 @@ const DEFAULT_VARIABLES: readonly (readonly [string, Scalar])[] = [
   ["FNR", numeric(0)],
   ["NF", numeric(0)],
   ["FILENAME", string("")],
+  ["ARGIND", numeric(0)],
+  ["RT", string("")],
   ["RSTART", numeric(0)],
   ["RLENGTH", numeric(0)],
 ];
@@ -1108,13 +1110,15 @@ export class AwkRuntime {
     if (expression.pipe) {
       const command = textDecoder.decode(latin1Bytes(this.asText(await this.scalarExpression(expression.pipe))));
       await this.flushNamedOutput();
-      const record = await (this.pipes ??= new AwkPipes(this.context, this.budget, this.retention, this.flushStdout)).read(command, this.varText("RS"), this.ignoreCase);
-      if (record === undefined) return numeric(0);
-      if (expression.target) await (await this.reference(expression.target)).set(inputValue(record));
-      else await this.setRecord(record);
+      const result = await (this.pipes ??= new AwkPipes(this.context, this.budget, this.retention, this.flushStdout)).read(command, this.varText("RS"), this.ignoreCase);
+      if (result === undefined) return numeric(0);
+      this.set("RT", string(result.terminator));
+      if (expression.target) await (await this.reference(expression.target)).set(inputValue(result.record));
+      else await this.setRecord(result.record);
       return numeric(1);
     }
     if (!expression.file) {
+      if (this.phase === "BEGINFILE" || this.phase === "ENDFILE") throw new ProgramError(`getline without redirection is not allowed in ${this.phase}`);
       const target = expression.target ? await this.reference(expression.target) : undefined;
       target?.get();
       await this.flushNamedOutput();
@@ -1170,6 +1174,7 @@ export class AwkRuntime {
       return numeric(-1);
     }
     if (record === undefined) return numeric(0);
+    this.set("RT", string(reader.terminator));
     if (target) await target.set(inputValue(record));
     else await this.setRecord(record);
     return numeric(1);
@@ -1791,7 +1796,7 @@ export class AwkRuntime {
         if (branch) await this.execute(branch); return;
       }
       case "flow": {
-        if ((statement.flow === "next" || statement.flow === "nextfile") && this.phase !== "record") throw new ProgramError(`${statement.flow} is only valid while processing records`);
+        if ((statement.flow === "next" || statement.flow === "nextfile") && this.phase !== "record" && !(statement.flow === "nextfile" && this.phase === "BEGINFILE")) throw new ProgramError(`${statement.flow} is not allowed in ${this.phase}`);
         throw new Flow(statement.flow, statement.value ? await this.scalarExpression(statement.value) : unset);
       }
       case "delete": {
@@ -1882,7 +1887,7 @@ export class AwkRuntime {
   }
 
   runSyncOrAsync(): number | Promise<number> {
-    if (!this.inspection && this.program.begin.length === 0) {
+    if (!this.inspection && this.program.begin.length === 0 && this.program.beginFile.length === 0 && this.program.endFile.length === 0) {
       try {
         const progRes = this.tryRunProgramSync();
         if (typeof progRes === "number") {
@@ -2010,6 +2015,7 @@ export class AwkRuntime {
       while (true) {
         this.budget.step();
         if (this.mainReader && this.mainReader.readSliceSync(this.varText("RS"), this.sliceBox)) {
+          this.set("RT", string(this.mainReader.terminator));
           this.incrementCounter("NR");
           this.incrementCounter("FNR");
           const setRecPromise = this.setRecordSliceSync(this.sliceBox.source, this.sliceBox.start, this.sliceBox.end);
@@ -2165,6 +2171,7 @@ export class AwkRuntime {
     while (true) {
       this.budget.step();
       if (this.mainReader && this.mainReader.readSliceSync(this.varText("RS"), this.sliceBox)) {
+        this.set("RT", string(this.mainReader.terminator));
         this.incrementCounter("NR");
         this.incrementCounter("FNR");
         const setRecPromise = this.setRecordSliceSync(this.sliceBox.source, this.sliceBox.start, this.sliceBox.end);
@@ -2237,6 +2244,7 @@ export class AwkRuntime {
       this.budget.step();
       const record = this.mainReader.readSync(this.varText("RS"), this.ignoreCase);
       if (typeof record === "string") {
+        this.set("RT", string(this.mainReader.terminator));
         this.incrementCounter("NR");
         this.incrementCounter("FNR");
         return record;
@@ -2252,6 +2260,7 @@ export class AwkRuntime {
   private async readMainRecordAfterPromise(recordPromise: Promise<string | undefined>): Promise<string | undefined> {
     const resolved = await recordPromise;
     if (resolved !== undefined) {
+      this.set("RT", string(this.mainReader!.terminator));
       this.incrementCounter("NR");
       this.incrementCounter("FNR");
       return resolved;
@@ -2259,9 +2268,19 @@ export class AwkRuntime {
     return this.readMainRecordSlowAfterEof();
   }
 
-  private async readMainRecordSlowAfterEof(): Promise<string | undefined> {
-    await this.mainReader?.close();
+  private async finishMainFile(): Promise<void> {
+    const reader = this.mainReader;
+    if (!reader) return;
     this.mainReader = undefined;
+    await reader.close();
+    const phase = this.phase;
+    this.phase = "ENDFILE";
+    try { for (const statement of this.program.endFile) await this.execute(statement); }
+    finally { this.phase = phase; }
+  }
+
+  private async readMainRecordSlowAfterEof(): Promise<string | undefined> {
+    await this.finishMainFile();
     return this.readMainRecordSlow();
   }
 
@@ -2272,23 +2291,39 @@ export class AwkRuntime {
         let file: string | undefined;
         while (this.argument < number(this.getScalar("ARGC"))) {
           this.budget.step();
-          const argumentOptions = (this.budget as Budget & { readonly options?: { readonly maxArguments?: number } }).options;
-          if (this.argument > (argumentOptions?.maxArguments ?? Infinity)) throw new ProgramError("argument count limit exceeded");
-          const p = this.budget.checkpointSync();
-          if (p) await p;
-          const next = this.asText(this.array("ARGV").entries.get(String(this.argument++)) ?? unset);
+          if (this.argument > (this.budget.options.maxArguments ?? Infinity)) throw new ProgramError("argument count limit exceeded");
+          const pending = this.budget.checkpointSync();
+          if (pending) await pending;
+          const index = this.argument++;
+          const next = this.asText(this.array("ARGV").entries.get(String(index)) ?? unset);
           if (!next) continue;
-          if (this.operandAssignments && /^[A-Za-z_][A-Za-z0-9_]*=/u.test(next)) { if (!next.startsWith("FNR=")) this.assignment(next); continue; }
-          file = next; this.sawFile = true; break;
+          if (this.operandAssignments && isOperandAssignment(next)) { if (!next.startsWith("FNR=")) this.assignment(next); continue; }
+          file = next;
+          this.sawFile = true;
+          this.set("ARGIND", numeric(index));
+          break;
         }
         if (file === undefined && !this.sawFile && !this.defaultUsed) { file = "-"; this.defaultUsed = true; }
         if (file === undefined) return undefined;
         this.set("FILENAME", string(file));
-        if (this.sawFile) this.set("FNR", numeric(0));
+        if (this.sawFile) this.set("FNR", SCALAR_ZERO);
         this.mainReader = new Reader(input(this.context, decodeBytes(encodeBytes(file, "latin1"), "utf8")), this.budget, this.retention, this.flushStdout);
+        if (this.program.beginFile.length) {
+          await this.setRecord("");
+          const phase = this.phase;
+          this.phase = "BEGINFILE";
+          try { for (const statement of this.program.beginFile) await this.execute(statement); }
+          catch (error) {
+            if (!(error instanceof Flow) || error.kind !== "nextfile") throw error;
+            await this.finishMainFile();
+            continue;
+          } finally { this.phase = phase; }
+        }
       }
-      const record = await this.mainReader.read(this.varText("RS"), this.ignoreCase);
-      if (record === undefined) { await this.mainReader.close(); this.mainReader = undefined; continue; }
+      const reader = this.mainReader!;
+      const record = await reader.read(this.varText("RS"), this.ignoreCase);
+      if (record === undefined) { await this.finishMainFile(); continue; }
+      this.set("RT", string(reader.terminator));
       this.incrementCounter("NR");
       this.incrementCounter("FNR");
       return record;
@@ -2313,6 +2348,7 @@ export class AwkRuntime {
         continue;
       }
       this.sawFile = true;
+      this.set("ARGIND", numeric(argIdx));
       this.set("FILENAME", string(next));
       if (this.fnrCount !== 0n || this.fnrDirty || this.variables.get("FNR") !== SCALAR_ZERO) {
         this.set("FNR", SCALAR_ZERO);
@@ -2331,64 +2367,55 @@ export class AwkRuntime {
   }
 
   private async runProgram(): Promise<number> {
-    let stopped = false;
-    try { for (const statement of this.program.begin) await this.execute(statement); }
-    catch (error) { if (error instanceof Flow && error.kind === "exit") { this.exit(error); stopped = true; } else throw error; }
-    this.phase = "record";
-    let ranges: Set<number> | undefined;
-    if (!stopped && (this.program.rules.length || this.program.end.length)) {
-      if (!this.mainReader) {
-        this.tryOpenNextMainReaderSync();
-      }
-      while (true) {
-      this.budget.step();
-      if (this.mainReader && this.mainReader.readSliceSync(this.varText("RS"), this.sliceBox)) {
-        this.incrementCounter("NR");
-        this.incrementCounter("FNR");
-        const setRecPromise = this.setRecordSliceSync(this.sliceBox.source, this.sliceBox.start, this.sliceBox.end);
-        if (setRecPromise instanceof Promise) await setRecPromise;
-      } else if (this.mainReader && this.mainReader.isEnded && this.argument >= number(this.getScalar("ARGC"))) {
-        void this.mainReader.close();
-        this.mainReader = undefined;
-        break;
-      } else {
-        const recOrPromise = this.readMainRecordSync();
-        const record = recOrPromise instanceof Promise ? await recOrPromise : recOrPromise;
-        if (record === undefined) break;
-        const setRecPromise = this.setRecordSync(record);
-        if (setRecPromise instanceof Promise) await setRecPromise;
-      }
-      try {
-        for (let index = 0; index < this.program.rules.length; index++) {
-          const rule = this.program.rules[index]!;
-          let selected = !rule.pattern || (ranges !== undefined && ranges.has(index));
-          if (!selected) {
-            const patVal = this.scalarExpression(rule.pattern!);
-            selected = truth(patVal instanceof Promise ? await patVal : patVal);
+    try {
+      for (const statement of this.program.begin) await this.execute(statement);
+      this.phase = "record";
+      let ranges: Set<number> | undefined;
+      if (this.program.rules.length || this.program.end.length || this.program.beginFile.length || this.program.endFile.length) {
+        if (!this.mainReader && !this.program.beginFile.length && !this.program.endFile.length) this.tryOpenNextMainReaderSync();
+        while (true) {
+          this.budget.step();
+          if (this.mainReader && this.mainReader.readSliceSync(this.varText("RS"), this.sliceBox)) {
+            this.set("RT", string(this.mainReader.terminator));
+            this.incrementCounter("NR");
+            this.incrementCounter("FNR");
+            const pending = this.setRecordSliceSync(this.sliceBox.source, this.sliceBox.start, this.sliceBox.end);
+            if (pending instanceof Promise) await pending;
+          } else {
+            const pending = this.readMainRecordSync();
+            const record = pending instanceof Promise ? await pending : pending;
+            if (record === undefined) break;
+            const setRecord = this.setRecordSync(record);
+            if (setRecord instanceof Promise) await setRecord;
           }
-          if (!selected) continue;
-          if (rule.end) {
-            const endVal = this.scalarExpression(rule.end);
-            if (truth(endVal instanceof Promise ? await endVal : endVal)) ranges?.delete(index);
-            else (ranges ??= new Set<number>()).add(index);
+          try {
+            for (let index = 0; index < this.program.rules.length; index++) {
+              const rule = this.program.rules[index]!;
+              let selected = !rule.pattern || (ranges !== undefined && ranges.has(index));
+              if (!selected) {
+                const pattern = this.scalarExpression(rule.pattern!);
+                selected = truth(pattern instanceof Promise ? await pattern : pattern);
+              }
+              if (!selected) continue;
+              if (rule.end) {
+                const end = this.scalarExpression(rule.end);
+                if (truth(end instanceof Promise ? await end : end)) ranges?.delete(index);
+                else (ranges ??= new Set<number>()).add(index);
+              }
+              const pending = this.executeSync(rule.action);
+              if (pending instanceof Promise) await pending;
+            }
+          } catch (error) {
+            if (!(error instanceof Flow)) throw error;
+            if (error.kind === "nextfile") await this.finishMainFile();
+            else if (error.kind !== "next") throw error;
           }
-          const execRes = this.executeSync(rule.action);
-          if (execRes instanceof Promise) await execRes;
         }
-      } catch (error) {
-        if (!(error instanceof Flow)) throw error;
-        if (error.kind === "exit") { this.exit(error); break; }
-        if (error.kind === "nextfile") { await this.mainReader?.close(); this.mainReader = undefined; }
-        else if (error.kind !== "next") throw error;
       }
-      }
+    } catch (error) {
+      if (error instanceof Flow && error.kind === "exit") this.exit(error);
+      else throw error;
     }
-    if (this.mainReader && !hasMainGetline(this.program.end) && ![...this.program.functions.values()].some(hasMainGetline)) {
-      void this.mainReader.close().catch(() => undefined);
-    }
-    this.phase = "END";
-    try { for (const statement of this.program.end) await this.execute(statement); }
-    catch (error) { if (error instanceof Flow && error.kind === "exit") this.exit(error); else throw error; }
-    return this.status;
+    return this.runEndPhaseSyncOrAsync(0);
   }
 }

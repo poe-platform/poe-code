@@ -67,8 +67,9 @@ it(`preserves ${kind} shadow ${variant} (${route})`, async () => {
     assert.equal(glyph.fontSize, variant === "small" ? 12 : 24);
     assert.deepEqual(glyph.color, {r: 0, g: 0, b: 0});
   }
-  const shadows = [...display.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "move")), ...display.glyphs.filter(g => g.actualText === "").map(g => ({segments: g.outline!.segments, fillColor: g.color, glyph: g}))];
+  const shadows = [...display.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "move")), ...display.glyphs.filter(g => g.actualText === "" && g.unicode.trim()).map(g => ({segments: g.outline!.segments, fillColor: g.color, glyph: g}))];
   assert.equal(shadows.length, ["plain", "off", "reset"].includes(variant) ? 0 : 4);
+  assert.equal(display.glyphs.filter(g => g.actualText === "" && g.unicode.trim()).length, shadows.length, "ordinary note shadows use font glyphs");
   for (const [index, path] of shadows.entries()) {
     shadowContour(path, target[index]!, variant === "small" ? 0.5 : 1.1);
     assert.ok(display.operations!.findIndex(op => op.value === ("glyph" in path ? path.glyph : path)) < display.operations!.findIndex(op => op.value === target[index]), "shadow paints before foreground");
@@ -130,11 +131,12 @@ it(`keeps ${kind} shadow conversion bounded and atomic (${failure})`, async t =>
 
 const w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 function note(kind: "footnote" | "endnote", shadow: boolean, properties = "") {
+  // Keep the same style boundaries in the plain and shadow controls.
   const run = (text: string, effect = "") => `<w:r><w:rPr>${properties}${effect}</w:rPr><w:t>${text}</w:t></w:r>`;
   return createStoredZipArchive(Object.fromEntries(Object.entries({
     "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:${kind}Reference w:id="1"/></w:r></w:p><w:p><w:r><w:t>Following</w:t></w:r></w:p></w:body></w:document>`,
     "word/_rels/document.xml.rels": `<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind}s" Target="${kind}s.xml"/></Relationships>`,
-    [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:r><w:${kind}Ref/></w:r>${run("AA")}${run("HH", (shadow ? '<w:shadow/>' : '') + (properties ? '<w:color w:val="CC0000"/>' : ''))}${run("ZZ")}${run("HH", (shadow ? '<w:rStyle w:val="Shadow"/>' : '') + (properties ? '<w:color w:val="CC0000"/>' : ''))}${run("ZZ", '<w:rStyle w:val="Shadow"/><w:shadow w:val="off"/>')}</w:p><w:p>${run("Next")}</w:p></w:${kind}></w:${kind}s>`,
+    [`word/${kind}s.xml`]: `<w:${kind}s xmlns:w="${w}"><w:${kind} w:id="1"><w:p><w:r><w:${kind}Ref/></w:r>${run("AA")}${run("HH", (shadow ? '<w:shadow/>' : '') + '<w:color w:val="CC0000"/>')}${run("ZZ")}${run("HH", (shadow ? '<w:rStyle w:val="Shadow"/>' : '') + '<w:color w:val="CC0000"/>')}${run("ZZ", '<w:rStyle w:val="Shadow"/><w:shadow w:val="off"/>')}</w:p><w:p>${run("Next")}</w:p></w:${kind}></w:${kind}s>`,
     "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="48"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="character" w:styleId="Shadow"><w:rPr><w:shadow/></w:rPr></w:style></w:styles>`
   }).map(([name, xml]) => [name, encode(xml)])));
 }
@@ -146,7 +148,38 @@ it(`${kind} shadow preserves neighboring styles, geometry and foreground color (
   assert.deepEqual(glyphs.map(geometry), control.map(geometry));
   const display = pdf.getPage(0).evaluateDisplayList();
   const target = glyphs.filter(glyph => glyph.unicode === "H");
-  const shadows = [...display.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "move")), ...display.glyphs.filter(g => g.actualText === "").map(g => ({segments: g.outline!.segments, fillColor: g.color, glyph: g}))];
+  const shadows = [...display.paths.filter(path => path.fillColor && path.segments.some(segment => segment.kind === "move")), ...display.glyphs.filter(g => g.actualText === "" && g.unicode.trim()).map(g => ({segments: g.outline!.segments, fillColor: g.color, glyph: g}))];
   assert.equal(shadows.length, 4, "adjacent runs and explicit reset have no shadow");
-  for (const [index, path] of shadows.entries()) shadowContour(path, target[index]!, 1.1, properties ? 0 : 192);
+  for (const [index, path] of shadows.entries()) shadowContour(path, target[index]!, 1.1, 0);
+});
+
+for (const route of ["sync", "async"] as const)
+it(`keeps mixed footnote fonts, tracking and decorations in both shadow passes (${route})`, async () => {
+  const build = (shadow: boolean) => createStoredZipArchive(Object.fromEntries(Object.entries({
+    "word/document.xml": `<w:document xmlns:w="${w}"><w:body><w:p><w:r><w:t>Body</w:t><w:footnoteReference w:id="1"/></w:r></w:p></w:body></w:document>`,
+    "word/_rels/document.xml.rels": '<Relationships><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>',
+    "word/styles.xml": `<w:styles xmlns:w="${w}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial"/><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`,
+    "word/footnotes.xml": `<w:footnotes xmlns:w="${w}"><w:footnote w:id="1"><w:p><w:r><w:footnoteRef/></w:r>${[
+      ['Arial', '000000', '<w:b/><w:u w:val="single"/><w:spacing w:val="20"/><w:w w:val="150"/>', 'AB'],
+      ['Times New Roman', '3466A3', '<w:i/><w:strike/><w:spacing w:val="-20"/><w:w w:val="50"/>', 'CD'],
+      ['Courier New', 'FF0000', '<w:b/><w:i/><w:outline/>', 'EF']
+    ].map(([font, color, properties, text]) => `<w:r><w:rPr><w:rFonts w:ascii="${font}"/><w:sz w:val="22"/><w:color w:val="${color}"/>${properties}${shadow ? '<w:shadow/>' : ''}</w:rPr><w:t>${text}</w:t></w:r>`).join('')}</w:p></w:footnote></w:footnotes>`
+  }).map(([name, xml]) => [name, encode(xml)])));
+  const page = (await convert(build(true), route)).getPage(0), plain = (await convert(build(false), route)).getPage(0);
+  assert.equal(page.extractText(), plain.extractText());
+  const display = page.evaluateDisplayList(), foreground = display.glyphs.filter(g => g.actualText !== "");
+  assert.deepEqual(foreground.map(geometry), plain.evaluateDisplayList().glyphs.map(geometry));
+  const shadows = display.glyphs.filter(g => g.actualText === "" && g.unicode.trim());
+  assert.equal(shadows.map(g => g.unicode).join(""), "ABCDEF");
+  for (const glyph of shadows) {
+    const target = foreground.find(g => g.unicode === glyph.unicode && g.fontName === glyph.fontName)!;
+    assert.equal(glyph.fontName, target.fontName);
+    assert.equal(glyph.renderMode ?? 0, 0, "shadow is filled even when foreground is outlined");
+    assert.ok(Math.abs(glyph.matrix[4] - target.matrix[4] - 0.5) < 0.0001);
+    assert.ok(Math.abs(glyph.baselineY - target.baselineY + 0.5) < 0.0001);
+    const gray = "AB".includes(glyph.unicode) ? 192 / 255 : 0;
+    assert.deepEqual(glyph.color, {r: gray, g: gray, b: gray});
+  }
+  const paths = (shadow: boolean) => (shadow ? display : plain.evaluateDisplayList()).paths.filter(path => path.strokeColor);
+  assert.equal(paths(true).length, paths(false).length + 1, "retain underline/strike and the underline shadow");
 });

@@ -895,7 +895,11 @@ class Lexer {
         const spelling = expansionSpellings.get(parts.at(-1)!);
         if (spelling) spelling.end = Math.min(this.position + 1, this.source.length);
         if (this.position < this.source.length) this.position++;
-      } else if (current === "\\" && (!arithmeticExpansion || ["$", "`", '"', "\\", "\n"].includes(this.source[this.position + 1] ?? ""))) {
+      } else if (current === "\\" && (
+        (!arithmeticExpansion && (!enclosingQuoted || arithmetic))
+        || ["$", "`", '"', "\\", "\n"].includes(this.source[this.position + 1] ?? "")
+        || (enclosingQuoted && terminator === "}" && this.source[this.position + 1] === "}")
+      )) {
         if (this.source[this.position + 1] !== "\n") plain = false;
         this.position++;
         if (this.position === this.source.length) {

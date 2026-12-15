@@ -10,10 +10,11 @@ type SharedString = ReturnType<typeof readXlsxString>;
  * decoded at the original import phase. Only individual records are resident. */
 export function createSharedStringStorage(context: CapabilityContext, acceptsNamespace: (namespace: string) => boolean) {
   let index: IntegerTable | undefined, streamedRoot: XmlElement | undefined;
+  let addresses = new WeakMap<XmlElement, number>();
   let rawStart = 0, rawEnd = 0, count = 0;
-  const { storage, check, serial, append, read } = createXlsxRecords(context, () => { index = undefined; streamedRoot = undefined; });
+  const { storage, check, serial, append, read } = createXlsxRecords(context, () => { index = undefined; streamedRoot = undefined; addresses = new WeakMap(); });
   index = new IntegerTable(storage);
-  const accept = (node: XmlElement) => serial(async () => { const address = await append(node); await index!.set(BigInt(count), BigInt(address)); check(); count++; });
+  const accept = (node: XmlElement) => serial(async () => { const address = addresses.get(node) ?? await append(node); await index!.set(BigInt(count), BigInt(address)); check(); count++; });
   const streamElements: NonNullable<XmlStreamLimits['streamElements']> = {
     matches(_node, parent, depth) { return depth === 2 && parent?.localName === 'sst' && acceptsNamespace(parent.namespace); },
     consume(node, parent) { return serial(async () => {
@@ -38,7 +39,11 @@ export function createSharedStringStorage(context: CapabilityContext, acceptsNam
       for (let address = rawStart; address < end;) {
         const record = await serial(() => read<XmlElement>(address));
         if (record.end > end) throw new SsconvertError('io', 'Invalid XLSX shared string record');
-        address = record.end; yield record.value;
+        // Recognition preserves identity only when the complete string is unchanged.
+        // Keep its address only while this record is being recognized.
+        addresses.set(record.value, address);
+        try { yield record.value; } finally { addresses.delete(record.value); }
+        address = record.end;
       }
       check();
     },

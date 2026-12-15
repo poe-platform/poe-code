@@ -9943,8 +9943,9 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             }
             const netpbm = ["pnm", "ppm", "pgm", "pbm", "pam"];
             const heif = ["heic", "heif", "avif"];
-            if (requestedCoder !== metadata.format && !(netpbm.includes(requestedCoder) && netpbm.includes(metadata.format))
-                && !(heif.includes(requestedCoder) && heif.includes(metadata.format))) {
+            const format = metadata.containerFormat ?? metadata.format;
+            if (requestedCoder !== format && !(requestedCoder === "ico" && format === "cur") && !(netpbm.includes(requestedCoder) && netpbm.includes(format))
+                && !(heif.includes(requestedCoder) && heif.includes(format))) {
                 throw new Error(`improper image header for ${requestedCoder.toUpperCase()} input`);
             }
         };
@@ -10085,7 +10086,7 @@ function* runIdentifyCliSteps(argv: readonly string[], files: Map<string, Uint8A
             if (meta.format === "gif" && pageIdx !== undefined && pageIdx >= (meta.pages ?? 1)) throw new Error(`invalid image index ${pageIdx}`);
             if (density !== undefined) meta = applyMagickDensity(meta, density);
             validateCoder(meta);
-            if (pageIdx === undefined && ["tiff", "gif", "webp", "apng", "ico", "cur", "miff", "pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "txt"].includes(meta.format) && (meta.pages ?? 1) > 1) {
+            if (pageIdx === undefined && ["tiff", "gif", "webp", "apng", "ico", "cur", "miff", "pnm", "ppm", "pgm", "pbm", "pam", "pfm", "phm", "txt"].includes(meta.containerFormat ?? meta.format) && (meta.pages ?? 1) > 1) {
                 for (let page = 1; page < meta.pages!; page++) {
                     yield;
                     targets.splice(targetIndex + page, 0, { path: `${readerPath}[${page}]`, originalInput: target.originalInput, apngFrames: target.apngFrames, sceneCount: meta.pages!, inlineGeom, listIndex: page, ping: target.ping, readState, identifyDepths, customFormat, channelSelection, density });

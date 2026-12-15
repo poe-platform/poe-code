@@ -161,7 +161,7 @@ export async function withIdentifyFiles<T>(input: IdentifyFileInput, stdinBytes:
                                     // inventory (including delays and profiles), never encoded or pixel data,
                                     // within the owned input whose revision is checked by the loader.
                                     if (!rawInput && result.format === "webp") retained.webp ??= result;
-                                    if (!rawInput && (result.format === "ico" || result.format === "cur"))
+                                    if (!rawInput && ["ico", "cur"].includes(result.containerFormat ?? result.format))
                                         retained.ico ??= await retainIdentifyIcoDirectory(checked, retained.storage, signal, result.pages!);
                                     if (result.format === "tiff") retained.tiff ??= await createTiffMetadataReader(checked, retained.storage, signal);
                                     storedDelay = delay;

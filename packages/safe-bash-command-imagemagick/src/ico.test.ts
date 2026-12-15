@@ -61,7 +61,7 @@ it.each(["sync", "buffered", "retained"] as const)("extracts ICO/CUR directories
             const result = runIdentifyCliSync(args, files);
             expect(result).toMatchObject({ exitCode: 0, stderr: "" });
             if (output === "summary") expect(result.stdout.trimEnd().split("\n").map(line => line.split(" ").slice(0, 3).join(" "))).toEqual([
-                `input.ico[0] ${kind === 1 ? "ICO" : "CUR"} 16x16`, `input.ico[1] ${kind === 1 ? "ICO" : "CUR"} 32x32`, `input.ico[2] ${kind === 1 ? "ICO" : "CUR"} 64x64`
+                `input.ico[0] ${dib ? kind === 1 ? "ICO" : "CUR" : "PNG"} 16x16`, `input.ico[1] ${dib ? kind === 1 ? "ICO" : "CUR" : "PNG"} 32x32`, `input.ico[2] ${dib ? kind === 1 ? "ICO" : "CUR" : "PNG"} 64x64`
             ]);
             else if (output === "format") expect(result.stdout).toBe("input.ico scene 0 of 3: 16x16\ninput.ico scene 1 of 3: 32x32\ninput.ico scene 2 of 3: 64x64\n");
             else expect(result.stdout.split("\n").filter(line => line.startsWith("  Geometry:"))).toEqual([

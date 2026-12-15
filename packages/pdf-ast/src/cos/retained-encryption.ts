@@ -15,7 +15,7 @@ async function* encryptedChunks(state: PdfEncryptionState, number: number, gener
   if (!cipher) { yield* input; return; }
   const { aes, key } = cipher;
   let iv = aes ? crypto.getRandomValues(new Uint8Array(16)) : new Uint8Array(0);
-  const rc4 = {}, block = new Uint8Array(16384); let used = 0;
+  const rc4 = {}, block = new Uint8Array(16384); let used = 0, scheduledBytes = 0;
   if (aes) yield iv.slice();
   function* flush(final: boolean) {
     signal.throwIfAborted();
@@ -27,7 +27,16 @@ async function* encryptedChunks(state: PdfEncryptionState, number: number, gener
   for await (const chunk of input) {
     for (let offset = 0; offset < chunk.length;) {
       signal.throwIfAborted();
-      if (used === block.length) { yield* flush(false); await new Promise<void>(resolve => setTimeout(resolve, 0)); }
+      if (used === block.length) {
+        scheduledBytes += used;
+        yield* flush(false);
+        // Bound work even under frozen clocks without a timer per cipher block.
+        if (scheduledBytes >= 262144) {
+          scheduledBytes = 0;
+          await new Promise<void>(resolve => setTimeout(resolve, 0));
+          signal.throwIfAborted();
+        }
+      }
       const size = Math.min(block.length - used, chunk.length - offset); block.set(chunk.subarray(offset, offset + size), used); used += size; offset += size;
     }
   }

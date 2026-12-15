@@ -436,14 +436,16 @@ it(`keeps named underline width editable (${parentKind}, ${childKind}, ${direct}
   }
 });
 
-// Recorded LibreOffice WASM 2.7.2: dashLong uses long-dash/single/auto.
+// Recorded LibreOffice WASM 2.7.2: dashLong uses long-dash/single/auto;
+// wavyDouble uses wave/double/auto.
 // Keep the pattern on its authoring style so later named edits can inherit.
+for (const variant of ["dashLong", "wavyDouble"])
 for (const [parentKind, childKind, direct] of [
-  ["dashLong", "", ""], ["dashLong", "single", ""], ["single", "dashLong", ""],
-  ["dashLong", "", "single"], ["single", "", "dashLong"],
-  ["dashLong", "", "dashLong"], ["dashLong", "dashLong", ""],
-  ["dashLong", "none", ""], ["dashLong", "", "none"]])
-it(`keeps named long-dash underline editable (${parentKind}, ${childKind}, ${direct})`, async () => {
+  [variant, "", ""], [variant, "single", ""], ["single", variant, ""],
+  [variant, "", "single"], ["single", "", variant],
+  [variant, "", variant], [variant, variant, ""],
+  [variant, "none", ""], [variant, "", "none"]])
+it(`keeps named underline pattern editable (${parentKind}, ${childKind}, ${direct})`, async () => {
   const result = inspect(await convert(document("Arial", "child", direct ? `<w:u w:val="${direct}"/>` : "",
     "", "", "", "", "", "", parentKind, childKind)));
   assert.equal(result.text, "AV VA AV");
@@ -454,8 +456,8 @@ it(`keeps named long-dash underline editable (${parentKind}, ${childKind}, ${dir
   const automatic = result.nodes.find(node => node.localName === "style" && attr(node, "name") === attr(result.bindings[0]!.node.children[0]!, "style-name"))!;
   for (const [style, kind] of [[parent, parentKind], [child, childKind], [automatic, direct]] as const) {
     const properties = style.children.find(node => node.localName === "text-properties");
-    assert.equal(properties && attr(properties, "text-underline-style"), kind === "dashLong" ? "long-dash" : kind === "single" ? "solid" : kind || undefined);
-    assert.equal(properties && attr(properties, "text-underline-type"), kind && kind !== "none" ? "single" : undefined);
+    assert.equal(properties && attr(properties, "text-underline-style"), kind === "wavyDouble" ? "wave" : kind === "dashLong" ? "long-dash" : kind === "single" ? "solid" : kind || undefined);
+    assert.equal(properties && attr(properties, "text-underline-type"), kind === "wavyDouble" ? "double" : kind && kind !== "none" ? "single" : undefined);
     assert.equal(properties && attr(properties, "text-underline-width"), kind && kind !== "none" ? "auto" : undefined);
   }
 });

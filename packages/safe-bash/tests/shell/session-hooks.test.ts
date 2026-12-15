@@ -20,6 +20,28 @@ test("sessions preserve aliases and positional parameters, including empty and q
   } finally { await shell.dispose(); }
 });
 
+test("sessions preserve the effective script name and BASH_ARGV0 binding across turns", async () => {
+  const shell = new Shell({ fs: createMemoryFuseFileSystem() }).use(agentCommands());
+  const session = shell.createSession();
+  try {
+    const dispatch = 'case $0 in report) echo report;; *) echo wrong;; esac';
+    assert.equal((await shell.exec(`BASH_ARGV0=report; ${dispatch}`)).stdout, "report\n");
+    const first = await session.exec("BASH_ARGV0=report");
+    assert.equal(first.exitCode, 0);
+    assert.equal(first.stdout, "");
+    const second = await session.exec(dispatch);
+    assert.equal(second.exitCode, 0);
+    assert.equal(second.stderr, "");
+    assert.equal(second.stdout, "report\n");
+    assert.equal((await shell.exec(dispatch)).stdout, "wrong\n");
+    await session.exec("unset BASH_ARGV0");
+    assert.equal((await session.exec('BASH_ARGV0=other; printf "%s:%s" "$0" "$BASH_ARGV0"')).stdout, "report:other");
+  } finally {
+    await session.dispose();
+    await shell.dispose();
+  }
+});
+
 test("session background jobs survive turns without blocking foreground completion", async () => {
   const shell = new Shell({ fs: (createMemoryFuseFileSystem()), backgroundJobs: true }).use(agentCommands());
   let release!: () => void;

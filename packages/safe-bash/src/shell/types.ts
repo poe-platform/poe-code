@@ -151,6 +151,8 @@ export interface ShellSessionOptionsSnapshot {
 export interface ShellSessionState {
   readonly disabledBuiltins?: readonly string[] | undefined;
   readonly positionalParams?: readonly string[] | undefined;
+  readonly arg0?: string | undefined;
+  readonly bashArgv0Disabled?: boolean | undefined;
   readonly aliases?: Readonly<Record<string, string>> | undefined;
   readonly cwd: string;
   /** Resolved directory when cwd retains a logical symlink spelling. */

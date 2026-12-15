@@ -110,6 +110,8 @@ export function captureShellSessionState(state: State, exitCode: number): ShellS
     disabledBuiltins: [...state.disabledBuiltins ?? []],
     aliases: Object.fromEntries(state.aliases ?? []),
     positionalParams: [...state.positional],
+    arg0: state.arg0,
+    bashArgv0Disabled: state.bashArgv0Disabled,
     cwd: state.logicalCwd ?? state.cwd,
     ...(state.logicalCwd === undefined || state.logicalCwd === state.cwd ? {} : { physicalCwd: state.cwd }),
     umask: state.umask ?? 0o022,
@@ -143,6 +145,8 @@ export async function restoreShellSessionState(
   state.cwd = explicitOptions.cwd === undefined && snapshot.physicalCwd !== undefined
     ? resolvePath("/", snapshot.physicalCwd) : resolvedCwd;
   state.logicalCwd = resolvedCwd;
+  if (snapshot.arg0 !== undefined) state.arg0 = snapshot.arg0;
+  if (snapshot.bashArgv0Disabled !== undefined) state.bashArgv0Disabled = snapshot.bashArgv0Disabled;
   if (snapshot.positionalParams) {
     let bytes = 0;
     for (const value of snapshot.positionalParams) {

@@ -714,7 +714,7 @@ impl<'a> Fill<'_, 'a> {
                 };
                 let mut exports: Vec<_> = vals.iter().map(|s| (*s).to_owned()).collect();
                 let mut display = s.to_owned();
-                if a.kind == "Ch" && a.flags & (1 << 17) == 0 {
+                if a.kind == "Ch" {
                     set(&mut d, b"I", Value::Array(vec![]));
                 }
                 if a.kind == "Ch"

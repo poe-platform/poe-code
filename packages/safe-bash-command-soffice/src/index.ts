@@ -11,7 +11,7 @@ import { docxFitSpacing, sameDocxRunProperties } from "./docx-run-size.js";
 import { sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
 import { docxShadowColor, docxTextShadow, docxUnderlineShadow } from "./docx-shadow.js";
-import {docxEmbossPaths, docxReliefUnderline} from "./docx-emboss.js";
+import {docxReliefUnderline} from "./docx-emboss.js";
 import { drawOutlinedText } from "./docx-text-outline.js";
 import { docxScript, docxPosition } from "./docx-font-height.js";
 import type { DocxLineSpacing } from "./docx-line-spacing.js";
@@ -3416,41 +3416,42 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
               page.setContentAst(content);
             }
             const foreground = (active?.emboss || active?.imprint) && (!active.color || active.color === "000000") ? "FFFFFF" : active?.color;
-            if (active?.emboss || active?.imprint) {
-              const content = page.getContentAst();
-              const relief = !active.color || ["000000", "FFFFFF"].includes(active.color.toUpperCase()) ? 0 : 192 / 255;
-              let reliefX = x + leadingTracking, previous = "";
-              for (const character of value) {
-                if (previous) reliefX += docxPortionTracking(previous, character, spacing);
-                for (const segments of docxEmbossPaths(character, reliefX, y, size, !!active.bold, !!active.italic, active.fontFamily, scale, undefined, active.imprint ? -0.3 : 0.3, bodyPaint)) {
-                  content.push({kind: "marked-content", tag: "Artifact", children: [{kind: "graphics-group", ops: [
-                    {kind: "state-op", operator: "rg", operands: [relief, relief, relief].map(value => cosNumber(value))},
-                    {kind: "path-op", segments, paint: "f"}
-                  ]}]}); draws++;
-                }
-                reliefX += docxRunWidth(character, size, !!active.bold, !!active.italic, active.fontFamily, false, 0, bodyPaint) * scale;
-                previous = character;
+            let reliefStart = page.getContentAst().length;
+            const paintCellText = (text: string, characterX: number) => {
+              const textOptions = {x: characterX + textOriginOffset, y, size, font, color: foreground
+                ? rgb(parseInt(foreground.slice(0, 2), 16) / 255, parseInt(foreground.slice(2, 4), 16) / 255, parseInt(foreground.slice(4, 6), 16) / 255) : rgb(0, 0, 0)};
+              if (active?.outline && !active.emboss && !active.imprint) drawOutlinedText(page, text, textOptions);
+              else page.drawText(text, textOptions);
+              if (active?.emboss || active?.imprint) {
+                const content = page.getContentAst(), drawing = content.at(-1)!;
+                const relief = !active.color || ["000000", "FFFFFF"].includes(active.color.toUpperCase()) ? 0 : 192 / 255;
+                const offset = active.imprint ? -0.3 : 0.3;
+                content.splice(reliefStart++, 0, {kind: "marked-content", tag: "Artifact", properties: cosDict({ActualText: cosString("")}), children: [{kind: "graphics-group", ops: [
+                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (textOptions.x + offset) * (1 - scale), 0].map(value => cosNumber(value))},
+                  drawing.kind === "graphics-group" ? {...drawing, ops: drawing.ops.map(op => op.kind === "state-op" && op.operator === "rg"
+                    ? {...op, operands: [relief, relief, relief].map(value => ({...cosNumber(value), raw: String(value)}))}
+                    : op.kind === "text-object" ? {...op, commands: op.commands.map(command => command.kind === "matrix"
+                      ? {...command, matrix: [command.matrix[0], command.matrix[1], command.matrix[2], command.matrix[3], command.matrix[4] + offset, command.matrix[5] - offset]} : command)} : op)} : drawing
+                ]}]});
+                page.setContentAst(content); draws++;
               }
-              page.setContentAst(content);
-            }
+              if (scale !== 1) {
+                const content = page.getContentAst(), drawing = content.pop()!;
+                content.push({kind: "graphics-group", ops: [
+                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, textOptions.x * (1 - scale), 0].map(value => cosNumber(value))}, drawing
+                ]});
+                page.setContentAst(content);
+              }
+              return textOptions.color;
+            };
             if (active?.characterSpacing || active?.emphasis) {
               let characterX = x;
               for (const character of value) {
                 if ((active.characterSpacing ?? 0) < 0 && previousSpacing === active.characterSpacing) characterX += docxPortionTracking(previousCharacter, character, spacing);
-                const textOptions = {x: characterX + textOriginOffset, y, size, font, color: foreground
-                  ? rgb(parseInt(foreground.slice(0, 2), 16) / 255, parseInt(foreground.slice(2, 4), 16) / 255, parseInt(foreground.slice(4, 6), 16) / 255) : rgb(0, 0, 0)};
-                if (active.outline && !active.emboss && !active.imprint) drawOutlinedText(page, character, textOptions);
-                else page.drawText(character, textOptions);
-                if (scale !== 1) {
-                  const content = page.getContentAst(), drawing = content.pop()!;
-                  content.push({kind: "graphics-group", ops: [
-                    {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (characterX + textOriginOffset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
-                  ]});
-                  page.setContentAst(content);
-                }
+                const textColor = paintCellText(character, characterX);
                 if (active.emphasis) {
                   const path = docxEmphasisPath(character, active.emphasis, characterX, y, size, !!active.bold, !!active.italic, active.fontFamily, scale);
-                  if (path.length) {page.drawPath(path, {fill: textOptions.color, fillRule: "evenodd"}); draws++;}
+                  if (path.length) {page.drawPath(path, {fill: textColor, fillRule: "evenodd"}); draws++;}
                 }
                 characterX += docxRunWidth(character, size, !!active.bold, !!active.italic, active.fontFamily, false, 0, bodyPaint) * scale + docxCharacterSpacing(Math.max(0, active.characterSpacing ?? 0), size);
                 previousSpacing = active.characterSpacing ?? 0;
@@ -3458,19 +3459,7 @@ function* renderBlocksToPdf(blocks: readonly DocBlock[], title = "Document", {wi
                 draws++;
               }
               draws--;
-            } else {
-              const textOptions = {x: x + textOriginOffset, y, size, font, color: foreground
-                ? rgb(parseInt(foreground.slice(0, 2), 16) / 255, parseInt(foreground.slice(2, 4), 16) / 255, parseInt(foreground.slice(4, 6), 16) / 255) : rgb(0, 0, 0)};
-              if (active?.outline && !active.emboss && !active.imprint) drawOutlinedText(page, value, textOptions);
-              else page.drawText(value, textOptions);
-              if (scale !== 1) {
-                const content = page.getContentAst(), drawing = content.pop()!;
-                content.push({kind: "graphics-group", ops: [
-                  {kind: "state-op", operator: "cm", operands: [scale, 0, 0, 1, (x + textOriginOffset) * (1 - scale), 0].map(value => cosNumber(value))}, drawing
-                ]});
-                page.setContentAst(content);
-              }
-            }
+            } else paintCellText(value, x);
             if (active?.uri) page.addLinkAnnotation({uri: active.uri,
               rect: [x, y - size * 0.25, x + advance, y + docxParagraphAscent(size, active.bold, active.italic, active.fontFamily)]});
             if (active?.underline === 1 || active?.underline === 2 || active?.underline === 3) {

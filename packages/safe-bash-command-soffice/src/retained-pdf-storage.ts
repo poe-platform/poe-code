@@ -10,7 +10,7 @@ import { courierPdfFont } from "./courier-pdf-font.js";
 import { docxHighlightMetrics, docxDoubleUnderline, docxDoubleStrike, docxSingleStrike, docxFontStrike, docxSingleUnderline } from "./docx-font-height.js";
 import { docxPdfFont, docxFitWidth } from "./docx-pdf-font.js";
 import type { DocxShapedBorder, DocxShapedGlyph } from "./docx-bidi.js";
-import { ParsedCosDocument, serializeContentAst, embedTrueTypeFontInCos, type ParsedTrueTypeFont, type PdfPathSegment } from "@poe-code/pdf-ast";
+import { ParsedCosDocument, serializeContentAst, embedTrueTypeFontInCos, type ParsedTrueTypeFont } from "@poe-code/pdf-ast";
 import { docxFontName, type DocxFontFamily } from "./docx-run-font.js";
 import type { RetainedImage } from "./retained-blocks.js";
 import { pdfOpeningDestination, pdfPageIndices, pdfPageLayout } from "./pdf-filter.js";
@@ -146,20 +146,6 @@ export class RetainedPdf {
     if (!this.reliefForeground) return;
     for await (const bytes of readChain(this.storage, this.reliefForeground.first, this.signal)) await this.append(bytes);
     this.reliefForeground = undefined;
-  }
-  async emboss(paths: Iterable<PdfPathSegment[]>, color: string): Promise<void> {
-    await this.append(`ET\nq\n/Artifact BMC\n${color === "0 0 0" || color === "1 1 1" ? "0 0 0" : "0.7529411764705882 0.7529411764705882 0.7529411764705882"} rg\n`);
-    for (const segments of paths) {
-      this.signal.throwIfAborted();
-      for (const segment of segments) {
-        await this.append(segment.kind === "close" ? "h\n"
-          : segment.kind === "cubic" ? `${segment.x1} ${segment.y1} ${segment.x2} ${segment.y2} ${segment.x} ${segment.y} c\n`
-          : segment.kind === "rect" ? `${segment.x} ${segment.y} ${segment.width} ${segment.height} re\n`
-          : `${segment.x} ${segment.y} ${segment.kind === "move" ? "m" : "l"}\n`);
-      }
-      await this.append("f\n");
-    }
-    await this.append("EMC\nQ\nBT\n");
   }
   async patternUnderline(kind: number, left: number, right: number, baseline: number, size: number, bold = false, italic = false, family?: DocxFontFamily, resolved?: ParsedTrueTypeFont): Promise<void> {
     const {segments, strokeWidth, dashArray, fill} = docxPatternUnderline(kind, left, right, baseline, size, bold, italic, family, resolved);

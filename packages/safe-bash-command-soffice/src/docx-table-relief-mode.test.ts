@@ -27,8 +27,8 @@ async function convert(name: string, route: Route) {
     const page = pdf.getPage(0);
     assert.deepEqual([page.width, page.height], [612, 792]);
     const display = page.evaluateDisplayList();
-    assert.equal(display.glyphs.map(g => g.unicode).join(""), "Mix Ab12".repeat(8));
-    for (const [i, glyph] of display.glyphs.entries()) {
+    assert.equal(display.glyphs.filter(g => g.actualText !== "").map(g => g.unicode).join(""), "Mix Ab12".repeat(8));
+    for (const [i, glyph] of display.glyphs.filter(g => g.actualText !== "").entries()) {
       const expected = reference.glyphs[i]!;
       assert.equal(glyph.fontSize, expected.size);
       assert.ok(Math.abs(glyph.matrix[4] - expected.origin[0]!) < 0.11, `glyph ${i} x`);
@@ -45,20 +45,21 @@ for (const route of ["command", "sync"] as const) {
   for (const mode of ["plain", "emboss", "imprint"])
   it(`preserves direct table ${mode} (${route})`, async () => {
     const display = await convert(`control-${mode}`, route);
-    assert.equal(display.paths.length, mode === "plain" ? 0 : 56);
-    for (const glyph of display.glyphs.filter(g => g.unicode !== " ")) {
+    assert.equal(display.paths.length, 0);
+    assert.equal(display.glyphs.filter(g => g.actualText === "").length, mode === "plain" ? 0 : 64);
+    for (const glyph of display.glyphs.filter(g => g.actualText !== "" && g.unicode !== " ")) {
       const color = mode === "plain" ? 0 : 1;
       assert.deepEqual(glyph.color, {r: color, g: color, b: color});
     }
-    for (const [i, path] of display.paths.entries()) {
-      const glyph = display.glyphs.filter(g => g.unicode !== " ")[i]!;
-      const foreground = glyph.outline!.segments[0]!, relief = path.segments[0]!;
-      const offset = mode === "emboss" ? 0.3 : -0.3;
-      assert.deepEqual(path.fillColor, {r: 0, g: 0, b: 0});
-      assert.ok("x" in foreground && "x" in relief && "y" in foreground && "y" in relief);
-      assert.ok(Math.abs(relief.x - foreground.x - offset) < 0.001);
-      assert.ok(Math.abs(relief.y - foreground.y + offset) < 0.001);
-      assert.ok(display.operations!.findIndex(op => op.value === path) < display.operations!.findIndex(op => op.value === glyph));
+    const foreground = display.glyphs.filter(g => g.actualText !== "");
+    for (const [i, relief] of display.glyphs.filter(g => g.actualText === "").entries()) {
+      const glyph = foreground[i]!, offset = mode === "emboss" ? 0.3 : -0.3;
+      assert.deepEqual(relief.color, {r: 0, g: 0, b: 0});
+      assert.equal(relief.fontName, glyph.fontName);
+      assert.equal(relief.charCode, glyph.charCode);
+      assert.ok(Math.abs(relief.matrix[4] - glyph.matrix[4] - offset) < 0.001);
+      assert.ok(Math.abs(relief.baselineY - glyph.baselineY + offset) < 0.001);
+      assert.ok(display.glyphs.indexOf(relief) < display.glyphs.indexOf(glyph));
     }
     controls.set(mode, display);
   });

@@ -8,7 +8,7 @@ import { docxFitSpacing, sameDocxRunProperties } from "./docx-run-size.js";
 import { packRunBorder, unpackRunBorder, sameRunBorder, runBorderLines, docxStoryBorderLines } from "./docx-run-border.js";
 import type { DocxRunBorder } from "./docx-run-border.js";
 import { docxShadowColor, docxTextShadow, docxUnderlineShadow } from "./docx-shadow.js";
-import {docxEmbossPaths, docxReliefUnderline} from "./docx-emboss.js";
+import {docxReliefUnderline} from "./docx-emboss.js";
 import { rectanglePdfPath } from "./rectangle-pdf-path.js";
 import { continuesRunKerning, runKerning } from "./pptx-kerning.js";
 import {docxBidiText} from "./docx-bidi.js";
@@ -919,48 +919,51 @@ export async function retainTextPdf(storage: PagedStorage, text: RetainedTextBlo
                 }
                 await pdf.append(`\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
               }
-              if (emboss || imprint) {
-                let reliefX = runX + leadingTracking, previous = "";
-                await pdf.append(`ET\nq\n${matrix} cm\nBT\n`);
-                for (const character of chunk) {
-                  if (previous) reliefX += docxPortionTracking(previous, character, spacing);
-                  await pdf.emboss(docxEmbossPaths(character, reliefX, runY + rise, size, bold, italic, family, scale, undefined, imprint ? -0.3 : 0.3), textPaint);
-                  reliefX += docxRunWidth(character, size, bold, italic, family) * scale;
-                  previous = character;
-                }
-                await pdf.append(`ET\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n${textPaint === "0 0 0" ? "1 1 1" : textPaint} rg\n`);
-              }
               if (outlined && !emboss && !imprint) await pdf.append(`2 Tr\n0.25 w\n${textPaint} RG\n1 1 1 rg\n`);
               const startX = runX;
-              if (characterSpacing || emphasis) {
-                for (const character of chunk) {
-                  const tracking = docxPortionTracking(previousCharacter, character, spacing);
-                  if (tracking < 0 && previousSpacing === characterSpacing) {
-                    await pdf.append(`[${formatPdfNumber(-tracking / size / scale * 1000)}] TJ\n`);
-                    runX += tracking;
-                  }
-                  if (emphasis) {
-                    const segments = docxEmphasisPath(character, emphasis, runX, runY + rise, size, bold, italic, family, scale);
-                    if (segments.length) {
-                      let path = "";
-                      for (const segment of segments) {
-                        if (segment.kind === "move") path += `${segment.x} ${segment.y} m\n`;
-                        else if (segment.kind === "line") path += `${segment.x} ${segment.y} l\n`;
-                        else if (segment.kind === "cubic") path += `${segment.x1} ${segment.y1} ${segment.x2} ${segment.y2} ${segment.x} ${segment.y} c\n`;
-                        else if (segment.kind === "close") path += "h\n";
-                      }
-                      await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} rg\n${path}f*\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
+              const paintText = async (relief = false) => {
+                if (characterSpacing || emphasis) {
+                  for (const character of chunk) {
+                    const tracking = docxPortionTracking(previousCharacter, character, spacing);
+                    if (tracking < 0 && previousSpacing === characterSpacing) {
+                      await pdf.append(`[${formatPdfNumber(-tracking / size / scale * 1000)}] TJ\n`);
+                      runX += tracking;
                     }
+                    if (emphasis && !relief) {
+                      const segments = docxEmphasisPath(character, emphasis, runX, runY + rise, size, bold, italic, family, scale);
+                      if (segments.length) {
+                        let path = "";
+                        for (const segment of segments) {
+                          if (segment.kind === "move") path += `${segment.x} ${segment.y} m\n`;
+                          else if (segment.kind === "line") path += `${segment.x} ${segment.y} l\n`;
+                          else if (segment.kind === "cubic") path += `${segment.x1} ${segment.y1} ${segment.x2} ${segment.y2} ${segment.x} ${segment.y} c\n`;
+                          else if (segment.kind === "close") path += "h\n";
+                        }
+                        await pdf.append(`ET\nq\n${matrix} cm\n${textPaint} rg\n${path}f*\nQ\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n`);
+                      }
+                    }
+                    runX += await pdf.text(character, bold, size, italic, family) * scale;
+                    if (tracking > 0) {
+                      await pdf.append(`[${formatPdfNumber(-tracking / size / scale * 1000)}] TJ\n`);
+                      runX += tracking;
+                    }
+                    previousSpacing = characterSpacing;
+                    previousCharacter = character;
                   }
-                  runX += await pdf.text(character, bold, size, italic, family) * scale;
-                  if (tracking > 0) {
-                    await pdf.append(`[${formatPdfNumber(-tracking / size / scale * 1000)}] TJ\n`);
-                    runX += tracking;
-                  }
-                  previousSpacing = characterSpacing;
-                  previousCharacter = character;
-                }
-              } else { runX += await pdf.text(chunk, bold, size, italic, family) * scale; previousSpacing = 0; previousCharacter = chunk.at(-1)!; }
+                } else { runX += await pdf.text(chunk, bold, size, italic, family) * scale; previousSpacing = 0; previousCharacter = chunk.at(-1)!; }
+              };
+              if (emboss || imprint) {
+                const offset = imprint ? -0.3 : 0.3;
+                const relief = textPaint === "0 0 0" || textPaint === "1 1 1" ? "0 0 0" : "0.7529411764705882 0.7529411764705882 0.7529411764705882";
+                const [a, b, c, d, e, f] = transform;
+                const reliefMatrix = [a, b, c, d, e! + textOriginOffset + (a! - c!) * offset, f! + (b! - d!) * offset].join(" ");
+                const savedSpacing = previousSpacing, savedCharacter = previousCharacter;
+                await pdf.append(`ET\n/Artifact << /ActualText <> >> BDC\nq\n${relief} rg\nBT\n${reliefMatrix} Tm\n${runX} ${runY} Td\n`);
+                await paintText(true);
+                runX = startX; previousSpacing = savedSpacing; previousCharacter = savedCharacter;
+                await pdf.append(`ET\nQ\nEMC\nBT\n${textMatrix} Tm\n${runX} ${runY} Td\n${textPaint === "0 0 0" ? "1 1 1" : textPaint} rg\n`);
+              }
+              await paintText();
               if (outlined && !emboss && !imprint) await pdf.append(`0 Tr\n${textPaint} rg\n`);
               if (emboss || imprint) await pdf.append(`${textPaint} rg\n`);
               if (underline === 1 || underline === 2 || underline === 3) {

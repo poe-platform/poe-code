@@ -22,7 +22,7 @@ for (const [interval, times, layout = "h264-b-frames", selector = "", packetCoun
   const result = await createFfprobeCommand().execute({
     command: "ffprobe", ...createCommandArguments(["-v", "error", "-read_intervals", interval,
       "-count_frames", "-count_packets", ...(selector ? ["-select_streams", selector] : []), ...(show ? ["-show_frames"] : []), "-show_entries",
-      `stream=nb_read_frames,nb_read_packets${show ? ":frame=pts_time:frame_side_data=" : ""}`, "-of", "json", "/clip.mp4"]),
+      `stream=nb_read_frames,nb_read_packets${show ? ":frame=pts_time,pkt_dts_time:frame_side_data=" : ""}`, "-of", "json", "/clip.mp4"]),
     cwd: "/", env: {}, fs, signal: new AbortController().signal, stdin: (async function* () {})(),
     stdout: { async write(chunk) { stdout += new TextDecoder().decode(chunk); } },
     stderr: { async write(chunk) { stderr += new TextDecoder().decode(chunk); } }
@@ -33,5 +33,7 @@ for (const [interval, times, layout = "h264-b-frames", selector = "", packetCoun
   expect(output.streams).toEqual([times.length ? { nb_read_frames: String(times.length), nb_read_packets: String(packetCount) } : {}]);
   if (show) expect(output.frames.map((frame: { pts_time: string }) => frame.pts_time)).toEqual(times);
   else expect(output.frames).toBeUndefined();
+  if (show) expect(output.frames.map((frame: { pkt_dts_time?: string }) => frame.pkt_dts_time))
+    .toEqual(times.map((time, index) => selector || interval === "%+#3" && index === 0 ? time : undefined));
   expect(await readFuseFile(fs, "/clip.mp4")).toEqual(new Uint8Array(bytes));
 });

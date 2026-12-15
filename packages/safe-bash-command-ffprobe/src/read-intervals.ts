@@ -102,7 +102,7 @@ export async function readPacketIntervals(
   // for one-shot sources. Replaying each interval preserves presentation order
   // and duplicates without retaining all selected frames in working memory.
   let frameFirst = 0, frameLast = 0, outputFirst = 0, outputLast = 0;
-  const membership = new Map<number, { positions: IntegerTable; times: IntegerTable }>();
+  const membership = new Map<number, { positions: IntegerTable; times: IntegerTable; firstDts: number; lastDts: number }>();
   const frameCounts = new Map<number, number>();
   let intervalId = 1n;
   async function storeFrame(frame: MediaProbeFrame, previous: number): Promise<number> {
@@ -130,7 +130,7 @@ export async function readPacketIntervals(
     frameFirst ||= frameLast;
     if (!membership.has(frame.stream_index)) {
       budget.checkStreams(membership.size + 1);
-      membership.set(frame.stream_index, { positions: new IntegerTable(storage), times: new IntegerTable(storage) });
+      membership.set(frame.stream_index, { positions: new IntegerTable(storage), times: new IntegerTable(storage), firstDts: Infinity, lastDts: -Infinity });
     }
   }
   async function appendFrame(frame: MediaProbeFrame) {
@@ -144,8 +144,14 @@ export async function readPacketIntervals(
       const mark = frame.pkt_pos !== undefined && Number(frame.pkt_pos) >= 0
         ? await index.positions.get(BigInt(frame.pkt_pos))
         : await index.times.get(BigInt.asUintN(64, BigInt(frame.pts)));
-      if (mark === intervalId) await appendFrame(frame);
+      if (mark !== intervalId) continue;
+      if (frame.pkt_dts !== undefined && (frame.pkt_dts < index.firstDts || frame.pkt_dts > index.lastDts)) {
+        // Flushing at the interval boundary has no unread packet DTS.
+        const { pkt_dts: ignoredDts, pkt_dts_time: ignoredTime, ...flushed } = frame;
+        await appendFrame(flushed);
+      } else await appendFrame(frame);
     }
+    for (const index of membership.values()) { index.firstDts = Infinity; index.lastDts = -Infinity; }
     intervalId++;
   }
   async function seek(stream: (typeof ordered)[number][1], target: number) {
@@ -199,6 +205,8 @@ export async function readPacketIntervals(
     counts.set(packet.stream_index, (counts.get(packet.stream_index) ?? 0) + 1);
     const index = membership.get(packet.stream_index);
     if (!index) continue;
+    index.firstDts = Math.min(index.firstDts, packet.dts);
+    index.lastDts = Math.max(index.lastDts, packet.dts);
     if (pcm) {
       for await (const template of storedFrames(frameFirst)) {
         if (template.stream_index !== packet.stream_index) continue;

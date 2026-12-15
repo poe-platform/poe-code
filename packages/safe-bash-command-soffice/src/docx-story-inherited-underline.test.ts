@@ -37,6 +37,43 @@ async function convert(input: Uint8Array, route: "command" | "file" | "sync" | "
   } finally {await fs.destroy();}
 }
 const close = (actual: number, expected: number, tolerance = 0.2) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} vs ${expected}`);
+function paintedIntervals(intervals: number[][]): number[][] {
+  const merged: number[][] = [];
+  for (const interval of [...intervals].sort((a, b) => a[0]! - b[0]!)) {
+    const previous = merged.at(-1);
+    if (previous && interval[0]! <= previous[1]! + 0.001) previous[1] = Math.max(previous[1]!, interval[1]!);
+    else merged.push([...interval]);
+  }
+  return merged;
+}
+function assertIntervals(actual: number[][], expected: number[][]) {
+  const merged = paintedIntervals(actual), reference = paintedIntervals(expected);
+  assert.equal(merged.length, reference.length, "painted underline interval count");
+  for (const [i, interval] of merged.entries()) {
+    close(interval[0]!, reference[i]![0]!);
+    close(interval[1]!, reference[i]![1]!);
+  }
+}
+it("accepts recorded reference strokes under the production comparison", () => {
+  const original = structuredClone(reference);
+  for (const sample of reference) for (const line of sample.lines)
+    assertIntervals(line.intervals, line.intervals);
+  assert.deepEqual(reference, original);
+  const sample = reference.find(sample => sample.name === "story-underline-inheritance-header-single-paragraph")!;
+  const intervals = paintedIntervals(sample.lines[0]!.intervals);
+  assert.equal(intervals.length, 2);
+  for (const [i, expected] of [[90, 170], [170.05, 198.75]].entries())
+    expected.forEach((value, j) => close(intervals[i]![j]!, value, 0.001));
+});
+it("rejects welded gaps, additional gaps and displaced underline endpoints", () => {
+  const sample = reference.find(sample => sample.name === "story-underline-inheritance-header-single-paragraph")!;
+  const expected = sample.lines[0]!.intervals;
+  for (const actual of [
+    [[90, 198.75]],
+    [[90, 128.65], [128.7, 170], [170.05, 198.75]],
+    [[90, 170], [170.05, 199]],
+  ]) assert.throws(() => assertIntervals(actual, expected), assert.AssertionError);
+});
 for (const route of ["sync", "async", "file", "command"] as const)
 it(`joins body underlines across explicit baseline resets (${route})`, async () => {
   const page = PdfDocument.load(await convert(fixture("story-underline-inheritance-header-single-defaults"), route)).getPage(0);
@@ -61,6 +98,7 @@ it(`joins body underlines across explicit baseline resets (${route})`, async () 
 });
 // Recorded @matbee/libreoffice-converter 2.7.2 WASM: header/footer ×
 // single/double/words × direct/character/paragraph/defaults/basedOn/none.
+// Raw reference strokes retain the measured 0.05 pt gaps between story portions.
 for (const sample of reference) it(`retains inherited story underline: ${sample.name}`, async () => {
   const input = fixture(sample.name), pdf = PdfDocument.load(await convert(input, "file"));
   assert.equal(pdf.pageCount, 1);
@@ -81,18 +119,8 @@ for (const sample of reference) it(`retains inherited story underline: ${sample.
     assert.ok(actual, JSON.stringify(expected));
     close(actual.width, expected.width, 0.001);
     assert.deepEqual(actual.color, expected.color);
-    // Writer coalesces adjacent run strokes; compare the same painted intervals.
-    const merged: number[][] = [];
-    for (const interval of actual.intervals.sort((a, b) => a[0]! - b[0]!)) {
-      const previous = merged.at(-1);
-      if (previous && interval[0]! <= previous[1]! + 0.001) previous[1] = Math.max(previous[1]!, interval[1]!);
-      else merged.push([...interval]);
-    }
-    assert.equal(merged.length, expected.intervals.length);
-    for (const [i, interval] of merged.entries()) {
-      close(interval[0]!, expected.intervals[i]![0]!);
-      close(interval[1]!, expected.intervals[i]![1]!);
-    }
+    // Keep raw reference strokes and coalesce only touching painted intervals.
+    assertIntervals(actual.intervals, expected.intervals);
   }
   const buffered = PdfDocument.load(await convert(input, "sync")).getPage(0).evaluateDisplayList();
   // Buffered and retained writers emit the body and stories in different orders.

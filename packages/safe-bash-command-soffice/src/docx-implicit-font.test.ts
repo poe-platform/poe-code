@@ -42,13 +42,11 @@ async function convert(input: Uint8Array, route: "command" | "sync" | "file") {
   } finally {await fs.destroy();}
 }
 // Recorded LibreOffice WASM 2.7.2 controls: explicit 12pt, 54pt margins, Sample text.
-// Carlito's existing 0.2pt baseline residual also occurs with authored Calibri;
-// selection must match that authored control without recalibrating the font.
 const faces = {
   Arial: ["LiberationSans", 65.25],
   "Times New Roman": ["LiberationSerif", 65.2],
   "DejaVu Sans": ["DejaVuSans", 65.15],
-  Calibri: ["Carlito-Regular", 65.45]
+  Calibri: ["Carlito-Regular", 65.65]
 } as const;
 for (const route of ["command", "sync"] as const) for (const [name, styles] of Object.entries(definitions)) {
   for (const family of [undefined, "Arial", "Times New Roman", "DejaVu Sans", ...(name === "defaults" ? [] : ["Calibri" as const])] as const) {

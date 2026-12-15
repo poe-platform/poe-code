@@ -65,9 +65,8 @@ for (const route of routes) {
       assert.equal(sheet.width, 21001 * 72 / 2540); assert.equal(sheet.height, 29700 * 72 / 2540);
       const expected = variant === "page-break" ? page ? lines.slice(1) : lines.slice(0, 1) : lines;
       assert.equal(glyphs.map(g => g.unicode).join(""), expected.join(""));
-      // Carlito's 1950/2048 ascent at 11pt rounds to 1257 MSO1 pixels,
-      // then 210 twips (10.5pt); rounding directly to twips loses one twip.
-      let offset = 0, y = sheet.height - margin - 10.5;
+      // Recorded LibreOffice WASM Carlito 11pt ascent plus leading: 10.7pt.
+      let offset = 0, y = sheet.height - margin - 10.7;
       for (const line of expected) {
         const run = glyphs.slice(offset, offset + line.length); offset += line.length;
         assert.equal(run[0]!.matrix[4], margin + 0.1);

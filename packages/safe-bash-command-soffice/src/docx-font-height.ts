@@ -80,8 +80,13 @@ export function docxFontDescent(size: number, bold = false, italic = false, fami
  * Round on the MSO1 device before mapping each metric to integer twips. */
 export function docxParagraphAscent(size: number, bold = false, italic = false, family: DocxFontFamily = "Helvetica", resolved?: ParsedTrueTypeFont): number {
   const {font} = metrics(bold, italic, family, resolved);
+  // LibreOffice's Carlito carries these metrics in hhea; the bundled Google
+  // face keeps them in OS/2. Select by the actual face, including fallback.
+  const typo = font["OS/2"] as typeof font["OS/2"] & {typoAscender: number; typoLineGap: number};
+  const ascent = font.familyName === "Carlito" ? typo.typoAscender : font.ascent;
+  const leading = font.familyName === "Carlito" ? typo.typoLineGap : font.lineGap;
   const scale = Math.round(size * 120) / font.unitsPerEm;
-  return (Math.round(Math.round(font.ascent * scale) / 6) + Math.round(Math.round(font.lineGap * scale) / 6)) / 20;
+  return (Math.round(Math.round(ascent * scale) / 6) + Math.round(Math.round(leading * scale) / 6)) / 20;
 }
 
 /** Writer paints the portion's font band, including leading above the baseline.

@@ -77,10 +77,7 @@ export async function readTiffHeaderFromSource(source:ImageByteSource,signal:Abo
  let exifNext=exifSteps.next();
  while(!exifNext.done){
   const {position,length}=exifNext.value;
-  const bytes=await source.read(position,length,{signal});
-  signal.throwIfAborted();
-  if(!(bytes instanceof Uint8Array)||bytes.length!==length)throw new Error("Truncated TIFF EXIF metadata");
-  exifNext=exifSteps.next(bytes);
+  exifNext=exifSteps.next(await reader.read(position,length));
  }
  const exif=exifNext.value;
  let width=0,height=0,bits=8,compression=1,photometric:number|undefined,samples=1,rows=0,predictor=1,xRes=72,yRes=72,resUnit=2,tileWidth=0,tileHeight=0,orientation=1;

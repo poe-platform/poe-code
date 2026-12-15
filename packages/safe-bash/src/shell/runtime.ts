@@ -5334,7 +5334,7 @@ export class Runtime {
             if (io.assignmentDiagnosticContext) io.assignmentDiagnosticContext.name = undefined;
             if (state.variableAttributes?.get(command.name)?.includes("n")) {
               const target = shellValueText(value);
-              if (!variableTarget(target) || target === command.name) throw new ExpansionFailure(`${target}: invalid name reference`);
+              if (!variableTarget(target) || target === command.name) throw new CommandFailure(`${target}: invalid name reference`, 1);
               await this.writeVariable(state, command.name, value, io, "assignment", false);
             } else if (canFastAssignLoopVar && !rawLoopState.variableAttributes?.get(command.name) && !rawLoopState.readonlyVariables?.has(command.name) && !arrayStore(rawLoopState)?.get(command.name)) {
               publishVariable(rawLoopState, command.name, value);

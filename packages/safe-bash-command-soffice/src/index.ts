@@ -3904,14 +3904,18 @@ function renderBlocksToHtml(blocks: readonly DocBlock[], title = "Document", man
   };
   for (const b of blocks) {
     const text = styledText(b.text ?? "", b.styles);
-    const alignment = b.alignment === "center" || b.alignment === "right" ? ` style="text-align:${b.alignment}"` : "";
+    const css = [
+      b.alignment === "center" || b.alignment === "right" ? `text-align:${b.alignment}` : "",
+      b.indent?.left ? `margin-left:${b.indent.left}pt` : ""
+    ].filter(Boolean).join(";");
+    const style = css ? ` style="${css}"` : "";
     if (b.kind === "heading") {
       const level = b.outline?.level;
       const tag = `h${level && level <= 6 ? level : 1}`;
-      html += `<${tag}${alignment}>${text}</${tag}>\n`;
+      html += `<${tag}${style}>${text}</${tag}>\n`;
     } else if (b.kind === "paragraph") {
       const tag = b.preformatted ? "pre" : "p";
-      html += `<${tag}${alignment}>${text}</${tag}>\n`;
+      html += `<${tag}${style}>${text}</${tag}>\n`;
     } else if (b.kind === "table" && b.rows) {
       html += "<table>\n";
       for (const [row, cells] of b.rows.entries()) {
@@ -3989,7 +3993,7 @@ function parseRtfBlocks(rtfBytes: Uint8Array, pdf = false, html = false): {block
       if (previous?.kind === "paragraph") previous.spaceAfter = 0;
       blocks.push({kind: "image", pageSize, imageBytes: image.bytes, width: image.width, height: image.height, crop: image.crop,
         imageMargins: {left: 0, right: 0, top: -11, bottom: 11}, spaceAfter: 0});
-    } else if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, indent: pdf ? {left: leftIndent / 20, firstLine: firstLineIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
+    } else if (value) blocks.push({kind: "paragraph", text: value, pageSize, lineSpacing, indent: pdf || html ? {left: leftIndent / 20, firstLine: firstLineIndent / 20} : undefined, alignment, spaceBefore, spaceAfter,
       styles: styles.filter(style => style.start < value.length).map(style => ({...style, end: Math.min(style.end, value.length)}))});
     text = ""; styles = [];
   };

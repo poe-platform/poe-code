@@ -752,7 +752,9 @@ impl Image {
                 p[3] = a;
             }
         }
-        let interpolate = dict.get(b"Interpolate").and_then(Value::word) == Some(b"true");
+        let interpolate = dict.get(b"Interpolate")
+            .and_then(|v| objects.resolve(v))
+            .is_some_and(|v| v.word() == Some(b"true"));
         Some(Some(Self {
             stencil,
             mask,

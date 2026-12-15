@@ -2,7 +2,7 @@
 
 Show users a PDF preview or give an image-processing step the pages it needs. `pdftoppm` renders selected pages into image files, so a workflow can create cover thumbnails, visual checks, or OCR inputs without opening a desktop PDF viewer.
 
-Choose page ranges, output dimensions, and PNG, JPEG, TIFF, or portable bitmap output. The related `pdftocairo` command covers additional supported output routes.
+Choose page ranges, output dimensions, and PNG, JPEG, TIFF, or portable bitmap output. The related `pdftocairo` command covers additional supported output routes. For PostScript and EPS, `-duplex` adds the DSC duplex instructions used by print spoolers.
 
 ```mermaid
 flowchart LR

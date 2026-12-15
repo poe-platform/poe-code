@@ -462,9 +462,11 @@ function* runPdftocairoCliSteps(argv: readonly string[], files: Map<string, Uint
         const psLines: string[] = [
             format === "eps" ? "%!PS-Adobe-3.0 EPSF-3.0" : "%!PS-Adobe-3.0",
             "%%Creator: @poe-code/pdf-ast (pdftocairo 24.08.0)",
+            ...(parsed.duplex ? ["%%Requirements: duplex"] : []),
             `%%BoundingBox: 0 0 ${bboxW} ${bboxH}`,
             `%%Pages: ${selectedIndices.length}`,
             "%%EndComments",
+            ...(parsed.duplex ? ["%%BeginSetup", "%%IncludeFeature: *Duplex DuplexNoTumble", "%%EndSetup"] : []),
         ];
         for (let s = 0; s < selectedIndices.length; s++) {
             if (++cooperativeWork % 64 === 0)

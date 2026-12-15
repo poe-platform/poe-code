@@ -49,7 +49,7 @@ export async function executeRetainedCairoDocument(context:CommandContext,plan:P
    if(!box)throw new PdfError("E_CAPABILITY",`Page index out of bounds: ${firstIndex}`);
    const width=plan.hasCrop&&plan.cropW>0?plan.cropW:Math.round(Math.abs(box[2]-box[0])),height=plan.hasCrop&&plan.cropH>0?plan.cropH:Math.round(Math.abs(box[3]-box[1]));
    async function* postscript(){
-    yield encoder.encode(`${plan.format==="eps"?"%!PS-Adobe-3.0 EPSF-3.0":"%!PS-Adobe-3.0"}\n%%Creator: @poe-code/pdf-ast (pdftocairo 24.08.0)\n%%BoundingBox: 0 0 ${width} ${height}\n%%Pages: ${selectedCount}\n%%EndComments\n`);
+    yield encoder.encode(`${plan.format==="eps"?"%!PS-Adobe-3.0 EPSF-3.0":"%!PS-Adobe-3.0"}\n%%Creator: @poe-code/pdf-ast (pdftocairo 24.08.0)\n${plan.duplex?"%%Requirements: duplex\n":""}%%BoundingBox: 0 0 ${width} ${height}\n%%Pages: ${selectedCount}\n%%EndComments\n${plan.duplex?"%%BeginSetup\n%%IncludeFeature: *Duplex DuplexNoTumble\n%%EndSetup\n":""}`);
     let ordinal=0;for await(const page of retained.pages()){
      await yieldTurn(signal);if(!selected(page.index+1))continue;
      const raster=await drainCooperativeSteps(parsePdftoppmArgsSteps([...plan.forwardedArgs,"--",plan.inputPath],true),signal);

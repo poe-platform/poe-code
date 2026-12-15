@@ -371,6 +371,7 @@ export interface PdftocairoPlan {
   readonly paperW: number;
   readonly paperH: number;
   readonly origPageSizes: boolean;
+  readonly duplex: boolean;
   readonly password: string;
   readonly forwardedArgs: string[];
   readonly positionals: string[];
@@ -397,6 +398,7 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
     let customPaperW = false;
     let customPaperH = false;
     let origPageSizes = false;
+    let duplex = false;
     let namedPaper = false;
     let level2 = false;
     let level3 = false;
@@ -512,6 +514,9 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
         else if (arg === "-origpagesizes") {
             origPageSizes = true;
         }
+        else if (arg === "-duplex") {
+            duplex = true;
+        }
         else if (arg === "-level2") {
             level2 = true;
         }
@@ -521,8 +526,7 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
         else if (arg === "-nocrop" ||
             arg === "-expand" ||
             arg === "-noshrink" ||
-            arg === "-nocenter" ||
-            arg === "-duplex") {
+            arg === "-nocenter") {
             // Standard pdftocairo vector/print flags
         }
         else if (VALUE_FLAGS.has(arg)) {
@@ -587,5 +591,5 @@ export function* parsePdftocairoArgsSteps(argv: readonly string[], hasStdin: boo
     }
     // Cairo vector SVG uses the visible page, unlike its raster output default.
     if (format === "svg") forwardedArgs.push("-cropbox");
-    return { format, grayMode, monoMode, quiet, firstPage, lastPage, oddOnly, evenOnly, cropX, cropY, cropW, cropH, hasCrop, paperW, paperH, origPageSizes, password, forwardedArgs, positionals, inputPath };
+    return { format, grayMode, monoMode, quiet, firstPage, lastPage, oddOnly, evenOnly, cropX, cropY, cropW, cropH, hasCrop, paperW, paperH, origPageSizes, duplex, password, forwardedArgs, positionals, inputPath };
 }

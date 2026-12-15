@@ -12069,6 +12069,7 @@ pub fn cmd_pdftoppm(
     let mut custom_paper = [false; 2];
     let mut named_paper = false;
     let mut original_sizes = false;
+    let mut duplex = false;
     let mut level2 = false;
     let mut level3 = false;
     let mut has_crop = false;
@@ -12401,6 +12402,7 @@ pub fn cmd_pdftoppm(
                 i += 1;
             }
             "-origpagesizes" if is_cairo => original_sizes = true,
+            "-duplex" if is_cairo => duplex = true,
             "-level2" if is_cairo => level2 = true,
             "-level3" if is_cairo => level3 = true,
             "-icc" | "-freetype" | "-defaultgray" | "-defaultrgb" | "-defaultcmyk" => {
@@ -12827,7 +12829,13 @@ pub fn cmd_pdftoppm(
         } else {
             "%!PS-Adobe-3.0"
         };
-        let mut output = format!("{magic}\n%%Creator: @poe-code/pdf-ast (pdftocairo 24.08.0)\n%%BoundingBox: 0 0 {width} {height}\n%%Pages: {}\n%%EndComments\n", selected_pages.len()).into_bytes();
+        let requirement = if duplex { "%%Requirements: duplex\n" } else { "" };
+        let setup = if duplex {
+            "%%BeginSetup\n%%IncludeFeature: *Duplex DuplexNoTumble\n%%EndSetup\n"
+        } else {
+            ""
+        };
+        let mut output = format!("{magic}\n%%Creator: @poe-code/pdf-ast (pdftocairo 24.08.0)\n{requirement}%%BoundingBox: 0 0 {width} {height}\n%%Pages: {}\n%%EndComments\n{setup}", selected_pages.len()).into_bytes();
         let trailer = b"%%Trailer\n%%EOF\n";
         let limit = budget.limits.max_output_bytes;
         if output.len().saturating_add(trailer.len()) > limit {
